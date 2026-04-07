@@ -1,9 +1,13 @@
+import type { UnitType } from './product';
+
 export interface CartItem {
-  productId: string
-  barcode: string
-  name: string
-  unitPrice: number
-  quantity: number
-  weight?: number | null
-  lineTotal: number
+  productId: number | string;
+  productName: string;
+  barcode: string | null;
+  unitType: UnitType;
+  unitPrice: number;
+  taxRate: number;
+  quantity: number;
+  weight?: number;
+  lineTotal: number;
 }
