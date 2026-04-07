@@ -9,14 +9,18 @@ public static class ServiceCollectionExtensions
 {
     public static IServiceCollection AddInfrastructure(
         this IServiceCollection services,
-        IConfiguration configuration)
+        IConfiguration configuration,
+        bool registerDbContext = true)
     {
-        var connectionString = configuration.GetConnectionString("DefaultConnection")
-            ?? throw new InvalidOperationException(
-                "Connection string 'DefaultConnection' not found.");
+        if (registerDbContext)
+        {
+            var connectionString = configuration.GetConnectionString("DefaultConnection")
+                ?? throw new InvalidOperationException(
+                    "Connection string 'DefaultConnection' not found.");
 
-        services.AddDbContext<PosDbContext>(options =>
-            options.UseNpgsql(connectionString));
+            services.AddDbContext<PosDbContext>(options =>
+                options.UseNpgsql(connectionString));
+        }
 
         return services;
     }

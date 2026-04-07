@@ -41,13 +41,7 @@ public class AuthControllerTests : IAsyncLifetime
 
                 builder.ConfigureServices(services =>
                 {
-                    // Remove Npgsql DbContext registration
-                    var dbContextDescriptor = services.SingleOrDefault(
-                        d => d.ServiceType == typeof(DbContextOptions<PosDbContext>));
-                    if (dbContextDescriptor != null)
-                        services.Remove(dbContextDescriptor);
-
-                    // Add InMemory DB
+                    // In Testing env, AddInfrastructure skips Npgsql — just register InMemory
                     var dbName = $"AuthTestDb_{Guid.NewGuid()}";
                     services.AddDbContext<PosDbContext>(options =>
                         options.UseInMemoryDatabase(dbName));

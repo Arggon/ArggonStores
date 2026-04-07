@@ -31,7 +31,9 @@ builder.Services.AddCors(options =>
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
-builder.Services.AddInfrastructure(builder.Configuration);
+builder.Services.AddInfrastructure(
+    builder.Configuration,
+    registerDbContext: !builder.Environment.IsEnvironment("Testing"));
 
 // JWT Authentication
 var jwtSecret = builder.Configuration["Jwt:Secret"]
@@ -78,9 +80,10 @@ if (app.Environment.IsDevelopment())
 
 app.MapControllers();
 
-// Seed database on startup
-using (var scope = app.Services.CreateScope())
+// Seed database on startup (skip in Testing environment)
+if (!app.Environment.IsEnvironment("Testing"))
 {
+    using var scope = app.Services.CreateScope();
     await DataSeeder.SeedAsync(scope.ServiceProvider);
 }
 

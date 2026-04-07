@@ -12,6 +12,7 @@ using ArggonStores.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
@@ -37,19 +38,23 @@ public class ProductsControllerTests : IAsyncLifetime
             {
                 builder.UseEnvironment("Testing");
 
+                builder.ConfigureAppConfiguration((context, config) =>
+                {
+                    // Provide JWT config for tests (same secret used in GenerateTestToken)
+                    var testConfig = new Dictionary<string, string?>
+                    {
+                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_Minimum",
+                        ["Jwt:Issuer"] = "ArggonStores",
+                        ["Jwt:Audience"] = "ArggonStores",
+                        ["Jwt:ExpiryHours"] = "8",
+                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test_unused;Username=test;Password=test"
+                    };
+                    config.AddInMemoryCollection(testConfig);
+                });
+
                 builder.ConfigureServices(services =>
                 {
-                    // Replace real DB with InMemory
-                    var dbContextDescriptor = services.SingleOrDefault(
-                        d => d.ServiceType == typeof(DbContextOptions<PosDbContext>));
-                    if (dbContextDescriptor != null)
-                        services.Remove(dbContextDescriptor);
-
-                    var dbDescriptor = services.SingleOrDefault(
-                        d => d.ServiceType == typeof(PosDbContext));
-                    if (dbDescriptor != null)
-                        services.Remove(dbDescriptor);
-
+                    // In Testing env, AddInfrastructure skips Npgsql — just register InMemory
                     var dbName = $"ProductsTestDb_{Guid.NewGuid()}";
                     services.AddDbContext<PosDbContext>(options =>
                         options.UseInMemoryDatabase(dbName));
