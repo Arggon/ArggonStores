@@ -64,4 +64,16 @@ public class SalesController : ControllerBase
 
         return Ok(sale);
     }
+
+    [HttpGet("by-external-id/{externalId:guid}")]
+    public async Task<ActionResult<SaleResponse>> GetSaleByExternalId(Guid externalId)
+    {
+        var sale = await _saleService.GetSaleByExternalIdAsync(externalId);
+        if (sale is null)
+        {
+            return NotFound();
+        }
+
+        return Ok(sale);
+    }
 }

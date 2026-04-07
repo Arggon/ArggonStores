@@ -176,7 +176,7 @@ public static class DataSeeder
         };
 
     private static Product NewUnit(string barcode, string name, Guid categoryId,
-        decimal price, decimal stock, decimal taxRate = 0.10m) =>
+        decimal price, decimal stock, decimal taxRate = 0.08m) =>
         new()
         {
             Id = Guid.NewGuid(),
@@ -193,7 +193,7 @@ public static class DataSeeder
         };
 
     private static Product NewWeight(string barcode, string name, Guid categoryId,
-        decimal pricePerKg, decimal stockKg, decimal taxRate = 0.10m) =>
+        decimal pricePerKg, decimal stockKg, decimal taxRate = 0.08m) =>
         new()
         {
             Id = Guid.NewGuid(),

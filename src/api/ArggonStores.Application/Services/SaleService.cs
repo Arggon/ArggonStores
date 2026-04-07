@@ -153,7 +153,7 @@ public class SaleService
         return sale is null ? null : MapSaleResponse(sale);
     }
 
-    private async Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId)
+    public async Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId)
     {
         var sale = await _context.Sales
             .AsNoTracking()
