@@ -1,9 +1,8 @@
-import React from 'react';
+import type { FC } from 'react';
 import type { CreateSaleResponse } from '../types/sale';
 import { formatMoney } from '../utils/money';
 import { Button } from './ui/Button';
 
-// Must import print styles in index.css or here
 import '../print.css';
 
 interface ReceiptProps {
@@ -11,7 +10,7 @@ interface ReceiptProps {
   onNewSale: () => void;
 }
 
-export const Receipt: React.FC<ReceiptProps> = ({ sale, onNewSale }) => {
+export const Receipt: FC<ReceiptProps> = ({ sale, onNewSale }) => {
   const handlePrint = () => {
     window.print();
   };
@@ -49,10 +48,10 @@ export const Receipt: React.FC<ReceiptProps> = ({ sale, onNewSale }) => {
         </div>
 
         <div className="mb-4 flex-grow">
-          {sale.items.map((item, index) => {
+          {sale.items.map((item) => {
             const isWeight = item.quantity % 1 !== 0;
             return (
-              <div key={index} className="mb-2">
+              <div key={item.id} className="mb-2">
                 <div className="flex justify-between">
                   <span>
                     {item.productName}
@@ -78,7 +77,7 @@ export const Receipt: React.FC<ReceiptProps> = ({ sale, onNewSale }) => {
             <span>{formatMoney(sale.subTotal)}</span>
           </div>
           <div className="flex justify-between">
-            <span>Tax (8%):</span>
+            <span>Tax:</span>
             <span>{formatMoney(sale.taxTotal)}</span>
           </div>
           <div className="flex justify-between font-bold text-base mt-1">

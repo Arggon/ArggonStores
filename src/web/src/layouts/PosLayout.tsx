@@ -1,35 +1,32 @@
-import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
+import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
 export interface PosLayoutProps {
   children: ReactNode;
+  pendingCount?: number;
 }
 
-export function PosLayout({ children }: PosLayoutProps) {
-  const [isOnline, setIsOnline] = useState(navigator.onLine);
+export function PosLayout({ children, pendingCount = 0 }: PosLayoutProps) {
+  const { isOnline } = useOnlineStatus();
   const { user, logout } = useAuth();
-  
-  // Use displayName or username if available, else fallback
-  const cashierName = user?.displayName || user?.username || 'Cashier';
 
-  useEffect(() => {
-    const handleOnline = () => setIsOnline(true);
-    const handleOffline = () => setIsOnline(false);
-
-    window.addEventListener('online', handleOnline);
-    window.addEventListener('offline', handleOffline);
-
-    return () => {
-      window.removeEventListener('online', handleOnline);
-      window.removeEventListener('offline', handleOffline);
-    };
-  }, []);
+  const cashierName = user?.fullName || user?.username || 'Cashier';
 
   const handleLogout = () => {
     logout();
   };
+
+  const indicatorText = isOnline
+    ? pendingCount > 0
+      ? `Online (${pendingCount} pending)`
+      : 'Online'
+    : pendingCount > 0
+      ? `Offline (${pendingCount} pending)`
+      : 'Offline';
+
+  const indicatorColor = isOnline && pendingCount === 0 ? 'bg-green-500' : 'bg-orange-500';
 
   return (
     <div className="min-h-screen flex flex-col bg-gray-50 text-gray-900">
@@ -43,14 +40,11 @@ export function PosLayout({ children }: PosLayoutProps) {
         </div>
 
         <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2 text-sm font-medium">
+          <div className="flex items-center gap-2 text-sm font-medium" role="status">
             <span
-              className={`w-3 h-3 rounded-full ${
-                isOnline ? 'bg-green-500' : 'bg-red-500'
-              }`}
-              aria-label={isOnline ? 'Online indicator' : 'Offline indicator'}
+              className={`w-3 h-3 rounded-full ${indicatorColor}`}
             />
-            <span className="opacity-90">{isOnline ? 'Online' : 'Offline'}</span>
+            <span className="opacity-90">{indicatorText}</span>
           </div>
           <Button
             variant="ghost"

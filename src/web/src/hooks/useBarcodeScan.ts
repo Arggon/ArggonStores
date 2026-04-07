@@ -22,9 +22,9 @@ export function useBarcodeScan(
         buffer.current = '';
         
         try {
-          const product = await apiClient.get<ProductDto>('/products/barcode/' + encodeURIComponent(barcode));
+          const product = await apiClient.get<ProductDto>(`/products/barcode/${encodeURIComponent(barcode)}`);
           onProductFound(product);
-        } catch (error: any) {
+        } catch {
           onNotFound();
         }
         return;

@@ -6,7 +6,7 @@ export interface LoginRequest {
 export interface User {
   id: string
   username: string
-  displayName: string
+  fullName: string
   role: string
 }
 

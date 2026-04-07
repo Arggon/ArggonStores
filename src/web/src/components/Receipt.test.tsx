@@ -70,7 +70,7 @@ describe('Receipt Component', () => {
     // Totals
     expect(screen.getByText('Subtotal:')).toBeInTheDocument();
     expect(screen.getByText('$15.41')).toBeInTheDocument();
-    expect(screen.getByText('Tax (8%):')).toBeInTheDocument();
+    expect(screen.getByText('Tax:')).toBeInTheDocument();
     expect(screen.getByText('$1.23')).toBeInTheDocument();
     expect(screen.getByText('TOTAL:')).toBeInTheDocument();
     expect(screen.getByText('$16.64')).toBeInTheDocument();

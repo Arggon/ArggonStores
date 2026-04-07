@@ -1,5 +1,5 @@
-import { createContext, useContext, useState, useEffect } from 'react';
 import type { ReactNode } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { apiClient } from '../services/api';
 import type { LoginRequest, LoginResponse, User } from '../types/auth';
 
@@ -24,8 +24,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setToken(storedToken);
         setUser(JSON.parse(storedUser));
       }
-    } catch (e) {
-      console.error('Failed to parse user from localStorage', e);
+    } catch {
+      // ignore malformed localStorage data
     }
   }, []);
 
