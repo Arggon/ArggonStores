@@ -1,32 +1,47 @@
-import { useState, useCallback } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+
 import { Button } from './Button';
 
 export interface NumericKeypadProps {
   onValue: (value: string) => void;
+  onChange?: (value: string) => void;
   onCancel?: () => void;
   className?: string;
   initialValue?: string;
 }
 
-export function NumericKeypad({ onValue, onCancel, className = '', initialValue = '' }: NumericKeypadProps) {
+export function NumericKeypad({ onValue, onChange, onCancel, className = '', initialValue = '' }: NumericKeypadProps) {
   const [currentValue, setCurrentValue] = useState(initialValue);
+
+  useEffect(() => {
+    setCurrentValue(initialValue);
+  }, [initialValue]);
 
   const handleKeyPress = useCallback((key: string) => {
     setCurrentValue((prev) => {
+      let nextValue = prev;
+
       if (key === 'backspace') {
-        return prev.slice(0, -1);
+        nextValue = prev.slice(0, -1);
+        onChange?.(nextValue);
+        return nextValue;
       }
       if (key === '.') {
         if (prev.includes('.')) return prev; // Only one decimal allowed
-        if (prev === '') return '0.';
-        return prev + '.';
+        nextValue = prev === '' ? '0.' : `${prev}.`;
+        onChange?.(nextValue);
+        return nextValue;
       }
       if (prev === '0' && key !== '.') {
-        return key; // Prevent leading zeros
+        nextValue = key;
+        onChange?.(nextValue);
+        return nextValue; // Prevent leading zeros
       }
-      return prev + key;
+      nextValue = prev + key;
+      onChange?.(nextValue);
+      return nextValue;
     });
-  }, []);
+  }, [onChange]);
 
   const handleEnter = useCallback(() => {
     onValue(currentValue);
@@ -92,3 +107,6 @@ export function NumericKeypad({ onValue, onCancel, className = '', initialValue 
     </div>
   );
 }
+
+
+

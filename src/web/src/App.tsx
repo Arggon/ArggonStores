@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { PosLayout } from './layouts/PosLayout';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Login } from './pages/Login';
+import { Checkout } from './pages/Checkout';
 
 // Configure React Query Client
 const queryClient = new QueryClient({
@@ -35,7 +36,7 @@ export default function App() {
               element={
                 <ProtectedRoute>
                   <PosLayout>
-                    <div className="p-8 text-center text-2xl font-bold">POS Page Placeholder</div>
+                    <Checkout />
                   </PosLayout>
                 </ProtectedRoute>
               }

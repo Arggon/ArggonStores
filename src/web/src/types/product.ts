@@ -1,13 +1,26 @@
-import type { UnitType } from './common'
+export type UnitType = 'Unit' | 'Weight';
 
-export interface Product {
-  id: string
-  barcode: string
-  name: string
-  description?: string | null
-  price: number
-  unitType: UnitType
-  taxRate: number
-  stock: number
-  category: string
+export interface CategoryDto {
+  id: number;
+  name: string;
+}
+
+export interface ProductDto {
+  id: number;
+  name: string;
+  barcode: string | null;
+  unitPrice: number;
+  unitType: UnitType;
+  taxRate: number;
+  stock: number;
+  isActive: boolean;
+  category: CategoryDto;
+}
+
+export interface PaginatedResponse<T> {
+  items: T[];
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  totalPages: number;
 }
