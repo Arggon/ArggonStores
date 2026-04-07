@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useBarcodeScan } from '../hooks/useBarcodeScan';
 import { useProductSearch } from '../hooks/useProductSearch';
 import type { ProductDto } from '../types/product';
+import { getProductPrice } from '../types/product';
 import { formatMoney } from '../utils/money';
 import { Input } from './ui/Input';
 import { Toast } from './ui/Toast';
@@ -65,7 +66,7 @@ export function ProductSearch({ onProductSelect, onWeightRequired }: ProductSear
                      <div className="flex flex-col">
                        <span className="font-semibold">{product.name}</span>
                        <span className="text-sm text-gray-500">
-                        {formatMoney((product.unitPrice ?? (product as any).price))}{product.unitType === 'Weight' ? '/kg' : ' each'}
+                         {formatMoney(getProductPrice(product))}{product.unitType === 'Weight' ? '/kg' : ' each'}
                        </span>
                      </div>
                      <span className="px-2 py-1 bg-gray-100 text-gray-800 text-xs font-medium rounded">

@@ -6,15 +6,20 @@ export interface CategoryDto {
 }
 
 export interface ProductDto {
-  id: number;
+  id: number | string;
   name: string;
   barcode: string | null;
-  unitPrice: number;
+  unitPrice?: number;
+  price?: number;
   unitType: UnitType;
   taxRate: number;
   stock: number;
   isActive: boolean;
-  category: CategoryDto;
+  category: CategoryDto | { name: string; parentName?: string | null };
+}
+
+export function getProductPrice(product: ProductDto): number {
+  return product.unitPrice ?? product.price ?? 0;
 }
 
 export interface PaginatedResponse<T> {
