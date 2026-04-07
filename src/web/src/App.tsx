@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { useSyncQueue } from './hooks/useSyncQueue';
 import { PosLayout } from './layouts/PosLayout';
 import { Checkout } from './pages/Checkout';
 import { Login } from './pages/Login';
@@ -27,6 +28,16 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
+function PosShell() {
+  const { pendingCount, enqueueAndTrySync, lastSyncError } = useSyncQueue();
+
+  return (
+    <PosLayout pendingCount={pendingCount}>
+      <Checkout enqueueAndTrySync={enqueueAndTrySync} lastSyncError={lastSyncError} />
+    </PosLayout>
+  );
+}
+
 export default function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -39,9 +50,7 @@ export default function App() {
               path="/*"
               element={
                 <ProtectedRoute>
-                  <PosLayout>
-                    <Checkout />
-                  </PosLayout>
+                  <PosShell />
                 </ProtectedRoute>
               }
             />

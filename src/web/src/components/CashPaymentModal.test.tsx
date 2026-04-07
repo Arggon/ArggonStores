@@ -1,32 +1,33 @@
-import { describe, it, expect, vi } from 'vitest';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+
+import type { UseCartResult } from '../hooks/useCart';
 import { CashPaymentModal } from './CashPaymentModal';
-import { useSale } from '../hooks/useSale';
 import { formatMoney } from '../utils/money';
 
-vi.mock('../hooks/useSale', () => ({
-  useSale: vi.fn(),
-}));
-
 describe('CashPaymentModal', () => {
-  const mockCart = {
-    items: [{ productId: '1', quantity: 2, unitType: 'Unit' }],
-  } as any;
+  const mockCart: UseCartResult = {
+    items: [{ productId: '1', productName: 'Milk', barcode: '123', unitType: 'Unit', unitPrice: 5, taxRate: 0.08, quantity: 2, lineTotal: 10 }],
+    addItem: vi.fn(),
+    removeItem: vi.fn(),
+    updateQuantity: vi.fn(),
+    clearCart: vi.fn(),
+    getSubTotal: vi.fn(),
+    getTaxTotal: vi.fn(),
+    getTotal: vi.fn(),
+  };
 
   it('returns null when isOpen is false', () => {
-    vi.mocked(useSale).mockReturnValue({ createSale: vi.fn(), isPending: false } as any);
     const { container } = render(<CashPaymentModal isOpen={false} total={10} onComplete={vi.fn()} onCancel={vi.fn()} cart={mockCart} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it('shows Amount Due when isOpen is true', () => {
-    vi.mocked(useSale).mockReturnValue({ createSale: vi.fn(), isPending: false } as any);
     render(<CashPaymentModal isOpen={true} total={10} onComplete={vi.fn()} onCancel={vi.fn()} cart={mockCart} />);
     expect(screen.getByText(`Amount Due: ${formatMoney(10)}`)).toBeInTheDocument();
   });
 
   it('Complete Sale disabled when cash < total', () => {
-    vi.mocked(useSale).mockReturnValue({ createSale: vi.fn(), isPending: false } as any);
     render(<CashPaymentModal isOpen={true} total={10} onComplete={vi.fn()} onCancel={vi.fn()} cart={mockCart} />);
     
     // Simulate entry of "5"
@@ -39,10 +40,7 @@ describe('CashPaymentModal', () => {
   });
 
   it('Complete Sale enabled and calls onComplete when cash >= total', async () => {
-    const createSale = vi.fn().mockResolvedValue({ id: 'sale-1' });
-    vi.mocked(useSale).mockReturnValue({ createSale, isPending: false } as any);
-
-    const onComplete = vi.fn();
+    const onComplete = vi.fn().mockResolvedValue(undefined);
     render(<CashPaymentModal isOpen={true} total={10} onComplete={onComplete} onCancel={vi.fn()} cart={mockCart} />);
 
     // Enter "20"
@@ -57,12 +55,11 @@ describe('CashPaymentModal', () => {
     fireEvent.click(completeBtn);
 
     await waitFor(() => {
-      expect(createSale).toHaveBeenCalledWith({
+      expect(onComplete).toHaveBeenCalledWith({
         externalId: expect.any(String),
         cashTendered: 20,
-        items: [{ productId: '1', quantity: 2 }]
+        items: [{ productId: '1', quantity: 2 }],
       });
-      expect(onComplete).toHaveBeenCalledWith({ id: 'sale-1' });
     });
   });
 });

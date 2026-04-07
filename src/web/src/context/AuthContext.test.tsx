@@ -28,7 +28,7 @@ function TestComponent() {
 }
 
 describe('AuthContext', () => {
-  const mockUser = { id: '1', username: 'testuser', displayName: 'Test User', role: 'cashier' };
+  const mockUser = { id: '1', username: 'testuser', fullName: 'Test User', role: 'cashier' };
   const mockToken = 'mock-jwt-token';
   
   beforeEach(() => {

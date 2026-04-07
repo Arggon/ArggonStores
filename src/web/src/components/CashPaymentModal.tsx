@@ -1,16 +1,16 @@
 import { useState } from 'react';
+
+import type { UseCartResult } from '../hooks/useCart';
+import type { CreateSaleRequest } from '../types/sale';
+import { formatMoney } from '../utils/money';
 import { Button } from './ui/Button';
 import { NumericKeypad } from './ui/NumericKeypad';
-import { useSale } from '../hooks/useSale';
 import { Toast } from './ui/Toast';
-import { formatMoney } from '../utils/money';
-import type { UseCartResult } from '../hooks/useCart';
-import type { CreateSaleResponse } from '../types/sale';
 
 interface CashPaymentModalProps {
   isOpen: boolean;
   total: number;
-  onComplete: (saleResponse: CreateSaleResponse) => void;
+  onComplete: (saleRequest: CreateSaleRequest) => Promise<void>;
   onCancel: () => void;
   cart: UseCartResult;
 }
@@ -18,22 +18,24 @@ interface CashPaymentModalProps {
 export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart }: CashPaymentModalProps) {
   const [cashTendered, setCashTendered] = useState(0);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const { createSale, isPending } = useSale();
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   if (!isOpen) return null;
 
   const handleComplete = async () => {
     try {
+      setIsSubmitting(true);
       setErrorMsg(null);
       const externalId = crypto.randomUUID();
       const items = cart.items.map(i => ({
         productId: i.productId.toString(),
         quantity: i.unitType === 'Weight' ? (i.weight ?? 0) : i.quantity
       }));
-      const res = await createSale({ externalId, cashTendered, items });
-      onComplete(res);
-    } catch (e: any) {
-      setErrorMsg(e.message || 'An error occurred while creating the sale');
+      await onComplete({ externalId, cashTendered, items });
+    } catch (error) {
+      setErrorMsg(error instanceof Error ? error.message : 'An error occurred while creating the sale');
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -43,7 +45,7 @@ export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart }: 
       <h2>Amount Due: {formatMoney(total)}</h2>
       <NumericKeypad onValue={(v) => setCashTendered(Number(v))} initialValue="" onChange={() => {}} onCancel={onCancel} />
       <p>Change Due: {cashTendered >= total ? formatMoney(cashTendered - total) : 'Insufficient'}</p>
-      <Button disabled={cashTendered < total || isPending} onClick={handleComplete}>
+      <Button disabled={cashTendered < total || isSubmitting} onClick={handleComplete}>
         Complete Sale
       </Button>
       <Button onClick={onCancel}>Cancel</Button>
