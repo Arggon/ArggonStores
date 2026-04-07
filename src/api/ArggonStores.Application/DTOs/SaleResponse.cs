@@ -1,0 +1,16 @@
+namespace ArggonStores.Application.DTOs;
+
+public class SaleResponse
+{
+    public Guid Id { get; set; }
+    public Guid ExternalId { get; set; }
+    public string ReceiptNumber { get; set; } = string.Empty;
+    public List<SaleItemResponse> Items { get; set; } = [];
+    public decimal SubTotal { get; set; }
+    public decimal TaxTotal { get; set; }
+    public decimal Total { get; set; }
+    public decimal CashTendered { get; set; }
+    public decimal ChangeGiven { get; set; }
+    public string CashierName { get; set; } = string.Empty;
+    public DateTime CreatedAt { get; set; }
+}

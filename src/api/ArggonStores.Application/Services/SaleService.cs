@@ -1,0 +1,203 @@
+using ArggonStores.Application.DTOs;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
+
+namespace ArggonStores.Application.Services;
+
+public class SaleService
+{
+    private readonly PosDbContext _context;
+
+    public SaleService(PosDbContext context)
+    {
+        _context = context;
+    }
+
+    public async Task<CreateSaleResult?> CreateSaleAsync(CreateSaleRequest request, Guid cashierId)
+    {
+        var existingSale = await GetSaleByExternalIdAsync(request.ExternalId);
+        if (existingSale is not null)
+        {
+            return new CreateSaleResult(existingSale, false);
+        }
+
+        var now = DateTime.UtcNow;
+        var startOfDay = now.Date;
+        var endOfDay = startOfDay.AddDays(1);
+
+        var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
+        var products = await _context.Products
+            .Where(p => productIds.Contains(p.Id))
+            .ToDictionaryAsync(p => p.Id);
+
+        var saleItems = new List<SaleItem>();
+        decimal subtotal = 0m;
+        decimal taxBase = 0m;
+
+        foreach (var requestItem in request.Items)
+        {
+            if (requestItem.Quantity <= 0)
+            {
+                throw new InvalidOperationException("Quantity must be greater than zero.");
+            }
+
+            if (!products.TryGetValue(requestItem.ProductId, out var product) || !product.IsActive)
+            {
+                throw new InvalidOperationException("Product not found.");
+            }
+
+            if (product.Stock < requestItem.Quantity)
+            {
+                throw new InvalidOperationException("Insufficient stock.");
+            }
+
+            var lineTotal = RoundMoney(product.Price * requestItem.Quantity);
+            subtotal += lineTotal;
+            taxBase += lineTotal * product.TaxRate;
+
+            saleItems.Add(new SaleItem
+            {
+                Id = Guid.NewGuid(),
+                ProductId = product.Id,
+                ProductName = product.Name,
+                Barcode = product.Barcode,
+                UnitPrice = product.Price,
+                Quantity = requestItem.Quantity,
+                TaxRate = product.TaxRate,
+                LineTotal = lineTotal,
+                Weight = product.UnitType == UnitType.Weight ? requestItem.Quantity : null
+            });
+
+            product.Stock -= requestItem.Quantity;
+            product.UpdatedAt = now;
+        }
+
+        subtotal = RoundMoney(subtotal);
+        var taxTotal = RoundMoney(taxBase);
+        var total = RoundMoney(subtotal + taxTotal);
+
+        if (request.CashTendered < total)
+        {
+            throw new InvalidOperationException("Cash tendered is insufficient.");
+        }
+
+        var receiptSequence = await _context.Sales.CountAsync(s => s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay) + 1;
+        var sale = new Sale
+        {
+            Id = Guid.NewGuid(),
+            ExternalId = request.ExternalId,
+            ReceiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}",
+            CashierId = cashierId,
+            SubTotal = subtotal,
+            TaxTotal = taxTotal,
+            Total = total,
+            CashTendered = RoundMoney(request.CashTendered),
+            ChangeGiven = RoundMoney(request.CashTendered - total),
+            Status = SaleStatus.Completed,
+            CreatedAt = now,
+            Items = saleItems
+        };
+
+        var supportsTransaction = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
+        IDbContextTransaction? transaction = null;
+
+        try
+        {
+            if (supportsTransaction)
+            {
+                transaction = await _context.Database.BeginTransactionAsync();
+            }
+
+            await _context.Sales.AddAsync(sale);
+            await _context.SaveChangesAsync();
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync();
+            }
+        }
+        catch
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync();
+            }
+
+            throw;
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
+        }
+
+        var createdSale = await GetSaleByIdAsync(sale.Id)
+            ?? throw new InvalidOperationException("Created sale could not be loaded.");
+
+        return new CreateSaleResult(createdSale, true);
+    }
+
+    public async Task<SaleResponse?> GetSaleByIdAsync(Guid id)
+    {
+        var sale = await _context.Sales
+            .AsNoTracking()
+            .Include(s => s.Items)
+            .Include(s => s.Cashier)
+            .SingleOrDefaultAsync(s => s.Id == id);
+
+        return sale is null ? null : MapSaleResponse(sale);
+    }
+
+    private async Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId)
+    {
+        var sale = await _context.Sales
+            .AsNoTracking()
+            .Include(s => s.Items)
+            .Include(s => s.Cashier)
+            .SingleOrDefaultAsync(s => s.ExternalId == externalId);
+
+        return sale is null ? null : MapSaleResponse(sale);
+    }
+
+    private static SaleResponse MapSaleResponse(Sale sale)
+    {
+        return new SaleResponse
+        {
+            Id = sale.Id,
+            ExternalId = sale.ExternalId,
+            ReceiptNumber = sale.ReceiptNumber,
+            Items = sale.Items
+                .OrderBy(i => i.ProductName)
+                .Select(i => new SaleItemResponse
+                {
+                    ProductId = i.ProductId,
+                    ProductName = i.ProductName,
+                    Barcode = i.Barcode,
+                    UnitPrice = i.UnitPrice,
+                    Quantity = i.Quantity,
+                    TaxRate = i.TaxRate,
+                    LineTotal = i.LineTotal
+                })
+                .ToList(),
+            SubTotal = sale.SubTotal,
+            TaxTotal = sale.TaxTotal,
+            Total = sale.Total,
+            CashTendered = sale.CashTendered,
+            ChangeGiven = sale.ChangeGiven,
+            CashierName = sale.Cashier.FullName,
+            CreatedAt = sale.CreatedAt
+        };
+    }
+
+    private static decimal RoundMoney(decimal value)
+    {
+        return Math.Round(value, 2, MidpointRounding.AwayFromZero);
+    }
+}
+
+public sealed record CreateSaleResult(SaleResponse Sale, bool Created);
