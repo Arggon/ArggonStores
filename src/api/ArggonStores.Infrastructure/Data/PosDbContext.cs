@@ -75,7 +75,7 @@ public class PosDbContext : DbContext
                 .HasMaxLength(100);
 
             // self-referencing nullable FK
-            entity.HasOne<Category>()
+            entity.HasOne(c => c.ParentCategory)
                 .WithMany(c => c.Children)
                 .HasForeignKey(c => c.ParentCategoryId)
                 .IsRequired(false)

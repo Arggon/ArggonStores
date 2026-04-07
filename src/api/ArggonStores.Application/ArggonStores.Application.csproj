@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ArggonStores.Domain\ArggonStores.Domain.csproj" />
+    <ProjectReference Include="..\ArggonStores.Infrastructure\ArggonStores.Infrastructure.csproj" />
   </ItemGroup>
 
   <PropertyGroup>
