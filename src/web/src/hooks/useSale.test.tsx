@@ -24,10 +24,10 @@ describe('useSale', () => {
 
     let res;
     await act(async () => {
-      res = await result.current.createSale({ externalId: 'ext', cashierId: 'cashier', cashTendered: 10, items: [] });
+      res = await result.current.createSale({ externalId: 'ext', cashTendered: 10, items: [] });
     });
 
-    expect(apiClient.post).toHaveBeenCalledWith('/sales', { externalId: 'ext', cashierId: 'cashier', cashTendered: 10, items: [] });
+    expect(apiClient.post).toHaveBeenCalledWith('/sales', { externalId: 'ext', cashTendered: 10, items: [] });
     expect(res).toEqual(mockResponse);
   });
 });

@@ -7,14 +7,13 @@ export interface SaleItem {
   quantity: number
   taxRate: number
   lineTotal: number
-  weight?: number | null
 }
 
 export interface Sale {
   id: string
   externalId: string
   receiptNumber: string
-  cashierId: string
+  cashierName: string
   subTotal: number
   taxTotal: number
   total: number
@@ -27,12 +26,10 @@ export interface Sale {
 export interface CreateSaleItemRequest {
   productId: string
   quantity: number
-  weight?: number | null
 }
 
 export interface CreateSaleRequest {
   externalId: string
-  cashierId: string
   cashTendered: number
   items: CreateSaleItemRequest[]
 }
@@ -41,6 +38,12 @@ export interface CreateSaleResponse {
   id: string
   externalId: string
   receiptNumber: string
+  items: SaleItem[]
+  subTotal: number
+  taxTotal: number
   total: number
-  change: number
+  cashTendered: number
+  changeGiven: number
+  cashierName: string
+  createdAt: string
 }

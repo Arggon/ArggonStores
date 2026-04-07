@@ -1,5 +1,6 @@
 import type { UseCartResult } from '../hooks/useCart';
 import { Button } from './ui/Button';
+import { formatMoney } from '../utils/money';
 
 interface CheckoutPanelProps {
   cart: UseCartResult;
@@ -17,9 +18,9 @@ export function CheckoutPanel({ cart, onPayClick, onCancelClick }: CheckoutPanel
 
   return (
     <div>
-      <p>Subtotal: {cart.getSubTotal()}</p>
-      <p>Tax: {cart.getTaxTotal()}</p>
-      <p>Total: {cart.getTotal()}</p>
+      <p>Subtotal: {formatMoney(cart.getSubTotal())}</p>
+      <p>Tax: {formatMoney(cart.getTaxTotal())}</p>
+      <p>Total: {formatMoney(cart.getTotal())}</p>
       <Button variant="primary" onClick={onPayClick} disabled={cart.items.length === 0}>
         Pay
       </Button>
