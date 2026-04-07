@@ -2,12 +2,17 @@ import { useState } from 'react';
 import { Cart } from '../components/Cart';
 import { ProductSearch } from '../components/ProductSearch';
 import { WeightEntryModal } from '../components/WeightEntryModal';
+import { CheckoutPanel } from '../components/CheckoutPanel';
+import { CashPaymentModal } from '../components/CashPaymentModal';
 import { useCart } from '../hooks/useCart';
 import type { ProductDto } from '../types/product';
+import type { CreateSaleResponse } from '../types/sale';
 
 export function Checkout() {
   const cart = useCart();
   const [weightedProduct, setWeightedProduct] = useState<ProductDto | null>(null);
+  const [showPayModal, setShowPayModal] = useState(false);
+  const [completedSale, setCompletedSale] = useState<CreateSaleResponse | null>(null);
 
   const handleProductSelect = (product: ProductDto) => {
     cart.addItem(product);
@@ -16,6 +21,10 @@ export function Checkout() {
   const handleWeightRequired = (product: ProductDto) => {
     setWeightedProduct(product);
   };
+
+  if (completedSale) {
+    return <div>Sale #{completedSale.receiptNumber} completed</div>;
+  }
 
   return (
     <div className="grid h-full gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(22rem,0.85fr)]">
@@ -31,7 +40,10 @@ export function Checkout() {
         <ProductSearch onProductSelect={handleProductSelect} onWeightRequired={handleWeightRequired} />
       </section>
 
-      <Cart cart={cart} />
+      <div>
+        <Cart cart={cart} />
+        <CheckoutPanel cart={cart} onPayClick={() => setShowPayModal(true)} onCancelClick={() => {}} />
+      </div>
 
       <WeightEntryModal
         product={weightedProduct}
@@ -42,7 +54,18 @@ export function Checkout() {
           }
           setWeightedProduct(null);
         }}
-        />
+      />
+      <CashPaymentModal
+        isOpen={showPayModal}
+        total={cart.getTotal()}
+        onComplete={(res) => {
+          setCompletedSale(res);
+          setShowPayModal(false);
+          cart.clearCart();
+        }}
+        onCancel={() => setShowPayModal(false)}
+        cart={cart}
+      />
     </div>
   );
 }
