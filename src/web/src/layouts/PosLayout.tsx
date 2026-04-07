@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button } from '../components/ui/Button';
-import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../context/AuthContext';
 
 export interface PosLayoutProps {
   children: ReactNode;
@@ -9,23 +9,12 @@ export interface PosLayoutProps {
 
 export function PosLayout({ children }: PosLayoutProps) {
   const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const [cashierName, setCashierName] = useState<string>('Cashier');
-  const navigate = useNavigate();
+  const { user, logout } = useAuth();
+  
+  // Use displayName or username if available, else fallback
+  const cashierName = user?.displayName || user?.username || 'Cashier';
 
   useEffect(() => {
-    // Try to parse user from localStorage
-    try {
-      const userStr = localStorage.getItem('user');
-      if (userStr) {
-        const user = JSON.parse(userStr);
-        if (user && user.name) {
-          setCashierName(user.name);
-        }
-      }
-    } catch (error) {
-      console.error('Failed to parse user from localStorage', error);
-    }
-
     const handleOnline = () => setIsOnline(true);
     const handleOffline = () => setIsOnline(false);
 
@@ -39,9 +28,7 @@ export function PosLayout({ children }: PosLayoutProps) {
   }, []);
 
   const handleLogout = () => {
-    localStorage.removeItem('token');
-    localStorage.removeItem('user');
-    navigate('/login');
+    logout();
   };
 
   return (
