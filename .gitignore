@@ -1,6 +1,7 @@
 # .NET
 bin/
 obj/
+.build-output/
 *.user
 *.suo
 .vs/
