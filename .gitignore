@@ -1,0 +1,15 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+.vs/
+
+# Node.js
+node_modules/
+dist/
+.env
+
+# IDE / OS
+.vscode/
+.DS_Store

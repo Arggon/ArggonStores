@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: arggonstores-postgres
+    environment:
+      POSTGRES_DB: arggon_pos
+      POSTGRES_USER: pos_admin
+      POSTGRES_PASSWORD: pos_dev_password
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U pos_admin -d arggon_pos"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 5s
