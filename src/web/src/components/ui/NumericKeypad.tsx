@@ -69,8 +69,8 @@ export function NumericKeypad({ onValue, onChange, onCancel, className = '', ini
       onKeyDown={handleKeyDown}
       className={`flex flex-col gap-4 max-w-sm w-full outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${className}`}
     >
-      <div className={`bg-white border border-gray-300 rounded-md p-4 text-right text-3xl min-h-[72px] font-mono break-all flex items-center justify-end shadow-inner text-gray-800 ${currentValue === '' ? "before:content-['0']" : ''}`}>
-        {currentValue}
+      <div className="bg-white border border-gray-300 rounded-md p-4 text-right text-3xl min-h-[72px] font-mono break-all flex items-center justify-end shadow-inner text-gray-800">
+        {currentValue || '0'}
       </div>
 
       <div className="grid grid-cols-3 gap-2">
