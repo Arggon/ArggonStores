@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react';
-import { Button } from '../components/ui/Button';
 import { useAuth } from '../context/AuthContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
@@ -8,57 +7,116 @@ export interface PosLayoutProps {
   pendingCount?: number;
 }
 
-export function PosLayout({ children, pendingCount = 0 }: PosLayoutProps) {
-  const { isOnline } = useOnlineStatus();
+export function PosLayout({ children }: PosLayoutProps) {
   const { user, logout } = useAuth();
-
-  const cashierName = user?.fullName || user?.username || 'Cashier';
-
-  const handleLogout = () => {
-    logout();
-  };
-
-  const indicatorText = isOnline
-    ? pendingCount > 0
-      ? `Online (${pendingCount} pending)`
-      : 'Online'
-    : pendingCount > 0
-      ? `Offline (${pendingCount} pending)`
-      : 'Offline';
-
-  const indicatorColor = isOnline && pendingCount === 0 ? 'bg-green-500' : 'bg-orange-500';
+  const { isOnline } = useOnlineStatus();
 
   return (
-    <div className="min-h-screen flex flex-col bg-gray-50 text-gray-900">
-      <header className="bg-slate-900 text-white shadow-md flex items-center justify-between px-6 py-4 sticky top-0 z-10">
-        <div className="flex items-center gap-4">
-          <h1 className="text-xl font-bold tracking-tight">ArggonStores</h1>
-        </div>
-
-        <div className="flex items-center justify-center font-medium">
-          {cashierName}
-        </div>
-
-        <div className="flex items-center gap-6">
-          <div className="flex items-center gap-2 text-sm font-medium" role="status">
-            <span
-              className={`w-3 h-3 rounded-full ${indicatorColor}`}
-            />
-            <span className="opacity-90">{indicatorText}</span>
-          </div>
-          <Button
-            variant="ghost"
-            className="text-white hover:bg-slate-800 active:bg-slate-700"
-            onClick={handleLogout}
+    <div className="flex flex-col h-screen bg-surface overflow-hidden">
+      {/* Header */}
+      <header className="h-16 bg-chrome-dark flex items-center justify-between px-6 shrink-0 z-10">
+        <span className="text-2xl font-extrabold text-white tracking-tight font-headline">
+          ArggonStores POS
+        </span>
+        <div className="flex items-center gap-2">
+          <button className="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors" type="button">
+            <span className="material-symbols-outlined text-[22px]">notifications</span>
+          </button>
+          <button className="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors" type="button">
+            <span className="material-symbols-outlined text-[22px]">wifi</span>
+          </button>
+          <button
+            onClick={logout}
+            className="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors"
+            title="Sign out"
+            type="button"
           >
-            Logout
-          </Button>
+            <span className="material-symbols-outlined text-[22px]">account_circle</span>
+          </button>
         </div>
       </header>
-      
-      <main className="flex-1 w-full max-w-7xl mx-auto flex flex-col p-4 md:p-6 lg:p-8 overflow-auto">
-        {children}
-      </main>
+
+      {/* Body: sidebar + main */}
+      <div className="flex flex-1 overflow-hidden">
+        {/* Sidebar */}
+        <aside className="w-64 bg-chrome-light border-r border-surface-container flex flex-col shrink-0 overflow-y-auto">
+          {/* Cashier info */}
+          <div className="p-5 border-b border-surface-container">
+            <p className="text-sm font-semibold text-on-surface truncate">
+              {user?.fullName ?? user?.username ?? 'Cashier'}
+            </p>
+            <p className="text-xs text-on-surface-variant mt-0.5">Terminal 01</p>
+          </div>
+
+          {/* New Transaction button */}
+          <div className="p-4">
+            <button
+              type="button"
+              className="w-full bg-primary text-on-primary rounded-xl py-2.5 font-bold text-sm shadow-md hover:bg-primary-container transition-colors flex items-center justify-center gap-2"
+            >
+              <span className="material-symbols-outlined text-[18px]">add</span>
+              New Transaction
+            </button>
+          </div>
+
+          {/* Category nav */}
+          <nav className="px-3 flex flex-col gap-1">
+            <p className="text-xs font-semibold text-on-surface-variant uppercase tracking-widest px-2 mb-1">
+              Categories
+            </p>
+            {[
+              { icon: 'bolt', label: 'Quick Actions', active: true },
+              { icon: 'eco', label: 'Produce', active: false },
+              { icon: 'bakery_dining', label: 'Bakery', active: false },
+              { icon: 'shopping_basket', label: 'Grocery', active: false },
+            ].map(({ icon, label, active }) => (
+              <button
+                key={label}
+                type="button"
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                  active
+                    ? 'bg-primary/10 text-primary'
+                    : 'text-on-surface-variant hover:bg-surface-container'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[18px]">{icon}</span>
+                {label}
+              </button>
+            ))}
+          </nav>
+
+          {/* Spacer */}
+          <div className="flex-1" />
+
+          {/* Clear Cart (visual only) */}
+          <div className="p-4 border-t border-surface-container">
+            <button
+              type="button"
+              className="w-full text-secondary hover:bg-secondary/10 rounded-xl py-2 text-sm font-medium transition-colors flex items-center justify-center gap-2"
+            >
+              <span className="material-symbols-outlined text-[18px]">delete_forever</span>
+              Clear Cart
+            </button>
+          </div>
+
+          {/* Online status */}
+          <div className="px-5 pb-4 flex items-center gap-2">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                isOnline ? 'bg-primary animate-pulse' : 'bg-secondary'
+              }`}
+            />
+            <span className="text-xs text-on-surface-variant font-medium">
+              {isOnline ? 'ONLINE' : 'OFFLINE'}
+            </span>
+          </div>
+        </aside>
+
+        {/* Main content */}
+        <main className="flex-1 bg-surface p-6 flex flex-col gap-6 overflow-hidden">
+          {children}
+        </main>
+      </div>
     </div>
   );
 }
