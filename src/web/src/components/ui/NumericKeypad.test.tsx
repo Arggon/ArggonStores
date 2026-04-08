@@ -139,7 +139,7 @@ describe('NumericKeypad', () => {
 
       await user.keyboard('a');
 
-      expect(screen.getByText('0', { selector: 'div' })).toHaveTextContent('0a');
+      expect(screen.getByText('0')).toBeInTheDocument();
     });
 
     it('prevents multiple decimals from keyboard input', async () => {
