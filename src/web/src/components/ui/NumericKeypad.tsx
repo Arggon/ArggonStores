@@ -67,9 +67,9 @@ export function NumericKeypad({ onValue, onChange, onCancel, className = '', ini
       ref={containerRef}
       tabIndex={0}
       onKeyDown={handleKeyDown}
-      className={`flex flex-col gap-4 max-w-sm w-full outline-none focus-visible:ring-2 focus-visible:ring-blue-500 ${className}`}
+      className={`flex flex-col gap-3 w-full bg-surface-container-low rounded-3xl p-4 shadow-inner outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`}
     >
-      <div className="bg-white border border-gray-300 rounded-md p-4 text-right text-3xl min-h-[72px] font-mono break-all flex items-center justify-end shadow-inner text-gray-800">
+      <div className="bg-surface-container-lowest rounded-2xl p-4 text-right text-3xl min-h-[72px] font-headline break-all flex items-center justify-end shadow-inner text-on-surface">
         {currentValue || '0'}
       </div>
 
@@ -79,7 +79,7 @@ export function NumericKeypad({ onValue, onChange, onCancel, className = '', ini
             key={num}
             variant="secondary"
             onClick={() => handleKeyPress(num)}
-            className="min-h-[64px] text-2xl font-semibold"
+            className="min-h-[64px] text-2xl font-semibold transition-transform duration-100 active:translate-y-0.5 active:shadow-inner"
           >
             {num}
           </Button>
@@ -87,7 +87,7 @@ export function NumericKeypad({ onValue, onChange, onCancel, className = '', ini
         <Button
           variant="secondary"
           onClick={() => handleKeyPress('.')}
-          className="min-h-[64px] text-2xl font-semibold"
+          className="min-h-[64px] text-2xl font-semibold transition-transform duration-100 active:translate-y-0.5 active:shadow-inner"
         >
           .
         </Button>
@@ -95,17 +95,17 @@ export function NumericKeypad({ onValue, onChange, onCancel, className = '', ini
           variant="secondary"
           onClick={() => handleKeyPress('0')}
           aria-label="0"
-          className="min-h-[64px] text-2xl font-semibold"
+          className="min-h-[64px] text-2xl font-semibold transition-transform duration-100 active:translate-y-0.5 active:shadow-inner"
         >
           0
         </Button>
         <Button
           variant="secondary"
           onClick={() => handleKeyPress('backspace')}
-          className="min-h-[64px] text-2xl font-semibold"
+          className="min-h-[64px] text-2xl font-semibold transition-transform duration-100 active:translate-y-0.5 active:shadow-inner"
           aria-label="Backspace"
         >
-          ⌫
+          <span className="material-symbols-outlined text-[20px]">backspace</span>
         </Button>
       </div>
 
@@ -113,14 +113,14 @@ export function NumericKeypad({ onValue, onChange, onCancel, className = '', ini
         <Button
           variant="danger"
           onClick={onCancel}
-          className="min-h-[64px] text-xl font-medium"
+          className="min-h-[64px] text-xl font-medium active:scale-[0.98]"
         >
           Cancel
         </Button>
         <Button
           variant="primary"
           onClick={handleEnter}
-          className="min-h-[64px] text-xl font-medium"
+          className="min-h-[64px] text-xl font-medium active:scale-[0.98]"
         >
           Enter
         </Button>
