@@ -47,7 +47,7 @@ export function Cart({ cart }: CartProps) {
             {keyedItems.map(({ item, key }) => (
               <li
                 key={key}
-                className="rounded-2xl bg-surface-container-low p-4 shadow-sm group"
+                className="rounded-2xl bg-surface-container-low p-4 shadow-sm group animate-fade-in transition-all duration-200"
               >
                 <div className="flex items-start justify-between gap-4">
                   <div className="min-w-0 flex-1">
