@@ -23,10 +23,13 @@ describe('CashPaymentModal', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('shows Amount Due when isOpen is true', () => {
+  it('shows Amount Due when isOpen is true', async () => {
     render(<CashPaymentModal isOpen={true} total={10} onComplete={vi.fn()} onCancel={vi.fn()} cart={mockCart} />);
     expect(screen.getByText('Amount Due')).toBeInTheDocument();
     expect(screen.getByText(formatMoney(10))).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Complete Sale' })).toHaveFocus();
+    });
   });
 
   it('Complete Sale disabled when cash < total', async () => {
@@ -37,7 +40,7 @@ describe('CashPaymentModal', () => {
     await userEvent.setup().keyboard('{Enter}');
 
     const completeBtn = screen.getByRole('button', { name: 'Complete Sale' });
-    expect(completeBtn).toBeDisabled();
+    expect(completeBtn).toHaveAttribute('aria-disabled', 'true');
     // Change Due is now shown in the sidebar (CheckoutPanel), not in this modal
     expect(screen.queryByText('Change Due')).not.toBeInTheDocument();
     expect(screen.queryByText('Insufficient')).not.toBeInTheDocument();
@@ -64,6 +67,36 @@ describe('CashPaymentModal', () => {
       expect(onComplete).toHaveBeenCalledWith({
         externalId: expect.any(String),
         cashTendered: 20,
+        items: [{ productId: '1', quantity: 2 }],
+      });
+    });
+  });
+
+  it('cancels on Escape', async () => {
+    const onCancel = vi.fn();
+    render(<CashPaymentModal isOpen={true} total={10} onComplete={vi.fn()} onCancel={onCancel} cart={mockCart} externalCashTendered={10} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Complete Sale' })).toHaveFocus();
+    });
+    await userEvent.setup().keyboard('{Escape}');
+
+    expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+
+  it('submits on Enter when complete sale is focused and cash is sufficient', async () => {
+    const onComplete = vi.fn().mockResolvedValue(undefined);
+    render(<CashPaymentModal isOpen={true} total={10} onComplete={onComplete} onCancel={vi.fn()} cart={mockCart} externalCashTendered={10} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Complete Sale' })).toHaveFocus();
+    });
+    await userEvent.setup().keyboard('{Enter}');
+
+    await waitFor(() => {
+      expect(onComplete).toHaveBeenCalledWith({
+        externalId: expect.any(String),
+        cashTendered: 10,
         items: [{ productId: '1', quantity: 2 }],
       });
     });

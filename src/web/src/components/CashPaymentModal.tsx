@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { UseCartResult } from '../hooks/useCart';
 import type { CreateSaleRequest } from '../types/sale';
@@ -21,10 +21,27 @@ export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart, ex
   const cashTendered = externalCashTendered !== undefined ? externalCashTendered : internalCashTendered;
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const completeButtonRef = useRef<HTMLButtonElement>(null);
+  const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const keypadContainerRef = useRef<HTMLDivElement>(null);
 
-  if (!isOpen) return null;
+  const canComplete = cashTendered >= total && !isSubmitting;
 
-  const handleComplete = async () => {
+  useEffect(() => {
+    if (!isOpen || isSubmitting) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => completeButtonRef.current?.focus(), 0);
+
+    return () => window.clearTimeout(timeoutId);
+  }, [isOpen, isSubmitting]);
+
+  const handleComplete = useCallback(async () => {
+    if (!canComplete) {
+      return;
+    }
+
     try {
       setIsSubmitting(true);
       setErrorMsg(null);
@@ -39,7 +56,51 @@ export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart, ex
     } finally {
       setIsSubmitting(false);
     }
-  };
+  }, [canComplete, cart.items, cashTendered, onComplete]);
+
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const activeElement = document.activeElement;
+      const isInsideKeypad = Boolean(
+        activeElement && keypadContainerRef.current?.contains(activeElement),
+      );
+
+      if (event.key === 'Escape') {
+        if (isInsideKeypad) {
+          return;
+        }
+
+        event.preventDefault();
+        onCancel();
+        return;
+      }
+
+      if (event.key !== 'Enter') {
+        return;
+      }
+
+      if (
+        isInsideKeypad ||
+        activeElement === completeButtonRef.current ||
+        activeElement === cancelButtonRef.current
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      void handleComplete();
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [handleComplete, isOpen, onCancel]);
+
+  if (!isOpen) return null;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
@@ -60,25 +121,31 @@ export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart, ex
               {externalCashTendered > 0 ? formatMoney(externalCashTendered) : '—'}
             </div>
           ) : (
-            <NumericKeypad
-              onValue={(v) => setInternalCashTendered(Number(v))}
-              initialValue=""
-              onChange={() => {}}
-              onCancel={onCancel}
-            />
+            <div ref={keypadContainerRef}>
+              <NumericKeypad
+                onValue={(v) => setInternalCashTendered(Number(v))}
+                initialValue=""
+                onChange={(v) => setInternalCashTendered(Number(v) || 0)}
+                onCancel={onCancel}
+              />
+            </div>
           )}
         </div>
 
         {/* Actions */}
         <Button
+          ref={completeButtonRef}
           variant="gradient"
-          className="w-full py-4 text-xl font-extrabold"
-          disabled={cashTendered < total || isSubmitting}
-          onClick={handleComplete}
+          className={`w-full py-4 text-xl font-extrabold ${!canComplete && !isSubmitting ? 'opacity-50 cursor-not-allowed' : ''}`}
+          aria-disabled={!canComplete}
+          disabled={isSubmitting}
+          onClick={() => void handleComplete()}
+          data-disabled={!canComplete || undefined}
         >
           Complete Sale
         </Button>
         <Button
+          ref={cancelButtonRef}
           variant="ghost"
           className="w-full mt-2 text-on-surface-variant"
           onClick={onCancel}
