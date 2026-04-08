@@ -18,30 +18,21 @@ export function NumericKeypad({ onValue, onChange, onCancel, className = '', ini
   }, [initialValue]);
 
   const handleKeyPress = useCallback((key: string) => {
-    setCurrentValue((prev) => {
-      let nextValue = prev;
-
-      if (key === 'backspace') {
-        nextValue = prev.slice(0, -1);
-        onChange?.(nextValue);
-        return nextValue;
-      }
+    const nextValue = (() => {
+      if (key === 'backspace') return currentValue.slice(0, -1);
       if (key === '.') {
-        if (prev.includes('.')) return prev; // Only one decimal allowed
-        nextValue = prev === '' ? '0.' : `${prev}.`;
-        onChange?.(nextValue);
-        return nextValue;
+        if (currentValue.includes('.')) return currentValue; // Only one decimal allowed
+        return currentValue === '' ? '0.' : `${currentValue}.`;
       }
-      if (prev === '0' && key !== '.') {
-        nextValue = key;
-        onChange?.(nextValue);
-        return nextValue; // Prevent leading zeros
+      if (currentValue === '0' && key !== '.') {
+        return key; // Prevent leading zeros
       }
-      nextValue = prev + key;
-      onChange?.(nextValue);
-      return nextValue;
-    });
-  }, [onChange]);
+      return currentValue + key;
+    })();
+
+    setCurrentValue(nextValue);
+    onChange?.(nextValue);
+  }, [currentValue, onChange]);
 
   const handleEnter = useCallback(() => {
     onValue(currentValue);
