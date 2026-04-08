@@ -14,7 +14,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className={`flex flex-col gap-1 ${className}`}>
         {label && (
-          <label htmlFor={inputId} className="text-sm font-medium text-gray-700">
+          <label htmlFor={inputId} className="text-sm font-medium text-on-surface-variant">
             {label}
           </label>
         )}
@@ -22,15 +22,15 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           id={inputId}
           ref={ref}
           className={`
-            border rounded-md px-4 py-3 text-lg 
-            min-h-[44px] transition-colors
-            focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500
-            disabled:bg-gray-100 disabled:text-gray-500 disabled:cursor-not-allowed
-            ${error ? 'border-red-500 focus:ring-red-500 focus:border-red-500' : 'border-gray-300'}
+            rounded-xl bg-surface-container-low px-4 py-3 text-lg
+            min-h-[44px] font-body transition-all duration-200
+            focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent
+            disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-60 disabled:cursor-not-allowed
+            ${error ? 'ring-2 ring-error focus:ring-error' : ''}
           `}
           {...props}
         />
-        {error && <span className="text-sm text-red-600">{error}</span>}
+        {error && <span className="text-sm text-error">{error}</span>}
       </div>
     );
   }
