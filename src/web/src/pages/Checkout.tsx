@@ -5,6 +5,7 @@ import { CashPaymentModal } from "../components/CashPaymentModal";
 import { CheckoutPanel } from "../components/CheckoutPanel";
 import { ProductSearch } from "../components/ProductSearch";
 import { Receipt } from "../components/Receipt";
+import { NumericKeypad } from "../components/ui/NumericKeypad";
 import { Toast } from "../components/ui/Toast";
 import { WeightEntryModal } from "../components/WeightEntryModal";
 import { useAuth } from "../context/AuthContext";
@@ -73,6 +74,7 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
 		null,
 	);
 	const [statusMessage, setStatusMessage] = useState<string | null>(null);
+	const [keypadValue, setKeypadValue] = useState('');
 
 	const handleProductSelect = (product: ProductDto) => {
 		cart.addItem(product);
@@ -141,7 +143,7 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
 	}
 
 	return (
-		<div className="grid h-full gap-6 lg:grid-cols-[minmax(0,1.15fr)_minmax(22rem,0.85fr)]">
+		<div className="grid h-full grid-cols-12 gap-6">
 			{statusMessage && (
 				<Toast
 					message={statusMessage}
@@ -152,25 +154,23 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
 			{lastSyncError && (
 				<Toast message={lastSyncError} type="error" onClose={() => undefined} />
 			)}
-			<section className="rounded-[2rem] border border-slate-200 bg-white p-6 shadow-[0_28px_80px_rgba(15,23,42,0.08)]">
-				<div className="mb-6 rounded-[1.5rem] border border-slate-200 bg-[radial-gradient(circle_at_top_right,_rgba(59,130,246,0.16),_transparent_48%),linear-gradient(135deg,_#ffffff,_#f8fafc)] px-5 py-5">
-					<p className="text-xs font-semibold uppercase tracking-[0.3em] text-slate-500">
-						Grocery POS
-					</p>
-					<h1 className="mt-2 text-3xl font-black text-slate-900">Checkout</h1>
-					<p className="mt-2 max-w-2xl text-sm text-slate-500">
-						Search products, scan duplicates to increment quantities, and
-						capture variable weights for produce.
-					</p>
-				</div>
-
+			<section className="col-span-8 flex flex-col gap-6 overflow-hidden bg-surface rounded-3xl p-6 shadow-[0px_20px_40px_rgba(25,28,30,0.06)]">
 				<ProductSearch
 					onProductSelect={handleProductSelect}
 					onWeightRequired={handleWeightRequired}
 				/>
+				<div className="flex-1 overflow-y-auto" />
+				<div className="bg-surface-container-low rounded-3xl p-5 shadow-inner shrink-0">
+					<NumericKeypad
+						initialValue={keypadValue}
+						onChange={setKeypadValue}
+						onValue={setKeypadValue}
+						onCancel={() => setKeypadValue('')}
+					/>
+				</div>
 			</section>
 
-			<div>
+			<div className="col-span-4 flex flex-col gap-4">
 				<Cart cart={cart} />
 				<CheckoutPanel
 					cart={cart}
@@ -195,6 +195,7 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
 				onComplete={handleCompleteSale}
 				onCancel={() => setShowPayModal(false)}
 				cart={cart}
+				externalCashTendered={Number(keypadValue) || 0}
 			/>
 		</div>
 	);

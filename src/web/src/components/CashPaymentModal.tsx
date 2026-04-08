@@ -13,10 +13,12 @@ interface CashPaymentModalProps {
   onComplete: (saleRequest: CreateSaleRequest) => Promise<void>;
   onCancel: () => void;
   cart: UseCartResult;
+  externalCashTendered?: number;
 }
 
-export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart }: CashPaymentModalProps) {
-  const [cashTendered, setCashTendered] = useState(0);
+export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart, externalCashTendered }: CashPaymentModalProps) {
+  const [internalCashTendered, setInternalCashTendered] = useState(0);
+  const cashTendered = externalCashTendered !== undefined ? externalCashTendered : internalCashTendered;
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -43,7 +45,9 @@ export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart }: 
     <div>
       {errorMsg && <Toast message={errorMsg} type="error" onClose={() => setErrorMsg(null)} />}
       <h2>Amount Due: {formatMoney(total)}</h2>
-      <NumericKeypad onValue={(v) => setCashTendered(Number(v))} initialValue="" onChange={() => {}} onCancel={onCancel} />
+      {externalCashTendered === undefined && (
+        <NumericKeypad onValue={(v) => setInternalCashTendered(Number(v))} initialValue="" onChange={() => {}} onCancel={onCancel} />
+      )}
       <p>Change Due: {cashTendered >= total ? formatMoney(cashTendered - total) : 'Insufficient'}</p>
       <Button disabled={cashTendered < total || isSubmitting} onClick={handleComplete}>
         Complete Sale
