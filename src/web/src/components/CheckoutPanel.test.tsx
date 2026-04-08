@@ -12,7 +12,7 @@ describe('CheckoutPanel', () => {
       clearCart: vi.fn(),
     } as any;
 
-    render(<CheckoutPanel cart={cart} onPayClick={vi.fn()} onCancelClick={vi.fn()} />);
+    render(<CheckoutPanel cart={cart} onPayClick={vi.fn()} />);
     const payBtn = screen.getByRole('button', { name: /PAY NOW/i });
     expect(payBtn).toBeDisabled();
   });
@@ -27,14 +27,14 @@ describe('CheckoutPanel', () => {
       clearCart: vi.fn(),
     } as any;
 
-    render(<CheckoutPanel cart={cart} onPayClick={onPayClick} onCancelClick={vi.fn()} />);
+    render(<CheckoutPanel cart={cart} onPayClick={onPayClick} />);
     const payBtn = screen.getByRole('button', { name: /PAY NOW/i });
     expect(payBtn).not.toBeDisabled();
     fireEvent.click(payBtn);
     expect(onPayClick).toHaveBeenCalled();
   });
 
-  it('hides Cancel button when cart is empty', () => {
+  it('does not render a cancel transaction button', () => {
     const cart = {
       items: [],
       getSubTotal: () => 0,
@@ -43,29 +43,7 @@ describe('CheckoutPanel', () => {
       clearCart: vi.fn(),
     } as any;
 
-    render(<CheckoutPanel cart={cart} onPayClick={vi.fn()} onCancelClick={vi.fn()} />);
+    render(<CheckoutPanel cart={cart} onPayClick={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Cancel Transaction' })).not.toBeInTheDocument();
-  });
-
-  it('shows Cancel button when cart has items and confirms before clearing', () => {
-    const cart = {
-      items: [{ productId: '1', quantity: 1 }],
-      getSubTotal: () => 10,
-      getTaxTotal: () => 1,
-      getTotal: () => 11,
-      clearCart: vi.fn(),
-    } as any;
-
-    vi.spyOn(window, 'confirm').mockReturnValue(true);
-    const onCancelClick = vi.fn();
-
-    render(<CheckoutPanel cart={cart} onPayClick={vi.fn()} onCancelClick={onCancelClick} />);
-    const cancelBtn = screen.getByRole('button', { name: 'Cancel Transaction' });
-    expect(cancelBtn).toBeInTheDocument();
-    
-    fireEvent.click(cancelBtn);
-    expect(window.confirm).toHaveBeenCalledWith('Cancel this transaction? All items will be removed.');
-    expect(cart.clearCart).toHaveBeenCalled();
-    expect(onCancelClick).toHaveBeenCalled();
   });
 });

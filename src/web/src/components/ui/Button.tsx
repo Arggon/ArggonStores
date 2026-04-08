@@ -1,3 +1,4 @@
+import { forwardRef } from 'react';
 import type { ButtonHTMLAttributes } from 'react';
 import { LoadingSpinner } from './LoadingSpinner';
 
@@ -10,15 +11,18 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
 }
 
-export function Button({
-  variant = 'primary',
-  size = 'md',
-  loading = false,
-  className = '',
-  disabled,
-  children,
-  ...props
-}: ButtonProps) {
+export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
+  {
+    variant = 'primary',
+    size = 'md',
+    loading = false,
+    className = '',
+    disabled,
+    children,
+    ...props
+  },
+  ref,
+) {
   const baseStyles = 'inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] min-w-[44px]';
   
   const sizeStyles = {
@@ -41,6 +45,7 @@ export function Button({
 
   return (
     <button
+      ref={ref}
       disabled={disabled || loading}
       className={classes}
       {...props}
@@ -49,4 +54,4 @@ export function Button({
       {children}
     </button>
   );
-}
+});

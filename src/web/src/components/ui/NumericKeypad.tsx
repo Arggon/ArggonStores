@@ -109,22 +109,6 @@ export function NumericKeypad({ onValue, onChange, onCancel, className = '', ini
         </Button>
       </div>
 
-      <div className="grid grid-cols-2 gap-2">
-        <Button
-          variant="danger"
-          onClick={onCancel}
-          className="min-h-[64px] text-xl font-medium active:scale-[0.98]"
-        >
-          Cancel
-        </Button>
-        <Button
-          variant="primary"
-          onClick={handleEnter}
-          className="min-h-[64px] text-xl font-medium active:scale-[0.98]"
-        >
-          Enter
-        </Button>
-      </div>
     </div>
   );
 }

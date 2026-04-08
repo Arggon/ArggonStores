@@ -7,6 +7,7 @@ import { ProductSearch } from "../components/ProductSearch";
 import { Receipt } from "../components/Receipt";
 import { NumericKeypad } from "../components/ui/NumericKeypad";
 import { Toast } from "../components/ui/Toast";
+import { UnitProductModal } from "../components/UnitProductModal";
 import { WeightEntryModal } from "../components/WeightEntryModal";
 import { useAuth } from "../context/AuthContext";
 import { useCart } from "../hooks/useCart";
@@ -69,6 +70,7 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
 	const [weightedProduct, setWeightedProduct] = useState<ProductDto | null>(
 		null,
 	);
+	const [unitProduct, setUnitProduct] = useState<ProductDto | null>(null);
 	const [showPayModal, setShowPayModal] = useState(false);
 	const [completedSale, setCompletedSale] = useState<CreateSaleResponse | null>(
 		null,
@@ -77,7 +79,7 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
 	const [keypadValue, setKeypadValue] = useState('');
 
 	const handleProductSelect = (product: ProductDto) => {
-		cart.addItem(product);
+		setUnitProduct(product);
 	};
 
 	const handleWeightRequired = (product: ProductDto) => {
@@ -175,7 +177,7 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
 				<CheckoutPanel
 					cart={cart}
 					onPayClick={() => setShowPayModal(true)}
-					onCancelClick={() => {}}
+					cashTendered={Number(keypadValue) || 0}
 				/>
 			</div>
 
@@ -187,6 +189,16 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
 						cart.addItem(weightedProduct, weight);
 					}
 					setWeightedProduct(null);
+				}}
+			/>
+			<UnitProductModal
+				product={unitProduct}
+				onCancel={() => setUnitProduct(null)}
+				onConfirm={(quantity) => {
+					if (unitProduct) {
+						cart.addItem(unitProduct, undefined, quantity);
+					}
+					setUnitProduct(null);
 				}}
 			/>
 			<CashPaymentModal

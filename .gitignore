@@ -17,3 +17,7 @@ dist/
 
 # Playwright
 .playwright-mcp/
+
+# .sisyphus
+.sisyphus/evidence/
+.sisyphus/drafts/

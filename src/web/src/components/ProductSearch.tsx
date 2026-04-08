@@ -46,6 +46,7 @@ export function ProductSearch({ onProductSelect, onWeightRequired }: ProductSear
             search
           </span>
           <Input
+            id="pos-product-search"
             ref={inputRef}
             type="text"
             placeholder="Scan barcode or search by name..."

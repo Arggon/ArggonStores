@@ -94,6 +94,7 @@ export function Cart({ cart }: CartProps) {
         </dl>
 
         <Button
+          id="pos-clear-cart"
           type="button"
           variant="ghost"
           className="mt-5 w-full text-secondary hover:bg-secondary/10"
@@ -101,6 +102,7 @@ export function Cart({ cart }: CartProps) {
         >
           Clear Cart
         </Button>
+
       </div>
     </section>
   );
