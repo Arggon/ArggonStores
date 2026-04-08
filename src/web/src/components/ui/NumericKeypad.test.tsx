@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { NumericKeypad } from './NumericKeypad';
 
 describe('NumericKeypad', () => {
-  it('calls onValue with correct value sequence when Enter is pressed', () => {
+  it('calls onValue with correct value sequence when Enter is pressed', async () => {
     const handleValue = vi.fn();
     render(<NumericKeypad onValue={handleValue} />);
 
@@ -15,24 +15,24 @@ describe('NumericKeypad', () => {
     fireEvent.click(screen.getByRole('button', { name: '5' }));
     
     // Press Enter
-    fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
+    await userEvent.setup().keyboard('{Enter}');
     
     expect(handleValue).toHaveBeenCalledWith('12.5');
   });
 
-  it('removes last character when backspace is clicked', () => {
+  it('removes last character when backspace is clicked', async () => {
     const handleValue = vi.fn();
     render(<NumericKeypad onValue={handleValue} />);
 
     fireEvent.click(screen.getByRole('button', { name: '1' }));
     fireEvent.click(screen.getByRole('button', { name: '2' }));
     fireEvent.click(screen.getByRole('button', { name: 'Backspace' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
+    await userEvent.setup().keyboard('{Enter}');
     
     expect(handleValue).toHaveBeenCalledWith('1');
   });
 
-  it('prevents multiple decimal points', () => {
+  it('prevents multiple decimal points', async () => {
     const handleValue = vi.fn();
     render(<NumericKeypad onValue={handleValue} />);
 
@@ -42,7 +42,7 @@ describe('NumericKeypad', () => {
     fireEvent.click(screen.getByRole('button', { name: '.' })); // Should be ignored
     fireEvent.click(screen.getByRole('button', { name: '5' }));
     
-    fireEvent.click(screen.getByRole('button', { name: 'Enter' }));
+    await userEvent.setup().keyboard('{Enter}');
     
     expect(handleValue).toHaveBeenCalledWith('1.55');
   });
@@ -67,13 +67,13 @@ describe('NumericKeypad', () => {
 
     });
 
-    it('calls onCancel when Cancel is clicked', () => {
+    it('calls onCancel when Escape is pressed', async () => {
       const handleValue = vi.fn();
       const handleCancel = vi.fn();
 
       render(<NumericKeypad onValue={handleValue} onCancel={handleCancel} />);
 
-      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      await userEvent.setup().keyboard('{Escape}');
 
       expect(handleCancel).toHaveBeenCalled();
     });

@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 
 import type { UseCartResult } from '../hooks/useCart';
@@ -28,17 +29,18 @@ describe('CashPaymentModal', () => {
     expect(screen.getByText(formatMoney(10))).toBeInTheDocument();
   });
 
-  it('Complete Sale disabled when cash < total', () => {
+  it('Complete Sale disabled when cash < total', async () => {
     render(<CashPaymentModal isOpen={true} total={10} onComplete={vi.fn()} onCancel={vi.fn()} cart={mockCart} />);
     
     // Simulate entry of "5"
     fireEvent.click(screen.getByText('5'));
-    fireEvent.click(screen.getByText('Enter'));
+    await userEvent.setup().keyboard('{Enter}');
 
     const completeBtn = screen.getByRole('button', { name: 'Complete Sale' });
     expect(completeBtn).toBeDisabled();
-    expect(screen.getByText('Change Due')).toBeInTheDocument();
-    expect(screen.getByText('Insufficient')).toBeInTheDocument();
+    // Change Due is now shown in the sidebar (CheckoutPanel), not in this modal
+    expect(screen.queryByText('Change Due')).not.toBeInTheDocument();
+    expect(screen.queryByText('Insufficient')).not.toBeInTheDocument();
   });
 
   it('Complete Sale enabled and calls onComplete when cash >= total', async () => {
@@ -48,11 +50,12 @@ describe('CashPaymentModal', () => {
     // Enter "20"
     fireEvent.click(screen.getByText('2'));
     fireEvent.click(screen.getByText('0'));
-    fireEvent.click(screen.getByText('Enter'));
+    await userEvent.setup().keyboard('{Enter}');
 
     const completeBtn = screen.getByRole('button', { name: 'Complete Sale' });
     expect(completeBtn).not.toBeDisabled();
-    expect(screen.getByText('Change Due')).toBeInTheDocument();
+    // Change Due is now shown in the sidebar (CheckoutPanel), not in this modal
+    expect(screen.queryByText('Change Due')).not.toBeInTheDocument();
     expect(screen.getAllByText(formatMoney(10)).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(completeBtn);

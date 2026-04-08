@@ -18,17 +18,6 @@ export function PosLayout({ children }: PosLayoutProps) {
         <span className="text-2xl font-extrabold text-white tracking-tight font-headline">
           ArggonStores POS
         </span>
-        <nav className="hidden md:flex items-center gap-6">
-          {['Dashboard', 'Inventory', 'Reports', 'Settings'].map((item) => (
-            <a
-              key={item}
-              href="#"
-              className="text-sm font-medium text-white/60 hover:text-white transition-colors"
-            >
-              {item}
-            </a>
-          ))}
-        </nav>
         <div className="flex items-center gap-2">
           <button className="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors" type="button">
             <span className="material-symbols-outlined text-[22px]">notifications</span>
@@ -70,31 +59,6 @@ export function PosLayout({ children }: PosLayoutProps) {
             </button>
           </div>
 
-          {/* Category nav */}
-          <nav className="px-3 flex flex-col gap-1">
-            <p className="text-xs font-semibold text-on-surface-variant uppercase tracking-widest px-2 mb-1">
-              Categories
-            </p>
-            {[
-              { icon: 'bolt', label: 'Quick Actions', active: true },
-              { icon: 'eco', label: 'Produce', active: false },
-              { icon: 'bakery_dining', label: 'Bakery', active: false },
-              { icon: 'shopping_basket', label: 'Grocery', active: false },
-            ].map(({ icon, label, active }) => (
-              <button
-                key={label}
-                type="button"
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 ${
-                  active
-                    ? 'bg-primary/10 text-primary'
-                    : 'text-on-surface-variant hover:bg-surface-container'
-                }`}
-              >
-                <span className="material-symbols-outlined text-[18px]">{icon}</span>
-                {label}
-              </button>
-            ))}
-          </nav>
 
           {/* Spacer */}
           <div className="flex-1" />

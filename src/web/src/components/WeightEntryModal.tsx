@@ -43,8 +43,8 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
 
   const unitPrice = getProductPrice(product);
 
-  const handleAddToCart = () => {
-    const validationMessage = validateWeight(numericWeight);
+  const handleAddToCart = (weightToValidate = numericWeight) => {
+    const validationMessage = validateWeight(weightToValidate);
 
     if (validationMessage) {
       setError(validationMessage);
@@ -52,7 +52,7 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
     }
 
     setError(null);
-    onConfirm(numericWeight);
+    onConfirm(weightToValidate);
   };
 
   return (
@@ -86,6 +86,7 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
               onValue={(value) => {
                 setDraftWeight(value);
                 setError(null);
+                handleAddToCart(Number(value));
               }}
               onCancel={onCancel}
               initialValue={draftWeight}
@@ -97,9 +98,11 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
           <div className="grid grid-cols-2 gap-3">
             <Button type="button" variant="ghost" className="text-on-surface-variant" onClick={onCancel}>
               Cancel
+              <kbd className="ml-2 text-xs font-mono px-1.5 py-0.5 rounded bg-on-surface-variant/20 text-on-surface-variant/70">Esc</kbd>
             </Button>
-            <Button type="button" variant="primary" onClick={handleAddToCart}>
+            <Button type="button" variant="primary" onClick={() => handleAddToCart()}>
               Add to Cart
+              <kbd className="ml-2 text-xs font-mono px-1.5 py-0.5 rounded bg-white/20 text-white/70">↵</kbd>
             </Button>
           </div>
         </div>

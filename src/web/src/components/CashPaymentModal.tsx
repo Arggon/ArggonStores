@@ -69,17 +69,6 @@ export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart, ex
           )}
         </div>
 
-        {/* Divider */}
-        <div className="bg-surface-container-high h-px my-4" />
-
-        {/* Change Due */}
-        <div className="flex items-center justify-between mb-6">
-          <p className="text-sm font-label uppercase tracking-widest text-on-surface-variant">Change Due</p>
-          <p className={`text-3xl font-headline font-black ${cashTendered >= total ? 'text-primary' : 'text-error'}`}>
-            {cashTendered >= total ? formatMoney(cashTendered - total) : 'Insufficient'}
-          </p>
-        </div>
-
         {/* Actions */}
         <Button
           variant="gradient"
