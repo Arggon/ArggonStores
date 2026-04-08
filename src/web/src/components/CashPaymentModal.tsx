@@ -42,17 +42,61 @@ export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart, ex
   };
 
   return (
-    <div>
-      {errorMsg && <Toast message={errorMsg} type="error" onClose={() => setErrorMsg(null)} />}
-      <h2>Amount Due: {formatMoney(total)}</h2>
-      {externalCashTendered === undefined && (
-        <NumericKeypad onValue={(v) => setInternalCashTendered(Number(v))} initialValue="" onChange={() => {}} onCancel={onCancel} />
-      )}
-      <p>Change Due: {cashTendered >= total ? formatMoney(cashTendered - total) : 'Insufficient'}</p>
-      <Button disabled={cashTendered < total || isSubmitting} onClick={handleComplete}>
-        Complete Sale
-      </Button>
-      <Button onClick={onCancel}>Cancel</Button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4">
+      <div className="w-full max-w-lg glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] p-8">
+        {errorMsg && <Toast message={errorMsg} type="error" onClose={() => setErrorMsg(null)} />}
+
+        {/* Header */}
+        <div className="text-center mb-6">
+          <p className="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-1">Amount Due</p>
+          <p className="text-4xl font-headline font-black text-primary">{formatMoney(total)}</p>
+        </div>
+
+        {/* Cash Tendered */}
+        <div className="mb-4">
+          <p className="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-2">Cash Tendered</p>
+          {externalCashTendered !== undefined ? (
+            <div className="bg-surface-container-low rounded-2xl p-4 text-3xl font-mono text-on-surface text-right">
+              {externalCashTendered > 0 ? formatMoney(externalCashTendered) : '—'}
+            </div>
+          ) : (
+            <NumericKeypad
+              onValue={(v) => setInternalCashTendered(Number(v))}
+              initialValue=""
+              onChange={() => {}}
+              onCancel={onCancel}
+            />
+          )}
+        </div>
+
+        {/* Divider */}
+        <div className="bg-surface-container-high h-px my-4" />
+
+        {/* Change Due */}
+        <div className="flex items-center justify-between mb-6">
+          <p className="text-sm font-label uppercase tracking-widest text-on-surface-variant">Change Due</p>
+          <p className={`text-3xl font-headline font-black ${cashTendered >= total ? 'text-primary' : 'text-error'}`}>
+            {cashTendered >= total ? formatMoney(cashTendered - total) : 'Insufficient'}
+          </p>
+        </div>
+
+        {/* Actions */}
+        <Button
+          variant="gradient"
+          className="w-full py-4 text-xl font-extrabold"
+          disabled={cashTendered < total || isSubmitting}
+          onClick={handleComplete}
+        >
+          Complete Sale
+        </Button>
+        <Button
+          variant="ghost"
+          className="w-full mt-2 text-on-surface-variant"
+          onClick={onCancel}
+        >
+          Cancel
+        </Button>
+      </div>
     </div>
   );
 }
