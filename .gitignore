@@ -21,3 +21,6 @@ dist/
 # .sisyphus
 .sisyphus/evidence/
 .sisyphus/drafts/
+
+# opencode
+*.Identifier
