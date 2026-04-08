@@ -68,7 +68,7 @@ export function PosLayout({ children }: PosLayoutProps) {
         return;
       }
 
-      if (key === 'n') {
+      if (key === 'l') {
         event.preventDefault();
 
         if (editableTarget) {
