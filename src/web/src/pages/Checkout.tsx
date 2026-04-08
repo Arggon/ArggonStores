@@ -177,7 +177,6 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
 				<CheckoutPanel
 					cart={cart}
 					onPayClick={() => setShowPayModal(true)}
-					onCancelClick={() => {}}
 					cashTendered={Number(keypadValue) || 0}
 				/>
 			</div>

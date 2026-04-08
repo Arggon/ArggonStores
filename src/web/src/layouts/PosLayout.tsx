@@ -1,6 +1,30 @@
+import { useEffect } from 'react';
 import type { ReactNode } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+
+const SEARCH_INPUT_ID = 'pos-product-search';
+const PAY_BUTTON_ID = 'pos-pay-now';
+const CLEAR_CART_BUTTON_ID = 'pos-clear-cart';
+
+function getEditableTarget(target: EventTarget | null) {
+  if (!(target instanceof HTMLElement)) {
+    return null;
+  }
+
+  const tagName = target.tagName.toLowerCase();
+
+  if (
+    tagName === 'input' ||
+    tagName === 'textarea' ||
+    tagName === 'select' ||
+    target.isContentEditable
+  ) {
+    return target;
+  }
+
+  return target.closest('input, textarea, select, [contenteditable="true"]');
+}
 
 export interface PosLayoutProps {
   children: ReactNode;
@@ -10,6 +34,55 @@ export interface PosLayoutProps {
 export function PosLayout({ children }: PosLayoutProps) {
   const { user, logout } = useAuth();
   const { isOnline } = useOnlineStatus();
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey)) {
+        return;
+      }
+
+      const key = event.key.toLowerCase();
+
+      if (key === 'k') {
+        event.preventDefault();
+        const searchInput = document.getElementById(SEARCH_INPUT_ID);
+
+        if (searchInput instanceof HTMLInputElement) {
+          searchInput.focus();
+          searchInput.select();
+        }
+
+        return;
+      }
+
+      const editableTarget = getEditableTarget(event.target);
+
+      if (key === 'p') {
+        event.preventDefault();
+
+        if (editableTarget) {
+          return;
+        }
+
+        document.getElementById(PAY_BUTTON_ID)?.click();
+        return;
+      }
+
+      if (key === 'n') {
+        event.preventDefault();
+
+        if (editableTarget) {
+          return;
+        }
+
+        document.getElementById(CLEAR_CART_BUTTON_ID)?.click();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
 
   return (
     <div className="flex flex-col h-screen bg-surface overflow-hidden">
@@ -48,31 +121,8 @@ export function PosLayout({ children }: PosLayoutProps) {
             <p className="text-xs text-on-surface-variant mt-0.5">Terminal 01</p>
           </div>
 
-          {/* New Transaction button */}
-          <div className="p-4">
-            <button
-              type="button"
-              className="w-full bg-primary text-on-primary rounded-xl py-2.5 font-bold text-sm shadow-md hover:bg-primary-container transition-colors flex items-center justify-center gap-2"
-            >
-              <span className="material-symbols-outlined text-[18px]">add</span>
-              New Transaction
-            </button>
-          </div>
-
-
           {/* Spacer */}
           <div className="flex-1" />
-
-          {/* Clear Cart (visual only) */}
-          <div className="p-4 bg-surface-container-lowest/30">
-            <button
-              type="button"
-              className="w-full text-secondary hover:bg-secondary/10 rounded-xl py-2 text-sm font-medium transition-colors flex items-center justify-center gap-2"
-            >
-              <span className="material-symbols-outlined text-[18px]">delete_forever</span>
-              Clear Cart
-            </button>
-          </div>
 
           {/* Online status */}
           <div className="px-5 pb-4 flex items-center gap-2">
