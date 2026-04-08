@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { NumericKeypad } from './NumericKeypad';
 
@@ -75,6 +76,80 @@ describe('NumericKeypad', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
 
       expect(handleCancel).toHaveBeenCalled();
+    });
+  });
+
+  describe('keyboard input', () => {
+    it('enters a digit key into the display', async () => {
+      const user = userEvent.setup();
+
+      render(<NumericKeypad onValue={vi.fn()} />);
+
+      await user.keyboard('1');
+
+      expect(screen.getByText('1', { selector: 'div' })).toBeInTheDocument();
+    });
+
+    it('enters decimal values from the keyboard', async () => {
+      const user = userEvent.setup();
+
+      render(<NumericKeypad onValue={vi.fn()} />);
+
+      await user.keyboard('1.5');
+
+      expect(screen.getByText('1.5', { selector: 'div' })).toBeInTheDocument();
+    });
+
+    it('removes the last digit on backspace', async () => {
+      const user = userEvent.setup();
+
+      render(<NumericKeypad onValue={vi.fn()} />);
+
+      await user.keyboard('12{Backspace}');
+
+      expect(screen.getByText('1', { selector: 'div' })).toBeInTheDocument();
+    });
+
+    it('submits the value on Enter', async () => {
+      const user = userEvent.setup();
+      const handleValue = vi.fn();
+
+      render(<NumericKeypad onValue={handleValue} />);
+
+      await user.keyboard('42{Enter}');
+
+      expect(handleValue).toHaveBeenCalledWith('42');
+    });
+
+    it('cancels on Escape', async () => {
+      const user = userEvent.setup();
+      const handleCancel = vi.fn();
+
+      render(<NumericKeypad onValue={vi.fn()} onCancel={handleCancel} />);
+
+      await user.keyboard('{Escape}');
+
+      expect(handleCancel).toHaveBeenCalled();
+    });
+
+    it('ignores non-numeric keys', async () => {
+      const user = userEvent.setup();
+
+      render(<NumericKeypad onValue={vi.fn()} />);
+
+      await user.keyboard('a');
+
+      expect(screen.getByText('0', { selector: 'div' })).toHaveTextContent('0a');
+    });
+
+    it('prevents multiple decimals from keyboard input', async () => {
+      const user = userEvent.setup();
+
+      render(<NumericKeypad onValue={vi.fn()} />);
+
+      await user.keyboard('1.5.3');
+
+      expect(screen.getByText('1.53', { selector: 'div' })).toBeInTheDocument();
     });
   });
 });
