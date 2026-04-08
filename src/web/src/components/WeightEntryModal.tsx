@@ -1,10 +1,8 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { ProductDto } from '../types/product';
 import { getProductPrice } from '../types/product';
 import { formatMoney } from '../utils/money';
-import { Button } from './ui/Button';
-import { NumericKeypad } from './ui/NumericKeypad';
 
 export interface WeightEntryModalProps {
   product: ProductDto | null;
@@ -27,24 +25,20 @@ function validateWeight(weight: number) {
 export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryModalProps) {
   const [draftWeight, setDraftWeight] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     if (product) {
       setDraftWeight('');
       setError(null);
+      requestAnimationFrame(() => inputRef.current?.focus());
     }
   }, [product]);
 
   const numericWeight = useMemo(() => Number(draftWeight), [draftWeight]);
 
-  if (!product) {
-    return null;
-  }
-
-  const unitPrice = getProductPrice(product);
-
-  const handleAddToCart = (weightToValidate = numericWeight) => {
-    const validationMessage = validateWeight(weightToValidate);
+  const handleAddToCart = useCallback(() => {
+    const validationMessage = validateWeight(numericWeight);
 
     if (validationMessage) {
       setError(validationMessage);
@@ -52,62 +46,161 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
     }
 
     setError(null);
-    onConfirm(weightToValidate);
+    onConfirm(numericWeight);
+  }, [numericWeight, onConfirm]);
+
+  useEffect(() => {
+    if (!product) return;
+
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        handleAddToCart();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        onCancel();
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [product, handleAddToCart, onCancel]);
+
+  if (!product) {
+    return null;
+  }
+
+  const unitPrice = getProductPrice(product);
+  const estimatedSubtotal = numericWeight > 0 ? numericWeight * unitPrice : 0;
+
+  const handleIncrement = () => {
+    const current = Number(draftWeight) || 0;
+    setDraftWeight((current + 0.1).toFixed(1));
+    setError(null);
   };
 
+  const handleDecrement = () => {
+    const current = Number(draftWeight) || 0;
+    const next = Math.max(0, current - 0.1);
+    setDraftWeight(next > 0 ? next.toFixed(1) : '');
+    setError(null);
+  };
+
+  const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setDraftWeight(e.target.value);
+    setError(null);
+  };
+
+  const inStock = product.stock > 0;
+
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 p-4 backdrop-blur-sm animate-fade-in">
-      <div className="w-full max-w-xl overflow-hidden rounded-3xl glass-modal shadow-[0px_30px_60px_rgba(25,28,30,0.15)] animate-modal-in">
-        <div className="bg-gradient-to-br from-inverse-surface to-on-surface-variant px-6 py-5 text-white">
-          <p className="text-xs font-semibold uppercase tracking-[0.3em] text-inverse-primary/70">Produce scale</p>
-          <h2 className="mt-2 text-2xl font-black">Add weighed item</h2>
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
+      <div className="bg-surface-container-lowest w-full max-w-2xl rounded-xl overflow-hidden shadow-[0px_20px_40px_rgba(25,28,30,0.12)] border border-outline-variant/10 flex flex-col md:flex-row animate-modal-in">
+        <div className="w-full md:w-1/2 aspect-square relative bg-surface-container">
+          <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
+            <span className="text-9xl font-black text-primary/20 uppercase">
+              {product.name.charAt(0)}
+            </span>
+          </div>
+          <div className="absolute top-4 left-4">
+            {inStock ? (
+              <span className="bg-primary-fixed text-primary text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">
+                In Stock
+              </span>
+            ) : (
+              <span className="bg-error-container text-error text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">
+                Out of Stock
+              </span>
+            )}
+          </div>
+          <button 
+            onClick={onCancel}
+            className="absolute top-4 right-4 w-10 h-10 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-on-surface hover:bg-white transition-colors"
+          >
+            <span className="material-symbols-outlined">close</span>
+          </button>
         </div>
-
-        <div className="space-y-6 px-6 py-6">
-          <div className="rounded-2xl bg-primary-fixed px-5 py-4">
-            <p className="text-sm font-semibold uppercase tracking-[0.2em] text-primary">Selected product</p>
-            <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
-              <p className="text-3xl font-black text-on-surface">{product.name}</p>
-              <p className="text-lg font-bold text-primary">{formatMoney(unitPrice)}/kg</p>
+        
+        <div className="w-full md:w-1/2 p-8 flex flex-col">
+          <div className="mb-auto">
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-primary font-headline text-xs font-bold uppercase tracking-widest">
+                {product.category.name}
+              </span>
+            </div>
+            <h1 className="font-headline text-3xl font-extrabold text-on-surface leading-tight mb-1">
+              {product.name}
+            </h1>
+            <div className="flex items-center gap-3 mb-6">
+              <span className="text-on-surface-variant text-sm font-mono bg-surface-container px-2 py-0.5 rounded">
+                SKU: {product.barcode || 'N/A'}
+              </span>
+            </div>
+            <div className="flex items-baseline gap-1 mb-8">
+              <span className="text-4xl font-headline font-extrabold text-on-surface">
+                {formatMoney(unitPrice)}
+              </span>
+              <span className="text-on-surface-variant font-medium">/ kg</span>
+            </div>
+            
+            <div className="flex flex-col gap-3 mb-8">
+              <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">
+                Select Weight (kg)
+              </label>
+              <div className="flex items-center bg-surface-container rounded-xl p-1 w-full max-w-[240px] relative">
+                <button 
+                  onClick={handleDecrement}
+                  className="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90"
+                >
+                  <span className="material-symbols-outlined">remove</span>
+                </button>
+                <div className="flex-1 flex items-center justify-center gap-1">
+                  <input 
+                    ref={inputRef}
+                    className="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0" 
+                    type="number" 
+                    value={draftWeight} 
+                    onChange={handleInputChange}
+                    placeholder="0"
+                    min="0.1" 
+                    step="0.1" 
+                  />
+                  <span className="text-on-surface-variant font-headline font-bold text-lg pr-4">kg</span>
+                </div>
+                <button 
+                  onClick={handleIncrement}
+                  className="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90"
+                >
+                  <span className="material-symbols-outlined">add</span>
+                </button>
+              </div>
+              {error && <p className="text-sm font-semibold text-error">{error}</p>}
             </div>
           </div>
-
-          <div>
-            <div className="mb-3 flex items-center justify-between">
-              <p className="text-sm font-semibold uppercase tracking-[0.2em] text-on-surface-variant">Weight</p>
-              <p className="text-lg font-bold text-on-surface">{draftWeight || '0'} kg</p>
+          
+          <div className="flex flex-col gap-3">
+            <div className="flex justify-between items-center px-1 mb-2">
+              <span className="text-sm font-medium text-on-surface-variant">Estimated Subtotal</span>
+              <span className="font-headline font-bold text-lg text-on-surface">
+                {formatMoney(estimatedSubtotal)}
+              </span>
             </div>
-
-            <NumericKeypad
-              onChange={(value) => {
-                setDraftWeight(value);
-                setError(null);
-              }}
-              onValue={(value) => {
-                setDraftWeight(value);
-                setError(null);
-                handleAddToCart(Number(value));
-              }}
-              onCancel={onCancel}
-              initialValue={draftWeight}
-            />
-          </div>
-
-          {error && <p className="text-sm font-semibold text-error">{error}</p>}
-
-          <div className="grid grid-cols-2 gap-3">
-            <Button type="button" variant="ghost" className="text-on-surface-variant" onClick={onCancel}>
-              Cancel
-              <kbd className="ml-2 text-xs font-mono px-1.5 py-0.5 rounded bg-on-surface-variant/20 text-on-surface-variant/70">Esc</kbd>
-            </Button>
-            <Button type="button" variant="primary" onClick={() => handleAddToCart()}>
+            <button 
+              onClick={handleAddToCart}
+              className="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform"
+            >
+              <span className="material-symbols-outlined">shopping_cart</span>
               Add to Cart
-              <kbd className="ml-2 text-xs font-mono px-1.5 py-0.5 rounded bg-white/20 text-white/70">↵</kbd>
-            </Button>
+            </button>
+            <button 
+              onClick={onCancel}
+              className="w-full h-12 text-secondary font-headline font-bold text-sm flex items-center justify-center gap-2 hover:bg-secondary/5 rounded-xl transition-colors"
+            >
+              Cancel &amp; Return
+            </button>
           </div>
         </div>
       </div>
     </div>
   );
 }
-

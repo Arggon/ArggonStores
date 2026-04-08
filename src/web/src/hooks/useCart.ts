@@ -21,8 +21,7 @@ function readStoredCart(): CartItem[] {
   }
 }
 
-function createCartItem(product: ProductDto, weight?: number): CartItem {
-  const quantity = 1;
+function createCartItem(product: ProductDto, weight?: number, quantity = 1): CartItem {
   const unitPrice = getProductPrice(product);
   const measuredQuantity = product.unitType === 'Weight' ? weight ?? 0 : quantity;
 
@@ -46,7 +45,7 @@ export function useCart() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   }, [items]);
 
-  const addItem = (product: ProductDto, weight?: number) => {
+  const addItem = (product: ProductDto, weight?: number, quantity = 1) => {
     setItems((currentItems) => {
       if (product.unitType === 'Unit') {
         const existingIndex = currentItems.findIndex((item) => item.productId === product.id && item.unitType === 'Unit');
@@ -57,18 +56,18 @@ export function useCart() {
               return item;
             }
 
-            const quantity = item.quantity + 1;
+            const newQuantity = item.quantity + quantity;
 
             return {
               ...item,
-              quantity,
-              lineTotal: calculateLineTotal(item.unitPrice, quantity),
+              quantity: newQuantity,
+              lineTotal: calculateLineTotal(item.unitPrice, newQuantity),
             };
           });
         }
       }
 
-      return [...currentItems, createCartItem(product, weight)];
+      return [...currentItems, createCartItem(product, weight, quantity)];
     });
   };
 
