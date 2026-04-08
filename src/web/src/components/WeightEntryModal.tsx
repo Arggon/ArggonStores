@@ -56,8 +56,8 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-xl overflow-hidden rounded-3xl bg-surface-container-lowest shadow-[0px_30px_60px_rgba(25,28,30,0.15)]">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 p-4 backdrop-blur-sm animate-fade-in">
+      <div className="w-full max-w-xl overflow-hidden rounded-3xl glass-modal shadow-[0px_30px_60px_rgba(25,28,30,0.15)] animate-modal-in">
         <div className="bg-gradient-to-br from-inverse-surface to-on-surface-variant px-6 py-5 text-white">
           <p className="text-xs font-semibold uppercase tracking-[0.3em] text-inverse-primary/70">Produce scale</p>
           <h2 className="mt-2 text-2xl font-black">Add weighed item</h2>

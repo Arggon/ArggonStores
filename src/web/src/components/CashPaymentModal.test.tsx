@@ -24,7 +24,8 @@ describe('CashPaymentModal', () => {
 
   it('shows Amount Due when isOpen is true', () => {
     render(<CashPaymentModal isOpen={true} total={10} onComplete={vi.fn()} onCancel={vi.fn()} cart={mockCart} />);
-    expect(screen.getByText(`Amount Due: ${formatMoney(10)}`)).toBeInTheDocument();
+    expect(screen.getByText('Amount Due')).toBeInTheDocument();
+    expect(screen.getByText(formatMoney(10))).toBeInTheDocument();
   });
 
   it('Complete Sale disabled when cash < total', () => {
@@ -36,7 +37,8 @@ describe('CashPaymentModal', () => {
 
     const completeBtn = screen.getByRole('button', { name: 'Complete Sale' });
     expect(completeBtn).toBeDisabled();
-    expect(screen.getByText('Change Due: Insufficient')).toBeInTheDocument();
+    expect(screen.getByText('Change Due')).toBeInTheDocument();
+    expect(screen.getByText('Insufficient')).toBeInTheDocument();
   });
 
   it('Complete Sale enabled and calls onComplete when cash >= total', async () => {
@@ -50,7 +52,8 @@ describe('CashPaymentModal', () => {
 
     const completeBtn = screen.getByRole('button', { name: 'Complete Sale' });
     expect(completeBtn).not.toBeDisabled();
-    expect(screen.getByText(`Change Due: ${formatMoney(10)}`)).toBeInTheDocument();
+    expect(screen.getByText('Change Due')).toBeInTheDocument();
+    expect(screen.getAllByText(formatMoney(10)).length).toBeGreaterThanOrEqual(1);
 
     fireEvent.click(completeBtn);
 

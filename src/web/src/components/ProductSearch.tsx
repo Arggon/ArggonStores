@@ -39,45 +39,52 @@ export function ProductSearch({ onProductSelect, onWeightRequired }: ProductSear
   }, []);
 
   return (
-    <div className="relative w-full max-w-2xl mx-auto">
-      <Input
-        ref={inputRef}
-        type="text"
-        placeholder="Scan barcode or search by name..."
-        value={searchTerm}
-        onChange={(e) => setSearchTerm(e.target.value)}
-        className="w-full text-xl"
-        autoFocus
-      />
+    <div className="relative w-full">
+      <div className="glass-search w-full">
+        <div className="relative">
+          <span className="material-symbols-outlined pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[20px] text-outline">
+            search
+          </span>
+          <Input
+            ref={inputRef}
+            type="text"
+            placeholder="Scan barcode or search by name..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="w-full [&>input]:rounded-2xl [&>input]:bg-transparent [&>input]:border-none [&>input]:pl-12 [&>input]:text-on-surface [&>input::placeholder]:text-outline [&>input]:focus:ring-primary"
+            autoFocus
+          />
+        </div>
+      </div>
       
       {searchTerm.trim().length > 0 && (
-        <div className="absolute top-full left-0 right-0 mt-2 bg-white rounded-md shadow-lg border border-gray-200 z-50 max-h-96 overflow-y-auto">
+        <div className="absolute top-full left-0 right-0 z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl bg-surface-container-lowest shadow-[0px_20px_40px_rgba(25,28,30,0.1)] animate-fade-in">
           {isLoading ? (
-            <div className="p-4 text-center text-gray-500">Searching...</div>
+            <div className="p-4 text-center text-on-surface-variant">Searching...</div>
           ) : products.length > 0 ? (
-             <ul className="divide-y divide-gray-100">
-               {products.map((product) => (
-                 <li key={product.id}>
-                   <button
-                     type="button"
-                     className="flex w-full items-center justify-between p-4 text-left hover:bg-gray-50"
-                     onClick={() => handleProductAction(product)}
-                   >
-                     <div className="flex flex-col">
-                       <span className="font-semibold">{product.name}</span>
-                       <span className="text-sm text-gray-500">
-                         {formatMoney(getProductPrice(product))}{product.unitType === 'Weight' ? '/kg' : ' each'}
-                       </span>
-                     </div>
-                     <span className="px-2 py-1 bg-gray-100 text-gray-800 text-xs font-medium rounded">
-                       {product.unitType === 'Weight' ? 'KG' : 'Unit'}
-                     </span>
-                   </button>
-                 </li>
-               ))}
-             </ul>
-          ) : (
-            <div className="p-4 text-center text-gray-500">No products found</div>
+             <ul className="flex flex-col gap-1 p-1">
+                {products.map((product) => (
+                  <li key={product.id}>
+                    <button
+                      type="button"
+                      className="flex w-full items-center justify-between p-4 text-left hover:bg-surface-container-low"
+                      onClick={() => handleProductAction(product)}
+                    >
+                      <div className="flex flex-col">
+                        <span className="font-semibold">{product.name}</span>
+                        <span className="text-sm text-on-surface-variant">
+                          {formatMoney(getProductPrice(product))}{product.unitType === 'Weight' ? '/kg' : ' each'}
+                        </span>
+                      </div>
+                      <span className="rounded-lg bg-surface-container px-2 py-1 text-xs font-medium text-on-surface-variant">
+                        {product.unitType === 'Weight' ? 'KG' : 'Unit'}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+           ) : (
+            <div className="p-4 text-center text-on-surface-variant">No products found</div>
           )}
         </div>
       )}

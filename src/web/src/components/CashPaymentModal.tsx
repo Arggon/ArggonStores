@@ -42,8 +42,8 @@ export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart, ex
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4">
-      <div className="w-full max-w-lg glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] p-8">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
+      <div className="w-full max-w-lg glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] p-8 animate-modal-in">
         {errorMsg && <Toast message={errorMsg} type="error" onClose={() => setErrorMsg(null)} />}
 
         {/* Header */}

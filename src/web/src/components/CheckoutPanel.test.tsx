@@ -13,7 +13,7 @@ describe('CheckoutPanel', () => {
     } as any;
 
     render(<CheckoutPanel cart={cart} onPayClick={vi.fn()} onCancelClick={vi.fn()} />);
-    const payBtn = screen.getByRole('button', { name: 'Pay' });
+    const payBtn = screen.getByRole('button', { name: /PAY NOW/i });
     expect(payBtn).toBeDisabled();
   });
 
@@ -28,7 +28,7 @@ describe('CheckoutPanel', () => {
     } as any;
 
     render(<CheckoutPanel cart={cart} onPayClick={onPayClick} onCancelClick={vi.fn()} />);
-    const payBtn = screen.getByRole('button', { name: 'Pay' });
+    const payBtn = screen.getByRole('button', { name: /PAY NOW/i });
     expect(payBtn).not.toBeDisabled();
     fireEvent.click(payBtn);
     expect(onPayClick).toHaveBeenCalled();
