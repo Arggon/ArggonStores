@@ -2,16 +2,22 @@ import { render, screen, fireEvent } from '@testing-library/react';
 import { Button } from './Button';
 
 describe('Button', () => {
-  it('renders a primary button with blue class by default', () => {
+  it('renders a primary button with bg-primary class by default', () => {
     render(<Button>Click Me</Button>);
     const button = screen.getByRole('button', { name: /click me/i });
-    expect(button).toHaveClass('bg-blue-600');
+    expect(button).toHaveClass('bg-primary');
   });
 
-  it('renders a danger button with red class when variant is danger', () => {
+  it('renders a danger button with bg-secondary class when variant is danger', () => {
     render(<Button variant="danger">Delete</Button>);
     const button = screen.getByRole('button', { name: /delete/i });
-    expect(button).toHaveClass('bg-red-600');
+    expect(button).toHaveClass('bg-secondary');
+  });
+
+  it('renders a gradient button with from-primary class when variant is gradient', () => {
+    render(<Button variant="gradient">Confirm</Button>);
+    const button = screen.getByRole('button', { name: /confirm/i });
+    expect(button).toHaveClass('from-primary');
   });
 
   it('fires onClick when clicked', () => {

@@ -1,7 +1,7 @@
 import type { ButtonHTMLAttributes } from 'react';
 import { LoadingSpinner } from './LoadingSpinner';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost';
+export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'ghost' | 'gradient';
 export type ButtonSize = 'sm' | 'md' | 'lg';
 
 export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -19,7 +19,7 @@ export function Button({
   children,
   ...props
 }: ButtonProps) {
-  const baseStyles = 'inline-flex items-center justify-center font-medium rounded-md transition-colors min-h-[44px] min-w-[44px]';
+  const baseStyles = 'inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] min-w-[44px]';
   
   const sizeStyles = {
     sm: 'px-3 text-sm',
@@ -28,10 +28,11 @@ export function Button({
   };
 
   const variantStyles = {
-    primary: 'bg-blue-600 text-white hover:bg-blue-700 active:bg-blue-800',
-    secondary: 'bg-gray-200 text-gray-900 hover:bg-gray-300 active:bg-gray-400',
-    danger: 'bg-red-600 text-white hover:bg-red-700 active:bg-red-800',
-    ghost: 'bg-transparent text-gray-700 hover:bg-gray-100 active:bg-gray-200',
+    primary: 'bg-primary text-on-primary hover:bg-primary-container active:bg-primary-container active:scale-[0.98]',
+    secondary: 'bg-surface-container text-on-surface hover:bg-surface-container-high active:bg-surface-container-highest',
+    danger: 'bg-secondary text-on-secondary hover:bg-secondary-container active:bg-secondary-container active:scale-[0.98]',
+    ghost: 'bg-transparent text-on-surface-variant hover:bg-surface-container-low active:bg-surface-container',
+    gradient: 'bg-gradient-to-br from-primary to-primary-container text-on-primary shadow-lg hover:shadow-xl active:scale-[0.98]',
   };
 
   const disabledStyles = (disabled || loading) ? 'opacity-50 cursor-not-allowed pointer-events-none' : '';

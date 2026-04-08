@@ -18,6 +18,17 @@ export function PosLayout({ children }: PosLayoutProps) {
         <span className="text-2xl font-extrabold text-white tracking-tight font-headline">
           ArggonStores POS
         </span>
+        <nav className="hidden md:flex items-center gap-6">
+          {['Dashboard', 'Inventory', 'Reports', 'Settings'].map((item) => (
+            <a
+              key={item}
+              href="#"
+              className="text-sm font-medium text-white/60 hover:text-white transition-colors"
+            >
+              {item}
+            </a>
+          ))}
+        </nav>
         <div className="flex items-center gap-2">
           <button className="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors" type="button">
             <span className="material-symbols-outlined text-[22px]">notifications</span>
@@ -41,7 +52,7 @@ export function PosLayout({ children }: PosLayoutProps) {
         {/* Sidebar */}
         <aside className="w-64 bg-chrome-light border-r border-surface-container flex flex-col shrink-0 overflow-y-auto">
           {/* Cashier info */}
-          <div className="p-5 border-b border-surface-container">
+          <div className="p-5 bg-surface-container-lowest/30">
             <p className="text-sm font-semibold text-on-surface truncate">
               {user?.fullName ?? user?.username ?? 'Cashier'}
             </p>
@@ -73,7 +84,7 @@ export function PosLayout({ children }: PosLayoutProps) {
               <button
                 key={label}
                 type="button"
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors ${
+                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-colors duration-150 ${
                   active
                     ? 'bg-primary/10 text-primary'
                     : 'text-on-surface-variant hover:bg-surface-container'
@@ -89,7 +100,7 @@ export function PosLayout({ children }: PosLayoutProps) {
           <div className="flex-1" />
 
           {/* Clear Cart (visual only) */}
-          <div className="p-4 border-t border-surface-container">
+          <div className="p-4 bg-surface-container-lowest/30">
             <button
               type="button"
               className="w-full text-secondary hover:bg-secondary/10 rounded-xl py-2 text-sm font-medium transition-colors flex items-center justify-center gap-2"
