@@ -48,3 +48,13 @@ export interface CreateSaleResponse {
   cashierName: string
   createdAt: string
 }
+
+export interface SalesStats {
+  totalRevenue: number
+  transactionCount: number
+  averageSale: number
+  revenueChangePercent: number | null
+  transactionChangePercent: number | null
+  avgSaleChangePercent: number | null
+  lowStockCount: number
+}
