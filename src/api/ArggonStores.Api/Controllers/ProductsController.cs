@@ -17,16 +17,15 @@ public class ProductsController : ControllerBase
         _productService = productService;
     }
 
-    /// <summary>
-    /// GET /api/products?search=&amp;page=1&amp;pageSize=20
-    /// </summary>
     [HttpGet]
     public async Task<ActionResult<PaginatedResponse<ProductDto>>> GetProducts(
         [FromQuery] string? search = null,
         [FromQuery] int page = 1,
-        [FromQuery] int pageSize = 20)
+        [FromQuery] int pageSize = 20,
+        [FromQuery] Guid? categoryId = null,
+        [FromQuery] bool includeInactive = false)
     {
-        var result = await _productService.GetProductsAsync(search, page, pageSize);
+        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, includeInactive);
         return Ok(result);
     }
 

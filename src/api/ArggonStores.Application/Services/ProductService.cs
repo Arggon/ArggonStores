@@ -17,18 +17,25 @@ public class ProductService
     public async Task<PaginatedResponse<ProductDto>> GetProductsAsync(
         string? search,
         int page = 1,
-        int pageSize = 20)
+        int pageSize = 20,
+        Guid? categoryId = null,
+        bool includeInactive = false)
     {
         var query = _context.Products
             .Include(p => p.Category)
                 .ThenInclude(c => c!.ParentCategory)
-            .AsNoTracking()
-            .Where(p => p.IsActive);
+            .AsNoTracking();
+
+        if (!includeInactive)
+            query = query.Where(p => p.IsActive);
+
+        if (categoryId.HasValue)
+            query = query.Where(p => p.CategoryId == categoryId.Value);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
             var lower = search.ToLower();
-            query = query.Where(p => p.Name.ToLower().Contains(lower));
+            query = query.Where(p => p.Name.ToLower().Contains(lower) || (p.Barcode != null && p.Barcode.ToLower().Contains(lower)));
         }
 
         var totalCount = await query.CountAsync();
