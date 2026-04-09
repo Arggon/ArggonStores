@@ -24,9 +24,12 @@ public class SalesControllerTests : IAsyncLifetime
         PropertyNameCaseInsensitive = true
     };
 
+    private string _cashierToken = null!;
+
     private static readonly Guid UnitProductId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid WeighableProductId = Guid.Parse("22222222-2222-2222-2222-222222222222");
     private static readonly Guid CashierUserId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private static readonly Guid ManagerUserId = Guid.Parse("44444444-4444-4444-4444-444444444444");
 
     public SalesControllerTests()
     {
@@ -76,13 +79,22 @@ public class SalesControllerTests : IAsyncLifetime
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
         Assert.NotNull(login);
         Assert.False(string.IsNullOrWhiteSpace(login.Token));
-        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+        _cashierToken = login.Token;
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
     }
 
     public async Task DisposeAsync()
     {
         _client.Dispose();
         await _factory.DisposeAsync();
+    }
+
+    private async Task<string> GetManagerToken()
+    {
+        var loginRequest = new { username = "manager1", password = "Manager123!" };
+        var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", loginRequest);
+        var loginResult = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
+        return loginResult.GetProperty("token").GetString()!;
     }
 
     [Fact]
@@ -277,84 +289,271 @@ public class SalesControllerTests : IAsyncLifetime
         Assert.Equal(1.89m, sale.Total);
     }
 
-    private static async Task SeedTestDataAsync(PosDbContext context)
+    [Fact]
+    public async Task GetSales_WithManagerToken_Returns200WithPaginatedList()
     {
-        if (await context.Users.AnyAsync() || await context.Products.AnyAsync())
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.GetAsync("/api/sales");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(result.GetProperty("items").GetArrayLength() >= 2);
+        Assert.True(result.GetProperty("totalCount").GetInt32() >= 2);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSales_WithCashierToken_Returns403()
+    {
+        // _client already has cashier token from InitializeAsync
+        var response = await _client.GetAsync("/api/sales");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetSales_WithSearchParam_FiltersResults()
+    {
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.GetAsync("/api/sales?search=T001");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var items = result.GetProperty("items");
+        foreach (var item in items.EnumerateArray())
         {
-            return;
+            Assert.Contains("t001", item.GetProperty("receiptNumber").GetString()!.ToLower());
         }
 
-        var now = DateTime.UtcNow;
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
 
-        var dairy = new Category
+    [Fact]
+    public async Task GetSales_ExcludesPendingSyncSales()
+    {
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.GetAsync("/api/sales");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var items = result.GetProperty("items");
+        foreach (var item in items.EnumerateArray())
         {
-            Id = Guid.NewGuid(),
-            Name = "Dairy"
-        };
+            Assert.NotEqual("PendingSync", item.GetProperty("status").GetString());
+        }
 
-        var produce = new Category
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSales_WithDateRange_FiltersResults()
+    {
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.GetAsync("/api/sales?fromDate=2099-01-01");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.Equal(0, result.GetProperty("totalCount").GetInt32());
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetStats_WithManagerToken_Returns200WithAggregates()
+    {
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.GetAsync("/api/sales/stats");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(result.GetProperty("totalRevenue").GetDecimal() >= 0);
+        Assert.True(result.GetProperty("transactionCount").GetInt32() >= 0);
+        Assert.True(result.GetProperty("averageSale").GetDecimal() >= 0);
+        Assert.True(result.GetProperty("lowStockCount").GetInt32() >= 0);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetStats_WithCashierToken_Returns403()
+    {
+        // _client already has cashier token
+        var response = await _client.GetAsync("/api/sales/stats");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetStats_ExcludesVoidedSalesFromRevenue()
+    {
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        // We have 1 Completed (Total=8.78) + 1 Voided (Total=4.39) + 1 PendingSync (Total=4.39) seeded
+        // Only Completed should count → totalRevenue should be ≤8.78, not ≥17
+        var response = await _client.GetAsync("/api/sales/stats");
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var totalRevenue = result.GetProperty("totalRevenue").GetDecimal();
+        // Voided and PendingSync should NOT be included (their Total = 4.39 each)
+        Assert.True(totalRevenue < 17m, $"Expected totalRevenue < 17 (voided/pending excluded), got {totalRevenue}");
+        Assert.True(totalRevenue <= 8.78m, $"Expected totalRevenue ≤ 8.78 (only Completed), got {totalRevenue}");
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    private static async Task SeedTestDataAsync(PosDbContext context)
+    {
+        if (!await context.Users.AnyAsync() && !await context.Products.AnyAsync())
         {
-            Id = Guid.NewGuid(),
-            Name = "Produce"
-        };
+            var now = DateTime.UtcNow;
 
-        var milk = new Category
-        {
-            Id = Guid.NewGuid(),
-            Name = "Milk",
-            ParentCategoryId = dairy.Id
-        };
-
-        var fruit = new Category
-        {
-            Id = Guid.NewGuid(),
-            Name = "Fruit",
-            ParentCategoryId = produce.Id
-        };
-
-        await context.Categories.AddRangeAsync(dairy, produce, milk, fruit);
-
-        await context.Products.AddRangeAsync(
-            new Product
+            var dairy = new Category
             {
-                Id = UnitProductId,
-                Barcode = "7891234567890",
-                Name = "Whole Milk 1L",
-                CategoryId = milk.Id,
-                Price = 3.99m,
-                Stock = 150m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
+                Id = Guid.NewGuid(),
+                Name = "Dairy"
+            };
+
+            var produce = new Category
             {
-                Id = WeighableProductId,
-                Barcode = "2001234567890",
-                Name = "Bananas",
-                CategoryId = fruit.Id,
-                Price = 1.29m,
-                Stock = 100m,
-                UnitType = UnitType.Weight,
-                TaxRate = 0.10m,
+                Id = Guid.NewGuid(),
+                Name = "Produce"
+            };
+
+            var milk = new Category
+            {
+                Id = Guid.NewGuid(),
+                Name = "Milk",
+                ParentCategoryId = dairy.Id
+            };
+
+            var fruit = new Category
+            {
+                Id = Guid.NewGuid(),
+                Name = "Fruit",
+                ParentCategoryId = produce.Id
+            };
+
+            await context.Categories.AddRangeAsync(dairy, produce, milk, fruit);
+
+            await context.Products.AddRangeAsync(
+                new Product
+                {
+                    Id = UnitProductId,
+                    Barcode = "7891234567890",
+                    Name = "Whole Milk 1L",
+                    CategoryId = milk.Id,
+                    Price = 3.99m,
+                    Stock = 150m,
+                    UnitType = UnitType.Unit,
+                    TaxRate = 0.10m,
+                    IsActive = true,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                },
+                new Product
+                {
+                    Id = WeighableProductId,
+                    Barcode = "2001234567890",
+                    Name = "Bananas",
+                    CategoryId = fruit.Id,
+                    Price = 1.29m,
+                    Stock = 100m,
+                    UnitType = UnitType.Weight,
+                    TaxRate = 0.10m,
+                    IsActive = true,
+                    CreatedAt = now,
+                    UpdatedAt = now
+                });
+
+            await context.Users.AddAsync(new User
+            {
+                Id = CashierUserId,
+                Username = "cashier1",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
+                FullName = "Cashier One",
+                Role = UserRole.Cashier,
                 IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
+                CreatedAt = now
             });
 
-        await context.Users.AddAsync(new User
-        {
-            Id = CashierUserId,
-            Username = "cashier1",
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
-            FullName = "Cashier One",
-            Role = UserRole.Cashier,
-            IsActive = true,
-            CreatedAt = now
-        });
+            await context.Users.AddAsync(new User
+            {
+                Id = ManagerUserId,
+                Username = "manager1",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Manager123!"),
+                FullName = "Manager One",
+                Role = UserRole.Manager,
+                IsActive = true,
+                CreatedAt = now
+            });
 
-        await context.SaveChangesAsync();
+            await context.SaveChangesAsync();
+        }
+
+        if (!await context.Sales.AnyAsync())
+        {
+            var now = DateTime.UtcNow;
+            var cashier = await context.Users.FirstOrDefaultAsync(u => u.Role == UserRole.Cashier);
+            if (cashier != null)
+            {
+                await context.Sales.AddRangeAsync(
+                    new Sale
+                    {
+                        Id = Guid.NewGuid(),
+                        ExternalId = Guid.NewGuid(),
+                        ReceiptNumber = "T001-2026",
+                        CashierId = cashier.Id,
+                        SubTotal = 7.98m,
+                        TaxTotal = 0.80m,
+                        Total = 8.78m,
+                        CashTendered = 10.00m,
+                        ChangeGiven = 1.22m,
+                        Status = SaleStatus.Completed,
+                        CreatedAt = now,
+                        Items = []
+                    },
+                    new Sale
+                    {
+                        Id = Guid.NewGuid(),
+                        ExternalId = Guid.NewGuid(),
+                        ReceiptNumber = "T002-2026",
+                        CashierId = cashier.Id,
+                        SubTotal = 3.99m,
+                        TaxTotal = 0.40m,
+                        Total = 4.39m,
+                        CashTendered = 5.00m,
+                        ChangeGiven = 0.61m,
+                        Status = SaleStatus.Voided,
+                        CreatedAt = now,
+                        Items = []
+                    },
+                    new Sale
+                    {
+                        Id = Guid.NewGuid(),
+                        ExternalId = Guid.NewGuid(),
+                        ReceiptNumber = "T003-2026",
+                        CashierId = cashier.Id,
+                        SubTotal = 3.99m,
+                        TaxTotal = 0.40m,
+                        Total = 4.39m,
+                        CashTendered = 5.00m,
+                        ChangeGiven = 0.61m,
+                        Status = SaleStatus.PendingSync,
+                        CreatedAt = now,
+                        Items = []
+                    }
+                );
+                await context.SaveChangesAsync();
+            }
+        }
     }
 }
