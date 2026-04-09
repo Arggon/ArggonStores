@@ -53,6 +53,19 @@ public class SalesController : ControllerBase
         }
     }
 
+    [HttpGet]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<PaginatedResponse<SaleResponse>>> GetSales(
+        [FromQuery] string? search = null,
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20,
+        [FromQuery] DateTime? fromDate = null,
+        [FromQuery] DateTime? toDate = null)
+    {
+        var result = await _saleService.GetSalesAsync(search, page, pageSize, fromDate, toDate);
+        return Ok(result);
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<SaleResponse>> GetSaleById(Guid id)
     {

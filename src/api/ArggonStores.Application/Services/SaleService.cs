@@ -142,6 +142,55 @@ public class SaleService
         return new CreateSaleResult(createdSale, true);
     }
 
+    public async Task<PaginatedResponse<SaleResponse>> GetSalesAsync(
+        string? search,
+        int page,
+        int pageSize,
+        DateTime? fromDate,
+        DateTime? toDate)
+    {
+        var query = _context.Sales
+            .AsNoTracking()
+            .Include(s => s.Items)
+            .Include(s => s.Cashier)
+            .Where(s => s.Status != SaleStatus.PendingSync);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var lower = search.ToLower();
+            query = query.Where(s => s.ReceiptNumber.ToLower().Contains(lower) || s.Cashier.FullName.ToLower().Contains(lower));
+        }
+
+        if (fromDate.HasValue)
+        {
+            var from = DateTime.SpecifyKind(fromDate.Value.Date, DateTimeKind.Utc);
+            query = query.Where(s => s.CreatedAt >= from);
+        }
+
+        if (toDate.HasValue)
+        {
+            var to = DateTime.SpecifyKind(toDate.Value.Date.AddDays(1), DateTimeKind.Utc);
+            query = query.Where(s => s.CreatedAt < to);
+        }
+
+        var total = await query.CountAsync();
+
+        var items = await query
+            .OrderByDescending(s => s.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(s => MapSaleResponse(s))
+            .ToListAsync();
+
+        return new PaginatedResponse<SaleResponse>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = total
+        };
+    }
+
     public async Task<SaleResponse?> GetSaleByIdAsync(Guid id)
     {
         var sale = await _context.Sales
