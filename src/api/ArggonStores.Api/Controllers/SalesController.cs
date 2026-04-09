@@ -66,6 +66,14 @@ public class SalesController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("stats")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<SalesStatsResponse>> GetStats()
+    {
+        var stats = await _saleService.GetSalesStatsAsync();
+        return Ok(stats);
+    }
+
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<SaleResponse>> GetSaleById(Guid id)
     {
