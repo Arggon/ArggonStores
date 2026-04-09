@@ -3,6 +3,7 @@ import { useProducts, useDeleteProduct, useProductDetail } from '../hooks/usePro
 import { useCategories } from '../hooks/useCategories';
 import { formatMoney } from '../utils/money';
 import { ProductFormModal } from '../components/ProductFormModal';
+import { CategoryManager } from '../components/CategoryManager';
 
 export function Inventory() {
   // State
@@ -10,6 +11,7 @@ export function Inventory() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
   const [page, setPage] = useState(1);
+  const [showCategoryManager, setShowCategoryManager] = useState(false);
   const PAGE_SIZE = 20;
 
   // Debounce search
@@ -71,6 +73,14 @@ export function Inventory() {
           <p className="text-sm text-on-surface-variant mt-0.5">Manage your products and stock</p>
         </div>
         <button
+          onClick={() => setShowCategoryManager(prev => !prev)}
+          className="flex items-center gap-2 px-4 py-2.5 bg-surface-container text-on-surface rounded-lg font-medium text-sm hover:bg-surface-container/70 border border-outline-variant/30 transition-colors"
+          type="button"
+        >
+          <span className="material-symbols-outlined text-[18px]">category</span>
+          {showCategoryManager ? 'Hide Categories' : 'Manage Categories'}
+        </button>
+        <button
           onClick={handleAddProduct}
           className="flex items-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded-lg font-medium text-sm hover:bg-primary/90 transition-colors"
           type="button"
@@ -125,6 +135,8 @@ export function Inventory() {
           ))}
         </select>
       </div>
+
+      {showCategoryManager && <CategoryManager />}
 
       {/* Product table */}
       <div className="bg-surface-container-lowest rounded-xl border border-outline-variant/20 overflow-hidden">
