@@ -46,7 +46,7 @@ export function SalesHistory() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold font-headline text-on-surface">Sales History</h1>
-          <p className="text-sm text-on-surface-variant mt-0.5">View and filter past transactions</p>
+          <p className="text-sm text-on-surface-variant mt-0.5">View transaction history and insights</p>
         </div>
       </div>
 
