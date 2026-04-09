@@ -12,12 +12,10 @@ vi.mock('../hooks/useCategories', () => ({
   })),
 }));
 
-import { useCreateProduct, useUpdateProduct } from '../hooks/useProducts';
+import { useCreateProduct } from '../hooks/useProducts';
 import { ProductFormModal } from './ProductFormModal';
 
 const mockUseCreateProduct = useCreateProduct as ReturnType<typeof vi.fn>;
-const mockUseUpdateProduct = useUpdateProduct as ReturnType<typeof vi.fn>;
-
 describe('ProductFormModal', () => {
   it('renders "Add Product" title in add mode', () => {
     render(

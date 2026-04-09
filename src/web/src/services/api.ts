@@ -10,7 +10,7 @@ export class ApiError extends Error {
   }
 }
 
-function getToken(): string | null { return localStorage.getItem('token') }
+function getToken(): string | null { return localStorage.getItem('pos_token') }
 
 async function fetchWithAuth(url: string, options: RequestInit = {}) {
   const res = await fetch(`${baseUrl}${url}`, {
