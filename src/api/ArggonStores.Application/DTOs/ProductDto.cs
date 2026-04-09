@@ -8,6 +8,8 @@ public class ProductDto
     public decimal Price { get; set; }
     public string UnitType { get; set; } = string.Empty;
     public decimal TaxRate { get; set; }
+    public Guid CategoryId { get; set; }
     public decimal Stock { get; set; }
+    public bool IsActive { get; set; }
     public CategoryDto? Category { get; set; }
 }

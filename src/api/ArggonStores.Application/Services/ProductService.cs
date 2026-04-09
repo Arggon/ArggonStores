@@ -44,7 +44,9 @@ public class ProductService
                 Price = p.Price,
                 UnitType = p.UnitType.ToString(),
                 TaxRate = p.TaxRate,
+                CategoryId = p.CategoryId,
                 Stock = p.Stock,
+                IsActive = p.IsActive,
                 Category = p.Category == null ? null : new CategoryDto
                 {
                     Name = p.Category.Name,
@@ -81,7 +83,9 @@ public class ProductService
             Price = product.Price,
             UnitType = product.UnitType.ToString(),
             TaxRate = product.TaxRate,
+            CategoryId = product.CategoryId,
             Stock = product.Stock,
+            IsActive = product.IsActive,
             Category = product.Category == null ? null : new CategoryDto
             {
                 Name = product.Category.Name,
