@@ -21,6 +21,7 @@ dist/
 # .sisyphus
 .sisyphus/evidence/
 .sisyphus/drafts/
+.sisyphus/boulder.json
 
 # opencode
 *.Identifier

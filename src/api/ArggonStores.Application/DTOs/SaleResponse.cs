@@ -12,5 +12,6 @@ public class SaleResponse
     public decimal CashTendered { get; set; }
     public decimal ChangeGiven { get; set; }
     public string CashierName { get; set; } = string.Empty;
+    public string Status { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
 }

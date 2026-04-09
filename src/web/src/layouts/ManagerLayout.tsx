@@ -1,24 +1,27 @@
-import { Link, Outlet } from 'react-router-dom';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 
 interface NavItem {
   icon: string;
   label: string;
   to?: string;
-  active?: boolean;
   disabled?: boolean;
 }
 
 const NAV_ITEMS: NavItem[] = [
   { icon: 'dashboard', label: 'Dashboard', disabled: true },
-  { icon: 'inventory_2', label: 'Inventory', to: '/inventory', active: true },
-  { icon: 'point_of_sale', label: 'Sales', disabled: true },
+  { icon: 'inventory_2', label: 'Inventory', to: '/inventory' },
+  { icon: 'point_of_sale', label: 'Sales', to: '/inventory/sales-history' },
   { icon: 'group', label: 'Customers', disabled: true },
   { icon: 'bar_chart', label: 'Reports', disabled: true },
 ];
 
 export function ManagerLayout() {
   const { user, logout } = useAuth();
+  const location = useLocation();
+  const activeLabel = NAV_ITEMS
+    .filter((i): i is NavItem & { to: string } => !!i.to && location.pathname.startsWith(i.to))
+    .sort((a, b) => b.to.length - a.to.length)[0]?.label ?? '';
 
   return (
     <div className="flex flex-col h-screen bg-surface overflow-hidden">
@@ -56,8 +59,8 @@ export function ManagerLayout() {
         <aside className="hidden md:flex flex-col w-64 bg-chrome-light border-r border-surface-container shrink-0 overflow-y-auto">
           {/* Nav items */}
           <nav className="flex-1 space-y-1 px-3 py-4">
-            {NAV_ITEMS.map((item) => {
-              if (item.active && item.to) {
+              {NAV_ITEMS.map((item) => {
+              if (item.label === activeLabel && item.to) {
                 return (
                   <Link
                     key={item.label}
@@ -70,6 +73,19 @@ export function ManagerLayout() {
                     >
                       {item.icon}
                     </span>
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              }
+
+              if (!item.disabled && item.to && item.label !== activeLabel) {
+                return (
+                  <Link
+                    key={item.label}
+                    to={item.to}
+                    className="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors"
+                  >
+                    <span className="material-symbols-outlined">{item.icon}</span>
                     <span>{item.label}</span>
                   </Link>
                 );
@@ -113,10 +129,10 @@ export function ManagerLayout() {
         </main>
       </div>
 
-      {/* Mobile Bottom Nav */}
-      <nav className="flex md:hidden fixed bottom-0 left-0 right-0 bg-chrome-dark border-t border-slate-800 z-20">
+        {/* Mobile Bottom Nav */}
+        <nav className="flex md:hidden fixed bottom-0 left-0 right-0 bg-chrome-dark border-t border-slate-800 z-20">
         {NAV_ITEMS.map((item) => {
-          if (item.active && item.to) {
+          if (item.label === activeLabel && item.to) {
             return (
               <Link
                 key={item.label}
@@ -130,6 +146,19 @@ export function ManagerLayout() {
                   {item.icon}
                 </span>
                 <span className="text-[10px] font-semibold">{item.label}</span>
+              </Link>
+            );
+          }
+
+          if (!item.disabled && item.to && item.label !== activeLabel) {
+            return (
+              <Link
+                key={item.label}
+                to={item.to}
+                className="flex-1 flex flex-col items-center gap-0.5 py-2 text-on-surface-variant hover:text-primary transition-colors"
+              >
+                <span className="material-symbols-outlined text-[22px]">{item.icon}</span>
+                <span className="text-[10px]">{item.label}</span>
               </Link>
             );
           }

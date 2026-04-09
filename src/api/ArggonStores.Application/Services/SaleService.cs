@@ -142,6 +142,94 @@ public class SaleService
         return new CreateSaleResult(createdSale, true);
     }
 
+    public async Task<PaginatedResponse<SaleResponse>> GetSalesAsync(
+        string? search,
+        int page,
+        int pageSize,
+        DateTime? fromDate,
+        DateTime? toDate)
+    {
+        var query = _context.Sales
+            .AsNoTracking()
+            .Include(s => s.Items)
+            .Include(s => s.Cashier)
+            .Where(s => s.Status != SaleStatus.PendingSync);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var lower = search.ToLower();
+            query = query.Where(s => s.ReceiptNumber.ToLower().Contains(lower) || s.Cashier.FullName.ToLower().Contains(lower));
+        }
+
+        if (fromDate.HasValue)
+        {
+            var from = DateTime.SpecifyKind(fromDate.Value.Date, DateTimeKind.Utc);
+            query = query.Where(s => s.CreatedAt >= from);
+        }
+
+        if (toDate.HasValue)
+        {
+            var to = DateTime.SpecifyKind(toDate.Value.Date.AddDays(1), DateTimeKind.Utc);
+            query = query.Where(s => s.CreatedAt < to);
+        }
+
+        var total = await query.CountAsync();
+
+        var items = await query
+            .OrderByDescending(s => s.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(s => MapSaleResponse(s))
+            .ToListAsync();
+
+        return new PaginatedResponse<SaleResponse>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = total
+        };
+    }
+
+    public async Task<SalesStatsResponse> GetSalesStatsAsync()
+    {
+        var now = DateTime.UtcNow;
+        var currentStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var prevMonthStart = currentStart.AddMonths(-1);
+        var prevMonthEnd = prevMonthStart.AddDays(now.Day);
+
+        var currentSales = await _context.Sales
+            .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= currentStart && s.CreatedAt < now)
+            .ToListAsync();
+        var currentRevenue = currentSales.Sum(s => s.Total);
+        var currentCount = currentSales.Count;
+        var currentAvg = currentCount > 0 ? currentRevenue / currentCount : 0m;
+
+        var prevSales = await _context.Sales
+            .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= prevMonthStart && s.CreatedAt < prevMonthEnd)
+            .ToListAsync();
+        var prevRevenue = prevSales.Sum(s => s.Total);
+        var prevCount = prevSales.Count;
+        var prevAvg = prevCount > 0 ? prevRevenue / prevCount : 0m;
+
+        decimal? revenueChange = prevRevenue > 0 ? ((currentRevenue - prevRevenue) / prevRevenue) * 100 : null;
+        decimal? transactionChange = prevCount > 0 ? ((decimal)(currentCount - prevCount) / prevCount) * 100 : null;
+        decimal? avgChange = prevAvg > 0 ? ((currentAvg - prevAvg) / prevAvg) * 100 : null;
+
+        var lowStockCount = await _context.Products.CountAsync(p => p.IsActive && p.Stock < 10);
+
+        return new SalesStatsResponse
+        {
+            TotalRevenue = currentRevenue,
+            TransactionCount = currentCount,
+            AverageSale = currentAvg,
+            RevenueChangePercent = revenueChange,
+            TransactionChangePercent = transactionChange,
+            AvgSaleChangePercent = avgChange,
+            LowStockCount = lowStockCount
+        };
+    }
+
     public async Task<SaleResponse?> GetSaleByIdAsync(Guid id)
     {
         var sale = await _context.Sales
@@ -190,6 +278,7 @@ public class SaleService
             CashTendered = sale.CashTendered,
             ChangeGiven = sale.ChangeGiven,
             CashierName = sale.Cashier.FullName,
+            Status = sale.Status.ToString(),
             CreatedAt = sale.CreatedAt
         };
     }

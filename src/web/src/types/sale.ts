@@ -19,6 +19,7 @@ export interface Sale {
   total: number
   cashTendered: number
   changeGiven: number
+  status: string
   createdAt: string
   items: SaleItem[]
 }
@@ -46,4 +47,14 @@ export interface CreateSaleResponse {
   changeGiven: number
   cashierName: string
   createdAt: string
+}
+
+export interface SalesStats {
+  totalRevenue: number
+  transactionCount: number
+  averageSale: number
+  revenueChangePercent: number | null
+  transactionChangePercent: number | null
+  avgSaleChangePercent: number | null
+  lowStockCount: number
 }
