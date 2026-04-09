@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import type { UnitType } from '../types/product';
 import type { ProductDetailDto, CreateProductRequest } from '../types/inventory';
 import { useCreateProduct, useUpdateProduct } from '../hooks/useProducts';
 import { useCategories } from '../hooks/useCategories';
@@ -16,7 +17,7 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: 
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [price, setPrice] = useState('');
-  const [unitType, setUnitType] = useState('Unit');
+  const [unitType, setUnitType] = useState<UnitType>('Unit');
   const [taxRate, setTaxRate] = useState('0');
   const [categoryId, setCategoryId] = useState('');
   const [stock, setStock] = useState('0');
@@ -34,7 +35,7 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: 
       setName(product.name);
       setDescription(product.description ?? '');
       setPrice(String(product.price));
-      setUnitType(product.unitType as string);
+      setUnitType(product.unitType);
       setTaxRate(String(product.taxRate));
       setCategoryId(product.categoryId);
       setStock(String(product.stock));
@@ -170,7 +171,7 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: 
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={labelClass}>Unit Type <span className="text-error">*</span></label>
-              <select value={unitType} onChange={e => setUnitType(e.target.value)} className={inputClass}>
+              <select value={unitType} onChange={e => setUnitType(e.target.value as UnitType)} className={inputClass}>
                 <option value="Unit">Unit</option>
                 <option value="Weight">Weight</option>
               </select>

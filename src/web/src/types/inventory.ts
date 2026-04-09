@@ -23,7 +23,7 @@ export interface CreateProductRequest {
   name: string;
   description: string | null;
   price: number;
-  unitType: string;
+  unitType: UnitType;
   taxRate: number;
   categoryId: string;
   stock: number;
@@ -34,7 +34,7 @@ export interface UpdateProductRequest {
   name: string;
   description: string | null;
   price: number;
-  unitType: string;
+  unitType: UnitType;
   taxRate: number;
   categoryId: string;
   stock: number;
