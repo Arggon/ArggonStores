@@ -1,7 +1,8 @@
 import { useState, useEffect } from 'react';
-import { useProducts, useDeleteProduct } from '../hooks/useProducts';
+import { useProducts, useDeleteProduct, useProductDetail } from '../hooks/useProducts';
 import { useCategories } from '../hooks/useCategories';
 import { formatMoney } from '../utils/money';
+import { ProductFormModal } from '../components/ProductFormModal';
 
 export function Inventory() {
   // State
@@ -30,6 +31,10 @@ export function Inventory() {
   });
   const { data: categories } = useCategories();
   const deleteProduct = useDeleteProduct();
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
+  const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const { data: editingProduct } = useProductDetail(editingProductId);
 
   // Computed stats
   const totalProducts = data?.totalCount ?? 0;
@@ -41,9 +46,16 @@ export function Inventory() {
   const hasPrev = page > 1;
   const hasNext = page < (data?.totalPages ?? 1);
 
-  // TODO: wire up add/edit modal in Task 10
-  const handleAddProduct = () => { /* TODO Task 10 */ };
-  const handleEditProduct = (_id: string) => { /* TODO Task 10 */ };
+  const handleAddProduct = () => {
+    setModalMode('add');
+    setEditingProductId(null);
+    setModalOpen(true);
+  };
+  const handleEditProduct = (id: string) => {
+    setModalMode('edit');
+    setEditingProductId(id);
+    setModalOpen(true);
+  };
   const handleDeleteProduct = async (id: string) => {
     if (confirm('Delete this product? This action sets it as inactive.')) {
       await deleteProduct.mutateAsync(id);
@@ -225,6 +237,14 @@ export function Inventory() {
           </div>
         </div>
       )}
+
+      <ProductFormModal
+        mode={modalMode}
+        product={editingProduct ?? undefined}
+        isOpen={modalOpen}
+        onClose={() => setModalOpen(false)}
+        onSuccess={() => { setModalOpen(false); }}
+      />
     </div>
   );
 }
