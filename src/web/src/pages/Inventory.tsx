@@ -106,7 +106,7 @@ export function Inventory() {
             <span className="material-symbols-outlined">warning</span>
           </div>
           <div>
-            <p className="text-sm text-on-surface-variant font-medium">Low Stock</p>
+            <p className="text-sm text-on-surface-variant font-medium">Low Stock Items</p>
             <p className="text-2xl font-bold font-headline text-on-surface">{lowStockCount}</p>
           </div>
         </div>

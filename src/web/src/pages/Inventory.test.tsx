@@ -57,12 +57,12 @@ function createWrapper() {
 }
 
 describe('Inventory', () => {
-  it('renders stats cards with Total Products and Low Stock', () => {
+  it('renders stats cards with Total Products and Low Stock Items', () => {
     const Wrapper = createWrapper();
     render(<Wrapper><Inventory /></Wrapper>);
 
     expect(screen.getByText('Total Products')).toBeInTheDocument();
-    expect(screen.getByText('Low Stock')).toBeInTheDocument();
+    expect(screen.getByText('Low Stock Items')).toBeInTheDocument();
   });
 
   it('renders the product name from mocked data', () => {
