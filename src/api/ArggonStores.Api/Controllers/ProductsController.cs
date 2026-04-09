@@ -43,5 +43,74 @@ public class ProductsController : ControllerBase
 
         return Ok(product);
     }
+
+    /// <summary>
+    /// GET /api/products/{id}
+    /// </summary>
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<ProductDetailDto>> GetById(Guid id)
+    {
+        var product = await _productService.GetByIdAsync(id);
+
+        if (product is null)
+            return NotFound();
+
+        return Ok(product);
+    }
+
+    /// <summary>
+    /// POST /api/products
+    /// </summary>
+    [HttpPost]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<ProductDetailDto>> CreateProduct([FromBody] CreateProductRequest request)
+    {
+        try
+        {
+            var created = await _productService.CreateAsync(request);
+            return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// PUT /api/products/{id}
+    /// </summary>
+    [HttpPut("{id:guid}")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<ProductDetailDto>> UpdateProduct(Guid id, [FromBody] UpdateProductRequest request)
+    {
+        try
+        {
+            var updated = await _productService.UpdateAsync(id, request);
+
+            if (updated is null)
+                return NotFound();
+
+            return Ok(updated);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    /// <summary>
+    /// DELETE /api/products/{id}
+    /// </summary>
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult> DeleteProduct(Guid id)
+    {
+        var deleted = await _productService.SoftDeleteAsync(id);
+
+        if (!deleted)
+            return NotFound();
+
+        return NoContent();
+    }
 }
 
