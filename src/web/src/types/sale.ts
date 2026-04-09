@@ -19,6 +19,7 @@ export interface Sale {
   total: number
   cashTendered: number
   changeGiven: number
+  status: string
   createdAt: string
   items: SaleItem[]
 }

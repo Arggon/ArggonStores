@@ -190,6 +190,7 @@ public class SaleService
             CashTendered = sale.CashTendered,
             ChangeGiven = sale.ChangeGiven,
             CashierName = sale.Cashier.FullName,
+            Status = sale.Status.ToString(),
             CreatedAt = sale.CreatedAt
         };
     }
