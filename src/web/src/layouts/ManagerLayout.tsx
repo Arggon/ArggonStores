@@ -12,7 +12,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { icon: 'dashboard', label: 'Dashboard', disabled: true },
   { icon: 'inventory_2', label: 'Inventory', to: '/inventory', active: true },
-  { icon: 'point_of_sale', label: 'Sales', disabled: true },
+  { icon: 'point_of_sale', label: 'Sales', to: '/inventory/sales-history' },
   { icon: 'group', label: 'Customers', disabled: true },
   { icon: 'bar_chart', label: 'Reports', disabled: true },
 ];
@@ -75,6 +75,19 @@ export function ManagerLayout() {
                 );
               }
 
+              if (!item.disabled && item.to && !item.active) {
+                return (
+                  <Link
+                    key={item.label}
+                    to={item.to}
+                    className="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors"
+                  >
+                    <span className="material-symbols-outlined">{item.icon}</span>
+                    <span>{item.label}</span>
+                  </Link>
+                );
+              }
+
               return (
                 <div
                   key={item.label}
@@ -130,6 +143,19 @@ export function ManagerLayout() {
                   {item.icon}
                 </span>
                 <span className="text-[10px] font-semibold">{item.label}</span>
+              </Link>
+            );
+          }
+
+          if (!item.disabled && item.to && !item.active) {
+            return (
+              <Link
+                key={item.label}
+                to={item.to}
+                className="flex-1 flex flex-col items-center gap-0.5 py-2 text-on-surface-variant hover:text-primary transition-colors"
+              >
+                <span className="material-symbols-outlined text-[22px]">{item.icon}</span>
+                <span className="text-[10px]">{item.label}</span>
               </Link>
             );
           }
