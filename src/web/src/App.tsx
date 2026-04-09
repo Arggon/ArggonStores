@@ -1,11 +1,21 @@
+import React, { Suspense } from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { RoleProtectedRoute } from './components/RoleProtectedRoute';
 import { useSyncQueue } from './hooks/useSyncQueue';
 import { PosLayout } from './layouts/PosLayout';
 import { Checkout } from './pages/Checkout';
 import { Login } from './pages/Login';
+
+const ManagerLayout = React.lazy(() =>
+  import('./layouts/ManagerLayout').then((m) => ({ default: m.ManagerLayout }))
+);
+
+const Inventory = React.lazy(() =>
+  import('./pages/Inventory').then((m) => ({ default: m.Inventory }))
+);
 
 // Configure React Query Client
 const queryClient = new QueryClient({
@@ -45,7 +55,27 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
-            
+
+            <Route
+              path="/inventory/*"
+              element={
+                <RoleProtectedRoute requiredRole="Manager">
+                  <Suspense fallback={<div>Loading...</div>}>
+                    <ManagerLayout />
+                  </Suspense>
+                </RoleProtectedRoute>
+              }
+            >
+              <Route
+                index
+                element={
+                  <Suspense fallback={<div>Loading...</div>}>
+                    <Inventory />
+                  </Suspense>
+                }
+              />
+            </Route>
+
             <Route
               path="/*"
               element={
