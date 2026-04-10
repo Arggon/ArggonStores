@@ -11,6 +11,7 @@ public class PosDbContext : DbContext
     public DbSet<Category> Categories => Set<Category>();
     public DbSet<Sale> Sales => Set<Sale>();
     public DbSet<SaleItem> SaleItems => Set<SaleItem>();
+    public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<User> Users => Set<User>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
@@ -45,6 +46,9 @@ public class PosDbContext : DbContext
             entity.Property(p => p.Stock)
                 .HasColumnType("decimal(18,3)");
 
+            entity.Property(p => p.MinStock)
+                .HasDefaultValue(10);
+
             entity.Property(p => p.UnitType)
                 .HasConversion<int>();
 
@@ -61,6 +65,40 @@ public class PosDbContext : DbContext
             entity.HasOne(p => p.Category)
                 .WithMany(c => c.Products)
                 .HasForeignKey(p => p.CategoryId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        // ── StockMovement ────────────────────────────────────────────────────
+        modelBuilder.Entity<StockMovement>(entity =>
+        {
+            entity.ToTable("StockMovements");
+
+            entity.HasKey(sm => sm.Id);
+
+            entity.Property(sm => sm.Type)
+                .HasConversion<int>();
+
+            entity.Property(sm => sm.CreatedAt)
+                .IsRequired();
+
+            entity.Property(sm => sm.Notes)
+                .HasMaxLength(500);
+
+            entity.HasIndex(sm => sm.ProductId);
+
+            entity.HasIndex(sm => sm.CreatedAt)
+                .IsDescending(true);
+
+            entity.HasOne(sm => sm.Product)
+                .WithMany(p => p.StockMovements)
+                .HasForeignKey(sm => sm.ProductId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(sm => sm.User)
+                .WithMany()
+                .HasForeignKey(sm => sm.UserId)
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Restrict);
         });
