@@ -9,8 +9,8 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-  { icon: 'dashboard', label: 'Dashboard', disabled: true },
-  { icon: 'inventory_2', label: 'Inventory', to: '/inventory' },
+  { icon: 'dashboard', label: 'Dashboard', to: '/inventory' },
+  { icon: 'inventory_2', label: 'Inventory', to: '/inventory/products' },
   { icon: 'point_of_sale', label: 'Sales', to: '/inventory/sales-history' },
   { icon: 'group', label: 'Customers', disabled: true },
   { icon: 'bar_chart', label: 'Reports', disabled: true },

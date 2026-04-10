@@ -1,4 +1,5 @@
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useProducts, useDeleteProduct, useProductDetail } from '../hooks/useProducts';
 import { useCategories } from '../hooks/useCategories';
 import { formatMoney } from '../utils/money';
@@ -12,6 +13,7 @@ export function Inventory() {
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>('');
   const [page, setPage] = useState(1);
   const [showCategoryManager, setShowCategoryManager] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
   const PAGE_SIZE = 20;
 
   // Debounce search
@@ -20,8 +22,20 @@ export function Inventory() {
     return () => clearTimeout(timer);
   }, [search]);
 
-  // Reset to page 1 when search/filter changes
-  useEffect(() => { setPage(1); }, [debouncedSearch, selectedCategoryId]);
+  useEffect(() => {
+    const editId = searchParams.get('edit');
+    if (editId) {
+      setModalMode('edit');
+      setEditingProductId(editId);
+      setModalOpen(true);
+      // Clear the param from URL so it doesn't persist on modal close
+      setSearchParams(prev => {
+        const next = new URLSearchParams(prev);
+        next.delete('edit');
+        return next;
+      }, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
 
   // Data fetching
   const { data, isLoading, isError } = useProducts({
@@ -120,13 +134,19 @@ export function Inventory() {
             type="text"
             placeholder="Search by name or barcode..."
             value={search}
-            onChange={e => setSearch(e.target.value)}
+            onChange={e => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
             className="w-full pl-10 pr-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
           />
         </div>
         <select
           value={selectedCategoryId}
-          onChange={e => setSelectedCategoryId(e.target.value)}
+          onChange={e => {
+            setSelectedCategoryId(e.target.value);
+            setPage(1);
+          }}
           className="px-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 min-w-[180px]"
         >
           <option value="">All Categories</option>

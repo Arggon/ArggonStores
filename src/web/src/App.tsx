@@ -13,6 +13,8 @@ const ManagerLayout = React.lazy(() =>
   import('./layouts/ManagerLayout').then((m) => ({ default: m.ManagerLayout }))
 );
 
+const Dashboard = React.lazy(() => import('./pages/Dashboard'));
+
 const Inventory = React.lazy(() =>
   import('./pages/Inventory').then((m) => ({ default: m.Inventory }))
 );
@@ -72,6 +74,14 @@ export default function App() {
             >
               <Route
                 index
+                element={
+                  <Suspense fallback={<div>Loading...</div>}>
+                    <Dashboard />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="products"
                 element={
                   <Suspense fallback={<div>Loading...</div>}>
                     <Inventory />
