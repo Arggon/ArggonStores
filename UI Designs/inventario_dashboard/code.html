@@ -1,0 +1,381 @@
+<html class="light" lang="en"><head></head><body class="bg-surface text-on-surface">```html
+
+
+<meta charset="utf-8"/>
+<meta content="width=device-width, initial-scale=1.0" name="viewport"/>
+<title>Arggon Inventory - Dashboard</title>
+<script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;family=Inter:wght@400;500;600;700&amp;display=swap" rel="stylesheet"/>
+<link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=swap" rel="stylesheet"/>
+<script id="tailwind-config">
+      tailwind.config = {
+        darkMode: "class",
+        theme: {
+          extend: {
+            "colors": {
+                    "secondary-fixed": "#ffdad6",
+                    "on-error-container": "#93000a",
+                    "on-background": "#191c1e",
+                    "surface-tint": "#005bbf",
+                    "on-secondary-fixed": "#410003",
+                    "tertiary-fixed-dim": "#c1c6d6",
+                    "secondary-fixed-dim": "#ffb3ac",
+                    "on-secondary": "#ffffff",
+                    "surface": "#f7f9fb",
+                    "on-tertiary-container": "#d2d8e8",
+                    "on-tertiary": "#ffffff",
+                    "background": "#f7f9fb",
+                    "surface-container": "#eceef0",
+                    "on-primary": "#ffffff",
+                    "on-secondary-fixed-variant": "#930010",
+                    "surface-bright": "#f7f9fb",
+                    "inverse-on-surface": "#eff1f3",
+                    "surface-variant": "#e0e3e5",
+                    "surface-dim": "#d8dadc",
+                    "outline": "#727784",
+                    "on-primary-container": "#c8d8ff",
+                    "surface-container-low": "#f2f4f6",
+                    "secondary": "#b6171e",
+                    "on-tertiary-fixed-variant": "#414754",
+                    "on-surface": "#191c1e",
+                    "inverse-primary": "#acc7ff",
+                    "surface-container-high": "#e6e8ea",
+                    "primary": "#004492",
+                    "outline-variant": "#c2c6d5",
+                    "tertiary": "#404653",
+                    "primary-fixed-dim": "#acc7ff",
+                    "primary-container": "#005bbf",
+                    "primary-fixed": "#d7e2ff",
+                    "error-container": "#ffdad6",
+                    "on-primary-fixed-variant": "#004492",
+                    "surface-container-lowest": "#ffffff",
+                    "surface-container-highest": "#e0e3e5",
+                    "on-secondary-container": "#fffbff",
+                    "on-primary-fixed": "#001a40",
+                    "error": "#ba1a1a",
+                    "tertiary-container": "#585e6c",
+                    "on-tertiary-fixed": "#161c27",
+                    "on-surface-variant": "#424753",
+                    "on-error": "#ffffff",
+                    "tertiary-fixed": "#dde2f3",
+                    "secondary-container": "#da3433",
+                    "inverse-surface": "#2d3133"
+            },
+            "borderRadius": {
+                    "DEFAULT": "0.125rem",
+                    "lg": "0.25rem",
+                    "xl": "0.5rem",
+                    "full": "0.75rem"
+            },
+            "fontFamily": {
+                    "headline": ["Manrope"],
+                    "body": ["Inter"],
+                    "label": ["Inter"]
+            }
+          },
+        },
+      }
+    </script>
+<style>
+        body { font-family: 'Inter', sans-serif; }
+        h1, h2, h3, .headline { font-family: 'Manrope', sans-serif; }
+        .material-symbols-outlined { font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24; }
+        .glass-effect { backdrop-filter: blur(20px); background-color: rgba(255, 255, 255, 0.7); }
+    </style>
+<!-- TopNavBar -->
+<header class="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 w-full h-16 bg-slate-900 shadow-lg shadow-black/20 font-['Manrope'] text-sm tracking-tight">
+<div class="flex items-center gap-8">
+<span class="text-xl font-bold tracking-tighter text-white">Arggon Inventory</span>
+</div>
+<div class="flex items-center gap-4">
+<div class="flex items-center gap-2">
+<button class="p-2 text-slate-400 hover:bg-slate-800 transition-colors duration-200 rounded">
+<span class="material-symbols-outlined" data-icon="notifications">notifications</span>
+</button>
+<button class="p-2 text-slate-400 hover:bg-slate-800 transition-colors duration-200 rounded">
+<span class="material-symbols-outlined" data-icon="settings">settings</span>
+</button>
+<img alt="Administrator profile picture" class="w-8 h-8 rounded-full border border-slate-700" src="https://lh3.googleusercontent.com/aida-public/AB6AXuDCmeYIdZRZwO7-nVlVvlw6Qdczd9ozd41K7wdsNGTxtee24yBbExkTanuPkH_3RUoJMqMvb9LKVK9-QNkQPxmfds-IACDAh-2ZD_UJ7oARbS9diGRNYddxMuuXVv8ju-ptuEa3k4b3u-jdhZMZqIIgYeY172f9-rg5N3nN9Upjn2NhQz6pNHI9aDskMUMqW06Q2oyo4zioSJ_p0rveb3nNG8YScYmFY99L0mynf96UpQl1E8XYl9dc84ldO7ofOmlMY5I_iR2Mm3Zo"/>
+</div>
+</div>
+</header>
+<!-- SideNavBar -->
+<aside class="fixed left-0 top-0 h-screen w-64 pt-16 z-40 flex flex-col font-['Manrope'] headline-sm tracking-wide bg-white border-r border-outline-variant/15">
+<div class="py-6 flex flex-col gap-1 flex-grow">
+<nav class="flex flex-col">
+<a class="bg-primary/5 text-primary border-r-4 border-primary font-bold px-6 py-4 flex items-center gap-4" href="#">
+<span class="material-symbols-outlined" data-icon="dashboard">dashboard</span>
+<span>Dashboard</span>
+</a>
+<a class="text-on-surface-variant hover:text-primary hover:bg-surface-container px-6 py-4 transition-all flex items-center gap-4" href="#">
+<span class="material-symbols-outlined" data-icon="inventory_2">inventory_2</span>
+<span>Inventory</span>
+</a>
+<a class="text-on-surface-variant hover:text-primary hover:bg-surface-container px-6 py-4 transition-all flex items-center gap-4" href="#">
+<span class="material-symbols-outlined" data-icon="sell">sell</span>
+<span>Sales</span>
+</a>
+<a class="text-on-surface-variant hover:text-primary hover:bg-surface-container px-6 py-4 transition-all flex items-center gap-4" href="#">
+<span class="material-symbols-outlined" data-icon="group">group</span>
+<span>Customers</span>
+</a>
+<a class="text-on-surface-variant hover:text-primary hover:bg-surface-container px-6 py-4 transition-all flex items-center gap-4" href="#">
+<span class="material-symbols-outlined" data-icon="analytics">analytics</span>
+<span>Reports</span>
+</a>
+</nav>
+</div>
+</aside>
+<!-- Main Content -->
+<main class="ml-64 pt-16 min-h-screen bg-surface">
+<div class="p-8 max-w-[1600px] mx-auto">
+<!-- KPI Cards Bento Grid -->
+<div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
+<div class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/15 shadow-sm">
+<div class="flex justify-between items-start mb-4">
+<div class="p-2 bg-blue-50 text-blue-600 rounded-lg">
+<span class="material-symbols-outlined">category</span>
+</div>
+<span class="text-xs font-bold text-green-600 bg-green-50 px-2 py-1 rounded">+12%</span>
+</div>
+<div class="text-2xl font-bold font-headline">8,432</div>
+<div class="text-xs font-bold uppercase tracking-widest text-on-surface-variant opacity-70">Total SKU Count</div>
+</div>
+<div class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/15 shadow-sm">
+<div class="flex justify-between items-start mb-4">
+<div class="p-2 bg-blue-50 text-blue-600 rounded-lg">
+<span class="material-symbols-outlined">payments</span>
+</div>
+<span class="text-xs font-bold text-blue-600 bg-blue-50 px-2 py-1 rounded">Stable</span>
+</div>
+<div class="text-2xl font-bold font-headline">$142,500.80</div>
+<div class="text-xs font-bold uppercase tracking-widest text-on-surface-variant opacity-70">Inventory Value</div>
+</div>
+<div class="bg-secondary/5 p-6 rounded-xl border border-secondary/10 shadow-sm">
+<div class="flex justify-between items-start mb-4">
+<div class="p-2 bg-secondary/10 text-secondary rounded-lg">
+<span class="material-symbols-outlined">report_problem</span>
+</div>
+<span class="text-xs font-bold text-secondary bg-secondary/10 px-2 py-1 rounded">Alert</span>
+</div>
+<div class="text-2xl font-bold font-headline text-secondary">24</div>
+<div class="text-xs font-bold uppercase tracking-widest text-secondary opacity-80">Low Stock Items</div>
+</div>
+<div class="bg-slate-900 p-6 rounded-xl shadow-lg shadow-black/10">
+<div class="flex justify-between items-start mb-4">
+<div class="p-2 bg-white/10 text-white rounded-lg">
+<span class="material-symbols-outlined">block</span>
+</div>
+<span class="text-xs font-bold text-white/50 px-2 py-1">Immediate</span>
+</div>
+<div class="text-2xl font-bold font-headline text-white">08</div>
+<div class="text-xs font-bold uppercase tracking-widest text-white/60">Out of Stock</div>
+</div>
+</div>
+<!-- Dashboard Sections Grid -->
+<div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+<!-- Critical Stock Alerts & Recent Movements -->
+<div class="lg:col-span-2 space-y-8">
+<!-- Critical Stock Alerts -->
+<section class="bg-surface-container-lowest p-8 rounded-xl border border-outline-variant/15 shadow-sm">
+<div class="flex items-center justify-between mb-6">
+<h2 class="text-xl font-bold font-headline">Critical Stock Alerts</h2>
+<a class="text-primary text-xs font-bold uppercase tracking-tighter hover:underline" href="#">View All Alerts</a>
+</div>
+<div class="space-y-4">
+<!-- Alert Item -->
+<div class="flex items-center justify-between p-4 bg-surface-container-low rounded-xl">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 bg-white rounded-lg overflow-hidden flex items-center justify-center">
+<img alt="Product sample" class="w-10 h-10 object-cover rounded" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBXcNR737VQJokPqRGaHjlTWb6z5PTxm-WKBffRf6zhec2GfTBsRUw2qLWyhcQ24__TCv6CJrD1UIUn5Y5g9jtwRi-2Ue2G3Wu8GjjKaAi734I_mmemaoTcalRJ4Nmq2dFaA16bTMbOlyM8-6KQTRPEa1Dlj3n3ZebQvvxYJeskg6Qn45POXM0Y8cbQQprwPwZ1mhFvo-kfzJx0AWIwPJPAiJkryoJExC-o2QGkeM6l_xP3WF5kEhTRA9sHRqMDGBc_L3PPp5yUf7Xn"/>
+</div>
+<div>
+<div class="font-bold text-sm">Pro Watch Series 7</div>
+<div class="text-xs text-on-surface-variant">SKU: PW7-BLK-01</div>
+</div>
+</div>
+<div class="flex items-center gap-12">
+<div class="text-right">
+<div class="text-secondary font-bold text-sm">2 Left</div>
+<div class="text-[10px] text-on-surface-variant uppercase font-bold tracking-widest">Min. 10</div>
+</div>
+<button class="bg-primary text-white text-xs font-bold px-4 py-2 rounded-lg transition-transform active:scale-95">Restock</button>
+</div>
+</div>
+<!-- Alert Item -->
+<div class="flex items-center justify-between p-4 bg-surface-container-low rounded-xl">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 bg-white rounded-lg overflow-hidden flex items-center justify-center">
+<img alt="Product sample" class="w-10 h-10 object-cover rounded" src="https://lh3.googleusercontent.com/aida-public/AB6AXuBy3kTEWKB4KmvdtfEBzELE5CcgZ67WCWbC3frCMQJNzA3EA1vKO_J3Ys9pIFBX5sJLpLt8l4y_XZ6A2jig_Nhhr2v1iyr9Sij3Dw7SHWvn3iaSecuXwTBtYApK5m1s6WQXGHQB9ZJzV-VqqlQulx5y3_opOBlFIvtL2ixQCSZvvEflXixWiMeILoUeSkYMAd15BaAwqbsHvjty0z3kpqu4mtMNPLF1TKQOyDi7R66U2C5_EPZJL9qOAWOgMy-zojNvhMgCvCSjlLpY"/>
+</div>
+<div>
+<div class="font-bold text-sm">QuietComfort 450</div>
+<div class="text-xs text-on-surface-variant">SKU: QC45-SLV</div>
+</div>
+</div>
+<div class="flex items-center gap-12">
+<div class="text-right">
+<div class="text-secondary font-bold text-sm">0 Left</div>
+<div class="text-[10px] text-on-surface-variant uppercase font-bold tracking-widest">Min. 5</div>
+</div>
+<button class="bg-primary text-white text-xs font-bold px-4 py-2 rounded-lg transition-transform active:scale-95">Restock</button>
+</div>
+</div>
+<!-- Alert Item -->
+<div class="flex items-center justify-between p-4 bg-surface-container-low rounded-xl">
+<div class="flex items-center gap-4">
+<div class="w-12 h-12 bg-white rounded-lg overflow-hidden flex items-center justify-center">
+<img alt="Product sample" class="w-10 h-10 object-cover rounded" src="https://lh3.googleusercontent.com/aida-public/AB6AXuD_eEsLl5_HpvqHCP9rozfsa1AWwr2euKlgpzTfr-Lqmtwo8atMfnJMhiEOn2YGkCCIK1XN1hDxgOPlyMPwAJmpkrzDmkL6Q5lUuuQMhROqZqEuRcrBjamsxRtSTidVvKHykzqWbz5RnHo8y7EwOiH7Pn4AvcnxLtf5v3CmPrs4XoYxVTSatgC-iFhiF5s-XDI1KPGJrFI3NdouSQWAw8nkl6e2LRgtgxZAMEtg4BxBCn4Q_0g9v3Xhllk35mDKGHPedRor7Kl9nnhd"/>
+</div>
+<div>
+<div class="font-bold text-sm">Velocity Run X2</div>
+<div class="text-xs text-on-surface-variant">SKU: VRX2-RED-42</div>
+</div>
+</div>
+<div class="flex items-center gap-12">
+<div class="text-right">
+<div class="text-secondary font-bold text-sm">1 Left</div>
+<div class="text-[10px] text-on-surface-variant uppercase font-bold tracking-widest">Min. 8</div>
+</div>
+<button class="bg-primary text-white text-xs font-bold px-4 py-2 rounded-lg transition-transform active:scale-95">Restock</button>
+</div>
+</div>
+</div>
+</section>
+<!-- Recent Movements -->
+<section class="bg-surface-container-lowest p-8 rounded-xl border border-outline-variant/15 shadow-sm">
+<div class="flex items-center justify-between mb-6">
+<h2 class="text-xl font-bold font-headline">Recent Movements</h2>
+<div class="flex gap-2">
+<button class="text-xs font-bold bg-surface-container px-3 py-1 rounded">Stock-In</button>
+<button class="text-xs font-bold text-on-surface-variant px-3 py-1 rounded">Stock-Out</button>
+</div>
+</div>
+<div class="overflow-x-auto">
+<table class="w-full text-left">
+<thead class="text-[10px] uppercase tracking-widest text-on-surface-variant border-b border-outline-variant/10">
+<tr>
+<th class="pb-4 font-bold">PRODUCT</th>
+<th class="pb-4 font-bold">TYPE</th>
+<th class="pb-4 font-bold">QUANTITY</th>
+<th class="pb-4 font-bold">TIME</th>
+<th class="pb-4 font-bold text-right">USER</th>
+</tr>
+</thead>
+<tbody class="text-sm font-body">
+<tr class="border-b border-outline-variant/5">
+<td class="py-4">
+<div class="font-bold">Organic Coffee Beans</div>
+<div class="text-[10px] text-on-surface-variant">2.5kg Pack</div>
+</td>
+<td class="py-4">
+<span class="flex items-center gap-1 text-green-600 font-bold text-xs">
+<span class="material-symbols-outlined text-sm">arrow_downward</span>
+                                                Inbound
+                                            </span>
+</td>
+<td class="py-4 font-bold">+50 units</td>
+<td class="py-4 text-on-surface-variant text-xs">2 mins ago</td>
+<td class="py-4 text-right font-medium">J. Doe</td>
+</tr>
+<tr class="border-b border-outline-variant/5">
+<td class="py-4">
+<div class="font-bold">Smart Hub Controller</div>
+<div class="text-[10px] text-on-surface-variant">Version 4.0</div>
+</td>
+<td class="py-4">
+<span class="flex items-center gap-1 text-red-600 font-bold text-xs">
+<span class="material-symbols-outlined text-sm">arrow_upward</span>
+                                                Outbound
+                                            </span>
+</td>
+<td class="py-4 font-bold">-12 units</td>
+<td class="py-4 text-on-surface-variant text-xs">15 mins ago</td>
+<td class="py-4 text-right font-medium">S. Smith</td>
+</tr>
+<tr>
+<td class="py-4">
+<div class="font-bold">Yoga Mat Premium</div>
+<div class="text-[10px] text-on-surface-variant">Eco-Friendly Blue</div>
+</td>
+<td class="py-4">
+<span class="flex items-center gap-1 text-green-600 font-bold text-xs">
+<span class="material-symbols-outlined text-sm">arrow_downward</span>
+                                                Inbound
+                                            </span>
+</td>
+<td class="py-4 font-bold">+20 units</td>
+<td class="py-4 text-on-surface-variant text-xs">1 hour ago</td>
+<td class="py-4 text-right font-medium">M. Vane</td>
+</tr>
+</tbody>
+</table>
+</div>
+</section>
+</div>
+<!-- Right Column: Charts & Analysis -->
+<div class="space-y-8">
+<!-- Stock by Category Chart -->
+<section class="bg-surface-container-lowest p-8 rounded-xl border border-outline-variant/15 shadow-sm">
+<h2 class="text-xl font-bold font-headline mb-6">Stock by Category</h2>
+<div class="relative w-48 h-48 mx-auto mb-8">
+<svg class="w-full h-full transform -rotate-90" viewbox="0 0 36 36">
+<circle class="stroke-slate-100" cx="18" cy="18" fill="none" r="16" stroke-width="4"></circle>
+<circle class="stroke-primary" cx="18" cy="18" fill="none" r="16" stroke-dasharray="45 100" stroke-width="4"></circle>
+<circle class="stroke-slate-900" cx="18" cy="18" fill="none" r="16" stroke-dasharray="25 100" stroke-dashoffset="-45" stroke-width="4"></circle>
+<circle class="stroke-secondary" cx="18" cy="18" fill="none" r="16" stroke-dasharray="15 100" stroke-dashoffset="-70" stroke-width="4"></circle>
+</svg>
+<div class="absolute inset-0 flex flex-col items-center justify-center">
+<span class="text-2xl font-bold font-headline">2.4k</span>
+<span class="text-[10px] font-bold uppercase tracking-widest opacity-50">Units</span>
+</div>
+</div>
+<div class="space-y-3">
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-3 h-3 rounded-full bg-primary"></div>
+<span class="text-xs font-bold">Electronics</span>
+</div>
+<span class="text-xs font-bold">45%</span>
+</div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-3 h-3 rounded-full bg-slate-900"></div>
+<span class="text-xs font-bold">Home Decor</span>
+</div>
+<span class="text-xs font-bold">25%</span>
+</div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-3 h-3 rounded-full bg-secondary"></div>
+<span class="text-xs font-bold">Athletics</span>
+</div>
+<span class="text-xs font-bold">15%</span>
+</div>
+<div class="flex items-center justify-between">
+<div class="flex items-center gap-2">
+<div class="w-3 h-3 rounded-full bg-slate-200"></div>
+<span class="text-xs font-bold">Other</span>
+</div>
+<span class="text-xs font-bold">15%</span>
+</div>
+</div>
+</section>
+<!-- Inventory Summary Section -->
+<section class="bg-surface-container-lowest p-8 rounded-xl border border-outline-variant/15 shadow-sm">
+<h2 class="text-sm font-bold font-headline uppercase tracking-widest text-on-surface-variant opacity-70 mb-4">INVENTORY SUMMARY</h2>
+<div class="space-y-4">
+<div class="p-4 bg-surface-container-low rounded-xl">
+<div class="text-[10px] text-on-surface-variant uppercase font-bold mb-1">TURNOVER RATE</div>
+<div class="flex items-end gap-2">
+<div class="text-xl font-bold">4.2x</div>
+<div class="text-xs text-green-600 font-bold mb-1">+0.5 vs last mo</div>
+</div>
+</div>
+</div>
+</section>
+</div>
+</div>
+</div>
+</main>
+```</body></html>
