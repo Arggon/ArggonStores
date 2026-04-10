@@ -1,0 +1,183 @@
+using ArggonStores.Application.DTOs;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArggonStores.Application.Services;
+
+public class DashboardService
+{
+    private readonly PosDbContext _db;
+
+    public DashboardService(PosDbContext db)
+    {
+        _db = db;
+    }
+
+    public async Task<DashboardStatsResponse> GetStatsAsync()
+    {
+        var totalSkuCount = await _db.Products
+            .AsNoTracking()
+            .CountAsync(p => p.IsActive);
+
+        var inventoryValue = await _db.Products
+            .AsNoTracking()
+            .Where(p => p.IsActive)
+            .Select(p => (decimal?)(p.Price * p.Stock))
+            .SumAsync() ?? 0m;
+
+        var lowStockCount = await _db.Products
+            .AsNoTracking()
+            .CountAsync(p => p.IsActive && p.Stock > 0 && p.Stock <= p.MinStock);
+
+        var outOfStockCount = await _db.Products
+            .AsNoTracking()
+            .CountAsync(p => p.IsActive && p.Stock == 0);
+
+        var criticalStockAlerts = (await _db.Products
+            .AsNoTracking()
+            .Include(p => p.Category)
+            .Where(p => p.IsActive && p.Stock <= p.MinStock)
+            .OrderBy(p => p.Stock)
+            .Take(5)
+            .Select(p => new
+            {
+                p.Id,
+                p.Name,
+                p.Barcode,
+                p.Stock,
+                p.MinStock,
+                CategoryName = p.Category != null ? p.Category.Name : "Uncategorized"
+            })
+            .ToListAsync())
+            .Select(p => new CriticalStockAlertDto(
+                p.Id,
+                p.Name,
+                p.Barcode,
+                (int)decimal.Truncate(p.Stock),
+                p.MinStock,
+                p.CategoryName))
+            .ToList();
+
+        var inboundMovements = await _db.StockMovements
+            .AsNoTracking()
+            .Where(sm => sm.Type == MovementType.Inbound)
+            .OrderByDescending(sm => sm.CreatedAt)
+            .Take(10)
+            .Select(sm => new RecentMovementDto(
+                sm.Id,
+                sm.Product.Name,
+                "Inbound",
+                sm.Quantity,
+                sm.CreatedAt,
+                sm.User.FullName))
+            .ToListAsync();
+
+        var outboundMovementData = await _db.SaleItems
+            .AsNoTracking()
+            .Join(
+                _db.Products.AsNoTracking(),
+                saleItem => saleItem.ProductId,
+                product => product.Id,
+                (saleItem, product) => new
+                {
+                    saleItem.Id,
+                    ProductName = product.Name,
+                    saleItem.Quantity,
+                    CreatedAt = saleItem.Sale.CreatedAt,
+                    UserName = saleItem.Sale.Cashier.FullName
+                })
+            .OrderByDescending(movement => movement.CreatedAt)
+            .Take(10)
+            .ToListAsync();
+
+        var recentMovements = inboundMovements
+            .Concat(outboundMovementData.Select(movement => new RecentMovementDto(
+                movement.Id,
+                movement.ProductName,
+                "Outbound",
+                (int)decimal.Truncate(movement.Quantity),
+                movement.CreatedAt,
+                movement.UserName)))
+            .OrderByDescending(movement => movement.CreatedAt)
+            .Take(10)
+            .ToList();
+
+        var categoryTotals = await _db.Products
+            .AsNoTracking()
+            .Where(p => p.IsActive)
+            .Include(p => p.Category)
+            .GroupBy(p => p.Category != null ? p.Category.Name : "Uncategorized")
+            .Select(group => new
+            {
+                CategoryName = group.Key,
+                TotalStock = group.Sum(product => product.Stock)
+            })
+            .OrderByDescending(group => group.TotalStock)
+            .ToListAsync();
+
+        var totalStock = categoryTotals.Sum(category => category.TotalStock);
+        var stockByCategory = categoryTotals
+            .Take(3)
+            .Select(category => new CategoryStockDto(
+                category.CategoryName,
+                (int)decimal.Truncate(category.TotalStock),
+                totalStock > 0 ? decimal.Round((category.TotalStock / totalStock) * 100m, 2) : 0m))
+            .ToList();
+
+        var otherStock = categoryTotals
+            .Skip(3)
+            .Sum(category => category.TotalStock);
+
+        if (otherStock > 0)
+        {
+            stockByCategory.Add(new CategoryStockDto(
+                "Other",
+                (int)decimal.Truncate(otherStock),
+                totalStock > 0 ? decimal.Round((otherStock / totalStock) * 100m, 2) : 0m));
+        }
+
+        var now = DateTime.UtcNow;
+        var thirtyDaysAgo = now.AddDays(-30);
+        var sixtyDaysAgo = now.AddDays(-60);
+
+        var unitsSoldCurrentPeriod = await _db.SaleItems
+            .AsNoTracking()
+            .Where(si => si.Sale.CreatedAt >= thirtyDaysAgo && si.Sale.CreatedAt < now)
+            .Select(si => (double?)si.Quantity)
+            .SumAsync() ?? 0d;
+
+        var unitsSoldPreviousPeriod = await _db.SaleItems
+            .AsNoTracking()
+            .Where(si => si.Sale.CreatedAt >= sixtyDaysAgo && si.Sale.CreatedAt < thirtyDaysAgo)
+            .Select(si => (double?)si.Quantity)
+            .SumAsync() ?? 0d;
+
+        var averageInventory = await _db.Products
+            .AsNoTracking()
+            .Where(p => p.IsActive)
+            .Select(p => (double?)p.Stock)
+            .SumAsync() ?? 0d;
+
+        var turnoverRate = averageInventory > 0
+            ? decimal.Round((decimal)(unitsSoldCurrentPeriod / averageInventory), 2)
+            : 0m;
+
+        var previousTurnoverRate = averageInventory > 0
+            ? decimal.Round((decimal)(unitsSoldPreviousPeriod / averageInventory), 2)
+            : 0m;
+
+        var turnoverRateChange = decimal.Round(turnoverRate - previousTurnoverRate, 2);
+
+        return new DashboardStatsResponse(
+            totalSkuCount,
+            inventoryValue,
+            lowStockCount,
+            outOfStockCount,
+            criticalStockAlerts,
+            recentMovements,
+            stockByCategory,
+            turnoverRate,
+            turnoverRateChange);
+    }
+}

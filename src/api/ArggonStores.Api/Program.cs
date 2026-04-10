@@ -70,6 +70,9 @@ builder.Services.AddScoped<SaleService>();
 // Register CategoryService
 builder.Services.AddScoped<CategoryService>();
 
+// Register DashboardService
+builder.Services.AddScoped<DashboardService>();
+
 var app = builder.Build();
 
 app.UseRouting();
