@@ -166,7 +166,7 @@ export default function Dashboard() {
                         {alert.categoryName}
                       </span>
                       <button
-                        onClick={() => navigate(`/inventory?edit=${alert.productId}`)}
+                        onClick={() => navigate(`/inventory/products?edit=${alert.productId}`)}
                         className="bg-primary text-on-primary text-xs font-bold px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors"
                         type="button"
                       >
