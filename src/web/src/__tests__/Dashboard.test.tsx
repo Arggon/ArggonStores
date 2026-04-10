@@ -34,7 +34,7 @@ function mockSuccess(overrides?: Partial<DashboardStats>) {
     isLoading: false,
     isError: false,
     refetch: vi.fn(),
-  } as ReturnType<typeof useDashboardStats>)
+  } as unknown as ReturnType<typeof useDashboardStats>)
 }
 
 describe('Dashboard', () => {
@@ -44,7 +44,7 @@ describe('Dashboard', () => {
       isLoading: true,
       isError: false,
       refetch: vi.fn(),
-    } as ReturnType<typeof useDashboardStats>)
+    } as unknown as ReturnType<typeof useDashboardStats>)
 
     render(<MemoryRouter><Dashboard /></MemoryRouter>)
     expect(screen.getByText('Loading dashboard...')).toBeInTheDocument()
@@ -56,7 +56,7 @@ describe('Dashboard', () => {
       isLoading: false,
       isError: true,
       refetch: vi.fn(),
-    } as ReturnType<typeof useDashboardStats>)
+    } as unknown as ReturnType<typeof useDashboardStats>)
 
     render(<MemoryRouter><Dashboard /></MemoryRouter>)
     expect(screen.getByText('Failed to load dashboard data')).toBeInTheDocument()
