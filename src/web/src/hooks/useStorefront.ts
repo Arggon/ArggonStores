@@ -1,0 +1,48 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
+import { publicApiClient } from '../services/api';
+import type { PaginatedResponse } from '../types/product';
+import type {
+  CreateOrUpdateCartRequest,
+  CreateStoreOrderRequest,
+  StorefrontCart,
+  StorefrontOrder,
+  StorefrontProduct,
+} from '../types/storefront';
+
+interface UseStorefrontProductsParams {
+  search?: string;
+  page?: number;
+  pageSize?: number;
+  categoryId?: string;
+}
+
+export function useStorefrontProducts(params: UseStorefrontProductsParams = {}) {
+  const query = new URLSearchParams();
+
+  if (params.search) query.set('search', params.search);
+  if (params.page !== undefined) query.set('page', String(params.page));
+  if (params.pageSize !== undefined) query.set('pageSize', String(params.pageSize));
+  if (params.categoryId) query.set('categoryId', params.categoryId);
+
+  const queryString = query.toString();
+  const url = `/storefront/products${queryString ? `?${queryString}` : ''}`;
+
+  return useQuery({
+    queryKey: ['storefront-products', params],
+    queryFn: () => publicApiClient.get<PaginatedResponse<StorefrontProduct>>(url),
+  });
+}
+
+export function useUpsertStorefrontCart() {
+  return useMutation({
+    mutationFn: (data: CreateOrUpdateCartRequest) =>
+      publicApiClient.post<StorefrontCart>('/storefront/carts', data),
+  });
+}
+
+export function useCreateStorefrontOrder() {
+  return useMutation({
+    mutationFn: (data: CreateStoreOrderRequest) =>
+      publicApiClient.post<StorefrontOrder>('/storefront/orders', data),
+  });
+}

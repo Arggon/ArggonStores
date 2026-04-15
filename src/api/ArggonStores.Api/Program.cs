@@ -6,11 +6,12 @@ using ArggonStores.Application.Services;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Extensions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.WebHost.ConfigureKestrel(options => options.ListenLocalhost(5000));
+builder.WebHost.ConfigureKestrel(options => options.ListenAnyIP(5000));
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
@@ -93,6 +94,8 @@ app.MapControllers();
 if (!app.Environment.IsEnvironment("Testing"))
 {
     using var scope = app.Services.CreateScope();
+    var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+    await dbContext.Database.MigrateAsync();
     await DataSeeder.SeedAsync(scope.ServiceProvider);
 }
 

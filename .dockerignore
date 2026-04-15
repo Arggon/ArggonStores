@@ -1,0 +1,14 @@
+bin
+obj
+.vs
+*.user
+*.suo
+.vscode
+**/node_modules
+**/UI Designs
+**/.git
+**/.playwright-mcp
+**/.sisyphus
+**/.opencode
+**/*.md
+!src/api/**/*.csproj

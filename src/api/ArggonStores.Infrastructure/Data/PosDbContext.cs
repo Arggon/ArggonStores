@@ -13,6 +13,11 @@ public class PosDbContext : DbContext
     public DbSet<SaleItem> SaleItems => Set<SaleItem>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<EcommerceCart> EcommerceCarts => Set<EcommerceCart>();
+    public DbSet<EcommerceCartItem> EcommerceCartItems => Set<EcommerceCartItem>();
+    public DbSet<EcommerceOrder> EcommerceOrders => Set<EcommerceOrder>();
+    public DbSet<EcommerceOrderItem> EcommerceOrderItems => Set<EcommerceOrderItem>();
+    public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -227,6 +232,200 @@ public class PosDbContext : DbContext
 
             entity.Property(si => si.Weight)
                 .HasColumnType("decimal(18,3)");
+        });
+
+        modelBuilder.Entity<EcommerceCart>(entity =>
+        {
+            entity.ToTable("EcommerceCarts");
+
+            entity.HasKey(c => c.Id);
+
+            entity.Property(c => c.CustomerEmail)
+                .HasMaxLength(200);
+
+            entity.Property(c => c.SubTotal)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(c => c.TaxTotal)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(c => c.Total)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(c => c.CreatedAt)
+                .IsRequired();
+
+            entity.Property(c => c.UpdatedAt)
+                .IsRequired();
+
+            entity.HasMany(c => c.Items)
+                .WithOne(i => i.Cart)
+                .HasForeignKey(i => i.EcommerceCartId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EcommerceCartItem>(entity =>
+        {
+            entity.ToTable("EcommerceCartItems");
+
+            entity.HasKey(i => i.Id);
+
+            entity.Property(i => i.ProductName)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(i => i.Barcode)
+                .IsRequired()
+                .HasMaxLength(50);
+
+            entity.Property(i => i.UnitPrice)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(i => i.Quantity)
+                .HasColumnType("decimal(18,3)");
+
+            entity.Property(i => i.TaxRate)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(i => i.LineSubTotal)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(i => i.LineTaxTotal)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(i => i.LineTotal)
+                .HasColumnType("decimal(18,2)");
+        });
+
+        modelBuilder.Entity<EcommerceOrder>(entity =>
+        {
+            entity.ToTable("EcommerceOrders");
+
+            entity.HasKey(o => o.Id);
+
+            entity.Property(o => o.CustomerName)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(o => o.CustomerEmail)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(o => o.CustomerPhone)
+                .HasMaxLength(50);
+
+            entity.Property(o => o.ShippingAddressLine1)
+                .HasMaxLength(200);
+
+            entity.Property(o => o.ShippingAddressLine2)
+                .HasMaxLength(200);
+
+            entity.Property(o => o.City)
+                .HasMaxLength(100);
+
+            entity.Property(o => o.StateOrProvince)
+                .HasMaxLength(100);
+
+            entity.Property(o => o.PostalCode)
+                .HasMaxLength(50);
+
+            entity.Property(o => o.Notes)
+                .HasMaxLength(1000);
+
+            entity.Property(o => o.FulfillmentMethod)
+                .HasConversion<int>();
+
+            entity.Property(o => o.Status)
+                .HasConversion<int>();
+
+            entity.Property(o => o.PaymentStatus)
+                .HasConversion<int>();
+
+            entity.Property(o => o.SubTotal)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(o => o.TaxTotal)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(o => o.Total)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(o => o.CreatedAt)
+                .IsRequired();
+
+            entity.Property(o => o.UpdatedAt)
+                .IsRequired();
+
+            entity.HasIndex(o => o.SourceCartId);
+
+            entity.HasMany(o => o.Items)
+                .WithOne(i => i.Order)
+                .HasForeignKey(i => i.EcommerceOrderId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasMany(o => o.PaymentTransactions)
+                .WithOne(t => t.Order)
+                .HasForeignKey(t => t.EcommerceOrderId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<EcommerceOrderItem>(entity =>
+        {
+            entity.ToTable("EcommerceOrderItems");
+
+            entity.HasKey(i => i.Id);
+
+            entity.Property(i => i.ProductName)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(i => i.Barcode)
+                .IsRequired()
+                .HasMaxLength(50);
+
+            entity.Property(i => i.UnitPrice)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(i => i.Quantity)
+                .HasColumnType("decimal(18,3)");
+
+            entity.Property(i => i.TaxRate)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(i => i.LineSubTotal)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(i => i.LineTaxTotal)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(i => i.LineTotal)
+                .HasColumnType("decimal(18,2)");
+        });
+
+        modelBuilder.Entity<PaymentTransaction>(entity =>
+        {
+            entity.ToTable("PaymentTransactions");
+
+            entity.HasKey(t => t.Id);
+
+            entity.Property(t => t.Provider)
+                .IsRequired()
+                .HasMaxLength(50);
+
+            entity.Property(t => t.ProviderReference)
+                .HasMaxLength(200);
+
+            entity.Property(t => t.Amount)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(t => t.Status)
+                .HasConversion<int>();
+
+            entity.Property(t => t.CreatedAt)
+                .IsRequired();
         });
     }
 }

@@ -12,16 +12,18 @@ export class ApiError extends Error {
 
 function getToken(): string | null { return localStorage.getItem('pos_token') }
 
-async function fetchWithAuth(url: string, options: RequestInit = {}) {
+async function request(url: string, options: RequestInit = {}, includeAuth = true, redirectOnUnauthorized = true) {
+  const authHeader: Record<string, string> =
+    includeAuth && getToken() ? { Authorization: `Bearer ${getToken()}` } : {}
   const res = await fetch(`${baseUrl}${url}`, {
     ...options,
     headers: {
       ...(options.headers ?? {}),
-      Authorization: `Bearer ${getToken()}`,
+      ...authHeader,
     },
   })
 
-  if (res.status === 401) {
+  if (redirectOnUnauthorized && res.status === 401) {
     window.location.href = '/login'
     throw new Error('Unauthorized')
   }
@@ -32,22 +34,39 @@ async function fetchWithAuth(url: string, options: RequestInit = {}) {
 }
 
 async function get<T>(url: string): Promise<T> {
-  const res = await fetchWithAuth(url, { method: 'GET' })
+  const res = await request(url, { method: 'GET' })
   return res.json()
 }
 
 async function post<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetchWithAuth(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await request(url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   return res.json()
 }
 
 async function put<T>(url: string, body: unknown): Promise<T> {
-  const res = await fetchWithAuth(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  const res = await request(url, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
   return res.json()
 }
 
 async function del(url: string): Promise<void> {
-  await fetchWithAuth(url, { method: 'DELETE' })
+  await request(url, { method: 'DELETE' })
 }
 
 export const apiClient = { get, post, put, del }
+
+async function publicGet<T>(url: string): Promise<T> {
+  const res = await request(url, { method: 'GET' }, false, false)
+  return res.json()
+}
+
+async function publicPost<T>(url: string, body: unknown): Promise<T> {
+  const res = await request(
+    url,
+    { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) },
+    false,
+    false,
+  )
+  return res.json()
+}
+
+export const publicApiClient = { get: publicGet, post: publicPost }
