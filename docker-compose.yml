@@ -14,3 +14,38 @@ services:
       timeout: 5s
       retries: 10
       start_period: 5s
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  api:
+    build:
+      context: .
+      dockerfile: src/api/Dockerfile
+    container_name: arggonstores-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:5000
+      ConnectionStrings__DefaultConnection: "Host=postgres;Database=arggon_pos;Username=pos_admin;Password=pos_dev_password"
+      Jwt__Secret: "${JWT_SECRET:-your-256-bit-secret-key-here-for-development}"
+      Jwt__Issuer: ArggonStores
+      Jwt__Audience: ArggonStores
+    ports:
+      - "5000:5000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: on-failure
+
+  web:
+    build:
+      context: src/web
+      dockerfile: Dockerfile
+    container_name: arggonstores-web
+    ports:
+      - "8080:80"
+    depends_on:
+      - api
+    restart: on-failure
+
+volumes:
+  postgres_data:
