@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
@@ -139,5 +139,20 @@ describe('SalesHistory', () => {
 
     expect(screen.getByText("This Month's Performance")).toBeInTheDocument();
     expect(screen.getByText('Low Stock Alert')).toBeInTheDocument();
+  });
+
+  it('shows sale details when a sale record is clicked', () => {
+    const Wrapper = createWrapper();
+    render(<Wrapper><SalesHistory /></Wrapper>);
+
+    fireEvent.click(screen.getByRole('button', { name: /view details for receipt t001-2026/i }));
+
+    expect(screen.getByText('Sale Details')).toBeInTheDocument();
+    expect(screen.getByText('Payment Summary')).toBeInTheDocument();
+    expect(screen.getByText('Cash Tendered')).toBeInTheDocument();
+    expect(screen.getByText('Change Given')).toBeInTheDocument();
+    expect(screen.getByText('Milk')).toBeInTheDocument();
+    expect(screen.getByText('Bread')).toBeInTheDocument();
+    expect(screen.getByText('Completed')).toBeInTheDocument();
   });
 });
