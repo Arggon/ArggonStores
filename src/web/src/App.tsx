@@ -14,6 +14,7 @@ const ManagerLayout = React.lazy(() =>
 );
 
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
+const Storefront = React.lazy(() => import('./pages/Storefront'));
 
 const Inventory = React.lazy(() =>
   import('./pages/Inventory').then((m) => ({ default: m.Inventory }))
@@ -61,6 +62,14 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
+            <Route
+              path="/store"
+              element={
+                <Suspense fallback={<div>Loading...</div>}>
+                  <Storefront />
+                </Suspense>
+              }
+            />
 
             <Route
               path="/inventory/*"

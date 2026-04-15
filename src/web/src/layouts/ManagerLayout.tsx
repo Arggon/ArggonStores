@@ -36,6 +36,12 @@ export function ManagerLayout() {
           </span>
         </div>
         <div className="flex items-center gap-3">
+          <Link
+            to="/store"
+            className="hidden rounded-full border border-white/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-200 transition-colors hover:bg-white/10 sm:inline-flex"
+          >
+            View Store
+          </Link>
           <div className="hidden sm:block text-right">
             <p className="text-xs font-bold text-white">
               {user?.fullName ?? user?.username ?? ''}
