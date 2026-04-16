@@ -39,6 +39,7 @@ public class EcommerceOrderDto
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public DateTime? PaidAt { get; set; }
+    public string? ProcessedBy { get; set; }
     public List<EcommerceOrderItemDto> Items { get; set; } = [];
 }
 

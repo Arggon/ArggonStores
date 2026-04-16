@@ -66,9 +66,14 @@ export function PendingOrdersSidebar() {
           <div key={order.id} className="bg-surface rounded-lg p-3 border border-outline-variant/20 shadow-sm flex flex-col gap-2">
             <div className="flex justify-between items-start">
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold text-on-surface truncate" title={order.customerName}>
-                  {order.customerName}
+                <p className="text-sm font-semibold text-on-surface truncate" title={order.processedBy || order.customerName}>
+                  {order.processedBy || order.customerName}
                 </p>
+                {order.processedBy && (
+                  <p className="text-[11px] text-on-surface-variant truncate" title={order.customerName}>
+                    Customer: {order.customerName}
+                  </p>
+                )}
                 <p className="text-xs text-on-surface-variant font-mono mt-0.5">
                   #{order.id.slice(0, 8)}
                 </p>
@@ -85,7 +90,7 @@ export function PendingOrdersSidebar() {
                 {order.status === 'PendingPayment' ? 'Pending' : 'Paid'}
               </span>
               <span className="text-[10px] text-on-surface-variant">
-                {new Date(order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                {new Date(order.processedBy ? order.updatedAt : order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
               </span>
             </div>
 

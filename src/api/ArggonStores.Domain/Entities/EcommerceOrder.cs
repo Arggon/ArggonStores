@@ -24,6 +24,7 @@ public class EcommerceOrder
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
     public DateTime? PaidAt { get; set; }
+    public string? ProcessedBy { get; set; }
     public ICollection<EcommerceOrderItem> Items { get; set; } = [];
     public ICollection<PaymentTransaction> PaymentTransactions { get; set; } = [];
 }

@@ -3,6 +3,7 @@ using ArggonStores.Application.Services;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -352,6 +353,7 @@ public class StorefrontController : ControllerBase
         var oldStatus = order.Status;
         order.Status = newStatus;
         order.UpdatedAt = DateTime.UtcNow;
+        order.ProcessedBy = User.FindFirstValue(ClaimTypes.NameIdentifier);
 
         // Handle payment status transitions
         if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid)
@@ -469,6 +471,7 @@ public class StorefrontController : ControllerBase
             CreatedAt = order.CreatedAt,
             UpdatedAt = order.UpdatedAt,
             PaidAt = order.PaidAt,
+            ProcessedBy = order.ProcessedBy,
             Items = order.Items
                 .OrderBy(i => i.ProductName)
                 .Select(i => new EcommerceOrderItemDto

@@ -105,6 +105,7 @@ export interface StorefrontOrder {
   createdAt: string;
   updatedAt: string;
   paidAt?: string | null;
+  processedBy?: string | null;
   items: StorefrontOrderItem[];
 }
 
