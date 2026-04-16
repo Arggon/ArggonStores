@@ -285,7 +285,7 @@ public class StorefrontController : ControllerBase
     }
 
     [HttpGet("orders/{id:guid}")]
-    [Authorize(Roles = "Manager")]
+    [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<EcommerceOrderDto>> GetOrderById(Guid id)
     {
         var order = await _context.EcommerceOrders
@@ -297,7 +297,7 @@ public class StorefrontController : ControllerBase
     }
 
     [HttpGet("orders")]
-    [Authorize(Roles = "Manager")]
+    [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<PaginatedResponse<EcommerceOrderDto>>> GetOrders(
         [FromQuery] string? status = null,
         [FromQuery] int page = 1,
@@ -331,7 +331,7 @@ public class StorefrontController : ControllerBase
     }
 
     [HttpPut("orders/{id:guid}/status")]
-    [Authorize(Roles = "Manager")]
+    [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<EcommerceOrderDto>> UpdateOrderStatus(Guid id, [FromBody] UpdateOrderStatusRequest request)
     {
         var order = await _context.EcommerceOrders

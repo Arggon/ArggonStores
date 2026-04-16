@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
+import { PendingOrdersSidebar } from '../components/PendingOrdersSidebar';
 import { useAuth } from '../context/AuthContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
@@ -121,8 +122,7 @@ export function PosLayout({ children }: PosLayoutProps) {
             <p className="text-xs text-on-surface-variant mt-0.5">Terminal 01</p>
           </div>
 
-          {/* Spacer */}
-          <div className="flex-1" />
+          <PendingOrdersSidebar />
 
           {/* Online status */}
           <div className="px-5 pb-4 flex items-center gap-2">
