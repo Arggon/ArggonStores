@@ -11,6 +11,7 @@ interface NavItem {
 const NAV_ITEMS: NavItem[] = [
   { icon: 'dashboard', label: 'Dashboard', to: '/inventory' },
   { icon: 'inventory_2', label: 'Inventory', to: '/inventory/products' },
+  { icon: 'receipt_long', label: 'Orders', to: '/inventory/orders' },
   { icon: 'point_of_sale', label: 'Sales', to: '/inventory/sales-history' },
   { icon: 'group', label: 'Customers', disabled: true },
   { icon: 'bar_chart', label: 'Reports', disabled: true },

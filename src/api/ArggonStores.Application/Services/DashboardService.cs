@@ -85,7 +85,7 @@ public class DashboardService
                     ProductName = product.Name,
                     saleItem.Quantity,
                     CreatedAt = saleItem.Sale.CreatedAt,
-                    UserName = saleItem.Sale.Cashier.FullName
+                    UserName = saleItem.Sale.CashierName ?? saleItem.Sale.Cashier!.FullName
                 })
             .OrderByDescending(movement => movement.CreatedAt)
             .Take(10)

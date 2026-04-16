@@ -1,4 +1,5 @@
 using ArggonStores.Application.DTOs;
+using ArggonStores.Application.Services;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
@@ -13,10 +14,12 @@ namespace ArggonStores.Api.Controllers;
 public class StorefrontController : ControllerBase
 {
     private readonly PosDbContext _context;
+    private readonly SaleService _saleService;
 
-    public StorefrontController(PosDbContext context)
+    public StorefrontController(PosDbContext context, SaleService saleService)
     {
         _context = context;
+        _saleService = saleService;
     }
 
     [HttpGet("products")]
@@ -325,6 +328,66 @@ public class StorefrontController : ControllerBase
             PageSize = pageSize,
             TotalCount = totalCount
         });
+    }
+
+    [HttpPut("orders/{id:guid}/status")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<EcommerceOrderDto>> UpdateOrderStatus(Guid id, [FromBody] UpdateOrderStatusRequest request)
+    {
+        var order = await _context.EcommerceOrders
+            .Include(o => o.Items)
+            .Include(o => o.PaymentTransactions)
+            .SingleOrDefaultAsync(o => o.Id == id);
+
+        if (order is null)
+        {
+            return NotFound();
+        }
+
+        if (!Enum.TryParse<EcommerceOrderStatus>(request.Status, true, out var newStatus))
+        {
+            return BadRequest("Invalid status value.");
+        }
+
+        var oldStatus = order.Status;
+        order.Status = newStatus;
+        order.UpdatedAt = DateTime.UtcNow;
+
+        // Handle payment status transitions
+        if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid)
+        {
+            order.PaymentStatus = PaymentStatus.Paid;
+            order.PaidAt = DateTime.UtcNow;
+
+            foreach (var item in order.Items)
+            {
+                var product = await _context.Products.FindAsync(item.ProductId);
+                if (product != null)
+                {
+                    product.Stock -= item.Quantity;
+                    if (product.Stock < 0) product.Stock = 0;
+                }
+            }
+
+            var sale = await _saleService.CreateSaleFromOrderAsync(order);
+        }
+        else if (newStatus == EcommerceOrderStatus.Cancelled && oldStatus == EcommerceOrderStatus.Paid)
+        {
+            // Refund stock when cancelling a paid order
+            foreach (var item in order.Items)
+            {
+                var product = await _context.Products.FindAsync(item.ProductId);
+                if (product != null)
+                {
+                    product.Stock += item.Quantity;
+                }
+            }
+            order.PaymentStatus = PaymentStatus.Refunded;
+        }
+
+        await _context.SaveChangesAsync();
+
+        return Ok(MapOrder(order));
     }
 
     private async Task<Dictionary<Guid, Product>> LoadProductsAsync(IEnumerable<CartLineRequest> items)

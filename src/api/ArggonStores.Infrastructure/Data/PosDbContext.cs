@@ -194,7 +194,6 @@ public class PosDbContext : DbContext
             entity.HasOne(s => s.Cashier)
                 .WithMany()
                 .HasForeignKey(s => s.CashierId)
-                .IsRequired()
                 .OnDelete(DeleteBehavior.Restrict);
 
             // Sale → SaleItems (one-to-many, cascade delete)

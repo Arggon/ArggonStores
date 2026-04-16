@@ -22,6 +22,7 @@ export interface Sale {
   status: string
   createdAt: string
   items: SaleItem[]
+  source?: string
 }
 
 export interface CreateSaleItemRequest {

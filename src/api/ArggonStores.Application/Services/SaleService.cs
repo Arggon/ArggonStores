@@ -152,13 +152,13 @@ public class SaleService
         var query = _context.Sales
             .AsNoTracking()
             .Include(s => s.Items)
-            .Include(s => s.Cashier)
             .Where(s => s.Status != SaleStatus.PendingSync);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
             var lower = search.ToLower();
-            query = query.Where(s => s.ReceiptNumber.ToLower().Contains(lower) || s.Cashier.FullName.ToLower().Contains(lower));
+            query = query.Where(s => s.ReceiptNumber.ToLower().Contains(lower) 
+                || (s.CashierName != null && s.CashierName.ToLower().Contains(lower)));
         }
 
         if (fromDate.HasValue)
@@ -252,6 +252,50 @@ public class SaleService
         return sale is null ? null : MapSaleResponse(sale);
     }
 
+    public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order)
+    {
+        var now = DateTime.UtcNow;
+        var startOfDay = now.Date;
+        var endOfDay = startOfDay.AddDays(1);
+
+        var receiptSequence = await _context.Sales.CountAsync(s => s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay) + 1;
+
+        var saleItems = order.Items.Select(item => new SaleItem
+        {
+            Id = Guid.NewGuid(),
+            ProductId = item.ProductId,
+            ProductName = item.ProductName,
+            Barcode = item.Barcode,
+            UnitPrice = item.UnitPrice,
+            Quantity = item.Quantity,
+            TaxRate = item.TaxRate,
+            LineTotal = item.LineTotal
+        }).ToList();
+
+        var sale = new Sale
+        {
+            Id = Guid.NewGuid(),
+            ExternalId = order.Id,
+            ReceiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}",
+            CashierId = null,
+            CashierName = order.CustomerName,
+            SubTotal = order.SubTotal,
+            TaxTotal = order.TaxTotal,
+            Total = order.Total,
+            CashTendered = order.Total,
+            ChangeGiven = 0,
+            Status = SaleStatus.Completed,
+            CreatedAt = now,
+            Source = "Ecommerce",
+            Items = saleItems
+        };
+
+        await _context.Sales.AddAsync(sale);
+        await _context.SaveChangesAsync();
+
+        return MapSaleResponse(sale);
+    }
+
     private static SaleResponse MapSaleResponse(Sale sale)
     {
         return new SaleResponse
@@ -277,9 +321,10 @@ public class SaleService
             Total = sale.Total,
             CashTendered = sale.CashTendered,
             ChangeGiven = sale.ChangeGiven,
-            CashierName = sale.Cashier.FullName,
+            CashierName = sale.CashierName ?? sale.Cashier?.FullName ?? "Unknown",
             Status = sale.Status.ToString(),
-            CreatedAt = sale.CreatedAt
+            CreatedAt = sale.CreatedAt,
+            Source = sale.Source
         };
     }
 

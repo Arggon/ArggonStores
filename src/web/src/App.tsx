@@ -24,6 +24,10 @@ const SalesHistory = React.lazy(() =>
   import('./pages/SalesHistory').then((m) => ({ default: m.SalesHistory }))
 );
 
+const Orders = React.lazy(() =>
+  import('./pages/Orders').then((m) => ({ default: m.Orders }))
+);
+
 // Configure React Query Client
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -102,6 +106,14 @@ export default function App() {
                 element={
                   <Suspense fallback={<div>Loading...</div>}>
                     <SalesHistory />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="orders"
+                element={
+                  <Suspense fallback={<div>Loading...</div>}>
+                    <Orders />
                   </Suspense>
                 }
               />

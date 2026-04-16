@@ -355,8 +355,11 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<decimal>("CashTendered")
                         .HasColumnType("decimal(18,2)");
 
-                    b.Property<Guid>("CashierId")
+                    b.Property<Guid?>("CashierId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("CashierName")
+                        .HasColumnType("text");
 
                     b.Property<decimal>("ChangeGiven")
                         .HasColumnType("decimal(18,2)");
@@ -371,6 +374,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired()
                         .HasMaxLength(50)
                         .HasColumnType("character varying(50)");
+
+                    b.Property<string>("Source")
+                        .HasColumnType("text");
 
                     b.Property<int>("Status")
                         .HasColumnType("integer");
@@ -573,8 +579,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasOne("ArggonStores.Domain.Entities.User", "Cashier")
                         .WithMany()
                         .HasForeignKey("CashierId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Restrict);
 
                     b.Navigation("Cashier");
                 });
