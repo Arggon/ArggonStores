@@ -23,5 +23,8 @@ dist/
 .sisyphus/drafts/
 .sisyphus/boulder.json
 
-# opencode
 *.Identifier
+# opencode
+.opencode/
+.sisyphus/
+.ignore
