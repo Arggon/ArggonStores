@@ -18,6 +18,7 @@ export function Cart({ cart }: CartProps) {
   const subTotal = cart.getSubTotal();
   const taxTotal = cart.getTaxTotal();
   const total = cart.getTotal();
+
   const keyedItems = cart.items.reduce<Array<{ item: UseCartResult['items'][number]; key: string }>>((collection, item) => {
     const signature = `${item.productId}-${item.unitType}-${item.weight ?? item.quantity}-${item.lineTotal}`;
     const duplicateCount = collection.filter((entry) => entry.key.startsWith(signature)).length;
