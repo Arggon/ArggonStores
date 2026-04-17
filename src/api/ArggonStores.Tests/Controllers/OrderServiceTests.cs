@@ -1,0 +1,495 @@
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using ArggonStores.Application.DTOs;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Data;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ArggonStores.Tests.Controllers;
+
+public class OrderServiceTests : IAsyncLifetime
+{
+    private readonly WebApplicationFactory<Program> _factory;
+    private HttpClient _client = null!;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    private string _cashierToken = null!;
+
+    private static readonly Guid ProductMilkId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+    private static readonly Guid ProductBananasId = Guid.Parse("22222222-2222-2222-2222-222222222222");
+    private static readonly Guid CashierUserId = Guid.Parse("33333333-3333-3333-3333-333333333333");
+    private static readonly Guid ManagerUserId = Guid.Parse("44444444-4444-4444-4444-444444444444");
+
+    private static readonly Guid DairyCategoryId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    private static readonly Guid ProduceCategoryId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+
+    private static readonly Guid CartWithItemsId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+    private static readonly Guid CartEmptyId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
+    private static readonly Guid SeededOrderId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+
+    public OrderServiceTests()
+    {
+        _factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Testing");
+
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_Minimum",
+                        ["Jwt:Issuer"] = "ArggonStores",
+                        ["Jwt:Audience"] = "ArggonStores",
+                        ["Jwt:ExpiryHours"] = "8",
+                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
+                    });
+                });
+
+                builder.ConfigureServices(services =>
+                {
+                    var dbName = $"OrderTestDb_{Guid.NewGuid()}";
+                    services.AddDbContext<PosDbContext>(options =>
+                        options.UseInMemoryDatabase(dbName));
+                });
+            });
+    }
+
+    public async Task InitializeAsync()
+    {
+        _client = _factory.CreateClient();
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        await context.Database.EnsureCreatedAsync();
+        await SeedTestDataAsync(context);
+
+        var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { username = "cashier1", password = "Test123!" });
+        loginResponse.EnsureSuccessStatusCode();
+        var login = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
+        _cashierToken = login.GetProperty("token").GetString()!;
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    public async Task DisposeAsync()
+    {
+        _client.Dispose();
+        await _factory.DisposeAsync();
+    }
+
+    private async Task<string> GetManagerToken()
+    {
+        var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { username = "manager1", password = "Manager123!" });
+        var loginResult = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
+        return loginResult.GetProperty("token").GetString()!;
+    }
+
+    [Fact]
+    public async Task CreateOrder_WithValidCart_Returns201_WithCorrectTotals()
+    {
+        var request = new CreateOrderRequest
+        {
+            CartId = CartWithItemsId,
+            CustomerName = "John Doe",
+            CustomerEmail = "john@example.com",
+            CustomerPhone = "555-1234",
+            FulfillmentMethod = FulfillmentMethod.Pickup
+        };
+
+        var response = await _client.PostAsJsonAsync("/api/storefront/orders", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var order = await response.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
+        Assert.NotNull(order);
+        Assert.Equal(CartWithItemsId, order.SourceCartId);
+        Assert.Equal("John Doe", order.CustomerName);
+        Assert.Equal("john@example.com", order.CustomerEmail);
+        Assert.Equal("PendingPayment", order.Status);
+        Assert.Equal("Pending", order.PaymentStatus);
+        Assert.Equal(3.99m, order.SubTotal);
+        Assert.Equal(0.40m, order.TaxTotal);
+        Assert.Equal(4.39m, order.Total);
+        Assert.Single(order.Items);
+    }
+
+    [Fact]
+    public async Task CreateOrder_WithNonExistentCart_Returns404()
+    {
+        var request = new CreateOrderRequest
+        {
+            CartId = Guid.NewGuid(),
+            CustomerName = "John Doe",
+            CustomerEmail = "john@example.com",
+            FulfillmentMethod = FulfillmentMethod.Pickup
+        };
+
+        var response = await _client.PostAsJsonAsync("/api/storefront/orders", request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateOrder_WithEmptyCart_Returns400()
+    {
+        var request = new CreateOrderRequest
+        {
+            CartId = CartEmptyId,
+            CustomerName = "John Doe",
+            CustomerEmail = "john@example.com",
+            FulfillmentMethod = FulfillmentMethod.Pickup
+        };
+
+        var response = await _client.PostAsJsonAsync("/api/storefront/orders", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateOrder_WithMissingCustomerName_Returns400()
+    {
+        var request = new CreateOrderRequest
+        {
+            CartId = CartWithItemsId,
+            CustomerName = "",
+            CustomerEmail = "john@example.com",
+            FulfillmentMethod = FulfillmentMethod.Pickup
+        };
+
+        var response = await _client.PostAsJsonAsync("/api/storefront/orders", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CreateOrder_WithMissingCustomerEmail_Returns400()
+    {
+        var request = new CreateOrderRequest
+        {
+            CartId = CartWithItemsId,
+            CustomerName = "John Doe",
+            CustomerEmail = "",
+            FulfillmentMethod = FulfillmentMethod.Pickup
+        };
+
+        var response = await _client.PostAsJsonAsync("/api/storefront/orders", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetOrderById_ExistingOrder_Returns200()
+    {
+        var response = await _client.GetAsync($"/api/storefront/orders/{SeededOrderId}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var order = await response.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
+        Assert.NotNull(order);
+        Assert.Equal(SeededOrderId, order.Id);
+        Assert.Equal("Seeded Customer", order.CustomerName);
+        Assert.Equal("PendingPayment", order.Status);
+    }
+
+    [Fact]
+    public async Task GetOrderById_NonExistentOrder_Returns404()
+    {
+        var response = await _client.GetAsync($"/api/storefront/orders/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetOrders_ReturnsPaginatedList()
+    {
+        var response = await _client.GetAsync("/api/storefront/orders?page=1&pageSize=10");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        Assert.True(result.GetProperty("totalCount").GetInt32() >= 1);
+        Assert.True(result.GetProperty("items").GetArrayLength() >= 1);
+        Assert.Equal(1, result.GetProperty("page").GetInt32());
+        Assert.Equal(10, result.GetProperty("pageSize").GetInt32());
+    }
+
+    [Fact]
+    public async Task GetOrders_WithStatusFilter_FiltersResults()
+    {
+        var response = await _client.GetAsync("/api/storefront/orders?status=PendingPayment");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        var items = result.GetProperty("items");
+        foreach (var item in items.EnumerateArray())
+        {
+            Assert.Equal("PendingPayment", item.GetProperty("status").GetString());
+        }
+    }
+
+    [Fact]
+    public async Task GetOrders_WithInvalidStatusFilter_ReturnsAll()
+    {
+        var response = await _client.GetAsync("/api/storefront/orders?status=NotARealStatus");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        Assert.True(result.GetProperty("totalCount").GetInt32() >= 1);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_ToPaid_Returns200_AndDecrementsStock()
+    {
+        var createRequest = new CreateOrderRequest
+        {
+            CartId = CartWithItemsId,
+            CustomerName = "Stock Test",
+            CustomerEmail = "stock@test.com",
+            FulfillmentMethod = FulfillmentMethod.Pickup
+        };
+        var createResponse = await _client.PostAsJsonAsync("/api/storefront/orders", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var createdOrder = await createResponse.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
+        Assert.NotNull(createdOrder);
+
+        var productBefore = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
+        var stockBefore = productBefore.GetProperty("stock").GetDecimal();
+
+        var updateResponse = await _client.PutAsJsonAsync(
+            $"/api/storefront/orders/{createdOrder.Id}/status",
+            new UpdateOrderStatusRequest { Status = "Paid" });
+
+        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+
+        var updatedOrder = await updateResponse.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
+        Assert.NotNull(updatedOrder);
+        Assert.Equal("Paid", updatedOrder.Status);
+        Assert.Equal("Paid", updatedOrder.PaymentStatus);
+        Assert.NotNull(updatedOrder.PaidAt);
+
+        var productAfter = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
+        var stockAfter = productAfter.GetProperty("stock").GetDecimal();
+        Assert.Equal(stockBefore - 1m, stockAfter);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_NonExistentOrder_Returns404()
+    {
+        var response = await _client.PutAsJsonAsync(
+            $"/api/storefront/orders/{Guid.NewGuid()}/status",
+            new UpdateOrderStatusRequest { Status = "Paid" });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_InvalidStatus_Returns400()
+    {
+        var response = await _client.PutAsJsonAsync(
+            $"/api/storefront/orders/{SeededOrderId}/status",
+            new UpdateOrderStatusRequest { Status = "InvalidStatus" });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_CancelPaidOrder_RefundsStock()
+    {
+        var createRequest = new CreateOrderRequest
+        {
+            CartId = CartWithItemsId,
+            CustomerName = "Refund Test",
+            CustomerEmail = "refund@test.com",
+            FulfillmentMethod = FulfillmentMethod.Pickup
+        };
+        var createResponse = await _client.PostAsJsonAsync("/api/storefront/orders", createRequest);
+        var createdOrder = await createResponse.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
+        Assert.NotNull(createdOrder);
+
+        await _client.PutAsJsonAsync(
+            $"/api/storefront/orders/{createdOrder.Id}/status",
+            new UpdateOrderStatusRequest { Status = "Paid" });
+
+        var productAfterPay = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
+        var stockAfterPay = productAfterPay.GetProperty("stock").GetDecimal();
+
+        var cancelResponse = await _client.PutAsJsonAsync(
+            $"/api/storefront/orders/{createdOrder.Id}/status",
+            new UpdateOrderStatusRequest { Status = "Cancelled" });
+
+        Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
+
+        var cancelledOrder = await cancelResponse.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
+        Assert.NotNull(cancelledOrder);
+        Assert.Equal("Cancelled", cancelledOrder.Status);
+        Assert.Equal("Refunded", cancelledOrder.PaymentStatus);
+
+        var productAfterCancel = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
+        var stockAfterCancel = productAfterCancel.GetProperty("stock").GetDecimal();
+        Assert.Equal(stockAfterPay + 1m, stockAfterCancel);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_SetsProcessedBy()
+    {
+        var updateResponse = await _client.PutAsJsonAsync(
+            $"/api/storefront/orders/{SeededOrderId}/status",
+            new UpdateOrderStatusRequest { Status = "Cancelled" });
+
+        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+
+        var updatedOrder = await updateResponse.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
+        Assert.NotNull(updatedOrder);
+        Assert.NotNull(updatedOrder.ProcessedBy);
+    }
+
+    private static async Task SeedTestDataAsync(PosDbContext context)
+    {
+        var now = DateTime.UtcNow;
+
+        var dairy = new Category { Id = DairyCategoryId, Name = "Dairy" };
+        var produce = new Category { Id = ProduceCategoryId, Name = "Produce" };
+        await context.Categories.AddRangeAsync(dairy, produce);
+
+        await context.Products.AddRangeAsync(
+            new Product
+            {
+                Id = ProductMilkId,
+                Barcode = "7891234567890",
+                Name = "Whole Milk 1L",
+                CategoryId = DairyCategoryId,
+                Price = 3.99m,
+                Stock = 150m,
+                UnitType = UnitType.Unit,
+                TaxRate = 0.10m,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            },
+            new Product
+            {
+                Id = ProductBananasId,
+                Barcode = "2001234567890",
+                Name = "Bananas",
+                CategoryId = ProduceCategoryId,
+                Price = 1.29m,
+                Stock = 100m,
+                UnitType = UnitType.Weight,
+                TaxRate = 0.10m,
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+
+        await context.Users.AddRangeAsync(
+            new User
+            {
+                Id = CashierUserId,
+                Username = "cashier1",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
+                FullName = "Cashier One",
+                Role = UserRole.Cashier,
+                IsActive = true,
+                CreatedAt = now
+            },
+            new User
+            {
+                Id = ManagerUserId,
+                Username = "manager1",
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Manager123!"),
+                FullName = "Manager One",
+                Role = UserRole.Manager,
+                IsActive = true,
+                CreatedAt = now
+            });
+
+        var cartWithItems = new EcommerceCart
+        {
+            Id = CartWithItemsId,
+            CustomerEmail = "john@example.com",
+            SubTotal = 3.99m,
+            TaxTotal = 0.40m,
+            Total = 4.39m,
+            CreatedAt = now,
+            UpdatedAt = now,
+            Items =
+            [
+                new EcommerceCartItem
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = ProductMilkId,
+                    ProductName = "Whole Milk 1L",
+                    Barcode = "7891234567890",
+                    UnitPrice = 3.99m,
+                    Quantity = 1m,
+                    TaxRate = 0.10m,
+                    LineSubTotal = 3.99m,
+                    LineTaxTotal = 0.40m,
+                    LineTotal = 4.39m
+                }
+            ]
+        };
+
+        var cartEmpty = new EcommerceCart
+        {
+            Id = CartEmptyId,
+            CustomerEmail = "empty@example.com",
+            SubTotal = 0m,
+            TaxTotal = 0m,
+            Total = 0m,
+            CreatedAt = now,
+            UpdatedAt = now,
+            Items = []
+        };
+
+        await context.EcommerceCarts.AddRangeAsync(cartWithItems, cartEmpty);
+
+        var seededOrder = new EcommerceOrder
+        {
+            Id = SeededOrderId,
+            SourceCartId = CartWithItemsId,
+            CustomerName = "Seeded Customer",
+            CustomerEmail = "seeded@example.com",
+            FulfillmentMethod = FulfillmentMethod.Pickup,
+            SubTotal = 3.99m,
+            TaxTotal = 0.40m,
+            Total = 4.39m,
+            Status = EcommerceOrderStatus.PendingPayment,
+            PaymentStatus = PaymentStatus.Pending,
+            CreatedAt = now,
+            UpdatedAt = now,
+            Items =
+            [
+                new EcommerceOrderItem
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = ProductMilkId,
+                    ProductName = "Whole Milk 1L",
+                    Barcode = "7891234567890",
+                    UnitPrice = 3.99m,
+                    Quantity = 1m,
+                    TaxRate = 0.10m,
+                    LineSubTotal = 3.99m,
+                    LineTaxTotal = 0.40m,
+                    LineTotal = 4.39m
+                }
+            ]
+        };
+
+        await context.EcommerceOrders.AddAsync(seededOrder);
+        await context.SaveChangesAsync();
+    }
+}
