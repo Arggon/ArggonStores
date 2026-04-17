@@ -1,5 +1,5 @@
-import { useEffect } from 'react';
-import type { ReactNode } from 'react';
+import { type ReactNode, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { PendingOrdersSidebar } from '../components/PendingOrdersSidebar';
 import { useAuth } from '../context/AuthContext';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
@@ -99,6 +99,15 @@ export function PosLayout({ children }: PosLayoutProps) {
           <button className="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors" type="button">
             <span className="material-symbols-outlined text-[22px]">wifi</span>
           </button>
+          {user?.role === 'Manager' && (
+            <Link
+              className="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors"
+              title="Inventory Management"
+              to="/inventory"
+            >
+              <span className="material-symbols-outlined text-[22px]">inventory_2</span>
+            </Link>
+          )}
           <button
             onClick={logout}
             className="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors"
