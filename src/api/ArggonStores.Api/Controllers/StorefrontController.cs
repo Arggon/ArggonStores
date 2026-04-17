@@ -371,7 +371,7 @@ public class StorefrontController : ControllerBase
                 }
             }
 
-            var processedBy = User.FindFirstValue(ClaimTypes.NameIdentifier);
+            var processedBy = User.FindFirstValue("UserId");
             var sale = await _saleService.CreateSaleFromOrderAsync(order, processedBy);
         }
         else if (newStatus == EcommerceOrderStatus.Cancelled && oldStatus == EcommerceOrderStatus.Paid)
