@@ -252,7 +252,7 @@ public class SaleService
         return sale is null ? null : MapSaleResponse(sale);
     }
 
-    public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order)
+    public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId)
     {
         var now = DateTime.UtcNow;
         var startOfDay = now.Date;
@@ -272,13 +272,22 @@ public class SaleService
             LineTotal = item.LineTotal
         }).ToList();
 
+        Guid? cashierId = null;
+        string? cashierName = null;
+        
+        if (!string.IsNullOrEmpty(processedByUserId) && Guid.TryParse(processedByUserId, out var parsedGuid))
+        {
+            cashierId = parsedGuid;
+            cashierName = await _context.Users.Where(u => u.Id == parsedGuid).Select(u => u.FullName).FirstOrDefaultAsync();
+        }
+
         var sale = new Sale
         {
             Id = Guid.NewGuid(),
             ExternalId = order.Id,
             ReceiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}",
-            CashierId = null,
-            CashierName = order.CustomerName,
+            CashierId = cashierId,
+            CashierName = cashierName ?? "Unknown",
             SubTotal = order.SubTotal,
             TaxTotal = order.TaxTotal,
             Total = order.Total,
