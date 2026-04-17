@@ -79,6 +79,15 @@ builder.Services.AddScoped<AuthService>();
 // Register ProductService
 builder.Services.AddScoped<ProductService>();
 
+// Register StorefrontProductService
+builder.Services.AddScoped<StorefrontProductService>();
+
+// Register CartService
+builder.Services.AddScoped<CartService>();
+
+// Register OrderService
+builder.Services.AddScoped<OrderService>();
+
 // Register SaleService
 builder.Services.AddScoped<SaleService>();
 
