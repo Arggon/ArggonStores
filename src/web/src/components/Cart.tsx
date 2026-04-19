@@ -34,14 +34,14 @@ export function Cart({ cart }: CartProps) {
   return (
     <section className="flex h-full min-h-[36rem] flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl">
       <div className="bg-surface-container-low px-6 py-5 rounded-t-3xl">
-        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-on-surface-variant">Current sale</p>
-        <h2 className="mt-2 text-2xl font-black text-on-surface">Cart</h2>
+        <p className="text-xs font-semibold uppercase tracking-[0.3em] text-on-surface-variant">Venta actual</p>
+        <h2 className="mt-2 text-2xl font-black text-on-surface">Carrito</h2>
       </div>
 
       <div className="flex-1 overflow-y-auto px-4 py-4">
         {cart.items.length === 0 ? (
           <div className="flex h-full min-h-64 items-center justify-center rounded-2xl bg-surface-container-low px-6 text-center text-lg font-medium text-on-surface-variant">
-            Scan a product to begin
+            Escanea un producto para comenzar
           </div>
         ) : (
           <ul className="space-y-3">
@@ -166,7 +166,7 @@ export function Cart({ cart }: CartProps) {
             <dd className="text-base font-semibold text-surface-container-lowest">{formatMoney(subTotal)}</dd>
           </div>
           <div className="flex items-center justify-between">
-            <dt className="uppercase tracking-[0.2em] text-surface-container-high">Tax</dt>
+            <dt className="uppercase tracking-[0.2em] text-surface-container-high">Impuesto</dt>
             <dd className="text-base font-semibold text-surface-container-lowest">{formatMoney(taxTotal)}</dd>
           </div>
           <div className="flex items-center justify-between pt-3 mt-3">
@@ -182,7 +182,7 @@ export function Cart({ cart }: CartProps) {
           className="mt-5 w-full text-secondary hover:bg-secondary/10"
           onClick={cart.clearCart}
         >
-          Clear Cart
+          Vaciar Carrito
         </Button>
 
       </div>

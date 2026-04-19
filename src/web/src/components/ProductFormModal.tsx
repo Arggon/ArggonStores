@@ -71,10 +71,10 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const newErrors: Record<string, string> = {};
-    if (!name.trim()) newErrors.name = 'Name is required';
-    if (!price || parseFloat(price) <= 0) newErrors.price = 'Price must be greater than 0';
-    if (!categoryId) newErrors.categoryId = 'Category is required';
-    if (parseInt(stock, 10) < 0) newErrors.stock = 'Stock must be 0 or more';
+    if (!name.trim()) newErrors.name = 'El nombre es requerido';
+    if (!price || parseFloat(price) <= 0) newErrors.price = 'El precio debe ser mayor a 0';
+    if (!categoryId) newErrors.categoryId = 'La categoría es requerida';
+    if (parseInt(stock, 10) < 0) newErrors.stock = 'El stock debe ser 0 o mayor';
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
 
     const formData: CreateProductRequest = {
@@ -122,7 +122,7 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: 
       >
         <div className="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20">
           <h2 className="text-lg font-bold text-on-surface font-headline">
-            {mode === 'add' ? 'Add Product' : 'Edit Product'}
+            {mode === 'add' ? 'Agregar Producto' : 'Editar Producto'}
           </h2>
           <button
             type="button"
@@ -141,39 +141,39 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: 
 
         <form onSubmit={handleSubmit} className="px-6 py-4 flex flex-col gap-4">
           <div>
-            <label className={labelClass}>Barcode</label>
+            <label className={labelClass}>Código de Barras</label>
             <input type="text" value={barcode} onChange={e => setBarcode(e.target.value)} className={inputClass} placeholder="e.g. 7891234567890" />
           </div>
 
           <div>
-            <label className={labelClass}>Name <span className="text-error">*</span></label>
-            <input type="text" value={name} onChange={e => setName(e.target.value)} className={inputClass} placeholder="Product name" />
+            <label className={labelClass}>Nombre <span className="text-error">*</span></label>
+            <input type="text" value={name} onChange={e => setName(e.target.value)} className={inputClass} placeholder="Nombre del producto" />
             {errors.name && <p className="text-error text-sm mt-1">{errors.name}</p>}
           </div>
 
           <div>
-            <label className={labelClass}>Description</label>
-            <textarea value={description} onChange={e => setDescription(e.target.value)} className={`${inputClass} resize-none h-20`} placeholder="Optional description" />
+            <label className={labelClass}>Descripción</label>
+            <textarea value={description} onChange={e => setDescription(e.target.value)} className={`${inputClass} resize-none h-20`} placeholder="Descripción opcional" />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Price <span className="text-error">*</span></label>
+              <label className={labelClass}>Precio <span className="text-error">*</span></label>
               <input type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} className={inputClass} placeholder="0.00" />
               {errors.price && <p className="text-error text-sm mt-1">{errors.price}</p>}
             </div>
             <div>
-              <label className={labelClass}>Tax Rate</label>
+              <label className={labelClass}>Tasa de Impuesto</label>
               <input type="number" min="0" step="0.01" value={taxRate} onChange={e => setTaxRate(e.target.value)} className={inputClass} placeholder="0.00" />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Unit Type <span className="text-error">*</span></label>
+              <label className={labelClass}>Tipo de Unidad <span className="text-error">*</span></label>
               <select value={unitType} onChange={e => setUnitType(e.target.value as UnitType)} className={inputClass}>
-                <option value="Unit">Unit</option>
-                <option value="Weight">Weight</option>
+                <option value="Unit">Unidad</option>
+                <option value="Weight">Peso</option>
               </select>
             </div>
             <div>
@@ -184,9 +184,9 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: 
           </div>
 
           <div>
-            <label className={labelClass}>Category <span className="text-error">*</span></label>
+            <label className={labelClass}>Categoría <span className="text-error">*</span></label>
             <select value={categoryId} onChange={e => setCategoryId(e.target.value)} className={inputClass}>
-              <option value="">Select a category...</option>
+              <option value="">Selecciona una categoría...</option>
               {categories?.map(cat => (
                 <option key={cat.id} value={cat.id}>{cat.name}</option>
               ))}
@@ -200,14 +200,14 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: 
               onClick={onClose}
               className="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors font-medium text-sm"
             >
-              Cancel
+              Cancelar
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
               className="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium text-sm hover:bg-primary/90 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
             >
-              {isSubmitting ? 'Saving...' : mode === 'add' ? 'Add Product' : 'Save Changes'}
+              {isSubmitting ? 'Guardando...' : mode === 'add' ? 'Agregar Producto' : 'Guardar Cambios'}
             </button>
           </div>
         </form>

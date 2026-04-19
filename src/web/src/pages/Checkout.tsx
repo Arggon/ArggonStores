@@ -92,7 +92,7 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
             const response = await createSale(saleRequest);
             setCompletedSale(response);
             setShowPayModal(false);
-            setStatusMessage(`Sale #${response.receiptNumber} completed`);
+            setStatusMessage(`Venta #${response.receiptNumber} completada`);
             cart.clearCart();
             return;
         } catch (error) {
@@ -107,7 +107,7 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
                 );
                 setShowPayModal(false);
                 setStatusMessage(
-                    `Sale queued offline as PENDING-${saleRequest.externalId.slice(0, 8)}`,
+                    `Venta en cola sin conexión como PENDIENTE-${saleRequest.externalId.slice(0, 8)}`,
                 );
                 cart.clearCart();
                 return;

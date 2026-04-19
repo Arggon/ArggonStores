@@ -41,9 +41,9 @@ export const Receipt: FC<ReceiptProps> = ({ sale, onNewSale }) => {
         </div>
 
         <div className="mb-4">
-          <div>Date: {formatDate(sale.createdAt)}</div>
-          <div>Receipt: {sale.receiptNumber}</div>
-          <div>Cashier: {sale.cashierName}</div>
+          <div>Fecha: {formatDate(sale.createdAt)}</div>
+          <div>Recibo: {sale.receiptNumber}</div>
+          <div>Cajero: {sale.cashierName}</div>
           <div>-----------------------------</div>
         </div>
 
@@ -77,7 +77,7 @@ export const Receipt: FC<ReceiptProps> = ({ sale, onNewSale }) => {
             <span>{formatMoney(sale.subTotal)}</span>
           </div>
           <div className="flex justify-between">
-            <span>Tax:</span>
+            <span>Impuesto:</span>
             <span>{formatMoney(sale.taxTotal)}</span>
           </div>
           <div className="flex justify-between font-bold text-base mt-1">
@@ -85,18 +85,18 @@ export const Receipt: FC<ReceiptProps> = ({ sale, onNewSale }) => {
             <span>{formatMoney(sale.total)}</span>
           </div>
           <div className="flex justify-between mt-2">
-            <span>Cash:</span>
+            <span>Efectivo:</span>
             <span>{formatMoney(sale.cashTendered)}</span>
           </div>
           <div className="flex justify-between">
-            <span>Change:</span>
+            <span>Cambio:</span>
             <span>{formatMoney(sale.changeGiven)}</span>
           </div>
         </div>
 
         <div className="text-center mt-2">
           <div>=============================</div>
-          <div className="font-bold">Thank you for shopping!</div>
+          <div className="font-bold">¡Gracias por tu compra!</div>
           <div>=============================</div>
         </div>
       </div>
@@ -108,14 +108,14 @@ export const Receipt: FC<ReceiptProps> = ({ sale, onNewSale }) => {
           onClick={handlePrint}
           className="flex-1"
         >
-          Print Receipt
+          Imprimir Recibo
         </Button>
         <Button 
           variant="primary" 
           onClick={onNewSale}
           className="flex-1"
         >
-          New Sale
+          Nueva Venta
         </Button>
       </div>
     </div>

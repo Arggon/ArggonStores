@@ -146,12 +146,12 @@ export default function Storefront() {
     setCheckoutError(null);
 
     if (cartItems.length === 0) {
-      setCheckoutError('Add at least one product before creating an order.');
+setCheckoutError('Agrega al menos un producto antes de crear un pedido.');
       return;
     }
 
     if (!checkoutState.customerName.trim() || !checkoutState.customerEmail.trim()) {
-      setCheckoutError('Customer name and email are required.');
+      setCheckoutError('El nombre y email del cliente son requeridos.');
       return;
     }
 
@@ -161,7 +161,7 @@ export default function Storefront() {
         !checkoutState.city.trim() ||
         !checkoutState.stateOrProvince.trim())
     ) {
-      setCheckoutError('Delivery orders require address, city, and state/province.');
+      setCheckoutError('Los pedidos con delivery requieren dirección, ciudad y provincia.');
       return;
     }
 
@@ -203,8 +203,8 @@ export default function Storefront() {
     return (
       <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(0,91,191,0.14),_transparent_28%),linear-gradient(180deg,_#f7f9fb_0%,_#eef3f8_100%)] px-4 py-10 text-on-surface">
         <div className="mx-auto max-w-3xl rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-8 shadow-[0_24px_60px_rgba(15,23,42,0.08)]">
-          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">Order Created</p>
-          <h1 className="mt-3 text-4xl font-headline font-extrabold">Your order is in pending payment.</h1>
+          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">Pedido Creado</p>
+          <h1 className="mt-3 text-4xl font-headline font-extrabold">Tu pedido está en espera de pago.</h1>
           <p className="mt-4 max-w-2xl text-on-surface-variant">
             Mercado Pago wiring is still pending. The order has been registered so your team can continue
             the payment flow once the integration is enabled.
@@ -212,19 +212,16 @@ export default function Storefront() {
 
           <div className="mt-8 grid gap-4 rounded-3xl bg-surface p-6 md:grid-cols-2">
             <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Order</p>
-              <p className="mt-2 font-mono text-sm">{completedOrder.id}</p>
-            </div>
-            <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Total</p>
-              <p className="mt-2 text-2xl font-headline font-bold">{formatMoney(completedOrder.total)}</p>
-            </div>
-            <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Status</p>
-              <p className="mt-2 text-sm font-semibold text-primary">{completedOrder.status}</p>
-            </div>
-            <div>
-              <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Payment</p>
+<p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pedido</p>
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Total</p>
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Estado</p>
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pago</p>
               <p className="mt-2 text-sm font-semibold text-secondary">{completedOrder.paymentStatus}</p>
             </div>
           </div>
@@ -234,7 +231,7 @@ export default function Storefront() {
             onClick={() => setCompletedOrder(null)}
             className="mt-8 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
           >
-            Start Another Order
+            Crear Otro Pedido
           </button>
         </div>
       </div>
@@ -279,14 +276,14 @@ export default function Storefront() {
                 type="text"
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Search by product or barcode"
+                placeholder="Buscar por producto o código..."
                 className="w-full rounded-full border border-outline-variant/40 bg-surface-container-lowest py-3 pl-12 pr-4 text-sm shadow-sm outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/10"
               />
             </div>
           </div>
 
-          {isLoading && <p className="mt-6 text-sm text-on-surface-variant">Loading catalog...</p>}
-          {isError && <p className="mt-6 text-sm text-error">The catalog could not be loaded.</p>}
+          {isLoading && <p className="mt-6 text-sm text-on-surface-variant">Cargando catálogo...</p>}
+          {isError && <p className="mt-6 text-sm text-error">No se pudo cargar el catálogo.</p>}
 
           <div className="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
             {data?.items.map((product) => (
@@ -297,7 +294,7 @@ export default function Storefront() {
                 <div className="flex items-start justify-between gap-4">
                   <div>
                     <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">
-                      {product.categoryName ?? 'Catalog'}
+                      {product.categoryName ?? 'Catálogo'}
                     </p>
                     <h2 className="mt-2 text-xl font-headline font-bold">{product.name}</h2>
                   </div>
@@ -307,16 +304,16 @@ export default function Storefront() {
                 </div>
 
                 <p className="mt-3 min-h-[3.75rem] text-sm text-on-surface-variant">
-                  {product.description || 'Available from your live inventory catalog.'}
+                  {product.description || 'Disponible desde tu inventario en vivo.'}
                 </p>
 
                 <div className="mt-5 flex items-end justify-between">
                   <div>
-                    <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Price</p>
+                    <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Precio</p>
                     <p className="mt-1 text-2xl font-headline font-bold">{formatMoney(product.price)}</p>
                   </div>
                   <div className="text-right text-xs text-on-surface-variant">
-                    <p>{product.availableStock} available</p>
+                    <p>{product.availableStock} disponible</p>
                     <p>{product.barcode}</p>
                   </div>
                 </div>
@@ -326,7 +323,7 @@ export default function Storefront() {
                   onClick={() => addToCart(product)}
                   className="mt-5 inline-flex w-full items-center justify-center rounded-full bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-primary/90"
                 >
-                  Add to cart
+                  Agregar al carrito
                 </button>
               </article>
             ))}
@@ -338,19 +335,19 @@ export default function Storefront() {
             <div className="flex items-center justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.24em] text-on-surface-variant">
-                  Cart
+                  Carrito
                 </p>
-                <h2 className="mt-2 text-2xl font-headline font-bold">Checkout</h2>
+                <h2 className="mt-2 text-2xl font-headline font-bold">Finalizar</h2>
               </div>
               <div className="rounded-full bg-secondary/10 px-3 py-1 text-xs font-semibold text-secondary">
-                {cartItems.length} items
+                {cartItems.length} artículos
               </div>
             </div>
 
             <div className="mt-5 space-y-3">
               {cartItems.length === 0 && (
                 <p className="rounded-2xl bg-surface px-4 py-5 text-sm text-on-surface-variant">
-                  Your cart is empty. Add products from the catalog to start an order.
+                  Tu carrito está vacío. Agrega productos del catálogo para comenzar un pedido.
                 </p>
               )}
 
@@ -362,7 +359,7 @@ export default function Storefront() {
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="font-semibold">{item.product.name}</p>
-                        <p className="text-xs text-on-surface-variant">{formatMoney(item.product.price)} each</p>
+                        <p className="text-xs text-on-surface-variant">{formatMoney(item.product.price)} cada uno</p>
                       </div>
                       <button
                         type="button"
@@ -414,14 +411,14 @@ export default function Storefront() {
                   type="text"
                   value={checkoutState.customerName}
                   onChange={(event) => handleCheckoutFieldChange('customerName', event.target.value)}
-                  placeholder="Customer name"
+                  placeholder="Nombre del cliente"
                   className="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50"
                 />
                 <input
                   type="email"
                   value={checkoutState.customerEmail}
                   onChange={(event) => handleCheckoutFieldChange('customerEmail', event.target.value)}
-                  placeholder="Customer email"
+                  placeholder="Email del cliente"
                   className="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50"
                 />
               </div>
@@ -431,7 +428,7 @@ export default function Storefront() {
                   type="text"
                   value={checkoutState.customerPhone}
                   onChange={(event) => handleCheckoutFieldChange('customerPhone', event.target.value)}
-                  placeholder="Customer phone"
+                  placeholder="Teléfono del cliente"
                   className="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50"
                 />
                 <select
@@ -441,8 +438,8 @@ export default function Storefront() {
                   }
                   className="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50"
                 >
-                  <option value="Delivery">Delivery</option>
-                  <option value="Pickup">Pickup</option>
+                  <option value="Delivery">Entrega</option>
+                  <option value="Pickup">Retiro</option>
                 </select>
               </div>
 
@@ -452,14 +449,14 @@ export default function Storefront() {
                     type="text"
                     value={checkoutState.shippingAddressLine1}
                     onChange={(event) => handleCheckoutFieldChange('shippingAddressLine1', event.target.value)}
-                    placeholder="Address line 1"
+                    placeholder="Dirección línea 1"
                     className="w-full rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50"
                   />
                   <input
                     type="text"
                     value={checkoutState.shippingAddressLine2}
                     onChange={(event) => handleCheckoutFieldChange('shippingAddressLine2', event.target.value)}
-                    placeholder="Address line 2"
+                    placeholder="Dirección línea 2"
                     className="w-full rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50"
                   />
                   <div className="grid gap-3 sm:grid-cols-3">
@@ -467,21 +464,21 @@ export default function Storefront() {
                       type="text"
                       value={checkoutState.city}
                       onChange={(event) => handleCheckoutFieldChange('city', event.target.value)}
-                      placeholder="City"
+                      placeholder="Ciudad"
                       className="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50"
                     />
                     <input
                       type="text"
                       value={checkoutState.stateOrProvince}
                       onChange={(event) => handleCheckoutFieldChange('stateOrProvince', event.target.value)}
-                      placeholder="State / Province"
+                      placeholder="Provincia"
                       className="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50"
                     />
                     <input
                       type="text"
                       value={checkoutState.postalCode}
                       onChange={(event) => handleCheckoutFieldChange('postalCode', event.target.value)}
-                      placeholder="Postal code"
+                      placeholder="Código postal"
                       className="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50"
                     />
                   </div>
@@ -491,7 +488,7 @@ export default function Storefront() {
               <textarea
                 value={checkoutState.notes}
                 onChange={(event) => handleCheckoutFieldChange('notes', event.target.value)}
-                placeholder="Order notes"
+                placeholder="Notas del pedido"
                 rows={3}
                 className="w-full rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50"
               />
@@ -503,7 +500,7 @@ export default function Storefront() {
                 <span>{formatMoney(totals.subTotal)}</span>
               </div>
               <div className="mt-2 flex items-center justify-between text-sm">
-                <span className="text-on-surface-variant">Estimated tax</span>
+                <span className="text-on-surface-variant">Impuesto estimado</span>
                 <span>{formatMoney(totals.taxTotal)}</span>
               </div>
               <div className="mt-4 flex items-center justify-between border-t border-outline-variant/30 pt-4">
@@ -522,7 +519,7 @@ export default function Storefront() {
               disabled={upsertCart.isPending || createOrder.isPending || cartItems.length === 0}
               className="mt-5 inline-flex w-full items-center justify-center rounded-full bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60"
             >
-              {upsertCart.isPending || createOrder.isPending ? 'Creating order...' : 'Create pending-payment order'}
+              {upsertCart.isPending || createOrder.isPending ? 'Creando pedido...' : 'Crear pedido en espera de pago'}
             </button>
           </div>
         </aside>

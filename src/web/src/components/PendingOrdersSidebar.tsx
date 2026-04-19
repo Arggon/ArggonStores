@@ -28,7 +28,7 @@ export function PendingOrdersSidebar() {
       await updateStatus.mutateAsync({ id: orderId, status });
       setConfirmingAction(null);
     } catch (err) {
-      alert('Failed to update order: ' + (err instanceof Error ? err.message : 'Unknown error'));
+      alert('Error al actualizar pedido: ' + (err instanceof Error ? err.message : 'Error desconocido'));
     }
   };
 
@@ -45,20 +45,20 @@ export function PendingOrdersSidebar() {
       <div className="p-4 border-b border-surface-container">
         <h2 className="text-sm font-bold text-on-surface flex items-center gap-2">
           <span className="material-symbols-outlined text-[18px]">receipt_long</span>
-          Online Orders
+          Pedidos Online
         </h2>
       </div>
       
       <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
         {isLoading && (
-          <div className="text-center py-4 text-sm text-on-surface-variant">Loading...</div>
+          <div className="text-center py-4 text-sm text-on-surface-variant">Cargando...</div>
         )}
         {isError && (
-          <div className="text-center py-4 text-sm text-error">Failed to load</div>
+          <div className="text-center py-4 text-sm text-error">Error al cargar</div>
         )}
         {!isLoading && !isError && orders.length === 0 && (
           <div className="text-center py-8 text-sm text-on-surface-variant">
-            No pending orders
+            Sin pedidos pendientes
           </div>
         )}
         
@@ -71,7 +71,7 @@ export function PendingOrdersSidebar() {
                 </p>
                 {order.processedBy && (
                   <p className="text-[11px] text-on-surface-variant truncate" title={order.customerName}>
-                    Customer: {order.customerName}
+                    Cliente: {order.customerName}
                   </p>
                 )}
                 <p className="text-xs text-on-surface-variant font-mono mt-0.5">
@@ -87,7 +87,7 @@ export function PendingOrdersSidebar() {
             
             <div className="flex items-center justify-between mt-1">
               <span className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${getStatusBadge(order.status)}`}>
-                {order.status === 'PendingPayment' ? 'Pending' : 'Paid'}
+                {order.status === 'PendingPayment' ? 'Pendiente' : 'Pagado'}
               </span>
               <span className="text-[10px] text-on-surface-variant">
                 {new Date(order.processedBy ? order.updatedAt : order.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
@@ -97,7 +97,7 @@ export function PendingOrdersSidebar() {
             <div className="mt-2 pt-2 border-t border-outline-variant/10 flex gap-2">
               {confirmingAction?.id === order.id ? (
                 <div className="flex-1 flex items-center justify-between bg-surface-container-lowest rounded p-1">
-                  <span className="text-xs text-on-surface-variant px-1">Confirm?</span>
+                  <span className="text-xs text-on-surface-variant px-1">¿Confirmar?</span>
                   <div className="flex gap-1">
                     <button
                       onClick={() => setConfirmingAction(null)}
@@ -113,7 +113,7 @@ export function PendingOrdersSidebar() {
                       disabled={updateStatus.isPending}
                       type="button"
                     >
-                      Yes
+                      Sí
                     </button>
                   </div>
                 </div>
@@ -125,7 +125,7 @@ export function PendingOrdersSidebar() {
                       className="flex-1 py-1.5 rounded bg-green-100 text-green-700 hover:bg-green-200 text-xs font-medium transition-colors"
                       type="button"
                     >
-                      Pay
+                      Pagar
                     </button>
                   )}
                   {order.status === 'Paid' && (
@@ -134,13 +134,13 @@ export function PendingOrdersSidebar() {
                       className="flex-1 py-1.5 rounded bg-blue-100 text-blue-700 hover:bg-blue-200 text-xs font-medium transition-colors"
                       type="button"
                     >
-                      Fulfill
+                      Entregar
                     </button>
                   )}
                   <button
                     onClick={() => setConfirmingAction({ id: order.id, action: 'Cancelled' })}
                     className="px-2 py-1.5 rounded bg-surface-container text-on-surface-variant hover:bg-red-100 hover:text-red-700 text-xs font-medium transition-colors flex items-center justify-center"
-                    title="Cancel Order"
+                    title="Cancelar Pedido"
                     type="button"
                   >
                     <span className="material-symbols-outlined text-[14px]">close</span>

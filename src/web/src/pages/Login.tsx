@@ -22,7 +22,7 @@ export function Login() {
       await login({ username, password });
       navigate('/');
     } catch (err) {
-      setError('Invalid username or password');
+      setError('Usuario o contraseña inválidos');
     } finally {
       setIsLoading(false);
     }
@@ -33,12 +33,12 @@ export function Login() {
       <div className="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-slate-900 mb-2">ArggonStores</h1>
-          <p className="text-gray-500">Point of Sale</p>
+          <p className="text-gray-500">Punto de Venta</p>
         </div>
 
         <form onSubmit={handleSubmit} className="flex flex-col gap-6">
           <Input
-            label="Username"
+            label="Usuario"
             name="username"
             type="text"
             autoFocus
@@ -50,7 +50,7 @@ export function Login() {
           />
 
           <Input
-            label="Password"
+            label="Contraseña"
             name="password"
             type="password"
             required
@@ -73,7 +73,7 @@ export function Login() {
             className="w-full mt-2"
             loading={isLoading}
           >
-            Sign In
+            Iniciar Sesión
           </Button>
         </form>
       </div>

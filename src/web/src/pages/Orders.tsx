@@ -4,11 +4,11 @@ import { formatMoney } from '../utils/money';
 import type { EcommerceOrderStatus } from '../types/storefront';
 
 const STATUS_OPTIONS: { value: EcommerceOrderStatus | ''; label: string }[] = [
-  { value: '', label: 'All Orders' },
-  { value: 'PendingPayment', label: 'Pending Payment' },
-  { value: 'Paid', label: 'Paid' },
-  { value: 'Fulfilled', label: 'Fulfilled' },
-  { value: 'Cancelled', label: 'Cancelled' },
+  { value: '', label: 'Todos los Pedidos' },
+  { value: 'PendingPayment', label: 'Pendiente de Pago' },
+  { value: 'Paid', label: 'Pagado' },
+  { value: 'Fulfilled', label: 'Entregado' },
+  { value: 'Cancelled', label: 'Cancelado' },
 ];
 
 export function Orders() {
@@ -25,29 +25,29 @@ export function Orders() {
   const updateStatus = useUpdateOrderStatus();
 
   const handleMarkAsPaid = async (orderId: string) => {
-    if (!confirm('Mark this order as paid? Stock will be deducted.')) return;
+    if (!confirm('¿Marcar este pedido como pagado? Se descontará stock.')) return;
     try {
       await updateStatus.mutateAsync({ id: orderId, status: 'Paid' });
     } catch (err) {
-      alert('Failed to update order: ' + (err instanceof Error ? err.message : 'Unknown error'));
+      alert('Error al actualizar pedido: ' + (err instanceof Error ? err.message : 'Error desconocido'));
     }
   };
 
   const handleMarkAsFulfilled = async (orderId: string) => {
-    if (!confirm('Mark this order as fulfilled?')) return;
+    if (!confirm('¿Marcar este pedido como entregado?')) return;
     try {
       await updateStatus.mutateAsync({ id: orderId, status: 'Fulfilled' });
     } catch (err) {
-      alert('Failed to update order: ' + (err instanceof Error ? err.message : 'Unknown error'));
+      alert('Error al actualizar pedido: ' + (err instanceof Error ? err.message : 'Error desconocido'));
     }
   };
 
   const handleCancelOrder = async (orderId: string) => {
-    if (!confirm('Cancel this order?')) return;
+    if (!confirm('¿Cancelar este pedido?')) return;
     try {
       await updateStatus.mutateAsync({ id: orderId, status: 'Cancelled' });
     } catch (err) {
-      alert('Failed to update order: ' + (err instanceof Error ? err.message : 'Unknown error'));
+      alert('Error al actualizar pedido: ' + (err instanceof Error ? err.message : 'Error desconocido'));
     }
   };
 
@@ -70,8 +70,8 @@ export function Orders() {
     <div className="flex flex-col gap-6 p-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold font-headline text-on-surface">Orders</h1>
-        <p className="text-sm text-on-surface-variant mt-0.5">Manage online store orders</p>
+        <h1 className="text-2xl font-bold font-headline text-on-surface">Pedidos</h1>
+        <p className="text-sm text-on-surface-variant mt-0.5">Administrar pedidos de la tienda online</p>
       </div>
 
       {/* Stats */}
@@ -81,7 +81,7 @@ export function Orders() {
             <span className="material-symbols-outlined">pending</span>
           </div>
           <div>
-            <p className="text-sm text-on-surface-variant font-medium">Pending Payment</p>
+            <p className="text-sm text-on-surface-variant font-medium">Pendiente de Pago</p>
             <p className="text-2xl font-bold font-headline text-on-surface">
               {data?.items.filter(o => o.status === 'PendingPayment').length ?? 0}
             </p>
@@ -92,7 +92,7 @@ export function Orders() {
             <span className="material-symbols-outlined">check_circle</span>
           </div>
           <div>
-            <p className="text-sm text-on-surface-variant font-medium">Paid</p>
+            <p className="text-sm text-on-surface-variant font-medium">Pagado</p>
             <p className="text-2xl font-bold font-headline text-on-surface">
               {data?.items.filter(o => o.status === 'Paid').length ?? 0}
             </p>
@@ -103,7 +103,7 @@ export function Orders() {
             <span className="material-symbols-outlined">local_shipping</span>
           </div>
           <div>
-            <p className="text-sm text-on-surface-variant font-medium">Fulfilled</p>
+            <p className="text-sm text-on-surface-variant font-medium">Entregado</p>
             <p className="text-2xl font-bold font-headline text-on-surface">
               {data?.items.filter(o => o.status === 'Fulfilled').length ?? 0}
             </p>
@@ -132,21 +132,21 @@ export function Orders() {
         <table className="w-full">
           <thead className="bg-surface-container/50">
             <tr>
-              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Order ID</th>
-              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Customer</th>
-              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Fulfillment</th>
+              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">ID Pedido</th>
+              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Cliente</th>
+              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Entrega</th>
               <th className="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Total</th>
-              <th className="text-center px-4 py-3 text-sm font-semibold text-on-surface-variant">Status</th>
-              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Date</th>
-              <th className="text-center px-4 py-3 text-sm font-semibold text-on-surface-variant">Actions</th>
+              <th className="text-center px-4 py-3 text-sm font-semibold text-on-surface-variant">Estado</th>
+              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Fecha</th>
+              <th className="text-center px-4 py-3 text-sm font-semibold text-on-surface-variant">Acciones</th>
             </tr>
           </thead>
           <tbody>
             {isLoading && (
-              <tr><td colSpan={7} className="text-center py-12 text-on-surface-variant">Loading...</td></tr>
+              <tr><td colSpan={7} className="text-center py-12 text-on-surface-variant">Cargando...</td></tr>
             )}
             {isError && (
-              <tr><td colSpan={7} className="text-center py-12 text-error">Failed to load orders</td></tr>
+              <tr><td colSpan={7} className="text-center py-12 text-error">Error al cargar pedidos</td></tr>
             )}
             {!isLoading && !isError && data?.items.map(order => (
               <tr key={order.id} className="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors">
@@ -183,7 +183,7 @@ export function Orders() {
                         title="Mark as paid"
                         type="button"
                       >
-                        Pay
+Pagar
                       </button>
                     )}
                     {order.status === 'Paid' && (
@@ -191,10 +191,10 @@ export function Orders() {
                         onClick={() => handleMarkAsFulfilled(order.id)}
                         disabled={updateStatus.isPending}
                         className="px-2.5 py-1 rounded-md bg-blue-100 text-blue-700 hover:bg-blue-200 text-xs font-medium disabled:opacity-50"
-                        title="Mark as fulfilled"
+                        title="Marcar como entregado"
                         type="button"
                       >
-                        Fulfill
+                        Entregar
                       </button>
                     )}
                     {(order.status === 'PendingPayment' || order.status === 'Paid') && (
@@ -202,10 +202,10 @@ export function Orders() {
                         onClick={() => handleCancelOrder(order.id)}
                         disabled={updateStatus.isPending}
                         className="px-2.5 py-1 rounded-md bg-red-100 text-red-700 hover:bg-red-200 text-xs font-medium disabled:opacity-50"
-                        title="Cancel order"
+                        title="Cancelar pedido"
                         type="button"
                       >
-                        Cancel
+                        Cancelar
                       </button>
                     )}
                   </div>
@@ -213,7 +213,7 @@ export function Orders() {
               </tr>
             ))}
             {!isLoading && !isError && data?.items.length === 0 && (
-              <tr><td colSpan={7} className="text-center py-12 text-on-surface-variant">No orders found</td></tr>
+              <tr><td colSpan={7} className="text-center py-12 text-on-surface-variant">No se encontraron pedidos</td></tr>
             )}
           </tbody>
         </table>
@@ -223,7 +223,7 @@ export function Orders() {
       {totalOrders > 0 && (
         <div className="flex items-center justify-between">
           <span className="text-sm text-on-surface-variant">
-            Showing {start}–{end} of {totalOrders} orders
+            Mostrando {start}–{end} de {totalOrders} pedidos
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -234,7 +234,7 @@ export function Orders() {
             >
               <span className="material-symbols-outlined text-[18px]">chevron_left</span>
             </button>
-            <span className="text-sm text-on-surface font-medium px-2">Page {page} of {totalPages}</span>
+            <span className="text-sm text-on-surface font-medium px-2">Página {page} de {totalPages}</span>
             <button
               onClick={() => setPage(p => p + 1)}
               disabled={page >= totalPages}

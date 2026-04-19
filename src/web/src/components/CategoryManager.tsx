@@ -56,7 +56,7 @@ export function CategoryManager() {
   const handleSubmit = async () => {
     const trimmedName = formName.trim();
     if (!trimmedName) {
-      setFormError('Category name is required');
+      setFormError('El nombre de la categoría es requerido');
       return;
     }
 
@@ -75,34 +75,34 @@ export function CategoryManager() {
 
       cancelForm();
     } catch (err: unknown) {
-      setFormError(err instanceof Error ? err.message : 'Failed to save category');
+      setFormError(err instanceof Error ? err.message : 'Error al guardar categoría');
     }
   };
 
   const handleDelete = async (id: string) => {
     setDeleteError('');
-    if (!window.confirm('Are you sure you want to delete this category?')) {
+    if (!window.confirm('¿Estás seguro de que quieres eliminar esta categoría?')) {
       return;
     }
 
     try {
       await deleteCategory.mutateAsync(id);
     } catch (err: unknown) {
-      setDeleteError(err instanceof Error ? err.message : 'Failed to delete');
+      setDeleteError(err instanceof Error ? err.message : 'Error al eliminar');
     }
   };
 
   return (
     <div className="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="text-lg font-semibold text-on-surface">Categories</h2>
+        <h2 className="text-lg font-semibold text-on-surface">Categorías</h2>
         <button
           type="button"
           onClick={openCreateForm}
           className="flex items-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded-lg font-medium text-sm hover:bg-primary/90 transition-colors"
         >
           <span className="material-symbols-outlined text-[18px]">add</span>
-          Add Category
+          Agregar Categoría
         </button>
       </div>
 
@@ -112,24 +112,24 @@ export function CategoryManager() {
         <div className="mt-4 rounded-lg border border-outline-variant/30 bg-surface-container p-4">
           <div className="grid gap-3 md:grid-cols-2">
             <label className="grid gap-1.5 md:col-span-1">
-              <span className="text-sm font-medium text-on-surface">Name</span>
+              <span className="text-sm font-medium text-on-surface">Nombre</span>
               <input
                 type="text"
                 value={formName}
                 onChange={e => setFormName(e.target.value)}
                 className="w-full rounded-lg border border-outline-variant/30 bg-surface-container-lowest px-3 py-2.5 text-on-surface focus:outline-none focus:border-primary/50"
-                placeholder="Category name"
+                placeholder="Nombre de categoría"
               />
             </label>
 
             <label className="grid gap-1.5 md:col-span-1">
-              <span className="text-sm font-medium text-on-surface">Parent Category</span>
+              <span className="text-sm font-medium text-on-surface">Categoría Padre</span>
               <select
                 value={formParentId}
                 onChange={e => setFormParentId(e.target.value)}
                 className="w-full rounded-lg border border-outline-variant/30 bg-surface-container-lowest px-3 py-2.5 text-on-surface focus:outline-none focus:border-primary/50"
               >
-                <option value="">None</option>
+                <option value="">Ninguna</option>
                 {parentOptions.map(category => (
                   <option key={category.id} value={category.id}>
                     {category.name}
@@ -147,14 +147,14 @@ export function CategoryManager() {
               onClick={cancelForm}
               className="rounded-lg border border-outline-variant/30 px-4 py-2.5 text-sm font-medium text-on-surface hover:bg-surface-container transition-colors"
             >
-              Cancel
+              Cancelar
             </button>
             <button
               type="button"
               onClick={handleSubmit}
               className="rounded-lg px-4 py-2.5 text-sm font-medium bg-primary text-on-primary hover:bg-primary/90 transition-colors"
             >
-              {editingCategory ? 'Update' : 'Create'}
+              {editingCategory ? 'Actualizar' : 'Crear'}
             </button>
           </div>
         </div>
@@ -162,14 +162,14 @@ export function CategoryManager() {
 
       <div className="mt-4 divide-y divide-outline-variant/10">
         {(categories ?? []).length === 0 ? (
-          <p className="py-6 text-sm text-on-surface-variant">No categories yet</p>
+          <p className="py-6 text-sm text-on-surface-variant">Aún no hay categorías</p>
         ) : (
           (categories ?? []).map(category => (
             <div key={category.id} className="flex items-center justify-between gap-3 py-3">
               <div className="min-w-0">
                 <p className="font-medium text-on-surface">{category.name}</p>
                 <p className="text-sm text-on-surface-variant">
-                  {category.parentName ? `↳ ${category.parentName}` : 'Root category'} · {category.productCount} products
+                  {category.parentName ? `↳ ${category.parentName}` : 'Categoría raíz'} · {category.productCount} productos
                 </p>
               </div>
 
@@ -178,7 +178,7 @@ export function CategoryManager() {
                   type="button"
                   onClick={() => openEditForm(category)}
                   className="rounded-md p-1.5 text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
-                  title="Edit category"
+                  title="Editar categoría"
                 >
                   <span className="material-symbols-outlined text-[18px]">edit</span>
                 </button>
@@ -186,7 +186,7 @@ export function CategoryManager() {
                   type="button"
                   onClick={() => handleDelete(category.id)}
                   className="rounded-md p-1.5 text-on-surface-variant hover:bg-error/10 hover:text-error transition-colors"
-                  title="Delete category"
+                  title="Eliminar categoría"
                 >
                   <span className="material-symbols-outlined text-[18px]">delete</span>
                 </button>

@@ -39,7 +39,7 @@ export function Toast({ message, type = 'info', onClose, duration = 3000 }: Toas
             onClose();
           }}
           className="ml-auto text-current hover:opacity-75 focus:outline-none"
-          aria-label="Close"
+          aria-label="Cerrar"
         >
           ✕
         </button>

@@ -49,7 +49,7 @@ export function ProductSearch({ onProductSelect, onWeightRequired }: ProductSear
             id="pos-product-search"
             ref={inputRef}
             type="text"
-            placeholder="Scan barcode or search by name..."
+            placeholder="Escanea código o busca por nombre..."
             value={searchTerm}
             onChange={(e) => setSearchTerm(e.target.value)}
             className="w-full [&>input]:rounded-2xl [&>input]:bg-transparent [&>input]:border-none [&>input]:pl-12 [&>input]:text-on-surface [&>input::placeholder]:text-outline [&>input]:focus:ring-primary"
@@ -61,7 +61,7 @@ export function ProductSearch({ onProductSelect, onWeightRequired }: ProductSear
       {searchTerm.trim().length > 0 && (
         <div className="absolute top-full left-0 right-0 z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl bg-surface-container-lowest shadow-[0px_20px_40px_rgba(25,28,30,0.1)] animate-fade-in">
           {isLoading ? (
-            <div className="p-4 text-center text-on-surface-variant">Searching...</div>
+            <div className="p-4 text-center text-on-surface-variant">Buscando...</div>
           ) : products.length > 0 ? (
              <ul className="flex flex-col gap-1 p-1">
                 {products.map((product) => (
@@ -85,14 +85,14 @@ export function ProductSearch({ onProductSelect, onWeightRequired }: ProductSear
                 ))}
               </ul>
            ) : (
-            <div className="p-4 text-center text-on-surface-variant">No products found</div>
+            <div className="p-4 text-center text-on-surface-variant">No se encontraron productos</div>
           )}
         </div>
       )}
 
       {showNotFoundToast && (
         <Toast
-          message="Product not found"
+          message="Producto no encontrado"
           type="error"
           onClose={() => setShowNotFoundToast(false)}
         />

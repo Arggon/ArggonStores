@@ -69,7 +69,7 @@ export default function App() {
             <Route
               path="/store"
               element={
-                <Suspense fallback={<div>Loading...</div>}>
+                <Suspense fallback={<div>Cargando...</div>}>
                   <Storefront />
                 </Suspense>
               }
@@ -79,7 +79,7 @@ export default function App() {
               path="/inventory/*"
               element={
                 <RoleProtectedRoute requiredRole="Manager">
-                  <Suspense fallback={<div>Loading...</div>}>
+                  <Suspense fallback={<div>Cargando...</div>}>
                     <ManagerLayout />
                   </Suspense>
                 </RoleProtectedRoute>
@@ -88,7 +88,7 @@ export default function App() {
               <Route
                 index
                 element={
-                  <Suspense fallback={<div>Loading...</div>}>
+                  <Suspense fallback={<div>Cargando...</div>}>
                     <Dashboard />
                   </Suspense>
                 }
@@ -96,7 +96,7 @@ export default function App() {
               <Route
                 path="products"
                 element={
-                  <Suspense fallback={<div>Loading...</div>}>
+                  <Suspense fallback={<div>Cargando...</div>}>
                     <Inventory />
                   </Suspense>
                 }
@@ -104,7 +104,7 @@ export default function App() {
               <Route
                 path="sales-history"
                 element={
-                  <Suspense fallback={<div>Loading...</div>}>
+                  <Suspense fallback={<div>Cargando...</div>}>
                     <SalesHistory />
                   </Suspense>
                 }
@@ -112,7 +112,7 @@ export default function App() {
               <Route
                 path="orders"
                 element={
-                  <Suspense fallback={<div>Loading...</div>}>
+                  <Suspense fallback={<div>Cargando...</div>}>
                     <Orders />
                   </Suspense>
                 }

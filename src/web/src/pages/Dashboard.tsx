@@ -28,7 +28,7 @@ export default function Dashboard() {
   if (isLoading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <span className="text-on-surface-variant">Loading dashboard...</span>
+        <span className="text-on-surface-variant">Cargando panel...</span>
       </div>
     );
   }
@@ -36,13 +36,13 @@ export default function Dashboard() {
   if (isError || !data) {
     return (
       <div className="flex flex-col items-center gap-4 h-64 justify-center">
-        <span className="text-error">Failed to load dashboard data</span>
+        <span className="text-error">Error al cargar datos del panel</span>
         <button
           onClick={() => refetch()}
           className="px-4 py-2 bg-primary text-on-primary rounded-lg text-sm"
           type="button"
         >
-          Retry
+          Reintentar
         </button>
       </div>
     );
@@ -64,8 +64,8 @@ export default function Dashboard() {
     <div className="flex flex-col gap-6 p-6">
       {/* Header */}
       <div>
-        <h1 className="text-2xl font-bold font-headline text-on-surface">Inventory Dashboard</h1>
-        <p className="text-sm text-on-surface-variant mt-0.5">Overview of your stock and movements</p>
+        <h1 className="text-2xl font-bold font-headline text-on-surface">Panel de Inventario</h1>
+        <p className="text-sm text-on-surface-variant mt-0.5">Resumen de tu stock y movimientos</p>
       </div>
 
       {/* KPI Cards */}
@@ -93,12 +93,12 @@ export default function Dashboard() {
               <span className="material-symbols-outlined text-[20px]">payments</span>
             </div>
             <span className="px-2 py-1 bg-surface-container text-on-surface-variant text-xs font-bold rounded-full">
-              Stable
+              Estable
             </span>
           </div>
           <div>
             <p className="text-3xl font-bold font-headline text-on-surface">{formatMoney(data.inventoryValue)}</p>
-            <p className="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Inventory Value</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Valor del Inventario</p>
           </div>
         </div>
 
@@ -109,12 +109,12 @@ export default function Dashboard() {
               <span className="material-symbols-outlined text-[20px]">report_problem</span>
             </div>
             <span className="px-2 py-1 bg-secondary/10 text-secondary text-xs font-bold rounded-full">
-              Alert
+              Alerta
             </span>
           </div>
           <div>
             <p className="text-3xl font-bold font-headline text-secondary">{data.lowStockCount}</p>
-            <p className="text-xs font-bold uppercase tracking-widest text-secondary mt-1">Low Stock</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-secondary mt-1">Stock Bajo</p>
           </div>
         </div>
 
@@ -125,12 +125,12 @@ export default function Dashboard() {
               <span className="material-symbols-outlined text-[20px]">block</span>
             </div>
             <span className="px-2 py-1 bg-error/20 text-error-container text-xs font-bold rounded-full">
-              Immediate
+              Inmediato
             </span>
           </div>
           <div>
             <p className="text-3xl font-bold font-headline text-white">{data.outOfStockCount}</p>
-            <p className="text-xs font-bold uppercase tracking-widest text-white/70 mt-1">Out of Stock</p>
+            <p className="text-xs font-bold uppercase tracking-widest text-white/70 mt-1">Sin Stock</p>
           </div>
         </div>
       </div>
@@ -141,9 +141,9 @@ export default function Dashboard() {
         <div className="lg:col-span-2 space-y-8">
           {/* Critical Stock Alerts */}
           <div className="bg-surface-container-lowest p-8 rounded-xl border border-outline-variant/20">
-            <h2 className="text-lg font-bold font-headline text-on-surface mb-6">Critical Stock Alerts</h2>
+            <h2 className="text-lg font-bold font-headline text-on-surface mb-6">Alertas de Stock Crítico</h2>
             {data.criticalStockAlerts.length === 0 ? (
-              <div className="text-center py-8 text-on-surface-variant">No critical stock alerts</div>
+              <div className="text-center py-8 text-on-surface-variant">Sin alertas de stock crítico</div>
             ) : (
               <div className="space-y-4">
                 {data.criticalStockAlerts.slice(0, 5).map((alert) => (
@@ -159,8 +159,8 @@ export default function Dashboard() {
                     </div>
                     <div className="flex items-center gap-6">
                       <div className="text-right">
-                        <p className="text-secondary font-bold">{alert.currentStock} left</p>
-                        <p className="text-xs text-on-surface-variant">Min: {alert.minStock}</p>
+                        <p className="text-secondary font-bold">{alert.currentStock} restante</p>
+                        <p className="text-xs text-on-surface-variant">Mín: {alert.minStock}</p>
                       </div>
                       <span className="px-2.5 py-1 bg-surface-container text-on-surface-variant text-xs font-medium rounded-md hidden sm:inline-block">
                         {alert.categoryName}
@@ -170,7 +170,7 @@ export default function Dashboard() {
                         className="bg-primary text-on-primary text-xs font-bold px-4 py-2 rounded-lg hover:bg-primary/90 transition-colors"
                         type="button"
                       >
-                        Restock
+                        Reabastecer
                       </button>
                     </div>
                   </div>
@@ -182,7 +182,7 @@ export default function Dashboard() {
           {/* Recent Movements */}
           <div className="bg-surface-container-lowest p-8 rounded-xl border border-outline-variant/20">
             <div className="flex items-center justify-between mb-6">
-              <h2 className="text-lg font-bold font-headline text-on-surface">Recent Movements</h2>
+              <h2 className="text-lg font-bold font-headline text-on-surface">Movimientos Recientes</h2>
               <div className="flex bg-surface-container-low p-1 rounded-lg">
                 {(['All', 'Inbound', 'Outbound'] as const).map((tab) => (
                   <button
@@ -195,7 +195,7 @@ export default function Dashboard() {
                     }`}
                     type="button"
                   >
-                    {tab === 'Inbound' ? 'Stock-In' : tab === 'Outbound' ? 'Stock-Out' : 'All'}
+                    {tab === 'Inbound' ? 'Entrada' : tab === 'Outbound' ? 'Salida' : 'Todos'}
                   </button>
                 ))}
               </div>
@@ -205,18 +205,18 @@ export default function Dashboard() {
               <table className="w-full">
                 <thead>
                   <tr>
-                    <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-on-surface-variant border-b border-outline-variant/10">Product</th>
-                    <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-on-surface-variant border-b border-outline-variant/10">Type</th>
-                    <th className="text-right px-4 py-3 text-[10px] uppercase tracking-widest text-on-surface-variant border-b border-outline-variant/10">Quantity</th>
-                    <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-on-surface-variant border-b border-outline-variant/10">Time</th>
-                    <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-on-surface-variant border-b border-outline-variant/10">User</th>
+                    <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-on-surface-variant border-b border-outline-variant/10">Producto</th>
+                    <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-on-surface-variant border-b border-outline-variant/10">Tipo</th>
+                    <th className="text-right px-4 py-3 text-[10px] uppercase tracking-widest text-on-surface-variant border-b border-outline-variant/10">Cantidad</th>
+                    <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-on-surface-variant border-b border-outline-variant/10">Hora</th>
+                    <th className="text-left px-4 py-3 text-[10px] uppercase tracking-widest text-on-surface-variant border-b border-outline-variant/10">Usuario</th>
                   </tr>
                 </thead>
                 <tbody>
                   {filteredMovements.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="text-center py-8 text-on-surface-variant">
-                        No recent movements
+                        Sin movimientos recientes
                       </td>
                     </tr>
                   ) : (
@@ -227,12 +227,12 @@ export default function Dashboard() {
                           {movement.type === 'Inbound' ? (
                             <div className="flex items-center gap-1 text-green-600 text-sm font-medium">
                               <span className="material-symbols-outlined text-[16px]">arrow_downward</span>
-                              Stock-In
+                              Entrada
                             </div>
                           ) : (
                             <div className="flex items-center gap-1 text-red-600 text-sm font-medium">
                               <span className="material-symbols-outlined text-[16px]">arrow_upward</span>
-                              Stock-Out
+                              Salida
                             </div>
                           )}
                         </td>
@@ -256,22 +256,22 @@ export default function Dashboard() {
         <div className="space-y-8">
           {/* Stock by Category */}
           <div className="bg-surface-container-lowest p-8 rounded-xl border border-outline-variant/20">
-            <h2 className="text-lg font-bold font-headline text-on-surface mb-6">Stock by Category</h2>
+            <h2 className="text-lg font-bold font-headline text-on-surface mb-6">Stock por Categoría</h2>
             <DonutChart data={donutData} size={240} />
           </div>
 
           {/* Inventory Summary */}
           <div className="bg-surface-container-lowest p-8 rounded-xl border border-outline-variant/20">
             <h2 className="text-sm font-bold font-headline uppercase tracking-widest text-on-surface-variant opacity-70 mb-6">
-              Inventory Summary
+              Resumen de Inventario
             </h2>
             <div className="space-y-4">
               <div className="p-4 bg-surface-container-low rounded-xl">
-                <p className="text-sm text-on-surface-variant mb-1">Turnover Rate</p>
+                <p className="text-sm text-on-surface-variant mb-1">Tasa de Rotación</p>
                 <div className="flex items-end justify-between">
                   <p className="text-xl font-bold text-on-surface">{data.turnoverRate.toFixed(1)}x</p>
                   <p className={`text-sm font-medium ${data.turnoverRateChange >= 0 ? 'text-green-600' : 'text-red-600'}`}>
-                    {data.turnoverRateChange >= 0 ? '+' : ''}{data.turnoverRateChange.toFixed(1)} vs last mo
+                    {data.turnoverRateChange >= 0 ? '+' : ''}{data.turnoverRateChange.toFixed(1)} vs mes anterior
                   </p>
                 </div>
               </div>

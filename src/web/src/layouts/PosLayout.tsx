@@ -102,7 +102,7 @@ export function PosLayout({ children }: PosLayoutProps) {
           {user?.role === 'Manager' && (
             <Link
               className="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors"
-              title="Inventory Management"
+              title="Gestión de Inventario"
               to="/inventory"
             >
               <span className="material-symbols-outlined text-[22px]">inventory_2</span>
@@ -111,7 +111,7 @@ export function PosLayout({ children }: PosLayoutProps) {
           <button
             onClick={logout}
             className="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors"
-            title="Sign out"
+            title="Cerrar Sesión"
             type="button"
           >
             <span className="material-symbols-outlined text-[22px]">account_circle</span>
@@ -126,7 +126,7 @@ export function PosLayout({ children }: PosLayoutProps) {
           {/* Cashier info */}
           <div className="p-5 bg-surface-container-lowest/30">
             <p className="text-sm font-semibold text-on-surface truncate">
-              {user?.fullName ?? user?.username ?? 'Cashier'}
+              {user?.role === 'Manager' ? 'Gerente' : user?.role === 'Cashier' ? 'Cajero' : user?.username ?? 'Cajero'}
             </p>
             <p className="text-xs text-on-surface-variant mt-0.5">Terminal 01</p>
           </div>
@@ -141,7 +141,7 @@ export function PosLayout({ children }: PosLayoutProps) {
               }`}
             />
             <span className="text-xs text-on-surface-variant font-medium">
-              {isOnline ? 'ONLINE' : 'OFFLINE'}
+              {isOnline ? 'EN LÍNEA' : 'SIN CONEXIÓN'}
             </span>
           </div>
         </aside>

@@ -73,7 +73,7 @@ export function Inventory() {
     setModalOpen(true);
   };
   const handleDeleteProduct = async (id: string) => {
-    if (confirm('Delete this product? This action sets it as inactive.')) {
+    if (confirm('¿Eliminar este producto? Esta acción lo marcará como inactivo.')) {
       await deleteProduct.mutateAsync(id);
     }
   };
@@ -83,8 +83,8 @@ export function Inventory() {
       {/* Header row */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold font-headline text-on-surface">Inventory</h1>
-          <p className="text-sm text-on-surface-variant mt-0.5">Manage your products and stock</p>
+          <h1 className="text-2xl font-bold font-headline text-on-surface">Inventario</h1>
+          <p className="text-sm text-on-surface-variant mt-0.5">Administra tus productos y stock</p>
         </div>
         <button
           onClick={() => setShowCategoryManager(prev => !prev)}
@@ -92,7 +92,7 @@ export function Inventory() {
           type="button"
         >
           <span className="material-symbols-outlined text-[18px]">category</span>
-          {showCategoryManager ? 'Hide Categories' : 'Manage Categories'}
+          {showCategoryManager ? 'Ocultar Categorías' : 'Administrar Categorías'}
         </button>
         <button
           onClick={handleAddProduct}
@@ -100,7 +100,7 @@ export function Inventory() {
           type="button"
         >
           <span className="material-symbols-outlined text-[18px]">add</span>
-          Add Product
+          Agregar Producto
         </button>
       </div>
 
@@ -111,7 +111,7 @@ export function Inventory() {
             <span className="material-symbols-outlined">inventory_2</span>
           </div>
           <div>
-            <p className="text-sm text-on-surface-variant font-medium">Total Products</p>
+            <p className="text-sm text-on-surface-variant font-medium">Total de Productos</p>
             <p className="text-2xl font-bold font-headline text-on-surface">{totalProducts}</p>
           </div>
         </div>
@@ -120,7 +120,7 @@ export function Inventory() {
             <span className="material-symbols-outlined">warning</span>
           </div>
           <div>
-            <p className="text-sm text-on-surface-variant font-medium">Low Stock Items</p>
+            <p className="text-sm text-on-surface-variant font-medium">Items con Stock Bajo</p>
             <p className="text-2xl font-bold font-headline text-on-surface">{lowStockCount}</p>
           </div>
         </div>
@@ -132,7 +132,7 @@ export function Inventory() {
           <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]">search</span>
           <input
             type="text"
-            placeholder="Search by name or barcode..."
+            placeholder="Buscar por nombre o código..."
             value={search}
             onChange={e => {
               setSearch(e.target.value);
@@ -149,7 +149,7 @@ export function Inventory() {
           }}
           className="px-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 min-w-[180px]"
         >
-          <option value="">All Categories</option>
+          <option value="">Todas las Categorías</option>
           {categories?.map(cat => (
             <option key={cat.id} value={cat.id}>{cat.name}</option>
           ))}
@@ -163,21 +163,21 @@ export function Inventory() {
         <table className="w-full">
           <thead className="bg-surface-container/50">
             <tr>
-              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Product</th>
-              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Barcode</th>
-              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Category</th>
-              <th className="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Price</th>
+              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Producto</th>
+              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Código</th>
+              <th className="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Categoría</th>
+              <th className="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Precio</th>
               <th className="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Stock</th>
-              <th className="text-center px-4 py-3 text-sm font-semibold text-on-surface-variant">Status</th>
-              <th className="text-center px-4 py-3 text-sm font-semibold text-on-surface-variant">Actions</th>
+              <th className="text-center px-4 py-3 text-sm font-semibold text-on-surface-variant">Estado</th>
+              <th className="text-center px-4 py-3 text-sm font-semibold text-on-surface-variant">Acciones</th>
             </tr>
           </thead>
           <tbody>
             {isLoading && (
-              <tr><td colSpan={7} className="text-center py-12 text-on-surface-variant">Loading...</td></tr>
+              <tr><td colSpan={7} className="text-center py-12 text-on-surface-variant">Cargando...</td></tr>
             )}
             {isError && (
-              <tr><td colSpan={7} className="text-center py-12 text-error">Failed to load products</td></tr>
+              <tr><td colSpan={7} className="text-center py-12 text-error">Error al cargar productos</td></tr>
             )}
             {!isLoading && !isError && data?.items.map(product => (
               <tr key={String(product.id)} className="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors">
@@ -209,7 +209,7 @@ export function Inventory() {
                       ? 'bg-primary/10 text-primary'
                       : 'bg-error/10 text-error'
                   }`}>
-                    {product.isActive ? 'Active' : 'Inactive'}
+                    {product.isActive ? 'Activo' : 'Inactivo'}
                   </span>
                 </td>
                 {/* Actions */}
@@ -236,7 +236,7 @@ export function Inventory() {
               </tr>
             ))}
             {!isLoading && !isError && data?.items.length === 0 && (
-              <tr><td colSpan={7} className="text-center py-12 text-on-surface-variant">No products found</td></tr>
+              <tr><td colSpan={7} className="text-center py-12 text-on-surface-variant">No se encontraron productos</td></tr>
             )}
           </tbody>
         </table>
@@ -246,7 +246,7 @@ export function Inventory() {
       {totalProducts > 0 && (
         <div className="flex items-center justify-between">
           <span className="text-sm text-on-surface-variant">
-            Showing {start}–{end} of {totalProducts} products
+            Mostrando {start}–{end} de {totalProducts} productos
           </span>
           <div className="flex items-center gap-2">
             <button
@@ -257,7 +257,7 @@ export function Inventory() {
             >
               <span className="material-symbols-outlined text-[18px]">chevron_left</span>
             </button>
-            <span className="text-sm text-on-surface font-medium px-2">Page {page} of {data?.totalPages ?? 1}</span>
+            <span className="text-sm text-on-surface font-medium px-2">Página {page} de {data?.totalPages ?? 1}</span>
             <button
               onClick={() => setPage(p => p + 1)}
               disabled={!hasNext}

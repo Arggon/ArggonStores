@@ -52,7 +52,7 @@ export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart, ex
       }));
       await onComplete({ externalId, cashTendered, items });
     } catch (error) {
-      setErrorMsg(error instanceof Error ? error.message : 'An error occurred while creating the sale');
+      setErrorMsg(error instanceof Error ? error.message : 'Ocurrió un error al crear la venta');
     } finally {
       setIsSubmitting(false);
     }
@@ -109,13 +109,13 @@ export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart, ex
 
         {/* Header */}
         <div className="text-center mb-6">
-          <p className="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-1">Amount Due</p>
+          <p className="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-1">Monto a Pagar</p>
           <p className="text-4xl font-headline font-black text-primary">{formatMoney(total)}</p>
         </div>
 
         {/* Cash Tendered */}
         <div className="mb-4">
-          <p className="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-2">Cash Tendered</p>
+          <p className="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-2">Efectivo Recibido</p>
           {externalCashTendered !== undefined ? (
             <div className="bg-surface-container-low rounded-2xl p-4 text-3xl font-mono text-on-surface text-right">
               {externalCashTendered > 0 ? formatMoney(externalCashTendered) : '—'}
@@ -142,7 +142,7 @@ export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart, ex
           onClick={() => void handleComplete()}
           data-disabled={!canComplete || undefined}
         >
-          Complete Sale
+          Completar Venta
         </Button>
         <Button
           ref={cancelButtonRef}
@@ -150,7 +150,7 @@ export function CashPaymentModal({ isOpen, total, onComplete, onCancel, cart, ex
           className="w-full mt-2 text-on-surface-variant"
           onClick={onCancel}
         >
-          Cancel
+Cancelar
         </Button>
       </div>
     </div>

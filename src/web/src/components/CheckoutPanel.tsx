@@ -17,7 +17,7 @@ export function CheckoutPanel({ cart, onPayClick, cashTendered }: CheckoutPanelP
           <dd className="text-sm font-semibold text-on-surface font-headline">{formatMoney(cart.getSubTotal())}</dd>
         </div>
         <div className="flex items-center justify-between">
-          <dt className="text-sm font-label uppercase tracking-widest text-on-surface-variant">Tax</dt>
+          <dt className="text-sm font-label uppercase tracking-widest text-on-surface-variant">Impuesto</dt>
           <dd className="text-sm font-semibold text-on-surface font-headline">{formatMoney(cart.getTaxTotal())}</dd>
         </div>
         <div className="bg-surface-container-high h-px" />
@@ -29,13 +29,13 @@ export function CheckoutPanel({ cart, onPayClick, cashTendered }: CheckoutPanelP
           <>
             <div className="bg-surface-container-high h-px mt-3" />
             <div className="flex items-center justify-between pt-3">
-              <dt className="text-sm font-label uppercase tracking-widest text-on-surface-variant">Tendered</dt>
+              <dt className="text-sm font-label uppercase tracking-widest text-on-surface-variant">Recibido</dt>
               <dd className="text-sm text-on-surface-variant">{formatMoney(cashTendered)}</dd>
             </div>
             <div className="flex items-center justify-between pt-1">
-              <dt className="text-sm font-label uppercase tracking-widest text-on-surface-variant">Change Due</dt>
+              <dt className="text-sm font-label uppercase tracking-widest text-on-surface-variant">Cambio</dt>
               <dd className={`text-2xl font-headline font-black ${cashTendered >= cart.getTotal() ? 'text-primary' : 'text-error'}`}>
-                {cashTendered >= cart.getTotal() ? formatMoney(cashTendered - cart.getTotal()) : 'Insufficient'}
+                {cashTendered >= cart.getTotal() ? formatMoney(cashTendered - cart.getTotal()) : 'Insuficiente'}
               </dd>
             </div>
           </>
@@ -50,7 +50,7 @@ export function CheckoutPanel({ cart, onPayClick, cashTendered }: CheckoutPanelP
         disabled={cart.items.length === 0}
       >
         <span className="material-symbols-outlined text-[20px] mr-2">payment</span>
-        PAY NOW
+        PAGAR AHORA
       </Button>
     </div>
   );

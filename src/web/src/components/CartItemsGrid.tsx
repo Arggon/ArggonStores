@@ -34,7 +34,7 @@ export function CartItemsGrid({ cart }: CartItemsGridProps) {
   if (cart.items.length === 0) {
     return (
       <div className="flex h-full min-h-64 items-center justify-center rounded-2xl bg-surface-container-low px-6 text-center text-lg font-medium text-on-surface-variant">
-        Scan a product to begin
+        Escanea un producto para comenzar
       </div>
     );
   }

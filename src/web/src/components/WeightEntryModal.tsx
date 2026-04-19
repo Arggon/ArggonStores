@@ -12,11 +12,11 @@ export interface WeightEntryModalProps {
 
 function validateWeight(weight: number) {
   if (weight <= 0) {
-    return 'Enter a weight greater than 0.';
+    return 'Ingresa un peso mayor a 0.';
   }
 
   if (weight > 100) {
-    return 'Weight cannot exceed 100.';
+    return 'El peso no puede exceder 100.';
   }
 
   return null;
@@ -105,11 +105,11 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
           <div className="absolute top-4 left-4">
             {inStock ? (
               <span className="bg-primary-fixed text-primary text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">
-                In Stock
+                En Stock
               </span>
             ) : (
               <span className="bg-error-container text-error text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">
-                Out of Stock
+                Sin Stock
               </span>
             )}
           </div>
@@ -145,7 +145,7 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
             
             <div className="flex flex-col gap-3 mb-8">
               <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">
-                Select Weight (kg)
+                Seleccionar Peso (kg)
               </label>
               <div className="flex items-center bg-surface-container rounded-xl p-1 w-full max-w-[240px] relative">
                 <button 
@@ -180,7 +180,7 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
           
           <div className="flex flex-col gap-3">
             <div className="flex justify-between items-center px-1 mb-2">
-              <span className="text-sm font-medium text-on-surface-variant">Estimated Subtotal</span>
+              <span className="text-sm font-medium text-on-surface-variant">Subtotal Estimado</span>
               <span className="font-headline font-bold text-lg text-on-surface">
                 {formatMoney(estimatedSubtotal)}
               </span>
@@ -190,13 +190,13 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
               className="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform"
             >
               <span className="material-symbols-outlined">shopping_cart</span>
-              Add to Cart
+              Agregar al Carrito
             </button>
             <button 
               onClick={onCancel}
               className="w-full h-12 text-secondary font-headline font-bold text-sm flex items-center justify-center gap-2 hover:bg-secondary/5 rounded-xl transition-colors"
             >
-              Cancel &amp; Return
+              Cancelar y Volver
             </button>
           </div>
         </div>

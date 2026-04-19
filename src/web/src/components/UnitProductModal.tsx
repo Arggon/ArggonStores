@@ -80,9 +80,9 @@ export function UnitProductModal({ product, onConfirm, onCancel }: UnitProductMo
           </div>
           <div className="absolute top-4 left-4">
             {inStock ? (
-              <span className="bg-primary-fixed text-primary text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">In Stock</span>
+              <span className="bg-primary-fixed text-primary text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">En Stock</span>
             ) : (
-              <span className="bg-error text-on-error text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">Out of Stock</span>
+              <span className="bg-error text-on-error text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">Sin Stock</span>
             )}
           </div>
           <button 
@@ -109,7 +109,7 @@ export function UnitProductModal({ product, onConfirm, onCancel }: UnitProductMo
             </div>
             {/* Quantity Selector */}
             <div className="flex flex-col gap-3 mb-8">
-              <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">Adjust Quantity</label>
+              <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">Ajustar Cantidad</label>
               <div className="flex items-center bg-surface-container rounded-xl p-1 w-fit">
                 <button 
                   onClick={handleDecrement}
@@ -139,7 +139,7 @@ export function UnitProductModal({ product, onConfirm, onCancel }: UnitProductMo
           {/* Action Button */}
           <div className="flex flex-col gap-3">
             <div className="flex justify-between items-center px-1 mb-2">
-              <span className="text-sm font-medium text-on-surface-variant">Estimated Subtotal</span>
+              <span className="text-sm font-medium text-on-surface-variant">Subtotal Estimado</span>
               <span className="font-headline font-bold text-lg text-on-surface">{formatMoney(subtotal)}</span>
             </div>
             <button 
@@ -147,13 +147,13 @@ export function UnitProductModal({ product, onConfirm, onCancel }: UnitProductMo
               className="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform"
             >
               <span className="material-symbols-outlined">shopping_cart</span>
-              Add to Cart
+              Agregar al Carrito
             </button>
             <button 
               onClick={onCancel}
               className="w-full h-12 text-secondary font-headline font-bold text-sm flex items-center justify-center gap-2 hover:bg-secondary/5 rounded-xl transition-colors"
             >
-              Cancel &amp; Return
+              Cancelar y Volver
             </button>
           </div>
         </div>

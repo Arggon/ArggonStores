@@ -9,12 +9,12 @@ interface NavItem {
 }
 
 const NAV_ITEMS: NavItem[] = [
-    { icon: "dashboard", label: "Dashboard", to: "/inventory" },
-    { icon: "inventory_2", label: "Inventory", to: "/inventory/products" },
-    { icon: "receipt_long", label: "Orders", to: "/inventory/orders" },
-    { icon: "point_of_sale", label: "Sales", to: "/inventory/sales-history" },
-    { icon: "group", label: "Customers", disabled: true },
-    { icon: "bar_chart", label: "Reports", disabled: true },
+    { icon: "dashboard", label: "Panel", to: "/inventory" },
+    { icon: "inventory_2", label: "Inventario", to: "/inventory/products" },
+    { icon: "receipt_long", label: "Pedidos", to: "/inventory/orders" },
+    { icon: "point_of_sale", label: "Ventas", to: "/inventory/sales-history" },
+    { icon: "group", label: "Clientes", disabled: true },
+    { icon: "bar_chart", label: "Reportes", disabled: true },
 ];
 
 export function ManagerLayout() {
@@ -45,26 +45,26 @@ export function ManagerLayout() {
                         to="/store"
                         className="hidden rounded-full border border-white/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-200 transition-colors hover:bg-white/10 sm:inline-flex"
                     >
-                        View Store
+                        Ver Tienda
                     </Link>
                     <Link
                         to="/"
                         className="hidden rounded-full border border-white/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-200 transition-colors hover:bg-white/10 sm:inline-flex"
                     >
-                        View POS
+                        Ver POS
                     </Link>
                     <div className="hidden sm:block text-right">
                         <p className="text-xs font-bold text-white">
                             {user?.fullName ?? user?.username ?? ""}
                         </p>
                         <p className="text-[10px] text-slate-400">
-                            Store Manager
+                            Gerente de Tienda
                         </p>
                     </div>
                     <button
                         onClick={logout}
                         className="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors"
-                        title="Sign out"
+                        title="Cerrar Sesión"
                         type="button"
                     >
                         <span className="material-symbols-outlined text-[22px]">
@@ -148,7 +148,7 @@ export function ManagerLayout() {
                                     {user?.username ?? ""}
                                 </p>
                                 <span className="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-bold text-primary bg-primary/10 rounded-full">
-                                    Manager
+                                    Gerente
                                 </span>
                             </div>
                         </div>

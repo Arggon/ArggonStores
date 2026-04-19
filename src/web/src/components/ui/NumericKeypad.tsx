@@ -103,7 +103,7 @@ export function NumericKeypad({ onValue, onChange, onCancel, className = '', ini
           variant="secondary"
           onClick={() => handleKeyPress('backspace')}
           className="min-h-[64px] text-2xl font-semibold transition-transform duration-100 active:translate-y-0.5 active:shadow-inner"
-          aria-label="Backspace"
+          aria-label="Borrar"
         >
           <span className="material-symbols-outlined text-[20px]">backspace</span>
         </Button>
