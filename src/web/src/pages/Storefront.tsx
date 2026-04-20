@@ -206,23 +206,26 @@ setCheckoutError('Agrega al menos un producto antes de crear un pedido.');
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">Pedido Creado</p>
           <h1 className="mt-3 text-4xl font-headline font-extrabold">Tu pedido está en espera de pago.</h1>
           <p className="mt-4 max-w-2xl text-on-surface-variant">
-            Mercado Pago wiring is still pending. The order has been registered so your team can continue
-            the payment flow once the integration is enabled.
+            La conexión con Mercado Pago está pendiente. El pedido ha sido registrado para que tu equipo pueda continuar
+            el flujo de pago una vez que la integración esté habilitada.
           </p>
 
-          <div className="mt-8 grid gap-4 rounded-3xl bg-surface p-6 md:grid-cols-2">
+<div className="mt-8 grid gap-4 rounded-3xl bg-surface p-6 md:grid-cols-2">
             <div>
-<p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pedido</p>
-              </div>
-              <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Total</p>
-              </div>
-              <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Estado</p>
-              </div>
-              <div>
-                <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pago</p>
-              <p className="mt-2 text-sm font-semibold text-secondary">{completedOrder.paymentStatus}</p>
+              <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pedido</p>
+              <p className="mt-1 text-sm font-semibold">{completedOrder.id.slice(0, 8)}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Total</p>
+              <p className="mt-1 text-sm font-semibold">{formatMoney(completedOrder.total)}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Estado</p>
+              <p className="mt-1 text-sm font-semibold">{completedOrder.status}</p>
+            </div>
+            <div>
+              <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pago</p>
+              <p className="mt-1 text-sm font-semibold text-secondary">{completedOrder.paymentStatus}</p>
             </div>
           </div>
 
@@ -258,9 +261,9 @@ setCheckoutError('Agrega al menos un producto antes de crear un pedido.');
                   </p>
                 </div>
                 <div className="rounded-3xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-200 backdrop-blur">
-                  Mercado Pago TODO:
+                  Próximamente Mercado Pago:
                   <span className="block pt-1 text-xs text-slate-400">
-                    checkout preference + webhook confirmation
+                    preferencia de checkout + confirmación por webhook
                   </span>
                 </div>
               </div>
