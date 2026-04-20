@@ -66,6 +66,16 @@ export function Orders() {
     return styles[status] || 'bg-gray-100 text-gray-800';
   };
 
+  const getStatusLabel = (status: string) => {
+    const labels: Record<string, string> = {
+      PendingPayment: 'Pendiente de Pago',
+      Paid: 'Pagado',
+      Fulfilled: 'Entregado',
+      Cancelled: 'Cancelado',
+    };
+    return labels[status] || status;
+  };
+
   return (
     <div className="flex flex-col gap-6 p-6">
       {/* Header */}
@@ -167,7 +177,7 @@ export function Orders() {
                 </td>
                 <td className="px-4 py-3 text-center">
                   <span className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium ${getStatusBadge(order.status)}`}>
-                    {order.status}
+                    {getStatusLabel(order.status)}
                   </span>
                 </td>
                 <td className="px-4 py-3 text-sm text-on-surface-variant">
