@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useOrders, useUpdateOrderStatus } from '../hooks/useOrders';
 import { formatMoney } from '../utils/money';
 import type { EcommerceOrderStatus } from '../types/storefront';
+import { useSaleByExternalId } from '../hooks/useSaleByExternalId';
+import { Receipt } from '../components/Receipt';
 
 const STATUS_OPTIONS: { value: EcommerceOrderStatus | ''; label: string }[] = [
   { value: '', label: 'Todos los Pedidos' },
@@ -23,6 +25,8 @@ export function Orders() {
   });
 
   const updateStatus = useUpdateOrderStatus();
+  const [selectedOrderIdForReceipt, setSelectedOrderIdForReceipt] = useState<string | null>(null);
+  const [showReceiptModal, setShowReceiptModal] = useState(false);
 
   const handleMarkAsPaid = async (orderId: string) => {
     if (!confirm('¿Marcar este pedido como pagado? Se descontará stock.')) return;
@@ -197,15 +201,25 @@ Pagar
                       </button>
                     )}
                     {order.status === 'Paid' && (
-                      <button
-                        onClick={() => handleMarkAsFulfilled(order.id)}
-                        disabled={updateStatus.isPending}
-                        className="px-2.5 py-1 rounded-md bg-blue-100 text-blue-700 hover:bg-blue-200 text-xs font-medium disabled:opacity-50"
-                        title="Marcar como entregado"
-                        type="button"
-                      >
-                        Entregar
-                      </button>
+                      <>
+                        <button
+                          onClick={() => handleMarkAsFulfilled(order.id)}
+                          disabled={updateStatus.isPending}
+                          className="px-2.5 py-1 rounded-md bg-blue-100 text-blue-700 hover:bg-blue-200 text-xs font-medium disabled:opacity-50"
+                          title="Marcar como entregado"
+                          type="button"
+                        >
+                          Entregar
+                        </button>
+                        <button
+                          onClick={() => { setSelectedOrderIdForReceipt(order.id); setShowReceiptModal(true); }}
+                          className="px-2.5 py-1 rounded-md bg-purple-100 text-purple-700 hover:bg-purple-200 text-xs font-medium"
+                          title="Imprimir recibo"
+                          type="button"
+                        >
+                          Imprimir Recibo
+                        </button>
+                      </>
                     )}
                     {(order.status === 'PendingPayment' || order.status === 'Paid') && (
                       <button
@@ -256,8 +270,41 @@ Pagar
           </div>
         </div>
       )}
+      {showReceiptModal && selectedOrderIdForReceipt && (
+        <SaleReceiptModal orderId={selectedOrderIdForReceipt} onClose={() => { setShowReceiptModal(false); setSelectedOrderIdForReceipt(null); }} />
+      )}
     </div>
   );
+}
+
+function SaleReceiptModal({ orderId, onClose }: { orderId: string; onClose: () => void }) {
+  const { data: sale, isLoading, error } = useSaleByExternalId(orderId);
+
+  if (isLoading) {
+    return (
+      <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
+        <div className="bg-surface-container-lowest rounded-xl p-8 text-center">
+          <span className="material-symbols-outlined text-4xl text-on-surface-variant animate-spin">progress_activity</span>
+          <p className="mt-2 text-on-surface-variant">Cargando recibo...</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (error || !sale) {
+    return (
+      <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
+        <div className="bg-surface-container-lowest rounded-xl p-8 text-center max-w-sm">
+          <span className="material-symbols-outlined text-4xl text-error mb-2 block">error</span>
+          <p className="text-error font-medium">No se encontró el recibo</p>
+          <p className="text-sm text-on-surface-variant mt-1">El recibo puede no existir aún. Intenta más tarde.</p>
+          <button onClick={onClose} className="mt-4 px-4 py-2 rounded-lg bg-primary text-on-primary font-medium" type="button">Cerrar</button>
+        </div>
+      </div>
+    );
+  }
+
+  return <Receipt sale={sale as any} onNewSale={onClose} />;
 }
 
 export default Orders;
