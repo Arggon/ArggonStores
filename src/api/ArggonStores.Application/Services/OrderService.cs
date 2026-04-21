@@ -61,6 +61,7 @@ public class OrderService
         {
             Id = Guid.NewGuid(),
             SourceCartId = cart.Id,
+            OrderToken = GenerateOrderToken(),
             CustomerName = request.CustomerName.Trim(),
             CustomerEmail = request.CustomerEmail.Trim(),
             CustomerPhone = string.IsNullOrWhiteSpace(request.CustomerPhone) ? null : request.CustomerPhone.Trim(),
@@ -118,6 +119,42 @@ public class OrderService
             .SingleOrDefaultAsync(o => o.Id == id);
 
         return order is null ? null : MapOrder(order);
+    }
+
+    public async Task<EcommerceOrder?> GetOrderEntityByIdAsync(Guid id)
+    {
+        return await _context.EcommerceOrders
+            .Include(o => o.Items)
+            .Include(o => o.PaymentTransactions)
+            .SingleOrDefaultAsync(o => o.Id == id);
+    }
+
+    public async Task<EcommerceOrderDto?> GetOrderByTokenAsync(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        var order = await _context.EcommerceOrders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .SingleOrDefaultAsync(o => o.OrderToken == token);
+
+        return order is null ? null : MapOrder(order);
+    }
+
+    public async Task<EcommerceOrder?> GetOrderEntityByTokenAsync(string token)
+    {
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return null;
+        }
+
+        return await _context.EcommerceOrders
+            .Include(o => o.Items)
+            .Include(o => o.PaymentTransactions)
+            .SingleOrDefaultAsync(o => o.OrderToken == token);
     }
 
     public async Task<PaginatedResponse<EcommerceOrderDto>> GetOrdersAsync(
@@ -209,6 +246,75 @@ public class OrderService
         return MapOrder(order);
     }
 
+    public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string paymentStatus)
+    {
+        return await UpdatePaymentStatusAsync(orderId, null, paymentStatus);
+    }
+
+    public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerReference, string paymentStatus)
+    {
+        var order = await _context.EcommerceOrders
+            .Include(o => o.Items)
+            .Include(o => o.PaymentTransactions)
+            .SingleOrDefaultAsync(o => o.Id == orderId);
+
+        if (order is null)
+        {
+            throw new InvalidOperationException("Order not found.");
+        }
+
+        var mappedPaymentStatus = MapPaymentStatus(paymentStatus);
+        var mappedOrderStatus = MapOrderStatus(mappedPaymentStatus);
+
+        if (order.Status == EcommerceOrderStatus.Paid && mappedOrderStatus != EcommerceOrderStatus.Paid)
+        {
+            throw new InvalidOperationException("Paid orders cannot be moved to a non-paid payment status.");
+        }
+
+        var transaction = order.PaymentTransactions.SingleOrDefault();
+        if (transaction is null)
+        {
+            throw new InvalidOperationException("Payment transaction not found.");
+        }
+
+        var now = DateTime.UtcNow;
+        var wasPaid = order.Status == EcommerceOrderStatus.Paid;
+
+        transaction.Status = mappedPaymentStatus;
+        transaction.ProviderReference = string.IsNullOrWhiteSpace(providerReference)
+            ? transaction.ProviderReference
+            : providerReference.Trim();
+        transaction.CompletedAt = mappedPaymentStatus == PaymentStatus.Pending ? null : now;
+
+        order.PaymentStatus = mappedPaymentStatus;
+        order.Status = mappedOrderStatus;
+        order.UpdatedAt = now;
+
+        if (mappedPaymentStatus == PaymentStatus.Paid)
+        {
+            order.PaidAt = now;
+
+            if (!wasPaid)
+            {
+                foreach (var item in order.Items)
+                {
+                    var product = await _context.Products.FindAsync(item.ProductId);
+                    if (product != null)
+                    {
+                        product.Stock -= item.Quantity;
+                        if (product.Stock < 0) product.Stock = 0;
+                    }
+                }
+
+                await _saleService.CreateSaleFromOrderAsync(order, null);
+            }
+        }
+
+        await _context.SaveChangesAsync();
+
+        return MapOrder(order);
+    }
+
     private static EcommerceOrderDto MapOrder(EcommerceOrder order)
     {
         return new EcommerceOrderDto
@@ -225,6 +331,7 @@ public class OrderService
             StateOrProvince = order.StateOrProvince,
             PostalCode = order.PostalCode,
             Notes = order.Notes,
+            OrderToken = order.OrderToken,
             SubTotal = order.SubTotal,
             TaxTotal = order.TaxTotal,
             Total = order.Total,
@@ -255,5 +362,37 @@ public class OrderService
     private static decimal RoundMoney(decimal value)
     {
         return Math.Round(value, 2, MidpointRounding.AwayFromZero);
+    }
+
+    private static PaymentStatus MapPaymentStatus(string paymentStatus)
+    {
+        if (Enum.TryParse<PaymentStatus>(paymentStatus, true, out var parsedStatus))
+        {
+            return parsedStatus;
+        }
+
+        return paymentStatus.Trim().ToLowerInvariant() switch
+        {
+            "approved" => PaymentStatus.Paid,
+            "rejected" => PaymentStatus.Failed,
+            "pending" => PaymentStatus.Pending,
+            _ => throw new InvalidOperationException("Invalid payment status value.")
+        };
+    }
+
+    private static EcommerceOrderStatus MapOrderStatus(PaymentStatus paymentStatus)
+    {
+        return paymentStatus switch
+        {
+            PaymentStatus.Paid => EcommerceOrderStatus.Paid,
+            PaymentStatus.Failed => EcommerceOrderStatus.Failed,
+            PaymentStatus.Pending => EcommerceOrderStatus.PendingPayment,
+            _ => throw new InvalidOperationException("Unsupported payment status value.")
+        };
+    }
+
+    private static string GenerateOrderToken()
+    {
+        return Guid.NewGuid().ToString("N");
     }
 }

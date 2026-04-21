@@ -13,12 +13,14 @@ public class StorefrontController : ControllerBase
     private readonly StorefrontProductService _productService;
     private readonly CartService _cartService;
     private readonly OrderService _orderService;
+    private readonly PaymentService _paymentService;
 
-    public StorefrontController(StorefrontProductService productService, CartService cartService, OrderService orderService)
+    public StorefrontController(StorefrontProductService productService, CartService cartService, OrderService orderService, PaymentService paymentService)
     {
         _productService = productService;
         _cartService = cartService;
         _orderService = orderService;
+        _paymentService = paymentService;
     }
 
     [HttpGet("products")]
@@ -97,6 +99,55 @@ public class StorefrontController : ControllerBase
     {
         var order = await _orderService.GetOrderByIdAsync(id);
         return order is null ? NotFound() : Ok(order);
+    }
+
+    [HttpGet("orders/status")]
+    [AllowAnonymous]
+    public async Task<ActionResult<EcommerceOrderDto>> GetOrderStatus([FromQuery] string token)
+    {
+        var order = await _orderService.GetOrderByTokenAsync(token);
+        return order is null ? NotFound() : Ok(order);
+    }
+
+    [HttpPost("orders/{orderId:guid}/payment-preference")]
+    [AllowAnonymous]
+    public async Task<ActionResult<object>> CreatePaymentPreference(Guid orderId, [FromQuery] string? token = null, [FromQuery] string? email = null)
+    {
+        var order = !string.IsNullOrWhiteSpace(token)
+            ? await _orderService.GetOrderEntityByTokenAsync(token)
+            : null;
+
+        if (order is null)
+        {
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                return BadRequest("Order token or email is required.");
+            }
+
+            order = await _orderService.GetOrderEntityByIdAsync(orderId);
+        }
+
+        if (order is null)
+        {
+            return NotFound();
+        }
+
+        if (!string.IsNullOrWhiteSpace(email)
+            && !string.Equals(order.CustomerEmail, email, StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest("Order access verification failed.");
+        }
+
+        try
+        {
+            var initPoint = await _paymentService.CreatePaymentPreferenceAsync(orderId, order);
+
+            return Ok(new { init_point = initPoint });
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "Cannot create payment preference for a paid order.")
+        {
+            return BadRequest(ex.Message);
+        }
     }
 
     [HttpGet("orders")]

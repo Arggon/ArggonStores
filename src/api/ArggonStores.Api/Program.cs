@@ -3,12 +3,15 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using ArggonStores.Api.Services;
 using ArggonStores.Application.Services;
+using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Extensions;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using Microsoft.Extensions.Options;
+using System.Net.Http.Headers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -44,6 +47,15 @@ builder.Services.AddSwaggerGen(options =>
     {
         [new OpenApiSecuritySchemeReference("bearer", document)] = []
     });
+});
+
+builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
+builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<PosSettings>>().Value);
+builder.Services.AddHttpClient("MercadoPago", (sp, client) =>
+{
+    var posSettings = sp.GetRequiredService<IOptions<PosSettings>>().Value;
+    client.BaseAddress = new Uri("https://api.mercadopago.com");
+    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", posSettings.MercadoPago.AccessToken);
 });
 
 builder.Services.AddInfrastructure(
@@ -87,6 +99,9 @@ builder.Services.AddScoped<CartService>();
 
 // Register OrderService
 builder.Services.AddScoped<OrderService>();
+
+// Register PaymentService
+builder.Services.AddScoped<PaymentService>();
 
 // Register SaleService
 builder.Services.AddScoped<SaleService>();

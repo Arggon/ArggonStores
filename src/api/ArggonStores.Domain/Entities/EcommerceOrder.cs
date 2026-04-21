@@ -16,6 +16,7 @@ public class EcommerceOrder
     public string? StateOrProvince { get; set; }
     public string? PostalCode { get; set; }
     public string? Notes { get; set; }
+    public string? OrderToken { get; set; }
     public decimal SubTotal { get; set; }
     public decimal TaxTotal { get; set; }
     public decimal Total { get; set; }

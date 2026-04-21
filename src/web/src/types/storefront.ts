@@ -86,6 +86,7 @@ export interface StorefrontOrderItem {
 
 export interface StorefrontOrder {
   id: string;
+  orderToken?: string;
   sourceCartId: string;
   customerName: string;
   customerEmail: string;

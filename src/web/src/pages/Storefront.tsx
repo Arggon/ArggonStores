@@ -1,6 +1,11 @@
 import { startTransition, useDeferredValue, useEffect, useMemo, useState } from 'react';
-import { ApiError } from '../services/api';
-import { useCreateStorefrontOrder, useStorefrontProducts, useUpsertStorefrontCart } from '../hooks/useStorefront';
+import {
+  useCreateStorefrontOrder,
+  useCreateStorefrontOrderPaymentPreference,
+  useStorefrontProducts,
+  useUpsertStorefrontCart,
+} from '../hooks/useStorefront';
+import { ApiError, publicApiClient } from '../services/api';
 import type {
   CreateStoreOrderRequest,
   FulfillmentMethod,
@@ -66,6 +71,9 @@ export default function Storefront() {
   const [checkoutError, setCheckoutError] = useState<string | null>(null);
   const [completedOrder, setCompletedOrder] = useState<StorefrontOrder | null>(null);
 
+  const [returningFromPayment, setReturningFromPayment] = useState(false);
+  const [isRedirecting, setIsRedirecting] = useState(false);
+
   const deferredSearch = useDeferredValue(search.trim());
   const { data, isLoading, isError } = useStorefrontProducts({
     search: deferredSearch || undefined,
@@ -74,6 +82,39 @@ export default function Storefront() {
   });
   const upsertCart = useUpsertStorefrontCart();
   const createOrder = useCreateStorefrontOrder();
+  const createPaymentPreference = useCreateStorefrontOrderPaymentPreference();
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const orderId = params.get('orderId');
+    const paymentStatus = params.get('paymentStatus');
+    if (orderId && paymentStatus) {
+      setReturningFromPayment(true);
+      void (async () => {
+        const token = localStorage.getItem('storefront_order_token');
+        if (!token) {
+          setCheckoutError('No se encontró el token del pedido para consultar su estado.');
+          setReturningFromPayment(false);
+          return;
+        }
+
+        try {
+          const order = await publicApiClient.get<StorefrontOrder>(
+            `/storefront/orders/status?token=${encodeURIComponent(token)}`,
+          );
+          setCompletedOrder(order);
+          localStorage.removeItem('storefront_order_token');
+        } catch (error) {
+          setCheckoutError(
+            error instanceof ApiError ? error.message : 'No se pudo consultar el estado del pedido.',
+          );
+        } finally {
+          setReturningFromPayment(false);
+          window.history.replaceState({}, '', window.location.pathname);
+        }
+      })();
+    }
+  }, []);
 
   useEffect(() => {
     try {
@@ -199,18 +240,54 @@ setCheckoutError('Agrega al menos un producto antes de crear un pedido.');
     }
   };
 
+  const handlePayNow = async () => {
+    if (!completedOrder) return;
+    setCheckoutError(null);
+    setIsRedirecting(true);
+    localStorage.setItem('storefront_order_token', completedOrder.orderToken || '');
+    
+    try {
+      const token = completedOrder.orderToken;
+      const response = await createPaymentPreference.mutateAsync({ orderId: completedOrder.id, token });
+      if (response.initPoint) {
+        window.location.href = response.initPoint;
+      } else {
+        setCheckoutError('No se pudo obtener el link de pago.');
+        setIsRedirecting(false);
+      }
+    } catch (error) {
+      setCheckoutError(
+        error instanceof ApiError ? error.message : 'Error inesperado al iniciar el pago.',
+      );
+      setIsRedirecting(false);
+    }
+  };
+
   if (completedOrder) {
+    const isPendingPayment = completedOrder.paymentStatus === 'Pending';
+    
     return (
       <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(0,91,191,0.14),_transparent_28%),linear-gradient(180deg,_#f7f9fb_0%,_#eef3f8_100%)] px-4 py-10 text-on-surface">
         <div className="mx-auto max-w-3xl rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-8 shadow-[0_24px_60px_rgba(15,23,42,0.08)]">
-          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">Pedido Creado</p>
-          <h1 className="mt-3 text-4xl font-headline font-extrabold">Tu pedido está en espera de pago.</h1>
+          <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
+            {returningFromPayment ? 'Estado del Pedido' : 'Pedido Creado'}
+          </p>
+          <h1 className="mt-3 text-4xl font-headline font-extrabold">
+            {returningFromPayment && completedOrder.paymentStatus === 'Paid'
+              ? 'Orden Pagada. ¡Gracias!'
+              : returningFromPayment && completedOrder.paymentStatus === 'Failed'
+                ? 'Pago Fallido.'
+                : 'Tu pedido está en espera de pago.'}
+          </h1>
           <p className="mt-4 max-w-2xl text-on-surface-variant">
-            La conexión con Mercado Pago está pendiente. El pedido ha sido registrado para que tu equipo pueda continuar
-            el flujo de pago una vez que la integración esté habilitada.
+            {returningFromPayment && completedOrder.paymentStatus === 'Paid'
+              ? 'Tu pago ha sido procesado exitosamente y tu pedido está siendo preparado.'
+              : returningFromPayment && completedOrder.paymentStatus === 'Failed'
+                ? 'Hubo un problema procesando tu pago. Por favor intenta de nuevo.'
+                : 'Puedes proceder al pago de tu pedido ahora mismo a través de Mercado Pago.'}
           </p>
 
-<div className="mt-8 grid gap-4 rounded-3xl bg-surface p-6 md:grid-cols-2">
+          <div className="mt-8 grid gap-4 rounded-3xl bg-surface p-6 md:grid-cols-2">
             <div>
               <p className="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pedido</p>
               <p className="mt-1 text-sm font-semibold">{completedOrder.id.slice(0, 8)}</p>
@@ -229,13 +306,34 @@ setCheckoutError('Agrega al menos un producto antes de crear un pedido.');
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setCompletedOrder(null)}
-            className="mt-8 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
-          >
-            Crear Otro Pedido
-          </button>
+          {checkoutError && (
+            <p className="mt-4 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">{checkoutError}</p>
+          )}
+
+          <div className="mt-8 flex flex-col gap-4 sm:flex-row">
+            {isPendingPayment && (
+              <button
+                type="button"
+                onClick={() => void handlePayNow()}
+                disabled={isRedirecting}
+                className="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+              >
+                {isRedirecting ? 'Redirigiendo a Mercado Pago...' : 'Pagar Ahora'}
+              </button>
+            )}
+            
+            <button
+              type="button"
+              onClick={() => {
+                setCompletedOrder(null);
+                setReturningFromPayment(false);
+                window.history.replaceState({}, '', window.location.pathname);
+              }}
+              className="rounded-full border border-outline-variant/40 bg-surface px-6 py-3 text-sm font-semibold transition-colors hover:bg-surface-container-low"
+            >
+              Crear Otro Pedido
+            </button>
+          </div>
         </div>
       </div>
     );

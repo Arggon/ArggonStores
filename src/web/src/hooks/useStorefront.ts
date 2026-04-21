@@ -46,3 +46,25 @@ export function useCreateStorefrontOrder() {
       publicApiClient.post<StorefrontOrder>('/storefront/orders', data),
   });
 }
+
+export function useGetStorefrontOrder(orderId: string, enabled = true) {
+  return useQuery({
+    queryKey: ['storefront-order', orderId],
+    queryFn: () => publicApiClient.get<StorefrontOrder>(`/storefront/orders/${orderId}`),
+    enabled: !!orderId && enabled,
+  });
+}
+
+export function useCreateStorefrontOrderPaymentPreference() {
+  return useMutation({
+    mutationFn: ({ orderId, token }: { orderId: string; token?: string }) => {
+      const params = new URLSearchParams();
+      if (token) params.set('token', token);
+      const query = params.toString();
+      return publicApiClient.post<{ initPoint: string }>(
+        `/storefront/orders/${orderId}/payment-preference${query ? `?${query}` : ''}`,
+        {}
+      );
+    },
+  });
+}
