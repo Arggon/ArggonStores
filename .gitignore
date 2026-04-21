@@ -28,3 +28,6 @@ dist/
 .opencode/
 .sisyphus/
 .ignore
+
+# frontend build
+src/web/tsconfig.tsbuildinfo
