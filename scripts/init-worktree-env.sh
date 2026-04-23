@@ -100,6 +100,10 @@ POSTGRES_PASSWORD=pos_dev_password
 
 # JWT configuration (change in production)
 JWT_SECRET=your-256-bit-secret-key-here-for-development
+
+# Application URLs (for API to redirect after payment)
+ARGGONSTORES_STOREFRONT_BASE_URL=http://localhost:$WEB_PORT
+ARGGONSTORES_API_BASE_URL=http://localhost:$API_PORT
 EOF
 
 echo -e "${GREEN}✓ Created $ENV_FILE${NC}"

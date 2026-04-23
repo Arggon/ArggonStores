@@ -6,12 +6,14 @@ using ArggonStores.Application.Services;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Extensions;
+using MercadoPago.Client.Payment;
+using MercadoPago.Client.Preference;
+using MercadoPago.Config;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
-using Microsoft.Extensions.Options;
-using System.Net.Http.Headers;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -51,12 +53,8 @@ builder.Services.AddSwaggerGen(options =>
 
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
 builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<PosSettings>>().Value);
-builder.Services.AddHttpClient("MercadoPago", (sp, client) =>
-{
-    var posSettings = sp.GetRequiredService<IOptions<PosSettings>>().Value;
-    client.BaseAddress = new Uri("https://api.mercadopago.com");
-    client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", posSettings.MercadoPago.AccessToken);
-});
+builder.Services.AddSingleton(_ => new PaymentClient());
+builder.Services.AddScoped(_ => new PreferenceClient());
 
 builder.Services.AddInfrastructure(
     builder.Configuration,
@@ -111,6 +109,12 @@ builder.Services.AddScoped<CategoryService>();
 
 // Register DashboardService
 builder.Services.AddScoped<DashboardService>();
+
+// Configure MercadoPago SDK
+var mercadoPagoSettings = builder.Configuration.GetSection("PosSettings:MercadoPago");
+var mercadoPagoAccessToken = mercadoPagoSettings["AccessToken"]
+    ?? throw new InvalidOperationException("MercadoPago AccessToken is not configured.");
+MercadoPagoConfig.AccessToken = mercadoPagoAccessToken;
 
 var app = builder.Build();
 

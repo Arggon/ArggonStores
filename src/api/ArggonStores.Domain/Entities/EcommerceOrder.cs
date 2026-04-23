@@ -53,6 +53,7 @@ public class PaymentTransaction
     public Guid EcommerceOrderId { get; set; }
     public string Provider { get; set; } = string.Empty;
     public string? ProviderReference { get; set; }
+    public string? ProviderInitPoint { get; set; }
     public decimal Amount { get; set; }
     public PaymentStatus Status { get; set; }
     public DateTime CreatedAt { get; set; }

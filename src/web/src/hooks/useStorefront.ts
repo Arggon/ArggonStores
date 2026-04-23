@@ -61,7 +61,7 @@ export function useCreateStorefrontOrderPaymentPreference() {
       const params = new URLSearchParams();
       if (token) params.set('token', token);
       const query = params.toString();
-      return publicApiClient.post<{ initPoint: string }>(
+      return publicApiClient.post<{ init_point: string; preference_id: string }>(
         `/storefront/orders/${orderId}/payment-preference${query ? `?${query}` : ''}`,
         {}
       );

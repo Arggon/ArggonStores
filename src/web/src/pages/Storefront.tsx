@@ -249,8 +249,8 @@ setCheckoutError('Agrega al menos un producto antes de crear un pedido.');
     try {
       const token = completedOrder.orderToken;
       const response = await createPaymentPreference.mutateAsync({ orderId: completedOrder.id, token });
-      if (response.initPoint) {
-        window.location.href = response.initPoint;
+      if (response.init_point) {
+        window.location.href = response.init_point;
       } else {
         setCheckoutError('No se pudo obtener el link de pago.');
         setIsRedirecting(false);

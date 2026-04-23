@@ -1,20 +1,19 @@
-using System.Net;
-using System.Text;
 using System.Text.Json;
 using ArggonStores.Application.Services;
+using Microsoft.Extensions.Logging.Abstractions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using MercadoPago.Config;
+using MercadoPago.Client.Preference;
+using MercadoPago.Resource.Preference;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Controllers;
 
 public class PaymentServiceTests
 {
-    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
     [Fact]
     public async Task CreatePaymentPreferenceAsync_ReturnsInitPoint_AndSetsProviderReference()
     {
@@ -24,30 +23,28 @@ public class PaymentServiceTests
         await context.EcommerceOrders.AddAsync(order);
         await context.SaveChangesAsync();
 
-        var handler = new StubHttpMessageHandler(
-            HttpStatusCode.OK,
-            JsonSerializer.Serialize(new
-            {
-                id = "pref_123",
-                init_point = "https://checkout.mercadopago.com/init-point",
-                sandbox_init_point = "https://sandbox.mercadopago.com/init-point",
-                live_mode = false
-            }, JsonOptions));
+        MercadoPagoConfig.AccessToken = "test-token";
+
+        var preferenceClient = CreatePreferenceClient(new Preference
+        {
+            Id = "pref_123",
+            InitPoint = "https://checkout.mercadopago.com/init-point",
+            SandboxInitPoint = "https://sandbox.mercadopago.com/init-point"
+        });
 
         var service = new PaymentService(
             context,
-            new StubHttpClientFactory(new HttpClient(handler)
-            {
-                BaseAddress = new Uri("https://api.mercadopago.com")
-            }),
-            Options.Create(new PosSettings
+            preferenceClient,
+            new PosSettings
             {
                 CurrencyCode = "ARS",
                 MercadoPago = new PosSettings.MercadoPagoSettings
                 {
-                    AccessToken = "test-token"
+                    AccessToken = "test-token",
+                    Mode = "sandbox"
                 }
-            }).Value);
+            },
+            NullLogger<PaymentService>.Instance);
 
         var initPoint = await service.CreatePaymentPreferenceAsync(order.Id, order);
 
@@ -137,21 +134,26 @@ public class PaymentServiceTests
         return order;
     }
 
-    private sealed class StubHttpClientFactory(HttpClient client) : IHttpClientFactory
+    private static PreferenceClient CreatePreferenceClient(Preference preference)
     {
-        public HttpClient CreateClient(string name) => client;
+        var responseContent = JsonSerializer.Serialize(new
+        {
+            id = preference.Id,
+            init_point = preference.InitPoint,
+            sandbox_init_point = preference.SandboxInitPoint
+        });
+
+        return new PreferenceClient(new StubMercadoPagoHttpClient(responseContent));
     }
 
-    private sealed class StubHttpMessageHandler(HttpStatusCode statusCode, string content) : HttpMessageHandler
+    private sealed class StubMercadoPagoHttpClient(string content) : MercadoPago.Http.IHttpClient
     {
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        public Task<MercadoPago.Http.MercadoPagoResponse> SendAsync(
+            MercadoPago.Http.MercadoPagoRequest request,
+            MercadoPago.Http.IRetryStrategy retryStrategy,
+            CancellationToken cancellationToken)
         {
-            var response = new HttpResponseMessage(statusCode)
-            {
-                Content = new StringContent(content, Encoding.UTF8, "application/json")
-            };
-
-            return Task.FromResult(response);
+            return Task.FromResult(new MercadoPago.Http.MercadoPagoResponse(201, new Dictionary<string, string>(), content));
         }
     }
 }

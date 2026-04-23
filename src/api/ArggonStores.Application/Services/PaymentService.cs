@@ -1,37 +1,40 @@
-using System.Net.Http.Json;
-using System.Text.Json;
-using System.Text.Json.Serialization;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using MercadoPago.Client.Common;
+using MercadoPago.Client.Preference;
+using MercadoPago.Config;
+using MercadoPago.Error;
+using MercadoPago.Resource.Preference;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Services;
 
 public class PaymentService
 {
     private const string MercadoPagoProvider = "MercadoPago";
-    private const string DefaultStorefrontBaseUrl = "http://localhost:5173";
     private const string DefaultApiBaseUrl = "http://localhost:5000";
 
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true
-    };
-
     private readonly PosDbContext _context;
-    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly PreferenceClient _preferenceClient;
     private readonly PosSettings _posSettings;
+    private readonly ILogger<PaymentService> _logger;
 
-    public PaymentService(PosDbContext context, IHttpClientFactory httpClientFactory, PosSettings posSettings)
+    public PaymentService(
+        PosDbContext context,
+        PreferenceClient preferenceClient,
+        PosSettings posSettings,
+        ILogger<PaymentService> logger)
     {
         _context = context;
-        _httpClientFactory = httpClientFactory;
+        _preferenceClient = preferenceClient;
         _posSettings = posSettings;
+        _logger = logger;
     }
 
-    public async Task<string> CreatePaymentPreferenceAsync(Guid orderId, EcommerceOrder order)
+    public async Task<(string InitPoint, string PreferenceId)> CreatePaymentPreferenceAsync(Guid orderId, EcommerceOrder order)
     {
         ArgumentNullException.ThrowIfNull(order);
 
@@ -60,56 +63,94 @@ public class PaymentService
             throw new InvalidOperationException("Order must contain at least one item.");
         }
 
-        var statusPageBaseUrl = ResolveStorefrontBaseUrl();
-        var paymentPreference = new MercadoPagoPreferenceRequest
+        // Check for existing valid payment transaction and reuse its init_point
+        var existingTransaction = await GetExistingValidTransactionAsync(orderId, order);
+        if (existingTransaction is not null && !string.IsNullOrWhiteSpace(existingTransaction.ProviderInitPoint))
+        {
+            _logger.LogInformation(
+                "Reusing existing payment preference. OrderId: {OrderId}, PreferenceId: {PreferenceId}",
+                orderId, existingTransaction.ProviderReference);
+            return (existingTransaction.ProviderInitPoint, existingTransaction.ProviderReference!);
+        }
+
+        MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
+
+        var paymentPreference = new PreferenceRequest
         {
             Items = order.Items.Select(item => MapPreferenceItem(item)).ToList(),
             Payer = BuildPayer(order),
-            PaymentMethods = new MercadoPagoPaymentMethodsRequest
-            {
-                Installments = 12,
-                ExcludedPaymentTypes =
-                [
-                    new MercadoPagoIdRequest("atm")
-                ]
-            },
-            BackUrls = new MercadoPagoBackUrlsRequest
-            {
-                Success = BuildOrderStatusUrl(statusPageBaseUrl, orderId, "success"),
-                Failure = BuildOrderStatusUrl(statusPageBaseUrl, orderId, "failure"),
-                Pending = BuildOrderStatusUrl(statusPageBaseUrl, orderId, "pending")
-            },
             ExternalReference = orderId.ToString(),
-            NotificationUrl = BuildWebhookUrl(),
-            AutoReturn = "approved"
+            NotificationUrl = BuildWebhookUrl()
         };
 
-        var client = _httpClientFactory.CreateClient(MercadoPagoProvider);
-        using var response = await client.PostAsJsonAsync("/checkout/preferences", paymentPreference, SerializerOptions);
-        var responseContent = await response.Content.ReadAsStringAsync();
+        Preference preferenceResponse;
 
-        if (!response.IsSuccessStatusCode)
+        try
         {
-            throw new InvalidOperationException($"MercadoPago preference creation failed: {(int)response.StatusCode} {response.ReasonPhrase}. {responseContent}".Trim());
+            preferenceResponse = await _preferenceClient.CreateAsync(paymentPreference);
+            _logger.LogInformation(
+                "MercadoPago preference created successfully. OrderId: {OrderId}, PreferenceId: {PreferenceId}",
+                orderId, preferenceResponse?.Id);
+        }
+        catch (MercadoPagoApiException ex)
+        {
+            _logger.LogError(
+                ex,
+                "MercadoPago API error creating preference. OrderId: {OrderId}, StatusCode: {StatusCode}, Error: {Error}",
+                orderId, ex.StatusCode, ex.Message);
+            throw new InvalidOperationException($"MercadoPago preference creation failed: {ex.StatusCode} {ex.Message}".Trim(), ex);
         }
 
-        var preferenceResponse = JsonSerializer.Deserialize<MercadoPagoPreferenceResponse>(responseContent, SerializerOptions);
         if (preferenceResponse is null
-            || string.IsNullOrWhiteSpace(preferenceResponse.Id)
-            || string.IsNullOrWhiteSpace(preferenceResponse.InitPoint))
+            || string.IsNullOrWhiteSpace(preferenceResponse.Id))
         {
+            _logger.LogError(
+                "MercadoPago preference response is invalid. OrderId: {OrderId}. Response is null: {IsNull}, Id: {Id}",
+                orderId, preferenceResponse is null, preferenceResponse?.Id);
+            throw new InvalidOperationException("MercadoPago preference response did not contain a valid preference id.");
+        }
+
+        if (string.IsNullOrWhiteSpace(preferenceResponse.InitPoint))
+        {
+            _logger.LogWarning(
+                "MercadoPago preference created but InitPoint is null/empty. OrderId: {OrderId}, PreferenceId: {PreferenceId}. SandboxMode: {SandboxMode}, SandboxInitPoint: {SandboxInitPoint}",
+                orderId,
+                preferenceResponse.Id,
+                string.Equals(_posSettings.MercadoPago.Mode, "sandbox", StringComparison.OrdinalIgnoreCase),
+                preferenceResponse.SandboxInitPoint);
             throw new InvalidOperationException("MercadoPago preference response did not contain a valid preference id or init_point.");
         }
 
         var paymentTransaction = await GetOrCreatePaymentTransactionAsync(orderId, order);
         paymentTransaction.ProviderReference = preferenceResponse.Id;
+        paymentTransaction.ProviderInitPoint = SelectInitPoint(preferenceResponse);
         paymentTransaction.Amount = order.Total;
         paymentTransaction.Status = PaymentStatus.Pending;
         order.UpdatedAt = DateTime.UtcNow;
 
         await _context.SaveChangesAsync();
 
-        return SelectInitPoint(preferenceResponse);
+        return (paymentTransaction.ProviderInitPoint, preferenceResponse.Id!);
+    }
+
+private async Task<PaymentTransaction?> GetExistingValidTransactionAsync(Guid orderId, EcommerceOrder order)
+    {
+        var existingFromOrder = order.PaymentTransactions
+            .Where(t => string.Equals(t.Provider, MercadoPagoProvider, StringComparison.OrdinalIgnoreCase))
+            .Where(t => t.Status == PaymentStatus.Pending)
+            .OrderByDescending(t => t.CreatedAt)
+            .FirstOrDefault();
+
+        if (existingFromOrder is not null)
+        {
+            return existingFromOrder;
+        }
+
+        return await _context.PaymentTransactions
+            .Where(t => t.EcommerceOrderId == orderId && t.Provider == MercadoPagoProvider)
+            .Where(t => t.Status == PaymentStatus.Pending)
+            .OrderByDescending(t => t.CreatedAt)
+            .FirstOrDefaultAsync();
     }
 
     private async Task<PaymentTransaction> GetOrCreatePaymentTransactionAsync(Guid orderId, EcommerceOrder order)
@@ -148,11 +189,11 @@ public class PaymentService
         return newTransaction;
     }
 
-    private MercadoPagoPayerRequest BuildPayer(EcommerceOrder order)
+    private PreferencePayerRequest BuildPayer(EcommerceOrder order)
     {
         var (firstName, lastName) = SplitName(order.CustomerName);
 
-        return new MercadoPagoPayerRequest
+        return new PreferencePayerRequest
         {
             Name = firstName,
             Surname = lastName,
@@ -164,7 +205,7 @@ public class PaymentService
         };
     }
 
-    private MercadoPagoAddressRequest? BuildAddress(EcommerceOrder order)
+    private AddressRequest? BuildAddress(EcommerceOrder order)
     {
         if (string.IsNullOrWhiteSpace(order.ShippingAddressLine1)
             && string.IsNullOrWhiteSpace(order.PostalCode))
@@ -172,33 +213,33 @@ public class PaymentService
             return null;
         }
 
-        return new MercadoPagoAddressRequest
+        return new AddressRequest
         {
             StreetName = order.ShippingAddressLine1,
             ZipCode = order.PostalCode
         };
     }
 
-    private static MercadoPagoPhoneRequest BuildPhone(string phone)
+    private static PhoneRequest BuildPhone(string phone)
     {
         var digits = new string(phone.Where(char.IsDigit).ToArray());
 
         if (digits.Length <= 2)
         {
-            return new MercadoPagoPhoneRequest
+            return new PhoneRequest
             {
                 Number = digits
             };
         }
 
-        return new MercadoPagoPhoneRequest
+        return new PhoneRequest
         {
             AreaCode = digits[..2],
             Number = digits[2..]
         };
     }
 
-    private MercadoPagoItemRequest MapPreferenceItem(EcommerceOrderItem item)
+    private PreferenceItemRequest MapPreferenceItem(EcommerceOrderItem item)
     {
         var hasFractionalQuantity = item.Quantity % 1 != 0;
         var quantity = hasFractionalQuantity ? 1 : Math.Max(1, decimal.ToInt32(decimal.Truncate(item.Quantity)));
@@ -206,7 +247,7 @@ public class PaymentService
             ? $"{item.ProductName} ({item.Quantity:0.###})"
             : item.ProductName;
 
-        return new MercadoPagoItemRequest
+        return new PreferenceItemRequest
         {
             Id = item.ProductId.ToString(),
             Title = title,
@@ -229,16 +270,6 @@ public class PaymentService
         return $"{ResolveApiBaseUrl()}/api/webhooks/mercadopago";
     }
 
-    private static string BuildOrderStatusUrl(string storefrontBaseUrl, Guid orderId, string paymentState)
-    {
-        var builder = new UriBuilder($"{storefrontBaseUrl}/storefront")
-        {
-            Query = $"orderId={Uri.EscapeDataString(orderId.ToString())}&paymentStatus={Uri.EscapeDataString(paymentState)}"
-        };
-
-        return builder.Uri.ToString();
-    }
-
     private static (string FirstName, string Surname) SplitName(string customerName)
     {
         var parts = customerName
@@ -257,12 +288,6 @@ public class PaymentService
         return (parts[0], string.Join(' ', parts.Skip(1)));
     }
 
-    private string ResolveStorefrontBaseUrl()
-    {
-        var configuredValue = Environment.GetEnvironmentVariable("ARGGONSTORES_STOREFRONT_BASE_URL");
-        return NormalizeBaseUrl(configuredValue, DefaultStorefrontBaseUrl);
-    }
-
     private string ResolveApiBaseUrl()
     {
         var configuredValue = Environment.GetEnvironmentVariable("ARGGONSTORES_API_BASE_URL");
@@ -276,12 +301,19 @@ public class PaymentService
             : configuredValue.Trim().TrimEnd('/');
     }
 
-    private static string SelectInitPoint(MercadoPagoPreferenceResponse preferenceResponse)
+    private string SelectInitPoint(Preference preferenceResponse)
     {
-        return !preferenceResponse.LiveMode
-            && !string.IsNullOrWhiteSpace(preferenceResponse.SandboxInitPoint)
+        var isSandboxMode = string.Equals(_posSettings.MercadoPago.Mode, "sandbox", StringComparison.OrdinalIgnoreCase);
+        
+        var initPoint = isSandboxMode && !string.IsNullOrWhiteSpace(preferenceResponse.SandboxInitPoint)
             ? preferenceResponse.SandboxInitPoint
             : preferenceResponse.InitPoint;
+
+        _logger.LogInformation(
+            "SelectInitPoint - Mode: {Mode}, Returned: {InitPoint}",
+            _posSettings.MercadoPago.Mode, initPoint);
+
+        return initPoint;
     }
 
     private static decimal RoundMoney(decimal value)
@@ -289,127 +321,4 @@ public class PaymentService
         return Math.Round(value, 2, MidpointRounding.AwayFromZero);
     }
 
-    private sealed class MercadoPagoPreferenceRequest
-    {
-        [JsonPropertyName("items")]
-        public List<MercadoPagoItemRequest> Items { get; set; } = [];
-
-        [JsonPropertyName("payer")]
-        public MercadoPagoPayerRequest Payer { get; set; } = null!;
-
-        [JsonPropertyName("payment_methods")]
-        public MercadoPagoPaymentMethodsRequest PaymentMethods { get; set; } = new();
-
-        [JsonPropertyName("back_urls")]
-        public MercadoPagoBackUrlsRequest BackUrls { get; set; } = new();
-
-        [JsonPropertyName("external_reference")]
-        public string ExternalReference { get; set; } = string.Empty;
-
-        [JsonPropertyName("notification_url")]
-        public string NotificationUrl { get; set; } = string.Empty;
-
-        [JsonPropertyName("auto_return")]
-        public string AutoReturn { get; set; } = "approved";
-    }
-
-    private sealed class MercadoPagoItemRequest
-    {
-        [JsonPropertyName("id")]
-        public string Id { get; set; } = string.Empty;
-
-        [JsonPropertyName("title")]
-        public string Title { get; set; } = string.Empty;
-
-        [JsonPropertyName("description")]
-        public string Description { get; set; } = string.Empty;
-
-        [JsonPropertyName("currency_id")]
-        public string CurrencyId { get; set; } = string.Empty;
-
-        [JsonPropertyName("quantity")]
-        public int Quantity { get; set; }
-
-        [JsonPropertyName("unit_price")]
-        public decimal UnitPrice { get; set; }
-    }
-
-    private sealed class MercadoPagoPayerRequest
-    {
-        [JsonPropertyName("name")]
-        public string Name { get; set; } = string.Empty;
-
-        [JsonPropertyName("surname")]
-        public string Surname { get; set; } = string.Empty;
-
-        [JsonPropertyName("email")]
-        public string Email { get; set; } = string.Empty;
-
-        [JsonPropertyName("phone")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public MercadoPagoPhoneRequest? Phone { get; set; }
-
-        [JsonPropertyName("address")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public MercadoPagoAddressRequest? Address { get; set; }
-    }
-
-    private sealed class MercadoPagoPhoneRequest
-    {
-        [JsonPropertyName("area_code")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? AreaCode { get; set; }
-
-        [JsonPropertyName("number")]
-        public string Number { get; set; } = string.Empty;
-    }
-
-    private sealed class MercadoPagoAddressRequest
-    {
-        [JsonPropertyName("street_name")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? StreetName { get; set; }
-
-        [JsonPropertyName("zip_code")]
-        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-        public string? ZipCode { get; set; }
-    }
-
-    private sealed class MercadoPagoPaymentMethodsRequest
-    {
-        [JsonPropertyName("installments")]
-        public int Installments { get; set; }
-
-        [JsonPropertyName("excluded_payment_types")]
-        public List<MercadoPagoIdRequest> ExcludedPaymentTypes { get; set; } = [];
-    }
-
-    private sealed class MercadoPagoBackUrlsRequest
-    {
-        [JsonPropertyName("success")]
-        public string Success { get; set; } = string.Empty;
-
-        [JsonPropertyName("failure")]
-        public string Failure { get; set; } = string.Empty;
-
-        [JsonPropertyName("pending")]
-        public string Pending { get; set; } = string.Empty;
-    }
-
-    private sealed record MercadoPagoIdRequest([property: JsonPropertyName("id")] string Id);
-
-    private sealed class MercadoPagoPreferenceResponse
-    {
-        [JsonPropertyName("id")]
-        public string Id { get; set; } = string.Empty;
-
-        [JsonPropertyName("init_point")]
-        public string InitPoint { get; set; } = string.Empty;
-
-        [JsonPropertyName("sandbox_init_point")]
-        public string? SandboxInitPoint { get; set; }
-
-        [JsonPropertyName("live_mode")]
-        public bool LiveMode { get; set; }
-    }
 }

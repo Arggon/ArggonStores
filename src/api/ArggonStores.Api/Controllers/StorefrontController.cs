@@ -3,6 +3,7 @@ using ArggonStores.Application.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -14,13 +15,20 @@ public class StorefrontController : ControllerBase
     private readonly CartService _cartService;
     private readonly OrderService _orderService;
     private readonly PaymentService _paymentService;
+    private readonly ILogger<StorefrontController> _logger;
 
-    public StorefrontController(StorefrontProductService productService, CartService cartService, OrderService orderService, PaymentService paymentService)
+    public StorefrontController(
+        StorefrontProductService productService,
+        CartService cartService,
+        OrderService orderService,
+        PaymentService paymentService,
+        ILogger<StorefrontController> logger)
     {
         _productService = productService;
         _cartService = cartService;
         _orderService = orderService;
         _paymentService = paymentService;
+        _logger = logger;
     }
 
     [HttpGet("products")]
@@ -140,12 +148,23 @@ public class StorefrontController : ControllerBase
 
         try
         {
-            var initPoint = await _paymentService.CreatePaymentPreferenceAsync(orderId, order);
+            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order);
 
-            return Ok(new { init_point = initPoint });
+            _logger.LogInformation(
+                "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
+                orderId, !string.IsNullOrWhiteSpace(initPoint), preferenceId);
+
+            return Ok(new { init_point = initPoint, preference_id = preferenceId });
         }
-        catch (InvalidOperationException ex) when (ex.Message == "Cannot create payment preference for a paid order.")
+        catch (InvalidOperationException ex)
         {
+            _logger.LogError(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
+
+            if (ex.Message == "Cannot create payment preference for a paid order.")
+            {
+                return BadRequest(ex.Message);
+            }
+
             return BadRequest(ex.Message);
         }
     }

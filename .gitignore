@@ -28,3 +28,4 @@ dist/
 .opencode/
 .sisyphus/
 .ignore
+.playwright-cli/*

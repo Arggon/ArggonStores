@@ -2,11 +2,14 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 using ArggonStores.Application.Services;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using DomainPaymentStatus = ArggonStores.Domain.Enums.PaymentStatus;
+using MercadoPago.Client.Payment;
+using MercadoPago.Config;
+using MercadoPago.Resource.Payment;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -20,23 +23,19 @@ public class MercadoPagoWebhookController : ControllerBase
 {
     private const string MercadoPagoProvider = "MercadoPago";
     private static readonly ConcurrentDictionary<string, byte> InFlightNotifications = new(StringComparer.Ordinal);
-    private static readonly JsonSerializerOptions SerializerOptions = new(JsonSerializerDefaults.Web)
-    {
-        PropertyNameCaseInsensitive = true
-    };
 
-    private readonly IHttpClientFactory _httpClientFactory;
+    private readonly PaymentClient _paymentClient;
     private readonly IServiceScopeFactory _serviceScopeFactory;
     private readonly PosSettings _posSettings;
     private readonly ILogger<MercadoPagoWebhookController> _logger;
 
     public MercadoPagoWebhookController(
-        IHttpClientFactory httpClientFactory,
+        PaymentClient paymentClient,
         IServiceScopeFactory serviceScopeFactory,
         PosSettings posSettings,
         ILogger<MercadoPagoWebhookController> logger)
     {
-        _httpClientFactory = httpClientFactory;
+        _paymentClient = paymentClient;
         _serviceScopeFactory = serviceScopeFactory;
         _posSettings = posSettings;
         _logger = logger;
@@ -138,25 +137,21 @@ public class MercadoPagoWebhookController : ControllerBase
         await orderService.UpdatePaymentStatusAsync(orderId, paymentId, mappedPaymentStatus.ToString());
     }
 
-    private async Task<MercadoPagoPaymentResponse?> GetPaymentDetailsAsync(string paymentId)
+    private async Task<Payment?> GetPaymentDetailsAsync(string paymentId)
     {
-        var client = _httpClientFactory.CreateClient(MercadoPagoProvider);
-        using var response = await client.GetAsync($"/v1/payments/{Uri.EscapeDataString(paymentId)}");
-
-        if (!response.IsSuccessStatusCode)
+        try
         {
-            var responseContent = await response.Content.ReadAsStringAsync();
+            MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
+            return await _paymentClient.GetAsync(Convert.ToInt64(paymentId));
+        }
+        catch (Exception ex)
+        {
             _logger.LogWarning(
-                "MercadoPago payment lookup failed for payment {PaymentId}: {StatusCode} {ReasonPhrase}. {ResponseContent}",
-                paymentId,
-                (int)response.StatusCode,
-                response.ReasonPhrase,
-                responseContent);
+                ex,
+                "MercadoPago payment lookup failed for payment {PaymentId}.",
+                paymentId);
             return null;
         }
-
-        await using var responseStream = await response.Content.ReadAsStreamAsync();
-        return await JsonSerializer.DeserializeAsync<MercadoPagoPaymentResponse>(responseStream, SerializerOptions);
     }
 
     private bool IsValidSignature(string webhookSecret, string rawBody)
@@ -230,21 +225,21 @@ public class MercadoPagoWebhookController : ControllerBase
             || string.Equals(action, "payment.updated", StringComparison.OrdinalIgnoreCase);
     }
 
-    private static bool TryMapPaymentStatus(string? mercadoPagoStatus, out PaymentStatus paymentStatus)
+    private static bool TryMapPaymentStatus(string? mercadoPagoStatus, out DomainPaymentStatus paymentStatus)
     {
         switch (mercadoPagoStatus?.Trim().ToLowerInvariant())
         {
             case "approved":
-                paymentStatus = PaymentStatus.Paid;
+                paymentStatus = DomainPaymentStatus.Paid;
                 return true;
             case "rejected":
             case "cancelled":
-                paymentStatus = PaymentStatus.Failed;
+                paymentStatus = DomainPaymentStatus.Failed;
                 return true;
             case "pending":
             case "in_process":
             case "in_mediation":
-                paymentStatus = PaymentStatus.Pending;
+                paymentStatus = DomainPaymentStatus.Pending;
                 return true;
             default:
                 paymentStatus = default;
@@ -284,13 +279,4 @@ public class MercadoPagoWebhookController : ControllerBase
     }
 
     private sealed record MercadoPagoWebhookNotification(string? Topic, string? Action, string? PaymentId);
-
-    private sealed class MercadoPagoPaymentResponse
-    {
-        [JsonPropertyName("external_reference")]
-        public string? ExternalReference { get; set; }
-
-        [JsonPropertyName("status")]
-        public string? Status { get; set; }
-    }
 }
