@@ -3,6 +3,7 @@ using ArggonStores.Application.Services;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -13,12 +14,21 @@ public class StorefrontController : ControllerBase
     private readonly StorefrontProductService _productService;
     private readonly CartService _cartService;
     private readonly OrderService _orderService;
+    private readonly PaymentService _paymentService;
+    private readonly ILogger<StorefrontController> _logger;
 
-    public StorefrontController(StorefrontProductService productService, CartService cartService, OrderService orderService)
+    public StorefrontController(
+        StorefrontProductService productService,
+        CartService cartService,
+        OrderService orderService,
+        PaymentService paymentService,
+        ILogger<StorefrontController> logger)
     {
         _productService = productService;
         _cartService = cartService;
         _orderService = orderService;
+        _paymentService = paymentService;
+        _logger = logger;
     }
 
     [HttpGet("products")]
@@ -97,6 +107,66 @@ public class StorefrontController : ControllerBase
     {
         var order = await _orderService.GetOrderByIdAsync(id);
         return order is null ? NotFound() : Ok(order);
+    }
+
+    [HttpGet("orders/status")]
+    [AllowAnonymous]
+    public async Task<ActionResult<EcommerceOrderDto>> GetOrderStatus([FromQuery] string token)
+    {
+        var order = await _orderService.GetOrderByTokenAsync(token);
+        return order is null ? NotFound() : Ok(order);
+    }
+
+    [HttpPost("orders/{orderId:guid}/payment-preference")]
+    [AllowAnonymous]
+    public async Task<ActionResult<object>> CreatePaymentPreference(Guid orderId, [FromQuery] string? token = null, [FromQuery] string? email = null)
+    {
+        var order = !string.IsNullOrWhiteSpace(token)
+            ? await _orderService.GetOrderEntityByTokenAsync(token)
+            : null;
+
+        if (order is null)
+        {
+            if (string.IsNullOrWhiteSpace(email))
+            {
+                return BadRequest("Order token or email is required.");
+            }
+
+            order = await _orderService.GetOrderEntityByIdAsync(orderId);
+        }
+
+        if (order is null)
+        {
+            return NotFound();
+        }
+
+        if (!string.IsNullOrWhiteSpace(email)
+            && !string.Equals(order.CustomerEmail, email, StringComparison.OrdinalIgnoreCase))
+        {
+            return BadRequest("Order access verification failed.");
+        }
+
+        try
+        {
+            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order);
+
+            _logger.LogInformation(
+                "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
+                orderId, !string.IsNullOrWhiteSpace(initPoint), preferenceId);
+
+            return Ok(new { init_point = initPoint, preference_id = preferenceId });
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogError(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
+
+            if (ex.Message == "Cannot create payment preference for a paid order.")
+            {
+                return BadRequest(ex.Message);
+            }
+
+            return BadRequest(ex.Message);
+        }
     }
 
     [HttpGet("orders")]

@@ -16,6 +16,7 @@ public class EcommerceOrder
     public string? StateOrProvince { get; set; }
     public string? PostalCode { get; set; }
     public string? Notes { get; set; }
+    public string? OrderToken { get; set; }
     public decimal SubTotal { get; set; }
     public decimal TaxTotal { get; set; }
     public decimal Total { get; set; }
@@ -52,6 +53,7 @@ public class PaymentTransaction
     public Guid EcommerceOrderId { get; set; }
     public string Provider { get; set; } = string.Empty;
     public string? ProviderReference { get; set; }
+    public string? ProviderInitPoint { get; set; }
     public decimal Amount { get; set; }
     public PaymentStatus Status { get; set; }
     public DateTime CreatedAt { get; set; }

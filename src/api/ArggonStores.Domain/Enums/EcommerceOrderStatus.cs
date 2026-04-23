@@ -6,5 +6,6 @@ public enum EcommerceOrderStatus
     PendingPayment = 1,
     Paid = 2,
     Cancelled = 3,
-    Fulfilled = 4
+    Failed = 4,
+    Fulfilled = 5
 }

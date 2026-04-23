@@ -27,7 +27,7 @@ dist/
 # opencode
 .opencode/
 .sisyphus/
-.ignore
+.playwright-cli/*
 
 # frontend build
 src/web/tsconfig.tsbuildinfo
