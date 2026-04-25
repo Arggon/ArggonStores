@@ -110,6 +110,8 @@ builder.Services.AddScoped<CategoryService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<StoreService>();
 builder.Services.AddScoped<StoreProductService>();
+builder.Services.AddScoped<StoreInventoryService>();
+builder.Services.AddScoped<MarketplaceSearchService>();
 
 // Configure MercadoPago SDK
 var mercadoPagoSettings = builder.Configuration.GetSection("PosSettings:MercadoPago");

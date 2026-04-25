@@ -111,5 +111,12 @@ public class ProductsController : ControllerBase
 
         return NoContent();
     }
+
+    [HttpGet("catalog")]
+    public async Task<ActionResult<List<ProductCatalogDto>>> GetCatalog()
+    {
+        var products = await _productService.GetCatalogAsync();
+        return Ok(products);
+    }
 }
 

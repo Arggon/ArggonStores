@@ -1,0 +1,39 @@
+using ArggonStores.Application.DTOs;
+using ArggonStores.Application.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ArggonStores.Api.Controllers;
+
+[ApiController]
+[Route("api/marketplace")]
+[Authorize]
+public class MarketplaceController : ControllerBase
+{
+    private readonly MarketplaceSearchService _searchService;
+
+    public MarketplaceController(MarketplaceSearchService searchService)
+    {
+        _searchService = searchService;
+    }
+
+    [HttpGet("search")]
+    public async Task<ActionResult<List<SearchResult>>> Search(
+        [FromQuery] string? query = null,
+        [FromQuery] double? lat = null,
+        [FromQuery] double? lng = null)
+    {
+        if (string.IsNullOrWhiteSpace(query))
+            return BadRequest("Query is required.");
+
+        var results = await _searchService.SearchProductsAsync(query, lat, lng);
+        return Ok(results);
+    }
+
+    [HttpGet("products/{productId:guid}/stores")]
+    public async Task<ActionResult<List<StoreProductResult>>> GetProductStores(Guid productId)
+    {
+        var results = await _searchService.GetProductStoresAsync(productId);
+        return Ok(results);
+    }
+}

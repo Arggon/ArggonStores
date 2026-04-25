@@ -12,11 +12,13 @@ public class StoresController : ControllerBase
 {
     private readonly StoreService _storeService;
     private readonly StoreProductService _storeProductService;
+    private readonly StoreInventoryService _storeInventoryService;
 
-    public StoresController(StoreService storeService, StoreProductService storeProductService)
+    public StoresController(StoreService storeService, StoreProductService storeProductService, StoreInventoryService storeInventoryService)
     {
         _storeService = storeService;
         _storeProductService = storeProductService;
+        _storeInventoryService = storeInventoryService;
     }
 
     [HttpGet]
@@ -133,5 +135,38 @@ public class StoresController : ControllerBase
             return NotFound();
 
         return NoContent();
+    }
+
+    [HttpGet("{storeId:guid}/inventory")]
+    public async Task<ActionResult<List<InventoryDto>>> GetInventory(Guid storeId)
+    {
+        var inventory = await _storeInventoryService.GetInventoryAsync(storeId);
+        return Ok(inventory);
+    }
+
+    [HttpGet("{storeId:guid}/inventory/{productId:guid}")]
+    public async Task<ActionResult<InventoryDto>> GetInventoryItem(Guid storeId, Guid productId)
+    {
+        var item = await _storeInventoryService.GetInventoryItemAsync(storeId, productId);
+
+        if (item is null)
+            return NotFound();
+
+        return Ok(item);
+    }
+
+    [HttpPut("{storeId:guid}/inventory/{productId:guid}")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<InventoryDto>> UpdateInventory(Guid storeId, Guid productId, [FromBody] UpdateInventoryDto request)
+    {
+        try
+        {
+            var updated = await _storeInventoryService.UpdateInventoryAsync(storeId, productId, request);
+            return Ok(updated);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
 }

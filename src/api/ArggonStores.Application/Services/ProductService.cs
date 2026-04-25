@@ -233,4 +233,22 @@ public class ProductService
         await _context.SaveChangesAsync();
         return true;
     }
+
+    public async Task<List<ProductCatalogDto>> GetCatalogAsync()
+    {
+        var products = await _context.Products
+            .Where(p => p.IsActive)
+            .OrderBy(p => p.Name)
+            .Select(p => new ProductCatalogDto
+            {
+                Id = p.Id,
+                Barcode = p.Barcode,
+                Name = p.Name,
+                Price = p.Price,
+                UnitType = p.UnitType.ToString()
+            })
+            .ToListAsync();
+
+        return products;
+    }
 }
