@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Services;
 using ArggonStores.Application.Services;
 using ArggonStores.Domain.Configuration;
@@ -123,6 +124,7 @@ var app = builder.Build();
 
 app.UseRouting();
 app.UseCors("ViteDev");
+app.UseMiddleware<SubdomainMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();

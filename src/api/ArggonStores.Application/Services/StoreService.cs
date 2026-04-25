@@ -31,6 +31,24 @@ public class StoreService
             .ToListAsync();
     }
 
+    public async Task<List<StoreSummaryDto>> GetActiveStoresAsync()
+    {
+        return await _context.Stores
+            .AsNoTracking()
+            .Where(s => s.IsActive)
+            .OrderBy(s => s.Name)
+            .Select(s => new StoreSummaryDto
+            {
+                Id = s.Id,
+                Name = s.Name,
+                LogoUrl = s.LogoUrl,
+                Address = s.Address,
+                Subdomain = s.Subdomain,
+                IsActive = s.IsActive
+            })
+            .ToListAsync();
+    }
+
     public async Task<StoreDto?> GetByIdAsync(Guid id)
     {
         var store = await _context.Stores

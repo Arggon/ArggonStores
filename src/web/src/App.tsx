@@ -20,6 +20,14 @@ const Inventory = React.lazy(() =>
   import('./pages/Inventory').then((m) => ({ default: m.Inventory }))
 );
 
+const ProductSelection = React.lazy(() =>
+  import('./components/admin/ProductSelection').then((m) => ({ default: m.ProductSelection }))
+);
+
+const AdminInventory = React.lazy(() =>
+  import('./components/admin/InventoryManager').then((m) => ({ default: m.InventoryManager }))
+);
+
 const SalesHistory = React.lazy(() =>
   import('./pages/SalesHistory').then((m) => ({ default: m.SalesHistory }))
 );
@@ -109,17 +117,53 @@ export default function App() {
                   </Suspense>
                 }
               />
-              <Route
-                path="orders"
-                element={
-                  <Suspense fallback={<div>Cargando...</div>}>
-                    <Orders />
-                  </Suspense>
-                }
-              />
-            </Route>
+<Route
+              path="orders"
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <Orders />
+                </Suspense>
+              }
+            />
+          </Route>
 
+          <Route
+            path="/admin/*"
+            element={
+              <RoleProtectedRoute requiredRole="Manager">
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <ManagerLayout />
+                </Suspense>
+              </RoleProtectedRoute>
+            }
+          >
             <Route
+              index
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <Dashboard />
+                </Suspense>
+              }
+            />
+            <Route
+              path="products"
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <ProductSelection storeId="00000000-0000-0000-0000-000000000001" />
+                </Suspense>
+              }
+            />
+            <Route
+              path="inventory"
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <AdminInventory storeId="00000000-0000-0000-0000-000000000001" />
+                </Suspense>
+              }
+            />
+          </Route>
+
+          <Route
               path="/*"
               element={
                 <ProtectedRoute>
