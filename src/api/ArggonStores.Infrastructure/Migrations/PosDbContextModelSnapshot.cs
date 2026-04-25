@@ -40,7 +40,7 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("ParentCategoryId");
 
-                    b.ToTable("Categories");
+                    b.ToTable("Categories", (string)null);
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.EcommerceCart", b =>
@@ -352,7 +352,7 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("CategoryId");
 
-                    b.ToTable("Products");
+                    b.ToTable("Products", (string)null);
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.Sale", b =>
@@ -406,7 +406,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("ExternalId")
                         .IsUnique();
 
-                    b.ToTable("Sales");
+                    b.ToTable("Sales", (string)null);
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.SaleItem", b =>
@@ -450,7 +450,7 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("SaleId");
 
-                    b.ToTable("SaleItems");
+                    b.ToTable("SaleItems", (string)null);
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.StockMovement", b =>
@@ -549,7 +549,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("Subdomain")
                         .IsUnique();
 
-                    b.ToTable("Stores");
+                    b.ToTable("Stores", (string)null);
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.StoreInventory", b =>
@@ -582,7 +582,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("StoreId", "ProductId")
                         .IsUnique();
 
-                    b.ToTable("StoreInventories");
+                    b.ToTable("StoreInventories", (string)null);
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.StoreProduct", b =>
@@ -612,7 +612,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("StoreId", "ProductId")
                         .IsUnique();
 
-                    b.ToTable("StoreProducts");
+                    b.ToTable("StoreProducts", (string)null);
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.User", b =>
@@ -651,7 +651,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasIndex("Username")
                         .IsUnique();
 
-                    b.ToTable("Users");
+                    b.ToTable("Users", (string)null);
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.Category", b =>

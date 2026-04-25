@@ -8,7 +8,4 @@ public class StoreInventory
     public int Stock { get; set; }
     public int MinStock { get; set; } = 10;
     public DateTime UpdatedAt { get; set; }
-
-    public Store? Store { get; set; }
-    public Product? Product { get; set; }
 }

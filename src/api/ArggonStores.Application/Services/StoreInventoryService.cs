@@ -21,18 +21,22 @@ public class StoreInventoryService
             throw new InvalidOperationException("Store not found.");
 
         var inventory = await _context.StoreInventories
-            .Include(i => i.Product)
             .Where(i => i.StoreId == storeId)
+            .Join(
+                _context.Products,
+                i => i.ProductId,
+                p => p.Id,
+                (i, p) => new { Inventory = i, ProductName = p.Name })
             .AsNoTracking()
             .ToListAsync();
 
-        return inventory.Select(i => new InventoryDto
+        return inventory.Select(x => new InventoryDto
         {
-            ProductId = i.ProductId,
-            ProductName = i.Product?.Name ?? string.Empty,
-            Stock = i.Stock,
-            MinStock = i.MinStock,
-            UpdatedAt = i.UpdatedAt
+            ProductId = x.Inventory.ProductId,
+            ProductName = x.ProductName,
+            Stock = x.Inventory.Stock,
+            MinStock = x.Inventory.MinStock,
+            UpdatedAt = x.Inventory.UpdatedAt
         }).ToList();
     }
 
@@ -43,19 +47,25 @@ public class StoreInventoryService
             throw new InvalidOperationException("Store not found.");
 
         var inventory = await _context.StoreInventories
-            .Include(i => i.Product)
-            .FirstOrDefaultAsync(i => i.StoreId == storeId && i.ProductId == productId);
+            .Where(i => i.StoreId == storeId && i.ProductId == productId)
+            .Join(
+                _context.Products,
+                i => i.ProductId,
+                p => p.Id,
+                (i, p) => new { Inventory = i, ProductName = p.Name })
+            .AsNoTracking()
+            .FirstOrDefaultAsync();
 
         if (inventory is null)
             return null;
 
         return new InventoryDto
         {
-            ProductId = inventory.ProductId,
-            ProductName = inventory.Product?.Name ?? string.Empty,
-            Stock = inventory.Stock,
-            MinStock = inventory.MinStock,
-            UpdatedAt = inventory.UpdatedAt
+            ProductId = inventory.Inventory.ProductId,
+            ProductName = inventory.ProductName,
+            Stock = inventory.Inventory.Stock,
+            MinStock = inventory.Inventory.MinStock,
+            UpdatedAt = inventory.Inventory.UpdatedAt
         };
     }
 
