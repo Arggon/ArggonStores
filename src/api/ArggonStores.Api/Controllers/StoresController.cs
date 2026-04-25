@@ -1,0 +1,137 @@
+using ArggonStores.Application.DTOs;
+using ArggonStores.Application.Services;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ArggonStores.Api.Controllers;
+
+[ApiController]
+[Route("api/stores")]
+[Authorize]
+public class StoresController : ControllerBase
+{
+    private readonly StoreService _storeService;
+    private readonly StoreProductService _storeProductService;
+
+    public StoresController(StoreService storeService, StoreProductService storeProductService)
+    {
+        _storeService = storeService;
+        _storeProductService = storeProductService;
+    }
+
+    [HttpGet]
+    public async Task<ActionResult<List<StoreSummaryDto>>> GetAll()
+    {
+        var stores = await _storeService.GetAllAsync();
+        return Ok(stores);
+    }
+
+    [HttpGet("{id:guid}")]
+    public async Task<ActionResult<StoreDto>> GetById(Guid id)
+    {
+        var store = await _storeService.GetByIdAsync(id);
+
+        if (store is null)
+            return NotFound();
+
+        return Ok(store);
+    }
+
+    [HttpGet("subdomain/{subdomain}")]
+    public async Task<ActionResult<StoreDto>> GetBySubdomain(string subdomain)
+    {
+        var store = await _storeService.GetBySubdomainAsync(subdomain);
+
+        if (store is null)
+            return NotFound();
+
+        return Ok(store);
+    }
+
+    [HttpPost]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<StoreDto>> Create([FromBody] CreateStoreDto request)
+    {
+        try
+        {
+            var created = await _storeService.CreateAsync(request);
+            return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPut("{id:guid}")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<StoreDto>> Update(Guid id, [FromBody] UpdateStoreDto request)
+    {
+        try
+        {
+            var updated = await _storeService.UpdateAsync(id, request);
+
+            if (updated is null)
+                return NotFound();
+
+            return Ok(updated);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpDelete("{id:guid}")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult> Delete(Guid id)
+    {
+        var deleted = await _storeService.DeleteAsync(id);
+
+        if (!deleted)
+            return NotFound();
+
+        return NoContent();
+    }
+
+    [HttpGet("{storeId:guid}/products")]
+    public async Task<ActionResult<List<ProductDto>>> GetProducts(Guid storeId)
+    {
+        try
+        {
+            var products = await _storeProductService.GetProductsAsync(storeId);
+            return Ok(products);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPost("{storeId:guid}/products")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<List<ProductDto>>> SelectProducts(Guid storeId, [FromBody] SelectProductsRequest request)
+    {
+        try
+        {
+            var products = await _storeProductService.SelectProductsAsync(storeId, request);
+            return Ok(products);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpDelete("{storeId:guid}/products/{productId:guid}")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult> RemoveProduct(Guid storeId, Guid productId)
+    {
+        var removed = await _storeProductService.RemoveProductAsync(storeId, productId);
+
+        if (!removed)
+            return NotFound();
+
+        return NoContent();
+    }
+}

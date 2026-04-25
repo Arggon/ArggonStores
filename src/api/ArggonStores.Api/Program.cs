@@ -107,8 +107,9 @@ builder.Services.AddScoped<SaleService>();
 // Register CategoryService
 builder.Services.AddScoped<CategoryService>();
 
-// Register DashboardService
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<StoreService>();
+builder.Services.AddScoped<StoreProductService>();
 
 // Configure MercadoPago SDK
 var mercadoPagoSettings = builder.Configuration.GetSection("PosSettings:MercadoPago");
