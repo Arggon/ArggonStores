@@ -71,41 +71,51 @@ public class StorefrontController : ControllerBase
             });
         }
 
-        var query = _context.Products
-            .AsNoTracking()
-            .Include(p => p.Category)
-            .Where(p => p.IsActive
-                && p.Stock > 0
-                && p.StoreProducts.Any(sp => sp.StoreId == store.Id && sp.IsActive));
+        var query =
+            from p in _context.Products.AsNoTracking()
+            join sp in _context.StoreProducts.AsNoTracking()
+                on p.Id equals sp.ProductId
+            join si in _context.StoreInventories.AsNoTracking()
+                on new { ProductId = p.Id, StoreId = store.Id }
+                equals new { si.ProductId, si.StoreId }
+            where p.IsActive
+                && sp.StoreId == store.Id
+                && sp.IsActive
+                && si.Stock > 0
+            select new
+            {
+                Product = p,
+                AvailableStock = si.Stock
+            };
 
         if (!string.IsNullOrWhiteSpace(search))
         {
             var lower = search.ToLower();
-            query = query.Where(p => p.Name.ToLower().Contains(lower) || p.Barcode.ToLower().Contains(lower));
+            query = query.Where(x => x.Product.Name.ToLower().Contains(lower) || x.Product.Barcode.ToLower().Contains(lower));
         }
 
         if (categoryId.HasValue)
         {
-            query = query.Where(p => p.CategoryId == categoryId.Value);
+            query = query.Where(x => x.Product.CategoryId == categoryId.Value);
         }
 
         var totalCount = await query.CountAsync();
         var products = await query
-            .OrderBy(p => p.Name)
+            .OrderBy(x => x.Product.Name)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(p => new StorefrontProductDto
+            .Select(x => new StorefrontProductDto
             {
-                Id = p.Id,
-                Barcode = p.Barcode,
-                Name = p.Name,
-                Description = p.Description,
-                Price = p.Price,
-                TaxRate = p.TaxRate,
-                UnitType = p.UnitType.ToString(),
-                CategoryName = p.Category != null ? p.Category.Name : null,
-                AvailableStock = p.Stock,
-                InStock = p.Stock > 0
+                Id = x.Product.Id,
+                Barcode = x.Product.Barcode,
+                Name = x.Product.Name,
+                Description = x.Product.Description,
+                Price = x.Product.Price,
+                TaxRate = x.Product.TaxRate,
+                UnitType = x.Product.UnitType.ToString(),
+                CategoryName = x.Product.Category != null ? x.Product.Category.Name : null,
+                AvailableStock = x.AvailableStock,
+                InStock = x.AvailableStock > 0
             })
             .ToListAsync();
 
