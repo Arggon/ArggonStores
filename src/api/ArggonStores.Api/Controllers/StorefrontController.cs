@@ -78,14 +78,16 @@ public class StorefrontController : ControllerBase
             join si in _context.StoreInventories.AsNoTracking()
                 on new { ProductId = p.Id, StoreId = store.Id }
                 equals new { si.ProductId, si.StoreId }
+                into siGroup
+            from si in siGroup.DefaultIfEmpty()
             where p.IsActive
                 && sp.StoreId == store.Id
                 && sp.IsActive
-                && si.Stock > 0
+                && (si == null || si.Stock > 0)
             select new
             {
                 Product = p,
-                AvailableStock = si.Stock
+                AvailableStock = si != null ? si.Stock : p.Stock
             };
 
         if (!string.IsNullOrWhiteSpace(search))
