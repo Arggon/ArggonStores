@@ -65,6 +65,21 @@ public class StoresController : ControllerBase
         }
     }
 
+    [HttpPost("register")]
+    [AllowAnonymous]
+    public async Task<ActionResult<RegisterStoreResponseDto>> Register([FromBody] CreateStoreDto request)
+    {
+        try
+        {
+            var result = await _storeService.RegisterAsync(request);
+            return StatusCode(201, result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
     [HttpPut("{id:guid}")]
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<StoreDto>> Update(Guid id, [FromBody] UpdateStoreDto request)

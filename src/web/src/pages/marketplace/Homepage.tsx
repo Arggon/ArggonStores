@@ -5,17 +5,19 @@ import { SearchBar } from '../../components/marketplace/SearchBar';
 import { StoreCard } from '../../components/marketplace/StoreCard';
 import type { Store } from '../../components/marketplace/StoreCard';
 
-interface StoresResponse {
-  stores: Store[];
-}
-
 export function MarketplaceHomepage() {
-  const { data, isLoading, error } = useQuery<StoresResponse>({
+  const { data, isLoading, error } = useQuery<Store[]>({
     queryKey: ['public-stores'],
-    queryFn: () => publicApiClient.get<StoresResponse>('/public/stores'),
+    queryFn: async () => {
+      const response = await publicApiClient.get<Store[]>('/public/stores');
+      console.log('API Response:', response);
+      return response;
+    },
   });
 
-  const featuredStores = data?.stores
+  console.log('Data:', data, 'isLoading:', isLoading, 'error:', error);
+
+  const featuredStores = data
     ?.filter((s) => s.isActive)
     ?.slice(0, 6) ?? [];
 
@@ -30,7 +32,16 @@ export function MarketplaceHomepage() {
             Descubre tiendas locales cerca de ti
           </p>
           <div className="max-w-xl mx-auto">
-            <SearchBar showLinkToSearch />
+            <SearchBar showLinkToSearch placeholder="Buscar tiendas o productos..." />
+          </div>
+          <div className="mt-6 flex justify-center">
+            <Link
+              to="/marketplace/start-selling"
+              className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-primary text-primary-foreground font-medium hover:opacity-90 transition-opacity"
+            >
+              <span className="material-symbols-outlined">storefront</span>
+              Empieza a vender
+            </Link>
           </div>
         </div>
       </section>

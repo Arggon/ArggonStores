@@ -1,7 +1,10 @@
+using System.Security.Claims;
 using ArggonStores.Application.DTOs;
 using ArggonStores.Application.Services;
+using ArggonStores.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -11,10 +14,14 @@ namespace ArggonStores.Api.Controllers;
 public class ProductsController : ControllerBase
 {
     private readonly ProductService _productService;
+    private readonly StoreProductService _storeProductService;
+    private readonly PosDbContext _context;
 
-    public ProductsController(ProductService productService)
+    public ProductsController(ProductService productService, StoreProductService storeProductService, PosDbContext context)
     {
         _productService = productService;
+        _storeProductService = storeProductService;
+        _context = context;
     }
 
     [HttpGet]
@@ -25,7 +32,30 @@ public class ProductsController : ControllerBase
         [FromQuery] Guid? categoryId = null,
         [FromQuery] bool includeInactive = false)
     {
-        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, includeInactive);
+        if (!await _context.Stores.AnyAsync())
+        {
+            var legacyResult = await _productService.GetProductsAsync(search, page, pageSize, categoryId, includeInactive);
+            return Ok(legacyResult);
+        }
+
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _context.Users.FindAsync(userId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!user.StoreId.HasValue)
+        {
+            return Forbid();
+        }
+
+        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, includeInactive, user.StoreId.Value);
         return Ok(result);
     }
 
@@ -104,7 +134,34 @@ public class ProductsController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult> DeleteProduct(Guid id)
     {
-        var deleted = await _productService.SoftDeleteAsync(id);
+        if (!await _context.Stores.AnyAsync())
+        {
+            var legacyDeleted = await _productService.SoftDeleteAsync(id);
+
+            if (!legacyDeleted)
+                return NotFound();
+
+            return NoContent();
+        }
+
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _context.Users.FindAsync(userId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!user.StoreId.HasValue)
+        {
+            return Forbid();
+        }
+
+        var deleted = await _storeProductService.RemoveProductAsync(user.StoreId.Value, id);
 
         if (!deleted)
             return NotFound();

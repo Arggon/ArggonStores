@@ -1,4 +1,5 @@
 import { startTransition, useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useParams } from 'react-router-dom';
 import {
   useCreateStorefrontOrder,
   useCreateStorefrontOrderPaymentPreference,
@@ -54,6 +55,7 @@ function calculateCartTotals(items: StoreCartLine[]) {
 }
 
 export default function Storefront() {
+  const { subdomain } = useParams();
   const [search, setSearch] = useState('');
   const [cartItems, setCartItems] = useState<StoreCartLine[]>([]);
   const [checkoutState, setCheckoutState] = useState<CheckoutFormState>({
@@ -79,7 +81,7 @@ export default function Storefront() {
     search: deferredSearch || undefined,
     page: 1,
     pageSize: 24,
-  });
+  }, subdomain);
   const upsertCart = useUpsertStorefrontCart();
   const createOrder = useCreateStorefrontOrder();
   const createPaymentPreference = useCreateStorefrontOrderPaymentPreference();

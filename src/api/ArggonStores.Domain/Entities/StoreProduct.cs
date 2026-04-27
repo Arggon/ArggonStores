@@ -7,4 +7,6 @@ public class StoreProduct
     public Guid ProductId { get; set; }
     public DateTime AddedAt { get; set; }
     public bool IsActive { get; set; } = true;
+
+    public Product? Product { get; set; }
 }

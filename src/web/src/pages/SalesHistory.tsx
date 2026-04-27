@@ -2,8 +2,11 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { useSales, useSalesStats } from '../hooks/useSales';
 import { formatMoney } from '../utils/money';
+import { useAuth } from '../context/AuthContext';
 
 export function SalesHistory() {
+  const { storeId } = useAuth();
+
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [fromDate, setFromDate] = useState('');
@@ -27,8 +30,9 @@ export function SalesHistory() {
     pageSize: PAGE_SIZE,
     fromDate: fromDate || undefined,
     toDate: toDate || undefined,
+    storeId,
   });
-  const { data: stats } = useSalesStats();
+  const { data: stats } = useSalesStats(storeId);
 
   const totalSales = data?.totalCount ?? 0;
   const selectedSale = data?.items.find(sale => sale.id === selectedSaleId) ?? null;
@@ -47,6 +51,18 @@ export function SalesHistory() {
       setSelectedSaleId(null);
     }
   }, [data?.items, selectedSaleId]);
+
+  if (!storeId) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12 gap-4 text-center">
+        <span className="material-symbols-outlined text-5xl text-on-surface-variant">store_off</span>
+        <h2 className="text-xl font-semibold text-on-surface">Sin tienda asignada</h2>
+        <p className="text-sm text-on-surface-variant max-w-sm">
+          Tu cuenta no tiene una tienda configurada. Contacta al administrador para asignarte una tienda.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6 p-6">

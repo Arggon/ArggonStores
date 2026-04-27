@@ -11,6 +11,14 @@ public class CreateStoreDto
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public string Subdomain { get; set; } = string.Empty;
+    public string? OwnerUsername { get; set; }
+    public string? OwnerPassword { get; set; }
+}
+
+public class RegisterStoreResponseDto
+{
+    public Guid StoreId { get; set; }
+    public Guid UserId { get; set; }
 }
 
 public class UpdateStoreDto

@@ -21,4 +21,5 @@ public class Product
     // Navigation property
     public Category? Category { get; set; }
     public ICollection<StockMovement> StockMovements { get; set; } = [];
+    public ICollection<StoreProduct> StoreProducts { get; set; } = [];
 }

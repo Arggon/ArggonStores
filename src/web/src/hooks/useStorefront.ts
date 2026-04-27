@@ -16,9 +16,13 @@ interface UseStorefrontProductsParams {
   categoryId?: string;
 }
 
-export function useStorefrontProducts(params: UseStorefrontProductsParams = {}) {
+export function useStorefrontProducts(
+  params: UseStorefrontProductsParams = {},
+  subdomain?: string,
+) {
   const query = new URLSearchParams();
 
+  if (subdomain) query.set('subdomain', subdomain);
   if (params.search) query.set('search', params.search);
   if (params.page !== undefined) query.set('page', String(params.page));
   if (params.pageSize !== undefined) query.set('pageSize', String(params.pageSize));
@@ -28,7 +32,7 @@ export function useStorefrontProducts(params: UseStorefrontProductsParams = {}) 
   const url = `/storefront/products${queryString ? `?${queryString}` : ''}`;
 
   return useQuery({
-    queryKey: ['storefront-products', params],
+    queryKey: ['storefront-products', subdomain, params],
     queryFn: () => publicApiClient.get<PaginatedResponse<StorefrontProduct>>(url),
   });
 }

@@ -4,7 +4,6 @@ using System.Text;
 using ArggonStores.Application.DTOs;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Api.Services;
@@ -39,6 +38,7 @@ public class AuthService
             User = new UserDto
             {
                 Id = user.Id,
+                StoreId = user.StoreId,
                 Username = user.Username,
                 FullName = user.FullName,
                 Role = user.Role.ToString()

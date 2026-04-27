@@ -9,6 +9,7 @@ interface UseProductsParams {
   page?: number;
   pageSize?: number;
   includeInactive?: boolean;
+  storeId?: string | null;
 }
 
 export function useProducts(params: UseProductsParams = {}) {
@@ -18,12 +19,14 @@ export function useProducts(params: UseProductsParams = {}) {
   if (params.page !== undefined) query.set('page', String(params.page));
   if (params.pageSize !== undefined) query.set('pageSize', String(params.pageSize));
   if (params.includeInactive) query.set('includeInactive', 'true');
+  if (params.storeId) query.set('storeId', params.storeId);
   const queryString = query.toString();
   const url = `/products${queryString ? `?${queryString}` : ''}`;
 
   return useQuery({
     queryKey: ['products', params],
     queryFn: () => apiClient.get<PaginatedResponse<ProductDto>>(url),
+    enabled: params.storeId !== null,
   });
 }
 

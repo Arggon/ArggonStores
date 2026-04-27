@@ -6,20 +6,16 @@ import { SearchBar } from '../../components/marketplace/SearchBar';
 import { StoreCard } from '../../components/marketplace/StoreCard';
 import type { Store } from '../../components/marketplace/StoreCard';
 
-interface StoresResponse {
-  stores: Store[];
-}
-
 export function StoreSearch() {
   const navigate = useNavigate();
   const [searchQuery, setSearchQuery] = useState('');
 
-  const { data, isLoading, error } = useQuery<StoresResponse>({
+  const { data, isLoading, error } = useQuery<Store[]>({
     queryKey: ['public-stores'],
-    queryFn: () => publicApiClient.get<StoresResponse>('/public/stores'),
+    queryFn: () => publicApiClient.get<Store[]>('/public/stores'),
   });
 
-  const filteredStores = data?.stores?.filter((store) => {
+  const filteredStores = data?.filter((store) => {
     if (!searchQuery) return store.isActive;
     const query = searchQuery.toLowerCase();
     return (

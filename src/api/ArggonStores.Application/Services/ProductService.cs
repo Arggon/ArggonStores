@@ -19,11 +19,13 @@ public class ProductService
         int page = 1,
         int pageSize = 20,
         Guid? categoryId = null,
-        bool includeInactive = false)
+        bool includeInactive = false,
+        Guid? storeId = null)
     {
-        var query = _context.Products
+        IQueryable<Product> query = _context.Products
             .Include(p => p.Category)
                 .ThenInclude(c => c!.ParentCategory)
+            .Where(p => storeId == null || p.StoreProducts.Any(sp => sp.StoreId == storeId && sp.IsActive))
             .AsNoTracking();
 
         if (!includeInactive)

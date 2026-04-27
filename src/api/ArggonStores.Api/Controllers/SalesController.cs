@@ -1,8 +1,10 @@
 using System.Security.Claims;
 using ArggonStores.Application.DTOs;
 using ArggonStores.Application.Services;
+using ArggonStores.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -12,10 +14,12 @@ namespace ArggonStores.Api.Controllers;
 public class SalesController : ControllerBase
 {
     private readonly SaleService _saleService;
+    private readonly PosDbContext _context;
 
-    public SalesController(SaleService saleService)
+    public SalesController(SaleService saleService, PosDbContext context)
     {
         _saleService = saleService;
+        _context = context;
     }
 
     [HttpPost]
@@ -62,7 +66,30 @@ public class SalesController : ControllerBase
         [FromQuery] DateTime? fromDate = null,
         [FromQuery] DateTime? toDate = null)
     {
-        var result = await _saleService.GetSalesAsync(search, page, pageSize, fromDate, toDate);
+        if (!await _context.Stores.AnyAsync())
+        {
+            var legacyResult = await _saleService.GetSalesAsync(search, page, pageSize, fromDate, toDate);
+            return Ok(legacyResult);
+        }
+
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _context.Users.FindAsync(userId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!user.StoreId.HasValue)
+        {
+            return Forbid();
+        }
+
+        var result = await _saleService.GetSalesAsync(search, page, pageSize, fromDate, toDate, user.StoreId);
         return Ok(result);
     }
 
@@ -70,15 +97,77 @@ public class SalesController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<SalesStatsResponse>> GetStats()
     {
-        var stats = await _saleService.GetSalesStatsAsync();
+        if (!await _context.Stores.AnyAsync())
+        {
+            var legacyStats = await _saleService.GetSalesStatsAsync();
+            return Ok(legacyStats);
+        }
+
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _context.Users.FindAsync(userId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!user.StoreId.HasValue)
+        {
+            return Forbid();
+        }
+
+        var stats = await _saleService.GetSalesStatsAsync(user.StoreId);
         return Ok(stats);
     }
 
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<SaleResponse>> GetSaleById(Guid id)
     {
+        if (!await _context.Stores.AnyAsync())
+        {
+            var legacySale = await _saleService.GetSaleByIdAsync(id);
+            if (legacySale is null)
+            {
+                return NotFound();
+            }
+
+            return Ok(legacySale);
+        }
+
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _context.Users.FindAsync(userId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!user.StoreId.HasValue)
+        {
+            return Forbid();
+        }
+
         var sale = await _saleService.GetSaleByIdAsync(id);
         if (sale is null)
+        {
+            return NotFound();
+        }
+
+        var saleStoreId = await _context.Sales
+            .AsNoTracking()
+            .Where(s => s.Id == id)
+            .Select(s => s.StoreId)
+            .SingleOrDefaultAsync();
+
+        if (saleStoreId != user.StoreId.Value)
         {
             return NotFound();
         }
@@ -89,8 +178,47 @@ public class SalesController : ControllerBase
     [HttpGet("by-external-id/{externalId:guid}")]
     public async Task<ActionResult<SaleResponse>> GetSaleByExternalId(Guid externalId)
     {
+        if (!await _context.Stores.AnyAsync())
+        {
+            var legacySale = await _saleService.GetSaleByExternalIdAsync(externalId);
+            if (legacySale is null)
+            {
+                return NotFound();
+            }
+
+            return Ok(legacySale);
+        }
+
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _context.Users.FindAsync(userId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!user.StoreId.HasValue)
+        {
+            return Forbid();
+        }
+
         var sale = await _saleService.GetSaleByExternalIdAsync(externalId);
         if (sale is null)
+        {
+            return NotFound();
+        }
+
+        var saleStoreId = await _context.Sales
+            .AsNoTracking()
+            .Where(s => s.ExternalId == externalId)
+            .Select(s => s.StoreId)
+            .SingleOrDefaultAsync();
+
+        if (saleStoreId != user.StoreId.Value)
         {
             return NotFound();
         }

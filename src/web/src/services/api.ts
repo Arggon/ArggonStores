@@ -1,5 +1,21 @@
 const baseUrl = '/api'
 
+export interface RegisterStoreRequest {
+  name: string
+  subdomain: string
+  address: string
+  phone?: string
+  email?: string
+  hours?: string
+  ownerUsername: string
+  ownerPassword: string
+}
+
+export interface RegisterStoreResponse {
+  storeId: string
+  userId: string
+}
+
 export class ApiError extends Error {
   status: number
 
@@ -69,4 +85,8 @@ async function publicPost<T>(url: string, body: unknown): Promise<T> {
   return res.json()
 }
 
-export const publicApiClient = { get: publicGet, post: publicPost }
+export async function registerStore(data: RegisterStoreRequest): Promise<RegisterStoreResponse> {
+  return publicPost('/stores/register', data)
+}
+
+export const publicApiClient = { get: publicGet, post: publicPost, registerStore }

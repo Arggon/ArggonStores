@@ -150,6 +150,14 @@ public class PosDbContext : DbContext
             entity.Property(u => u.Role)
                 .HasConversion<int>();
 
+            entity.HasIndex(u => u.StoreId);
+
+            entity.HasOne(u => u.Store)
+                .WithMany()
+                .HasForeignKey(u => u.StoreId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
+
             entity.Property(u => u.IsActive)
                 .HasDefaultValue(true);
 
@@ -161,6 +169,8 @@ public class PosDbContext : DbContext
         modelBuilder.Entity<Sale>(entity =>
         {
             entity.HasKey(s => s.Id);
+
+            entity.HasIndex(s => s.StoreId);
 
             entity.Property(s => s.ExternalId)
                 .IsRequired();
@@ -242,6 +252,8 @@ public class PosDbContext : DbContext
 
             entity.HasKey(c => c.Id);
 
+            entity.HasIndex(c => c.StoreId);
+
             entity.Property(c => c.CustomerEmail)
                 .HasMaxLength(200);
 
@@ -305,6 +317,8 @@ public class PosDbContext : DbContext
             entity.ToTable("EcommerceOrders");
 
             entity.HasKey(o => o.Id);
+
+            entity.HasIndex(o => o.StoreId);
 
             entity.Property(o => o.CustomerName)
                 .IsRequired()
@@ -491,8 +505,8 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
 
-            entity.HasOne<Product>()
-                .WithMany()
+            entity.HasOne(sp => sp.Product)
+                .WithMany(p => p.StoreProducts)
                 .HasForeignKey(sp => sp.ProductId)
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);

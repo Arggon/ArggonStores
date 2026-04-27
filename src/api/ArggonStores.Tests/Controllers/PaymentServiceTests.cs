@@ -46,9 +46,10 @@ public class PaymentServiceTests
             },
             NullLogger<PaymentService>.Instance);
 
-        var initPoint = await service.CreatePaymentPreferenceAsync(order.Id, order);
+        var (initPoint, preferenceId) = await service.CreatePaymentPreferenceAsync(order.Id, order);
 
         Assert.Equal("https://sandbox.mercadopago.com/init-point", initPoint);
+        Assert.Equal("pref_123", preferenceId);
 
         var transaction = await context.PaymentTransactions.SingleAsync();
         Assert.Equal("pref_123", transaction.ProviderReference);

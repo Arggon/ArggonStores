@@ -5,8 +5,12 @@ import { useCategories } from '../hooks/useCategories';
 import { formatMoney } from '../utils/money';
 import { ProductFormModal } from '../components/ProductFormModal';
 import { CategoryManager } from '../components/CategoryManager';
+import { ProductPicker } from '../components/ProductPicker';
+import { useAuth } from '../context/AuthContext';
 
 export function Inventory() {
+  const { storeId } = useAuth();
+
   // State
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -44,12 +48,14 @@ export function Inventory() {
     page,
     pageSize: PAGE_SIZE,
     includeInactive: true, // Manager needs to see inactive products
+    storeId,
   });
   const { data: categories } = useCategories();
   const deleteProduct = useDeleteProduct();
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
+  const [pickerOpen, setPickerOpen] = useState(false);
   const { data: editingProduct } = useProductDetail(editingProductId);
 
   // Computed stats
@@ -63,10 +69,19 @@ export function Inventory() {
   const hasNext = page < (data?.totalPages ?? 1);
 
   const handleAddProduct = () => {
+    setPickerOpen(true);
+  };
+
+  const handleAddNewProduct = () => {
     setModalMode('add');
     setEditingProductId(null);
     setModalOpen(true);
   };
+
+  const handleProductsAdded = () => {
+    setPickerOpen(false);
+  };
+
   const handleEditProduct = (id: string) => {
     setModalMode('edit');
     setEditingProductId(id);
@@ -77,6 +92,18 @@ export function Inventory() {
       await deleteProduct.mutateAsync(id);
     }
   };
+
+  if (!storeId) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12 gap-4 text-center">
+        <span className="material-symbols-outlined text-5xl text-on-surface-variant">store_off</span>
+        <h2 className="text-xl font-semibold text-on-surface">Sin tienda asignada</h2>
+        <p className="text-sm text-on-surface-variant max-w-sm">
+          Tu cuenta no tiene una tienda configurada. Contacta al administrador para asignarte una tienda.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <div className="flex flex-col gap-6 p-6">
@@ -276,6 +303,14 @@ export function Inventory() {
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
         onSuccess={() => { setModalOpen(false); }}
+      />
+
+      <ProductPicker
+        isOpen={pickerOpen}
+        onClose={() => setPickerOpen(false)}
+        onAddNew={handleAddNewProduct}
+        onProductsAdded={handleProductsAdded}
+        storeId={storeId}
       />
     </div>
   );

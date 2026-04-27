@@ -160,11 +160,13 @@ public class OrderService
     public async Task<PaginatedResponse<EcommerceOrderDto>> GetOrdersAsync(
         string? status,
         int page,
-        int pageSize)
+        int pageSize,
+        Guid? storeId = null)
     {
         var query = _context.EcommerceOrders
             .AsNoTracking()
             .Include(o => o.Items)
+            .Where(o => storeId == null || o.StoreId == storeId)
             .AsQueryable();
 
         if (!string.IsNullOrWhiteSpace(status)

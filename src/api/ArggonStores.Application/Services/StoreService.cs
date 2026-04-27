@@ -1,5 +1,6 @@
 using ArggonStores.Application.DTOs;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -109,6 +110,74 @@ public class StoreService
         await _context.SaveChangesAsync();
 
         return MapToDto(store);
+    }
+
+    public async Task<RegisterStoreResponseDto> RegisterAsync(CreateStoreDto request)
+    {
+        if (string.IsNullOrWhiteSpace(request.Name))
+            throw new InvalidOperationException("Store name is required.");
+
+        if (string.IsNullOrWhiteSpace(request.Address))
+            throw new InvalidOperationException("Store address is required.");
+
+        if (string.IsNullOrWhiteSpace(request.Subdomain))
+            throw new InvalidOperationException("Store subdomain is required.");
+
+        if (string.IsNullOrWhiteSpace(request.OwnerUsername))
+            throw new InvalidOperationException("Owner username is required.");
+
+        if (string.IsNullOrWhiteSpace(request.OwnerPassword))
+            throw new InvalidOperationException("Owner password is required.");
+
+        var subdomainExists = await _context.Stores.AnyAsync(s => s.Subdomain == request.Subdomain);
+        if (subdomainExists)
+            throw new InvalidOperationException("A store with this subdomain already exists.");
+
+        var usernameExists = await _context.Users.AnyAsync(u => u.Username == request.OwnerUsername);
+        if (usernameExists)
+            throw new InvalidOperationException("A user with this username already exists.");
+
+        var store = new Store
+        {
+            Id = Guid.NewGuid(),
+            Name = request.Name,
+            Address = request.Address,
+            Phone = request.Phone,
+            Email = request.Email,
+            Hours = request.Hours,
+            LogoUrl = request.LogoUrl,
+            Latitude = request.Latitude,
+            Longitude = request.Longitude,
+            Subdomain = request.Subdomain,
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+
+        _context.Stores.Add(store);
+
+        var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.OwnerPassword);
+
+        var owner = new User
+        {
+            Id = Guid.NewGuid(),
+            Username = request.OwnerUsername,
+            PasswordHash = passwordHash,
+            FullName = request.OwnerUsername,
+            Role = UserRole.Manager,
+            StoreId = store.Id,
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        _context.Users.Add(owner);
+        await _context.SaveChangesAsync();
+
+        return new RegisterStoreResponseDto
+        {
+            StoreId = store.Id,
+            UserId = owner.Id
+        };
     }
 
     public async Task<StoreDto?> UpdateAsync(Guid id, UpdateStoreDto request)

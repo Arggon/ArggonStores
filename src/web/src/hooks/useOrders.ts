@@ -7,6 +7,7 @@ interface UseOrdersParams {
   status?: EcommerceOrderStatus;
   page?: number;
   pageSize?: number;
+  storeId?: string | null;
 }
 
 export function useOrders(params: UseOrdersParams = {}) {
@@ -14,12 +15,14 @@ export function useOrders(params: UseOrdersParams = {}) {
   if (params.status) query.set('status', params.status);
   if (params.page !== undefined) query.set('page', String(params.page));
   if (params.pageSize !== undefined) query.set('pageSize', String(params.pageSize));
+  if (params.storeId) query.set('storeId', params.storeId);
   const queryString = query.toString();
   const url = `/storefront/orders${queryString ? `?${queryString}` : ''}`;
 
   return useQuery({
     queryKey: ['orders', params],
     queryFn: () => apiClient.get<PaginatedResponse<StorefrontOrder>>(url),
+    enabled: params.storeId !== null,
   });
 }
 

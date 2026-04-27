@@ -147,12 +147,14 @@ public class SaleService
         int page,
         int pageSize,
         DateTime? fromDate,
-        DateTime? toDate)
+        DateTime? toDate,
+        Guid? storeId = null)
     {
         var query = _context.Sales
             .AsNoTracking()
             .Include(s => s.Items)
-            .Where(s => s.Status != SaleStatus.PendingSync);
+            .Where(s => s.Status != SaleStatus.PendingSync)
+            .Where(s => storeId == null || s.StoreId == storeId);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -191,7 +193,7 @@ public class SaleService
         };
     }
 
-    public async Task<SalesStatsResponse> GetSalesStatsAsync()
+    public async Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null)
     {
         var now = DateTime.UtcNow;
         var currentStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -200,6 +202,7 @@ public class SaleService
 
         var currentSales = await _context.Sales
             .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= currentStart && s.CreatedAt < now)
+            .Where(s => storeId == null || s.StoreId == storeId)
             .ToListAsync();
         var currentRevenue = currentSales.Sum(s => s.Total);
         var currentCount = currentSales.Count;
@@ -207,6 +210,7 @@ public class SaleService
 
         var prevSales = await _context.Sales
             .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= prevMonthStart && s.CreatedAt < prevMonthEnd)
+            .Where(s => storeId == null || s.StoreId == storeId)
             .ToListAsync();
         var prevRevenue = prevSales.Sum(s => s.Total);
         var prevCount = prevSales.Count;
@@ -216,7 +220,10 @@ public class SaleService
         decimal? transactionChange = prevCount > 0 ? ((decimal)(currentCount - prevCount) / prevCount) * 100 : null;
         decimal? avgChange = prevAvg > 0 ? ((currentAvg - prevAvg) / prevAvg) * 100 : null;
 
-        var lowStockCount = await _context.Products.CountAsync(p => p.IsActive && p.Stock < 10);
+        var lowStockCount = await _context.Products.CountAsync(p =>
+            p.IsActive
+            && p.Stock < 10
+            && (storeId == null || p.StoreProducts.Any(sp => sp.StoreId == storeId && sp.IsActive)));
 
         return new SalesStatsResponse
         {

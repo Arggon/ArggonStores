@@ -14,7 +14,7 @@ const ManagerLayout = React.lazy(() =>
 );
 
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
-const Storefront = React.lazy(() => import('./pages/Storefront'));
+const NotFound = React.lazy(() => import('./pages/NotFound'));
 
 const Inventory = React.lazy(() =>
   import('./pages/Inventory').then((m) => ({ default: m.Inventory }))
@@ -40,9 +40,15 @@ const StoreSearch = React.lazy(() =>
   import('./pages/marketplace/StoreSearch').then((m) => ({ default: m.StoreSearch }))
 );
 
+const Storefront = React.lazy(() =>
+  import('./pages/Storefront').then((m) => ({ default: m.default }))
+);
+
 const StoreDetail = React.lazy(() =>
   import('./pages/marketplace/StoreDetail').then((m) => ({ default: m.StoreDetail }))
 );
+
+void StoreDetail;
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -81,15 +87,6 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
-
-            <Route
-              path="/store"
-              element={
-                <Suspense fallback={<div>Cargando...</div>}>
-                  <Storefront />
-                </Suspense>
-              }
-            />
 
             <Route
               path="/inventory/*"
@@ -191,7 +188,16 @@ export default function App() {
               path="/marketplace/stores/:subdomain"
               element={
                 <Suspense fallback={<div>Cargando...</div>}>
-                  <StoreDetail />
+                  <Storefront />
+                </Suspense>
+              }
+            />
+
+            <Route
+              path="/store"
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <NotFound />
                 </Suspense>
               }
             />
