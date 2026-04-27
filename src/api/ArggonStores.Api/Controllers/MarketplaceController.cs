@@ -18,6 +18,7 @@ public class MarketplaceController : ControllerBase
     }
 
     [HttpGet("search")]
+    [AllowAnonymous]
     public async Task<ActionResult<List<SearchResult>>> Search(
         [FromQuery] string? query = null,
         [FromQuery] double? lat = null,
