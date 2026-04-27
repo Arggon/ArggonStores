@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { publicApiClient } from '../../services/api';
 import { SearchBar } from '../../components/marketplace/SearchBar';
 import { StoreCard } from '../../components/marketplace/StoreCard';
 import type { Store } from '../../components/marketplace/StoreCard';
 
 export function MarketplaceHomepage() {
+  const navigate = useNavigate();
   const { data, isLoading, error } = useQuery<Store[]>({
     queryKey: ['public-stores'],
     queryFn: async () => {
@@ -32,7 +33,17 @@ export function MarketplaceHomepage() {
             Descubre tiendas locales cerca de ti
           </p>
           <div className="max-w-xl mx-auto">
-            <SearchBar showLinkToSearch placeholder="Buscar tiendas o productos..." />
+            <SearchBar 
+              showLinkToSearch 
+              placeholder="Buscar tiendas o productos..." 
+              onSubmit={(query) => {
+                if (query.trim()) {
+                  navigate(`/marketplace/stores?search=${encodeURIComponent(query.trim())}`);
+                } else {
+                  navigate('/marketplace/stores');
+                }
+              }}
+            />
           </div>
           <div className="mt-6 flex justify-center">
             <Link

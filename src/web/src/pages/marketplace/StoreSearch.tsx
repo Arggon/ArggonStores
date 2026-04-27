@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { SearchBar } from "../../components/marketplace/SearchBar";
 import { type Store, StoreCard } from "../../components/marketplace/StoreCard";
 import { publicApiClient } from "../../services/api";
@@ -24,7 +24,8 @@ interface ProductSearchResult {
 
 export function StoreSearch() {
 	const navigate = useNavigate();
-	const [searchQuery, setSearchQuery] = useState("");
+	const [searchParams] = useSearchParams();
+	const [searchQuery, setSearchQuery] = useState(searchParams.get("search") || "");
 	const trimmedQuery = searchQuery.trim();
 	const isSearching = trimmedQuery.length > 0;
 

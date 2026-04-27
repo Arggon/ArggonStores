@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 export interface SearchBarProps {
   placeholder?: string;
   onSearch?: (query: string) => void;
+  onSubmit?: (query: string) => void;
   initialValue?: string;
   showLinkToSearch?: boolean;
 }
@@ -11,6 +12,7 @@ export interface SearchBarProps {
 export function SearchBar({
   placeholder = 'Buscar tiendas...',
   onSearch,
+  onSubmit,
   initialValue = '',
   showLinkToSearch = false,
 }: SearchBarProps) {
@@ -18,7 +20,11 @@ export function SearchBar({
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
-    onSearch?.(query);
+    if (onSubmit) {
+      onSubmit(query);
+    } else {
+      onSearch?.(query);
+    }
   };
 
   const handleChange = (e: ChangeEvent<HTMLInputElement>) => {
@@ -45,7 +51,7 @@ export function SearchBar({
         </div>
         {showLinkToSearch ? (
           <Link
-            to="/marketplace/stores"
+            to={`/marketplace/stores${query.trim() ? `?search=${encodeURIComponent(query.trim())}` : ''}`}
             className="h-12 px-4 rounded-lg bg-primary text-white font-medium flex items-center gap-2 hover:bg-primary-dark transition-colors"
           >
             <span className="material-symbols-outlined">grid_view</span>
