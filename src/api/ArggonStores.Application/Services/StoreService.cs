@@ -89,6 +89,18 @@ public class StoreService
         if (subdomainExists)
             throw new InvalidOperationException("A store with this subdomain already exists.");
 
+        var shouldCreateOwner = !string.IsNullOrWhiteSpace(request.OwnerUsername)
+            || !string.IsNullOrWhiteSpace(request.OwnerPassword);
+
+        if (shouldCreateOwner)
+        {
+            ValidateOwnerCredentials(request);
+
+            var usernameExists = await _context.Users.AnyAsync(u => u.Username == request.OwnerUsername);
+            if (usernameExists)
+                throw new InvalidOperationException("A user with this username already exists.");
+        }
+
         var store = new Store
         {
             Id = Guid.NewGuid(),
@@ -107,6 +119,12 @@ public class StoreService
         };
 
         _context.Stores.Add(store);
+
+        if (shouldCreateOwner)
+        {
+            _context.Users.Add(CreateOwnerUser(request, store.Id));
+        }
+
         await _context.SaveChangesAsync();
 
         return MapToDto(store);
@@ -123,11 +141,7 @@ public class StoreService
         if (string.IsNullOrWhiteSpace(request.Subdomain))
             throw new InvalidOperationException("Store subdomain is required.");
 
-        if (string.IsNullOrWhiteSpace(request.OwnerUsername))
-            throw new InvalidOperationException("Owner username is required.");
-
-        if (string.IsNullOrWhiteSpace(request.OwnerPassword))
-            throw new InvalidOperationException("Owner password is required.");
+        ValidateOwnerCredentials(request);
 
         var subdomainExists = await _context.Stores.AnyAsync(s => s.Subdomain == request.Subdomain);
         if (subdomainExists)
@@ -156,19 +170,7 @@ public class StoreService
 
         _context.Stores.Add(store);
 
-        var passwordHash = BCrypt.Net.BCrypt.HashPassword(request.OwnerPassword);
-
-        var owner = new User
-        {
-            Id = Guid.NewGuid(),
-            Username = request.OwnerUsername,
-            PasswordHash = passwordHash,
-            FullName = request.OwnerUsername,
-            Role = UserRole.Manager,
-            StoreId = store.Id,
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
+        var owner = CreateOwnerUser(request, store.Id);
 
         _context.Users.Add(owner);
         await _context.SaveChangesAsync();
@@ -256,4 +258,28 @@ public class StoreService
         CreatedAt = store.CreatedAt,
         UpdatedAt = store.UpdatedAt
     };
+
+    private static void ValidateOwnerCredentials(CreateStoreDto request)
+    {
+        if (string.IsNullOrWhiteSpace(request.OwnerUsername))
+            throw new InvalidOperationException("Owner username is required.");
+
+        if (string.IsNullOrWhiteSpace(request.OwnerPassword))
+            throw new InvalidOperationException("Owner password is required.");
+    }
+
+    private static User CreateOwnerUser(CreateStoreDto request, Guid storeId)
+    {
+        return new User
+        {
+            Id = Guid.NewGuid(),
+            Username = request.OwnerUsername!,
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.OwnerPassword!),
+            FullName = request.OwnerUsername!,
+            Role = UserRole.Manager,
+            StoreId = storeId,
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        };
+    }
 }

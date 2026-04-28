@@ -1,12 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useProducts, useDeleteProduct, useProductDetail } from '../hooks/useProducts';
-import { useCategories } from '../hooks/useCategories';
-import { formatMoney } from '../utils/money';
-import { ProductFormModal } from '../components/ProductFormModal';
 import { CategoryManager } from '../components/CategoryManager';
+import { ProductFormModal } from '../components/ProductFormModal';
 import { ProductPicker } from '../components/ProductPicker';
 import { useAuth } from '../context/AuthContext';
+import { useCategories } from '../hooks/useCategories';
+import { useDeleteProduct, useProductDetail } from '../hooks/useProducts';
+import { type StoreInventoryItem, useStoreInventory, useUpdateStoreInventory } from '../hooks/useStoreInventory';
+import { formatMoney } from '../utils/money';
 
 export function Inventory() {
   const { storeId } = useAuth();
@@ -42,31 +43,52 @@ export function Inventory() {
   }, [searchParams, setSearchParams]);
 
   // Data fetching
-  const { data, isLoading, isError } = useProducts({
-    search: debouncedSearch || undefined,
-    categoryId: selectedCategoryId || undefined,
-    page,
-    pageSize: PAGE_SIZE,
-    includeInactive: true, // Manager needs to see inactive products
-    storeId,
-  });
+  const { data, isLoading, isError, refetch } = useStoreInventory(storeId);
   const { data: categories } = useCategories();
   const deleteProduct = useDeleteProduct();
   const [modalOpen, setModalOpen] = useState(false);
   const [modalMode, setModalMode] = useState<'add' | 'edit'>('add');
   const [editingProductId, setEditingProductId] = useState<string | null>(null);
   const [pickerOpen, setPickerOpen] = useState(false);
+  const [editingStockProduct, setEditingStockProduct] = useState<StoreInventoryItem | null>(null);
+  const [newStockValue, setNewStockValue] = useState("");
   const { data: editingProduct } = useProductDetail(editingProductId);
+  const updateInventory = useUpdateStoreInventory();
+
+  const filteredProducts = useMemo(() => {
+    const normalizedSearch = debouncedSearch.trim().toLowerCase();
+
+    return (data ?? []).filter(product => {
+      const matchesSearch = !normalizedSearch
+        || product.name.toLowerCase().includes(normalizedSearch)
+        || (product.barcode?.toLowerCase().includes(normalizedSearch) ?? false);
+      const matchesCategory = !selectedCategoryId || String(product.categoryId ?? '') === selectedCategoryId;
+
+      return matchesSearch && matchesCategory;
+    });
+  }, [data, debouncedSearch, selectedCategoryId]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredProducts.length / PAGE_SIZE));
+  const paginatedProducts = useMemo(() => {
+    const startIndex = (page - 1) * PAGE_SIZE;
+    return filteredProducts.slice(startIndex, startIndex + PAGE_SIZE);
+  }, [filteredProducts, page]);
 
   // Computed stats
-  const totalProducts = data?.totalCount ?? 0;
-  const lowStockCount = (data?.items ?? []).filter(p => p.stock < 10).length;
+  const totalProducts = filteredProducts.length;
+  const lowStockCount = filteredProducts.filter(product => product.stock < 10).length;
 
   // Pagination helpers
   const start = (page - 1) * PAGE_SIZE + 1;
   const end = Math.min(page * PAGE_SIZE, totalProducts);
   const hasPrev = page > 1;
-  const hasNext = page < (data?.totalPages ?? 1);
+  const hasNext = page < totalPages;
+
+  useEffect(() => {
+    if (page > totalPages) {
+      setPage(totalPages);
+    }
+  }, [page, totalPages]);
 
   const handleAddProduct = () => {
     setPickerOpen(true);
@@ -80,6 +102,7 @@ export function Inventory() {
 
   const handleProductsAdded = () => {
     setPickerOpen(false);
+    void refetch();
   };
 
   const handleEditProduct = (id: string) => {
@@ -90,6 +113,7 @@ export function Inventory() {
   const handleDeleteProduct = async (id: string) => {
     if (confirm('¿Eliminar este producto? Esta acción lo marcará como inactivo.')) {
       await deleteProduct.mutateAsync(id);
+      await refetch();
     }
   };
 
@@ -204,9 +228,9 @@ export function Inventory() {
               <tr><td colSpan={7} className="text-center py-12 text-on-surface-variant">Cargando...</td></tr>
             )}
             {isError && (
-              <tr><td colSpan={7} className="text-center py-12 text-error">Error al cargar productos</td></tr>
+              <tr><td colSpan={7} className="text-center py-12 text-error">Error al cargar inventario</td></tr>
             )}
-            {!isLoading && !isError && data?.items.map(product => (
+            {!isLoading && !isError && paginatedProducts.map(product => (
               <tr key={String(product.id)} className="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors">
                 {/* Name with letter avatar */}
                 <td className="px-4 py-3">
@@ -245,10 +269,21 @@ export function Inventory() {
                     <button
                       onClick={() => handleEditProduct(String(product.id))}
                       className="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
-                      title="Edit product"
+                      title="Editar producto"
                       type="button"
                     >
                       <span className="material-symbols-outlined text-[18px]">edit</span>
+                    </button>
+                    <button
+                      onClick={() => {
+                        setEditingStockProduct(product as StoreInventoryItem);
+                        setNewStockValue(String(product.stock));
+                      }}
+                      className="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
+                      title="Editar stock"
+                      type="button"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">inventory</span>
                     </button>
                     <button
                       onClick={() => handleDeleteProduct(String(product.id))}
@@ -262,7 +297,7 @@ export function Inventory() {
                 </td>
               </tr>
             ))}
-            {!isLoading && !isError && data?.items.length === 0 && (
+            {!isLoading && !isError && paginatedProducts.length === 0 && (
               <tr><td colSpan={7} className="text-center py-12 text-on-surface-variant">No se encontraron productos</td></tr>
             )}
           </tbody>
@@ -284,7 +319,7 @@ export function Inventory() {
             >
               <span className="material-symbols-outlined text-[18px]">chevron_left</span>
             </button>
-            <span className="text-sm text-on-surface font-medium px-2">Página {page} de {data?.totalPages ?? 1}</span>
+            <span className="text-sm text-on-surface font-medium px-2">Página {page} de {totalPages}</span>
             <button
               onClick={() => setPage(p => p + 1)}
               disabled={!hasNext}
@@ -302,7 +337,11 @@ export function Inventory() {
         product={editingProduct ?? undefined}
         isOpen={modalOpen}
         onClose={() => setModalOpen(false)}
-        onSuccess={() => { setModalOpen(false); }}
+        onSuccess={() => {
+          setModalOpen(false);
+          void refetch();
+        }}
+        storeId={storeId}
       />
 
       <ProductPicker
@@ -312,6 +351,49 @@ export function Inventory() {
         onProductsAdded={handleProductsAdded}
         storeId={storeId}
       />
+      {editingStockProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20">
+          <div className="bg-surface-container-lowest w-full max-w-sm rounded-xl shadow-lg p-6">
+            <h3 className="text-lg font-bold mb-4">Editar Stock: {editingStockProduct.name}</h3>
+            <input
+              type="number"
+              min="0"
+              value={newStockValue}
+              onChange={e => setNewStockValue(e.target.value)}
+              className="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface mb-4 focus:outline-none focus:border-primary/50"
+            />
+            <div className="flex gap-3 justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingStockProduct(null);
+                  setNewStockValue('');
+                }}
+                className="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await updateInventory.mutateAsync({
+                    storeId,
+                    productId: editingStockProduct.id,
+                    stock: parseInt(newStockValue, 10) || 0,
+                    minStock: editingStockProduct.minStock,
+                  });
+                  setEditingStockProduct(null);
+                  setNewStockValue('');
+                }}
+                disabled={updateInventory.isPending}
+                className="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary/90 disabled:opacity-50"
+              >
+                {updateInventory.isPending ? 'Guardando...' : 'Guardar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

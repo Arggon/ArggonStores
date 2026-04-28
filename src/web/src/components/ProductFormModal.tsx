@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import type { UnitType } from '../types/product';
-import type { ProductDetailDto, CreateProductRequest } from '../types/inventory';
-import { useCreateProduct, useUpdateProduct } from '../hooks/useProducts';
+import { useQueryClient } from '@tanstack/react-query';
 import { useCategories } from '../hooks/useCategories';
+import { useCreateProduct, useUpdateProduct } from '../hooks/useProducts';
+import { useUpdateStoreInventory } from '../hooks/useStoreInventory';
+import type { ProductDetailDto, CreateProductRequest } from '../types/inventory';
+import type { UnitType } from '../types/product';
 
 interface Props {
   mode: 'add' | 'edit';
@@ -10,9 +12,10 @@ interface Props {
   isOpen: boolean;
   onClose: () => void;
   onSuccess: () => void;
+  storeId?: string | null;
 }
 
-export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: Props) {
+export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, storeId }: Props) {
   const [barcode, setBarcode] = useState('');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -28,6 +31,8 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: 
   const { data: categories } = useCategories();
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
+  const updateStoreInventory = useUpdateStoreInventory();
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (isOpen && mode === 'edit' && product) {
@@ -91,10 +96,21 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: 
     try {
       setIsSubmitting(true);
       setApiError(null);
+      const productId = product?.id;
       if (mode === 'add') {
         await createProduct.mutateAsync(formData);
       } else {
-        await updateProduct.mutateAsync({ id: product!.id, data: formData });
+        if (!productId) throw new Error('Product is required');
+        await updateProduct.mutateAsync({ id: productId, data: formData });
+        if (storeId) {
+          await updateStoreInventory.mutateAsync({
+            storeId,
+            productId,
+            stock: parseInt(stock, 10) || 0,
+            minStock: 0,
+          });
+          queryClient.invalidateQueries({ queryKey: ['dashboard', 'stats'] });
+        }
       }
       onSuccess();
       onClose();
@@ -112,14 +128,9 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: 
   const labelClass = 'block text-sm font-medium text-on-surface-variant mb-1';
 
   return (
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
-    >
-      <div
-        onClick={e => e.stopPropagation()}
-        className="bg-surface-container-lowest w-full max-w-lg rounded-xl shadow-lg animate-modal-in overflow-y-auto max-h-[90vh]"
-      >
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
+      <button type="button" aria-label="Cerrar modal" onClick={onClose} className="absolute inset-0" />
+      <div className="relative z-10 bg-surface-container-lowest w-full max-w-lg rounded-xl shadow-lg animate-modal-in overflow-y-auto max-h-[90vh]">
         <div className="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20">
           <h2 className="text-lg font-bold text-on-surface font-headline">
             {mode === 'add' ? 'Agregar Producto' : 'Editar Producto'}
@@ -141,51 +152,51 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess }: 
 
         <form onSubmit={handleSubmit} className="px-6 py-4 flex flex-col gap-4">
           <div>
-            <label className={labelClass}>Código de Barras</label>
-            <input type="text" value={barcode} onChange={e => setBarcode(e.target.value)} className={inputClass} placeholder="e.g. 7891234567890" />
+            <label htmlFor="product-barcode" className={labelClass}>Código de Barras</label>
+            <input id="product-barcode" type="text" value={barcode} onChange={e => setBarcode(e.target.value)} className={inputClass} placeholder="e.g. 7891234567890" />
           </div>
 
           <div>
-            <label className={labelClass}>Nombre <span className="text-error">*</span></label>
-            <input type="text" value={name} onChange={e => setName(e.target.value)} className={inputClass} placeholder="Nombre del producto" />
+            <label htmlFor="product-name" className={labelClass}>Nombre <span className="text-error">*</span></label>
+            <input id="product-name" type="text" value={name} onChange={e => setName(e.target.value)} className={inputClass} placeholder="Nombre del producto" />
             {errors.name && <p className="text-error text-sm mt-1">{errors.name}</p>}
           </div>
 
           <div>
-            <label className={labelClass}>Descripción</label>
-            <textarea value={description} onChange={e => setDescription(e.target.value)} className={`${inputClass} resize-none h-20`} placeholder="Descripción opcional" />
+            <label htmlFor="product-description" className={labelClass}>Descripción</label>
+            <textarea id="product-description" value={description} onChange={e => setDescription(e.target.value)} className={`${inputClass} resize-none h-20`} placeholder="Descripción opcional" />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Precio <span className="text-error">*</span></label>
-              <input type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} className={inputClass} placeholder="0.00" />
+              <label htmlFor="product-price" className={labelClass}>Precio <span className="text-error">*</span></label>
+              <input id="product-price" type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} className={inputClass} placeholder="0.00" />
               {errors.price && <p className="text-error text-sm mt-1">{errors.price}</p>}
             </div>
             <div>
-              <label className={labelClass}>Tasa de Impuesto</label>
-              <input type="number" min="0" step="0.01" value={taxRate} onChange={e => setTaxRate(e.target.value)} className={inputClass} placeholder="0.00" />
+              <label htmlFor="product-tax-rate" className={labelClass}>Tasa de Impuesto</label>
+              <input id="product-tax-rate" type="number" min="0" step="0.01" value={taxRate} onChange={e => setTaxRate(e.target.value)} className={inputClass} placeholder="0.00" />
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={labelClass}>Tipo de Unidad <span className="text-error">*</span></label>
-              <select value={unitType} onChange={e => setUnitType(e.target.value as UnitType)} className={inputClass}>
+              <label htmlFor="product-unit-type" className={labelClass}>Tipo de Unidad <span className="text-error">*</span></label>
+              <select id="product-unit-type" value={unitType} onChange={e => setUnitType(e.target.value as UnitType)} className={inputClass}>
                 <option value="Unit">Unidad</option>
                 <option value="Weight">Peso</option>
               </select>
             </div>
             <div>
-              <label className={labelClass}>Stock <span className="text-error">*</span></label>
-              <input type="number" min="0" value={stock} onChange={e => setStock(e.target.value)} className={inputClass} />
+              <label htmlFor="product-stock" className={labelClass}>Stock <span className="text-error">*</span></label>
+              <input id="product-stock" type="number" min="0" value={stock} onChange={e => setStock(e.target.value)} className={inputClass} />
               {errors.stock && <p className="text-error text-sm mt-1">{errors.stock}</p>}
             </div>
           </div>
 
           <div>
-            <label className={labelClass}>Categoría <span className="text-error">*</span></label>
-            <select value={categoryId} onChange={e => setCategoryId(e.target.value)} className={inputClass}>
+            <label htmlFor="product-category" className={labelClass}>Categoría <span className="text-error">*</span></label>
+            <select id="product-category" value={categoryId} onChange={e => setCategoryId(e.target.value)} className={inputClass}>
               <option value="">Selecciona una categoría...</option>
               {categories?.map(cat => (
                 <option key={cat.id} value={cat.id}>{cat.name}</option>

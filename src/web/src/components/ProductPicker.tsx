@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { apiClient } from '../services/api';
 import type { ProductDto } from '../types/product';
@@ -28,6 +28,7 @@ export function ProductPicker({ isOpen, onClose, onAddNew, onProductsAdded, stor
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [apiError, setApiError] = useState<string | null>(null);
+  const queryClient = useQueryClient();
 
   const { data: catalog, isLoading: catalogLoading } = useQuery({
     queryKey: ['product-catalog'],
@@ -39,6 +40,8 @@ export function ProductPicker({ isOpen, onClose, onAddNew, onProductsAdded, stor
     mutationFn: (data: SelectProductsRequest) =>
       apiClient.post<ProductDto[]>(`/stores/${storeId}/products`, data),
     onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['store-inventory', storeId] });
+      queryClient.invalidateQueries({ queryKey: ['dashboard', 'stats'] });
       setSelectedIds(new Set());
       setSearchTerm('');
       onProductsAdded();

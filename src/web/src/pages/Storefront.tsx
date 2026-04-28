@@ -16,7 +16,8 @@ import type {
 } from '../types/storefront';
 import { formatMoney } from '../utils/money';
 
-const CART_STORAGE_KEY = 'storefront_cart_v1';
+const getCartStorageKey = (subdomain?: string) =>
+  subdomain ? `storefront_cart_${subdomain}` : 'storefront_cart_v1';
 
 interface CheckoutFormState {
   customerName: string;
@@ -56,6 +57,7 @@ function calculateCartTotals(items: StoreCartLine[]) {
 
 export default function Storefront() {
   const { subdomain } = useParams();
+  const cartStorageKey = getCartStorageKey(subdomain);
   const [search, setSearch] = useState('');
   const [cartItems, setCartItems] = useState<StoreCartLine[]>([]);
   const [checkoutState, setCheckoutState] = useState<CheckoutFormState>({
@@ -82,7 +84,7 @@ export default function Storefront() {
     page: 1,
     pageSize: 24,
   }, subdomain);
-  const upsertCart = useUpsertStorefrontCart();
+  const upsertCart = useUpsertStorefrontCart(subdomain);
   const createOrder = useCreateStorefrontOrder();
   const createPaymentPreference = useCreateStorefrontOrderPaymentPreference();
 
@@ -120,19 +122,19 @@ export default function Storefront() {
 
   useEffect(() => {
     try {
-      const stored = localStorage.getItem(CART_STORAGE_KEY);
+      const stored = localStorage.getItem(cartStorageKey);
       if (!stored) return;
 
       const parsed = JSON.parse(stored) as StoreCartLine[];
       setCartItems(parsed);
     } catch {
-      localStorage.removeItem(CART_STORAGE_KEY);
+      localStorage.removeItem(cartStorageKey);
     }
-  }, []);
+  }, [cartStorageKey]);
 
   useEffect(() => {
-    localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(cartItems));
-  }, [cartItems]);
+    localStorage.setItem(cartStorageKey, JSON.stringify(cartItems));
+  }, [cartItems, cartStorageKey]);
 
   const totals = useMemo(() => calculateCartTotals(cartItems), [cartItems]);
 
@@ -234,7 +236,7 @@ setCheckoutError('Agrega al menos un producto antes de crear un pedido.');
       const order = await createOrder.mutateAsync(payload);
       setCompletedOrder(order);
       setCartItems([]);
-      localStorage.removeItem(CART_STORAGE_KEY);
+      localStorage.removeItem(cartStorageKey);
     } catch (error) {
       setCheckoutError(
         error instanceof ApiError ? error.message : 'Unexpected error while creating the order.',

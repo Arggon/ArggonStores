@@ -48,6 +48,14 @@ const StoreDetail = React.lazy(() =>
   import('./pages/marketplace/StoreDetail').then((m) => ({ default: m.StoreDetail }))
 );
 
+const StartSelling = React.lazy(() =>
+  import('./pages/marketplace/StartSelling').then((m) => ({ default: m.StartSelling }))
+);
+
+const CreateStore = React.lazy(() =>
+  import('./pages/marketplace/CreateStore').then((m) => ({ default: m.CreateStore }))
+);
+
 void StoreDetail;
 
 const queryClient = new QueryClient({
@@ -189,6 +197,24 @@ export default function App() {
               element={
                 <Suspense fallback={<div>Cargando...</div>}>
                   <Storefront />
+                </Suspense>
+              }
+            />
+
+            <Route
+              path="/marketplace/start-selling"
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <StartSelling />
+                </Suspense>
+              }
+            />
+
+            <Route
+              path="/marketplace/create-store"
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <CreateStore />
                 </Suspense>
               }
             />

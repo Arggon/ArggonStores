@@ -87,6 +87,23 @@ public class StoreProductService
                     IsActive = true
                 };
                 _context.StoreProducts.Add(storeProduct);
+
+                var inventoryExists = await _context.StoreInventories
+                    .AnyAsync(si => si.StoreId == storeId && si.ProductId == productId);
+
+                if (!inventoryExists)
+                {
+                    var storeInventory = new StoreInventory
+                    {
+                        Id = Guid.NewGuid(),
+                        StoreId = storeId,
+                        ProductId = productId,
+                        Stock = 0,
+                        MinStock = 0,
+                        UpdatedAt = DateTime.UtcNow
+                    };
+                    _context.StoreInventories.Add(storeInventory);
+                }
             }
             else if (!existing.IsActive)
             {

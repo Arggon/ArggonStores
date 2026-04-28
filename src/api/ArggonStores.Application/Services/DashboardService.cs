@@ -42,7 +42,7 @@ public class DashboardService
 
             var lowStockCount = await _db.StoreInventories
                 .AsNoTracking()
-                .CountAsync(inventory => inventory.StoreId == currentStoreId && inventory.Stock > 0 && inventory.Stock <= inventory.MinStock);
+                .CountAsync(inventory => inventory.StoreId == currentStoreId && inventory.Stock > 0 && inventory.Stock < 10);
 
             var outOfStockCount = await _db.StoreInventories
                 .AsNoTracking()
@@ -50,7 +50,7 @@ public class DashboardService
 
             var criticalStockAlerts = await _db.StoreInventories
                 .AsNoTracking()
-                .Where(inventory => inventory.StoreId == currentStoreId && inventory.Stock <= inventory.MinStock)
+                .Where(inventory => inventory.StoreId == currentStoreId && inventory.Stock < 10)
                 .Join(
                     _db.Products.AsNoTracking(),
                     inventory => inventory.ProductId,

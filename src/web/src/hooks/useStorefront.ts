@@ -37,10 +37,12 @@ export function useStorefrontProducts(
   });
 }
 
-export function useUpsertStorefrontCart() {
+export function useUpsertStorefrontCart(subdomain?: string) {
   return useMutation({
-    mutationFn: (data: CreateOrUpdateCartRequest) =>
-      publicApiClient.post<StorefrontCart>('/storefront/carts', data),
+    mutationFn: (data: CreateOrUpdateCartRequest) => {
+      const queryParams = subdomain ? `?subdomain=${subdomain}` : '';
+      return publicApiClient.post<StorefrontCart>(`/storefront/carts${queryParams}`, data);
+    },
   });
 }
 

@@ -1,5 +1,4 @@
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArggonStores.Application.DTOs;
@@ -30,6 +29,8 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     private static readonly Guid ProductInactiveId = Guid.Parse("44444444-4444-4444-4444-444444444444");
     private static readonly Guid ProductOutOfStockId = Guid.Parse("55555555-5555-5555-5555-555555555555");
     private static readonly Guid CashierUserId = Guid.Parse("66666666-6666-6666-6666-666666666666");
+    private static readonly Guid StoreId = Guid.Parse("77777777-7777-7777-7777-777777777777");
+    private const string StoreSubdomain = "newstore1777320395";
 
     private static readonly Guid DairyCategoryId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid ProduceCategoryId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
@@ -84,7 +85,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProducts_ReturnsOnlyActiveInStockProducts()
     {
-        var response = await _client.GetAsync("/api/storefront/products");
+        var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
@@ -97,7 +98,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProducts_DefaultPagination_PageSize24()
     {
-        var response = await _client.GetAsync("/api/storefront/products");
+        var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
@@ -108,7 +109,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProducts_WithCustomPageSize_RespectsLimit()
     {
-        var response = await _client.GetAsync("/api/storefront/products?pageSize=2&page=1");
+        var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}&pageSize=2&page=1");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
@@ -121,7 +122,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProducts_Page2_ReturnsRemainingItems()
     {
-        var response = await _client.GetAsync("/api/storefront/products?pageSize=2&page=2");
+        var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}&pageSize=2&page=2");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
@@ -132,7 +133,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProducts_SearchByName_FiltersResults()
     {
-        var response = await _client.GetAsync("/api/storefront/products?search=milk");
+        var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}&search=milk");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
@@ -146,7 +147,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProducts_SearchByBarcode_FiltersResults()
     {
-        var response = await _client.GetAsync("/api/storefront/products?search=7891234567890");
+        var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}&search=7891234567890");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
@@ -158,7 +159,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProducts_SearchNoMatch_ReturnsEmpty()
     {
-        var response = await _client.GetAsync("/api/storefront/products?search=nonexistent");
+        var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}&search=nonexistent");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
@@ -169,7 +170,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProducts_FilterByCategory_ReturnsOnlyCategoryProducts()
     {
-        var response = await _client.GetAsync($"/api/storefront/products?categoryId={DairyCategoryId}");
+        var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}&categoryId={DairyCategoryId}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
@@ -181,7 +182,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProducts_OrderedByName()
     {
-        var response = await _client.GetAsync("/api/storefront/products");
+        var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
@@ -199,7 +200,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProducts_IsAnonymous_NoAuthRequired()
     {
-        var response = await _client.GetAsync("/api/storefront/products");
+        var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
@@ -270,6 +271,17 @@ public class StorefrontProductServiceTests : IAsyncLifetime
         var produce = new Category { Id = ProduceCategoryId, Name = "Produce" };
         var bakery = new Category { Id = BakeryCategoryId, Name = "Bakery" };
         await context.Categories.AddRangeAsync(dairy, produce, bakery);
+
+        await context.Stores.AddAsync(new Store
+        {
+            Id = StoreId,
+            Name = "Storefront Test Store",
+            Address = "789 Marketplace Blvd",
+            Subdomain = StoreSubdomain,
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        });
 
         await context.Products.AddRangeAsync(
             new Product
@@ -350,9 +362,78 @@ public class StorefrontProductServiceTests : IAsyncLifetime
             PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
             FullName = "Cashier One",
             Role = UserRole.Cashier,
+            StoreId = StoreId,
             IsActive = true,
             CreatedAt = now
         });
+
+        await context.StoreProducts.AddRangeAsync(
+            new StoreProduct
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductMilkId,
+                AddedAt = now,
+                IsActive = true
+            },
+            new StoreProduct
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductBananasId,
+                AddedAt = now,
+                IsActive = true
+            },
+            new StoreProduct
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductBreadId,
+                AddedAt = now,
+                IsActive = true
+            },
+            new StoreProduct
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductOutOfStockId,
+                AddedAt = now,
+                IsActive = true
+            });
+
+        await context.StoreInventories.AddRangeAsync(
+            new StoreInventory
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductMilkId,
+                Stock = 150,
+                UpdatedAt = now
+            },
+            new StoreInventory
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductBananasId,
+                Stock = 100,
+                UpdatedAt = now
+            },
+            new StoreInventory
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductBreadId,
+                Stock = 30,
+                UpdatedAt = now
+            },
+            new StoreInventory
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductOutOfStockId,
+                Stock = 0,
+                UpdatedAt = now
+            });
 
         await context.SaveChangesAsync();
     }

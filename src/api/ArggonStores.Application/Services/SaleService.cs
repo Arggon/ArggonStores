@@ -292,6 +292,7 @@ public class SaleService
         {
             Id = Guid.NewGuid(),
             ExternalId = order.Id,
+            StoreId = order.StoreId,
             ReceiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}",
             CashierId = cashierId,
             CashierName = cashierName ?? "Unknown",

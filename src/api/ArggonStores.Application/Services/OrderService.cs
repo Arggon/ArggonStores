@@ -11,6 +11,8 @@ public class OrderService
     private readonly PosDbContext _context;
     private readonly SaleService _saleService;
 
+    private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
+
     public OrderService(PosDbContext context, SaleService saleService)
     {
         _context = context;
@@ -44,13 +46,11 @@ public class OrderService
         }
 
         var productIds = cart.Items.Select(i => i.ProductId).Distinct().ToList();
-        var products = await _context.Products
-            .Where(p => p.IsActive && productIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id);
+        var products = await GetProductAvailabilityAsync(productIds, cart.StoreId);
 
         foreach (var item in cart.Items)
         {
-            if (!products.TryGetValue(item.ProductId, out var product) || product.Stock < item.Quantity)
+            if (!products.TryGetValue(item.ProductId, out var product) || product.AvailableStock < item.Quantity)
             {
                 throw new InvalidOperationException($"Product {item.ProductName} is no longer available in the requested quantity.");
             }
@@ -60,6 +60,7 @@ public class OrderService
         var order = new EcommerceOrder
         {
             Id = Guid.NewGuid(),
+            StoreId = cart.StoreId,
             SourceCartId = cart.Id,
             OrderToken = GenerateOrderToken(),
             CustomerName = request.CustomerName.Trim(),
@@ -109,6 +110,34 @@ public class OrderService
         await _context.SaveChangesAsync();
 
         return MapOrder(order);
+    }
+
+    private async Task<Dictionary<Guid, ProductAvailability>> GetProductAvailabilityAsync(
+        IReadOnlyCollection<Guid> productIds,
+        Guid? storeId)
+    {
+        if (storeId.HasValue)
+        {
+            var storeIdValue = storeId.Value;
+
+            return await _context.Products
+                .AsNoTracking()
+                .Where(p => p.IsActive && productIds.Contains(p.Id))
+                .Where(p => _context.StoreProducts.Any(sp => sp.StoreId == storeIdValue && sp.ProductId == p.Id && sp.IsActive))
+                .Select(p => new ProductAvailability(
+                    p.Id,
+                    _context.StoreInventories
+                        .Where(si => si.StoreId == storeIdValue && si.ProductId == p.Id)
+                        .Select(si => (decimal?)si.Stock)
+                        .FirstOrDefault() ?? p.Stock))
+                .ToDictionaryAsync(p => p.ProductId);
+        }
+
+        return await _context.Products
+            .AsNoTracking()
+            .Where(p => p.IsActive && productIds.Contains(p.Id))
+            .Select(p => new ProductAvailability(p.Id, p.Stock))
+            .ToDictionaryAsync(p => p.ProductId);
     }
 
     public async Task<EcommerceOrderDto?> GetOrderByIdAsync(Guid id)

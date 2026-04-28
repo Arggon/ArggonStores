@@ -37,6 +37,7 @@ public class OrderServiceTests : IAsyncLifetime
     private static readonly Guid CartWithItemsId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
     private static readonly Guid CartEmptyId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
     private static readonly Guid SeededOrderId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+    private static readonly Guid StoreId = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
 
     public OrderServiceTests()
     {
@@ -122,6 +123,11 @@ public class OrderServiceTests : IAsyncLifetime
         Assert.Equal(0.40m, order.TaxTotal);
         Assert.Equal(4.39m, order.Total);
         Assert.Single(order.Items);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var storedOrder = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
+        Assert.Equal(StoreId, storedOrder.StoreId);
     }
 
     [Fact]
@@ -364,6 +370,17 @@ public class OrderServiceTests : IAsyncLifetime
         var produce = new Category { Id = ProduceCategoryId, Name = "Produce" };
         await context.Categories.AddRangeAsync(dairy, produce);
 
+        await context.Stores.AddAsync(new Store
+        {
+            Id = StoreId,
+            Name = "Order Test Store",
+            Address = "456 Checkout Rd",
+            Subdomain = "order-test-store",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        });
+
         await context.Products.AddRangeAsync(
             new Product
             {
@@ -402,6 +419,7 @@ public class OrderServiceTests : IAsyncLifetime
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
                 FullName = "Cashier One",
                 Role = UserRole.Cashier,
+                StoreId = StoreId,
                 IsActive = true,
                 CreatedAt = now
             },
@@ -412,13 +430,33 @@ public class OrderServiceTests : IAsyncLifetime
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword("Manager123!"),
                 FullName = "Manager One",
                 Role = UserRole.Manager,
+                StoreId = StoreId,
                 IsActive = true,
                 CreatedAt = now
             });
 
+        await context.StoreProducts.AddAsync(new StoreProduct
+        {
+            Id = Guid.NewGuid(),
+            StoreId = StoreId,
+            ProductId = ProductMilkId,
+            AddedAt = now,
+            IsActive = true
+        });
+
+        await context.StoreInventories.AddAsync(new StoreInventory
+        {
+            Id = Guid.NewGuid(),
+            StoreId = StoreId,
+            ProductId = ProductMilkId,
+            Stock = 10,
+            UpdatedAt = now
+        });
+
         var cartWithItems = new EcommerceCart
         {
             Id = CartWithItemsId,
+            StoreId = StoreId,
             CustomerEmail = "john@example.com",
             SubTotal = 3.99m,
             TaxTotal = 0.40m,
@@ -460,6 +498,7 @@ public class OrderServiceTests : IAsyncLifetime
         var seededOrder = new EcommerceOrder
         {
             Id = SeededOrderId,
+            StoreId = StoreId,
             SourceCartId = CartWithItemsId,
             CustomerName = "Seeded Customer",
             CustomerEmail = "seeded@example.com",

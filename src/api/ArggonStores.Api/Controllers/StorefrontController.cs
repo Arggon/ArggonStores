@@ -150,11 +150,31 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("carts")]
     [AllowAnonymous]
-    public async Task<ActionResult<EcommerceCartDto>> UpsertCart([FromBody] CreateOrUpdateCartRequest request)
+    public async Task<ActionResult<EcommerceCartDto>> UpsertCart(
+        [FromBody] CreateOrUpdateCartRequest request,
+        [FromQuery] string? subdomain = null)
     {
         try
         {
-            var result = await _cartService.UpsertCartAsync(request);
+            Guid? storeId = null;
+            var resolvedSubdomain = ResolveStorefrontSubdomain(subdomain);
+
+            if (!string.IsNullOrWhiteSpace(resolvedSubdomain))
+            {
+                var normalizedSubdomain = resolvedSubdomain.Trim().ToLower();
+                var store = await _context.Stores
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(s => s.Subdomain.ToLower() == normalizedSubdomain);
+
+                if (store is null)
+                {
+                    return BadRequest("Store not found.");
+                }
+
+                storeId = store.Id;
+            }
+
+            var result = await _cartService.UpsertCartAsync(request, storeId);
 
             if (!result.Found || result.Cart is null)
             {
@@ -169,6 +189,28 @@ public class StorefrontController : ControllerBase
         {
             return BadRequest(ex.Message);
         }
+    }
+
+    private string? ResolveStorefrontSubdomain(string? subdomain)
+    {
+        if (!string.IsNullOrWhiteSpace(subdomain))
+        {
+            return subdomain;
+        }
+
+        if (Request.Headers.TryGetValue("X-Store-Subdomain", out var storeSubdomainHeader)
+            && !string.IsNullOrWhiteSpace(storeSubdomainHeader.ToString()))
+        {
+            return storeSubdomainHeader.ToString();
+        }
+
+        if (Request.Headers.TryGetValue("subdomain", out var subdomainHeader)
+            && !string.IsNullOrWhiteSpace(subdomainHeader.ToString()))
+        {
+            return subdomainHeader.ToString();
+        }
+
+        return null;
     }
 
     [HttpPost("orders")]
