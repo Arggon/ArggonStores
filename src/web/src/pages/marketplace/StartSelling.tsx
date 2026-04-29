@@ -1,5 +1,5 @@
+import { Package, Store, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { Store, Users, Package } from 'lucide-react';
 
 export function StartSelling() {
   const benefits = [
@@ -21,7 +21,7 @@ export function StartSelling() {
   ];
 
   return (
-    <div className="min-h-screen bg-surface">
+    <div id="page-start-selling" className="min-h-screen bg-surface">
       <section className="bg-gradient-to-b from-primary/10 to-surface py-20 px-4">
         <div className="max-w-4xl mx-auto text-center">
           <h1 className="text-4xl md:text-6xl font-bold text-on-surface mb-6">
@@ -42,9 +42,9 @@ export function StartSelling() {
 
       <section className="py-16 px-4 max-w-6xl mx-auto">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-          {benefits.map((benefit, index) => (
+          {benefits.map((benefit) => (
             <div 
-              key={index}
+              key={benefit.title}
               className="bg-surface-container p-8 rounded-2xl text-center hover:bg-surface-container-high transition-colors"
             >
               <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-primary/10 mb-6">

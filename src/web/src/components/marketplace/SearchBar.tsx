@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { type ChangeEvent, type FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
 
 export interface SearchBarProps {
@@ -35,7 +35,7 @@ export function SearchBar({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="w-full">
+    <form id="mp-search-bar" onSubmit={handleSubmit} className="w-full">
       <div className="flex gap-2">
         <div className="relative flex-1">
           <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant">

@@ -1,6 +1,6 @@
 import type { UseCartResult } from '../hooks/useCart';
-import { Button } from './ui/Button';
 import { formatMoney } from '../utils/money';
+import { Button } from './ui/Button';
 
 interface CheckoutPanelProps {
   cart: UseCartResult;
@@ -10,7 +10,7 @@ interface CheckoutPanelProps {
 
 export function CheckoutPanel({ cart, onPayClick, cashTendered }: CheckoutPanelProps) {
   return (
-    <div className="bg-surface-container-low rounded-3xl p-6 shadow-sm">
+    <div id="pos-checkout-panel" className="bg-surface-container-low rounded-3xl p-6 shadow-sm">
       <dl className="space-y-3">
         <div className="flex items-center justify-between">
           <dt className="text-sm font-label uppercase tracking-widest text-on-surface-variant">Subtotal</dt>

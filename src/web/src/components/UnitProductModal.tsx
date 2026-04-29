@@ -71,7 +71,7 @@ export function UnitProductModal({ product, onConfirm, onCancel }: UnitProductMo
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
+    <div id="pos-unit-product-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
       <div className="bg-surface-container-lowest w-full max-w-2xl rounded-xl overflow-hidden shadow-[0px_20px_40px_rgba(25,28,30,0.12)] border border-outline-variant/10 flex flex-col md:flex-row animate-modal-in">
         {/* Left: Product Image */}
         <div className="w-full md:w-1/2 aspect-square relative bg-surface-container">
@@ -85,7 +85,7 @@ export function UnitProductModal({ product, onConfirm, onCancel }: UnitProductMo
               <span className="bg-error text-on-error text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">Sin Stock</span>
             )}
           </div>
-          <button 
+          <button type="button" 
             onClick={onCancel}
             className="absolute top-4 right-4 w-10 h-10 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-on-surface hover:bg-white transition-colors"
           >
@@ -109,15 +109,16 @@ export function UnitProductModal({ product, onConfirm, onCancel }: UnitProductMo
             </div>
             {/* Quantity Selector */}
             <div className="flex flex-col gap-3 mb-8">
-              <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">Ajustar Cantidad</label>
+              <label htmlFor="unit-product-quantity" className="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">Ajustar Cantidad</label>
               <div className="flex items-center bg-surface-container rounded-xl p-1 w-fit">
-                <button 
+                <button type="button" 
                   onClick={handleDecrement}
                   className="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90"
                 >
                   <span className="material-symbols-outlined">remove</span>
                 </button>
                 <input 
+                  id="unit-product-quantity"
                   ref={inputRef}
                   className="w-20 bg-transparent border-none text-center font-headline text-xl font-bold focus:ring-0 text-on-surface" 
                   type="number" 
@@ -127,7 +128,7 @@ export function UnitProductModal({ product, onConfirm, onCancel }: UnitProductMo
                   max="99"
                   step="1" 
                 />
-                <button 
+                <button type="button" 
                   onClick={handleIncrement}
                   className="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90"
                 >
@@ -142,14 +143,14 @@ export function UnitProductModal({ product, onConfirm, onCancel }: UnitProductMo
               <span className="text-sm font-medium text-on-surface-variant">Subtotal Estimado</span>
               <span className="font-headline font-bold text-lg text-on-surface">{formatMoney(subtotal)}</span>
             </div>
-            <button 
+            <button type="button" 
               onClick={handleAdd}
               className="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform"
             >
               <span className="material-symbols-outlined">shopping_cart</span>
               Agregar al Carrito
             </button>
-            <button 
+            <button type="button" 
               onClick={onCancel}
               className="w-full h-12 text-secondary font-headline font-bold text-sm flex items-center justify-center gap-2 hover:bg-secondary/5 rounded-xl transition-colors"
             >

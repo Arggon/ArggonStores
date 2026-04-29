@@ -7,9 +7,10 @@ export interface ToastProps {
   type?: ToastType;
   onClose: () => void;
   duration?: number;
+  id?: string;
 }
 
-export function Toast({ message, type = 'info', onClose, duration = 3000 }: ToastProps) {
+export function Toast({ message, type = 'info', onClose, duration = 3000, id }: ToastProps) {
   const [isVisible, setIsVisible] = useState(true);
 
   useEffect(() => {
@@ -30,10 +31,11 @@ export function Toast({ message, type = 'info', onClose, duration = 3000 }: Toas
   };
 
   return (
-    <div className="fixed top-4 right-4 z-50 transition-opacity duration-300">
+    <div id={id} className="fixed top-4 right-4 z-50 transition-opacity duration-300">
       <div className={`flex items-center gap-3 p-4 pr-6 rounded shadow-lg border ${typeStyles[type]}`}>
         <span>{message}</span>
         <button
+          type="button"
           onClick={() => {
             setIsVisible(false);
             onClose();

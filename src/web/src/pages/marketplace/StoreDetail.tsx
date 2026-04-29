@@ -1,5 +1,5 @@
-import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useNavigate, useParams } from 'react-router-dom';
 import { publicApiClient } from '../../services/api';
 import { MapPlaceholder } from '../../components/marketplace/MapPlaceholder';
 import type { Store } from '../../components/marketplace/StoreCard';
@@ -22,7 +22,7 @@ export function StoreDetail() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-surface flex items-center justify-center">
+      <div id="page-store-detail" className="min-h-screen bg-surface flex items-center justify-center">
         <div className="text-on-surface-variant">Cargando...</div>
       </div>
     );
@@ -30,12 +30,12 @@ export function StoreDetail() {
 
   if (error || !store) {
     return (
-      <div className="min-h-screen bg-surface flex flex-col items-center justify-center px-4">
+      <div id="page-store-detail" className="min-h-screen bg-surface flex flex-col items-center justify-center px-4">
         <span className="material-symbols-outlined text-6xl text-on-surface-variant mb-4">
           error
         </span>
         <p className="text-on-surface mb-4">Tienda no encontrada</p>
-        <button
+        <button type="button"
           onClick={() => navigate('/marketplace/stores')}
           className="text-primary hover:underline"
         >
@@ -48,10 +48,10 @@ export function StoreDetail() {
   const storefrontUrl = `https://${store.subdomain}.arggonstores.com`;
 
   return (
-    <div className="min-h-screen bg-surface">
+    <div id="page-store-detail" className="min-h-screen bg-surface">
       <header className="bg-white border-b border-gray-200 sticky top-0 z-10">
         <div className="max-w-4xl mx-auto px-4 py-4">
-          <button
+          <button type="button"
             onClick={() => navigate('/marketplace/stores')}
             className="flex items-center gap-2 text-on-surface-variant hover:text-on-surface"
           >

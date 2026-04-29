@@ -32,7 +32,7 @@ export function Cart({ cart }: CartProps) {
   }, []);
 
   return (
-      <section className="flex h-full flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl">
+    <section id="pos-cart" className="flex h-full flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl">
       <div className="bg-surface-container-low px-6 py-5 rounded-t-3xl">
         <p className="text-xs font-semibold uppercase tracking-[0.3em] text-on-surface-variant">Venta actual</p>
         <h2 className="mt-2 text-2xl font-black text-on-surface">Carrito</h2>

@@ -39,7 +39,7 @@ export function ProductSearch({ onProductSelect, onWeightRequired }: ProductSear
   }, []);
 
   return (
-    <div className="relative w-full">
+    <div id="pos-product-search-root" className="relative w-full">
       <div className="glass-search w-full">
         <div className="relative">
           <span className="material-symbols-outlined pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[20px] text-outline">

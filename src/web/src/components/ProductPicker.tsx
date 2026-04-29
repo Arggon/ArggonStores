@@ -87,10 +87,11 @@ export function ProductPicker({ isOpen, onClose, onAddNew, onProductsAdded, stor
   return (
     // biome-ignore lint/a11y/useKeyWithClickEvents: Modal backdrop
     // biome-ignore lint/a11y/noStaticElementInteractions: Modal backdrop
-    <div
-      onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
-    >
+      <div
+        onClick={onClose}
+        id="pos-product-picker"
+        className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
+      >
       {/* biome-ignore lint/a11y/useKeyWithClickEvents: Modal content */}
       {/* biome-ignore lint/a11y/noStaticElementInteractions: Modal content */}
       <div

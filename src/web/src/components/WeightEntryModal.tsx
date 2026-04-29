@@ -94,7 +94,7 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
   const inStock = product.stock > 0;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
+    <div id="pos-weight-entry-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
       <div className="bg-surface-container-lowest w-full max-w-2xl rounded-xl overflow-hidden shadow-[0px_20px_40px_rgba(25,28,30,0.12)] border border-outline-variant/10 flex flex-col md:flex-row animate-modal-in">
         <div className="w-full md:w-1/2 aspect-square relative bg-surface-container">
           <div className="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
@@ -113,7 +113,7 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
               </span>
             )}
           </div>
-          <button 
+          <button type="button" 
             onClick={onCancel}
             className="absolute top-4 right-4 w-10 h-10 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-on-surface hover:bg-white transition-colors"
           >
@@ -144,21 +144,22 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
             </div>
             
             <div className="flex flex-col gap-3 mb-8">
-              <label className="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">
-                Seleccionar Peso (kg)
-              </label>
+                <label htmlFor="weight-entry-input" className="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">
+                  Seleccionar Peso (kg)
+                </label>
               <div className="flex items-center bg-surface-container rounded-xl p-1 w-full max-w-[240px] relative">
-                <button 
-                  onClick={handleDecrement}
-                  className="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90"
-                >
+                  <button type="button" 
+                    onClick={handleDecrement}
+                    className="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90"
+                  >
                   <span className="material-symbols-outlined">remove</span>
                 </button>
                 <div className="flex-1 flex items-center justify-center gap-1">
-                  <input 
-                    ref={inputRef}
-                    className="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0" 
-                    type="number" 
+                    <input 
+                      id="weight-entry-input"
+                      ref={inputRef}
+                      className="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0" 
+                      type="number" 
                     value={draftWeight} 
                     onChange={handleInputChange}
                     placeholder="0"
@@ -167,7 +168,7 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
                   />
                   <span className="text-on-surface-variant font-headline font-bold text-lg pr-4">kg</span>
                 </div>
-                <button 
+                <button type="button" 
                   onClick={handleIncrement}
                   className="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90"
                 >
@@ -185,14 +186,14 @@ export function WeightEntryModal({ product, onConfirm, onCancel }: WeightEntryMo
                 {formatMoney(estimatedSubtotal)}
               </span>
             </div>
-            <button 
+            <button type="button" 
               onClick={handleAddToCart}
               className="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform"
             >
               <span className="material-symbols-outlined">shopping_cart</span>
               Agregar al Carrito
             </button>
-            <button 
+            <button type="button" 
               onClick={onCancel}
               className="w-full h-12 text-secondary font-headline font-bold text-sm flex items-center justify-center gap-2 hover:bg-secondary/5 rounded-xl transition-colors"
             >

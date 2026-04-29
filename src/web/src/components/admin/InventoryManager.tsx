@@ -1,5 +1,5 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiClient } from '../../services/api';
 
 interface InventoryItem {
@@ -32,7 +32,9 @@ export function InventoryManager({ storeId }: InventoryManagerProps) {
   useEffect(() => {
     if (data) {
       const map = new Map<string, InventoryItem>();
-      data.forEach(item => map.set(item.productId, item));
+      data.forEach((item) => {
+        map.set(item.productId, item);
+      });
       setInventory(map);
     }
   }, [data]);
@@ -56,7 +58,7 @@ export function InventoryManager({ storeId }: InventoryManagerProps) {
   });
 
   const handleStockChange = (productId: string, field: 'stock' | 'minStock', value: string) => {
-    const numValue = parseInt(value) || 0;
+    const numValue = parseInt(value, 10) || 0;
     setInventory(prev => {
       const item = prev.get(productId);
       if (!item) return prev;
@@ -77,7 +79,7 @@ export function InventoryManager({ storeId }: InventoryManagerProps) {
   };
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div id="admin-inventory-manager" className="flex flex-col gap-6 p-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold font-headline text-on-surface">

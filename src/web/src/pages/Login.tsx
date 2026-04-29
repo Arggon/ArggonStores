@@ -1,5 +1,5 @@
-import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { Button } from '../components/ui/Button';
 import { Input } from '../components/ui/Input';
@@ -21,7 +21,7 @@ export function Login() {
     try {
       await login({ username, password });
       navigate('/');
-    } catch (err) {
+    } catch {
       setError('Usuario o contraseña inválidos');
     } finally {
       setIsLoading(false);
@@ -29,7 +29,7 @@ export function Login() {
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 flex items-center justify-center p-4">
+    <div id="page-login" className="min-h-screen bg-gray-100 flex items-center justify-center p-4">
       <div className="bg-white p-8 rounded-lg shadow-md w-full max-w-md">
         <div className="text-center mb-8">
           <h1 className="text-3xl font-bold text-slate-900 mb-2">ArggonStores</h1>

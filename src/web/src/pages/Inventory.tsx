@@ -1,5 +1,3 @@
-import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { CategoryManager } from '../components/CategoryManager';
 import { ProductFormModal } from '../components/ProductFormModal';
 import { ProductPicker } from '../components/ProductPicker';
@@ -8,6 +6,8 @@ import { useCategories } from '../hooks/useCategories';
 import { useDeleteProduct, useProductDetail } from '../hooks/useProducts';
 import { type StoreInventoryItem, useStoreInventory, useUpdateStoreInventory } from '../hooks/useStoreInventory';
 import { formatMoney } from '../utils/money';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 
 export function Inventory() {
   const { storeId } = useAuth();
@@ -119,7 +119,7 @@ export function Inventory() {
 
   if (!storeId) {
     return (
-      <div className="flex flex-col items-center justify-center p-12 gap-4 text-center">
+      <div id="page-inventory" className="flex flex-col items-center justify-center p-12 gap-4 text-center">
         <span className="material-symbols-outlined text-5xl text-on-surface-variant">store_off</span>
         <h2 className="text-xl font-semibold text-on-surface">Sin tienda asignada</h2>
         <p className="text-sm text-on-surface-variant max-w-sm">
@@ -130,7 +130,7 @@ export function Inventory() {
   }
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div id="page-inventory" className="flex flex-col gap-6 p-6">
       {/* Header row */}
       <div className="flex items-center justify-between">
         <div>

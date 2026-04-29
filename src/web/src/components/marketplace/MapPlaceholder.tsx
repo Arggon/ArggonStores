@@ -8,7 +8,7 @@ export function MapPlaceholder({ latitude, longitude, address }: MapPlaceholderP
   const hasCoordinates = latitude !== undefined && longitude !== undefined;
 
   return (
-    <div className="w-full h-48 rounded-lg bg-surface-container overflow-hidden">
+    <div id="mp-map-placeholder" className="w-full h-48 rounded-lg bg-surface-container overflow-hidden">
       {hasCoordinates ? (
         <div className="w-full h-full flex flex-col items-center justify-center bg-gray-100">
           <span className="material-symbols-outlined text-4xl text-on-surface-variant mb-2">

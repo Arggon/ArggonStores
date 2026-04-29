@@ -115,7 +115,7 @@ export function PendingOrdersSidebar() {
 	};
 
 	return (
-		<div className="flex flex-col h-full bg-chrome-light">
+		<div id="pos-pending-orders-sidebar" className="flex flex-col h-full bg-chrome-light">
 			<div className="p-4 border-b border-surface-container">
 				<h2 className="text-sm font-bold text-on-surface flex items-center gap-2">
 					<span className="material-symbols-outlined text-[18px]">

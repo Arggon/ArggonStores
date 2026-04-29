@@ -271,7 +271,7 @@ setCheckoutError('Agrega al menos un producto antes de crear un pedido.');
     const isPendingPayment = completedOrder.paymentStatus === 'Pending';
     
     return (
-      <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(0,91,191,0.14),_transparent_28%),linear-gradient(180deg,_#f7f9fb_0%,_#eef3f8_100%)] px-4 py-10 text-on-surface">
+      <div id="page-storefront" className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(0,91,191,0.14),_transparent_28%),linear-gradient(180deg,_#f7f9fb_0%,_#eef3f8_100%)] px-4 py-10 text-on-surface">
         <div className="mx-auto max-w-3xl rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-8 shadow-[0_24px_60px_rgba(15,23,42,0.08)]">
           <p className="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
             {returningFromPayment ? 'Estado del Pedido' : 'Pedido Creado'}
@@ -344,7 +344,7 @@ setCheckoutError('Agrega al menos un producto antes de crear un pedido.');
   }
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(0,91,191,0.14),_transparent_28%),linear-gradient(180deg,_#f7f9fb_0%,_#eef3f8_100%)] text-on-surface">
+    <div id="page-storefront" className="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(0,91,191,0.14),_transparent_28%),linear-gradient(180deg,_#f7f9fb_0%,_#eef3f8_100%)] text-on-surface">
       <div className="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8 lg:flex-row">
         <section className="flex-1">
           <div className="overflow-hidden rounded-[2rem] border border-outline-variant/30 bg-chrome-dark text-white shadow-[0_24px_60px_rgba(15,23,42,0.16)]">

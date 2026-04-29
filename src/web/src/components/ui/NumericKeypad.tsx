@@ -8,19 +8,20 @@ export interface NumericKeypadProps {
   onCancel?: () => void;
   className?: string;
   initialValue?: string;
+  id?: string;
 }
 
-export function NumericKeypad({ onValue, onChange, onCancel, className = '', initialValue = '' }: NumericKeypadProps) {
+export function NumericKeypad({ onValue, onChange, onCancel, className = '', initialValue = '', id }: NumericKeypadProps) {
   const [currentValue, setCurrentValue] = useState(initialValue);
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    setCurrentValue(initialValue);
-  }, [initialValue]);
-
-  useEffect(() => {
     containerRef.current?.focus();
   }, []);
+
+  useEffect(() => {
+    setCurrentValue(initialValue);
+  }, [initialValue]);
 
   const handleKeyPress = useCallback((key: string) => {
     const nextValue = (() => {
@@ -62,9 +63,12 @@ export function NumericKeypad({ onValue, onChange, onCancel, className = '', ini
     }
   }, [handleKeyPress, handleEnter, onCancel]);
 
-  return (
+  const keypad = (
+    // biome-ignore lint/a11y/noStaticElementInteractions: keypad container handles keyboard input
+    // biome-ignore lint/a11y/noNoninteractiveTabindex: keypad container must be focusable for keyboard input
     <div
       ref={containerRef}
+      id={id}
       tabIndex={0}
       onKeyDown={handleKeyDown}
       className={`flex flex-col gap-3 w-full bg-surface-container-low rounded-3xl p-4 shadow-inner outline-none focus-visible:ring-2 focus-visible:ring-primary ${className}`}
@@ -103,14 +107,15 @@ export function NumericKeypad({ onValue, onChange, onCancel, className = '', ini
           variant="secondary"
           onClick={() => handleKeyPress('backspace')}
           className="min-h-[64px] text-2xl font-semibold transition-transform duration-100 active:translate-y-0.5 active:shadow-inner"
-          aria-label="Borrar"
+          aria-label="Backspace"
         >
           <span className="material-symbols-outlined text-[20px]">backspace</span>
         </Button>
       </div>
-
     </div>
   );
+
+  return keypad;
 }
 
 

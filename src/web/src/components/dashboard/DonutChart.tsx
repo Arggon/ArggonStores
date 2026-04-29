@@ -27,13 +27,13 @@ export default function DonutChart({ data, size = 200 }: DonutChartProps) {
 
   // Format number to k/m if needed, or just use totalValue
   const formatValue = (val: number) => {
-    if (val >= 1000000) return (val / 1000000).toFixed(1) + 'm';
-    if (val >= 1000) return (val / 1000).toFixed(1) + 'k';
+    if (val >= 1000000) return `${(val / 1000000).toFixed(1)}m`;
+    if (val >= 1000) return `${(val / 1000).toFixed(1)}k`;
     return val.toString();
   };
 
   return (
-    <div className="flex flex-col items-center w-full">
+    <div id="dash-donut-chart" className="flex flex-col items-center w-full">
       <div 
         className="relative mb-8" 
         style={{ width: size, height: size }}

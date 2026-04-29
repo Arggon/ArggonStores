@@ -1,5 +1,5 @@
+import { useMutation, useQuery } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
-import { useQuery, useMutation } from '@tanstack/react-query';
 import { apiClient } from '../../services/api';
 import type { ProductDto } from '../../types/product';
 
@@ -75,7 +75,7 @@ export function ProductSelection({ storeId }: ProductSelectionProps) {
   const isLoading = catalogLoading || storeProductsLoading;
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div id="admin-product-selection" className="flex flex-col gap-6 p-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold font-headline text-on-surface">

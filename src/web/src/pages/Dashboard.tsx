@@ -1,8 +1,8 @@
-import { useState } from 'react';
+import DonutChart from '../components/dashboard/DonutChart';
 import { useNavigate } from 'react-router-dom';
 import { useDashboardStats } from '../hooks/useDashboardStats';
-import DonutChart from '../components/dashboard/DonutChart';
 import { formatMoney } from '../utils/money';
+import { useState } from 'react';
 
 const CATEGORY_COLORS = [
   'var(--color-primary)',
@@ -27,7 +27,7 @@ export default function Dashboard() {
 
   if (isLoading) {
     return (
-      <div className="flex items-center justify-center h-64">
+      <div id="page-dashboard" className="flex items-center justify-center h-64">
         <span className="text-on-surface-variant">Cargando panel...</span>
       </div>
     );
@@ -35,7 +35,7 @@ export default function Dashboard() {
 
   if (isError || !data) {
     return (
-      <div className="flex flex-col items-center gap-4 h-64 justify-center">
+      <div id="page-dashboard" className="flex flex-col items-center gap-4 h-64 justify-center">
         <span className="text-error">Error al cargar datos del panel</span>
         <button
           onClick={() => refetch()}
@@ -61,7 +61,7 @@ export default function Dashboard() {
   }));
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div id="page-dashboard" className="flex flex-col gap-6 p-6">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold font-headline text-on-surface">Panel de Inventario</h1>

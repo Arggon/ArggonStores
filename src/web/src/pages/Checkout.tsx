@@ -119,7 +119,7 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
 
     if (completedSale) {
         return (
-            <>
+            <div id="page-checkout">
                 {statusMessage && (
                     <Toast
                         message={statusMessage}
@@ -141,12 +141,12 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
                         cart.clearCart();
                     }}
                 />
-            </>
+            </div>
         );
     }
 
     return (
-        <div className="grid h-full grid-cols-12 gap-6">
+        <div id="page-checkout" className="grid h-full grid-cols-12 gap-6">
             {statusMessage && (
                 <Toast
                     message={statusMessage}
@@ -171,6 +171,7 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
                 </div>
                 <div className="bg-surface-container-low rounded-3xl p-5 shadow-inner shrink-0">
                     <NumericKeypad
+                        id="pos-numeric-keypad"
                         initialValue={keypadValue}
                         onChange={setKeypadValue}
                         onValue={setKeypadValue}

@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
+import { useQuery } from '@tanstack/react-query';
 import { publicApiClient } from '../../services/api';
 import { SearchBar } from '../../components/marketplace/SearchBar';
 import { StoreCard } from '../../components/marketplace/StoreCard';
@@ -23,7 +23,7 @@ export function MarketplaceHomepage() {
     ?.slice(0, 6) ?? [];
 
   return (
-    <div className="min-h-screen bg-surface">
+    <div id="page-homepage" className="min-h-screen bg-surface">
       <section className="bg-gradient-to-b from-primary/10 to-surface py-16 px-4">
         <div className="max-w-4xl mx-auto text-center">
           <h1 className="text-4xl md:text-5xl font-bold text-on-surface mb-4">

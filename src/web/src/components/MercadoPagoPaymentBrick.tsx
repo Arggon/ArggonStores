@@ -78,7 +78,7 @@ export function MercadoPagoPaymentBrick({
   }
 
   return (
-    <div className="bg-surface-container-low rounded-2xl p-4">
+    <div id="pos-mercadopago-brick" className="bg-surface-container-low rounded-2xl p-4">
       {isSubmitting && (
         <div className="mb-3 flex items-center justify-center gap-2 rounded-xl bg-primary/10 px-4 py-2 text-sm text-primary">
           <div className="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent" />

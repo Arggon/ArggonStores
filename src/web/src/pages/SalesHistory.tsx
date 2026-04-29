@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useAuth } from '../context/AuthContext';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useSales, useSalesStats } from '../hooks/useSales';
 import { formatMoney } from '../utils/money';
-import { useAuth } from '../context/AuthContext';
 
 export function SalesHistory() {
   const { storeId } = useAuth();
@@ -19,10 +19,6 @@ export function SalesHistory() {
     const timer = setTimeout(() => setDebouncedSearch(search), 300);
     return () => clearTimeout(timer);
   }, [search]);
-
-  useEffect(() => {
-    setPage(1);
-  }, [debouncedSearch, fromDate, toDate]);
 
   const { data, isLoading, isError } = useSales({
     search: debouncedSearch || undefined,
@@ -43,18 +39,16 @@ export function SalesHistory() {
   const hasNext = page < (data?.totalPages ?? 1);
 
   useEffect(() => {
-    if (!selectedSaleId) {
-      return;
-    }
+    if (!selectedSaleId) return;
 
-    if (!data?.items.some(sale => sale.id === selectedSaleId)) {
+    if (!data?.items.some((sale) => sale.id === selectedSaleId)) {
       setSelectedSaleId(null);
     }
   }, [data?.items, selectedSaleId]);
 
   if (!storeId) {
     return (
-      <div className="flex flex-col items-center justify-center p-12 gap-4 text-center">
+      <div id="page-sales-history" className="flex flex-col items-center justify-center p-12 gap-4 text-center">
         <span className="material-symbols-outlined text-5xl text-on-surface-variant">store_off</span>
         <h2 className="text-xl font-semibold text-on-surface">Sin tienda asignada</h2>
         <p className="text-sm text-on-surface-variant max-w-sm">
@@ -65,7 +59,7 @@ export function SalesHistory() {
   }
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div id="page-sales-history" className="flex flex-col gap-6 p-6">
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-2xl font-bold font-headline text-on-surface">Historial de Ventas</h1>
@@ -83,7 +77,7 @@ export function SalesHistory() {
             <div className="flex items-center gap-2">
               <p className="font-headline text-2xl font-bold text-on-surface">{formatMoney(stats?.totalRevenue ?? 0)}</p>
               {stats?.revenueChangePercent != null ? (
-                <span className={`text-xs font-medium ${stats.revenueChangePercent > 0 ? 'text-primary' : 'text-error'}`}>
+                <span className={stats.revenueChangePercent > 0 ? 'text-xs font-medium text-primary' : 'text-xs font-medium text-error'}>
                   {stats.revenueChangePercent > 0 ? '↑' : '↓'} {Math.abs(stats.revenueChangePercent).toFixed(1)}%
                 </span>
               ) : (
@@ -101,7 +95,7 @@ export function SalesHistory() {
             <div className="flex items-center gap-2">
               <p className="font-headline text-2xl font-bold text-on-surface">{stats?.transactionCount ?? 0}</p>
               {stats?.transactionChangePercent != null ? (
-                <span className={`text-xs font-medium ${stats.transactionChangePercent > 0 ? 'text-primary' : 'text-error'}`}>
+                <span className={stats.transactionChangePercent > 0 ? 'text-xs font-medium text-primary' : 'text-xs font-medium text-error'}>
                   {stats.transactionChangePercent > 0 ? '↑' : '↓'} {Math.abs(stats.transactionChangePercent).toFixed(1)}%
                 </span>
               ) : (
@@ -119,7 +113,7 @@ export function SalesHistory() {
             <div className="flex items-center gap-2">
               <p className="font-headline text-2xl font-bold text-on-surface">{formatMoney(stats?.averageSale ?? 0)}</p>
               {stats?.avgSaleChangePercent != null ? (
-                <span className={`text-xs font-medium ${stats.avgSaleChangePercent > 0 ? 'text-primary' : 'text-error'}`}>
+                <span className={stats.avgSaleChangePercent > 0 ? 'text-xs font-medium text-primary' : 'text-xs font-medium text-error'}>
                   {stats.avgSaleChangePercent > 0 ? '↑' : '↓'} {Math.abs(stats.avgSaleChangePercent).toFixed(1)}%
                 </span>
               ) : (
@@ -137,20 +131,29 @@ export function SalesHistory() {
             type="text"
             placeholder="Buscar por # de recibo o cajero..."
             value={search}
-            onChange={event => setSearch(event.target.value)}
+            onChange={(event) => {
+              setSearch(event.target.value);
+              setPage(1);
+            }}
             className="w-full rounded-lg border border-outline-variant/30 bg-surface-container py-2.5 pl-10 pr-4 text-on-surface placeholder:text-on-surface-variant/60 focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/30"
           />
         </div>
         <input
           type="date"
           value={fromDate}
-          onChange={event => setFromDate(event.target.value)}
+          onChange={(event) => {
+            setFromDate(event.target.value);
+            setPage(1);
+          }}
           className="rounded-lg border border-outline-variant/30 bg-surface-container px-4 py-2.5 text-on-surface focus:border-primary/50 focus:outline-none"
         />
         <input
           type="date"
           value={toDate}
-          onChange={event => setToDate(event.target.value)}
+          onChange={(event) => {
+            setToDate(event.target.value);
+            setPage(1);
+          }}
           className="rounded-lg border border-outline-variant/30 bg-surface-container px-4 py-2.5 text-on-surface focus:border-primary/50 focus:outline-none"
         />
       </div>
@@ -285,8 +288,8 @@ export function SalesHistory() {
                     </tr>
                   </thead>
                   <tbody>
-                    {selectedSale.items.map((item, index) => (
-                      <tr key={`${selectedSale.id}-${item.productId}-${index}`} className="border-t border-outline-variant/10">
+                    {selectedSale.items.map((item) => (
+                      <tr key={item.id} className="border-t border-outline-variant/10">
                         <td className="px-4 py-3">
                           <div className="font-medium text-on-surface">{item.productName}</div>
                           <div className="text-xs text-on-surface-variant">Tax {(item.taxRate * 100).toFixed(0)}%</div>
@@ -337,8 +340,8 @@ export function SalesHistory() {
               Mostrando {start}–{end} de {totalSales} ventas
             </span>
             <div className="flex items-center gap-2">
-              <button
-                onClick={() => setPage(current => current - 1)}
+                <button
+                onClick={() => setPage((current) => current - 1)}
                 disabled={!hasPrev}
                 className="rounded-lg border border-outline-variant/30 p-2 text-on-surface-variant transition-colors hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-40"
                 type="button"
@@ -347,7 +350,7 @@ export function SalesHistory() {
               </button>
               <span className="px-2 text-sm font-medium text-on-surface">Página {page} de {data?.totalPages ?? 1}</span>
               <button
-                onClick={() => setPage(current => current + 1)}
+                onClick={() => setPage((current) => current + 1)}
                 disabled={!hasNext}
                 className="rounded-lg border border-outline-variant/30 p-2 text-on-surface-variant transition-colors hover:bg-surface-container disabled:cursor-not-allowed disabled:opacity-40"
                 type="button"

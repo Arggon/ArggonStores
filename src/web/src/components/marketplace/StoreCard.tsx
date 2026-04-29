@@ -19,6 +19,7 @@ export interface StoreCardProps {
 export function StoreCard({ store }: StoreCardProps) {
   return (
     <Link
+      id={`mp-store-card-${store.subdomain}`}
       to={`/marketplace/stores/${store.subdomain}`}
       className="block bg-white rounded-lg shadow-sm border border-gray-200 hover:shadow-md hover:border-primary transition-all duration-200 overflow-hidden"
     >

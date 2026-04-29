@@ -27,7 +27,7 @@ export function ManagerLayout() {
         ).sort((a, b) => b.to.length - a.to.length)[0]?.label ?? "";
 
     return (
-        <div className="flex flex-col h-screen bg-surface overflow-hidden">
+        <div id="layout-manager" className="flex flex-col h-screen bg-surface overflow-hidden">
             {/* Header */}
             <header className="h-16 bg-chrome-dark flex items-center justify-between px-6 shrink-0 z-10">
                 <div className="flex items-center gap-3">

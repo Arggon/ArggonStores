@@ -1,10 +1,10 @@
-import { useState } from 'react';
-import { useOrders, useUpdateOrderStatus } from '../hooks/useOrders';
-import { formatMoney } from '../utils/money';
-import type { EcommerceOrderStatus } from '../types/storefront';
-import { useSaleByExternalId } from '../hooks/useSaleByExternalId';
 import { Receipt } from '../components/Receipt';
 import { useAuth } from '../context/AuthContext';
+import { useSaleByExternalId } from '../hooks/useSaleByExternalId';
+import { useOrders, useUpdateOrderStatus } from '../hooks/useOrders';
+import type { EcommerceOrderStatus } from '../types/storefront';
+import { formatMoney } from '../utils/money';
+import { useState } from 'react';
 
 const STATUS_OPTIONS: { value: EcommerceOrderStatus | ''; label: string }[] = [
   { value: '', label: 'Todos los Pedidos' },
@@ -85,7 +85,7 @@ export function Orders() {
 
   if (!storeId) {
     return (
-      <div className="flex flex-col items-center justify-center p-12 gap-4 text-center">
+      <div id="page-orders" className="flex flex-col items-center justify-center p-12 gap-4 text-center">
         <span className="material-symbols-outlined text-5xl text-on-surface-variant">store_off</span>
         <h2 className="text-xl font-semibold text-on-surface">Sin tienda asignada</h2>
         <p className="text-sm text-on-surface-variant max-w-sm">
@@ -96,7 +96,7 @@ export function Orders() {
   }
 
   return (
-    <div className="flex flex-col gap-6 p-6">
+    <div id="page-orders" className="flex flex-col gap-6 p-6">
       {/* Header */}
       <div>
         <h1 className="text-2xl font-bold font-headline text-on-surface">Pedidos</h1>
@@ -111,7 +111,7 @@ export function Orders() {
           <div>
             <p className="text-sm text-on-surface-variant font-medium">Pendiente de Pago</p>
             <p className="text-2xl font-bold font-headline text-on-surface">
-              {data?.items.filter(o => o.status === 'PendingPayment').length ?? 0}
+      {data?.items.filter((o) => o.status === 'PendingPayment').length ?? 0}
             </p>
           </div>
         </div>
@@ -122,7 +122,7 @@ export function Orders() {
           <div>
             <p className="text-sm text-on-surface-variant font-medium">Pagado</p>
             <p className="text-2xl font-bold font-headline text-on-surface">
-              {data?.items.filter(o => o.status === 'Paid').length ?? 0}
+              {data?.items.filter((o) => o.status === 'Paid').length ?? 0}
             </p>
           </div>
         </div>
@@ -133,7 +133,7 @@ export function Orders() {
           <div>
             <p className="text-sm text-on-surface-variant font-medium">Entregado</p>
             <p className="text-2xl font-bold font-headline text-on-surface">
-              {data?.items.filter(o => o.status === 'Fulfilled').length ?? 0}
+              {data?.items.filter((o) => o.status === 'Fulfilled').length ?? 0}
             </p>
           </div>
         </div>
@@ -296,7 +296,7 @@ function SaleReceiptModal({ orderId, onClose }: { orderId: string; onClose: () =
 
   if (isLoading) {
     return (
-      <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
+      <div id="pos-sale-receipt-modal" className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
         <div className="bg-surface-container-lowest rounded-xl p-8 text-center">
           <span className="material-symbols-outlined text-4xl text-on-surface-variant animate-spin">progress_activity</span>
           <p className="mt-2 text-on-surface-variant">Cargando recibo...</p>
@@ -307,7 +307,7 @@ function SaleReceiptModal({ orderId, onClose }: { orderId: string; onClose: () =
 
   if (error || !sale) {
     return (
-      <div className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
+      <div id="pos-sale-receipt-modal" className="fixed inset-0 z-50 bg-black/40 flex items-center justify-center">
         <div className="bg-surface-container-lowest rounded-xl p-8 text-center max-w-sm">
           <span className="material-symbols-outlined text-4xl text-error mb-2 block">error</span>
           <p className="text-error font-medium">No se encontró el recibo</p>
@@ -318,7 +318,7 @@ function SaleReceiptModal({ orderId, onClose }: { orderId: string; onClose: () =
     );
   }
 
-  return <Receipt sale={sale} onNewSale={onClose} />;
+  return <Receipt id="pos-sale-receipt-modal" sale={sale} onNewSale={onClose} />;
 }
 
 export default Orders;

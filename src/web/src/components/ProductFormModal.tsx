@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { useCategories } from '../hooks/useCategories';
-import { useUpdateStoreInventory } from '../hooks/useStoreInventory';
 import { useCreateProduct, useUpdateProduct } from '../hooks/useProducts';
-import type { ProductDetailDto, CreateProductRequest } from '../types/inventory';
+import { useUpdateStoreInventory } from '../hooks/useStoreInventory';
+import type { CreateProductRequest, ProductDetailDto } from '../types/inventory';
 import type { UnitType } from '../types/product';
 
 interface Props {
@@ -123,7 +123,7 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
   const labelClass = 'block text-sm font-medium text-on-surface-variant mb-1';
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
+    <div id="pos-product-form-modal" className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
       <button type="button" aria-label="Cerrar modal" onClick={onClose} className="absolute inset-0" />
       <div className="relative z-10 bg-surface-container-lowest w-full max-w-lg rounded-xl shadow-lg animate-modal-in overflow-y-auto max-h-[90vh]">
         <div className="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20">

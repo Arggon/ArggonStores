@@ -86,7 +86,7 @@ export function PosLayout({ children }: PosLayoutProps) {
   }, []);
 
   return (
-    <div className="flex flex-col h-screen bg-surface overflow-hidden">
+    <div id="layout-pos" className="flex flex-col h-screen bg-surface overflow-hidden">
       {/* Header */}
       <header className="h-16 bg-chrome-dark flex items-center justify-between px-6 shrink-0 z-10">
         <span className="text-2xl font-extrabold text-white tracking-tight font-headline">

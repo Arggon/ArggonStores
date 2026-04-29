@@ -2,8 +2,8 @@ import { useMemo, useState } from 'react';
 import {
   useCategories,
   useCreateCategory,
-  useUpdateCategory,
   useDeleteCategory,
+  useUpdateCategory,
 } from '../hooks/useCategories';
 import type {
   CategoryListDto,
@@ -93,7 +93,7 @@ export function CategoryManager() {
   };
 
   return (
-    <div className="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4">
+    <div id="pos-category-manager" className="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4">
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-lg font-semibold text-on-surface">Categorías</h2>
         <button

@@ -8,9 +8,10 @@ import '../print.css';
 interface ReceiptProps {
   sale: CreateSaleResponse | Sale;
   onNewSale: () => void;
+  id?: string;
 }
 
-export const Receipt: FC<ReceiptProps> = ({ sale, onNewSale }) => {
+export const Receipt: FC<ReceiptProps> = ({ sale, onNewSale, id = 'pos-receipt' }) => {
   const handlePrint = () => {
     window.print();
   };
@@ -26,7 +27,7 @@ export const Receipt: FC<ReceiptProps> = ({ sale, onNewSale }) => {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-gray-100 flex flex-col items-center justify-center p-4">
+    <div id={id} className="fixed inset-0 z-50 bg-gray-100 flex flex-col items-center justify-center p-4">
       
       {/* Receipt Container */}
       <div 
