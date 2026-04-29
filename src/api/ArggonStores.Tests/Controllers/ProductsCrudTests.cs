@@ -104,8 +104,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Price = 5.99m,
             UnitType = UnitType.Unit,
             TaxRate = 0.10m,
-            CategoryId = _seededCategoryId,
-            Stock = 50
+            CategoryId = _seededCategoryId
         };
 
         var response = await _managerClient.PostAsJsonAsync("/api/products", request);
@@ -132,35 +131,12 @@ public class ProductsCrudTests : IAsyncLifetime
             Price = 2.99m,
             UnitType = UnitType.Unit,
             TaxRate = 0.10m,
-            CategoryId = _seededCategoryId,
-            Stock = 10
+            CategoryId = _seededCategoryId
         };
 
         var response = await _cashierClient.PostAsJsonAsync("/api/products", request);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task CreateProduct_WithNegativeStock_Returns400BadRequest()
-    {
-        var request = new CreateProductRequest
-        {
-            Barcode = "NEG-STOCK-BARCODE",
-            Name = "Negative Stock Product",
-            Price = 1.99m,
-            UnitType = UnitType.Unit,
-            TaxRate = 0.10m,
-            CategoryId = _seededCategoryId,
-            Stock = -1
-        };
-
-        var response = await _managerClient.PostAsJsonAsync("/api/products", request);
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-
-        var content = await response.Content.ReadAsStringAsync();
-        Assert.Contains("Stock", content, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
@@ -173,8 +149,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Price = 3.99m,
             UnitType = UnitType.Unit,
             TaxRate = 0.10m,
-            CategoryId = _seededCategoryId,
-            Stock = 5
+            CategoryId = _seededCategoryId
         };
 
         var response = await _managerClient.PostAsJsonAsync("/api/products", request);
@@ -195,8 +170,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Price = 4.99m,
             UnitType = UnitType.Unit,
             TaxRate = 0.10m,
-            CategoryId = Guid.NewGuid(), // guaranteed not seeded
-            Stock = 10
+            CategoryId = Guid.NewGuid() // guaranteed not seeded
         };
 
         var response = await _managerClient.PostAsJsonAsync("/api/products", request);
@@ -217,8 +191,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Price = 0m, // invalid price
             UnitType = UnitType.Unit,
             TaxRate = 0.10m,
-            CategoryId = _seededCategoryId,
-            Stock = 10
+            CategoryId = _seededCategoryId
         };
 
         var response = await _managerClient.PostAsJsonAsync("/api/products", request);
@@ -267,8 +240,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Price = 9.99m,
             UnitType = UnitType.Unit,
             TaxRate = 0.18m,
-            CategoryId = _seededCategoryId,
-            Stock = 100
+            CategoryId = _seededCategoryId
         };
 
         var response = await _managerClient.PutAsJsonAsync($"/api/products/{_seededProduct1Id}", request);
@@ -293,8 +265,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Price = 1.00m,
             UnitType = UnitType.Unit,
             TaxRate = 0.10m,
-            CategoryId = _seededCategoryId,
-            Stock = 5
+            CategoryId = _seededCategoryId
         };
 
         var response = await _cashierClient.PutAsJsonAsync($"/api/products/{_seededProduct1Id}", request);
@@ -312,8 +283,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Price = 2.00m,
             UnitType = UnitType.Unit,
             TaxRate = 0.10m,
-            CategoryId = _seededCategoryId,
-            Stock = 0
+            CategoryId = _seededCategoryId
         };
 
         var response = await _managerClient.PutAsJsonAsync($"/api/products/{Guid.NewGuid()}", request);
@@ -450,7 +420,6 @@ public class ProductsCrudTests : IAsyncLifetime
             Description = "Seeded test product 1",
             CategoryId = testCategory.Id,
             Price = 3.99m,
-            Stock = 100m,
             UnitType = UnitType.Unit,
             TaxRate = 0.10m,
             IsActive = true,
@@ -468,7 +437,6 @@ public class ProductsCrudTests : IAsyncLifetime
             Description = "Seeded test product 2",
             CategoryId = testCategory.Id,
             Price = 6.49m,
-            Stock = 50m,
             UnitType = UnitType.Unit,
             TaxRate = 0.10m,
             IsActive = true,

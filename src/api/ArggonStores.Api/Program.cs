@@ -1,6 +1,7 @@
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Services;
 using ArggonStores.Application.Services;
 using ArggonStores.Domain.Configuration;
@@ -107,8 +108,11 @@ builder.Services.AddScoped<SaleService>();
 // Register CategoryService
 builder.Services.AddScoped<CategoryService>();
 
-// Register DashboardService
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<StoreService>();
+builder.Services.AddScoped<StoreProductService>();
+builder.Services.AddScoped<StoreInventoryService>();
+builder.Services.AddScoped<MarketplaceSearchService>();
 
 // Configure MercadoPago SDK
 var mercadoPagoSettings = builder.Configuration.GetSection("PosSettings:MercadoPago");
@@ -120,6 +124,7 @@ var app = builder.Build();
 
 app.UseRouting();
 app.UseCors("ViteDev");
+app.UseMiddleware<SubdomainMiddleware>();
 
 app.UseAuthentication();
 app.UseAuthorization();

@@ -5,6 +5,7 @@ namespace ArggonStores.Domain.Entities;
 public class EcommerceOrder
 {
     public Guid Id { get; set; }
+    public Guid? StoreId { get; set; }
     public Guid SourceCartId { get; set; }
     public string CustomerName { get; set; } = string.Empty;
     public string CustomerEmail { get; set; } = string.Empty;

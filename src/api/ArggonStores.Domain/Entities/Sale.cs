@@ -5,6 +5,7 @@ namespace ArggonStores.Domain.Entities;
 public class Sale
 {
     public Guid Id { get; set; }
+    public Guid? StoreId { get; set; }
     public Guid ExternalId { get; set; }
     public string ReceiptNumber { get; set; } = string.Empty;
     public Guid? CashierId { get; set; }

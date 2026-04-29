@@ -9,6 +9,14 @@ public class CartService
 {
     private readonly PosDbContext _context;
 
+    private sealed record ProductAvailability(
+        Guid ProductId,
+        string Name,
+        string Barcode,
+        decimal Price,
+        decimal TaxRate,
+        decimal AvailableStock);
+
     public CartService(PosDbContext context)
     {
         _context = context;
@@ -24,21 +32,11 @@ public class CartService
         return cart is null ? null : MapCart(cart);
     }
 
-    public async Task<UpsertCartResult> UpsertCartAsync(CreateOrUpdateCartRequest request)
+    public async Task<UpsertCartResult> UpsertCartAsync(CreateOrUpdateCartRequest request, Guid? storeId = null)
     {
         if (request.Items.Count == 0)
         {
             throw new InvalidOperationException("At least one item is required.");
-        }
-
-        var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
-        var products = await _context.Products
-            .Where(p => p.IsActive && productIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id);
-
-        if (products.Count != productIds.Count)
-        {
-            throw new InvalidOperationException("One or more products are unavailable.");
         }
 
         var now = DateTime.UtcNow;
@@ -56,6 +54,11 @@ public class CartService
                 return UpsertCartResult.NotFound();
             }
 
+            if (storeId.HasValue && cart.StoreId.HasValue && cart.StoreId != storeId.Value)
+            {
+                throw new InvalidOperationException("Cart does not belong to the specified store.");
+            }
+
             _context.EcommerceCartItems.RemoveRange(cart.Items);
             cart.Items.Clear();
             created = false;
@@ -65,11 +68,26 @@ public class CartService
             cart = new EcommerceCart
             {
                 Id = Guid.NewGuid(),
-                CreatedAt = now
+                CreatedAt = now,
+                StoreId = storeId
             };
 
             await _context.EcommerceCarts.AddAsync(cart);
             created = true;
+        }
+
+        var effectiveStoreId = storeId ?? cart.StoreId;
+        if (effectiveStoreId.HasValue && !cart.StoreId.HasValue)
+        {
+            cart.StoreId = effectiveStoreId;
+        }
+
+        var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
+        var products = await GetProductAvailabilityAsync(productIds, effectiveStoreId);
+
+        if (products.Count != productIds.Count)
+        {
+            throw new InvalidOperationException("One or more products are unavailable.");
         }
 
         var cartItems = new List<EcommerceCartItem>();
@@ -88,7 +106,7 @@ public class CartService
                 throw new InvalidOperationException("One or more products are unavailable.");
             }
 
-            if (product.Stock < requestItem.Quantity)
+            if (product.AvailableStock < requestItem.Quantity)
             {
                 throw new InvalidOperationException($"Insufficient stock for {product.Name}.");
             }
@@ -104,7 +122,7 @@ public class CartService
             {
                 Id = Guid.NewGuid(),
                 Cart = cart,
-                ProductId = product.Id,
+                ProductId = product.ProductId,
                 ProductName = product.Name,
                 Barcode = product.Barcode,
                 UnitPrice = product.Price,
@@ -126,6 +144,36 @@ public class CartService
         await _context.SaveChangesAsync();
 
         return new UpsertCartResult(MapCart(cart), created, true);
+    }
+
+    private async Task<Dictionary<Guid, ProductAvailability>> GetProductAvailabilityAsync(
+        IReadOnlyCollection<Guid> productIds,
+        Guid? storeId)
+    {
+        var query = _context.StoreInventories
+            .AsNoTracking()
+            .Where(si => productIds.Contains(si.ProductId));
+
+        if (storeId.HasValue)
+        {
+            query = query.Where(si => si.StoreId == storeId.Value);
+        }
+
+        return await query
+            .Join(
+                _context.Products.AsNoTracking(),
+                inventory => inventory.ProductId,
+                product => product.Id,
+                (inventory, product) => new { inventory, product })
+            .GroupBy(x => x.inventory.ProductId)
+            .Select(g => new ProductAvailability(
+                g.Key,
+                g.First().product.Name,
+                g.First().product.Barcode,
+                g.First().product.Price,
+                g.First().product.TaxRate,
+                g.Sum(x => x.inventory.Stock)))
+            .ToDictionaryAsync(p => p.ProductId);
     }
 
     private static EcommerceCartDto MapCart(EcommerceCart cart)

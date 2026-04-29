@@ -28,6 +28,8 @@ public class CartServiceTests : IAsyncLifetime
     private static readonly Guid ProductBreadId = Guid.Parse("33333333-3333-3333-3333-333333333333");
     private static readonly Guid ProductInactiveId = Guid.Parse("44444444-4444-4444-4444-444444444444");
     private static readonly Guid ProductOutOfStockId = Guid.Parse("55555555-5555-5555-5555-555555555555");
+    private static readonly Guid StoreId = Guid.Parse("66666666-6666-6666-6666-666666666666");
+    private const string StoreSubdomain = "newstore1777320395";
 
     private static readonly Guid DairyCategoryId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid ProduceCategoryId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
@@ -345,6 +347,84 @@ public class CartServiceTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
+    [Fact]
+    public async Task UpsertCart_WithSubdomainQuery_AssociatesCartWithStore()
+    {
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var cart = await response.Content.ReadFromJsonAsync<EcommerceCartDto>(JsonOptions);
+        Assert.NotNull(cart);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var storedCart = await context.EcommerceCarts.AsNoTracking().SingleAsync(c => c.Id == cart.Id);
+
+        Assert.Equal(StoreId, storedCart.StoreId);
+    }
+
+    [Fact]
+    public async Task UpsertCart_WithSubdomainHeader_AssociatesCartWithStore()
+    {
+        using var requestMessage = new HttpRequestMessage(HttpMethod.Post, "/api/storefront/carts")
+        {
+            Content = JsonContent.Create(new CreateOrUpdateCartRequest
+            {
+                Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
+            })
+        };
+        requestMessage.Headers.Add("X-Store-Subdomain", StoreSubdomain);
+
+        var response = await _client.SendAsync(requestMessage);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpsertCart_WithUnknownSubdomain_Returns400()
+    {
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
+        };
+
+        var response = await _client.PostAsJsonAsync("/api/storefront/carts?subdomain=missing-store", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpsertCart_ProductOutsideStoreCatalog_Returns400()
+    {
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductBananasId, Quantity = 1m }]
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpsertCart_UsesStoreInventoryForStockValidation()
+    {
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 6m }]
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
     // ── Seed ─────────────────────────────────────────────────────────
 
     private static async Task SeedTestDataAsync(PosDbContext context)
@@ -358,6 +438,17 @@ public class CartServiceTests : IAsyncLifetime
         var bakery = new Category { Id = BakeryCategoryId, Name = "Bakery" };
         await context.Categories.AddRangeAsync(dairy, produce, bakery);
 
+        await context.Stores.AddAsync(new Store
+        {
+            Id = StoreId,
+            Name = "New Store",
+            Address = "123 Storefront Ave",
+            Subdomain = StoreSubdomain,
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        });
+
         await context.Products.AddRangeAsync(
             new Product
             {
@@ -366,7 +457,6 @@ public class CartServiceTests : IAsyncLifetime
                 Name = "Whole Milk 1L",
                 CategoryId = DairyCategoryId,
                 Price = 3.99m,
-                Stock = 150m,
                 UnitType = UnitType.Unit,
                 TaxRate = 0.10m,
                 IsActive = true,
@@ -380,7 +470,6 @@ public class CartServiceTests : IAsyncLifetime
                 Name = "Bananas",
                 CategoryId = ProduceCategoryId,
                 Price = 1.29m,
-                Stock = 100m,
                 UnitType = UnitType.Weight,
                 TaxRate = 0.10m,
                 IsActive = true,
@@ -394,7 +483,6 @@ public class CartServiceTests : IAsyncLifetime
                 Name = "Sourdough Bread",
                 CategoryId = BakeryCategoryId,
                 Price = 4.50m,
-                Stock = 30m,
                 UnitType = UnitType.Unit,
                 TaxRate = 0.05m,
                 IsActive = true,
@@ -408,7 +496,6 @@ public class CartServiceTests : IAsyncLifetime
                 Name = "Discontinued Cheese",
                 CategoryId = DairyCategoryId,
                 Price = 5.99m,
-                Stock = 10m,
                 UnitType = UnitType.Unit,
                 TaxRate = 0.10m,
                 IsActive = false,
@@ -422,11 +509,48 @@ public class CartServiceTests : IAsyncLifetime
                 Name = "Organic Apples",
                 CategoryId = ProduceCategoryId,
                 Price = 3.49m,
-                Stock = 0m,
                 UnitType = UnitType.Weight,
                 TaxRate = 0.05m,
                 IsActive = true,
                 CreatedAt = now,
+                UpdatedAt = now
+            });
+
+        await context.StoreProducts.AddRangeAsync(
+            new StoreProduct
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductMilkId,
+                AddedAt = now,
+                IsActive = true
+            },
+            new StoreProduct
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductBreadId,
+                AddedAt = now,
+                IsActive = true
+            });
+
+        await context.StoreInventories.AddRangeAsync(
+            new StoreInventory
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductMilkId,
+                Stock = 5m,
+                MinStock = 10,
+                UpdatedAt = now
+            },
+            new StoreInventory
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductBreadId,
+                Stock = 100m,
+                MinStock = 10,
                 UpdatedAt = now
             });
 

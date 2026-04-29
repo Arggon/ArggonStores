@@ -117,7 +117,6 @@ describe('useProducts', () => {
       unitType: 'Unit',
       taxRate: 0.07,
       categoryId: 'cat1',
-      stock: 5,
     });
 
     expect(mockApiPost).toHaveBeenCalledWith('/products', expect.objectContaining({ name: 'Test Product' }));

@@ -18,6 +18,9 @@ public class PosDbContext : DbContext
     public DbSet<EcommerceOrder> EcommerceOrders => Set<EcommerceOrder>();
     public DbSet<EcommerceOrderItem> EcommerceOrderItems => Set<EcommerceOrderItem>();
     public DbSet<PaymentTransaction> PaymentTransactions => Set<PaymentTransaction>();
+    public DbSet<Store> Stores => Set<Store>();
+    public DbSet<StoreProduct> StoreProducts => Set<StoreProduct>();
+    public DbSet<StoreInventory> StoreInventories => Set<StoreInventory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -47,12 +50,6 @@ public class PosDbContext : DbContext
 
             entity.Property(p => p.TaxRate)
                 .HasColumnType("decimal(18,2)");
-
-            entity.Property(p => p.Stock)
-                .HasColumnType("decimal(18,3)");
-
-            entity.Property(p => p.MinStock)
-                .HasDefaultValue(10);
 
             entity.Property(p => p.UnitType)
                 .HasConversion<int>();
@@ -147,6 +144,14 @@ public class PosDbContext : DbContext
             entity.Property(u => u.Role)
                 .HasConversion<int>();
 
+            entity.HasIndex(u => u.StoreId);
+
+            entity.HasOne(u => u.Store)
+                .WithMany()
+                .HasForeignKey(u => u.StoreId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
+
             entity.Property(u => u.IsActive)
                 .HasDefaultValue(true);
 
@@ -158,6 +163,8 @@ public class PosDbContext : DbContext
         modelBuilder.Entity<Sale>(entity =>
         {
             entity.HasKey(s => s.Id);
+
+            entity.HasIndex(s => s.StoreId);
 
             entity.Property(s => s.ExternalId)
                 .IsRequired();
@@ -239,6 +246,8 @@ public class PosDbContext : DbContext
 
             entity.HasKey(c => c.Id);
 
+            entity.HasIndex(c => c.StoreId);
+
             entity.Property(c => c.CustomerEmail)
                 .HasMaxLength(200);
 
@@ -302,6 +311,8 @@ public class PosDbContext : DbContext
             entity.ToTable("EcommerceOrders");
 
             entity.HasKey(o => o.Id);
+
+            entity.HasIndex(o => o.StoreId);
 
             entity.Property(o => o.CustomerName)
                 .IsRequired()
@@ -425,6 +436,104 @@ public class PosDbContext : DbContext
 
             entity.Property(t => t.CreatedAt)
                 .IsRequired();
+        });
+
+        modelBuilder.Entity<Store>(entity =>
+        {
+            entity.HasKey(s => s.Id);
+
+            entity.Property(s => s.Name)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(s => s.Address)
+                .IsRequired()
+                .HasMaxLength(500);
+
+            entity.Property(s => s.Phone)
+                .HasMaxLength(50);
+
+            entity.Property(s => s.Email)
+                .HasMaxLength(200);
+
+            entity.Property(s => s.Hours)
+                .HasMaxLength(1000);
+
+            entity.Property(s => s.LogoUrl)
+                .HasMaxLength(500);
+
+            entity.Property(s => s.Subdomain)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.HasIndex(s => s.Subdomain)
+                .IsUnique();
+
+            entity.Property(s => s.IsActive)
+                .HasDefaultValue(true);
+
+            entity.Property(s => s.CreatedAt)
+                .IsRequired();
+
+            entity.Property(s => s.UpdatedAt)
+                .IsRequired();
+        });
+
+        // ── StoreProduct ──────────────────────────────────────────────────────
+        modelBuilder.Entity<StoreProduct>(entity =>
+        {
+            entity.HasKey(sp => sp.Id);
+
+            entity.Property(sp => sp.AddedAt)
+                .IsRequired();
+
+            entity.Property(sp => sp.IsActive)
+                .HasDefaultValue(true);
+
+            entity.HasIndex(sp => new { sp.StoreId, sp.ProductId })
+                .IsUnique();
+
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(sp => sp.StoreId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(sp => sp.Product)
+                .WithMany(p => p.StoreProducts)
+                .HasForeignKey(sp => sp.ProductId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── StoreInventory ────────────────────────────────────────────────────
+        modelBuilder.Entity<StoreInventory>(entity =>
+        {
+            entity.HasKey(si => si.Id);
+
+            entity.Property(si => si.UpdatedAt)
+                .IsRequired();
+
+            entity.Property(si => si.Stock)
+                .HasColumnType("decimal(18,3)");
+
+            entity.Property(si => si.MinStock)
+                .HasDefaultValue(10);
+
+            entity.HasIndex(si => new { si.StoreId, si.ProductId })
+                .IsUnique();
+
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(si => si.StoreId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<Product>()
+                .WithMany()
+                .HasForeignKey(si => si.ProductId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
         });
     }
 }

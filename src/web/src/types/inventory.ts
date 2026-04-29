@@ -1,6 +1,6 @@
-import type { ProductDto, PaginatedResponse, UnitType } from './product';
+import type { PaginatedResponse, ProductDto, UnitType } from './product';
 
-export type { ProductDto, PaginatedResponse };
+export type { PaginatedResponse, ProductDto };
 
 export interface ProductDetailDto {
   id: string;
@@ -12,7 +12,6 @@ export interface ProductDetailDto {
   taxRate: number;
   categoryId: string;
   categoryName: string | null;
-  stock: number;
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
@@ -26,7 +25,6 @@ export interface CreateProductRequest {
   unitType: UnitType;
   taxRate: number;
   categoryId: string;
-  stock: number;
 }
 
 export interface UpdateProductRequest {
@@ -37,7 +35,6 @@ export interface UpdateProductRequest {
   unitType: UnitType;
   taxRate: number;
   categoryId: string;
-  stock: number;
 }
 
 export interface CategoryListDto {

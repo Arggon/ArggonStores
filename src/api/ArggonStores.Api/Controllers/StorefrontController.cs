@@ -1,9 +1,10 @@
 using ArggonStores.Application.DTOs;
 using ArggonStores.Application.Services;
+using ArggonStores.Infrastructure.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Logging;
+using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -15,6 +16,7 @@ public class StorefrontController : ControllerBase
     private readonly CartService _cartService;
     private readonly OrderService _orderService;
     private readonly PaymentService _paymentService;
+    private readonly PosDbContext _context;
     private readonly ILogger<StorefrontController> _logger;
 
     public StorefrontController(
@@ -22,24 +24,111 @@ public class StorefrontController : ControllerBase
         CartService cartService,
         OrderService orderService,
         PaymentService paymentService,
+        PosDbContext context,
         ILogger<StorefrontController> logger)
     {
         _productService = productService;
         _cartService = cartService;
         _orderService = orderService;
         _paymentService = paymentService;
+        _context = context;
         _logger = logger;
     }
 
     [HttpGet("products")]
     [AllowAnonymous]
     public async Task<ActionResult<PaginatedResponse<StorefrontProductDto>>> GetProducts(
+        [FromQuery] string? subdomain = null,
         [FromQuery] string? search = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 24,
         [FromQuery] Guid? categoryId = null)
     {
-        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId);
+        if (string.IsNullOrWhiteSpace(subdomain))
+        {
+            return Ok(new PaginatedResponse<StorefrontProductDto>
+            {
+                Items = [],
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = 0
+            });
+        }
+
+        var normalizedSubdomain = subdomain.Trim().ToLower();
+        var store = await _context.Stores
+            .AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Subdomain.ToLower() == normalizedSubdomain);
+
+        if (store is null)
+        {
+            return Ok(new PaginatedResponse<StorefrontProductDto>
+            {
+                Items = [],
+                Page = page,
+                PageSize = pageSize,
+                TotalCount = 0
+            });
+        }
+
+        var query =
+            from p in _context.Products.AsNoTracking()
+            join sp in _context.StoreProducts.AsNoTracking()
+                on p.Id equals sp.ProductId
+            join si in _context.StoreInventories.AsNoTracking()
+                on new { ProductId = p.Id, StoreId = store.Id }
+                equals new { si.ProductId, si.StoreId }
+                into siGroup
+            from si in siGroup.DefaultIfEmpty()
+            where p.IsActive
+                && sp.StoreId == store.Id
+                && sp.IsActive
+                && (si == null || si.Stock > 0)
+            select new
+            {
+                Product = p,
+                AvailableStock = si != null ? si.Stock : 0
+            };
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var lower = search.ToLower();
+            query = query.Where(x => x.Product.Name.ToLower().Contains(lower) || x.Product.Barcode.ToLower().Contains(lower));
+        }
+
+        if (categoryId.HasValue)
+        {
+            query = query.Where(x => x.Product.CategoryId == categoryId.Value);
+        }
+
+        var totalCount = await query.CountAsync();
+        var products = await query
+            .OrderBy(x => x.Product.Name)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(x => new StorefrontProductDto
+            {
+                Id = x.Product.Id,
+                Barcode = x.Product.Barcode,
+                Name = x.Product.Name,
+                Description = x.Product.Description,
+                Price = x.Product.Price,
+                TaxRate = x.Product.TaxRate,
+                UnitType = x.Product.UnitType.ToString(),
+                CategoryName = x.Product.Category != null ? x.Product.Category.Name : null,
+                AvailableStock = x.AvailableStock,
+                InStock = x.AvailableStock > 0
+            })
+            .ToListAsync();
+
+        var result = new PaginatedResponse<StorefrontProductDto>
+        {
+            Items = products,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount
+        };
+
         return Ok(result);
     }
 
@@ -61,11 +150,31 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("carts")]
     [AllowAnonymous]
-    public async Task<ActionResult<EcommerceCartDto>> UpsertCart([FromBody] CreateOrUpdateCartRequest request)
+    public async Task<ActionResult<EcommerceCartDto>> UpsertCart(
+        [FromBody] CreateOrUpdateCartRequest request,
+        [FromQuery] string? subdomain = null)
     {
         try
         {
-            var result = await _cartService.UpsertCartAsync(request);
+            Guid? storeId = null;
+            var resolvedSubdomain = ResolveStorefrontSubdomain(subdomain);
+
+            if (!string.IsNullOrWhiteSpace(resolvedSubdomain))
+            {
+                var normalizedSubdomain = resolvedSubdomain.Trim().ToLower();
+                var store = await _context.Stores
+                    .AsNoTracking()
+                    .SingleOrDefaultAsync(s => s.Subdomain.ToLower() == normalizedSubdomain);
+
+                if (store is null)
+                {
+                    return BadRequest("Store not found.");
+                }
+
+                storeId = store.Id;
+            }
+
+            var result = await _cartService.UpsertCartAsync(request, storeId);
 
             if (!result.Found || result.Cart is null)
             {
@@ -80,6 +189,28 @@ public class StorefrontController : ControllerBase
         {
             return BadRequest(ex.Message);
         }
+    }
+
+    private string? ResolveStorefrontSubdomain(string? subdomain)
+    {
+        if (!string.IsNullOrWhiteSpace(subdomain))
+        {
+            return subdomain;
+        }
+
+        if (Request.Headers.TryGetValue("X-Store-Subdomain", out var storeSubdomainHeader)
+            && !string.IsNullOrWhiteSpace(storeSubdomainHeader.ToString()))
+        {
+            return storeSubdomainHeader.ToString();
+        }
+
+        if (Request.Headers.TryGetValue("subdomain", out var subdomainHeader)
+            && !string.IsNullOrWhiteSpace(subdomainHeader.ToString()))
+        {
+            return subdomainHeader.ToString();
+        }
+
+        return null;
     }
 
     [HttpPost("orders")]
@@ -176,7 +307,30 @@ public class StorefrontController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
-        var result = await _orderService.GetOrdersAsync(status, page, pageSize);
+        if (!await _context.Stores.AnyAsync())
+        {
+            var legacyResult = await _orderService.GetOrdersAsync(status, page, pageSize);
+            return Ok(legacyResult);
+        }
+
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _context.Users.FindAsync(userId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!user.StoreId.HasValue)
+        {
+            return Forbid();
+        }
+
+        var result = await _orderService.GetOrdersAsync(status, page, pageSize, user.StoreId);
         return Ok(result);
     }
 

@@ -11,5 +11,4 @@ public class UpdateProductRequest
     public UnitType UnitType { get; set; }
     public decimal TaxRate { get; set; }
     public Guid CategoryId { get; set; }
-    public int Stock { get; set; }
 }

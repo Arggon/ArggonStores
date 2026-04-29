@@ -3,6 +3,7 @@ namespace ArggonStores.Domain.Entities;
 public class EcommerceCart
 {
     public Guid Id { get; set; }
+    public Guid? StoreId { get; set; }
     public string? CustomerEmail { get; set; }
     public decimal SubTotal { get; set; }
     public decimal TaxTotal { get; set; }

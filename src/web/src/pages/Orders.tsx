@@ -4,6 +4,7 @@ import { formatMoney } from '../utils/money';
 import type { EcommerceOrderStatus } from '../types/storefront';
 import { useSaleByExternalId } from '../hooks/useSaleByExternalId';
 import { Receipt } from '../components/Receipt';
+import { useAuth } from '../context/AuthContext';
 
 const STATUS_OPTIONS: { value: EcommerceOrderStatus | ''; label: string }[] = [
   { value: '', label: 'Todos los Pedidos' },
@@ -14,6 +15,7 @@ const STATUS_OPTIONS: { value: EcommerceOrderStatus | ''; label: string }[] = [
 ];
 
 export function Orders() {
+  const { storeId } = useAuth();
   const [statusFilter, setStatusFilter] = useState<EcommerceOrderStatus | ''>('');
   const [page, setPage] = useState(1);
   const PAGE_SIZE = 20;
@@ -22,6 +24,7 @@ export function Orders() {
     status: statusFilter || undefined,
     page,
     pageSize: PAGE_SIZE,
+    storeId,
   });
 
   const updateStatus = useUpdateOrderStatus();
@@ -80,6 +83,18 @@ export function Orders() {
     return labels[status] || status;
   };
 
+  if (!storeId) {
+    return (
+      <div className="flex flex-col items-center justify-center p-12 gap-4 text-center">
+        <span className="material-symbols-outlined text-5xl text-on-surface-variant">store_off</span>
+        <h2 className="text-xl font-semibold text-on-surface">Sin tienda asignada</h2>
+        <p className="text-sm text-on-surface-variant max-w-sm">
+          Tu cuenta no tiene una tienda configurada. Contacta al administrador para asignarte una tienda.
+        </p>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-6 p-6">
       {/* Header */}
@@ -87,7 +102,6 @@ export function Orders() {
         <h1 className="text-2xl font-bold font-headline text-on-surface">Pedidos</h1>
         <p className="text-sm text-on-surface-variant mt-0.5">Administrar pedidos de la tienda online</p>
       </div>
-
       {/* Stats */}
       <div className="flex gap-4">
         <div className="bg-surface-container-lowest rounded-xl p-5 flex items-center gap-4 border border-outline-variant/20 flex-1">
@@ -304,7 +318,7 @@ function SaleReceiptModal({ orderId, onClose }: { orderId: string; onClose: () =
     );
   }
 
-  return <Receipt sale={sale as any} onNewSale={onClose} />;
+  return <Receipt sale={sale} onNewSale={onClose} />;
 }
 
 export default Orders;

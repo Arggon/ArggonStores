@@ -14,10 +14,14 @@ const ManagerLayout = React.lazy(() =>
 );
 
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
-const Storefront = React.lazy(() => import('./pages/Storefront'));
+const NotFound = React.lazy(() => import('./pages/NotFound'));
 
 const Inventory = React.lazy(() =>
   import('./pages/Inventory').then((m) => ({ default: m.Inventory }))
+);
+
+const AdminInventory = React.lazy(() =>
+  import('./components/admin/InventoryManager').then((m) => ({ default: m.InventoryManager }))
 );
 
 const SalesHistory = React.lazy(() =>
@@ -28,7 +32,32 @@ const Orders = React.lazy(() =>
   import('./pages/Orders').then((m) => ({ default: m.Orders }))
 );
 
-// Configure React Query Client
+const MarketplaceHomepage = React.lazy(() =>
+  import('./pages/marketplace/Homepage').then((m) => ({ default: m.MarketplaceHomepage }))
+);
+
+const StoreSearch = React.lazy(() =>
+  import('./pages/marketplace/StoreSearch').then((m) => ({ default: m.StoreSearch }))
+);
+
+const Storefront = React.lazy(() =>
+  import('./pages/Storefront').then((m) => ({ default: m.default }))
+);
+
+const StoreDetail = React.lazy(() =>
+  import('./pages/marketplace/StoreDetail').then((m) => ({ default: m.StoreDetail }))
+);
+
+const StartSelling = React.lazy(() =>
+  import('./pages/marketplace/StartSelling').then((m) => ({ default: m.StartSelling }))
+);
+
+const CreateStore = React.lazy(() =>
+  import('./pages/marketplace/CreateStore').then((m) => ({ default: m.CreateStore }))
+);
+
+void StoreDetail;
+
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
@@ -66,14 +95,6 @@ export default function App() {
         <BrowserRouter>
           <Routes>
             <Route path="/login" element={<Login />} />
-            <Route
-              path="/store"
-              element={
-                <Suspense fallback={<div>Cargando...</div>}>
-                  <Storefront />
-                </Suspense>
-              }
-            />
 
             <Route
               path="/inventory/*"
@@ -120,6 +141,94 @@ export default function App() {
             </Route>
 
             <Route
+              path="/admin/*"
+              element={
+                <RoleProtectedRoute requiredRole="Manager">
+                  <Suspense fallback={<div>Cargando...</div>}>
+                    <ManagerLayout />
+                  </Suspense>
+                </RoleProtectedRoute>
+              }
+            >
+              <Route
+                index
+                element={
+                  <Suspense fallback={<div>Cargando...</div>}>
+                    <Dashboard />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="products"
+                element={
+                  <Suspense fallback={<div>Cargando...</div>}>
+                    <Inventory />
+                  </Suspense>
+                }
+              />
+              <Route
+                path="inventory"
+                element={
+                  <Suspense fallback={<div>Cargando...</div>}>
+                    <AdminInventory storeId="00000000-0000-0000-0000-000000000001" />
+                  </Suspense>
+                }
+              />
+            </Route>
+
+            <Route
+              path="/marketplace"
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <MarketplaceHomepage />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/marketplace/stores"
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <StoreSearch />
+                </Suspense>
+              }
+            />
+            <Route
+              path="/marketplace/stores/:subdomain"
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <Storefront />
+                </Suspense>
+              }
+            />
+
+            <Route
+              path="/marketplace/start-selling"
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <StartSelling />
+                </Suspense>
+              }
+            />
+
+            <Route
+              path="/marketplace/create-store"
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <CreateStore />
+                </Suspense>
+              }
+            />
+
+            <Route
+              path="/store"
+              element={
+                <Suspense fallback={<div>Cargando...</div>}>
+                  <NotFound />
+                </Suspense>
+              }
+            />
+
+            <Route
               path="/*"
               element={
                 <ProtectedRoute>
@@ -131,5 +240,5 @@ export default function App() {
         </BrowserRouter>
       </AuthProvider>
     </QueryClientProvider>
-  )
+  );
 }

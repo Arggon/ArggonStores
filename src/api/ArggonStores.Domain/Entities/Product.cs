@@ -12,8 +12,6 @@ public class Product
     public UnitType UnitType { get; set; }
     public decimal TaxRate { get; set; }
     public Guid CategoryId { get; set; }
-    public int MinStock { get; set; } = 10;
-    public decimal Stock { get; set; }
     public bool IsActive { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
@@ -21,4 +19,5 @@ public class Product
     // Navigation property
     public Category? Category { get; set; }
     public ICollection<StockMovement> StockMovements { get; set; } = [];
+    public ICollection<StoreProduct> StoreProducts { get; set; } = [];
 }

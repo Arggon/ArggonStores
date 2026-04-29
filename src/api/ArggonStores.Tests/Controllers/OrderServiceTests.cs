@@ -37,6 +37,7 @@ public class OrderServiceTests : IAsyncLifetime
     private static readonly Guid CartWithItemsId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
     private static readonly Guid CartEmptyId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
     private static readonly Guid SeededOrderId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
+    private static readonly Guid StoreId = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
 
     public OrderServiceTests()
     {
@@ -122,6 +123,11 @@ public class OrderServiceTests : IAsyncLifetime
         Assert.Equal(0.40m, order.TaxTotal);
         Assert.Equal(4.39m, order.Total);
         Assert.Single(order.Items);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var storedOrder = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
+        Assert.Equal(StoreId, storedOrder.StoreId);
     }
 
     [Fact]
@@ -266,7 +272,12 @@ public class OrderServiceTests : IAsyncLifetime
         Assert.NotNull(createdOrder);
 
         var productBefore = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        var stockBefore = productBefore.GetProperty("stock").GetDecimal();
+        Assert.NotNull(productBefore.GetProperty("id").GetString());
+
+        using var scopeBefore = _factory.Services.CreateScope();
+        var ctxBefore = scopeBefore.ServiceProvider.GetRequiredService<PosDbContext>();
+        var inventoryBefore = await ctxBefore.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
+        var stockBefore = inventoryBefore.Stock;
 
         var updateResponse = await _client.PutAsJsonAsync(
             $"/api/storefront/orders/{createdOrder.Id}/status",
@@ -281,7 +292,12 @@ public class OrderServiceTests : IAsyncLifetime
         Assert.NotNull(updatedOrder.PaidAt);
 
         var productAfter = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        var stockAfter = productAfter.GetProperty("stock").GetDecimal();
+        Assert.NotNull(productAfter.GetProperty("id").GetString());
+
+        using var scopeAfter = _factory.Services.CreateScope();
+        var ctxAfter = scopeAfter.ServiceProvider.GetRequiredService<PosDbContext>();
+        var inventoryAfter = await ctxAfter.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
+        var stockAfter = inventoryAfter.Stock;
         Assert.Equal(stockBefore - 1m, stockAfter);
     }
 
@@ -324,7 +340,12 @@ public class OrderServiceTests : IAsyncLifetime
             new UpdateOrderStatusRequest { Status = "Paid" });
 
         var productAfterPay = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        var stockAfterPay = productAfterPay.GetProperty("stock").GetDecimal();
+        Assert.NotNull(productAfterPay.GetProperty("id").GetString());
+
+        using var scopeAfterPay = _factory.Services.CreateScope();
+        var ctxAfterPay = scopeAfterPay.ServiceProvider.GetRequiredService<PosDbContext>();
+        var inventoryAfterPay = await ctxAfterPay.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
+        var stockAfterPay = inventoryAfterPay.Stock;
 
         var cancelResponse = await _client.PutAsJsonAsync(
             $"/api/storefront/orders/{createdOrder.Id}/status",
@@ -338,7 +359,12 @@ public class OrderServiceTests : IAsyncLifetime
         Assert.Equal("Refunded", cancelledOrder.PaymentStatus);
 
         var productAfterCancel = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        var stockAfterCancel = productAfterCancel.GetProperty("stock").GetDecimal();
+        Assert.NotNull(productAfterCancel.GetProperty("id").GetString());
+
+        using var scopeAfterCancel = _factory.Services.CreateScope();
+        var ctxAfterCancel = scopeAfterCancel.ServiceProvider.GetRequiredService<PosDbContext>();
+        var inventoryAfterCancel = await ctxAfterCancel.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
+        var stockAfterCancel = inventoryAfterCancel.Stock;
         Assert.Equal(stockAfterPay + 1m, stockAfterCancel);
     }
 
@@ -364,6 +390,17 @@ public class OrderServiceTests : IAsyncLifetime
         var produce = new Category { Id = ProduceCategoryId, Name = "Produce" };
         await context.Categories.AddRangeAsync(dairy, produce);
 
+        await context.Stores.AddAsync(new Store
+        {
+            Id = StoreId,
+            Name = "Order Test Store",
+            Address = "456 Checkout Rd",
+            Subdomain = "order-test-store",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        });
+
         await context.Products.AddRangeAsync(
             new Product
             {
@@ -372,7 +409,6 @@ public class OrderServiceTests : IAsyncLifetime
                 Name = "Whole Milk 1L",
                 CategoryId = DairyCategoryId,
                 Price = 3.99m,
-                Stock = 150m,
                 UnitType = UnitType.Unit,
                 TaxRate = 0.10m,
                 IsActive = true,
@@ -386,7 +422,6 @@ public class OrderServiceTests : IAsyncLifetime
                 Name = "Bananas",
                 CategoryId = ProduceCategoryId,
                 Price = 1.29m,
-                Stock = 100m,
                 UnitType = UnitType.Weight,
                 TaxRate = 0.10m,
                 IsActive = true,
@@ -402,6 +437,7 @@ public class OrderServiceTests : IAsyncLifetime
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
                 FullName = "Cashier One",
                 Role = UserRole.Cashier,
+                StoreId = StoreId,
                 IsActive = true,
                 CreatedAt = now
             },
@@ -412,13 +448,34 @@ public class OrderServiceTests : IAsyncLifetime
                 PasswordHash = BCrypt.Net.BCrypt.HashPassword("Manager123!"),
                 FullName = "Manager One",
                 Role = UserRole.Manager,
+                StoreId = StoreId,
                 IsActive = true,
                 CreatedAt = now
             });
 
+        await context.StoreProducts.AddAsync(new StoreProduct
+        {
+            Id = Guid.NewGuid(),
+            StoreId = StoreId,
+            ProductId = ProductMilkId,
+            AddedAt = now,
+            IsActive = true
+        });
+
+        await context.StoreInventories.AddAsync(new StoreInventory
+        {
+            Id = Guid.NewGuid(),
+            StoreId = StoreId,
+            ProductId = ProductMilkId,
+            Stock = 100m,
+            MinStock = 10,
+            UpdatedAt = now
+        });
+
         var cartWithItems = new EcommerceCart
         {
             Id = CartWithItemsId,
+            StoreId = StoreId,
             CustomerEmail = "john@example.com",
             SubTotal = 3.99m,
             TaxTotal = 0.40m,
@@ -460,6 +517,7 @@ public class OrderServiceTests : IAsyncLifetime
         var seededOrder = new EcommerceOrder
         {
             Id = SeededOrderId,
+            StoreId = StoreId,
             SourceCartId = CartWithItemsId,
             CustomerName = "Seeded Customer",
             CustomerEmail = "seeded@example.com",

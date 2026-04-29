@@ -16,7 +16,7 @@ public class SaleService
         _context = context;
     }
 
-    public async Task<CreateSaleResult?> CreateSaleAsync(CreateSaleRequest request, Guid cashierId)
+    public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId)
     {
         var existingSale = await GetSaleByExternalIdAsync(request.ExternalId);
         if (existingSale is not null)
@@ -32,6 +32,20 @@ public class SaleService
         var products = await _context.Products
             .Where(p => productIds.Contains(p.Id))
             .ToDictionaryAsync(p => p.Id);
+
+        var inventoryQuery = _context.StoreInventories
+            .AsNoTracking()
+            .Where(si => productIds.Contains(si.ProductId));
+
+        if (storeId != Guid.Empty)
+        {
+            inventoryQuery = inventoryQuery.Where(si => si.StoreId == storeId);
+        }
+
+        var availableStockByProduct = await inventoryQuery
+            .GroupBy(si => si.ProductId)
+            .Select(g => new { ProductId = g.Key, Stock = g.Sum(si => si.Stock) })
+            .ToDictionaryAsync(x => x.ProductId, x => x.Stock);
 
         var saleItems = new List<SaleItem>();
         decimal subtotal = 0m;
@@ -49,7 +63,8 @@ public class SaleService
                 throw new InvalidOperationException("Product not found.");
             }
 
-            if (product.Stock < requestItem.Quantity)
+            var availableStock = availableStockByProduct.TryGetValue(product.Id, out var stock) ? stock : 0m;
+            if (availableStock < requestItem.Quantity)
             {
                 throw new InvalidOperationException("Insufficient stock.");
             }
@@ -71,8 +86,17 @@ public class SaleService
                 Weight = product.UnitType == UnitType.Weight ? requestItem.Quantity : null
             });
 
-            product.Stock -= requestItem.Quantity;
-            product.UpdatedAt = now;
+            if (storeId != Guid.Empty)
+            {
+                var inventory = await _context.StoreInventories
+                    .FirstOrDefaultAsync(si => si.StoreId == storeId && si.ProductId == product.Id);
+
+                if (inventory is not null)
+                {
+                    inventory.Stock = Math.Max(0m, inventory.Stock - requestItem.Quantity);
+                    inventory.UpdatedAt = now;
+                }
+            }
         }
 
         subtotal = RoundMoney(subtotal);
@@ -89,6 +113,7 @@ public class SaleService
         {
             Id = Guid.NewGuid(),
             ExternalId = request.ExternalId,
+            StoreId = storeId,
             ReceiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}",
             CashierId = cashierId,
             SubTotal = subtotal,
@@ -147,12 +172,14 @@ public class SaleService
         int page,
         int pageSize,
         DateTime? fromDate,
-        DateTime? toDate)
+        DateTime? toDate,
+        Guid? storeId = null)
     {
         var query = _context.Sales
             .AsNoTracking()
             .Include(s => s.Items)
-            .Where(s => s.Status != SaleStatus.PendingSync);
+            .Where(s => s.Status != SaleStatus.PendingSync)
+            .Where(s => storeId == null || s.StoreId == storeId);
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -191,7 +218,7 @@ public class SaleService
         };
     }
 
-    public async Task<SalesStatsResponse> GetSalesStatsAsync()
+    public async Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null)
     {
         var now = DateTime.UtcNow;
         var currentStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
@@ -200,6 +227,7 @@ public class SaleService
 
         var currentSales = await _context.Sales
             .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= currentStart && s.CreatedAt < now)
+            .Where(s => storeId == null || s.StoreId == storeId)
             .ToListAsync();
         var currentRevenue = currentSales.Sum(s => s.Total);
         var currentCount = currentSales.Count;
@@ -207,6 +235,7 @@ public class SaleService
 
         var prevSales = await _context.Sales
             .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= prevMonthStart && s.CreatedAt < prevMonthEnd)
+            .Where(s => storeId == null || s.StoreId == storeId)
             .ToListAsync();
         var prevRevenue = prevSales.Sum(s => s.Total);
         var prevCount = prevSales.Count;
@@ -216,7 +245,8 @@ public class SaleService
         decimal? transactionChange = prevCount > 0 ? ((decimal)(currentCount - prevCount) / prevCount) * 100 : null;
         decimal? avgChange = prevAvg > 0 ? ((currentAvg - prevAvg) / prevAvg) * 100 : null;
 
-        var lowStockCount = await _context.Products.CountAsync(p => p.IsActive && p.Stock < 10);
+        var lowStockCount = await _context.StoreInventories
+            .CountAsync(si => (storeId == null || si.StoreId == storeId) && si.Stock > 0 && si.Stock < 10);
 
         return new SalesStatsResponse
         {
@@ -285,6 +315,7 @@ public class SaleService
         {
             Id = Guid.NewGuid(),
             ExternalId = order.Id,
+            StoreId = order.StoreId,
             ReceiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}",
             CashierId = cashierId,
             CashierName = cashierName ?? "Unknown",
