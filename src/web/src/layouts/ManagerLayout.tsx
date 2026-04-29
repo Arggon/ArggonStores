@@ -1,5 +1,6 @@
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
+import { useMyStore } from "../hooks/useMyStore";
 
 interface NavItem {
     icon: string;
@@ -18,7 +19,8 @@ const NAV_ITEMS: NavItem[] = [
 ];
 
 export function ManagerLayout() {
-    const { user, logout } = useAuth();
+    const { user, logout, storeId } = useAuth();
+    const { data: store } = useMyStore(storeId);
     const location = useLocation();
     const activeLabel =
         NAV_ITEMS.filter(
@@ -41,12 +43,14 @@ export function ManagerLayout() {
                     </span>
                 </div>
                 <div className="flex items-center gap-3">
-                    <Link
-                        to="/store"
-                        className="hidden rounded-full border border-white/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-200 transition-colors hover:bg-white/10 sm:inline-flex"
-                    >
-                        Ver Tienda
-                    </Link>
+                    {store?.subdomain && (
+                        <Link
+                            to={`/marketplace/stores/${store.subdomain}`}
+                            className="hidden rounded-full border border-white/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-200 transition-colors hover:bg-white/10 sm:inline-flex"
+                        >
+                            Ver Tienda
+                        </Link>
+                    )}
                     <Link
                         to="/"
                         className="hidden rounded-full border border-white/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-slate-200 transition-colors hover:bg-white/10 sm:inline-flex"
