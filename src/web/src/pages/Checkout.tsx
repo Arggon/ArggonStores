@@ -166,7 +166,7 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
                     onProductSelect={handleProductSelect}
                     onWeightRequired={handleWeightRequired}
                 />
-                <div className="flex-1 overflow-y-auto">
+                <div className="flex-1 min-h-0 overflow-y-auto">
                     <CartItemsGrid cart={cart} />
                 </div>
                 <div className="bg-surface-container-low rounded-3xl p-5 shadow-inner shrink-0">
@@ -179,8 +179,10 @@ export function Checkout({ enqueueAndTrySync, lastSyncError }: CheckoutProps) {
                 </div>
             </section>
 
-            <div className="col-span-4 flex flex-col gap-4">
-                <Cart cart={cart} />
+            <div className="col-span-4 flex flex-col gap-4 h-full overflow-hidden">
+                <div className="flex-1 min-h-0 overflow-hidden">
+                    <Cart cart={cart} />
+                </div>
                 <CheckoutPanel
                     cart={cart}
                     onPayClick={() => setShowPayModal(true)}
