@@ -36,9 +36,20 @@ public class SalesController : ControllerBase
             return Unauthorized();
         }
 
+        var user = await _context.Users.FindAsync(cashierId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!user.StoreId.HasValue)
+        {
+            return Forbid();
+        }
+
         try
         {
-            var result = await _saleService.CreateSaleAsync(request, cashierId);
+            var result = await _saleService.CreateSaleAsync(user.StoreId.Value, request, cashierId);
             if (result is null)
             {
                 return BadRequest();

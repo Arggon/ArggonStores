@@ -55,7 +55,6 @@ public class ProductService
                 UnitType = p.UnitType.ToString(),
                 TaxRate = p.TaxRate,
                 CategoryId = p.CategoryId,
-                Stock = p.Stock,
                 IsActive = p.IsActive,
                 Category = p.Category == null ? null : new CategoryDto
                 {
@@ -94,7 +93,6 @@ public class ProductService
             UnitType = product.UnitType.ToString(),
             TaxRate = product.TaxRate,
             CategoryId = product.CategoryId,
-            Stock = product.Stock,
             IsActive = product.IsActive,
             Category = product.Category == null ? null : new CategoryDto
             {
@@ -124,7 +122,6 @@ public class ProductService
             UnitType = product.UnitType.ToString(),
             TaxRate = product.TaxRate,
             CategoryId = product.CategoryId,
-            Stock = product.Stock,
             IsActive = product.IsActive,
             CreatedAt = product.CreatedAt,
             UpdatedAt = product.UpdatedAt,
@@ -145,9 +142,6 @@ public class ProductService
         if (request.Price <= 0)
             throw new InvalidOperationException("Price must be greater than zero.");
 
-        if (request.Stock < 0)
-            throw new InvalidOperationException("Stock cannot be negative.");
-
         var categoryExists = await _context.Categories.AnyAsync(c => c.Id == request.CategoryId);
         if (!categoryExists)
             throw new InvalidOperationException("Category not found.");
@@ -162,7 +156,6 @@ public class ProductService
             UnitType = request.UnitType,
             TaxRate = request.TaxRate,
             CategoryId = request.CategoryId,
-            Stock = (decimal)request.Stock,
             IsActive = true,
             CreatedAt = DateTime.UtcNow,
             UpdatedAt = DateTime.UtcNow
@@ -194,9 +187,6 @@ public class ProductService
         if (request.Price <= 0)
             throw new InvalidOperationException("Price must be greater than zero.");
 
-        if (request.Stock < 0)
-            throw new InvalidOperationException("Stock cannot be negative.");
-
         var categoryExists = await _context.Categories.AnyAsync(c => c.Id == request.CategoryId);
         if (!categoryExists)
             throw new InvalidOperationException("Category not found.");
@@ -208,7 +198,6 @@ public class ProductService
         product.UnitType = request.UnitType;
         product.TaxRate = request.TaxRate;
         product.CategoryId = request.CategoryId;
-        product.Stock = (decimal)request.Stock;
         product.UpdatedAt = DateTime.UtcNow;
 
         try

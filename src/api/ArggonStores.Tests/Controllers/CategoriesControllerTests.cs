@@ -231,7 +231,6 @@ public class CategoriesControllerTests : IAsyncLifetime
             Name = "Whole Milk",
             CategoryId = sub.Id,
             Price = 2.99m,
-            Stock = 50m,
             UnitType = UnitType.Unit,
             TaxRate = 0.10m,
             IsActive = true,

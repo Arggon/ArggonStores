@@ -41,7 +41,6 @@ public class StoreProductService
             UnitType = p.UnitType.ToString(),
             TaxRate = p.TaxRate,
             CategoryId = p.CategoryId,
-            Stock = p.Stock,
             IsActive = p.IsActive,
             Category = p.Category == null ? null : new CategoryDto
             {

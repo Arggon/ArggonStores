@@ -87,7 +87,7 @@ public class StorefrontController : ControllerBase
             select new
             {
                 Product = p,
-                AvailableStock = si != null ? si.Stock : p.Stock
+                AvailableStock = si != null ? si.Stock : 0
             };
 
         if (!string.IsNullOrWhiteSpace(search))

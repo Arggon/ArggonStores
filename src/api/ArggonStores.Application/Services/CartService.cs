@@ -150,37 +150,29 @@ public class CartService
         IReadOnlyCollection<Guid> productIds,
         Guid? storeId)
     {
+        var query = _context.StoreInventories
+            .AsNoTracking()
+            .Where(si => productIds.Contains(si.ProductId));
+
         if (storeId.HasValue)
         {
-            var storeIdValue = storeId.Value;
-
-            return await _context.Products
-                .AsNoTracking()
-                .Where(p => p.IsActive && productIds.Contains(p.Id))
-                .Where(p => _context.StoreProducts.Any(sp => sp.StoreId == storeIdValue && sp.ProductId == p.Id && sp.IsActive))
-                .Select(p => new ProductAvailability(
-                    p.Id,
-                    p.Name,
-                    p.Barcode,
-                    p.Price,
-                    p.TaxRate,
-                    _context.StoreInventories
-                        .Where(si => si.StoreId == storeIdValue && si.ProductId == p.Id)
-                        .Select(si => (decimal?)si.Stock)
-                        .FirstOrDefault() ?? p.Stock))
-                .ToDictionaryAsync(p => p.ProductId);
+            query = query.Where(si => si.StoreId == storeId.Value);
         }
 
-        return await _context.Products
-            .AsNoTracking()
-            .Where(p => p.IsActive && productIds.Contains(p.Id))
-            .Select(p => new ProductAvailability(
-                p.Id,
-                p.Name,
-                p.Barcode,
-                p.Price,
-                p.TaxRate,
-                p.Stock))
+        return await query
+            .Join(
+                _context.Products.AsNoTracking(),
+                inventory => inventory.ProductId,
+                product => product.Id,
+                (inventory, product) => new { inventory, product })
+            .GroupBy(x => x.inventory.ProductId)
+            .Select(g => new ProductAvailability(
+                g.Key,
+                g.First().product.Name,
+                g.First().product.Barcode,
+                g.First().product.Price,
+                g.First().product.TaxRate,
+                g.Sum(x => x.inventory.Stock)))
             .ToDictionaryAsync(p => p.ProductId);
     }
 

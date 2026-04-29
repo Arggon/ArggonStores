@@ -272,7 +272,12 @@ public class OrderServiceTests : IAsyncLifetime
         Assert.NotNull(createdOrder);
 
         var productBefore = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        var stockBefore = productBefore.GetProperty("stock").GetDecimal();
+        Assert.NotNull(productBefore.GetProperty("id").GetString());
+
+        using var scopeBefore = _factory.Services.CreateScope();
+        var ctxBefore = scopeBefore.ServiceProvider.GetRequiredService<PosDbContext>();
+        var inventoryBefore = await ctxBefore.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
+        var stockBefore = inventoryBefore.Stock;
 
         var updateResponse = await _client.PutAsJsonAsync(
             $"/api/storefront/orders/{createdOrder.Id}/status",
@@ -287,7 +292,12 @@ public class OrderServiceTests : IAsyncLifetime
         Assert.NotNull(updatedOrder.PaidAt);
 
         var productAfter = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        var stockAfter = productAfter.GetProperty("stock").GetDecimal();
+        Assert.NotNull(productAfter.GetProperty("id").GetString());
+
+        using var scopeAfter = _factory.Services.CreateScope();
+        var ctxAfter = scopeAfter.ServiceProvider.GetRequiredService<PosDbContext>();
+        var inventoryAfter = await ctxAfter.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
+        var stockAfter = inventoryAfter.Stock;
         Assert.Equal(stockBefore - 1m, stockAfter);
     }
 
@@ -330,7 +340,12 @@ public class OrderServiceTests : IAsyncLifetime
             new UpdateOrderStatusRequest { Status = "Paid" });
 
         var productAfterPay = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        var stockAfterPay = productAfterPay.GetProperty("stock").GetDecimal();
+        Assert.NotNull(productAfterPay.GetProperty("id").GetString());
+
+        using var scopeAfterPay = _factory.Services.CreateScope();
+        var ctxAfterPay = scopeAfterPay.ServiceProvider.GetRequiredService<PosDbContext>();
+        var inventoryAfterPay = await ctxAfterPay.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
+        var stockAfterPay = inventoryAfterPay.Stock;
 
         var cancelResponse = await _client.PutAsJsonAsync(
             $"/api/storefront/orders/{createdOrder.Id}/status",
@@ -344,7 +359,12 @@ public class OrderServiceTests : IAsyncLifetime
         Assert.Equal("Refunded", cancelledOrder.PaymentStatus);
 
         var productAfterCancel = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        var stockAfterCancel = productAfterCancel.GetProperty("stock").GetDecimal();
+        Assert.NotNull(productAfterCancel.GetProperty("id").GetString());
+
+        using var scopeAfterCancel = _factory.Services.CreateScope();
+        var ctxAfterCancel = scopeAfterCancel.ServiceProvider.GetRequiredService<PosDbContext>();
+        var inventoryAfterCancel = await ctxAfterCancel.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
+        var stockAfterCancel = inventoryAfterCancel.Stock;
         Assert.Equal(stockAfterPay + 1m, stockAfterCancel);
     }
 
@@ -389,7 +409,6 @@ public class OrderServiceTests : IAsyncLifetime
                 Name = "Whole Milk 1L",
                 CategoryId = DairyCategoryId,
                 Price = 3.99m,
-                Stock = 150m,
                 UnitType = UnitType.Unit,
                 TaxRate = 0.10m,
                 IsActive = true,
@@ -403,7 +422,6 @@ public class OrderServiceTests : IAsyncLifetime
                 Name = "Bananas",
                 CategoryId = ProduceCategoryId,
                 Price = 1.29m,
-                Stock = 100m,
                 UnitType = UnitType.Weight,
                 TaxRate = 0.10m,
                 IsActive = true,
@@ -449,7 +467,8 @@ public class OrderServiceTests : IAsyncLifetime
             Id = Guid.NewGuid(),
             StoreId = StoreId,
             ProductId = ProductMilkId,
-            Stock = 10,
+            Stock = 100m,
+            MinStock = 10,
             UpdatedAt = now
         });
 

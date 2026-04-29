@@ -23,7 +23,7 @@ public class StorefrontProductService
         var query = _context.Products
             .AsNoTracking()
             .Include(p => p.Category)
-            .Where(p => p.IsActive && p.Stock > 0);
+            .Where(p => p.IsActive && _context.StoreInventories.Any(si => si.ProductId == p.Id && si.Stock > 0));
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -38,6 +38,15 @@ public class StorefrontProductService
 
         var totalCount = await query.CountAsync();
         var products = await query
+            .Select(p => new
+            {
+                Product = p,
+                Name = p.Name,
+                AvailableStock = _context.StoreInventories
+                    .Where(si => si.ProductId == p.Id)
+                    .Select(si => (decimal?)si.Stock)
+                    .Sum() ?? 0m
+            })
             .OrderBy(p => p.Name)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
@@ -45,7 +54,7 @@ public class StorefrontProductService
 
         return new PaginatedResponse<StorefrontProductDto>
         {
-            Items = products.Select(MapStorefrontProduct).ToList(),
+            Items = products.Select(p => MapStorefrontProduct(p.Product, p.AvailableStock)).ToList(),
             Page = page,
             PageSize = pageSize,
             TotalCount = totalCount
@@ -57,12 +66,21 @@ public class StorefrontProductService
         var product = await _context.Products
             .AsNoTracking()
             .Include(p => p.Category)
-            .SingleOrDefaultAsync(p => p.Id == id && p.IsActive);
+            .Where(p => p.Id == id && p.IsActive)
+            .Select(p => new
+            {
+                Product = p,
+                AvailableStock = _context.StoreInventories
+                    .Where(si => si.ProductId == p.Id)
+                    .Select(si => (decimal?)si.Stock)
+                    .Sum() ?? 0m
+            })
+            .SingleOrDefaultAsync();
 
-        return product is null ? null : MapStorefrontProduct(product);
+        return product is null ? null : MapStorefrontProduct(product.Product, product.AvailableStock);
     }
 
-    private static StorefrontProductDto MapStorefrontProduct(Product product)
+    private static StorefrontProductDto MapStorefrontProduct(Product product, decimal availableStock)
     {
         return new StorefrontProductDto
         {
@@ -74,8 +92,8 @@ public class StorefrontProductService
             TaxRate = product.TaxRate,
             UnitType = product.UnitType.ToString(),
             CategoryName = product.Category?.Name,
-            AvailableStock = product.Stock,
-            InStock = product.Stock > 0
+            AvailableStock = availableStock,
+            InStock = availableStock > 0
         };
     }
 

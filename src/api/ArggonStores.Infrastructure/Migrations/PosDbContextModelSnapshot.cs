@@ -330,11 +330,6 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnType("boolean")
                         .HasDefaultValue(true);
 
-                    b.Property<int>("MinStock")
-                        .ValueGeneratedOnAdd()
-                        .HasColumnType("integer")
-                        .HasDefaultValue(10);
-
                     b.Property<string>("Name")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -342,9 +337,6 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.Property<decimal>("Price")
                         .HasColumnType("decimal(18,2)");
-
-                    b.Property<decimal>("Stock")
-                        .HasColumnType("decimal(18,3)");
 
                     b.Property<decimal>("TaxRate")
                         .HasColumnType("decimal(18,2)");
@@ -581,8 +573,8 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<Guid>("ProductId")
                         .HasColumnType("uuid");
 
-                    b.Property<int>("Stock")
-                        .HasColumnType("integer");
+                    b.Property<decimal>("Stock")
+                        .HasColumnType("decimal(18,3)");
 
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uuid");

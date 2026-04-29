@@ -457,7 +457,6 @@ public class CartServiceTests : IAsyncLifetime
                 Name = "Whole Milk 1L",
                 CategoryId = DairyCategoryId,
                 Price = 3.99m,
-                Stock = 150m,
                 UnitType = UnitType.Unit,
                 TaxRate = 0.10m,
                 IsActive = true,
@@ -471,7 +470,6 @@ public class CartServiceTests : IAsyncLifetime
                 Name = "Bananas",
                 CategoryId = ProduceCategoryId,
                 Price = 1.29m,
-                Stock = 100m,
                 UnitType = UnitType.Weight,
                 TaxRate = 0.10m,
                 IsActive = true,
@@ -485,7 +483,6 @@ public class CartServiceTests : IAsyncLifetime
                 Name = "Sourdough Bread",
                 CategoryId = BakeryCategoryId,
                 Price = 4.50m,
-                Stock = 30m,
                 UnitType = UnitType.Unit,
                 TaxRate = 0.05m,
                 IsActive = true,
@@ -499,7 +496,6 @@ public class CartServiceTests : IAsyncLifetime
                 Name = "Discontinued Cheese",
                 CategoryId = DairyCategoryId,
                 Price = 5.99m,
-                Stock = 10m,
                 UnitType = UnitType.Unit,
                 TaxRate = 0.10m,
                 IsActive = false,
@@ -513,7 +509,6 @@ public class CartServiceTests : IAsyncLifetime
                 Name = "Organic Apples",
                 CategoryId = ProduceCategoryId,
                 Price = 3.49m,
-                Stock = 0m,
                 UnitType = UnitType.Weight,
                 TaxRate = 0.05m,
                 IsActive = true,
@@ -545,7 +540,8 @@ public class CartServiceTests : IAsyncLifetime
                 Id = Guid.NewGuid(),
                 StoreId = StoreId,
                 ProductId = ProductMilkId,
-                Stock = 5,
+                Stock = 5m,
+                MinStock = 10,
                 UpdatedAt = now
             },
             new StoreInventory
@@ -553,7 +549,8 @@ public class CartServiceTests : IAsyncLifetime
                 Id = Guid.NewGuid(),
                 StoreId = StoreId,
                 ProductId = ProductBreadId,
-                Stock = 2,
+                Stock = 100m,
+                MinStock = 10,
                 UpdatedAt = now
             });
 

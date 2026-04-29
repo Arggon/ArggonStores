@@ -116,27 +116,18 @@ public class OrderService
         IReadOnlyCollection<Guid> productIds,
         Guid? storeId)
     {
+        var query = _context.StoreInventories
+            .AsNoTracking()
+            .Where(si => productIds.Contains(si.ProductId));
+
         if (storeId.HasValue)
         {
-            var storeIdValue = storeId.Value;
-
-            return await _context.Products
-                .AsNoTracking()
-                .Where(p => p.IsActive && productIds.Contains(p.Id))
-                .Where(p => _context.StoreProducts.Any(sp => sp.StoreId == storeIdValue && sp.ProductId == p.Id && sp.IsActive))
-                .Select(p => new ProductAvailability(
-                    p.Id,
-                    _context.StoreInventories
-                        .Where(si => si.StoreId == storeIdValue && si.ProductId == p.Id)
-                        .Select(si => (decimal?)si.Stock)
-                        .FirstOrDefault() ?? p.Stock))
-                .ToDictionaryAsync(p => p.ProductId);
+            query = query.Where(si => si.StoreId == storeId.Value);
         }
 
-        return await _context.Products
-            .AsNoTracking()
-            .Where(p => p.IsActive && productIds.Contains(p.Id))
-            .Select(p => new ProductAvailability(p.Id, p.Stock))
+        return await query
+            .GroupBy(si => si.ProductId)
+            .Select(g => new ProductAvailability(g.Key, g.Sum(si => si.Stock)))
             .ToDictionaryAsync(p => p.ProductId);
     }
 
@@ -252,8 +243,12 @@ public class OrderService
                 var product = await _context.Products.FindAsync(item.ProductId);
                 if (product != null)
                 {
-                    product.Stock -= item.Quantity;
-                    if (product.Stock < 0) product.Stock = 0;
+                    var inventory = await _context.StoreInventories.FirstOrDefaultAsync(si => si.StoreId == order.StoreId && si.ProductId == product.Id);
+                    if (inventory != null)
+                    {
+                        inventory.Stock -= item.Quantity;
+                        if (inventory.Stock < 0) inventory.Stock = 0;
+                    }
                 }
             }
 
@@ -266,7 +261,11 @@ public class OrderService
                 var product = await _context.Products.FindAsync(item.ProductId);
                 if (product != null)
                 {
-                    product.Stock += item.Quantity;
+                    var inventory = await _context.StoreInventories.FirstOrDefaultAsync(si => si.StoreId == order.StoreId && si.ProductId == product.Id);
+                    if (inventory != null)
+                    {
+                        inventory.Stock += item.Quantity;
+                    }
                 }
             }
             order.PaymentStatus = PaymentStatus.Refunded;
@@ -329,11 +328,13 @@ public class OrderService
             {
                 foreach (var item in order.Items)
                 {
-                    var product = await _context.Products.FindAsync(item.ProductId);
-                    if (product != null)
+                    var inventory = await _context.StoreInventories
+                        .FirstOrDefaultAsync(si => si.StoreId == order.StoreId && si.ProductId == item.ProductId);
+                    if (inventory != null)
                     {
-                        product.Stock -= item.Quantity;
-                        if (product.Stock < 0) product.Stock = 0;
+                        inventory.Stock -= item.Quantity;
+                        if (inventory.Stock < 0) inventory.Stock = 0;
+                        inventory.UpdatedAt = now;
                     }
                 }
 

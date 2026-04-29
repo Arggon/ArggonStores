@@ -22,6 +22,6 @@ public class StoreProductResult
     public Guid StoreId { get; set; }
     public string StoreName { get; set; } = string.Empty;
     public string Subdomain { get; set; } = string.Empty;
-    public int Stock { get; set; }
+    public decimal Stock { get; set; }
     public double? Distance { get; set; }
 }

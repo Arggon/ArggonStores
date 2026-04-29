@@ -318,7 +318,7 @@ function SaleReceiptModal({ orderId, onClose }: { orderId: string; onClose: () =
     );
   }
 
-  return <Receipt sale={sale as any} onNewSale={onClose} />;
+  return <Receipt sale={sale} onNewSale={onClose} />;
 }
 
 export default Orders;

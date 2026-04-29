@@ -1,12 +1,12 @@
 import type { FC } from 'react';
-import type { CreateSaleResponse } from '../types/sale';
+import type { CreateSaleResponse, Sale } from '../types/sale';
 import { formatMoney } from '../utils/money';
 import { Button } from './ui/Button';
 
 import '../print.css';
 
 interface ReceiptProps {
-  sale: CreateSaleResponse;
+  sale: CreateSaleResponse | Sale;
   onNewSale: () => void;
 }
 

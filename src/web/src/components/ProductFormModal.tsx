@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useCategories } from '../hooks/useCategories';
-import { useCreateProduct, useUpdateProduct } from '../hooks/useProducts';
 import { useUpdateStoreInventory } from '../hooks/useStoreInventory';
+import { useCreateProduct, useUpdateProduct } from '../hooks/useProducts';
 import type { ProductDetailDto, CreateProductRequest } from '../types/inventory';
 import type { UnitType } from '../types/product';
 
@@ -23,7 +23,6 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
   const [unitType, setUnitType] = useState<UnitType>('Unit');
   const [taxRate, setTaxRate] = useState('0');
   const [categoryId, setCategoryId] = useState('');
-  const [stock, setStock] = useState('0');
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [apiError, setApiError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -43,7 +42,6 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
       setUnitType(product.unitType);
       setTaxRate(String(product.taxRate));
       setCategoryId(product.categoryId);
-      setStock(String(product.stock));
       setErrors({});
       setApiError(null);
     }
@@ -58,7 +56,6 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
       setUnitType('Unit');
       setTaxRate('0');
       setCategoryId('');
-      setStock('0');
       setErrors({});
       setApiError(null);
     }
@@ -79,7 +76,6 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
     if (!name.trim()) newErrors.name = 'El nombre es requerido';
     if (!price || parseFloat(price) <= 0) newErrors.price = 'El precio debe ser mayor a 0';
     if (!categoryId) newErrors.categoryId = 'La categoría es requerida';
-    if (parseInt(stock, 10) < 0) newErrors.stock = 'El stock debe ser 0 o mayor';
     if (Object.keys(newErrors).length > 0) { setErrors(newErrors); return; }
 
     const formData: CreateProductRequest = {
@@ -90,7 +86,6 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
       unitType,
       taxRate: parseFloat(taxRate) || 0,
       categoryId,
-      stock: parseInt(stock, 10) || 0,
     };
 
     try {
@@ -106,7 +101,7 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
           await updateStoreInventory.mutateAsync({
             storeId,
             productId,
-            stock: parseInt(stock, 10) || 0,
+            stock: 0,
             minStock: 0,
           });
           queryClient.invalidateQueries({ queryKey: ['dashboard', 'stats'] });
@@ -186,11 +181,6 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
                 <option value="Unit">Unidad</option>
                 <option value="Weight">Peso</option>
               </select>
-            </div>
-            <div>
-              <label htmlFor="product-stock" className={labelClass}>Stock <span className="text-error">*</span></label>
-              <input id="product-stock" type="number" min="0" value={stock} onChange={e => setStock(e.target.value)} className={inputClass} />
-              {errors.stock && <p className="text-error text-sm mt-1">{errors.stock}</p>}
             </div>
           </div>
 

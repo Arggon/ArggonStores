@@ -51,12 +51,6 @@ public class PosDbContext : DbContext
             entity.Property(p => p.TaxRate)
                 .HasColumnType("decimal(18,2)");
 
-            entity.Property(p => p.Stock)
-                .HasColumnType("decimal(18,3)");
-
-            entity.Property(p => p.MinStock)
-                .HasDefaultValue(10);
-
             entity.Property(p => p.UnitType)
                 .HasConversion<int>();
 
@@ -519,6 +513,9 @@ public class PosDbContext : DbContext
 
             entity.Property(si => si.UpdatedAt)
                 .IsRequired();
+
+            entity.Property(si => si.Stock)
+                .HasColumnType("decimal(18,3)");
 
             entity.Property(si => si.MinStock)
                 .HasDefaultValue(10);

@@ -87,7 +87,31 @@ public class DataSeederTests : IAsyncLifetime
         Assert.Equal("Whole Milk 1L", product.Name);
         Assert.Equal(3.99m, product.Price);
         Assert.Equal(UnitType.Unit, product.UnitType);
-        Assert.Equal(150m, product.Stock);
+
+        // Verify stock is in StoreInventory, not Product
+        var store = await _context.Stores.FirstOrDefaultAsync(s => s.Subdomain == "principal");
+        Assert.NotNull(store);
+        var inventory = await _context.StoreInventories
+            .FirstOrDefaultAsync(si => si.StoreId == store!.Id && si.ProductId == product!.Id);
+        Assert.NotNull(inventory);
+        Assert.Equal(150m, inventory.Stock);
+    }
+
+    [Fact]
+    public async Task SeedAsync_Creates_Default_Store_And_Linked_Inventory()
+    {
+        var store = await _context.Stores.FirstOrDefaultAsync(s => s.Subdomain == "principal");
+        Assert.NotNull(store);
+
+        var manager = await _context.Users.FirstOrDefaultAsync(u => u.Username == "manager1");
+        var cashier = await _context.Users.FirstOrDefaultAsync(u => u.Username == "cashier1");
+        Assert.Equal(store!.Id, manager!.StoreId);
+        Assert.Equal(store.Id, cashier!.StoreId);
+
+        var storeProductCount = await _context.StoreProducts.CountAsync(sp => sp.StoreId == store.Id && sp.IsActive);
+        var inventoryCount = await _context.StoreInventories.CountAsync(si => si.StoreId == store.Id);
+        Assert.Equal(await _context.Products.CountAsync(), storeProductCount);
+        Assert.Equal(await _context.Products.CountAsync(), inventoryCount);
     }
 
     [Fact]

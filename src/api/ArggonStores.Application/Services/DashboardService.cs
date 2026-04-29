@@ -83,8 +83,8 @@ public class DashboardService
                     item.ProductId,
                     item.ProductName,
                     item.Barcode,
-                    item.CurrentStock,
-                    item.MinStock,
+                    (int)decimal.Truncate(item.CurrentStock),
+                    (int)decimal.Truncate(item.MinStock),
                     item.CategoryName))
                 .ToListAsync();
 
@@ -162,7 +162,7 @@ public class DashboardService
                 .Take(3)
                 .Select(category => new CategoryStockDto(
                     category.CategoryName,
-                    category.TotalStock,
+                    (int)decimal.Truncate(category.TotalStock),
                     totalStock > 0 ? decimal.Round((decimal)category.TotalStock / totalStock * 100m, 2) : 0m))
                 .ToList();
 
@@ -174,7 +174,7 @@ public class DashboardService
             {
                 stockByCategory.Add(new CategoryStockDto(
                     "Other",
-                    otherStock,
+                    (int)decimal.Truncate(otherStock),
                     totalStock > 0 ? decimal.Round((decimal)otherStock / totalStock * 100m, 2) : 0m));
             }
 
@@ -228,41 +228,48 @@ public class DashboardService
                 .AsNoTracking()
                 .CountAsync(p => p.IsActive);
 
-            var inventoryValue = await _db.Products
+            var inventoryValue = await _db.StoreInventories
                 .AsNoTracking()
-                .Where(p => p.IsActive)
-                .Select(p => (decimal?)(p.Price * p.Stock))
+                .Join(
+                    _db.Products.AsNoTracking(),
+                    inventory => inventory.ProductId,
+                    product => product.Id,
+                    (inventory, product) => new { inventory.Stock, product.Price })
+                .Select(item => (decimal?)(item.Stock * item.Price))
                 .SumAsync() ?? 0m;
 
-            var lowStockCount = await _db.Products
+            var lowStockCount = await _db.StoreInventories
                 .AsNoTracking()
-                .CountAsync(p => p.IsActive && p.Stock > 0 && p.Stock <= p.MinStock);
+                .CountAsync(inventory => inventory.Stock > 0 && inventory.Stock <= 10);
 
-            var outOfStockCount = await _db.Products
+            var outOfStockCount = await _db.StoreInventories
                 .AsNoTracking()
-                .CountAsync(p => p.IsActive && p.Stock == 0);
+                .CountAsync(inventory => inventory.Stock == 0);
 
-            var criticalStockAlerts = (await _db.Products
+            var criticalStockAlerts = (await _db.StoreInventories
                 .AsNoTracking()
-                .Include(p => p.Category)
-                .Where(p => p.IsActive && p.Stock <= p.MinStock)
-                .OrderBy(p => p.Stock)
+                .Where(inventory => inventory.Stock <= 10)
+                .Join(
+                    _db.Products.AsNoTracking().Include(p => p.Category),
+                    inventory => inventory.ProductId,
+                    product => product.Id,
+                    (inventory, product) => new
+                    {
+                        product.Id,
+                        product.Name,
+                        product.Barcode,
+                        CurrentStock = inventory.Stock,
+                        MinStock = inventory.MinStock,
+                        CategoryName = product.Category != null ? product.Category.Name : "Uncategorized"
+                    })
+                .OrderBy(item => item.CurrentStock)
                 .Take(5)
-                .Select(p => new
-                {
-                    p.Id,
-                    p.Name,
-                    p.Barcode,
-                    p.Stock,
-                    p.MinStock,
-                    CategoryName = p.Category != null ? p.Category.Name : "Uncategorized"
-                })
                 .ToListAsync())
                 .Select(p => new CriticalStockAlertDto(
                     p.Id,
                     p.Name,
                     p.Barcode,
-                    (int)decimal.Truncate(p.Stock),
+                    (int)decimal.Truncate(p.CurrentStock),
                     p.MinStock,
                     p.CategoryName))
                 .ToList();
@@ -311,11 +318,18 @@ public class DashboardService
                 .Take(10)
                 .ToList();
 
-            var categoryTotals = await _db.Products
+            var categoryTotals = await _db.StoreInventories
                 .AsNoTracking()
-                .Where(p => p.IsActive)
-                .Include(p => p.Category)
-                .GroupBy(p => p.Category != null ? p.Category.Name : "Uncategorized")
+                .Join(
+                    _db.Products.AsNoTracking().Include(p => p.Category),
+                    inventory => inventory.ProductId,
+                    product => product.Id,
+                    (inventory, product) => new
+                    {
+                        inventory.Stock,
+                        CategoryName = product.Category != null ? product.Category.Name : "Uncategorized"
+                    })
+                .GroupBy(p => p.CategoryName)
                 .Select(group => new
                 {
                     CategoryName = group.Key,
@@ -361,9 +375,8 @@ public class DashboardService
                 .Select(si => (double?)si.Quantity)
                 .SumAsync() ?? 0d;
 
-            var averageInventory = await _db.Products
+            var averageInventory = await _db.StoreInventories
                 .AsNoTracking()
-                .Where(p => p.IsActive)
                 .Select(p => (double?)p.Stock)
                 .SumAsync() ?? 0d;
 
