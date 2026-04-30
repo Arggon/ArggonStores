@@ -61,7 +61,29 @@ public class PaymentServiceTests
     {
         var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
         await using var context = CreateContext(dbName);
-        var order = CreateOrder();
+        var storeId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var store = new Store
+        {
+            Id = storeId,
+            Name = "Test Store",
+            Address = "123 Test St",
+            Subdomain = "test",
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        };
+        var inventory = new StoreInventory
+        {
+            Id = Guid.NewGuid(),
+            StoreId = storeId,
+            ProductId = productId,
+            Stock = 100m,
+            MinStock = 10,
+            UpdatedAt = DateTime.UtcNow
+        };
+        var order = CreateOrder(storeId, productId);
+        await context.Stores.AddAsync(store);
+        await context.StoreInventories.AddAsync(inventory);
         await context.EcommerceOrders.AddAsync(order);
         await context.SaveChangesAsync();
 
@@ -87,12 +109,13 @@ public class PaymentServiceTests
         return context;
     }
 
-    private static EcommerceOrder CreateOrder()
+    private static EcommerceOrder CreateOrder(Guid? storeId = null, Guid? productId = null)
     {
         var now = DateTime.UtcNow;
         var order = new EcommerceOrder
         {
             Id = Guid.NewGuid(),
+            StoreId = storeId,
             CustomerName = "Jane Doe",
             CustomerEmail = "jane@example.com",
             FulfillmentMethod = FulfillmentMethod.Pickup,
@@ -108,7 +131,7 @@ public class PaymentServiceTests
                 new EcommerceOrderItem
                 {
                     Id = Guid.NewGuid(),
-                    ProductId = Guid.NewGuid(),
+                    ProductId = productId ?? Guid.NewGuid(),
                     ProductName = "Test Product",
                     Barcode = "1234567890",
                     UnitPrice = 10m,

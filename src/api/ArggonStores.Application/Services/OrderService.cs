@@ -3,6 +3,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage;
 
 namespace ArggonStores.Application.Services;
 
@@ -218,67 +219,134 @@ public class OrderService
 
     public async Task<EcommerceOrderDto> UpdateOrderStatusAsync(Guid id, string newStatusValue, string? processedByUserId, Guid? storeId = null)
     {
-        var order = await _context.EcommerceOrders
-            .Include(o => o.Items)
-            .Include(o => o.PaymentTransactions)
-            .SingleOrDefaultAsync(o => o.Id == id);
+        var supportsTransaction = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
+        IDbContextTransaction? transaction = null;
+        var now = DateTime.UtcNow;
+        Guid? parsedProcessedByUserId = processedByUserId != null && Guid.TryParse(processedByUserId, out var parsedUserId)
+            ? parsedUserId
+            : null;
 
-        if (order is null || (storeId.HasValue && order.StoreId != storeId.Value))
+        try
         {
-            throw new InvalidOperationException("Order not found.");
-        }
-
-        if (!Enum.TryParse<EcommerceOrderStatus>(newStatusValue, true, out var newStatus))
-        {
-            throw new InvalidOperationException("Invalid status value.");
-        }
-
-        var oldStatus = order.Status;
-        order.Status = newStatus;
-        order.UpdatedAt = DateTime.UtcNow;
-        order.ProcessedBy = processedByUserId;
-
-        if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid)
-        {
-            order.PaymentStatus = PaymentStatus.Paid;
-            order.PaidAt = DateTime.UtcNow;
-
-            foreach (var item in order.Items)
+            if (supportsTransaction)
             {
-                var product = await _context.Products.FindAsync(item.ProductId);
-                if (product != null)
+                transaction = await _context.Database.BeginTransactionAsync();
+            }
+
+            var order = await _context.EcommerceOrders
+                .Include(o => o.Items)
+                .Include(o => o.PaymentTransactions)
+                .SingleOrDefaultAsync(o => o.Id == id);
+
+            if (order is null || (storeId.HasValue && order.StoreId != storeId.Value))
+            {
+                throw new InvalidOperationException("Order not found.");
+            }
+
+            if (!Enum.TryParse<EcommerceOrderStatus>(newStatusValue, true, out var newStatus))
+            {
+                throw new InvalidOperationException("Invalid status value.");
+            }
+
+            var oldStatus = order.Status;
+            var orderStoreId = order.StoreId;
+
+            if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid)
+            {
+                if (!orderStoreId.HasValue)
                 {
-                    var inventory = await _context.StoreInventories.FirstOrDefaultAsync(si => si.StoreId == order.StoreId && si.ProductId == product.Id);
-                    if (inventory != null)
+                    throw new InvalidOperationException("Order must be associated with a store to be paid.");
+                }
+
+                // Validate stock sufficiency before any state mutation
+                foreach (var item in order.Items)
+                {
+                    var inventory = await _context.StoreInventories.FirstOrDefaultAsync(si => si.StoreId == orderStoreId.Value && si.ProductId == item.ProductId);
+                    if (inventory is null || inventory.Stock < item.Quantity)
+                    {
+                        throw new InvalidOperationException($"Insufficient stock for product {item.ProductName}.");
+                    }
+                }
+
+                order.Status = newStatus;
+                order.UpdatedAt = now;
+                order.ProcessedBy = processedByUserId;
+                order.PaymentStatus = PaymentStatus.Paid;
+                order.PaidAt = now;
+
+                foreach (var item in order.Items)
+                {
+                    var inventory = orderStoreId.HasValue ? await _context.StoreInventories.FirstOrDefaultAsync(si => si.StoreId == orderStoreId.Value && si.ProductId == item.ProductId) : null;
+                    if (inventory != null && orderStoreId.HasValue)
                     {
                         inventory.Stock -= item.Quantity;
                         if (inventory.Stock < 0) inventory.Stock = 0;
                     }
                 }
-            }
 
-            await _saleService.CreateSaleFromOrderAsync(order, processedByUserId);
-        }
-        else if (newStatus == EcommerceOrderStatus.Cancelled && oldStatus == EcommerceOrderStatus.Paid)
-        {
-            foreach (var item in order.Items)
+                await _saleService.CreateSaleFromOrderAsync(order, processedByUserId);
+            }
+            else if (newStatus == EcommerceOrderStatus.Cancelled && oldStatus == EcommerceOrderStatus.Paid)
             {
-                var product = await _context.Products.FindAsync(item.ProductId);
-                if (product != null)
+                order.Status = newStatus;
+                order.UpdatedAt = now;
+                order.ProcessedBy = processedByUserId;
+
+                foreach (var item in order.Items)
                 {
-                    var inventory = await _context.StoreInventories.FirstOrDefaultAsync(si => si.StoreId == order.StoreId && si.ProductId == product.Id);
-                    if (inventory != null)
+                    var inventory = orderStoreId.HasValue ? await _context.StoreInventories.FirstOrDefaultAsync(si => si.StoreId == orderStoreId.Value && si.ProductId == item.ProductId) : null;
+                    if (inventory != null && orderStoreId.HasValue)
                     {
                         inventory.Stock += item.Quantity;
+
+                        _context.StockMovements.Add(new StockMovement
+                        {
+                            Id = Guid.NewGuid(),
+                            ProductId = item.ProductId,
+                            StoreId = orderStoreId.Value,
+                            Quantity = item.Quantity,
+                            Type = MovementType.Inbound,
+                            CreatedAt = now,
+                            UserId = parsedProcessedByUserId,
+                            Notes = $"Order {order.OrderToken} cancelled"
+                        });
                     }
                 }
+
+                order.PaymentStatus = PaymentStatus.Refunded;
             }
-            order.PaymentStatus = PaymentStatus.Refunded;
+            else
+            {
+                order.Status = newStatus;
+                order.UpdatedAt = now;
+                order.ProcessedBy = processedByUserId;
+            }
+
+            await _context.SaveChangesAsync();
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync();
+            }
+
+            return MapOrder(order);
         }
+        catch
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync();
+            }
 
-        await _context.SaveChangesAsync();
-
-        return MapOrder(order);
+            throw;
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
+        }
     }
 
     public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string paymentStatus)
@@ -288,54 +356,82 @@ public class OrderService
 
     public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerReference, string paymentStatus)
     {
-        var order = await _context.EcommerceOrders
-            .Include(o => o.Items)
-            .Include(o => o.PaymentTransactions)
-            .SingleOrDefaultAsync(o => o.Id == orderId);
-
-        if (order is null)
-        {
-            throw new InvalidOperationException("Order not found.");
-        }
-
-        var mappedPaymentStatus = MapPaymentStatus(paymentStatus);
-        var mappedOrderStatus = MapOrderStatus(mappedPaymentStatus);
-
-        if (order.Status == EcommerceOrderStatus.Paid && mappedOrderStatus != EcommerceOrderStatus.Paid)
-        {
-            throw new InvalidOperationException("Paid orders cannot be moved to a non-paid payment status.");
-        }
-
-        var transaction = order.PaymentTransactions.SingleOrDefault();
-        if (transaction is null)
-        {
-            throw new InvalidOperationException("Payment transaction not found.");
-        }
-
+        var supportsTransaction = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
+        IDbContextTransaction? transactionScope = null;
         var now = DateTime.UtcNow;
-        var wasPaid = order.Status == EcommerceOrderStatus.Paid;
 
-        transaction.Status = mappedPaymentStatus;
-        transaction.ProviderReference = string.IsNullOrWhiteSpace(providerReference)
-            ? transaction.ProviderReference
-            : providerReference.Trim();
-        transaction.CompletedAt = mappedPaymentStatus == PaymentStatus.Pending ? null : now;
-
-        order.PaymentStatus = mappedPaymentStatus;
-        order.Status = mappedOrderStatus;
-        order.UpdatedAt = now;
-
-        if (mappedPaymentStatus == PaymentStatus.Paid)
+        try
         {
-            order.PaidAt = now;
-
-            if (!wasPaid)
+            if (supportsTransaction)
             {
+                transactionScope = await _context.Database.BeginTransactionAsync();
+            }
+
+            var order = await _context.EcommerceOrders
+                .Include(o => o.Items)
+                .Include(o => o.PaymentTransactions)
+                .SingleOrDefaultAsync(o => o.Id == orderId);
+
+            if (order is null)
+            {
+                throw new InvalidOperationException("Order not found.");
+            }
+
+            var mappedPaymentStatus = MapPaymentStatus(paymentStatus);
+            var mappedOrderStatus = MapOrderStatus(mappedPaymentStatus);
+            var orderStoreId = order.StoreId;
+
+            if (order.Status == EcommerceOrderStatus.Paid && mappedOrderStatus != EcommerceOrderStatus.Paid)
+            {
+                throw new InvalidOperationException("Paid orders cannot be moved to a non-paid payment status.");
+            }
+
+            var paymentTransaction = order.PaymentTransactions.SingleOrDefault();
+            if (paymentTransaction is null)
+            {
+                throw new InvalidOperationException("Payment transaction not found.");
+            }
+
+            var wasPaid = order.Status == EcommerceOrderStatus.Paid;
+
+            if (mappedPaymentStatus == PaymentStatus.Paid && !wasPaid)
+            {
+                if (!orderStoreId.HasValue)
+                {
+                    throw new InvalidOperationException("Order must be associated with a store to be paid.");
+                }
+
+                // Validate stock sufficiency before any state mutation
                 foreach (var item in order.Items)
                 {
                     var inventory = await _context.StoreInventories
-                        .FirstOrDefaultAsync(si => si.StoreId == order.StoreId && si.ProductId == item.ProductId);
-                    if (inventory != null)
+                        .FirstOrDefaultAsync(si => si.StoreId == orderStoreId.Value && si.ProductId == item.ProductId);
+                    if (inventory is null || inventory.Stock < item.Quantity)
+                    {
+                        throw new InvalidOperationException($"Insufficient stock for product {item.ProductName}.");
+                    }
+                }
+            }
+
+            paymentTransaction.Status = mappedPaymentStatus;
+            paymentTransaction.ProviderReference = string.IsNullOrWhiteSpace(providerReference)
+                ? paymentTransaction.ProviderReference
+                : providerReference.Trim();
+            paymentTransaction.CompletedAt = mappedPaymentStatus == PaymentStatus.Pending ? null : now;
+
+            order.PaymentStatus = mappedPaymentStatus;
+            order.Status = mappedOrderStatus;
+            order.UpdatedAt = now;
+
+            if (mappedPaymentStatus == PaymentStatus.Paid && !wasPaid)
+            {
+                order.PaidAt = now;
+
+                foreach (var item in order.Items)
+                {
+                    var inventory = orderStoreId.HasValue ? await _context.StoreInventories
+                        .FirstOrDefaultAsync(si => si.StoreId == orderStoreId.Value && si.ProductId == item.ProductId) : null;
+                    if (inventory != null && orderStoreId.HasValue)
                     {
                         inventory.Stock -= item.Quantity;
                         if (inventory.Stock < 0) inventory.Stock = 0;
@@ -345,11 +441,32 @@ public class OrderService
 
                 await _saleService.CreateSaleFromOrderAsync(order, null);
             }
+
+            await _context.SaveChangesAsync();
+
+            if (transactionScope is not null)
+            {
+                await transactionScope.CommitAsync();
+            }
+
+            return MapOrder(order);
         }
+        catch
+        {
+            if (transactionScope is not null)
+            {
+                await transactionScope.RollbackAsync();
+            }
 
-        await _context.SaveChangesAsync();
-
-        return MapOrder(order);
+            throw;
+        }
+        finally
+        {
+            if (transactionScope is not null)
+            {
+                await transactionScope.DisposeAsync();
+            }
+        }
     }
 
     private static EcommerceOrderDto MapOrder(EcommerceOrder order)
