@@ -55,6 +55,23 @@ export function Inventory() {
   const { data: editingProduct } = useProductDetail(editingProductId);
   const updateInventory = useUpdateStoreInventory();
 
+  useEffect(() => {
+    const stockId = searchParams.get('stock');
+    if (stockId && data) {
+      const product = data.find(p => String(p.id) === stockId);
+      if (product) {
+        setEditingStockProduct(product);
+        setNewStockValue(String(product.stock));
+      }
+      // Clear the param from URL so it doesn't persist on modal close
+      setSearchParams(prev => {
+        const next = new URLSearchParams(prev);
+        next.delete('stock');
+        return next;
+      }, { replace: true });
+    }
+  }, [searchParams, setSearchParams, data]);
+
   const filteredProducts = useMemo(() => {
     const normalizedSearch = debouncedSearch.trim().toLowerCase();
 
