@@ -90,12 +90,7 @@ public class DashboardService
 
             var inboundMovements = await _db.StockMovements
                 .AsNoTracking()
-                .Where(movement => movement.Type == MovementType.Inbound)
-                .Join(
-                    _db.StoreInventories.AsNoTracking().Where(inventory => inventory.StoreId == currentStoreId),
-                    movement => movement.ProductId,
-                    inventory => inventory.ProductId,
-                    (movement, _) => movement)
+                .Where(movement => movement.StoreId == currentStoreId && movement.Type == MovementType.Inbound)
                 .OrderByDescending(movement => movement.CreatedAt)
                 .Take(10)
                 .Select(movement => new RecentMovementDto(
@@ -104,21 +99,21 @@ public class DashboardService
                     "Inbound",
                     movement.Quantity,
                     movement.CreatedAt,
-                    movement.User.FullName))
+                    movement.User != null ? movement.User.FullName : "System"))
                 .ToListAsync();
 
-            var outboundMovementData = await _db.SaleItems
+            var outboundMovementData = await _db.StockMovements
                 .AsNoTracking()
-                .Where(saleItem => saleItem.Sale.StoreId == currentStoreId)
-                .OrderByDescending(saleItem => saleItem.Sale.CreatedAt)
+                .Where(movement => movement.StoreId == currentStoreId && movement.Type == MovementType.Outbound)
+                .OrderByDescending(movement => movement.CreatedAt)
                 .Take(10)
-                .Select(saleItem => new RecentMovementDto(
-                    saleItem.Id,
-                    saleItem.ProductName,
+                .Select(movement => new RecentMovementDto(
+                    movement.Id,
+                    movement.Product.Name,
                     "Outbound",
-                    (int)decimal.Truncate(saleItem.Quantity),
-                    saleItem.Sale.CreatedAt,
-                    saleItem.Sale.CashierName ?? saleItem.Sale.Cashier!.FullName))
+                    movement.Quantity,
+                    movement.CreatedAt,
+                    movement.User != null ? movement.User.FullName : "System"))
                 .ToListAsync();
 
             var recentMovements = inboundMovements
@@ -285,35 +280,25 @@ public class DashboardService
                     "Inbound",
                     sm.Quantity,
                     sm.CreatedAt,
-                    sm.User.FullName))
+                    sm.User != null ? sm.User.FullName : "System"))
                 .ToListAsync();
 
-            var outboundMovementData = await _db.SaleItems
+            var outboundMovementData = await _db.StockMovements
                 .AsNoTracking()
-                .Join(
-                    _db.Products.AsNoTracking(),
-                    saleItem => saleItem.ProductId,
-                    product => product.Id,
-                    (saleItem, product) => new
-                    {
-                        saleItem.Id,
-                        ProductName = product.Name,
-                        saleItem.Quantity,
-                        CreatedAt = saleItem.Sale.CreatedAt,
-                        UserName = saleItem.Sale.CashierName ?? saleItem.Sale.Cashier!.FullName
-                    })
+                .Where(movement => movement.Type == MovementType.Outbound)
                 .OrderByDescending(movement => movement.CreatedAt)
                 .Take(10)
+                .Select(movement => new RecentMovementDto(
+                    movement.Id,
+                    movement.Product.Name,
+                    "Outbound",
+                    movement.Quantity,
+                    movement.CreatedAt,
+                    movement.User != null ? movement.User.FullName : "System"))
                 .ToListAsync();
 
             var recentMovements = inboundMovements
-                .Concat(outboundMovementData.Select(movement => new RecentMovementDto(
-                    movement.Id,
-                    movement.ProductName,
-                    "Outbound",
-                    (int)decimal.Truncate(movement.Quantity),
-                    movement.CreatedAt,
-                    movement.UserName)))
+                .Concat(outboundMovementData)
                 .OrderByDescending(movement => movement.CreatedAt)
                 .Take(10)
                 .ToList();

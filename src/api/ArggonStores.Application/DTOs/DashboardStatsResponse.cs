@@ -25,7 +25,7 @@ public record RecentMovementDto(
     Guid Id,
     string ProductName,
     string Type,
-    int Quantity,
+    decimal Quantity,
     DateTime CreatedAt,
     string UserName
 );

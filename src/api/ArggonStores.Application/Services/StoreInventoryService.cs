@@ -1,5 +1,6 @@
 using ArggonStores.Application.DTOs;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -71,6 +72,8 @@ public class StoreInventoryService
 
     public async Task<InventoryDto> UpdateInventoryAsync(Guid storeId, Guid productId, UpdateInventoryDto dto)
     {
+        var now = DateTime.UtcNow;
+
         var storeExists = await _context.Stores.AnyAsync(s => s.Id == storeId);
         if (!storeExists)
             throw new InvalidOperationException("Store not found.");
@@ -88,6 +91,9 @@ public class StoreInventoryService
         var inventory = await _context.StoreInventories
             .FirstOrDefaultAsync(i => i.StoreId == storeId && i.ProductId == productId);
 
+        var isNewInventory = inventory is null;
+        var previousStock = inventory?.Stock ?? 0m;
+
         if (inventory is null)
         {
             inventory = new StoreInventory
@@ -97,7 +103,7 @@ public class StoreInventoryService
                 ProductId = productId,
                 Stock = dto.Stock,
                 MinStock = dto.MinStock,
-                UpdatedAt = DateTime.UtcNow
+                UpdatedAt = now
             };
             _context.StoreInventories.Add(inventory);
         }
@@ -105,7 +111,50 @@ public class StoreInventoryService
         {
             inventory.Stock = dto.Stock;
             inventory.MinStock = dto.MinStock;
-            inventory.UpdatedAt = DateTime.UtcNow;
+            inventory.UpdatedAt = now;
+        }
+
+        if (isNewInventory || previousStock != dto.Stock)
+        {
+            decimal movementQuantity;
+            MovementType movementType;
+            string notes;
+
+            if (isNewInventory)
+            {
+                movementQuantity = dto.Stock;
+                movementType = MovementType.Inbound;
+                notes = "Inventory created";
+            }
+            else
+            {
+                var delta = dto.Stock - previousStock;
+
+                if (delta > 0)
+                {
+                    movementQuantity = delta;
+                    movementType = MovementType.Inbound;
+                    notes = "Inventory increased";
+                }
+                else
+                {
+                    movementQuantity = Math.Abs(delta);
+                    movementType = MovementType.Outbound;
+                    notes = "Inventory decreased";
+                }
+            }
+
+            _context.StockMovements.Add(new StockMovement
+            {
+                Id = Guid.NewGuid(),
+                ProductId = productId,
+                StoreId = storeId,
+                Quantity = movementQuantity,
+                Type = movementType,
+                CreatedAt = now,
+                UserId = null,
+                Notes = notes
+            });
         }
 
         await _context.SaveChangesAsync();
