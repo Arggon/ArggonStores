@@ -4,6 +4,7 @@ import { useSaleByExternalId } from "../hooks/useSaleByExternalId";
 import type { CreateSaleResponse } from "../types/sale";
 import { formatMoney } from "../utils/money";
 import { Receipt } from "./Receipt";
+import { OrderDetailModal } from "./OrderDetailModal";
 
 function SidebarSaleReceiptModal({
 	orderId,
@@ -91,6 +92,10 @@ export function PendingOrdersSidebar() {
 		string | null
 	>(null);
 	const [showReceiptModal, setShowReceiptModal] = useState(false);
+	const [selectedOrderIdForDetail, setSelectedOrderIdForDetail] = useState<
+		string | null
+	>(null);
+	const [showDetailModal, setShowDetailModal] = useState(false);
 
 	const handleAction = async (
 		orderId: string,
@@ -145,52 +150,66 @@ export function PendingOrdersSidebar() {
 				{orders.map((order) => (
 					<div
 						key={order.id}
-						className="bg-surface rounded-lg p-3 border border-outline-variant/20 shadow-sm flex flex-col gap-2"
+						className="bg-surface rounded-lg border border-outline-variant/20 shadow-sm flex flex-col overflow-hidden"
 					>
-						<div className="flex justify-between items-start">
-							<div className="min-w-0 flex-1">
-								<p
-									className="text-sm font-semibold text-on-surface truncate"
-									title={order.processedBy || order.customerName}
-								>
-									{order.processedBy || order.customerName}
-								</p>
-								{order.processedBy && (
+						<button
+							className="w-full text-left p-3 pb-0 flex flex-col gap-2 hover:bg-surface-container/40 transition-colors"
+							onClick={() => {
+								setSelectedOrderIdForDetail(order.id);
+								setShowDetailModal(true);
+							}}
+							type="button"
+						>
+							<div className="flex justify-between items-start">
+								<div className="min-w-0 flex-1">
 									<p
-										className="text-[11px] text-on-surface-variant truncate"
-										title={order.customerName}
+										className="text-sm font-semibold text-on-surface truncate"
+										title={order.processedBy || order.customerName}
 									>
-										Cliente: {order.customerName}
+										{order.processedBy || order.customerName}
 									</p>
-								)}
-								<p className="text-xs text-on-surface-variant font-mono mt-0.5">
-									#{order.id.slice(0, 8)}
-								</p>
+									{order.processedBy && (
+										<p
+											className="text-[11px] text-on-surface-variant truncate"
+											title={order.customerName}
+										>
+											Cliente: {order.customerName}
+										</p>
+									)}
+									<p className="text-xs text-on-surface-variant font-mono mt-0.5">
+										#{order.id.slice(0, 8)}
+									</p>
+								</div>
+								<div className="text-right shrink-0 ml-2">
+									<p className="text-sm font-bold text-on-surface">
+										{formatMoney(order.total)}
+									</p>
+								</div>
 							</div>
-							<div className="text-right shrink-0 ml-2">
-								<p className="text-sm font-bold text-on-surface">
-									{formatMoney(order.total)}
-								</p>
+
+							<div className="flex items-center justify-between mt-1">
+								<span
+									className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${getStatusBadge(order.status)}`}
+								>
+									{order.status === "PendingPayment" ? "Pendiente" : "Pagado"}
+								</span>
+								<div className="flex items-center gap-2">
+									<span className="text-[11px] text-primary font-medium">
+										Ver Detalle
+									</span>
+									<span className="text-[10px] text-on-surface-variant">
+										{new Date(
+											order.processedBy ? order.updatedAt : order.createdAt,
+										).toLocaleTimeString([], {
+											hour: "2-digit",
+											minute: "2-digit",
+										})}
+									</span>
+								</div>
 							</div>
-						</div>
+						</button>
 
-						<div className="flex items-center justify-between mt-1">
-							<span
-								className={`inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium ${getStatusBadge(order.status)}`}
-							>
-								{order.status === "PendingPayment" ? "Pendiente" : "Pagado"}
-							</span>
-							<span className="text-[10px] text-on-surface-variant">
-								{new Date(
-									order.processedBy ? order.updatedAt : order.createdAt,
-								).toLocaleTimeString([], {
-									hour: "2-digit",
-									minute: "2-digit",
-								})}
-							</span>
-						</div>
-
-						<div className="mt-2 pt-2 border-t border-outline-variant/10 flex gap-2">
+						<div className="p-3 pt-2 mt-2 border-t border-outline-variant/10 flex gap-2">
 							{confirmingAction?.id === order.id ? (
 								<div className="flex-1 flex items-center justify-between bg-surface-container-lowest rounded p-1">
 									<span className="text-xs text-on-surface-variant px-1">
@@ -198,18 +217,18 @@ export function PendingOrdersSidebar() {
 									</span>
 									<div className="flex gap-1">
 										<button
-											onClick={() => setConfirmingAction(null)}
 											className="px-2 py-1 rounded text-xs font-medium text-on-surface-variant hover:bg-surface-container transition-colors"
+											onClick={() => setConfirmingAction(null)}
 											disabled={updateStatus.isPending}
 											type="button"
 										>
 											No
 										</button>
 										<button
+											className="px-2 py-1 rounded text-xs font-medium bg-primary text-on-primary hover:bg-primary/90 transition-colors"
 											onClick={() =>
 												handleAction(order.id, confirmingAction.action)
 											}
-											className="px-2 py-1 rounded text-xs font-medium bg-primary text-on-primary hover:bg-primary/90 transition-colors"
 											disabled={updateStatus.isPending}
 											type="button"
 										>
@@ -221,10 +240,10 @@ export function PendingOrdersSidebar() {
 								<>
 									{order.status === "PendingPayment" && (
 										<button
+											className="flex-1 py-1.5 rounded bg-green-100 text-green-700 hover:bg-green-200 text-xs font-medium transition-colors"
 											onClick={() =>
 												setConfirmingAction({ id: order.id, action: "Paid" })
 											}
-											className="flex-1 py-1.5 rounded bg-green-100 text-green-700 hover:bg-green-200 text-xs font-medium transition-colors"
 											type="button"
 										>
 											Pagar
@@ -233,23 +252,23 @@ export function PendingOrdersSidebar() {
 									{order.status === "Paid" && (
 										<>
 											<button
+												className="flex-1 py-1.5 rounded bg-blue-100 text-blue-700 hover:bg-blue-200 text-xs font-medium transition-colors"
 												onClick={() =>
 													setConfirmingAction({
 														id: order.id,
 														action: "Fulfilled",
 													})
 												}
-												className="flex-1 py-1.5 rounded bg-blue-100 text-blue-700 hover:bg-blue-200 text-xs font-medium transition-colors"
 												type="button"
 											>
 												Entregar
 											</button>
 											<button
+												className="flex-1 py-1.5 rounded bg-purple-100 text-purple-700 hover:bg-purple-200 text-xs font-medium transition-colors"
 												onClick={() => {
 													setSelectedOrderIdForReceipt(order.id);
 													setShowReceiptModal(true);
 												}}
-												className="flex-1 py-1.5 rounded bg-purple-100 text-purple-700 hover:bg-purple-200 text-xs font-medium transition-colors"
 												type="button"
 												title="Imprimir recibo"
 											>
@@ -258,10 +277,10 @@ export function PendingOrdersSidebar() {
 										</>
 									)}
 									<button
+										className="px-2 py-1.5 rounded bg-surface-container text-on-surface-variant hover:bg-red-100 hover:text-red-700 text-xs font-medium transition-colors flex items-center justify-center"
 										onClick={() =>
 											setConfirmingAction({ id: order.id, action: "Cancelled" })
 										}
-										className="px-2 py-1.5 rounded bg-surface-container text-on-surface-variant hover:bg-red-100 hover:text-red-700 text-xs font-medium transition-colors flex items-center justify-center"
 										title="Cancelar Pedido"
 										type="button"
 									>
@@ -282,6 +301,35 @@ export function PendingOrdersSidebar() {
 						setShowReceiptModal(false);
 						setSelectedOrderIdForReceipt(null);
 					}}
+				/>
+			)}
+			{showDetailModal && selectedOrderIdForDetail && (
+				<OrderDetailModal
+					orderId={selectedOrderIdForDetail}
+					isOpen={showDetailModal}
+					onClose={() => {
+						setShowDetailModal(false);
+						setSelectedOrderIdForDetail(null);
+					}}
+					onMarkAsPaid={() => {
+						if (!confirm("¿Marcar este pedido como pagado? Se descontará stock.")) return;
+						handleAction(selectedOrderIdForDetail, "Paid");
+					}}
+					onMarkAsFulfilled={() => {
+						if (!confirm("¿Marcar este pedido como entregado?")) return;
+						handleAction(selectedOrderIdForDetail, "Fulfilled");
+					}}
+					onCancel={() => {
+						if (!confirm("¿Cancelar este pedido?")) return;
+						handleAction(selectedOrderIdForDetail, "Cancelled");
+					}}
+					onPrintReceipt={() => {
+						setShowDetailModal(false);
+						setSelectedOrderIdForDetail(null);
+						setSelectedOrderIdForReceipt(selectedOrderIdForDetail);
+						setShowReceiptModal(true);
+					}}
+					isUpdating={updateStatus.isPending}
 				/>
 			)}
 		</div>

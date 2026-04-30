@@ -1,3 +1,4 @@
+import { OrderDetailModal } from '../components/OrderDetailModal';
 import { Receipt } from '../components/Receipt';
 import { useAuth } from '../context/AuthContext';
 import { useSaleByExternalId } from '../hooks/useSaleByExternalId';
@@ -30,6 +31,8 @@ export function Orders() {
   const updateStatus = useUpdateOrderStatus();
   const [selectedOrderIdForReceipt, setSelectedOrderIdForReceipt] = useState<string | null>(null);
   const [showReceiptModal, setShowReceiptModal] = useState(false);
+  const [selectedOrderIdForDetail, setSelectedOrderIdForDetail] = useState<string | null>(null);
+  const [showDetailModal, setShowDetailModal] = useState(false);
 
   const handleMarkAsPaid = async (orderId: string) => {
     if (!confirm('¿Marcar este pedido como pagado? Se descontará stock.')) return;
@@ -177,7 +180,10 @@ export function Orders() {
               <tr><td colSpan={7} className="text-center py-12 text-error">Error al cargar pedidos</td></tr>
             )}
             {!isLoading && !isError && data?.items.map(order => (
-              <tr key={order.id} className="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors">
+              <tr
+                key={order.id}
+                className="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors"
+              >
                 <td className="px-4 py-3">
                   <span className="font-mono text-xs text-on-surface">{order.id.slice(0, 8)}...</span>
                 </td>
@@ -203,21 +209,29 @@ export function Orders() {
                 </td>
                 <td className="px-4 py-3">
                   <div className="flex items-center justify-center gap-1">
+                    <button
+                      onClick={(e) => { e.stopPropagation(); setSelectedOrderIdForDetail(order.id); setShowDetailModal(true); }}
+                      className="px-2.5 py-1 rounded-md bg-surface-container text-on-surface-variant hover:bg-primary/10 hover:text-primary text-xs font-medium transition-colors"
+                      title="Ver detalle del pedido"
+                      type="button"
+                    >
+                      Ver detalle
+                    </button>
                     {order.status === 'PendingPayment' && (
                       <button
-                        onClick={() => handleMarkAsPaid(order.id)}
+                        onClick={(e) => { e.stopPropagation(); handleMarkAsPaid(order.id); }}
                         disabled={updateStatus.isPending}
                         className="px-2.5 py-1 rounded-md bg-green-100 text-green-700 hover:bg-green-200 text-xs font-medium disabled:opacity-50"
                         title="Mark as paid"
                         type="button"
                       >
-Pagar
+                        Pagar
                       </button>
                     )}
                     {order.status === 'Paid' && (
                       <>
                         <button
-                          onClick={() => handleMarkAsFulfilled(order.id)}
+                          onClick={(e) => { e.stopPropagation(); handleMarkAsFulfilled(order.id); }}
                           disabled={updateStatus.isPending}
                           className="px-2.5 py-1 rounded-md bg-blue-100 text-blue-700 hover:bg-blue-200 text-xs font-medium disabled:opacity-50"
                           title="Marcar como entregado"
@@ -226,7 +240,7 @@ Pagar
                           Entregar
                         </button>
                         <button
-                          onClick={() => { setSelectedOrderIdForReceipt(order.id); setShowReceiptModal(true); }}
+                          onClick={(e) => { e.stopPropagation(); setSelectedOrderIdForReceipt(order.id); setShowReceiptModal(true); }}
                           className="px-2.5 py-1 rounded-md bg-purple-100 text-purple-700 hover:bg-purple-200 text-xs font-medium"
                           title="Imprimir recibo"
                           type="button"
@@ -237,7 +251,7 @@ Pagar
                     )}
                     {(order.status === 'PendingPayment' || order.status === 'Paid') && (
                       <button
-                        onClick={() => handleCancelOrder(order.id)}
+                        onClick={(e) => { e.stopPropagation(); handleCancelOrder(order.id); }}
                         disabled={updateStatus.isPending}
                         className="px-2.5 py-1 rounded-md bg-red-100 text-red-700 hover:bg-red-200 text-xs font-medium disabled:opacity-50"
                         title="Cancelar pedido"
@@ -286,6 +300,23 @@ Pagar
       )}
       {showReceiptModal && selectedOrderIdForReceipt && (
         <SaleReceiptModal orderId={selectedOrderIdForReceipt} onClose={() => { setShowReceiptModal(false); setSelectedOrderIdForReceipt(null); }} />
+      )}
+      {showDetailModal && selectedOrderIdForDetail && (
+        <OrderDetailModal
+          orderId={selectedOrderIdForDetail}
+          isOpen={showDetailModal}
+          onClose={() => { setShowDetailModal(false); setSelectedOrderIdForDetail(null); }}
+          onMarkAsPaid={() => handleMarkAsPaid(selectedOrderIdForDetail)}
+          onMarkAsFulfilled={() => handleMarkAsFulfilled(selectedOrderIdForDetail)}
+          onCancel={() => handleCancelOrder(selectedOrderIdForDetail)}
+          onPrintReceipt={() => {
+            setShowDetailModal(false);
+            setSelectedOrderIdForDetail(null);
+            setSelectedOrderIdForReceipt(selectedOrderIdForDetail);
+            setShowReceiptModal(true);
+          }}
+          isUpdating={updateStatus.isPending}
+        />
       )}
     </div>
   );

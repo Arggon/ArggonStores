@@ -131,14 +131,19 @@ public class OrderService
             .ToDictionaryAsync(p => p.ProductId);
     }
 
-    public async Task<EcommerceOrderDto?> GetOrderByIdAsync(Guid id)
+    public async Task<EcommerceOrderDto?> GetOrderByIdAsync(Guid id, Guid? storeId = null)
     {
         var order = await _context.EcommerceOrders
             .AsNoTracking()
             .Include(o => o.Items)
             .SingleOrDefaultAsync(o => o.Id == id);
 
-        return order is null ? null : MapOrder(order);
+        if (order is null || (storeId.HasValue && order.StoreId != storeId.Value))
+        {
+            return null;
+        }
+
+        return MapOrder(order);
     }
 
     public async Task<EcommerceOrder?> GetOrderEntityByIdAsync(Guid id)
@@ -211,14 +216,14 @@ public class OrderService
         };
     }
 
-    public async Task<EcommerceOrderDto> UpdateOrderStatusAsync(Guid id, string newStatusValue, string? processedByUserId)
+    public async Task<EcommerceOrderDto> UpdateOrderStatusAsync(Guid id, string newStatusValue, string? processedByUserId, Guid? storeId = null)
     {
         var order = await _context.EcommerceOrders
             .Include(o => o.Items)
             .Include(o => o.PaymentTransactions)
             .SingleOrDefaultAsync(o => o.Id == id);
 
-        if (order is null)
+        if (order is null || (storeId.HasValue && order.StoreId != storeId.Value))
         {
             throw new InvalidOperationException("Order not found.");
         }

@@ -236,7 +236,24 @@ public class StorefrontController : ControllerBase
     [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<EcommerceOrderDto>> GetOrderById(Guid id)
     {
-        var order = await _orderService.GetOrderByIdAsync(id);
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _context.Users.FindAsync(userId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!user.StoreId.HasValue)
+        {
+            return Forbid();
+        }
+
+        var order = await _orderService.GetOrderByIdAsync(id, user.StoreId);
         return order is null ? NotFound() : Ok(order);
     }
 
@@ -338,9 +355,26 @@ public class StorefrontController : ControllerBase
     [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<EcommerceOrderDto>> UpdateOrderStatus(Guid id, [FromBody] UpdateOrderStatusRequest request)
     {
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _context.Users.FindAsync(userId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!user.StoreId.HasValue)
+        {
+            return Forbid();
+        }
+
         try
         {
-            var order = await _orderService.UpdateOrderStatusAsync(id, request.Status, User.FindFirstValue("UserId"));
+            var order = await _orderService.UpdateOrderStatusAsync(id, request.Status, User.FindFirstValue("UserId"), user.StoreId);
             return Ok(order);
         }
         catch (InvalidOperationException ex) when (ex.Message == "Order not found.")

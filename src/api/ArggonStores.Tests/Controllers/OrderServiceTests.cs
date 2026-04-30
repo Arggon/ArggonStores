@@ -217,6 +217,82 @@ public class OrderServiceTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetOrderById_OtherStoreOrder_Returns404()
+    {
+        var otherStoreId = Guid.Parse("99999999-9999-9999-9999-999999999999");
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        await context.Stores.AddAsync(new Store
+        {
+            Id = otherStoreId,
+            Name = "Other Store",
+            Address = "Other Address",
+            Subdomain = "other-store",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        });
+
+        var otherOrder = new EcommerceOrder
+        {
+            Id = Guid.NewGuid(),
+            StoreId = otherStoreId,
+            SourceCartId = CartWithItemsId,
+            CustomerName = "Other Customer",
+            CustomerEmail = "other@example.com",
+            FulfillmentMethod = FulfillmentMethod.Pickup,
+            SubTotal = 1.00m,
+            TaxTotal = 0.10m,
+            Total = 1.10m,
+            Status = EcommerceOrderStatus.PendingPayment,
+            PaymentStatus = PaymentStatus.Pending,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+            Items = []
+        };
+        await context.EcommerceOrders.AddAsync(otherOrder);
+        await context.SaveChangesAsync();
+
+        var response = await _client.GetAsync($"/api/storefront/orders/{otherOrder.Id}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetOrderById_UserWithNoStore_Returns403()
+    {
+        var noStoreUserId = Guid.Parse("55555555-5555-5555-5555-555555555555");
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        await context.Users.AddAsync(new User
+        {
+            Id = noStoreUserId,
+            Username = "nostore",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
+            FullName = "No Store User",
+            Role = UserRole.Cashier,
+            StoreId = null,
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        });
+        await context.SaveChangesAsync();
+
+        var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { username = "nostore", password = "Test123!" });
+        loginResponse.EnsureSuccessStatusCode();
+        var login = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var noStoreToken = login.GetProperty("token").GetString()!;
+
+        using var noStoreClient = _factory.CreateClient();
+        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", noStoreToken);
+
+        var response = await noStoreClient.GetAsync($"/api/storefront/orders/{SeededOrderId}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task GetOrders_ReturnsPaginatedList()
     {
         var response = await _client.GetAsync("/api/storefront/orders?page=1&pageSize=10");
@@ -309,6 +385,86 @@ public class OrderServiceTests : IAsyncLifetime
             new UpdateOrderStatusRequest { Status = "Paid" });
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_OtherStoreOrder_Returns404()
+    {
+        var otherStoreId = Guid.Parse("99999999-9999-9999-9999-999999999999");
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        await context.Stores.AddAsync(new Store
+        {
+            Id = otherStoreId,
+            Name = "Other Store",
+            Address = "Other Address",
+            Subdomain = "other-store",
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        });
+
+        var otherOrder = new EcommerceOrder
+        {
+            Id = Guid.NewGuid(),
+            StoreId = otherStoreId,
+            SourceCartId = CartWithItemsId,
+            CustomerName = "Other Customer",
+            CustomerEmail = "other@example.com",
+            FulfillmentMethod = FulfillmentMethod.Pickup,
+            SubTotal = 1.00m,
+            TaxTotal = 0.10m,
+            Total = 1.10m,
+            Status = EcommerceOrderStatus.PendingPayment,
+            PaymentStatus = PaymentStatus.Pending,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow,
+            Items = []
+        };
+        await context.EcommerceOrders.AddAsync(otherOrder);
+        await context.SaveChangesAsync();
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/storefront/orders/{otherOrder.Id}/status",
+            new UpdateOrderStatusRequest { Status = "Paid" });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_UserWithNoStore_Returns403()
+    {
+        var noStoreUserId = Guid.Parse("66666666-6666-6666-6666-666666666666");
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        await context.Users.AddAsync(new User
+        {
+            Id = noStoreUserId,
+            Username = "nostore2",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
+            FullName = "No Store User 2",
+            Role = UserRole.Manager,
+            StoreId = null,
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow
+        });
+        await context.SaveChangesAsync();
+
+        var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { username = "nostore2", password = "Test123!" });
+        loginResponse.EnsureSuccessStatusCode();
+        var login = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var noStoreToken = login.GetProperty("token").GetString()!;
+
+        using var noStoreClient = _factory.CreateClient();
+        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", noStoreToken);
+
+        var response = await noStoreClient.PutAsJsonAsync(
+            $"/api/storefront/orders/{SeededOrderId}/status",
+            new UpdateOrderStatusRequest { Status = "Paid" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]
