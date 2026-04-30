@@ -24,117 +24,139 @@ public class SaleService
             return new CreateSaleResult(existingSale, false);
         }
 
-        var now = DateTime.UtcNow;
-        var startOfDay = now.Date;
-        var endOfDay = startOfDay.AddDays(1);
-
-        var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
-        var products = await _context.Products
-            .Where(p => productIds.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id);
-
-        var inventoryQuery = _context.StoreInventories
-            .AsNoTracking()
-            .Where(si => productIds.Contains(si.ProductId));
-
-        if (storeId != Guid.Empty)
-        {
-            inventoryQuery = inventoryQuery.Where(si => si.StoreId == storeId);
-        }
-
-        var availableStockByProduct = await inventoryQuery
-            .GroupBy(si => si.ProductId)
-            .Select(g => new { ProductId = g.Key, Stock = g.Sum(si => si.Stock) })
-            .ToDictionaryAsync(x => x.ProductId, x => x.Stock);
-
-        var saleItems = new List<SaleItem>();
-        decimal subtotal = 0m;
-        decimal taxBase = 0m;
-
-        foreach (var requestItem in request.Items)
-        {
-            if (requestItem.Quantity <= 0)
-            {
-                throw new InvalidOperationException("Quantity must be greater than zero.");
-            }
-
-            if (!products.TryGetValue(requestItem.ProductId, out var product) || !product.IsActive)
-            {
-                throw new InvalidOperationException("Product not found.");
-            }
-
-            var availableStock = availableStockByProduct.TryGetValue(product.Id, out var stock) ? stock : 0m;
-            if (availableStock < requestItem.Quantity)
-            {
-                throw new InvalidOperationException("Insufficient stock.");
-            }
-
-            var lineTotal = RoundMoney(product.Price * requestItem.Quantity);
-            subtotal += lineTotal;
-            taxBase += lineTotal * product.TaxRate;
-
-            saleItems.Add(new SaleItem
-            {
-                Id = Guid.NewGuid(),
-                ProductId = product.Id,
-                ProductName = product.Name,
-                Barcode = product.Barcode,
-                UnitPrice = product.Price,
-                Quantity = requestItem.Quantity,
-                TaxRate = product.TaxRate,
-                LineTotal = lineTotal,
-                Weight = product.UnitType == UnitType.Weight ? requestItem.Quantity : null
-            });
-
-            if (storeId != Guid.Empty)
-            {
-                var inventory = await _context.StoreInventories
-                    .FirstOrDefaultAsync(si => si.StoreId == storeId && si.ProductId == product.Id);
-
-                if (inventory is not null)
-                {
-                    inventory.Stock = Math.Max(0m, inventory.Stock - requestItem.Quantity);
-                    inventory.UpdatedAt = now;
-                }
-            }
-        }
-
-        subtotal = RoundMoney(subtotal);
-        var taxTotal = RoundMoney(taxBase);
-        var total = RoundMoney(subtotal + taxTotal);
-
-        if (request.CashTendered < total)
-        {
-            throw new InvalidOperationException("Cash tendered is insufficient.");
-        }
-
-        var receiptSequence = await _context.Sales.CountAsync(s => s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay) + 1;
-        var sale = new Sale
-        {
-            Id = Guid.NewGuid(),
-            ExternalId = request.ExternalId,
-            StoreId = storeId,
-            ReceiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}",
-            CashierId = cashierId,
-            SubTotal = subtotal,
-            TaxTotal = taxTotal,
-            Total = total,
-            CashTendered = RoundMoney(request.CashTendered),
-            ChangeGiven = RoundMoney(request.CashTendered - total),
-            Status = SaleStatus.Completed,
-            CreatedAt = now,
-            Items = saleItems
-        };
-
         var supportsTransaction = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
         IDbContextTransaction? transaction = null;
+        Sale? sale = null;
 
         try
         {
-            if (supportsTransaction)
+            if (supportsTransaction && _context.Database.CurrentTransaction == null)
             {
                 transaction = await _context.Database.BeginTransactionAsync();
             }
+
+            var now = DateTime.UtcNow;
+            var startOfDay = now.Date;
+            var endOfDay = startOfDay.AddDays(1);
+
+            var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
+            var products = await _context.Products
+                .Where(p => productIds.Contains(p.Id))
+                .ToDictionaryAsync(p => p.Id);
+
+            var inventoryQuery = _context.StoreInventories
+                .Where(si => productIds.Contains(si.ProductId));
+
+            if (storeId != Guid.Empty)
+            {
+                inventoryQuery = inventoryQuery.Where(si => si.StoreId == storeId);
+            }
+
+            var inventories = await inventoryQuery.ToListAsync();
+
+            var receiptSequence = await _context.Sales.CountAsync(s => s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay) + 1;
+            var receiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}";
+
+            var saleItems = new List<SaleItem>();
+            decimal subtotal = 0m;
+            decimal taxBase = 0m;
+
+            foreach (var requestItem in request.Items)
+            {
+                if (requestItem.Quantity <= 0)
+                {
+                    throw new InvalidOperationException("Quantity must be greater than zero.");
+                }
+
+                if (!products.TryGetValue(requestItem.ProductId, out var product) || !product.IsActive)
+                {
+                    throw new InvalidOperationException("Product not found.");
+                }
+
+                if (storeId != Guid.Empty)
+                {
+                    var inventory = inventories.FirstOrDefault(si => si.StoreId == storeId && si.ProductId == product.Id);
+                    var availableStock = inventory?.Stock ?? 0m;
+
+                    if (availableStock < requestItem.Quantity)
+                    {
+                        throw new InvalidOperationException("Insufficient stock.");
+                    }
+                }
+                else
+                {
+                    var availableStock = inventories
+                        .Where(si => si.ProductId == product.Id)
+                        .Sum(si => si.Stock);
+
+                    if (availableStock < requestItem.Quantity)
+                    {
+                        throw new InvalidOperationException("Insufficient stock.");
+                    }
+                }
+
+                var lineTotal = RoundMoney(product.Price * requestItem.Quantity);
+                subtotal += lineTotal;
+                taxBase += lineTotal * product.TaxRate;
+
+                saleItems.Add(new SaleItem
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = product.Id,
+                    ProductName = product.Name,
+                    Barcode = product.Barcode,
+                    UnitPrice = product.Price,
+                    Quantity = requestItem.Quantity,
+                    TaxRate = product.TaxRate,
+                    LineTotal = lineTotal,
+                    Weight = product.UnitType == UnitType.Weight ? requestItem.Quantity : null
+                });
+
+                if (storeId != Guid.Empty)
+                {
+                    var inventory = inventories.First(si => si.StoreId == storeId && si.ProductId == product.Id);
+                    inventory.Stock = Math.Max(0m, inventory.Stock - requestItem.Quantity);
+                    inventory.UpdatedAt = now;
+
+                    _context.StockMovements.Add(new StockMovement
+                    {
+                        Id = Guid.NewGuid(),
+                        ProductId = product.Id,
+                        StoreId = storeId,
+                        Quantity = requestItem.Quantity,
+                        Type = MovementType.Outbound,
+                        CreatedAt = now,
+                        UserId = cashierId,
+                        Notes = $"POS Sale {receiptNumber}"
+                    });
+                }
+            }
+
+            subtotal = RoundMoney(subtotal);
+            var taxTotal = RoundMoney(taxBase);
+            var total = RoundMoney(subtotal + taxTotal);
+
+            if (request.CashTendered < total)
+            {
+                throw new InvalidOperationException("Cash tendered is insufficient.");
+            }
+
+            sale = new Sale
+            {
+                Id = Guid.NewGuid(),
+                ExternalId = request.ExternalId,
+                StoreId = storeId,
+                ReceiptNumber = receiptNumber,
+                CashierId = cashierId,
+                SubTotal = subtotal,
+                TaxTotal = taxTotal,
+                Total = total,
+                CashTendered = RoundMoney(request.CashTendered),
+                ChangeGiven = RoundMoney(request.CashTendered - total),
+                Status = SaleStatus.Completed,
+                CreatedAt = now,
+                Items = saleItems
+            };
 
             await _context.Sales.AddAsync(sale);
             await _context.SaveChangesAsync();
@@ -143,6 +165,15 @@ public class SaleService
             {
                 await transaction.CommitAsync();
             }
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync();
+            }
+
+            throw new InvalidOperationException("The product stock was modified by another transaction. Please try again.");
         }
         catch
         {
@@ -161,10 +192,103 @@ public class SaleService
             }
         }
 
-        var createdSale = await GetSaleByIdAsync(sale.Id)
+        var createdSale = await GetSaleByIdAsync(sale!.Id)
             ?? throw new InvalidOperationException("Created sale could not be loaded.");
 
         return new CreateSaleResult(createdSale, true);
+    }
+
+    public async Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId)
+    {
+        var supportsTransaction = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
+        IDbContextTransaction? transaction = null;
+        var now = DateTime.UtcNow;
+
+        try
+        {
+            if (supportsTransaction && _context.Database.CurrentTransaction == null)
+            {
+                transaction = await _context.Database.BeginTransactionAsync();
+            }
+
+            var sale = await _context.Sales
+                .Include(s => s.Items)
+                .SingleOrDefaultAsync(s => s.Id == saleId);
+
+            if (sale is null)
+            {
+                throw new InvalidOperationException("Sale not found.");
+            }
+
+            if (sale.Status != SaleStatus.Completed)
+            {
+                throw new InvalidOperationException("Only completed sales can be voided.");
+            }
+
+            sale.Status = SaleStatus.Voided;
+            
+
+            foreach (var item in sale.Items)
+            {
+                if (sale.StoreId.HasValue && sale.StoreId.Value != Guid.Empty)
+                {
+                    var inventory = await _context.StoreInventories
+                        .FirstOrDefaultAsync(si => si.StoreId == sale.StoreId.Value && si.ProductId == item.ProductId);
+
+                    if (inventory is not null)
+                    {
+                        inventory.Stock += item.Quantity;
+                        inventory.UpdatedAt = now;
+
+                        _context.StockMovements.Add(new StockMovement
+                        {
+                            Id = Guid.NewGuid(),
+                            ProductId = item.ProductId,
+                            StoreId = sale.StoreId.Value,
+                            Quantity = item.Quantity,
+                            Type = MovementType.Inbound,
+                            CreatedAt = now,
+                            UserId = userId,
+                            Notes = $"POS Sale voided: {sale.ReceiptNumber}"
+                        });
+                    }
+                }
+            }
+
+            await _context.SaveChangesAsync();
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync();
+            }
+
+            return MapSaleResponse(sale);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync();
+            }
+
+            throw new InvalidOperationException("The product stock was modified by another transaction. Please try again.");
+        }
+        catch
+        {
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync();
+            }
+
+            throw;
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
+        }
     }
 
     public async Task<PaginatedResponse<SaleResponse>> GetSalesAsync(
@@ -284,56 +408,105 @@ public class SaleService
 
     public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId)
     {
-        var now = DateTime.UtcNow;
-        var startOfDay = now.Date;
-        var endOfDay = startOfDay.AddDays(1);
+        var supportsTransaction = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
+        IDbContextTransaction? transaction = null;
 
-        var receiptSequence = await _context.Sales.CountAsync(s => s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay) + 1;
-
-        var saleItems = order.Items.Select(item => new SaleItem
+        try
         {
-            Id = Guid.NewGuid(),
-            ProductId = item.ProductId,
-            ProductName = item.ProductName,
-            Barcode = item.Barcode,
-            UnitPrice = item.UnitPrice,
-            Quantity = item.Quantity,
-            TaxRate = item.TaxRate,
-            LineTotal = item.LineTotal
-        }).ToList();
+            if (supportsTransaction && _context.Database.CurrentTransaction == null)
+            {
+                transaction = await _context.Database.BeginTransactionAsync();
+            }
 
-        Guid? cashierId = null;
-        string? cashierName = null;
-        
-        if (!string.IsNullOrEmpty(processedByUserId) && Guid.TryParse(processedByUserId, out var parsedGuid))
-        {
-            cashierId = parsedGuid;
-            cashierName = await _context.Users.Where(u => u.Id == parsedGuid).Select(u => u.FullName).FirstOrDefaultAsync();
+            var now = DateTime.UtcNow;
+            var startOfDay = now.Date;
+            var endOfDay = startOfDay.AddDays(1);
+
+            var receiptSequence = await _context.Sales.CountAsync(s => s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay) + 1;
+
+            var saleItems = order.Items.Select(item => new SaleItem
+            {
+                Id = Guid.NewGuid(),
+                ProductId = item.ProductId,
+                ProductName = item.ProductName,
+                Barcode = item.Barcode,
+                UnitPrice = item.UnitPrice,
+                Quantity = item.Quantity,
+                TaxRate = item.TaxRate,
+                LineTotal = item.LineTotal
+            }).ToList();
+
+            Guid? cashierId = null;
+            string? cashierName = null;
+            var stockMovementStoreId = order.StoreId;
+
+            if (!string.IsNullOrEmpty(processedByUserId) && Guid.TryParse(processedByUserId, out var parsedGuid))
+            {
+                cashierId = parsedGuid;
+                cashierName = await _context.Users.Where(u => u.Id == parsedGuid).Select(u => u.FullName).FirstOrDefaultAsync();
+            }
+
+            var sale = new Sale
+            {
+                Id = Guid.NewGuid(),
+                ExternalId = order.Id,
+                StoreId = order.StoreId,
+                ReceiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}",
+                CashierId = cashierId,
+                CashierName = cashierName ?? "Unknown",
+                SubTotal = order.SubTotal,
+                TaxTotal = order.TaxTotal,
+                Total = order.Total,
+                CashTendered = order.Total,
+                ChangeGiven = 0,
+                Status = SaleStatus.Completed,
+                CreatedAt = now,
+                Source = "Ecommerce",
+                Items = saleItems
+            };
+
+            await _context.Sales.AddAsync(sale);
+
+            foreach (var item in order.Items)
+            {
+                _context.StockMovements.Add(new StockMovement
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = item.ProductId,
+                    StoreId = stockMovementStoreId,
+                    Quantity = item.Quantity,
+                    Type = MovementType.Outbound,
+                    CreatedAt = now,
+                    UserId = cashierId,
+                    Notes = $"Ecommerce Order {order.OrderToken}"
+                });
+            }
+
+            await _context.SaveChangesAsync();
+
+            if (transaction is not null)
+            {
+                await transaction.CommitAsync();
+            }
+
+            return MapSaleResponse(sale);
         }
-
-        var sale = new Sale
+        catch
         {
-            Id = Guid.NewGuid(),
-            ExternalId = order.Id,
-            StoreId = order.StoreId,
-            ReceiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}",
-            CashierId = cashierId,
-            CashierName = cashierName ?? "Unknown",
-            SubTotal = order.SubTotal,
-            TaxTotal = order.TaxTotal,
-            Total = order.Total,
-            CashTendered = order.Total,
-            ChangeGiven = 0,
-            Status = SaleStatus.Completed,
-            CreatedAt = now,
-            Source = "Ecommerce",
-            Items = saleItems
-        };
+            if (transaction is not null)
+            {
+                await transaction.RollbackAsync();
+            }
 
-        await _context.Sales.AddAsync(sale);
-        await _context.SaveChangesAsync();
-
-        return MapSaleResponse(sale);
+            throw;
+        }
+        finally
+        {
+            if (transaction is not null)
+            {
+                await transaction.DisposeAsync();
+            }
+        }
     }
 
     private static SaleResponse MapSaleResponse(Sale sale)
