@@ -39,6 +39,11 @@ public class SaleService
             var startOfDay = now.Date;
             var endOfDay = startOfDay.AddDays(1);
 
+            var cashierName = await _context.Users
+                .Where(u => u.Id == cashierId)
+                .Select(u => u.FullName)
+                .FirstOrDefaultAsync() ?? "Unknown";
+
             var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
             var products = await _context.Products
                 .Where(p => productIds.Contains(p.Id))
@@ -148,6 +153,7 @@ public class SaleService
                 StoreId = storeId,
                 ReceiptNumber = receiptNumber,
                 CashierId = cashierId,
+                CashierName = cashierName,
                 SubTotal = subtotal,
                 TaxTotal = taxTotal,
                 Total = total,

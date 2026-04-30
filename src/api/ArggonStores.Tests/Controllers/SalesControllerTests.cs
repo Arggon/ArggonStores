@@ -130,6 +130,110 @@ public class SalesControllerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task PostSales_SavesCashierName_FromAuthenticatedUser()
+    {
+        var request = new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 10m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 1m
+                }
+            ]
+        };
+
+        var response = await _client.PostAsJsonAsync("/api/sales", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var sale = await response.Content.ReadFromJsonAsync<SaleResponse>();
+        Assert.NotNull(sale);
+        
+        // The cashier name should match the authenticated user's FullName ("Cashier One")
+        Assert.Equal("Cashier One", sale.CashierName);
+    }
+
+    [Fact]
+    public async Task PostSales_CashierNameDoesNotFallbackToUnknown_WhenUserExists()
+    {
+        var request = new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 10m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 1m
+                }
+            ]
+        };
+
+        var response = await _client.PostAsJsonAsync("/api/sales", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var sale = await response.Content.ReadFromJsonAsync<SaleResponse>();
+        Assert.NotNull(sale);
+        
+        // Should NOT be Unknown - should be the actual cashier name
+        Assert.NotEqual("Unknown", sale.CashierName);
+        Assert.False(string.IsNullOrWhiteSpace(sale.CashierName));
+    }
+
+    [Fact]
+    public async Task GetSales_ReturnsCashierName_InSaleList()
+    {
+        // First create a sale
+        var createRequest = new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 10m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 1m
+                }
+            ]
+        };
+
+        var createResponse = await _client.PostAsJsonAsync("/api/sales", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        var createdSale = await createResponse.Content.ReadFromJsonAsync<SaleResponse>();
+        Assert.NotNull(createdSale);
+
+        // Now get the sales list
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var getResponse = await _client.GetAsync("/api/sales");
+        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
+
+        var result = await getResponse.Content.ReadFromJsonAsync<JsonElement>();
+        var items = result.GetProperty("items");
+
+        // Find our sale in the list
+        var foundSale = items.EnumerateArray()
+            .FirstOrDefault(s => s.GetProperty("receiptNumber").GetString() == createdSale.ReceiptNumber);
+
+        Assert.True(foundSale.ValueKind == JsonValueKind.Object, "Sale should be found in list");
+        
+        // Verify cashier name is present and not Unknown
+        var cashierName = foundSale.GetProperty("cashierName").GetString();
+        Assert.Equal("Cashier One", cashierName);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
     public async Task PostSales_DecrementsStock_AfterSale()
     {
         const string barcode = "7891234567890";
