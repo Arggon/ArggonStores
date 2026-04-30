@@ -45,7 +45,7 @@ const mockCart = {
   items: [] as Array<{
     productId: string;
     productName: string;
-    barcode?: string | null;
+    barcode: string | null;
     unitPrice: number;
     quantity: number;
     weight?: number;
@@ -53,9 +53,9 @@ const mockCart = {
     taxRate: number;
     lineTotal: number;
   }>,
-  addItem: vi.fn((product: { id: string; name: string; barcode?: string; unitType: 'Unit' | 'Weight'; taxRate: number; price: number }, weight?: number, quantity = 1) => {
+  addItem: vi.fn((product: any, weight?: number, quantity = 1) => {
     const nextItem = {
-      productId: product.id,
+      productId: String(product.id),
       productName: product.name,
       barcode: product.barcode ?? null,
       unitPrice: product.price,
@@ -85,6 +85,15 @@ const mockCart = {
     );
 
     return subTotal + taxTotal;
+  }),
+  removeItem: vi.fn((index: number) => {
+    mockCart.items.splice(index, 1);
+  }),
+  updateQuantity: vi.fn((index: number, qty: number) => {
+    if (mockCart.items[index]) {
+      mockCart.items[index].quantity = qty;
+      mockCart.items[index].lineTotal = mockCart.items[index].unitPrice * qty;
+    }
   }),
 };
 

@@ -96,13 +96,17 @@ describe('useStorefront', () => {
     const { result } = renderHook(() => useCreateStorefrontOrder(), { wrapper });
 
     await result.current.mutateAsync({
-      storeId: 'store-1',
-      items: [{ productId: 'p1', quantity: 1 }],
+      cartId: 'cart-123',
+      customerName: 'John Doe',
+      customerEmail: 'john@example.com',
+      fulfillmentMethod: 'Pickup',
     });
 
     expect(mockApiPost).toHaveBeenCalledWith('/storefront/orders', {
-      storeId: 'store-1',
-      items: [{ productId: 'p1', quantity: 1 }],
+      cartId: 'cart-123',
+      customerName: 'John Doe',
+      customerEmail: 'john@example.com',
+      fulfillmentMethod: 'Pickup',
     });
   });
 
