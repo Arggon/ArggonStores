@@ -78,6 +78,9 @@ public class PosDbContext : DbContext
 
             entity.HasKey(sm => sm.Id);
 
+            entity.Property(sm => sm.Quantity)
+                .HasColumnType("decimal(18,3)");
+
             entity.Property(sm => sm.Type)
                 .HasConversion<int>();
 
@@ -88,6 +91,7 @@ public class PosDbContext : DbContext
                 .HasMaxLength(500);
 
             entity.HasIndex(sm => sm.ProductId);
+            entity.HasIndex(sm => sm.StoreId);
 
             entity.HasIndex(sm => sm.CreatedAt)
                 .IsDescending(true);
@@ -101,8 +105,14 @@ public class PosDbContext : DbContext
             entity.HasOne(sm => sm.User)
                 .WithMany()
                 .HasForeignKey(sm => sm.UserId)
-                .IsRequired()
+                .IsRequired(false)
                 .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(sm => sm.StoreId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Cascade);
         });
 
         // ── Category ─────────────────────────────────────────────────────────
@@ -519,6 +529,10 @@ public class PosDbContext : DbContext
 
             entity.Property(si => si.MinStock)
                 .HasDefaultValue(10);
+
+            entity.Property(si => si.RowVersion)
+                .IsRowVersion()
+                .IsConcurrencyToken();
 
             entity.HasIndex(si => new { si.StoreId, si.ProductId })
                 .IsUnique();
