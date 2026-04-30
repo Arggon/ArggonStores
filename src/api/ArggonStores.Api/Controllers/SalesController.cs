@@ -236,4 +236,48 @@ public class SalesController : ControllerBase
 
         return Ok(sale);
     }
+
+    [HttpPost("{id:guid}/void")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<SaleResponse>> VoidSale(Guid id)
+    {
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var userId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _context.Users.FindAsync(userId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        if (!user.StoreId.HasValue)
+        {
+            return Forbid();
+        }
+
+        var sale = await _context.Sales
+            .AsNoTracking()
+            .Where(s => s.Id == id)
+            .Select(s => new { s.StoreId })
+            .FirstOrDefaultAsync();
+
+        if (sale is null || sale.StoreId != user.StoreId.Value)
+        {
+            return NotFound();
+        }
+
+        try
+        {
+            var result = await _saleService.VoidSaleAsync(id, userId);
+            return Ok(result);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
 }
