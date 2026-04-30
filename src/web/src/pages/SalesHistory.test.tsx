@@ -1,7 +1,7 @@
-import { fireEvent, render, screen } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
-import React from 'react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen } from '@testing-library/react';
+import type React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 
 const mockSale = {
   id: 's1',
@@ -13,7 +13,7 @@ const mockSale = {
   total: 8.78,
   cashTendered: 10.00,
   changeGiven: 1.22,
-  status: 'Completed',
+  status: 'Completado',
   createdAt: '2026-04-09T10:30:00Z',
   items: [
     { id: 'i1', productId: 'p1', productName: 'Milk', barcode: '123', unitPrice: 2.99, quantity: 2, taxRate: 0.07, lineTotal: 5.98 },
@@ -45,6 +45,10 @@ let mockUseSalesReturn: { data: typeof mockPaginatedData | undefined; isLoading:
   isError: false,
 };
 
+vi.mock('../context/AuthContext', () => ({
+  useAuth: vi.fn(() => ({ storeId: 'store-1', user: { id: '1', username: 'test' }, token: 'tok' })),
+}));
+
 vi.mock('../hooks/useSales', () => ({
   useSales: vi.fn(() => mockUseSalesReturn),
   useSalesStats: vi.fn(() => ({ data: mockStats })),
@@ -72,16 +76,16 @@ describe('SalesHistory', () => {
     const Wrapper = createWrapper();
     render(<Wrapper><SalesHistory /></Wrapper>);
 
-    expect(screen.getByText('Sales History')).toBeInTheDocument();
+    expect(screen.getByText('Historial de Ventas')).toBeInTheDocument();
   });
 
   it('renders 3 stats card labels', () => {
     const Wrapper = createWrapper();
     render(<Wrapper><SalesHistory /></Wrapper>);
 
-    expect(screen.getByText('Total Revenue')).toBeInTheDocument();
-    expect(screen.getByText('Transactions')).toBeInTheDocument();
-    expect(screen.getByText('Average Sale')).toBeInTheDocument();
+    expect(screen.getByText('Ingresos Totales')).toBeInTheDocument();
+    expect(screen.getByText('Transacciones')).toBeInTheDocument();
+    expect(screen.getByText('Venta Promedio')).toBeInTheDocument();
   });
 
   it('renders stats values with formatted money', () => {
@@ -110,7 +114,7 @@ describe('SalesHistory', () => {
     const Wrapper = createWrapper();
     render(<Wrapper><SalesHistory /></Wrapper>);
 
-    expect(screen.getByText(/Showing 1/i)).toBeInTheDocument();
+    expect(screen.getByText(/Mostrando 1/i)).toBeInTheDocument();
   });
 
   it('shows empty state when no sales', () => {
@@ -122,7 +126,7 @@ describe('SalesHistory', () => {
     const Wrapper = createWrapper();
     render(<Wrapper><SalesHistory /></Wrapper>);
 
-    expect(screen.getByText('No sales found')).toBeInTheDocument();
+    expect(screen.getByText('No se encontraron ventas')).toBeInTheDocument();
   });
 
   it('shows loading state', () => {
@@ -130,15 +134,15 @@ describe('SalesHistory', () => {
     const Wrapper = createWrapper();
     render(<Wrapper><SalesHistory /></Wrapper>);
 
-    expect(screen.getByText('Loading...')).toBeInTheDocument();
+    expect(screen.getByText('Cargando...')).toBeInTheDocument();
   });
 
   it('renders insight cards', () => {
     const Wrapper = createWrapper();
     render(<Wrapper><SalesHistory /></Wrapper>);
 
-    expect(screen.getByText("This Month's Performance")).toBeInTheDocument();
-    expect(screen.getByText('Low Stock Alert')).toBeInTheDocument();
+    expect(screen.getByText('Rendimiento de Este Mes')).toBeInTheDocument();
+    expect(screen.getByText('Alerta de Stock Bajo')).toBeInTheDocument();
   });
 
   it('shows sale details when a sale record is clicked', () => {
@@ -147,12 +151,12 @@ describe('SalesHistory', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /view details for receipt t001-2026/i }));
 
-    expect(screen.getByText('Sale Details')).toBeInTheDocument();
-    expect(screen.getByText('Payment Summary')).toBeInTheDocument();
-    expect(screen.getByText('Cash Tendered')).toBeInTheDocument();
-    expect(screen.getByText('Change Given')).toBeInTheDocument();
+    expect(screen.getByText('Detalles de Venta')).toBeInTheDocument();
+    expect(screen.getByText('Resumen de Pago')).toBeInTheDocument();
+    expect(screen.getByText('Efectivo Recibido')).toBeInTheDocument();
+    expect(screen.getByText('Cambio')).toBeInTheDocument();
     expect(screen.getByText('Milk')).toBeInTheDocument();
     expect(screen.getByText('Bread')).toBeInTheDocument();
-    expect(screen.getByText('Completed')).toBeInTheDocument();
+    expect(screen.getByText('Completado')).toBeInTheDocument();
   });
 });

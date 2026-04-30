@@ -13,7 +13,7 @@ describe('CheckoutPanel', () => {
     } as any;
 
     render(<CheckoutPanel cart={cart} onPayClick={vi.fn()} />);
-    const payBtn = screen.getByRole('button', { name: /PAY NOW/i });
+    const payBtn = screen.getByRole('button', { name: /PAGAR AHORA/i });
     expect(payBtn).toBeDisabled();
   });
 
@@ -28,22 +28,43 @@ describe('CheckoutPanel', () => {
     } as any;
 
     render(<CheckoutPanel cart={cart} onPayClick={onPayClick} />);
-    const payBtn = screen.getByRole('button', { name: /PAY NOW/i });
+    const payBtn = screen.getByRole('button', { name: /PAGAR AHORA/i });
     expect(payBtn).not.toBeDisabled();
     fireEvent.click(payBtn);
     expect(onPayClick).toHaveBeenCalled();
   });
 
-  it('does not render a cancel transaction button', () => {
+  it('shows received cash and change when cashTendered covers total', () => {
     const cart = {
-      items: [],
-      getSubTotal: () => 0,
-      getTaxTotal: () => 0,
-      getTotal: () => 0,
+      items: [{ productId: '1', quantity: 1 }],
+      getSubTotal: () => 10,
+      getTaxTotal: () => 1,
+      getTotal: () => 11,
       clearCart: vi.fn(),
     } as any;
 
-    render(<CheckoutPanel cart={cart} onPayClick={vi.fn()} />);
-    expect(screen.queryByRole('button', { name: 'Cancel Transaction' })).not.toBeInTheDocument();
+    render(<CheckoutPanel cart={cart} onPayClick={vi.fn()} cashTendered={20} />);
+
+    expect(screen.getByText(/Recibido/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cambio/i)).toBeInTheDocument();
+    expect(screen.getByText(/20\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/9\.00/)).toBeInTheDocument();
+  });
+
+  it('shows Insuficiente when cashTendered is below total', () => {
+    const cart = {
+      items: [{ productId: '1', quantity: 1 }],
+      getSubTotal: () => 90,
+      getTaxTotal: () => 10,
+      getTotal: () => 100,
+      clearCart: vi.fn(),
+    } as any;
+
+    render(<CheckoutPanel cart={cart} onPayClick={vi.fn()} cashTendered={50} />);
+
+    expect(screen.getByText(/Recibido/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cambio/i)).toBeInTheDocument();
+    expect(screen.getByText(/50\.00/)).toBeInTheDocument();
+    expect(screen.getByText(/Insuficiente/i)).toBeInTheDocument();
   });
 });

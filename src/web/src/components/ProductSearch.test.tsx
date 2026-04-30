@@ -30,7 +30,7 @@ describe('ProductSearch', () => {
 
   it('renders input correctly', () => {
     renderWithClient(<ProductSearch onProductSelect={vi.fn()} onWeightRequired={vi.fn()} />);
-    expect(screen.getByPlaceholderText(/Scan barcode or search/i)).toBeDefined();
+    expect(screen.getByPlaceholderText(/Escanea código o busca por nombre/i)).toBeDefined();
   });
 
   it('calls onProductSelect when unitType is Unit', async () => {
@@ -41,7 +41,7 @@ describe('ProductSearch', () => {
     const onProductSelect = vi.fn();
     renderWithClient(<ProductSearch onProductSelect={onProductSelect} onWeightRequired={vi.fn()} />);
 
-    const input = screen.getByPlaceholderText(/Scan barcode or search/i);
+    const input = screen.getByPlaceholderText(/Escanea código o busca por nombre/i);
     fireEvent.change(input, { target: { value: 'milk' } });
 
     await waitFor(() => {
@@ -62,7 +62,7 @@ describe('ProductSearch', () => {
     const onWeightRequired = vi.fn();
     renderWithClient(<ProductSearch onProductSelect={vi.fn()} onWeightRequired={onWeightRequired} />);
 
-    const input = screen.getByPlaceholderText(/Scan barcode or search/i);
+    const input = screen.getByPlaceholderText(/Escanea código o busca por nombre/i);
     fireEvent.change(input, { target: { value: 'banana' } });
 
     await waitFor(() => {
@@ -99,7 +99,7 @@ describe('ProductSearch', () => {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Product not found')).toBeDefined();
+      expect(screen.getByText('Producto no encontrado')).toBeDefined();
     });
   });
 });

@@ -1,7 +1,21 @@
-import { render, screen, fireEvent } from '@testing-library/react'
+// @vitest-environment jsdom
+import { describe, expect, it, vi } from 'vitest'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import Dashboard from '../pages/Dashboard'
 import type { DashboardStats } from '../types/dashboard'
+
+const { mockNavigate } = vi.hoisted(() => ({
+  mockNavigate: vi.fn(),
+}))
+
+vi.mock('react-router-dom', async () => {
+  const actual = await vi.importActual<typeof import('react-router-dom')>('react-router-dom')
+  return {
+    ...actual,
+    useNavigate: () => mockNavigate,
+  }
+})
 
 vi.mock('../hooks/useDashboardStats')
 
@@ -47,7 +61,7 @@ describe('Dashboard', () => {
     } as unknown as ReturnType<typeof useDashboardStats>)
 
     render(<MemoryRouter><Dashboard /></MemoryRouter>)
-    expect(screen.getByText('Loading dashboard...')).toBeInTheDocument()
+    expect(screen.getByText('Cargando panel...')).toBeInTheDocument()
   })
 
   it('renders error state with retry button', () => {
@@ -59,8 +73,8 @@ describe('Dashboard', () => {
     } as unknown as ReturnType<typeof useDashboardStats>)
 
     render(<MemoryRouter><Dashboard /></MemoryRouter>)
-    expect(screen.getByText('Failed to load dashboard data')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(screen.getByText('Error al cargar datos del panel')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reintentar' })).toBeInTheDocument()
   })
 
   it('renders KPI cards with correct values', () => {
@@ -79,23 +93,22 @@ describe('Dashboard', () => {
     render(<MemoryRouter><Dashboard /></MemoryRouter>)
 
     expect(screen.getByText('Apple Juice')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Restock' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Reabastecer' })).toBeInTheDocument()
   })
 
-  it('restock button navigates to correct product edit URL', () => {
+  it('restock button navigates to the stock edit URL', () => {
     mockSuccess()
+    mockNavigate.mockClear()
+
     render(
       <MemoryRouter initialEntries={['/']}>
         <Dashboard />
       </MemoryRouter>
     )
 
-    const restockBtn = screen.getByRole('button', { name: 'Restock' })
-    // The button calls navigate('/inventory/products?edit=prod-1')
-    // We verify it exists and can be clicked without errors
-    fireEvent.click(restockBtn)
-    // Navigation happens via useNavigate — no crash means it worked
-    expect(restockBtn).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Reabastecer' }))
+
+    expect(mockNavigate).toHaveBeenCalledWith('/inventory/products?stock=prod-1')
   })
 
   it('filter tabs work — Stock-Out shows only outbound, Stock-In shows only inbound', () => {
@@ -107,12 +120,12 @@ describe('Dashboard', () => {
     expect(screen.getByText('Bread')).toBeInTheDocument()
 
     // Click Stock-Out
-    fireEvent.click(screen.getByRole('button', { name: 'Stock-Out' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Salida' }))
     expect(screen.queryByText('Milk')).not.toBeInTheDocument()
     expect(screen.getByText('Bread')).toBeInTheDocument()
 
     // Click Stock-In
-    fireEvent.click(screen.getByRole('button', { name: 'Stock-In' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Entrada' }))
     expect(screen.getByText('Milk')).toBeInTheDocument()
     expect(screen.queryByText('Bread')).not.toBeInTheDocument()
   })
@@ -121,7 +134,7 @@ describe('Dashboard', () => {
     mockSuccess({ criticalStockAlerts: [] })
     render(<MemoryRouter><Dashboard /></MemoryRouter>)
 
-    expect(screen.getByText('No critical stock alerts')).toBeInTheDocument()
+    expect(screen.getByText('Sin alertas de stock crítico')).toBeInTheDocument()
   })
 
   it('renders turnover rate', () => {

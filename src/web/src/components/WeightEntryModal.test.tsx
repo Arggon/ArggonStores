@@ -41,7 +41,7 @@ describe('WeightEntryModal', () => {
     const weightInput = screen.getByRole('spinbutton');
     await user.clear(weightInput);
     await user.type(weightInput, '1.5');
-    await user.click(screen.getByRole('button', { name: /Add to Cart/i }));
+    await user.click(screen.getByRole('button', { name: /Agregar al Carrito/i }));
 
     expect(onConfirm).toHaveBeenCalledWith(1.5);
   });
@@ -53,18 +53,18 @@ describe('WeightEntryModal', () => {
 
     render(<WeightEntryModal product={createProduct()} onConfirm={onConfirm} onCancel={onCancel} />);
 
-    await user.click(screen.getByRole('button', { name: /Add to Cart/i }));
-    expect(screen.getByText('Enter a weight greater than 0.')).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: /Agregar al Carrito/i }));
+    expect(screen.getByText('Ingresa un peso mayor a 0.')).toBeInTheDocument();
 
     const weightInput = screen.getByRole('spinbutton');
     await user.clear(weightInput);
     await user.type(weightInput, '101');
-    await user.click(screen.getByRole('button', { name: /Add to Cart/i }));
+    await user.click(screen.getByRole('button', { name: /Agregar al Carrito/i }));
 
-    expect(screen.getByText('Weight cannot exceed 100.')).toBeInTheDocument();
+    expect(screen.getByText('El peso no puede exceder 100.')).toBeInTheDocument();
     expect(onConfirm).not.toHaveBeenCalled();
 
-    await user.click(screen.getByRole('button', { name: /Cancel & Return/i }));
+    await user.click(screen.getByRole('button', { name: /Cancelar y Volver/i }));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
 });

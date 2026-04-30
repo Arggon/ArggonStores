@@ -40,10 +40,10 @@ describe('Login', () => {
   it('renders login form correctly', () => {
     renderLogin();
     expect(screen.getByRole('heading', { name: 'ArggonStores' })).toBeInTheDocument();
-    expect(screen.getByText('Point of Sale')).toBeInTheDocument();
-    expect(screen.getByLabelText('Username')).toBeInTheDocument();
-    expect(screen.getByLabelText('Password')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Sign In' })).toBeInTheDocument();
+    expect(screen.getByText('Punto de Venta')).toBeInTheDocument();
+    expect(screen.getByLabelText('Usuario')).toBeInTheDocument();
+    expect(screen.getByLabelText('Contraseña')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Iniciar Sesión/i })).toBeInTheDocument();
   });
 
   it('submits credentials and navigates on success', async () => {
@@ -51,9 +51,9 @@ describe('Login', () => {
     renderLogin();
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText('Username'), 'cashier1');
-    await user.type(screen.getByLabelText('Password'), 'Test123!');
-    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+    await user.type(screen.getByLabelText('Usuario'), 'cashier1');
+    await user.type(screen.getByLabelText('Contraseña'), 'Test123!');
+    await user.click(screen.getByRole('button', { name: /Iniciar Sesión/i }));
 
     expect(mockLogin).toHaveBeenCalledWith({ username: 'cashier1', password: 'Test123!' });
     expect(mockNavigate).toHaveBeenCalledWith('/');
@@ -64,12 +64,12 @@ describe('Login', () => {
     renderLogin();
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText('Username'), 'cashier1');
-    await user.type(screen.getByLabelText('Password'), 'wrongpass');
-    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+    await user.type(screen.getByLabelText('Usuario'), 'cashier1');
+    await user.type(screen.getByLabelText('Contraseña'), 'wrongpass');
+    await user.click(screen.getByRole('button', { name: /Iniciar Sesión/i }));
 
     expect(mockLogin).toHaveBeenCalledWith({ username: 'cashier1', password: 'wrongpass' });
-    expect(screen.getByText('Invalid username or password')).toBeInTheDocument();
+    expect(screen.getByText('Usuario o contraseña inválidos')).toBeInTheDocument();
     expect(mockNavigate).not.toHaveBeenCalled();
   });
 
@@ -81,16 +81,16 @@ describe('Login', () => {
     renderLogin();
 
     const user = userEvent.setup();
-    await user.type(screen.getByLabelText('Username'), 'testuser');
-    await user.type(screen.getByLabelText('Password'), 'testpass');
+    await user.type(screen.getByLabelText('Usuario'), 'testuser');
+    await user.type(screen.getByLabelText('Contraseña'), 'testpass');
     
     // Fire the click
-    await user.click(screen.getByRole('button', { name: 'Sign In' }));
+    await user.click(screen.getByRole('button', { name: /Iniciar Sesión/i }));
 
     // Inputs should be disabled
-    expect(screen.getByLabelText('Username')).toBeDisabled();
-    expect(screen.getByLabelText('Password')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Sign In' })).toBeDisabled();
+    expect(screen.getByLabelText('Usuario')).toBeDisabled();
+    expect(screen.getByLabelText('Contraseña')).toBeDisabled();
+    expect(screen.getByRole('button', { name: /Iniciar Sesión/i })).toBeDisabled();
 
     // Clean up
     await act(async () => {

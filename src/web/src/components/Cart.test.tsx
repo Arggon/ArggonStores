@@ -54,9 +54,9 @@ describe('Cart', () => {
       />,
     );
 
-    expect(screen.getByText('Scan a product to begin')).toBeInTheDocument();
+    expect(screen.getByText('Escanea un producto para comenzar')).toBeInTheDocument();
     expect(screen.getByText('Subtotal')).toBeInTheDocument();
-    expect(screen.getByText('Tax')).toBeInTheDocument();
+    expect(screen.getByText('Impuesto')).toBeInTheDocument();
     expect(screen.getByText('Total')).toBeInTheDocument();
   });
 
@@ -85,7 +85,7 @@ describe('Cart', () => {
     await user.click(screen.getByRole('button', { name: 'Remove Whole Milk 1L' }));
     expect(cart.removeItem).toHaveBeenCalledWith(0);
 
-    await user.click(screen.getByRole('button', { name: 'Clear Cart' }));
+    await user.click(screen.getByRole('button', { name: 'Vaciar Carrito' }));
     expect(cart.clearCart).toHaveBeenCalledTimes(1);
   });
 });

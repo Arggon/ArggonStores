@@ -58,8 +58,8 @@ describe('Receipt Component', () => {
     expect(screen.getByText('123 Main St, City')).toBeInTheDocument();
     
     // Details
-    expect(screen.getByText(/Receipt: T001-20260407-0001/i)).toBeInTheDocument();
-    expect(screen.getByText(/Cashier: John Doe/i)).toBeInTheDocument();
+    expect(screen.getByText(/Recibo: T001-20260407-0001/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cajero: John Doe/i)).toBeInTheDocument();
 
     // Items
     expect(screen.getByText('Whole Milk')).toBeInTheDocument();
@@ -70,24 +70,24 @@ describe('Receipt Component', () => {
     // Totals
     expect(screen.getByText('Subtotal:')).toBeInTheDocument();
     expect(screen.getByText('$15.41')).toBeInTheDocument();
-    expect(screen.getByText('Tax:')).toBeInTheDocument();
+    expect(screen.getByText('Impuesto:')).toBeInTheDocument();
     expect(screen.getByText('$1.23')).toBeInTheDocument();
     expect(screen.getByText('TOTAL:')).toBeInTheDocument();
     expect(screen.getByText('$16.64')).toBeInTheDocument();
-    expect(screen.getByText('Cash:')).toBeInTheDocument();
+    expect(screen.getByText('Efectivo:')).toBeInTheDocument();
     expect(screen.getByText('$20.00')).toBeInTheDocument();
-    expect(screen.getByText('Change:')).toBeInTheDocument();
+    expect(screen.getByText('Cambio:')).toBeInTheDocument();
     expect(screen.getByText('$3.36')).toBeInTheDocument();
 
     // Footer
-    expect(screen.getByText('Thank you for shopping!')).toBeInTheDocument();
+    expect(screen.getByText('¡Gracias por tu compra!')).toBeInTheDocument();
   });
 
   it('calls onNewSale when New Sale button is clicked', () => {
     const onNewSale = vi.fn();
     render(<Receipt sale={mockSale} onNewSale={onNewSale} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /new sale/i }));
+    fireEvent.click(screen.getByRole('button', { name: /nueva venta/i }));
     expect(onNewSale).toHaveBeenCalledTimes(1);
   });
 
@@ -97,7 +97,7 @@ describe('Receipt Component', () => {
     
     render(<Receipt sale={mockSale} onNewSale={onNewSale} />);
 
-    fireEvent.click(screen.getByRole('button', { name: /print receipt/i }));
+    fireEvent.click(screen.getByRole('button', { name: /imprimir recibo/i }));
     expect(printSpy).toHaveBeenCalledTimes(1);
     
     printSpy.mockRestore();

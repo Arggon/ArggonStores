@@ -132,9 +132,8 @@ public class SalesControllerTests : IAsyncLifetime
     [Fact]
     public async Task PostSales_DecrementsStock_AfterSale()
     {
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        var seededProduct = await context.Products.SingleAsync(p => p.Id == UnitProductId);
+        const string barcode = "7891234567890";
+        var initialStock = await GetInventoryStockByBarcodeAsync(barcode);
 
         var request = new CreateSaleRequest
         {
@@ -153,12 +152,26 @@ public class SalesControllerTests : IAsyncLifetime
         var saleResponse = await _client.PostAsJsonAsync("/api/sales", request);
         Assert.True(saleResponse.IsSuccessStatusCode, await saleResponse.Content.ReadAsStringAsync());
 
-        var productResponse = await _client.GetAsync("/api/products/barcode/7891234567890");
+        var sale = await saleResponse.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(sale);
 
-        Assert.Equal(HttpStatusCode.OK, productResponse.StatusCode);
+        var finalStock = await GetInventoryStockByBarcodeAsync(barcode);
 
-        var product = await productResponse.Content.ReadFromJsonAsync<ProductDto>();
-        Assert.NotNull(product);
+        Assert.Equal(initialStock - request.Items[0].Quantity, finalStock);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var movements = await context.StockMovements
+            .AsNoTracking()
+            .Where(sm => sm.StoreId == StoreId
+                && sm.ProductId == UnitProductId
+                && sm.Type == MovementType.Outbound
+                && sm.Notes == $"POS Sale {sale.ReceiptNumber}")
+            .ToListAsync();
+
+        Assert.Single(movements);
+        Assert.Equal(2m, movements[0].Quantity);
+        Assert.Equal(MovementType.Outbound, movements[0].Type);
     }
 
     [Fact]
@@ -229,8 +242,204 @@ public class SalesControllerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task PostSales_WithUserWithoutStore_Returns403()
+    {
+        var username = $"manager-no-store-{Guid.NewGuid():N}";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+            await context.Users.AddAsync(new User
+            {
+                Id = Guid.NewGuid(),
+                Username = username,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Manager123!"),
+                FullName = "Manager Without Store",
+                Role = UserRole.Manager,
+                StoreId = null,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        using var noStoreClient = _factory.CreateClient();
+        var loginResponse = await noStoreClient.PostAsJsonAsync("/api/auth/login", new LoginRequest
+        {
+            Username = username,
+            Password = "Manager123!"
+        });
+
+        loginResponse.EnsureSuccessStatusCode();
+
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions);
+        Assert.NotNull(login);
+        Assert.False(string.IsNullOrWhiteSpace(login.Token));
+
+        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+
+        var response = await noStoreClient.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 10m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 1m
+                }
+            ]
+        });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PostSales_WithInsufficientStock_Returns400AndDoesNotChangeInventory()
+    {
+        var productId = await CreateTestProductAsync(stock: 5m);
+
+        var response = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 50m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = productId,
+                    Quantity = 10m
+                }
+            ]
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        var stock = await context.StoreInventories
+            .Where(si => si.StoreId == StoreId && si.ProductId == productId)
+            .Select(si => si.Stock)
+            .SingleAsync();
+
+        Assert.Equal(5m, stock);
+        Assert.Empty(await context.StockMovements.Where(sm => sm.StoreId == StoreId && sm.ProductId == productId).ToListAsync());
+    }
+
+    [Fact]
+    public async Task PostSales_WithNonexistentProduct_Returns400AndDoesNotChangeInventory()
+    {
+        var response = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 50m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = Guid.NewGuid(),
+                    Quantity = 1m
+                }
+            ]
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        Assert.Empty(await context.StockMovements.Where(sm => sm.StoreId == StoreId).ToListAsync());
+    }
+
+    [Fact]
+    public async Task PostSales_WithInactiveProduct_Returns400()
+    {
+        Guid productId;
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+            var category = await context.Categories.SingleAsync(c => c.Name == "Milk");
+            productId = Guid.NewGuid();
+
+            await context.Products.AddAsync(new Product
+            {
+                Id = productId,
+                Barcode = $"8{productId:N}"[..13],
+                Name = $"Inactive Product {productId:N}"[..24],
+                CategoryId = category.Id,
+                Price = 1.00m,
+                UnitType = UnitType.Unit,
+                TaxRate = 0.10m,
+                IsActive = false,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        var response = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 50m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = productId,
+                    Quantity = 1m
+                }
+            ]
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Product not found.", content, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task PostSales_WithZeroQuantity_Returns400AndDoesNotChangeInventory()
+    {
+        var productId = await CreateTestProductAsync(stock: 5m);
+
+        var response = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 50m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = productId,
+                    Quantity = 0m
+                }
+            ]
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        var stock = await context.StoreInventories
+            .Where(si => si.StoreId == StoreId && si.ProductId == productId)
+            .Select(si => si.Stock)
+            .SingleAsync();
+
+        Assert.Equal(5m, stock);
+        Assert.Empty(await context.StockMovements.Where(sm => sm.StoreId == StoreId && sm.ProductId == productId).ToListAsync());
+    }
+
+    [Fact]
     public async Task PostSales_WithSameExternalIdTwice_ReturnsExistingSale_AndDecrementsStockOnce()
     {
+        const string barcode = "7891234567890";
+        var initialStock = await GetInventoryStockByBarcodeAsync(barcode);
         var externalId = Guid.NewGuid();
         var request = new CreateSaleRequest
         {
@@ -259,9 +468,77 @@ public class SalesControllerTests : IAsyncLifetime
         Assert.Equal(firstSale.Id, secondSale.Id);
         Assert.Equal(firstSale.ReceiptNumber, secondSale.ReceiptNumber);
 
-        var productResponse = await _client.GetAsync("/api/products/barcode/7891234567890");
-        var product = await productResponse.Content.ReadFromJsonAsync<ProductDto>();
+        var finalStock = await GetInventoryStockByBarcodeAsync(barcode);
+        Assert.Equal(initialStock - request.Items[0].Quantity, finalStock);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var movements = await context.StockMovements
+            .AsNoTracking()
+            .Where(sm => sm.StoreId == StoreId
+                && sm.ProductId == UnitProductId
+                && sm.Type == MovementType.Outbound
+                && sm.Notes == $"POS Sale {firstSale.ReceiptNumber}")
+            .ToListAsync();
+
+        Assert.Single(movements);
+        Assert.Equal(request.Items[0].Quantity, movements[0].Quantity);
+        Assert.Equal(MovementType.Outbound, movements[0].Type);
+    }
+
+    private async Task<decimal> GetInventoryStockByBarcodeAsync(string barcode)
+    {
+        var productResponse = await _client.GetAsync($"/api/products/barcode/{barcode}");
+
+        Assert.Equal(HttpStatusCode.OK, productResponse.StatusCode);
+
+        var product = await productResponse.Content.ReadFromJsonAsync<ProductDto>(JsonOptions);
         Assert.NotNull(product);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        return await context.StoreInventories
+            .Where(si => si.StoreId == StoreId && si.ProductId == product.Id)
+            .Select(si => si.Stock)
+            .SingleAsync();
+    }
+
+    private async Task<Guid> CreateTestProductAsync(decimal stock)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        var category = await context.Categories.SingleAsync(c => c.Name == "Milk");
+        var productId = Guid.NewGuid();
+
+        await context.Products.AddAsync(new Product
+        {
+            Id = productId,
+            Barcode = $"9{productId:N}"[..13],
+            Name = $"Test Product {productId:N}"[..24],
+            CategoryId = category.Id,
+            Price = 1.00m,
+            UnitType = UnitType.Unit,
+            TaxRate = 0.10m,
+            IsActive = true,
+            CreatedAt = DateTime.UtcNow,
+            UpdatedAt = DateTime.UtcNow
+        });
+
+        await context.StoreInventories.AddAsync(new StoreInventory
+        {
+            Id = Guid.NewGuid(),
+            StoreId = StoreId,
+            ProductId = productId,
+            Stock = stock,
+            MinStock = 1,
+            UpdatedAt = DateTime.UtcNow
+        });
+
+        await context.SaveChangesAsync();
+
+        return productId;
     }
 
     [Fact]
@@ -293,6 +570,350 @@ public class SalesControllerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task VoidSale_WithManagerToken_Returns200_AndRestoresStock()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var initialUnitStock = await context.StoreInventories
+            .Where(si => si.StoreId == StoreId && si.ProductId == UnitProductId)
+            .Select(si => si.Stock)
+            .SingleAsync();
+        var initialWeighableStock = await context.StoreInventories
+            .Where(si => si.StoreId == StoreId && si.ProductId == WeighableProductId)
+            .Select(si => si.Stock)
+            .SingleAsync();
+
+        var createResponse = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 10m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 1m
+                },
+                new SaleItemRequest
+                {
+                    ProductId = WeighableProductId,
+                    Quantity = 2m
+                }
+            ]
+        });
+
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        var createdSale = await createResponse.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(createdSale);
+
+        var stockAfterSale = await context.StoreInventories
+            .Where(si => si.StoreId == StoreId && si.ProductId == UnitProductId)
+            .Select(si => si.Stock)
+            .SingleAsync();
+        var weighableStockAfterSale = await context.StoreInventories
+            .Where(si => si.StoreId == StoreId && si.ProductId == WeighableProductId)
+            .Select(si => si.Stock)
+            .SingleAsync();
+        Assert.Equal(initialUnitStock - 1m, stockAfterSale);
+        Assert.Equal(initialWeighableStock - 2m, weighableStockAfterSale);
+
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var voidResponse = await _client.PostAsync($"/api/sales/{createdSale.Id}/void", null);
+
+        Assert.Equal(HttpStatusCode.OK, voidResponse.StatusCode);
+
+        var voidedSale = await voidResponse.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(voidedSale);
+        Assert.Equal(createdSale.Id, voidedSale.Id);
+        Assert.Equal("Voided", voidedSale.Status);
+
+        var saleEntity = await context.Sales.AsNoTracking().SingleAsync(s => s.Id == createdSale.Id);
+        Assert.Equal("Voided", saleEntity.Status.ToString());
+
+        var movements = await context.StockMovements
+            .AsNoTracking()
+            .Where(sm => sm.StoreId == StoreId && sm.Notes == $"POS Sale voided: {createdSale.ReceiptNumber}")
+            .ToListAsync();
+        Assert.Equal(2, movements.Count);
+        Assert.All(movements, movement => Assert.Equal(MovementType.Inbound, movement.Type));
+        Assert.Contains(movements, movement => movement.ProductId == UnitProductId && movement.Quantity == 1m);
+        Assert.Contains(movements, movement => movement.ProductId == WeighableProductId && movement.Quantity == 2m);
+
+        var stockAfterVoid = await context.StoreInventories
+            .Where(si => si.StoreId == StoreId && si.ProductId == UnitProductId)
+            .Select(si => si.Stock)
+            .SingleAsync();
+        var weighableStockAfterVoid = await context.StoreInventories
+            .Where(si => si.StoreId == StoreId && si.ProductId == WeighableProductId)
+            .Select(si => si.Stock)
+            .SingleAsync();
+        Assert.Equal(initialUnitStock, stockAfterVoid);
+        Assert.Equal(initialWeighableStock, weighableStockAfterVoid);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task VoidSale_NonExistentSale_Returns404()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var targetSale = await context.Sales.Include(s => s.Items).SingleAsync(s => s.Status == SaleStatus.Completed);
+        var targetSaleStatusBefore = targetSale.Status;
+        var stockBefore = await context.StoreInventories
+            .Where(si => si.StoreId == targetSale.StoreId && targetSale.Items.Select(i => i.ProductId).Contains(si.ProductId))
+            .Select(si => new { si.ProductId, si.Stock })
+            .ToListAsync();
+        var stockMovementsBefore = await context.StockMovements.CountAsync();
+
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.PostAsync($"/api/sales/{Guid.NewGuid()}/void", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        var targetSaleAfter = await context.Sales.AsNoTracking().SingleAsync(s => s.Id == targetSale.Id);
+        Assert.Equal(targetSaleStatusBefore, targetSaleAfter.Status);
+        foreach (var item in targetSale.Items)
+        {
+            var stockEntry = stockBefore.Single(si => si.ProductId == item.ProductId);
+            var currentStock = await context.StoreInventories
+                .Where(si => si.StoreId == targetSale.StoreId && si.ProductId == item.ProductId)
+                .Select(si => si.Stock)
+                .SingleAsync();
+            Assert.Equal(stockEntry.Stock, currentStock);
+        }
+        Assert.Equal(stockMovementsBefore, await context.StockMovements.CountAsync());
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task VoidSale_AlreadyVoidedSale_Returns400()
+    {
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var createResponse = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 10m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 1m
+                }
+            ]
+        });
+
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        var createdSale = await createResponse.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(createdSale);
+
+        var firstVoid = await _client.PostAsync($"/api/sales/{createdSale.Id}/void", null);
+        Assert.Equal(HttpStatusCode.OK, firstVoid.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var saleBeforeSecondVoid = await context.Sales.Include(s => s.Items).AsNoTracking().SingleAsync(s => s.Id == createdSale.Id);
+        var stockBefore = await context.StoreInventories
+            .Where(si => si.StoreId == saleBeforeSecondVoid.StoreId && saleBeforeSecondVoid.Items.Select(i => i.ProductId).Contains(si.ProductId))
+            .Select(si => new { si.ProductId, si.Stock })
+            .ToListAsync();
+        var stockMovementsBefore = await context.StockMovements.CountAsync();
+
+        var secondVoid = await _client.PostAsync($"/api/sales/{createdSale.Id}/void", null);
+        Assert.Equal(HttpStatusCode.BadRequest, secondVoid.StatusCode);
+
+        var saleAfterSecondVoid = await context.Sales.AsNoTracking().SingleAsync(s => s.Id == createdSale.Id);
+        Assert.Equal(saleBeforeSecondVoid.Status, saleAfterSecondVoid.Status);
+        foreach (var item in saleBeforeSecondVoid.Items)
+        {
+            var stockEntry = stockBefore.Single(si => si.ProductId == item.ProductId);
+            var currentStock = await context.StoreInventories
+                .Where(si => si.StoreId == saleBeforeSecondVoid.StoreId && si.ProductId == item.ProductId)
+                .Select(si => si.Stock)
+                .SingleAsync();
+            Assert.Equal(stockEntry.Stock, currentStock);
+        }
+        Assert.Equal(stockMovementsBefore, await context.StockMovements.CountAsync());
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task VoidSale_NonCompletedSale_Returns400()
+    {
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var pendingSale = await context.Sales.Include(s => s.Items).SingleAsync(s => s.Status == SaleStatus.PendingSync);
+        var pendingSaleStatusBefore = pendingSale.Status;
+        var stockBefore = await context.StoreInventories
+            .Where(si => si.StoreId == pendingSale.StoreId && pendingSale.Items.Select(i => i.ProductId).Contains(si.ProductId))
+            .Select(si => new { si.ProductId, si.Stock })
+            .ToListAsync();
+        var stockMovementsBefore = await context.StockMovements.CountAsync();
+
+        var response = await _client.PostAsync($"/api/sales/{pendingSale.Id}/void", null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var pendingSaleAfter = await context.Sales.AsNoTracking().SingleAsync(s => s.Id == pendingSale.Id);
+        Assert.Equal(pendingSaleStatusBefore, pendingSaleAfter.Status);
+        foreach (var item in pendingSale.Items)
+        {
+            var stockEntry = stockBefore.Single(si => si.ProductId == item.ProductId);
+            var currentStock = await context.StoreInventories
+                .Where(si => si.StoreId == pendingSale.StoreId && si.ProductId == item.ProductId)
+                .Select(si => si.Stock)
+                .SingleAsync();
+            Assert.Equal(stockEntry.Stock, currentStock);
+        }
+        Assert.Equal(stockMovementsBefore, await context.StockMovements.CountAsync());
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task VoidSale_WrongStoreManager_Returns404()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var altStoreId = Guid.NewGuid();
+        var now = DateTime.UtcNow;
+
+        if (!await context.Stores.AnyAsync(s => s.Id == altStoreId))
+        {
+            await context.Stores.AddAsync(new Store
+            {
+                Id = altStoreId,
+                Name = "Alt Sales Test Store",
+                Address = "999 Other St",
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var manager = await context.Users.SingleAsync(u => u.Username == "manager1");
+        manager.StoreId = altStoreId;
+
+        var sale = new Sale
+        {
+            Id = Guid.NewGuid(),
+            ExternalId = Guid.NewGuid(),
+            ReceiptNumber = "TALT-2026",
+            CashierId = null,
+            StoreId = StoreId,
+            SubTotal = 3.99m,
+            TaxTotal = 0.40m,
+            Total = 4.39m,
+            CashTendered = 10m,
+            ChangeGiven = 5.61m,
+            Status = SaleStatus.Completed,
+            CreatedAt = now,
+            Items =
+            [
+                new SaleItem
+                {
+                    Id = Guid.NewGuid(),
+                    SaleId = Guid.NewGuid(),
+                    ProductId = UnitProductId,
+                    ProductName = "Whole Milk 1L",
+                    Barcode = "7891234567890",
+                    UnitPrice = 3.99m,
+                    Quantity = 1m,
+                    TaxRate = 0.10m,
+                    LineTotal = 4.39m
+                }
+            ]
+        };
+        sale.Items.Single().SaleId = sale.Id;
+        context.Sales.Add(sale);
+        await context.SaveChangesAsync();
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", await GetManagerToken());
+        var saleBefore = await context.Sales.Include(s => s.Items).AsNoTracking().SingleAsync(s => s.Id == sale.Id);
+        var stockBefore = await context.StoreInventories
+            .Where(si => si.StoreId == saleBefore.StoreId && saleBefore.Items.Select(i => i.ProductId).Contains(si.ProductId))
+            .Select(si => new { si.ProductId, si.Stock })
+            .ToListAsync();
+        var stockMovementsBefore = await context.StockMovements.CountAsync();
+        var wrongStoreManagerResponse = await _client.PostAsync($"/api/sales/{sale.Id}/void", null);
+
+        Assert.Equal(HttpStatusCode.NotFound, wrongStoreManagerResponse.StatusCode);
+
+        var saleAfter = await context.Sales.AsNoTracking().SingleAsync(s => s.Id == sale.Id);
+        Assert.Equal(saleBefore.Status, saleAfter.Status);
+        foreach (var item in saleBefore.Items)
+        {
+            var stockEntry = stockBefore.Single(si => si.ProductId == item.ProductId);
+            var currentStock = await context.StoreInventories
+                .Where(si => si.StoreId == saleBefore.StoreId && si.ProductId == item.ProductId)
+                .Select(si => si.Stock)
+                .SingleAsync();
+            Assert.Equal(stockEntry.Stock, currentStock);
+        }
+        Assert.Equal(stockMovementsBefore, await context.StockMovements.CountAsync());
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task VoidSale_Unauthenticated_Returns401()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var targetSale = await context.Sales.Include(s => s.Items).SingleAsync(s => s.Status == SaleStatus.Completed);
+        var targetSaleStatusBefore = targetSale.Status;
+        var stockBefore = await context.StoreInventories
+            .Where(si => si.StoreId == targetSale.StoreId && targetSale.Items.Select(i => i.ProductId).Contains(si.ProductId))
+            .Select(si => new { si.ProductId, si.Stock })
+            .ToListAsync();
+        var stockMovementsBefore = await context.StockMovements.CountAsync();
+
+        _client.DefaultRequestHeaders.Authorization = null;
+
+        var response = await _client.PostAsync($"/api/sales/{targetSale.Id}/void", null);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+
+        var targetSaleAfter = await context.Sales.AsNoTracking().SingleAsync(s => s.Id == targetSale.Id);
+        Assert.Equal(targetSaleStatusBefore, targetSaleAfter.Status);
+        foreach (var item in targetSale.Items)
+        {
+            var stockEntry = stockBefore.Single(si => si.ProductId == item.ProductId);
+            var currentStock = await context.StoreInventories
+                .Where(si => si.StoreId == targetSale.StoreId && si.ProductId == item.ProductId)
+                .Select(si => si.Stock)
+                .SingleAsync();
+            Assert.Equal(stockEntry.Stock, currentStock);
+        }
+        Assert.Equal(stockMovementsBefore, await context.StockMovements.CountAsync());
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task VoidSale_WithCashierToken_Returns403()
+    {
+        var response = await _client.PostAsync("/api/sales/00000000-0000-0000-0000-000000000001/void", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
     public async Task GetSales_WithManagerToken_Returns200WithPaginatedList()
     {
         var token = await GetManagerToken();
@@ -313,6 +934,49 @@ public class SalesControllerTests : IAsyncLifetime
     {
         // _client already has cashier token from InitializeAsync
         var response = await _client.GetAsync("/api/sales");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetSales_WithUserWithoutStore_Returns403()
+    {
+        var username = $"manager-no-store-{Guid.NewGuid():N}";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+            await context.Users.AddAsync(new User
+            {
+                Id = Guid.NewGuid(),
+                Username = username,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Manager123!"),
+                FullName = "Manager Without Store",
+                Role = UserRole.Manager,
+                StoreId = null,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        using var noStoreClient = _factory.CreateClient();
+        var loginResponse = await noStoreClient.PostAsJsonAsync("/api/auth/login", new LoginRequest
+        {
+            Username = username,
+            Password = "Manager123!"
+        });
+
+        loginResponse.EnsureSuccessStatusCode();
+
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions);
+        Assert.NotNull(login);
+        Assert.False(string.IsNullOrWhiteSpace(login.Token));
+
+        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+
+        var response = await noStoreClient.GetAsync("/api/sales");
+
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
@@ -365,6 +1029,278 @@ public class SalesControllerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var result = await response.Content.ReadFromJsonAsync<JsonElement>();
         Assert.Equal(0, result.GetProperty("totalCount").GetInt32());
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSaleById_WithManagerToken_Returns200_WithCorrectSaleData()
+    {
+        var createResponse = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 10m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 1m
+                }
+            ]
+        });
+
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        var createdSale = await createResponse.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(createdSale);
+
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.GetAsync($"/api/sales/{createdSale.Id}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var sale = await response.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(sale);
+        Assert.Equal(createdSale.Id, sale.Id);
+        Assert.Equal(createdSale.ExternalId, sale.ExternalId);
+        Assert.Equal(createdSale.ReceiptNumber, sale.ReceiptNumber);
+        Assert.Equal(createdSale.Total, sale.Total);
+        Assert.Single(sale.Items);
+        Assert.Equal(UnitProductId, sale.Items[0].ProductId);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSaleById_WhenSaleBelongsToDifferentStore_Returns404()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var now = DateTime.UtcNow;
+        var otherStoreId = Guid.NewGuid();
+
+        if (!await context.Stores.AnyAsync(s => s.Id == otherStoreId))
+        {
+            await context.Stores.AddAsync(new Store
+            {
+                Id = otherStoreId,
+                Name = "Other Sales Store",
+                Address = "456 Other St",
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+        }
+
+        var otherSale = new Sale
+        {
+            Id = Guid.NewGuid(),
+            ExternalId = Guid.NewGuid(),
+            ReceiptNumber = "T999-2026",
+            CashierId = CashierUserId,
+            StoreId = otherStoreId,
+            SubTotal = 3.99m,
+            TaxTotal = 0.40m,
+            Total = 4.39m,
+            CashTendered = 5m,
+            ChangeGiven = 0.61m,
+            Status = SaleStatus.Completed,
+            CreatedAt = now,
+            Items = []
+        };
+
+        await context.Sales.AddAsync(otherSale);
+        await context.SaveChangesAsync();
+
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.GetAsync($"/api/sales/{otherSale.Id}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSaleById_WhenSaleDoesNotExist_Returns404()
+    {
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.GetAsync($"/api/sales/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSaleById_WithoutValidAuthToken_Returns401()
+    {
+        _client.DefaultRequestHeaders.Authorization = null;
+
+        var response = await _client.GetAsync($"/api/sales/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSaleByExternalId_WithManagerToken_Returns200_WithCorrectSaleData()
+    {
+        var createResponse = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 10m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 2m
+                }
+            ]
+        });
+
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        var createdSale = await createResponse.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(createdSale);
+
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.GetAsync($"/api/sales/by-external-id/{createdSale.ExternalId}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var sale = await response.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(sale);
+        Assert.Equal(createdSale.Id, sale.Id);
+        Assert.Equal(createdSale.ExternalId, sale.ExternalId);
+        Assert.Equal(createdSale.ReceiptNumber, sale.ReceiptNumber);
+        Assert.Equal(createdSale.Total, sale.Total);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSaleByExternalId_WithoutAuth_Returns401()
+    {
+        using var anonymousClient = _factory.CreateClient();
+
+        var response = await anonymousClient.GetAsync($"/api/sales/by-external-id/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetSaleByExternalId_WithUserWithoutStore_Returns403()
+    {
+        var username = $"manager-no-store-{Guid.NewGuid():N}";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+            await context.Users.AddAsync(new User
+            {
+                Id = Guid.NewGuid(),
+                Username = username,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Manager123!"),
+                FullName = "Manager Without Store",
+                Role = UserRole.Manager,
+                StoreId = null,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            });
+
+            await context.SaveChangesAsync();
+        }
+
+        using var noStoreClient = _factory.CreateClient();
+        var loginResponse = await noStoreClient.PostAsJsonAsync("/api/auth/login", new LoginRequest
+        {
+            Username = username,
+            Password = "Manager123!"
+        });
+
+        loginResponse.EnsureSuccessStatusCode();
+
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions);
+        Assert.NotNull(login);
+        Assert.False(string.IsNullOrWhiteSpace(login.Token));
+
+        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+
+        var response = await noStoreClient.GetAsync($"/api/sales/by-external-id/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetSaleByExternalId_WhenExternalIdNotFound_Returns404()
+    {
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.GetAsync($"/api/sales/by-external-id/{Guid.NewGuid()}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSaleByExternalId_WhenSaleBelongsToDifferentStore_Returns404()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var now = DateTime.UtcNow;
+        var otherStoreId = Guid.NewGuid();
+
+        if (!await context.Stores.AnyAsync(s => s.Id == otherStoreId))
+        {
+            await context.Stores.AddAsync(new Store
+            {
+                Id = otherStoreId,
+                Name = "ExternalId Other Store",
+                Address = "789 Other Ave",
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+        }
+
+        var otherExternalId = Guid.NewGuid();
+        await context.Sales.AddAsync(new Sale
+        {
+            Id = Guid.NewGuid(),
+            ExternalId = otherExternalId,
+            ReceiptNumber = "T998-2026",
+            CashierId = CashierUserId,
+            StoreId = otherStoreId,
+            SubTotal = 3.99m,
+            TaxTotal = 0.40m,
+            Total = 4.39m,
+            CashTendered = 5m,
+            ChangeGiven = 0.61m,
+            Status = SaleStatus.Completed,
+            CreatedAt = now,
+            Items = []
+        });
+        await context.SaveChangesAsync();
+
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var response = await _client.GetAsync($"/api/sales/by-external-id/{otherExternalId}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
 
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
     }

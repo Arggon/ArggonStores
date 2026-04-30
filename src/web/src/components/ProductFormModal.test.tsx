@@ -1,4 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
 vi.mock('../hooks/useProducts', () => ({
   useCreateProduct: vi.fn(() => ({ mutateAsync: vi.fn().mockResolvedValue({}) })),
@@ -17,8 +18,13 @@ import { ProductFormModal } from './ProductFormModal';
 
 const mockUseCreateProduct = useCreateProduct as ReturnType<typeof vi.fn>;
 describe('ProductFormModal', () => {
-  it('renders "Add Product" title in add mode', () => {
-    render(
+  const renderWithQueryClient = (ui: React.ReactElement) => {
+    const queryClient = new QueryClient();
+    return render(<QueryClientProvider client={queryClient}>{ui}</QueryClientProvider>);
+  };
+
+  it('renders "Agregar Producto" title in add mode', () => {
+    renderWithQueryClient(
       <ProductFormModal
         mode="add"
         isOpen={true}
@@ -27,11 +33,11 @@ describe('ProductFormModal', () => {
       />
     );
 
-    expect(screen.getByRole('heading', { name: 'Add Product' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Agregar Producto' })).toBeInTheDocument();
   });
 
   it('shows empty name field in add mode', () => {
-    render(
+    renderWithQueryClient(
       <ProductFormModal
         mode="add"
         isOpen={true}
@@ -40,11 +46,11 @@ describe('ProductFormModal', () => {
       />
     );
 
-    const nameInput = screen.getByPlaceholderText('Product name');
+    const nameInput = screen.getByPlaceholderText('Nombre del producto');
     expect((nameInput as HTMLInputElement).value).toBe('');
   });
 
-  it('renders "Edit Product" title in edit mode with pre-filled fields', () => {
+  it('renders "Editar Producto" title in edit mode with pre-filled fields', () => {
     const product = {
       id: 'p1',
       name: 'Milk',
@@ -61,7 +67,7 @@ describe('ProductFormModal', () => {
       updatedAt: '2024-01-01',
     };
 
-    render(
+    renderWithQueryClient(
       <ProductFormModal
         mode="edit"
         product={product}
@@ -71,13 +77,13 @@ describe('ProductFormModal', () => {
       />
     );
 
-    expect(screen.getByText('Edit Product')).toBeInTheDocument();
-    const nameInput = screen.getByPlaceholderText('Product name');
+    expect(screen.getByText('Editar Producto')).toBeInTheDocument();
+    const nameInput = screen.getByPlaceholderText('Nombre del producto');
     expect((nameInput as HTMLInputElement).value).toBe('Milk');
   });
 
   it('shows validation error when name is empty on submit', async () => {
-    render(
+    renderWithQueryClient(
       <ProductFormModal
         mode="add"
         isOpen={true}
@@ -86,18 +92,18 @@ describe('ProductFormModal', () => {
       />
     );
 
-    const submitButton = screen.getByRole('button', { name: /add product/i });
+    const submitButton = screen.getByRole('button', { name: /agregar producto/i });
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText('Name is required')).toBeInTheDocument();
+      expect(screen.getByText('El nombre es requerido')).toBeInTheDocument();
     });
   });
 
   it('calls onClose when Escape key is pressed', () => {
     const onClose = vi.fn();
 
-    render(
+    renderWithQueryClient(
       <ProductFormModal
         mode="add"
         isOpen={true}
@@ -115,7 +121,7 @@ describe('ProductFormModal', () => {
     const mutateAsync = vi.fn().mockResolvedValue({});
     mockUseCreateProduct.mockReturnValue({ mutateAsync });
 
-    render(
+    renderWithQueryClient(
       <ProductFormModal
         mode="add"
         isOpen={true}
@@ -124,13 +130,13 @@ describe('ProductFormModal', () => {
       />
     );
 
-    fireEvent.change(screen.getByPlaceholderText('Product name'), { target: { value: 'Test Product' } });
+    fireEvent.change(screen.getByPlaceholderText('Nombre del producto'), { target: { value: 'Test Product' } });
     fireEvent.change(screen.getAllByPlaceholderText('0.00')[0], { target: { value: '5.99' } });
 
     const categorySelect = screen.getAllByRole('combobox')[1];
     fireEvent.change(categorySelect, { target: { value: 'cat1' } });
 
-    const submitButton = screen.getByRole('button', { name: /add product/i });
+    const submitButton = screen.getByRole('button', { name: /agregar producto/i });
     fireEvent.click(submitButton);
 
     await waitFor(() => {
@@ -139,7 +145,7 @@ describe('ProductFormModal', () => {
   });
 
   it('returns null when isOpen is false', () => {
-    const { container } = render(
+    const { container } = renderWithQueryClient(
       <ProductFormModal
         mode="add"
         isOpen={false}
@@ -152,7 +158,7 @@ describe('ProductFormModal', () => {
   });
 
   it('shows price validation error when price is not set', async () => {
-    render(
+    renderWithQueryClient(
       <ProductFormModal
         mode="add"
         isOpen={true}
@@ -161,20 +167,20 @@ describe('ProductFormModal', () => {
       />
     );
 
-    fireEvent.change(screen.getByPlaceholderText('Product name'), { target: { value: 'Some Product' } });
+    fireEvent.change(screen.getByPlaceholderText('Nombre del producto'), { target: { value: 'Some Product' } });
 
-    const submitButton = screen.getByRole('button', { name: /add product/i });
+    const submitButton = screen.getByRole('button', { name: /agregar producto/i });
     fireEvent.click(submitButton);
 
     await waitFor(() => {
-      expect(screen.getByText('Price must be greater than 0')).toBeInTheDocument();
+      expect(screen.getByText('El precio debe ser mayor a 0')).toBeInTheDocument();
     });
   });
 
   it('calls onClose when Cancel button is clicked', () => {
     const onClose = vi.fn();
 
-    render(
+    renderWithQueryClient(
       <ProductFormModal
         mode="add"
         isOpen={true}
@@ -183,7 +189,7 @@ describe('ProductFormModal', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
+    fireEvent.click(screen.getByRole('button', { name: /cancelar/i }));
 
     expect(onClose).toHaveBeenCalled();
   });
