@@ -36,3 +36,4 @@ src/web/tsconfig.tsbuildinfo
 
 # Git worktrees
 .worktrees/
+UPI/
