@@ -357,6 +357,41 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("Products");
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.ProductPriceHistory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("ChangedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ChangedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ChangedAt")
+                        .IsDescending();
+
+                    b.HasIndex("ChangedByUserId");
+
+                    b.HasIndex("StoreId");
+
+                    b.HasIndex("ProductId", "StoreId");
+
+                    b.ToTable("ProductPriceHistories");
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.Sale", b =>
                 {
                     b.Property<Guid>("Id")
@@ -479,7 +514,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<decimal>("Quantity")
                         .HasColumnType("decimal(18,3)");
 
-                    b.Property<Guid>("StoreId")
+                    b.Property<Guid?>("StoreId")
                         .HasColumnType("uuid");
 
                     b.Property<int>("Type")
@@ -633,6 +668,34 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("StoreProducts");
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.StoreProductPrice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("Price")
+                        .HasColumnType("decimal(18,2)");
+
+                    b.Property<Guid>("ProductId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ProductId");
+
+                    b.HasIndex("StoreId", "ProductId")
+                        .IsUnique();
+
+                    b.ToTable("StoreProductPrices");
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -731,6 +794,25 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Navigation("Category");
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.ProductPriceHistory", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.User", null)
+                        .WithMany()
+                        .HasForeignKey("ChangedByUserId")
+                        .OnDelete(DeleteBehavior.SetNull);
+
+                    b.HasOne("ArggonStores.Domain.Entities.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade);
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.Sale", b =>
                 {
                     b.HasOne("ArggonStores.Domain.Entities.User", "Cashier")
@@ -763,8 +845,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasOne("ArggonStores.Domain.Entities.Store", null)
                         .WithMany()
                         .HasForeignKey("StoreId")
-                        .OnDelete(DeleteBehavior.Cascade)
-                        .IsRequired();
+                        .OnDelete(DeleteBehavior.Cascade);
 
                     b.HasOne("ArggonStores.Domain.Entities.User", "User")
                         .WithMany()
@@ -806,6 +887,21 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsRequired();
 
                     b.Navigation("Product");
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.StoreProductPrice", b =>
+                {
+                    b.HasOne("ArggonStores.Domain.Entities.Product", null)
+                        .WithMany()
+                        .HasForeignKey("ProductId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("ArggonStores.Domain.Entities.User", b =>

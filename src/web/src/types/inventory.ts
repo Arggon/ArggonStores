@@ -8,6 +8,7 @@ export interface ProductDetailDto {
   name: string;
   description: string | null;
   price: number;
+  basePrice?: number;
   unitType: UnitType;
   taxRate: number;
   categoryId: string;

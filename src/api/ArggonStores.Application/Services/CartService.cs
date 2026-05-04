@@ -8,6 +8,7 @@ namespace ArggonStores.Application.Services;
 public class CartService
 {
     private readonly PosDbContext _context;
+    private readonly IStoreProductPriceResolver _priceResolver;
 
     private sealed record ProductAvailability(
         Guid ProductId,
@@ -17,9 +18,10 @@ public class CartService
         decimal TaxRate,
         decimal AvailableStock);
 
-    public CartService(PosDbContext context)
+    public CartService(PosDbContext context, IStoreProductPriceResolver priceResolver)
     {
         _context = context;
+        _priceResolver = priceResolver;
     }
 
     public async Task<EcommerceCartDto?> GetCartByIdAsync(Guid id)
@@ -159,21 +161,37 @@ public class CartService
             query = query.Where(si => si.StoreId == storeId.Value);
         }
 
-        return await query
+        var availabilities = await query
             .Join(
                 _context.Products.AsNoTracking(),
                 inventory => inventory.ProductId,
                 product => product.Id,
                 (inventory, product) => new { inventory, product })
             .GroupBy(x => x.inventory.ProductId)
-            .Select(g => new ProductAvailability(
-                g.Key,
-                g.First().product.Name,
-                g.First().product.Barcode,
-                g.First().product.Price,
-                g.First().product.TaxRate,
-                g.Sum(x => x.inventory.Stock)))
-            .ToDictionaryAsync(p => p.ProductId);
+            .Select(g => new
+            {
+                ProductId = g.Key,
+                Name = g.First().product.Name,
+                Barcode = g.First().product.Barcode,
+                BasePrice = g.First().product.Price,
+                TaxRate = g.First().product.TaxRate,
+                AvailableStock = g.Sum(x => x.inventory.Stock)
+            })
+            .ToListAsync();
+
+        var resolvedPrices = storeId.HasValue
+            ? await _priceResolver.GetPricesAsync(productIds, storeId.Value)
+            : new Dictionary<Guid, decimal>();
+
+        return availabilities.ToDictionary(
+            a => a.ProductId,
+            a => new ProductAvailability(
+                a.ProductId,
+                a.Name,
+                a.Barcode,
+                resolvedPrices.GetValueOrDefault(a.ProductId, a.BasePrice),
+                a.TaxRate,
+                a.AvailableStock));
     }
 
     private static EcommerceCartDto MapCart(EcommerceCart cart)

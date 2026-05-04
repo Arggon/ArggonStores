@@ -87,7 +87,7 @@ public class PaymentServiceTests
         await context.EcommerceOrders.AddAsync(order);
         await context.SaveChangesAsync();
 
-        var orderService = new OrderService(context, new SaleService(context));
+        var orderService = new OrderService(context, new SaleService(context, new FakeStoreProductPriceResolver()));
 
         var updatedOrder = await orderService.UpdateOrderStatusAsync(order.Id, "Paid", "webhook-user");
 
@@ -178,6 +178,19 @@ public class PaymentServiceTests
             CancellationToken cancellationToken)
         {
             return Task.FromResult(new MercadoPago.Http.MercadoPagoResponse(201, new Dictionary<string, string>(), content));
+        }
+    }
+
+    private sealed class FakeStoreProductPriceResolver : IStoreProductPriceResolver
+    {
+        public Task<decimal> GetPriceAsync(Guid productId, Guid? storeId)
+        {
+            return Task.FromResult(0m);
+        }
+
+        public Task<Dictionary<Guid, decimal>> GetPricesAsync(IEnumerable<Guid> productIds, Guid? storeId)
+        {
+            return Task.FromResult(new Dictionary<Guid, decimal>());
         }
     }
 }

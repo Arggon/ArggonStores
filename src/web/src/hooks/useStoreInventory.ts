@@ -42,6 +42,7 @@ export function useStoreInventory(storeId: string | null) {
           name: item.productName,
           barcode: product?.barcode ?? null,
           price: product?.price,
+          basePrice: product?.basePrice,
           unitPrice: product?.unitPrice,
           unitType: product?.unitType ?? 'Unit',
           taxRate: product?.taxRate ?? 0,

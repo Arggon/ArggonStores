@@ -21,6 +21,8 @@ public class PosDbContext : DbContext
     public DbSet<Store> Stores => Set<Store>();
     public DbSet<StoreProduct> StoreProducts => Set<StoreProduct>();
     public DbSet<StoreInventory> StoreInventories => Set<StoreInventory>();
+    public DbSet<StoreProductPrice> StoreProductPrices => Set<StoreProductPrice>();
+    public DbSet<ProductPriceHistory> ProductPriceHistories => Set<ProductPriceHistory>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -548,6 +550,68 @@ public class PosDbContext : DbContext
                 .HasForeignKey(si => si.ProductId)
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── StoreProductPrice ────────────────────────────────────────────────
+        modelBuilder.Entity<StoreProductPrice>(entity =>
+        {
+            entity.HasKey(sp => sp.Id);
+
+            entity.Property(sp => sp.Price)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(sp => sp.UpdatedAt)
+                .IsRequired();
+
+            entity.HasIndex(sp => new { sp.StoreId, sp.ProductId })
+                .IsUnique();
+
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(sp => sp.StoreId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<Product>()
+                .WithMany()
+                .HasForeignKey(sp => sp.ProductId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── ProductPriceHistory ──────────────────────────────────────────────
+        modelBuilder.Entity<ProductPriceHistory>(entity =>
+        {
+            entity.HasKey(pph => pph.Id);
+
+            entity.Property(pph => pph.Price)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(pph => pph.ChangedAt)
+                .IsRequired();
+
+            entity.HasIndex(pph => new { pph.ProductId, pph.StoreId });
+
+            entity.HasIndex(pph => pph.ChangedAt)
+                .IsDescending(true);
+
+            entity.HasOne<Product>()
+                .WithMany()
+                .HasForeignKey(pph => pph.ProductId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(pph => pph.StoreId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne<User>()
+                .WithMany()
+                .HasForeignKey(pph => pph.ChangedByUserId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
         });
     }
 }

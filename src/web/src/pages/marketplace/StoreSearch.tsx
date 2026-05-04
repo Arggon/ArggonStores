@@ -10,6 +10,7 @@ interface SearchStoreResult {
 	storeName: string;
 	subdomain: string;
 	stock: number;
+	price: number;
 	distance?: number;
 }
 
@@ -121,7 +122,7 @@ export function StoreSearch() {
 												: "tiendas disponibles"}
 										</span>
 										<span>Unidad: {result.unitType}</span>
-										<span>${result.price.toFixed(2)}</span>
+										<span>Desde ${Math.min(...result.stores.map(s => s.price)).toFixed(2)}</span>
 									</div>
 								</div>
 
@@ -146,22 +147,28 @@ export function StoreSearch() {
 													Ver tienda →
 												</span>
 											</div>
-											<div className="mt-3 space-y-1 text-sm text-on-surface-variant">
-												<p>
-													Stock disponible:{" "}
-													<span className="font-medium text-on-surface">
-														{store.stock}
-													</span>
-												</p>
-												{typeof store.distance === "number" && (
-													<p>
-														Distancia:{" "}
-														<span className="font-medium text-on-surface">
-															{store.distance.toFixed(1)} km
-														</span>
-													</p>
-												)}
-											</div>
+													<div className="mt-3 space-y-1 text-sm text-on-surface-variant">
+														<p>
+															Precio:{" "}
+															<span className="font-medium text-on-surface">
+																${store.price.toFixed(2)}
+															</span>
+														</p>
+														<p>
+															Stock disponible:{" "}
+															<span className="font-medium text-on-surface">
+																{store.stock}
+															</span>
+														</p>
+														{typeof store.distance === "number" && (
+															<p>
+																Distancia:{" "}
+																<span className="font-medium text-on-surface">
+																	{store.distance.toFixed(1)} km
+																</span>
+															</p>
+														)}
+													</div>
 										</Link>
 									))}
 								</div>

@@ -7,10 +7,12 @@ namespace ArggonStores.Application.Services;
 public class MarketplaceSearchService
 {
     private readonly PosDbContext _context;
+    private readonly IStoreProductPriceResolver _priceResolver;
 
-    public MarketplaceSearchService(PosDbContext context)
+    public MarketplaceSearchService(PosDbContext context, IStoreProductPriceResolver priceResolver)
     {
         _context = context;
+        _priceResolver = priceResolver;
     }
 
     public async Task<List<SearchResult>> SearchProductsAsync(string? query, double? lat, double? lng)
@@ -51,6 +53,12 @@ public class MarketplaceSearchService
             if (storeProducts.Count == 0)
                 continue;
 
+            var storeIds = storeProducts.Select(sp => sp.Id).ToList();
+            var storePrices = await _context.StoreProductPrices
+                .AsNoTracking()
+                .Where(sp => sp.ProductId == product.Id && storeIds.Contains(sp.StoreId))
+                .ToDictionaryAsync(sp => sp.StoreId, sp => sp.Price);
+
             var storeResults = storeProducts.Select(sp =>
             {
                 double? distance = null;
@@ -64,6 +72,7 @@ public class MarketplaceSearchService
                     StoreName = sp.Name,
                     Subdomain = sp.Subdomain,
                     Stock = sp.Stock,
+                    Price = storePrices.TryGetValue(sp.Id, out var spPrice) ? spPrice : product.Price,
                     Distance = distance
                 };
             }).ToList();
@@ -89,8 +98,13 @@ public class MarketplaceSearchService
 
     public async Task<List<StoreProductResult>> GetProductStoresAsync(Guid productId)
     {
-        var productExists = await _context.Products.AnyAsync(p => p.Id == productId && p.IsActive);
-        if (!productExists)
+        var product = await _context.Products
+            .AsNoTracking()
+            .Where(p => p.Id == productId && p.IsActive)
+            .Select(p => new { p.Id, p.Price })
+            .FirstOrDefaultAsync();
+
+        if (product is null)
             return [];
 
         var storeProducts = await _context.StoreProducts
@@ -104,16 +118,23 @@ public class MarketplaceSearchService
                 _context.Stores.Where(s => s.IsActive),
                 sp => sp.StoreId,
                 s => s.Id,
-                (sp, s) => new StoreProductResult
-                {
-                    StoreId = s.Id,
-                    StoreName = s.Name,
-                    Subdomain = s.Subdomain,
-                    Stock = sp.Stock
-                })
+                (sp, s) => new { s.Id, s.Name, s.Subdomain, sp.Stock })
             .ToListAsync();
 
-        return storeProducts;
+        var storeIds = storeProducts.Select(sp => sp.Id).ToList();
+        var storePrices = await _context.StoreProductPrices
+            .AsNoTracking()
+            .Where(sp => sp.ProductId == productId && storeIds.Contains(sp.StoreId))
+            .ToDictionaryAsync(sp => sp.StoreId, sp => sp.Price);
+
+        return storeProducts.Select(sp => new StoreProductResult
+        {
+            StoreId = sp.Id,
+            StoreName = sp.Name,
+            Subdomain = sp.Subdomain,
+            Stock = sp.Stock,
+            Price = storePrices.TryGetValue(sp.Id, out var spPrice) ? spPrice : product.Price
+        }).ToList();
     }
 
     private double CalculateDistance(double lat1, double lng1, double lat2, double lng2)

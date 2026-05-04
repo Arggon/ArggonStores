@@ -19,6 +19,7 @@ export interface StorefrontProduct {
   name: string;
   description?: string | null;
   price: number;
+  basePrice?: number;
   taxRate: number;
   unitType: 'Unit' | 'Weight';
   categoryName?: string | null;

@@ -23,5 +23,6 @@ public class StoreProductResult
     public string StoreName { get; set; } = string.Empty;
     public string Subdomain { get; set; } = string.Empty;
     public decimal Stock { get; set; }
+    public decimal Price { get; set; }
     public double? Distance { get; set; }
 }

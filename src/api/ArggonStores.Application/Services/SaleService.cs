@@ -10,10 +10,12 @@ namespace ArggonStores.Application.Services;
 public class SaleService
 {
     private readonly PosDbContext _context;
+    private readonly IStoreProductPriceResolver _priceResolver;
 
-    public SaleService(PosDbContext context)
+    public SaleService(PosDbContext context, IStoreProductPriceResolver priceResolver)
     {
         _context = context;
+        _priceResolver = priceResolver;
     }
 
     public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId)
@@ -48,6 +50,19 @@ public class SaleService
             var products = await _context.Products
                 .Where(p => productIds.Contains(p.Id))
                 .ToDictionaryAsync(p => p.Id);
+
+            var resolvedPrices = storeId != Guid.Empty
+                ? await _priceResolver.GetPricesAsync(productIds, storeId)
+                : new Dictionary<Guid, decimal>();
+
+            decimal GetProductPrice(Guid productId)
+            {
+                if (resolvedPrices.TryGetValue(productId, out var resolvedPrice))
+                    return resolvedPrice;
+                if (products.TryGetValue(productId, out var product))
+                    return product.Price;
+                return 0m;
+            }
 
             var inventoryQuery = _context.StoreInventories
                 .Where(si => productIds.Contains(si.ProductId));
@@ -100,7 +115,8 @@ public class SaleService
                     }
                 }
 
-                var lineTotal = RoundMoney(product.Price * requestItem.Quantity);
+                var unitPrice = GetProductPrice(product.Id);
+                var lineTotal = RoundMoney(unitPrice * requestItem.Quantity);
                 subtotal += lineTotal;
                 taxBase += lineTotal * product.TaxRate;
 
@@ -110,7 +126,7 @@ public class SaleService
                     ProductId = product.Id,
                     ProductName = product.Name,
                     Barcode = product.Barcode,
-                    UnitPrice = product.Price,
+                    UnitPrice = unitPrice,
                     Quantity = requestItem.Quantity,
                     TaxRate = product.TaxRate,
                     LineTotal = lineTotal,

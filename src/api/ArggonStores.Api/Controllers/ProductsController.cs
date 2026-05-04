@@ -15,12 +15,14 @@ public class ProductsController : ControllerBase
 {
     private readonly ProductService _productService;
     private readonly StoreProductService _storeProductService;
+    private readonly StoreProductPriceService _storeProductPriceService;
     private readonly PosDbContext _context;
 
-    public ProductsController(ProductService productService, StoreProductService storeProductService, PosDbContext context)
+    public ProductsController(ProductService productService, StoreProductService storeProductService, StoreProductPriceService storeProductPriceService, PosDbContext context)
     {
         _productService = productService;
         _storeProductService = storeProductService;
+        _storeProductPriceService = storeProductPriceService;
         _context = context;
     }
 
@@ -65,7 +67,8 @@ public class ProductsController : ControllerBase
     [HttpGet("barcode/{barcode}")]
     public async Task<ActionResult<ProductDto>> GetByBarcode(string barcode)
     {
-        var product = await _productService.GetByBarcodeAsync(barcode);
+        var userStoreId = await GetCurrentUserStoreIdAsync();
+        var product = await _productService.GetByBarcodeAsync(barcode, userStoreId);
 
         if (product is null)
             return NotFound();
@@ -79,7 +82,8 @@ public class ProductsController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ProductDetailDto>> GetById(Guid id)
     {
-        var product = await _productService.GetByIdAsync(id);
+        var userStoreId = await GetCurrentUserStoreIdAsync();
+        var product = await _productService.GetByIdAsync(id, userStoreId);
 
         if (product is null)
             return NotFound();
@@ -96,7 +100,8 @@ public class ProductsController : ControllerBase
     {
         try
         {
-            var created = await _productService.CreateAsync(request);
+            var userStoreId = await GetCurrentUserStoreIdAsync();
+            var created = await _productService.CreateAsync(request, userStoreId);
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
         }
         catch (InvalidOperationException ex)
@@ -114,7 +119,24 @@ public class ProductsController : ControllerBase
     {
         try
         {
-            var updated = await _productService.UpdateAsync(id, request);
+            var storesExist = await _context.Stores.AnyAsync();
+            var userStoreId = await GetCurrentUserStoreIdAsync();
+
+            if (storesExist && !userStoreId.HasValue)
+                return Forbid();
+
+            if (userStoreId.HasValue)
+            {
+                var product = await _context.Products.AsNoTracking().FirstOrDefaultAsync(p => p.Id == id);
+                if (product is null)
+                    return NotFound();
+                if (product.Price != request.Price)
+                    return Forbid();
+            }
+
+            var userIdValue = User.FindFirstValue("UserId");
+            Guid? userId = Guid.TryParse(userIdValue, out var parsedUserId) ? parsedUserId : null;
+            var updated = await _productService.UpdateAsync(id, request, userId, userStoreId);
 
             if (updated is null)
                 return NotFound();
@@ -174,6 +196,19 @@ public class ProductsController : ControllerBase
     {
         var products = await _productService.GetCatalogAsync();
         return Ok(products);
+    }
+
+    private async Task<Guid?> GetCurrentUserStoreIdAsync()
+    {
+        if (!await _context.Stores.AnyAsync())
+            return null;
+
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var userId))
+            return null;
+
+        var user = await _context.Users.FindAsync(userId);
+        return user?.StoreId;
     }
 }
 

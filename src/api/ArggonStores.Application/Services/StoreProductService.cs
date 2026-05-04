@@ -8,10 +8,12 @@ namespace ArggonStores.Application.Services;
 public class StoreProductService
 {
     private readonly PosDbContext _context;
+    private readonly IStoreProductPriceResolver _priceResolver;
 
-    public StoreProductService(PosDbContext context)
+    public StoreProductService(PosDbContext context, IStoreProductPriceResolver priceResolver)
     {
         _context = context;
+        _priceResolver = priceResolver;
     }
 
     public async Task<List<ProductDto>> GetProductsAsync(Guid storeId)
@@ -32,12 +34,15 @@ public class StoreProductService
             .AsNoTracking()
             .ToListAsync();
 
+        var resolvedPrices = await _priceResolver.GetPricesAsync(products.Select(p => p.Id), storeId);
+
         return products.Select(p => new ProductDto
         {
             Id = p.Id,
             Barcode = p.Barcode,
             Name = p.Name,
-            Price = p.Price,
+            Price = resolvedPrices.GetValueOrDefault(p.Id, p.Price),
+            BasePrice = p.Price,
             UnitType = p.UnitType.ToString(),
             TaxRate = p.TaxRate,
             CategoryId = p.CategoryId,
@@ -103,11 +108,66 @@ public class StoreProductService
                     };
                     _context.StoreInventories.Add(storeInventory);
                 }
+
+                var priceExists = await _context.StoreProductPrices
+                    .AnyAsync(sp => sp.StoreId == storeId && sp.ProductId == productId);
+
+                if (!priceExists)
+                {
+                    var product = await _context.Products
+                        .AsNoTracking()
+                        .FirstAsync(p => p.Id == productId);
+
+                    _context.StoreProductPrices.Add(new StoreProductPrice
+                    {
+                        Id = Guid.NewGuid(),
+                        StoreId = storeId,
+                        ProductId = productId,
+                        Price = product.Price,
+                        UpdatedAt = DateTime.UtcNow
+                    });
+                }
             }
             else if (!existing.IsActive)
             {
                 existing.IsActive = true;
                 existing.AddedAt = DateTime.UtcNow;
+
+                var priceExists = await _context.StoreProductPrices
+                    .AnyAsync(sp => sp.StoreId == storeId && sp.ProductId == productId);
+
+                if (!priceExists)
+                {
+                    var product = await _context.Products
+                        .AsNoTracking()
+                        .FirstAsync(p => p.Id == productId);
+
+                    _context.StoreProductPrices.Add(new StoreProductPrice
+                    {
+                        Id = Guid.NewGuid(),
+                        StoreId = storeId,
+                        ProductId = productId,
+                        Price = product.Price,
+                        UpdatedAt = DateTime.UtcNow
+                    });
+                }
+
+                var inventoryExists = await _context.StoreInventories
+                    .AnyAsync(si => si.StoreId == storeId && si.ProductId == productId);
+
+                if (!inventoryExists)
+                {
+                    var storeInventory = new StoreInventory
+                    {
+                        Id = Guid.NewGuid(),
+                        StoreId = storeId,
+                        ProductId = productId,
+                        Stock = 0,
+                        MinStock = 0,
+                        UpdatedAt = DateTime.UtcNow
+                    };
+                    _context.StoreInventories.Add(storeInventory);
+                }
             }
         }
 

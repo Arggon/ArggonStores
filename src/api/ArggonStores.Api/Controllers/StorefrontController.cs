@@ -112,7 +112,11 @@ public class StorefrontController : ControllerBase
                 Barcode = x.Product.Barcode,
                 Name = x.Product.Name,
                 Description = x.Product.Description,
-                Price = x.Product.Price,
+                Price = _context.StoreProductPrices
+                    .Where(sp => sp.StoreId == store.Id && sp.ProductId == x.Product.Id)
+                    .Select(sp => (decimal?)sp.Price)
+                    .FirstOrDefault() ?? x.Product.Price,
+                BasePrice = x.Product.Price,
                 TaxRate = x.Product.TaxRate,
                 UnitType = x.Product.UnitType.ToString(),
                 CategoryName = x.Product.Category != null ? x.Product.Category.Name : null,
@@ -134,9 +138,30 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("products/{id:guid}")]
     [AllowAnonymous]
-    public async Task<ActionResult<StorefrontProductDto>> GetProductById(Guid id)
+    public async Task<ActionResult<StorefrontProductDto>> GetProductById(Guid id, [FromQuery] string? subdomain = null)
     {
-        var product = await _productService.GetProductByIdAsync(id);
+        Guid? storeId = null;
+        if (!string.IsNullOrWhiteSpace(subdomain))
+        {
+            var normalized = subdomain.Trim().ToLower();
+            var store = await _context.Stores
+                .AsNoTracking()
+                .SingleOrDefaultAsync(s => s.Subdomain.ToLower() == normalized && s.IsActive);
+
+            if (store is null)
+                return NotFound();
+
+            var isLinked = await _context.StoreProducts
+                .AsNoTracking()
+                .AnyAsync(sp => sp.StoreId == store.Id && sp.ProductId == id && sp.IsActive);
+
+            if (!isLinked)
+                return NotFound();
+
+            storeId = store.Id;
+        }
+
+        var product = await _productService.GetProductByIdAsync(id, storeId);
         return product is null ? NotFound() : Ok(product);
     }
 

@@ -11,6 +11,7 @@ export interface ProductDto {
   barcode: string | null;
   unitPrice?: number;
   price?: number;
+  basePrice?: number;
   unitType: UnitType;
   taxRate: number;
   stock: number;

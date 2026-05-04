@@ -8,10 +8,12 @@ namespace ArggonStores.Application.Services;
 public class DashboardService
 {
     private readonly PosDbContext _db;
+    private readonly IStoreProductPriceResolver _priceResolver;
 
-    public DashboardService(PosDbContext db)
+    public DashboardService(PosDbContext db, IStoreProductPriceResolver priceResolver)
     {
         _db = db;
+        _priceResolver = priceResolver;
     }
 
     public async Task<DashboardStatsResponse> GetStatsAsync(Guid? storeId = null)
@@ -25,20 +27,17 @@ public class DashboardService
                 .Where(inventory => inventory.StoreId == currentStoreId)
                 .CountAsync();
 
-            var inventoryValue = await _db.StoreInventories
+            var inventoryItems = await _db.StoreInventories
                 .AsNoTracking()
                 .Where(inventory => inventory.StoreId == currentStoreId)
-                .Join(
-                    _db.Products.AsNoTracking(),
-                    inventory => inventory.ProductId,
-                    product => product.Id,
-                    (inventory, product) => new
-                    {
-                        inventory.Stock,
-                        product.Price
-                    })
-                .Select(item => (decimal?)(item.Stock * item.Price))
-                .SumAsync() ?? 0m;
+                .Select(inventory => new { inventory.ProductId, inventory.Stock })
+                .ToListAsync();
+
+            var inventoryProductIds = inventoryItems.Select(i => i.ProductId).ToList();
+            var inventoryPrices = await _priceResolver.GetPricesAsync(inventoryProductIds, currentStoreId);
+
+            var inventoryValue = inventoryItems
+                .Sum(item => item.Stock * inventoryPrices.GetValueOrDefault(item.ProductId, 0m));
 
             var lowStockCount = await _db.StoreInventories
                 .AsNoTracking()

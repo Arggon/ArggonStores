@@ -2,7 +2,6 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useState } from 'react';
 import { useCategories } from '../hooks/useCategories';
 import { useCreateProduct, useUpdateProduct } from '../hooks/useProducts';
-import { useUpdateStoreInventory } from '../hooks/useStoreInventory';
 import type { CreateProductRequest, ProductDetailDto } from '../types/inventory';
 import type { UnitType } from '../types/product';
 
@@ -30,7 +29,6 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
   const { data: categories } = useCategories();
   const createProduct = useCreateProduct();
   const updateProduct = useUpdateProduct();
-  const updateStoreInventory = useUpdateStoreInventory();
   const queryClient = useQueryClient();
 
   useEffect(() => {
@@ -38,14 +36,14 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
       setBarcode(product.barcode ?? '');
       setName(product.name);
       setDescription(product.description ?? '');
-      setPrice(String(product.price));
+      setPrice(storeId ? String(product.basePrice ?? product.price) : String(product.price));
       setUnitType(product.unitType);
       setTaxRate(String(product.taxRate));
       setCategoryId(product.categoryId);
       setErrors({});
       setApiError(null);
     }
-  }, [isOpen, mode, product]);
+  }, [isOpen, mode, product, storeId]);
 
   useEffect(() => {
     if (isOpen && mode === 'add') {
@@ -82,7 +80,7 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
       barcode: barcode || '',
       name: name.trim(),
       description: description.trim() || null,
-      price: parseFloat(price),
+      price: storeId && mode === 'edit' && product ? (product.basePrice ?? parseFloat(price)) : parseFloat(price),
       unitType,
       taxRate: parseFloat(taxRate) || 0,
       categoryId,
@@ -98,12 +96,7 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
         if (!productId) throw new Error('Product is required');
         await updateProduct.mutateAsync({ id: productId, data: formData });
         if (storeId) {
-          await updateStoreInventory.mutateAsync({
-            storeId,
-            productId,
-            stock: 0,
-            minStock: 0,
-          });
+          queryClient.invalidateQueries({ queryKey: ['store-inventory', storeId] });
           queryClient.invalidateQueries({ queryKey: ['dashboard', 'stats'] });
         }
       }
@@ -164,9 +157,31 @@ export function ProductFormModal({ mode, product, isOpen, onClose, onSuccess, st
 
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label htmlFor="product-price" className={labelClass}>Precio <span className="text-error">*</span></label>
-              <input id="product-price" type="number" min="0" step="0.01" value={price} onChange={e => setPrice(e.target.value)} className={inputClass} placeholder="0.00" />
+              <label htmlFor="product-price" className={labelClass}>
+                {storeId && mode === 'edit' ? 'Precio Base (catálogo)' : 'Precio'} <span className="text-error">*</span>
+              </label>
+              <input
+                id="product-price"
+                type="number"
+                min="0"
+                step="0.01"
+                value={price}
+                onChange={e => setPrice(e.target.value)}
+                className={`${inputClass} ${storeId && mode === 'edit' ? 'opacity-60 cursor-not-allowed' : ''}`}
+                placeholder="0.00"
+                readOnly={!!storeId && mode === 'edit'}
+              />
               {errors.price && <p className="text-error text-sm mt-1">{errors.price}</p>}
+              {storeId && mode === 'edit' && (
+                <p className="text-xs text-on-surface-variant mt-1">
+                  Usa el botón de precio en el inventario para editar el precio de esta tienda.
+                </p>
+              )}
+              {!storeId && mode === 'edit' && product?.basePrice !== undefined && product.basePrice !== parseFloat(price || '0') && (
+                <p className="text-xs text-on-surface-variant mt-1">
+                  Precio base: ${product.basePrice.toFixed(2)}
+                </p>
+              )}
             </div>
             <div>
               <label htmlFor="product-tax-rate" className={labelClass}>Tasa de Impuesto</label>

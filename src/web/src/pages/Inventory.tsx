@@ -5,6 +5,7 @@ import { useAuth } from '../context/AuthContext';
 import { useCategories } from '../hooks/useCategories';
 import { useDeleteProduct, useProductDetail } from '../hooks/useProducts';
 import { type StoreInventoryItem, useStoreInventory, useUpdateStoreInventory } from '../hooks/useStoreInventory';
+import { useUpdateStoreProductPrice } from '../hooks/useStoreProductPrice';
 import { formatMoney } from '../utils/money';
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -52,8 +53,11 @@ export function Inventory() {
   const [pickerOpen, setPickerOpen] = useState(false);
   const [editingStockProduct, setEditingStockProduct] = useState<StoreInventoryItem | null>(null);
   const [newStockValue, setNewStockValue] = useState("");
+  const [editingPriceProduct, setEditingPriceProduct] = useState<StoreInventoryItem | null>(null);
+  const [newPriceValue, setNewPriceValue] = useState("");
   const { data: editingProduct } = useProductDetail(editingProductId);
   const updateInventory = useUpdateStoreInventory();
+  const updatePrice = useUpdateStoreProductPrice();
 
   useEffect(() => {
     const stockId = searchParams.get('stock');
@@ -303,6 +307,17 @@ export function Inventory() {
                       <span className="material-symbols-outlined text-[18px]">inventory</span>
                     </button>
                     <button
+                      onClick={() => {
+                        setEditingPriceProduct(product as StoreInventoryItem);
+                        setNewPriceValue(String(product.price ?? product.unitPrice ?? 0));
+                      }}
+                      className="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors"
+                      title="Editar precio"
+                      type="button"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">payments</span>
+                    </button>
+                    <button
                       onClick={() => handleDeleteProduct(String(product.id))}
                       className="p-1.5 rounded-md hover:bg-error/10 text-on-surface-variant hover:text-error transition-colors"
                       title="Delete product"
@@ -406,6 +421,54 @@ export function Inventory() {
                 className="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary/90 disabled:opacity-50"
               >
                 {updateInventory.isPending ? 'Guardando...' : 'Guardar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {editingPriceProduct && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20">
+          <div className="bg-surface-container-lowest w-full max-w-sm rounded-xl shadow-lg p-6">
+            <h3 className="text-lg font-bold mb-4">Editar Precio: {editingPriceProduct.name}</h3>
+            {editingPriceProduct.basePrice !== undefined && editingPriceProduct.basePrice !== editingPriceProduct.price && (
+              <p className="text-sm text-on-surface-variant mb-3">
+                Precio base: {formatMoney(editingPriceProduct.basePrice)}
+              </p>
+            )}
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              value={newPriceValue}
+              onChange={e => setNewPriceValue(e.target.value)}
+              className="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface mb-4 focus:outline-none focus:border-primary/50"
+            />
+            <div className="flex gap-3 justify-end">
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingPriceProduct(null);
+                  setNewPriceValue('');
+                }}
+                className="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                onClick={async () => {
+                  await updatePrice.mutateAsync({
+                    storeId: storeId!,
+                    productId: editingPriceProduct.id,
+                    price: parseFloat(newPriceValue) || 0,
+                  });
+                  setEditingPriceProduct(null);
+                  setNewPriceValue('');
+                }}
+                disabled={updatePrice.isPending}
+                className="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary/90 disabled:opacity-50"
+              >
+                {updatePrice.isPending ? 'Guardando...' : 'Guardar'}
               </button>
             </div>
           </div>

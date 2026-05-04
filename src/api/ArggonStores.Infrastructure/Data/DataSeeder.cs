@@ -262,6 +262,15 @@ public static class DataSeeder
                 MinStock = 10,
                 UpdatedAt = now
             });
+
+            context.StoreProductPrices.Add(new StoreProductPrice
+            {
+                Id = Guid.NewGuid(),
+                StoreId = storeId,
+                ProductId = product.Id,
+                Price = product.Price,
+                UpdatedAt = now
+            });
         }
     }
 

@@ -8,10 +8,12 @@ namespace ArggonStores.Application.Services;
 public class ProductService
 {
     private readonly PosDbContext _context;
+    private readonly IStoreProductPriceResolver _priceResolver;
 
-    public ProductService(PosDbContext context)
+    public ProductService(PosDbContext context, IStoreProductPriceResolver priceResolver)
     {
         _context = context;
+        _priceResolver = priceResolver;
     }
 
     public async Task<PaginatedResponse<ProductDto>> GetProductsAsync(
@@ -42,27 +44,32 @@ public class ProductService
 
         var totalCount = await query.CountAsync();
 
-        var items = await query
+        var products = await query
             .OrderBy(p => p.Name)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .Select(p => new ProductDto
-            {
-                Id = p.Id,
-                Barcode = p.Barcode,
-                Name = p.Name,
-                Price = p.Price,
-                UnitType = p.UnitType.ToString(),
-                TaxRate = p.TaxRate,
-                CategoryId = p.CategoryId,
-                IsActive = p.IsActive,
-                Category = p.Category == null ? null : new CategoryDto
-                {
-                    Name = p.Category.Name,
-                    ParentName = p.Category.ParentCategory != null ? p.Category.ParentCategory.Name : null
-                }
-            })
             .ToListAsync();
+
+        var productIds = products.Select(p => p.Id).ToList();
+        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId);
+
+        var items = products.Select(p => new ProductDto
+        {
+            Id = p.Id,
+            Barcode = p.Barcode,
+            Name = p.Name,
+            Price = resolvedPrices.GetValueOrDefault(p.Id, p.Price),
+            BasePrice = p.Price,
+            UnitType = p.UnitType.ToString(),
+            TaxRate = p.TaxRate,
+            CategoryId = p.CategoryId,
+            IsActive = p.IsActive,
+            Category = p.Category == null ? null : new CategoryDto
+            {
+                Name = p.Category.Name,
+                ParentName = p.Category.ParentCategory != null ? p.Category.ParentCategory.Name : null
+            }
+        }).ToList();
 
         return new PaginatedResponse<ProductDto>
         {
@@ -73,7 +80,7 @@ public class ProductService
         };
     }
 
-    public async Task<ProductDto?> GetByBarcodeAsync(string barcode)
+    public async Task<ProductDto?> GetByBarcodeAsync(string barcode, Guid? storeId = null)
     {
         var product = await _context.Products
             .Include(p => p.Category)
@@ -84,12 +91,15 @@ public class ProductService
         if (product is null)
             return null;
 
+        var resolvedPrice = await _priceResolver.GetPriceAsync(product.Id, storeId);
+
         return new ProductDto
         {
             Id = product.Id,
             Barcode = product.Barcode,
             Name = product.Name,
-            Price = product.Price,
+            Price = resolvedPrice,
+            BasePrice = product.Price,
             UnitType = product.UnitType.ToString(),
             TaxRate = product.TaxRate,
             CategoryId = product.CategoryId,
@@ -102,7 +112,7 @@ public class ProductService
         };
     }
 
-    public async Task<ProductDetailDto?> GetByIdAsync(Guid id)
+    public async Task<ProductDetailDto?> GetByIdAsync(Guid id, Guid? storeId = null)
     {
         var product = await _context.Products
             .Include(p => p.Category)
@@ -112,13 +122,16 @@ public class ProductService
         if (product is null)
             return null;
 
+        var resolvedPrice = await _priceResolver.GetPriceAsync(product.Id, storeId);
+
         return new ProductDetailDto
         {
             Id = product.Id,
             Barcode = product.Barcode,
             Name = product.Name,
             Description = product.Description,
-            Price = product.Price,
+            Price = resolvedPrice,
+            BasePrice = product.Price,
             UnitType = product.UnitType.ToString(),
             TaxRate = product.TaxRate,
             CategoryId = product.CategoryId,
@@ -134,7 +147,7 @@ public class ProductService
         };
     }
 
-    public async Task<ProductDetailDto> CreateAsync(CreateProductRequest request)
+    public async Task<ProductDetailDto> CreateAsync(CreateProductRequest request, Guid? storeId = null)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
             throw new InvalidOperationException("Product name is required.");
@@ -146,6 +159,7 @@ public class ProductService
         if (!categoryExists)
             throw new InvalidOperationException("Category not found.");
 
+        var now = DateTime.UtcNow;
         var product = new Product
         {
             Id = Guid.NewGuid(),
@@ -157,11 +171,42 @@ public class ProductService
             TaxRate = request.TaxRate,
             CategoryId = request.CategoryId,
             IsActive = true,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
+            CreatedAt = now,
+            UpdatedAt = now
         };
 
         _context.Products.Add(product);
+
+        if (storeId.HasValue)
+        {
+            _context.StoreProducts.Add(new StoreProduct
+            {
+                Id = Guid.NewGuid(),
+                StoreId = storeId.Value,
+                ProductId = product.Id,
+                IsActive = true,
+                AddedAt = now
+            });
+
+            _context.StoreInventories.Add(new StoreInventory
+            {
+                Id = Guid.NewGuid(),
+                StoreId = storeId.Value,
+                ProductId = product.Id,
+                Stock = 0,
+                MinStock = 0,
+                UpdatedAt = now
+            });
+
+            _context.StoreProductPrices.Add(new StoreProductPrice
+            {
+                Id = Guid.NewGuid(),
+                StoreId = storeId.Value,
+                ProductId = product.Id,
+                Price = request.Price,
+                UpdatedAt = now
+            });
+        }
 
         try
         {
@@ -172,10 +217,10 @@ public class ProductService
             throw new InvalidOperationException("A product with this barcode already exists.");
         }
 
-        return (await GetByIdAsync(product.Id))!;
+        return (await GetByIdAsync(product.Id, storeId))!;
     }
 
-    public async Task<ProductDetailDto?> UpdateAsync(Guid id, UpdateProductRequest request)
+    public async Task<ProductDetailDto?> UpdateAsync(Guid id, UpdateProductRequest request, Guid? changedByUserId = null, Guid? storeId = null)
     {
         var product = await _context.Products.FindAsync(id);
         if (product is null)
@@ -191,6 +236,7 @@ public class ProductService
         if (!categoryExists)
             throw new InvalidOperationException("Category not found.");
 
+        var oldPrice = product.Price;
         product.Barcode = request.Barcode;
         product.Name = request.Name;
         product.Description = request.Description;
@@ -199,6 +245,19 @@ public class ProductService
         product.TaxRate = request.TaxRate;
         product.CategoryId = request.CategoryId;
         product.UpdatedAt = DateTime.UtcNow;
+
+        if (oldPrice != request.Price)
+        {
+            _context.ProductPriceHistories.Add(new ProductPriceHistory
+            {
+                Id = Guid.NewGuid(),
+                ProductId = id,
+                StoreId = null,
+                Price = request.Price,
+                ChangedAt = DateTime.UtcNow,
+                ChangedByUserId = changedByUserId
+            });
+        }
 
         try
         {
@@ -209,7 +268,7 @@ public class ProductService
             throw new InvalidOperationException("A product with this barcode already exists.");
         }
 
-        return await GetByIdAsync(id);
+        return await GetByIdAsync(id, storeId);
     }
 
     public async Task<bool> SoftDeleteAsync(Guid id)
@@ -241,5 +300,27 @@ public class ProductService
             .ToListAsync();
 
         return products;
+    }
+
+    public async Task<List<PriceHistoryDto>> GetPriceHistoryAsync(Guid productId, Guid storeId)
+    {
+        var history = await _context.ProductPriceHistories
+            .AsNoTracking()
+            .Where(h => h.ProductId == productId && h.StoreId == storeId)
+            .OrderByDescending(h => h.ChangedAt)
+            .Select(h => new PriceHistoryDto
+            {
+                Id = h.Id,
+                ProductId = h.ProductId,
+                StoreId = h.StoreId,
+                Price = h.Price,
+                ChangedAt = h.ChangedAt,
+                ChangedByUserName = h.ChangedByUserId.HasValue
+                    ? _context.Users.Where(u => u.Id == h.ChangedByUserId.Value).Select(u => u.FullName).FirstOrDefault()
+                    : null
+            })
+            .ToListAsync();
+
+        return history;
     }
 }
