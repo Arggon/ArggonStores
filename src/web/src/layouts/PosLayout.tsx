@@ -2,7 +2,6 @@ import { type ReactNode, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { PendingOrdersSidebar } from '../components/PendingOrdersSidebar';
 import { useAuth } from '../context/AuthContext';
-import { useOnlineStatus } from '../hooks/useOnlineStatus';
 
 const SEARCH_INPUT_ID = 'pos-product-search';
 const PAY_BUTTON_ID = 'pos-pay-now';
@@ -29,12 +28,10 @@ function getEditableTarget(target: EventTarget | null) {
 
 export interface PosLayoutProps {
   children: ReactNode;
-  pendingCount?: number;
 }
 
 export function PosLayout({ children }: PosLayoutProps) {
   const { user, logout } = useAuth();
-  const { isOnline } = useOnlineStatus();
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -132,18 +129,6 @@ export function PosLayout({ children }: PosLayoutProps) {
           </div>
 
           <PendingOrdersSidebar />
-
-          {/* Online status */}
-          <div className="px-5 pb-4 flex items-center gap-2">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                isOnline ? 'bg-primary animate-pulse' : 'bg-secondary'
-              }`}
-            />
-            <span className="text-xs text-on-surface-variant font-medium">
-              {isOnline ? 'EN LÍNEA' : 'SIN CONEXIÓN'}
-            </span>
-          </div>
         </aside>
 
         {/* Main content */}

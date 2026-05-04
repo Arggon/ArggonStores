@@ -4,7 +4,6 @@ import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { RoleProtectedRoute } from './components/RoleProtectedRoute';
-import { useSyncQueue } from './hooks/useSyncQueue';
 import { PosLayout } from './layouts/PosLayout';
 import { Checkout } from './pages/Checkout';
 import { Login } from './pages/Login';
@@ -79,11 +78,9 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
 }
 
 function PosShell() {
-  const { pendingCount, enqueueAndTrySync, lastSyncError } = useSyncQueue();
-
   return (
-    <PosLayout pendingCount={pendingCount}>
-      <Checkout enqueueAndTrySync={enqueueAndTrySync} lastSyncError={lastSyncError} />
+    <PosLayout>
+      <Checkout />
     </PosLayout>
   );
 }

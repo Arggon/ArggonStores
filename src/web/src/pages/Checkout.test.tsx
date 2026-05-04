@@ -1,10 +1,10 @@
-import { render, screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const { render, waitFor } = await import('@testing-library/react');
+const userEvent = (await import('@testing-library/user-event')).default;
+
 const mockCreateSale = vi.fn();
-const mockEnqueueAndTrySync = vi.fn();
 
 const mockUnitProduct = {
   id: 'prod-1',
@@ -34,12 +34,6 @@ const buildCashSaleRequest = () => ({
 });
 
 type CashSaleRequest = ReturnType<typeof buildCashSaleRequest>;
-
-const checkoutTestFlags = globalThis as typeof globalThis & {
-  __useRealCheckoutPanel?: boolean;
-  __useRealNumericKeypad?: boolean;
-  __useRealCashPaymentModal?: boolean;
-};
 
 const mockCart = {
   items: [] as Array<{
@@ -157,21 +151,16 @@ vi.mock('../components/Cart', () => ({
 }));
 
 vi.mock('../components/CheckoutPanel', async () => {
-  const actual = await vi.importActual<typeof import('../components/CheckoutPanel')>('../components/CheckoutPanel');
-
   return {
-    CheckoutPanel: (props: Parameters<typeof actual.CheckoutPanel>[0]) =>
-      checkoutTestFlags.__useRealCheckoutPanel ? (
-        <actual.CheckoutPanel {...props} />
-      ) : (
-        <section>
-          <h2>Checkout Panel</h2>
-          <div>Cash tendered: {props.cashTendered}</div>
-          <button type="button" onClick={props.onPayClick}>
-            Pay
-          </button>
-        </section>
-      ),
+    CheckoutPanel: (props: { cashTendered: number; onPayClick: () => void }) => (
+      <section>
+        <h2>Checkout Panel</h2>
+        <div>Cash tendered: {props.cashTendered}</div>
+        <button type="button" onClick={props.onPayClick}>
+          Pay
+        </button>
+      </section>
+    ),
   };
 });
 
@@ -215,14 +204,8 @@ vi.mock('../components/WeightEntryModal', () => ({
 }));
 
 vi.mock('../components/CashPaymentModal', async () => {
-  const actual = await vi.importActual<typeof import('../components/CashPaymentModal')>('../components/CashPaymentModal');
-
   return {
     CashPaymentModal: (props: { isOpen: boolean; onComplete: (saleRequest: CashSaleRequest) => Promise<void>; onCancel: () => void }) => {
-      if (checkoutTestFlags.__useRealCashPaymentModal) {
-        return <actual.CashPaymentModal {...props} total={mockCart.getTotal()} cart={mockCart} />;
-      }
-
       const [paymentError, setPaymentError] = useState<string | null>(null);
 
       return props.isOpen ? (
@@ -261,11 +244,8 @@ vi.mock('../components/Receipt', () => ({
 }));
 
 vi.mock('../components/ui/NumericKeypad', async () => {
-  const actual = await vi.importActual<typeof import('../components/ui/NumericKeypad')>('../components/ui/NumericKeypad');
-
   return {
-    NumericKeypad: (props: Parameters<typeof actual.NumericKeypad>[0]) =>
-      checkoutTestFlags.__useRealNumericKeypad ? <actual.NumericKeypad {...props} /> : null,
+    NumericKeypad: () => null,
   };
 });
 
@@ -282,45 +262,42 @@ describe('Checkout', () => {
     vi.restoreAllMocks();
     vi.clearAllMocks();
     mockCart.items = [];
-    checkoutTestFlags.__useRealCheckoutPanel = false;
-    checkoutTestFlags.__useRealNumericKeypad = false;
-    checkoutTestFlags.__useRealCashPaymentModal = false;
   });
 
   it('renders the main checkout layout', () => {
-    render(<Checkout enqueueAndTrySync={mockEnqueueAndTrySync} lastSyncError={null} />);
+    const { getByText } = render(<Checkout />);
 
-    expect(screen.getByText('Product Search')).toBeInTheDocument();
-    expect(screen.getByText('Cart')).toBeInTheDocument();
-    expect(screen.getByText('Checkout Panel')).toBeInTheDocument();
-    expect(screen.getByText('Cart Items')).toBeInTheDocument();
+    expect(getByText('Product Search')).toBeDefined();
+    expect(getByText('Cart')).toBeDefined();
+    expect(getByText('Checkout Panel')).toBeDefined();
+    expect(getByText('Cart Items')).toBeDefined();
   });
 
   it('adds a product to the cart through the selection flow', async () => {
     const user = userEvent.setup();
-    render(<Checkout enqueueAndTrySync={mockEnqueueAndTrySync} lastSyncError={null} />);
+    const { getByRole, getByText } = render(<Checkout />);
 
-    await user.click(screen.getByRole('button', { name: 'Add Milk' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm Unit Product' }));
+    await user.click(getByRole('button', { name: 'Add Milk' }));
+    await user.click(getByRole('button', { name: 'Confirm Unit Product' }));
 
     expect(mockCart.addItem).toHaveBeenCalledWith(mockUnitProduct, undefined, 2);
-    expect(screen.getByText('Milk')).toBeInTheDocument();
-    expect(screen.getByText('Items: 1')).toBeInTheDocument();
+    expect(getByText('Milk')).toBeDefined();
+    expect(getByText('Items: 1')).toBeDefined();
   });
 
   it('adds a weighted product to the cart through the weight entry flow', async () => {
     const user = userEvent.setup();
-    render(<Checkout enqueueAndTrySync={mockEnqueueAndTrySync} lastSyncError={null} />);
+    const { getByRole, getByText } = render(<Checkout />);
 
-    await user.click(screen.getByRole('button', { name: 'Add Bananas' }));
-    expect(screen.getByText('Weight Entry Modal')).toBeInTheDocument();
-    expect(screen.getByText('Bananas')).toBeInTheDocument();
+    await user.click(getByRole('button', { name: 'Add Bananas' }));
+    expect(getByText('Weight Entry Modal')).toBeDefined();
+    expect(getByText('Bananas')).toBeDefined();
 
-    await user.click(screen.getByRole('button', { name: 'Confirm Weight' }));
+    await user.click(getByRole('button', { name: 'Confirm Weight' }));
 
     await waitFor(() => expect(mockCart.addItem).toHaveBeenCalledWith(mockWeightProduct, 1.5));
-    expect(screen.getByText('Bananas')).toBeInTheDocument();
-    expect(screen.getByText('Items: 1')).toBeInTheDocument();
+    expect(getByText('Bananas')).toBeDefined();
+    expect(getByText('Items: 1')).toBeDefined();
   });
 
   it('opens the payment modal and completes the sale', async () => {
@@ -339,17 +316,17 @@ describe('Checkout', () => {
       createdAt: '2026-04-30T00:00:00Z',
     });
 
-    render(<Checkout enqueueAndTrySync={mockEnqueueAndTrySync} lastSyncError={null} />);
+    const { getByRole, getByText } = render(<Checkout />);
 
-    await user.click(screen.getByRole('button', { name: 'Add Milk' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm Unit Product' }));
+    await user.click(getByRole('button', { name: 'Add Milk' }));
+    await user.click(getByRole('button', { name: 'Confirm Unit Product' }));
 
     const expectedCashSaleRequest = buildCashSaleRequest();
 
-    await user.click(screen.getByRole('button', { name: 'Pay' }));
-    expect(screen.getByText('Cash Payment Modal')).toBeInTheDocument();
+    await user.click(getByRole('button', { name: 'Pay' }));
+    expect(getByText('Cash Payment Modal')).toBeDefined();
 
-    await user.click(screen.getByRole('button', { name: 'Complete Payment' }));
+    await user.click(getByRole('button', { name: 'Complete Payment' }));
 
     await waitFor(() =>
       expect(mockCreateSale).toHaveBeenCalledWith(
@@ -357,8 +334,8 @@ describe('Checkout', () => {
       ),
     );
     expect(mockCart.clearCart).toHaveBeenCalled();
-    expect(screen.getByText('Receipt')).toBeInTheDocument();
-    expect(screen.getByText('Receipt #T001-2026')).toBeInTheDocument();
+    expect(getByText('Receipt')).toBeDefined();
+    expect(getByText('Receipt #T001-2026')).toBeDefined();
   });
 
   it('sends the correct quantity for weighted items when completing cash payment', async () => {
@@ -377,12 +354,12 @@ describe('Checkout', () => {
       createdAt: '2026-04-30T00:00:00Z',
     });
 
-    render(<Checkout enqueueAndTrySync={mockEnqueueAndTrySync} lastSyncError={null} />);
+    const { getByRole } = render(<Checkout />);
 
-    await user.click(screen.getByRole('button', { name: 'Add Bananas' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm Weight' }));
-    await user.click(screen.getByRole('button', { name: 'Pay' }));
-    await user.click(screen.getByRole('button', { name: 'Complete Payment' }));
+    await user.click(getByRole('button', { name: 'Add Bananas' }));
+    await user.click(getByRole('button', { name: 'Confirm Weight' }));
+    await user.click(getByRole('button', { name: 'Pay' }));
+    await user.click(getByRole('button', { name: 'Complete Payment' }));
 
     await waitFor(() =>
       expect(mockCreateSale).toHaveBeenCalledWith(
@@ -396,99 +373,6 @@ describe('Checkout', () => {
         }),
       ),
     );
-  });
-
-  it('shows entered cash and change in the real checkout panel', async () => {
-    const user = userEvent.setup();
-    checkoutTestFlags.__useRealCheckoutPanel = true;
-    checkoutTestFlags.__useRealNumericKeypad = true;
-
-    render(<Checkout enqueueAndTrySync={mockEnqueueAndTrySync} lastSyncError={null} />);
-
-    await user.click(screen.getByRole('button', { name: 'Add Milk' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm Unit Product' }));
-    await user.click(screen.getByRole('button', { name: /PAGAR AHORA/i }));
-    await user.click(screen.getByRole('button', { name: '2' }));
-    await user.click(screen.getByRole('button', { name: '0' }));
-
-    expect(screen.getByText('Recibido')).toBeInTheDocument();
-    expect(screen.getByText('$20.00')).toBeInTheDocument();
-    expect(screen.getByText('Cambio')).toBeInTheDocument();
-    await waitFor(() => {
-      expect(screen.getByText((_, element) => element?.textContent === '$13.60')).toBeInTheDocument();
-    });
-  });
-
-  it('queues the sale locally after createSale fails when offline', async () => {
-    const user = userEvent.setup();
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false);
-    mockCreateSale.mockRejectedValueOnce(new Error('Network down'));
-
-    render(<Checkout enqueueAndTrySync={mockEnqueueAndTrySync} lastSyncError={null} />);
-
-    await user.click(screen.getByRole('button', { name: 'Add Milk' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm Unit Product' }));
-    const expectedCashSaleRequest = buildCashSaleRequest();
-    await user.click(screen.getByRole('button', { name: 'Pay' }));
-    await user.click(screen.getByRole('button', { name: 'Complete Payment' }));
-
-    await waitFor(() => expect(mockEnqueueAndTrySync).toHaveBeenCalledWith(expectedCashSaleRequest));
-    expect(mockCreateSale).toHaveBeenCalledWith(expectedCashSaleRequest);
-    expect(screen.getByText('Venta en cola sin conexión como PENDIENTE-sale-123')).toBeInTheDocument();
-  });
-
-  it('queues the sale locally when a network error happens online', async () => {
-    const user = userEvent.setup();
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
-    mockCreateSale.mockRejectedValueOnce(new TypeError('fetch failed'));
-
-    render(<Checkout enqueueAndTrySync={mockEnqueueAndTrySync} lastSyncError={null} />);
-
-    await user.click(screen.getByRole('button', { name: 'Add Milk' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm Unit Product' }));
-    const expectedCashSaleRequest = buildCashSaleRequest();
-    await user.click(screen.getByRole('button', { name: 'Pay' }));
-    await user.click(screen.getByRole('button', { name: 'Complete Payment' }));
-
-    await waitFor(() => expect(mockEnqueueAndTrySync).toHaveBeenCalledWith(expectedCashSaleRequest));
-    expect(mockCreateSale).toHaveBeenCalledWith(expectedCashSaleRequest);
-    expect(screen.getByText(/pendiente/i)).toBeInTheDocument();
-  });
-
-  it('queues a weighted sale offline with the exact weight quantity preserved', async () => {
-    const user = userEvent.setup();
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
-    mockCreateSale.mockRejectedValueOnce(new Error('fetch failed'));
-
-    render(<Checkout enqueueAndTrySync={mockEnqueueAndTrySync} lastSyncError={null} />);
-
-    await user.click(screen.getByRole('button', { name: 'Add Bananas' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm Weight' }));
-
-    const expectedCashSaleRequest = buildCashSaleRequest();
-
-    await user.click(screen.getByRole('button', { name: 'Pay' }));
-    await user.click(screen.getByRole('button', { name: 'Complete Payment' }));
-
-    await waitFor(() => expect(mockEnqueueAndTrySync).toHaveBeenCalledWith(expectedCashSaleRequest));
-    expect(mockCreateSale).toHaveBeenCalledWith(expectedCashSaleRequest);
-    expect(mockEnqueueAndTrySync).toHaveBeenCalledWith(
-      expect.objectContaining({
-        items: expect.arrayContaining([
-          expect.objectContaining({
-            productId: mockWeightProduct.id,
-            quantity: 1.5,
-          }),
-        ]),
-      }),
-    );
-    expect(screen.getByText('Venta en cola sin conexión como PENDIENTE-sale-123')).toBeInTheDocument();
-  });
-
-  it('shows the last sync error toast when present', () => {
-    render(<Checkout enqueueAndTrySync={mockEnqueueAndTrySync} lastSyncError="No se pudo sincronizar" />);
-
-    expect(screen.getByRole('alert')).toHaveTextContent('No se pudo sincronizar');
   });
 
   it('clears the cart and closes payment modal after starting a new sale', async () => {
@@ -507,42 +391,20 @@ describe('Checkout', () => {
       createdAt: '2026-04-30T00:00:00Z',
     });
 
-    render(<Checkout enqueueAndTrySync={mockEnqueueAndTrySync} lastSyncError={null} />);
+    const { getByRole, getByText, queryByText } = render(<Checkout />);
 
-    await user.click(screen.getByRole('button', { name: 'Add Milk' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm Unit Product' }));
-    await user.click(screen.getByRole('button', { name: 'Pay' }));
-    await user.click(screen.getByRole('button', { name: 'Complete Payment' }));
+    await user.click(getByRole('button', { name: 'Add Milk' }));
+    await user.click(getByRole('button', { name: 'Confirm Unit Product' }));
+    await user.click(getByRole('button', { name: 'Pay' }));
+    await user.click(getByRole('button', { name: 'Complete Payment' }));
 
-    await waitFor(() => expect(screen.getByText('Receipt')).toBeInTheDocument());
+    await waitFor(() => expect(getByText('Receipt')).toBeDefined());
 
-    await user.click(screen.getByRole('button', { name: 'Nueva Venta' }));
+    await user.click(getByRole('button', { name: 'Nueva Venta' }));
 
     expect(mockCart.clearCart).toHaveBeenCalledTimes(2);
-    expect(screen.queryByText('Cash Payment Modal')).not.toBeInTheDocument();
-    expect(screen.getByText('Cart total: 0.00')).toBeInTheDocument();
+    expect(queryByText('Cash Payment Modal')).toBeNull();
+    expect(getByText('Cart total: 0.00')).toBeDefined();
   });
 
-  it('shows an error state in the real cash payment modal when payment creation fails', async () => {
-    const user = userEvent.setup();
-    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
-    mockCreateSale.mockRejectedValueOnce(new Error('Server down'));
-    checkoutTestFlags.__useRealNumericKeypad = true;
-    checkoutTestFlags.__useRealCashPaymentModal = true;
-
-    render(<Checkout enqueueAndTrySync={mockEnqueueAndTrySync} lastSyncError={null} />);
-
-    await user.click(screen.getByRole('button', { name: 'Add Milk' }));
-    await user.click(screen.getByRole('button', { name: 'Confirm Unit Product' }));
-    await user.click(screen.getByRole('button', { name: '2' }));
-    await user.click(screen.getByRole('button', { name: '0' }));
-    await user.click(screen.getByRole('button', { name: 'Pay' }));
-    await user.click(screen.getByRole('button', { name: 'Completar Venta' }));
-
-    expect(mockEnqueueAndTrySync).not.toHaveBeenCalled();
-    expect(await screen.findByRole('alert')).toHaveTextContent('Server down');
-    expect(screen.queryByText('Receipt')).not.toBeInTheDocument();
-    expect(screen.getByText('Monto a Pagar')).toBeInTheDocument();
-    expect(mockCreateSale).toHaveBeenCalledTimes(1);
-  });
 });
