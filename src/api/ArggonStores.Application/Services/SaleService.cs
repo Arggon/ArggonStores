@@ -547,6 +547,7 @@ public class SaleService
                     Barcode = i.Barcode,
                     UnitPrice = i.UnitPrice,
                     Quantity = i.Quantity,
+                    Weight = i.Weight,
                     TaxRate = i.TaxRate,
                     LineTotal = i.LineTotal
                 })

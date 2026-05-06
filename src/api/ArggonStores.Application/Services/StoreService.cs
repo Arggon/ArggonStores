@@ -66,7 +66,7 @@ public class StoreService
     {
         var store = await _context.Stores
             .AsNoTracking()
-            .SingleOrDefaultAsync(s => s.Subdomain == subdomain);
+            .SingleOrDefaultAsync(s => s.Subdomain == subdomain && s.IsActive);
 
         if (store is null)
             return null;

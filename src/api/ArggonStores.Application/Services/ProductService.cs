@@ -58,6 +58,7 @@ public class ProductService
             Id = p.Id,
             Barcode = p.Barcode,
             Name = p.Name,
+            Description = p.Description,
             Price = resolvedPrices.GetValueOrDefault(p.Id, p.Price),
             BasePrice = p.Price,
             UnitType = p.UnitType.ToString(),

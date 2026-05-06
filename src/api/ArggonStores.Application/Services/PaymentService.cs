@@ -34,7 +34,7 @@ public class PaymentService
         _logger = logger;
     }
 
-    public async Task<(string InitPoint, string PreferenceId)> CreatePaymentPreferenceAsync(Guid orderId, EcommerceOrder order)
+    public async Task<(string InitPoint, string PreferenceId)> CreatePaymentPreferenceAsync(Guid orderId, EcommerceOrder order, string? storefrontBaseUrl = null)
     {
         ArgumentNullException.ThrowIfNull(order);
 
@@ -48,29 +48,24 @@ public class PaymentService
             throw new InvalidOperationException("Order id does not match the provided order.");
         }
 
+        if (order.Status is EcommerceOrderStatus.Cancelled or EcommerceOrderStatus.Fulfilled or EcommerceOrderStatus.Failed)
+        {
+            throw new InvalidOperationException("Cannot create payment preference for an order that is already cancelled, fulfilled, or failed");
+        }
+
+        if (order.PaymentStatus is PaymentStatus.Paid or PaymentStatus.Refunded)
+        {
+            throw new InvalidOperationException("Cannot create payment preference for a paid or refunded order.");
+        }
+
         if (string.IsNullOrWhiteSpace(_posSettings.MercadoPago.AccessToken))
         {
             throw new InvalidOperationException("MercadoPago access token is not configured.");
         }
 
-        if (order.PaymentStatus == PaymentStatus.Paid)
-        {
-            throw new InvalidOperationException("Cannot create payment preference for a paid order.");
-        }
-
         if (order.Items.Count == 0)
         {
             throw new InvalidOperationException("Order must contain at least one item.");
-        }
-
-        // Check for existing valid payment transaction and reuse its init_point
-        var existingTransaction = await GetExistingValidTransactionAsync(orderId, order);
-        if (existingTransaction is not null && !string.IsNullOrWhiteSpace(existingTransaction.ProviderInitPoint))
-        {
-            _logger.LogInformation(
-                "Reusing existing payment preference. OrderId: {OrderId}, PreferenceId: {PreferenceId}",
-                orderId, existingTransaction.ProviderReference);
-            return (existingTransaction.ProviderInitPoint, existingTransaction.ProviderReference!);
         }
 
         MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
@@ -82,6 +77,17 @@ public class PaymentService
             ExternalReference = orderId.ToString(),
             NotificationUrl = BuildWebhookUrl()
         };
+
+        if (!string.IsNullOrWhiteSpace(storefrontBaseUrl))
+        {
+            var tokenParam = !string.IsNullOrWhiteSpace(order.OrderToken) ? $"&token={Uri.EscapeDataString(order.OrderToken)}" : "";
+            paymentPreference.BackUrls = new PreferenceBackUrlsRequest
+            {
+                Success = $"{storefrontBaseUrl}?orderId={orderId}&paymentStatus=success{tokenParam}",
+                Failure = $"{storefrontBaseUrl}?orderId={orderId}&paymentStatus=failure{tokenParam}",
+                Pending = $"{storefrontBaseUrl}?orderId={orderId}&paymentStatus=pending{tokenParam}"
+            };
+        }
 
         Preference preferenceResponse;
 

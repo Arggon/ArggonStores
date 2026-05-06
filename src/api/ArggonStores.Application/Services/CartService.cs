@@ -24,17 +24,32 @@ public class CartService
         _priceResolver = priceResolver;
     }
 
-    public async Task<EcommerceCartDto?> GetCartByIdAsync(Guid id)
+    public async Task<EcommerceCartDto?> GetCartByIdAsync(Guid id, Guid storeId)
     {
         var cart = await _context.EcommerceCarts
             .AsNoTracking()
             .Include(c => c.Items)
-            .SingleOrDefaultAsync(c => c.Id == id);
+            .SingleOrDefaultAsync(c => c.Id == id && c.StoreId == storeId);
 
         return cart is null ? null : MapCart(cart);
     }
 
-    public async Task<UpsertCartResult> UpsertCartAsync(CreateOrUpdateCartRequest request, Guid? storeId = null)
+    public async Task<bool> DeleteCartAsync(Guid id, Guid storeId)
+    {
+        var cart = await _context.EcommerceCarts
+            .SingleOrDefaultAsync(c => c.Id == id && c.StoreId == storeId);
+
+        if (cart is null)
+        {
+            return false;
+        }
+
+        _context.EcommerceCarts.Remove(cart);
+        await _context.SaveChangesAsync();
+        return true;
+    }
+
+    public async Task<UpsertCartResult> UpsertCartAsync(CreateOrUpdateCartRequest request, Guid storeId)
     {
         if (request.Items.Count == 0)
         {
@@ -49,16 +64,11 @@ public class CartService
         {
             cart = await _context.EcommerceCarts
                 .Include(c => c.Items)
-                .SingleOrDefaultAsync(c => c.Id == request.CartId.Value);
+                .SingleOrDefaultAsync(c => c.Id == request.CartId.Value && c.StoreId == storeId);
 
             if (cart is null)
             {
                 return UpsertCartResult.NotFound();
-            }
-
-            if (storeId.HasValue && cart.StoreId.HasValue && cart.StoreId != storeId.Value)
-            {
-                throw new InvalidOperationException("Cart does not belong to the specified store.");
             }
 
             _context.EcommerceCartItems.RemoveRange(cart.Items);
@@ -78,14 +88,8 @@ public class CartService
             created = true;
         }
 
-        var effectiveStoreId = storeId ?? cart.StoreId;
-        if (effectiveStoreId.HasValue && !cart.StoreId.HasValue)
-        {
-            cart.StoreId = effectiveStoreId;
-        }
-
         var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
-        var products = await GetProductAvailabilityAsync(productIds, effectiveStoreId);
+        var products = await GetProductAvailabilityAsync(productIds, storeId);
 
         if (products.Count != productIds.Count)
         {
@@ -150,16 +154,11 @@ public class CartService
 
     private async Task<Dictionary<Guid, ProductAvailability>> GetProductAvailabilityAsync(
         IReadOnlyCollection<Guid> productIds,
-        Guid? storeId)
+        Guid storeId)
     {
         var query = _context.StoreInventories
             .AsNoTracking()
-            .Where(si => productIds.Contains(si.ProductId));
-
-        if (storeId.HasValue)
-        {
-            query = query.Where(si => si.StoreId == storeId.Value);
-        }
+            .Where(si => productIds.Contains(si.ProductId) && si.StoreId == storeId);
 
         var availabilities = await query
             .Join(
@@ -179,9 +178,7 @@ public class CartService
             })
             .ToListAsync();
 
-        var resolvedPrices = storeId.HasValue
-            ? await _priceResolver.GetPricesAsync(productIds, storeId.Value)
-            : new Dictionary<Guid, decimal>();
+        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId);
 
         return availabilities.ToDictionary(
             a => a.ProductId,

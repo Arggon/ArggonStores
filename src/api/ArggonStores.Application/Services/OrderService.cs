@@ -20,7 +20,7 @@ public class OrderService
         _saleService = saleService;
     }
 
-    public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request)
+    public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, Guid storeId)
     {
         if (string.IsNullOrWhiteSpace(request.CustomerName))
         {
@@ -34,7 +34,7 @@ public class OrderService
 
         var cart = await _context.EcommerceCarts
             .Include(c => c.Items)
-            .SingleOrDefaultAsync(c => c.Id == request.CartId);
+            .SingleOrDefaultAsync(c => c.Id == request.CartId && c.StoreId == storeId);
 
         if (cart is null)
         {
@@ -107,8 +107,23 @@ public class OrderService
             ]
         };
 
-        await _context.EcommerceOrders.AddAsync(order);
-        await _context.SaveChangesAsync();
+        await using var transaction = await _context.Database.BeginTransactionAsync();
+
+        try
+        {
+            await _context.EcommerceOrders.AddAsync(order);
+            await _context.SaveChangesAsync();
+
+            _context.EcommerceCarts.Remove(cart);
+            await _context.SaveChangesAsync();
+
+            await transaction.CommitAsync();
+        }
+        catch
+        {
+            await transaction.RollbackAsync();
+            throw;
+        }
 
         return MapOrder(order);
     }
@@ -249,6 +264,11 @@ public class OrderService
             }
 
             var oldStatus = order.Status;
+            if (!IsValidOrderStatusTransition(oldStatus, newStatus))
+            {
+                throw new InvalidOperationException($"Invalid status transition from {oldStatus} to {newStatus}");
+            }
+
             var orderStoreId = order.StoreId;
 
             if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid)
@@ -286,7 +306,8 @@ public class OrderService
 
                 await _saleService.CreateSaleFromOrderAsync(order, processedByUserId);
             }
-            else if (newStatus == EcommerceOrderStatus.Cancelled && oldStatus == EcommerceOrderStatus.Paid)
+            else if (newStatus == EcommerceOrderStatus.Cancelled
+                && (oldStatus == EcommerceOrderStatus.Paid || oldStatus == EcommerceOrderStatus.Fulfilled))
             {
                 order.Status = newStatus;
                 order.UpdatedAt = now;
@@ -314,6 +335,12 @@ public class OrderService
                 }
 
                 order.PaymentStatus = PaymentStatus.Refunded;
+
+                var sale = await _context.Sales.FirstOrDefaultAsync(s => s.ExternalId == order.Id);
+                if (sale is not null && sale.Status == SaleStatus.Completed)
+                {
+                    sale.Status = SaleStatus.Voided;
+                }
             }
             else
             {
@@ -379,6 +406,12 @@ public class OrderService
 
             var mappedPaymentStatus = MapPaymentStatus(paymentStatus);
             var mappedOrderStatus = MapOrderStatus(mappedPaymentStatus);
+
+            if (order.Status is EcommerceOrderStatus.Cancelled or EcommerceOrderStatus.Fulfilled)
+            {
+                throw new InvalidOperationException("Cannot update payment status for an order that is already cancelled or fulfilled");
+            }
+
             var orderStoreId = order.StoreId;
 
             if (order.Status == EcommerceOrderStatus.Paid && mappedOrderStatus != EcommerceOrderStatus.Paid)
@@ -542,6 +575,23 @@ public class OrderService
             PaymentStatus.Failed => EcommerceOrderStatus.Failed,
             PaymentStatus.Pending => EcommerceOrderStatus.PendingPayment,
             _ => throw new InvalidOperationException("Unsupported payment status value.")
+        };
+    }
+
+    private static bool IsValidOrderStatusTransition(EcommerceOrderStatus currentStatus, EcommerceOrderStatus newStatus)
+    {
+        if (currentStatus == newStatus)
+        {
+            return true;
+        }
+
+        return currentStatus switch
+        {
+            EcommerceOrderStatus.PendingPayment => newStatus is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Cancelled,
+            EcommerceOrderStatus.Paid => newStatus is EcommerceOrderStatus.Fulfilled or EcommerceOrderStatus.Cancelled,
+            EcommerceOrderStatus.Fulfilled => newStatus == EcommerceOrderStatus.Cancelled,
+            EcommerceOrderStatus.Cancelled => false,
+            _ => false
         };
     }
 
