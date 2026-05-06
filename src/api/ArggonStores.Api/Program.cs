@@ -30,10 +30,18 @@ builder.Services.AddControllers()
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("ViteDev", policy =>
-        policy.WithOrigins("http://localhost:5173")
-            .AllowAnyHeader()
-            .AllowAnyMethod());
+    options.AddPolicy("Dev", policy =>
+    {
+        if (builder.Environment.IsDevelopment())
+        {
+            policy.AllowAnyOrigin();
+        }
+        else
+        {
+            policy.WithOrigins("http://localhost:8080");
+        }
+        policy.AllowAnyHeader().AllowAnyMethod();
+    });
 });
 
 builder.Services.AddEndpointsApiExplorer();
@@ -124,8 +132,9 @@ MercadoPagoConfig.AccessToken = mercadoPagoAccessToken;
 
 var app = builder.Build();
 
+app.UseStaticFiles();
 app.UseRouting();
-app.UseCors("ViteDev");
+app.UseCors("Dev");
 app.UseMiddleware<SubdomainMiddleware>();
 
 app.UseAuthentication();
@@ -138,6 +147,7 @@ if (app.Environment.IsDevelopment())
 }
 
 app.MapControllers();
+app.MapFallbackToFile("index.html");
 
 // Seed database on startup (skip in Testing environment)
 if (!app.Environment.IsEnvironment("Testing"))

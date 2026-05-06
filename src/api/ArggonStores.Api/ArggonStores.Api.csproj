@@ -22,6 +22,7 @@
   <ItemGroup>
     <ProjectReference Include="..\ArggonStores.Application\ArggonStores.Application.csproj" />
     <ProjectReference Include="..\ArggonStores.Infrastructure\ArggonStores.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\blazor\ArggonStores.Web\ArggonStores.Web.csproj" />
   </ItemGroup>
 
   <ItemGroup>
