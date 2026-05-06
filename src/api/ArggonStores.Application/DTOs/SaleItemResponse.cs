@@ -7,6 +7,7 @@ public class SaleItemResponse
     public string Barcode { get; set; } = string.Empty;
     public decimal UnitPrice { get; set; }
     public decimal Quantity { get; set; }
+    public decimal? Weight { get; set; }
     public decimal TaxRate { get; set; }
     public decimal LineTotal { get; set; }
 }

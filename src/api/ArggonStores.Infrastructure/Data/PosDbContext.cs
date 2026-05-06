@@ -379,7 +379,8 @@ public class PosDbContext : DbContext
             entity.Property(o => o.UpdatedAt)
                 .IsRequired();
 
-            entity.HasIndex(o => o.SourceCartId);
+            entity.HasIndex(o => o.SourceCartId)
+                .IsUnique();
 
             entity.HasMany(o => o.Items)
                 .WithOne(i => i.Order)
