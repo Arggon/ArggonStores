@@ -60,19 +60,28 @@ public class CartService
         EcommerceCart? cart;
         bool created;
 
-        if (request.CartId.HasValue)
+if (request.CartId.HasValue)
         {
-            cart = await _context.EcommerceCarts
-                .Include(c => c.Items)
+            var existingCart = await _context.EcommerceCarts
+                .AsNoTracking()
                 .SingleOrDefaultAsync(c => c.Id == request.CartId.Value && c.StoreId == storeId);
 
-            if (cart is null)
+            if (existingCart is null)
             {
                 return UpsertCartResult.NotFound();
             }
 
-            _context.EcommerceCartItems.RemoveRange(cart.Items);
-            cart.Items.Clear();
+            await _context.Database.ExecuteSqlRawAsync(
+                "DELETE FROM \"EcommerceCartItems\" WHERE \"EcommerceCartId\" = {0}",
+                request.CartId.Value);
+
+cart = new EcommerceCart
+            {
+                Id = request.CartId.Value,
+                StoreId = storeId,
+                CreatedAt = existingCart.CreatedAt
+            };
+            _context.EcommerceCarts.Update(cart);
             created = false;
         }
         else
@@ -145,7 +154,23 @@ public class CartService
         cart.TaxTotal = RoundMoney(taxTotal);
         cart.Total = RoundMoney(subtotal + taxTotal);
         cart.UpdatedAt = now;
-        cart.Items = cartItems;
+        
+        if (created)
+        {
+            foreach (var item in cartItems)
+            {
+                item.Cart = cart;
+            }
+            cart.Items = cartItems;
+        }
+        else
+        {
+            foreach (var item in cartItems)
+            {
+                item.Cart = cart;
+                _context.EcommerceCartItems.Add(item);
+            }
+        }
 
         await _context.SaveChangesAsync();
 

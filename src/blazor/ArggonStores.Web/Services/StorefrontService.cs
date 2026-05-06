@@ -19,10 +19,10 @@ public class StorefrontService
         return _apiClient.PublicGetAsync<PaginatedResponse<StorefrontProduct>>("/api/storefront/products" + query);
     }
 
-    public Task<StorefrontProduct> GetStorefrontProductAsync(string id)
+    public Task<StorefrontProduct> GetStorefrontProductAsync(Guid id)
         => _apiClient.PublicGetAsync<StorefrontProduct>($"/api/storefront/products/{id}");
 
-    public Task<StorefrontCart> GetCartAsync(string cartId)
+    public Task<StorefrontCart> GetCartAsync(Guid cartId)
         => _apiClient.PublicGetAsync<StorefrontCart>($"/api/storefront/carts/{cartId}");
 
     public Task<StorefrontCart> CreateOrUpdateCartAsync(CreateOrUpdateCartRequest request, string? subdomain = null)
@@ -32,7 +32,7 @@ public class StorefrontService
         return _apiClient.PublicPostAsync<StorefrontCart>("/api/storefront/carts" + query, request);
     }
 
-    public Task DeleteCartAsync(string cartId, string? subdomain = null)
+    public Task DeleteCartAsync(Guid cartId, string? subdomain = null)
     {
         var query = "";
         if (!string.IsNullOrEmpty(subdomain)) query = $"?subdomain={Uri.EscapeDataString(subdomain)}";
@@ -46,13 +46,13 @@ public class StorefrontService
         return _apiClient.PublicPostAsync<StorefrontOrder>("/api/storefront/orders" + query, request);
     }
 
-    public Task<StorefrontOrder> GetOrderAsync(string id)
+    public Task<StorefrontOrder> GetOrderAsync(Guid id)
         => _apiClient.GetAsync<StorefrontOrder>($"/api/storefront/orders/{id}");
 
     public Task<StorefrontOrder?> GetOrderStatusAsync(string token)
         => _apiClient.PublicGetAsync<StorefrontOrder?>($"/api/storefront/orders/status?token={Uri.EscapeDataString(token)}");
 
-    public Task<object> CreatePaymentPreferenceAsync(string orderId, string? token = null, string? email = null)
+    public Task<object> CreatePaymentPreferenceAsync(Guid orderId, string? token = null, string? email = null)
     {
         var query = "";
         if (!string.IsNullOrEmpty(token)) query += $"?token={Uri.EscapeDataString(token)}";

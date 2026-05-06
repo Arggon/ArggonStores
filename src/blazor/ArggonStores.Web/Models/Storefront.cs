@@ -2,7 +2,7 @@ namespace ArggonStores.Web.Models;
 
 public class StorefrontProduct
 {
-    public string Id { get; set; } = string.Empty;
+    public Guid Id { get; set; }
     public string Barcode { get; set; } = string.Empty;
     public string Name { get; set; } = string.Empty;
     public string? Description { get; set; }
@@ -17,7 +17,7 @@ public class StorefrontProduct
 
 public class StorefrontCartItem
 {
-    public string ProductId { get; set; } = string.Empty;
+    public Guid ProductId { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public string Barcode { get; set; } = string.Empty;
     public decimal UnitPrice { get; set; }
@@ -30,7 +30,7 @@ public class StorefrontCartItem
 
 public class StorefrontCart
 {
-    public string Id { get; set; } = string.Empty;
+    public Guid Id { get; set; }
     public string? CustomerEmail { get; set; }
     public decimal SubTotal { get; set; }
     public decimal TaxTotal { get; set; }
@@ -42,20 +42,20 @@ public class StorefrontCart
 
 public class CreateOrUpdateCartRequest
 {
-    public string? CartId { get; set; }
+    public Guid? CartId { get; set; }
     public string? CustomerEmail { get; set; }
     public List<CartRequestItem> Items { get; set; } = new();
 }
 
 public class CartRequestItem
 {
-    public string ProductId { get; set; } = string.Empty;
+    public Guid ProductId { get; set; }
     public decimal Quantity { get; set; }
 }
 
 public class CreateStoreOrderRequest
 {
-    public string CartId { get; set; } = string.Empty;
+    public Guid CartId { get; set; }
     public string CustomerName { get; set; } = string.Empty;
     public string CustomerEmail { get; set; } = string.Empty;
     public string? CustomerPhone { get; set; }
@@ -70,7 +70,7 @@ public class CreateStoreOrderRequest
 
 public class StorefrontOrderItem
 {
-    public string ProductId { get; set; } = string.Empty;
+    public Guid ProductId { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public string Barcode { get; set; } = string.Empty;
     public decimal UnitPrice { get; set; }
@@ -83,9 +83,9 @@ public class StorefrontOrderItem
 
 public class StorefrontOrder
 {
-    public string Id { get; set; } = string.Empty;
+    public Guid Id { get; set; }
     public string? OrderToken { get; set; }
-    public string SourceCartId { get; set; } = string.Empty;
+    public Guid SourceCartId { get; set; }
     public string CustomerName { get; set; } = string.Empty;
     public string CustomerEmail { get; set; } = string.Empty;
     public string? CustomerPhone { get; set; }

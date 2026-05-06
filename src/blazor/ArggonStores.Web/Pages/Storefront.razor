@@ -360,8 +360,8 @@
     
     // Cart State
     private List<StoreCartLine> cartItems = new();
-    private Dictionary<string, decimal> productQuantities = new();
-    private string? currentCartId;
+    private Dictionary<Guid, decimal> productQuantities = new();
+    private Guid? currentCartId;
     private bool isCartOpen = false;
     
     // Checkout State
@@ -520,12 +520,15 @@
                     // Do NOT restore CartId from storage to avoid stale server cart IDs
                     foreach (var item in data.Items)
                     {
-                        var currentPageProduct = products.FirstOrDefault(p => p.Id == item.ProductId);
+                        if (!Guid.TryParse(item.ProductId, out var productGuid))
+                            continue;
+                            
+                        var currentPageProduct = products.FirstOrDefault(p => p.Id == productGuid);
                         cartItems.Add(new StoreCartLine
                         {
                             Product = new StorefrontProduct
                             {
-                                Id = item.ProductId,
+                                Id = productGuid,
                                 Name = item.ProductName ?? currentPageProduct?.Name ?? string.Empty,
                                 Barcode = item.Barcode ?? currentPageProduct?.Barcode ?? string.Empty,
                                 Price = item.UnitPrice ?? currentPageProduct?.Price ?? 0,
@@ -564,7 +567,7 @@
             // Do NOT persist CartId to avoid stale server cart IDs
             Items = cartItems.Select(i => new StorefrontCartItemData
             {
-                ProductId = i.Product.Id,
+                ProductId = i.Product.Id.ToString(),
                 ProductName = i.Product.Name,
                 Barcode = i.Product.Barcode,
                 UnitPrice = i.Product.Price,
@@ -578,7 +581,6 @@
 
     private class StorefrontCartData
     {
-        public string? CartId { get; set; }
         public List<StorefrontCartItemData> Items { get; set; } = new();
     }
 
@@ -603,7 +605,7 @@
     private int totalPages = 1;
     private System.Timers.Timer? searchTimer;
 
-    private decimal GetQuantity(string productId)
+    private decimal GetQuantity(Guid productId)
     {
         var product = products.FirstOrDefault(p => p.Id == productId);
         var defaultQty = product?.UnitType == "Weight" ? 0.5m : 1m;
@@ -655,7 +657,7 @@
         isCartOpen = true;
     }
 
-    private async Task UpdateCartItemQuantity(string productId, decimal newQuantity)
+    private async Task UpdateCartItemQuantity(Guid productId, decimal newQuantity)
     {
         if (newQuantity <= 0)
         {
@@ -671,7 +673,7 @@
         }
     }
 
-    private async Task RemoveFromCart(string productId)
+    private async Task RemoveFromCart(Guid productId)
     {
         var item = cartItems.FirstOrDefault(i => i.Product.Id == productId);
         if (item != null)
@@ -699,14 +701,14 @@
         {
             PersistCartToStorage();
 
-            if (string.IsNullOrEmpty(currentCartId))
+            if (!currentCartId.HasValue)
             {
                 return;
             }
 
             try
             {
-                await StorefrontService.DeleteCartAsync(currentCartId, Subdomain);
+                await StorefrontService.DeleteCartAsync(currentCartId.Value, Subdomain);
                 currentCartId = null;
             }
             catch (Exception ex)
@@ -737,7 +739,7 @@
         {
             var message = ex.Message;
             // If server cart is gone (404/not found), clear local ID and retry once
-            if (!string.IsNullOrEmpty(currentCartId) &&
+            if (currentCartId.HasValue &&
                 (message.Contains("not found", StringComparison.OrdinalIgnoreCase) ||
                  message.Contains("404", StringComparison.OrdinalIgnoreCase) ||
                  message.Contains("Cart not found", StringComparison.OrdinalIgnoreCase)))
@@ -758,7 +760,7 @@
     {
         isCartOpen = false;
         isCheckoutOpen = true;
-        checkoutModel.CartId = currentCartId ?? "";
+        checkoutModel.CartId = currentCartId ?? Guid.Empty;
     }
 
     private void CloseCheckout()
@@ -779,13 +781,13 @@
         {
             // Ensure cart is in sync before creating order
             await SyncCartWithServer();
-            if (!string.IsNullOrEmpty(cartError) || string.IsNullOrEmpty(currentCartId))
+            if (!string.IsNullOrEmpty(cartError) || !currentCartId.HasValue)
             {
                 checkoutError = "Error al sincronizar el carrito. Intenta de nuevo.";
                 return;
             }
 
-            checkoutModel.CartId = currentCartId;
+            checkoutModel.CartId = currentCartId.Value;
             var order = await StorefrontService.CreateOrderAsync(checkoutModel, Subdomain);
             orderConfirmation = order;
             
