@@ -1,0 +1,70 @@
+@namespace ArggonStores.Web.Components.UI
+
+<div class="flex flex-col gap-1 w-full">
+    @if (!string.IsNullOrEmpty(Label))
+    {
+        <div class="relative">
+            <input type="@Type"
+                   class="@GetClasses() peer floating-input"
+                   value="@Value"
+                   @oninput="OnInput"
+                   @onchange="OnChange"
+                   disabled="@Disabled"
+                   placeholder=" "
+                   @attributes="AdditionalAttributes" />
+            <label class="absolute left-4 top-3.5 text-on-surface-variant transition-all duration-200 origin-left pointer-events-none peer-focus:-translate-y-2.5 peer-focus:scale-75 peer-focus:text-primary">
+                @Label
+            </label>
+        </div>
+    }
+    else
+    {
+        <input type="@Type"
+               class="@GetClasses()"
+               value="@Value"
+               @oninput="OnInput"
+               @onchange="OnChange"
+               disabled="@Disabled"
+               @attributes="AdditionalAttributes" />
+    }
+    @if (!string.IsNullOrEmpty(Error))
+    {
+        <span class="text-sm text-error">@Error</span>
+    }
+</div>
+
+@code {
+    [Parameter] public string? Label { get; set; }
+    [Parameter] public string? Error { get; set; }
+    [Parameter] public string Type { get; set; } = "text";
+    [Parameter] public string? Value { get; set; }
+    [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private async Task OnInput(ChangeEventArgs e)
+    {
+        Value = e.Value?.ToString();
+        await ValueChanged.InvokeAsync(Value);
+    }
+
+    private async Task OnChange(ChangeEventArgs e)
+    {
+        Value = e.Value?.ToString();
+        await ValueChanged.InvokeAsync(Value);
+    }
+
+    private string GetClasses()
+    {
+        var baseStyles = "rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-60 disabled:cursor-not-allowed w-full";
+        var errorStyles = !string.IsNullOrEmpty(Error) ? "ring-2 ring-error focus:ring-error" : "";
+        
+        var customClass = "";
+        if (AdditionalAttributes != null && AdditionalAttributes.TryGetValue("class", out var classObj))
+        {
+            customClass = classObj?.ToString() ?? "";
+        }
+
+        return $"{baseStyles} {errorStyles} {customClass}".Trim();
+    }
+}

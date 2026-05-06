@@ -1,0 +1,85 @@
+@namespace ArggonStores.Web.Components.UI
+@implements IDisposable
+
+@if (!isDismissed)
+{
+    <div class="fixed top-4 right-4 z-50 flex items-center p-4 mb-4 rounded-xl shadow-lg @AnimationClass @GetClasses()" role="alert">
+        <div class="ml-3 text-sm font-medium">
+            @Message
+        </div>
+        <button type="button" class="ml-auto -mx-1.5 -my-1.5 rounded-lg focus:ring-2 p-1.5 inline-flex h-8 w-8 @GetCloseButtonClasses()" @onclick="Close" aria-label="Close">
+            <span class="sr-only">Close</span>
+            <svg class="w-5 h-5" fill="currentColor" viewBox="0 0 20" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg>
+        </button>
+    </div>
+}
+
+@code {
+    [Parameter] public string Message { get; set; } = "";
+    [Parameter] public string Type { get; set; } = "info";
+    [Parameter] public int Duration { get; set; } = 3000;
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private bool isVisible = true;
+    private bool isDismissed = false;
+    private System.Threading.Timer? dismissTimer;
+    private System.Threading.Timer? removeTimer;
+    private string AnimationClass => isVisible ? "animate-toast-in" : "animate-toast-out";
+
+    protected override void OnInitialized()
+    {
+        if (Duration > 0)
+        {
+            dismissTimer = new System.Threading.Timer(_ => InvokeAsync(StartDismiss), null, Duration, Timeout.Infinite);
+        }
+    }
+
+    private async Task StartDismiss()
+    {
+        isVisible = false;
+        StateHasChanged();
+        removeTimer = new System.Threading.Timer(_ => InvokeAsync(FinishDismiss), null, 300, Timeout.Infinite);
+    }
+
+    private async Task FinishDismiss()
+    {
+        isDismissed = true;
+        StateHasChanged();
+        if (OnClose.HasDelegate)
+        {
+            await OnClose.InvokeAsync();
+        }
+    }
+
+    private async Task Close()
+    {
+        dismissTimer?.Dispose();
+        await StartDismiss();
+    }
+
+    private string GetClasses()
+    {
+        return Type switch
+        {
+            "success" => "bg-primary-container text-on-primary-container",
+            "error" => "bg-error-container text-on-error",
+            _ => "bg-surface-container text-on-surface"
+        };
+    }
+
+    private string GetCloseButtonClasses()
+    {
+        return Type switch
+        {
+            "success" => "bg-primary-container text-on-primary-container hover:bg-primary",
+            "error" => "bg-error-container text-error hover:bg-error",
+            _ => "bg-surface-container text-on-surface-variant hover:bg-surface-container-high"
+        };
+    }
+
+    public void Dispose()
+    {
+        dismissTimer?.Dispose();
+        removeTimer?.Dispose();
+    }
+}

@@ -1,0 +1,21 @@
+@namespace ArggonStores.Web.Components.UI
+
+<div class="flex flex-col items-center justify-center py-16 text-center animate-fade-in">
+    <span class="material-symbols-outlined text-6xl text-on-surface-variant mb-4 opacity-50">@Icon</span>
+    <h3 class="text-xl font-headline font-semibold text-on-surface mb-2">@Title</h3>
+    @if (!string.IsNullOrEmpty(Description))
+    {
+        <p class="text-on-surface-variant max-w-sm">@Description</p>
+    }
+    @if (ChildContent != null)
+    {
+        <div class="mt-6">@ChildContent</div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Icon { get; set; } = "inbox";
+    [Parameter] public string Title { get; set; } = "No results";
+    [Parameter] public string Description { get; set; }
+    [Parameter] public RenderFragment ChildContent { get; set; }
+}

@@ -1,0 +1,29 @@
+@namespace ArggonStores.Web.Components.UI
+
+<span class="@GetClasses()">
+    @ChildContent
+</span>
+
+@code {
+    [Parameter] public RenderFragment ChildContent { get; set; }
+    [Parameter] public string Variant { get; set; } = "default";
+    [Parameter] public string Size { get; set; } = "md";
+
+    string GetClasses()
+    {
+        var baseClasses = "inline-flex items-center rounded-full font-medium";
+        var sizeClasses = Size == "sm"
+            ? "px-2 py-0.5 text-xs"
+            : "px-3 py-1 text-sm";
+
+        var variantClasses = Variant switch
+        {
+            "primary" => "bg-primary/10 text-primary",
+            "secondary" => "bg-secondary/10 text-secondary",
+            "outline" => "border border-outline-variant text-on-surface-variant",
+            _ => "bg-surface-container-high text-on-surface-variant"
+        };
+
+        return $"{baseClasses} {sizeClasses} {variantClasses}";
+    }
+}

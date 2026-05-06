@@ -1,0 +1,107 @@
+<div id="pos-product-search-root" class="relative w-full">
+    <div class="glass-search w-full">
+        <div class="relative">
+            <span class="material-symbols-outlined pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-[20px] text-outline">search</span>
+            <input id="pos-product-search" type="text" placeholder="Escanea código o busca por nombre..." value="@searchTerm" @oninput="OnSearchChanged" class="w-full rounded-2xl bg-transparent border-none pl-12 pr-4 py-3 text-on-surface placeholder:text-outline focus:ring-primary focus:ring-2 focus:outline-none" autofocus />
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(searchTerm))
+    {
+        <div class="absolute top-full left-0 right-0 z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl bg-surface-container-lowest shadow-[0px_20px_40px_rgba(25,28,30,0.1)] animate-fade-in">
+            @if (isLoading)
+            {
+                <div class="p-4 text-center text-on-surface-variant">Buscando...</div>
+            }
+            else if (products.Count > 0)
+            {
+                <ul class="flex flex-col gap-1 p-1">
+                    @foreach (var product in products)
+                    {
+                        <li>
+                            <button type="button" class="flex w-full items-center justify-between p-4 text-left hover:bg-surface-container-low" @onclick="() => SelectProduct(product)">
+                                <div class="flex flex-col">
+                                    <span class="font-semibold">@product.Name</span>
+                                    <span class="text-sm text-on-surface-variant">@FormatPrice(product)</span>
+                                </div>
+                                <span class="rounded-lg bg-surface-container px-2 py-1 text-xs font-medium text-on-surface-variant">
+                                    @(product.UnitType == "Weight" ? "KG" : "Unit")
+                                </span>
+                            </button>
+                        </li>
+                    }
+                </ul>
+            }
+            else
+            {
+                <div class="p-4 text-center text-on-surface-variant">No se encontraron productos</div>
+            }
+        </div>
+    }
+
+    @if (showNotFoundToast)
+    {
+        <Toast Message="Producto no encontrado" Type="error" OnClose="() => showNotFoundToast = false" />
+    }
+</div>
+
+@code {
+    [Parameter]
+    public EventCallback<ProductDto> OnProductSelect { get; set; }
+
+    [Parameter]
+    public EventCallback<ProductDto> OnWeightRequired { get; set; }
+
+    [Inject]
+    private ProductService ProductService { get; set; } = default!;
+
+    private string searchTerm = string.Empty;
+    private bool isLoading;
+    private List<ProductDto> products = new();
+    private bool showNotFoundToast;
+
+    private async Task OnSearchChanged(ChangeEventArgs e)
+    {
+        searchTerm = e.Value?.ToString() ?? "";
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            products.Clear();
+            return;
+        }
+
+        isLoading = true;
+        try
+        {
+            var result = await ProductService.GetProductsAsync(search: searchTerm, pageSize: 10);
+            products = result.Items;
+        }
+        catch
+        {
+            products.Clear();
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task SelectProduct(ProductDto product)
+    {
+        searchTerm = "";
+        products.Clear();
+        if (product.UnitType == "Weight")
+        {
+            await OnWeightRequired.InvokeAsync(product);
+        }
+        else
+        {
+            await OnProductSelect.InvokeAsync(product);
+        }
+    }
+
+    private string FormatPrice(ProductDto product)
+    {
+        var price = product.UnitPrice ?? product.Price ?? 0;
+        return $"${price:N2}" + (product.UnitType == "Weight" ? "/kg" : " each");
+    }
+}

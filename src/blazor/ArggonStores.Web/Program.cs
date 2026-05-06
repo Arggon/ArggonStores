@@ -1,0 +1,31 @@
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+using ArggonStores.Web;
+using ArggonStores.Web.Services;
+
+var builder = WebAssemblyHostBuilder.CreateDefault(args);
+builder.RootComponents.Add<App>("#app");
+builder.RootComponents.Add<HeadOutlet>("head::after");
+
+var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl") ?? builder.HostEnvironment.BaseAddress;
+builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
+builder.Services.AddScoped<AuthState>();
+builder.Services.AddScoped<ApiClient>();
+builder.Services.AddScoped<CartState>();
+builder.Services.AddScoped<ProductService>();
+builder.Services.AddScoped<CategoryService>();
+builder.Services.AddScoped<SaleService>();
+builder.Services.AddScoped<OrderService>();
+builder.Services.AddScoped<StorefrontService>();
+builder.Services.AddScoped<StoreService>();
+builder.Services.AddScoped<DashboardService>();
+
+var host = builder.Build();
+
+var authState = host.Services.GetRequiredService<AuthState>();
+await authState.InitializeAsync();
+
+var cartState = host.Services.GetRequiredService<CartState>();
+await cartState.InitializeAsync();
+
+await host.RunAsync();

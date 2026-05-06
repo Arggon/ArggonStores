@@ -1,0 +1,20 @@
+@namespace ArggonStores.Web.Components.UI
+
+<div class="@GetClasses()" style="@GetStyle()"></div>
+
+@code {
+    [Parameter] public string Width { get; set; } = "100%";
+    [Parameter] public string Height { get; set; } = "1rem";
+    [Parameter] public bool Circle { get; set; }
+    [Parameter] public bool Animated { get; set; } = true;
+
+    string GetClasses()
+    {
+        var classes = "bg-surface-container-high";
+        classes += Circle ? " rounded-full" : " rounded-lg";
+        classes += Animated ? " animate-shimmer" : "";
+        return classes;
+    }
+
+    string GetStyle() => $"width:{Width};height:{Height};";
+}

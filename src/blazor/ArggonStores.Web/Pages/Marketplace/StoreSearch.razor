@@ -1,0 +1,248 @@
+@page "/marketplace/stores"
+@layout Layouts.PublicLayout
+@inject StoreService StoreService
+@inject NavigationManager NavigationManager
+@using Microsoft.AspNetCore.Components.Web
+@using ArggonStores.Web.Components.UI
+
+<PageTitle>Buscar Tiendas - ArggonStores</PageTitle>
+
+<div class="p-6 animate-fade-in">
+    <h1 class="text-2xl font-bold text-on-surface mb-6 font-headline">Buscar Tiendas</h1>
+
+    <div class="glass-search rounded-3xl px-6 py-4 flex items-center gap-3 mb-8">
+        <span class="material-symbols-outlined text-on-surface-variant">search</span>
+        <input type="text" value="@search" @oninput="OnSearchInput" placeholder="Buscar tiendas o productos..." class="flex-1 bg-transparent border-none outline-none text-on-surface placeholder:text-on-surface-variant/60" />
+    </div>
+
+    <div class="flex gap-2 mb-8">
+        <button @onclick='() => activeTab = "stores"' class="@(activeTab == "stores" ? "bg-primary text-on-primary" : "bg-surface-container text-on-surface-variant") px-4 py-2 rounded-full transition-all duration-200 font-medium">
+            Tiendas
+        </button>
+        <button @onclick='() => activeTab = "products"' class="@(activeTab == "products" ? "bg-primary text-on-primary" : "bg-surface-container text-on-surface-variant") px-4 py-2 rounded-full transition-all duration-200 font-medium">
+            Productos
+        </button>
+    </div>
+
+    @if (activeTab == "stores")
+    {
+        <section>
+            @if (isLoading)
+            {
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    @for (int i = 0; i < 6; i++)
+                    {
+                        <div class="bg-surface-container-lowest rounded-xl p-6 shadow-card">
+                            <Skeleton Circle="true" Width="64px" Height="64px" />
+                            <Skeleton Width="80%" Height="20px" class="mt-4" />
+                            <Skeleton Width="60%" Height="16px" class="mt-2" />
+                        </div>
+                    }
+                </div>
+            }
+            else if (!string.IsNullOrEmpty(storesLoadError))
+            {
+                <EmptyState Icon="error" Title="Error de carga" Description="@storesLoadError" />
+            }
+            else if (FilteredStores.Count > 0)
+            {
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 stagger-children">
+                    @foreach (var store in FilteredStores)
+                    {
+                        <Card Radius="xl">
+                            <a href="/marketplace/stores/@store.Subdomain" class="block p-6">
+                                <div class="w-16 h-16 bg-primary/10 text-primary rounded-lg flex items-center justify-center mb-4">
+                                    <span class="material-symbols-outlined text-2xl">store</span>
+                                </div>
+                                <h3 class="text-lg font-bold text-on-surface font-headline">@store.Name</h3>
+                                <p class="text-sm text-on-surface-variant mt-1">@store.Address</p>
+                            </a>
+                        </Card>
+                    }
+                </div>
+            }
+            else
+            {
+                <EmptyState Icon="search_off" Title="No se encontraron tiendas" Description="Intenta con otro término de búsqueda." />
+            }
+        </section>
+    }
+
+    @if (activeTab == "products")
+    {
+        <section>
+            @if (string.IsNullOrWhiteSpace(search))
+            {
+                <EmptyState Icon="search" Title="Busca productos" Description="Escribe para buscar productos en todas las tiendas del marketplace." />
+            }
+            else if (isSearchingProducts)
+            {
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    @for (int i = 0; i < 4; i++)
+                    {
+                        <div class="bg-surface-container-lowest rounded-xl p-6 shadow-card">
+                            <Skeleton Width="60%" Height="20px" class="mb-2" />
+                            <Skeleton Width="40%" Height="16px" />
+                        </div>
+                    }
+                </div>
+            }
+            else if (!string.IsNullOrWhiteSpace(productSearchError))
+            {
+                <EmptyState Icon="error" Title="Error de búsqueda" Description="@productSearchError" />
+            }
+            else if (productResults.Count > 0)
+            {
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 stagger-children">
+                    @foreach (var product in productResults)
+                    {
+                        <Card Radius="xl" class="p-6">
+                            <div class="flex items-start justify-between gap-4 mb-4">
+                                <div>
+                                    <h3 class="text-lg font-bold text-on-surface font-headline">@product.ProductName</h3>
+                                    @if (!string.IsNullOrWhiteSpace(product.Barcode))
+                                    {
+                                        <p class="text-sm text-on-surface-variant mt-1">Código: @product.Barcode</p>
+                                    }
+                                </div>
+                                <div class="text-right">
+                                    <div class="text-lg font-bold text-primary font-headline">@GetProductPrice(product)</div>
+                                    @if (!string.IsNullOrWhiteSpace(product.UnitType))
+                                    {
+                                        <Badge Variant="outline" Size="sm">@product.UnitType</Badge>
+                                    }
+                                </div>
+                            </div>
+
+                            <div class="space-y-3">
+                                @foreach (var store in product.Stores)
+                                {
+                                    <div class="flex items-center justify-between gap-4 rounded-xl border border-outline-variant/20 px-4 py-3 bg-surface-container">
+                                        <div>
+                                            <div class="font-medium text-on-surface">@store.StoreName</div>
+                                            <div class="text-sm text-on-surface-variant">@store.Price.ToString("C") · Stock: @store.Stock</div>
+                                        </div>
+                                        <a href="/marketplace/stores/@store.Subdomain" class="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-primary text-on-primary text-sm font-semibold hover:bg-primary-container transition-colors active:scale-[0.98]">
+                                            Ver tienda
+                                        </a>
+                                    </div>
+                                }
+                            </div>
+                        </Card>
+                    }
+                </div>
+            }
+            else
+            {
+                <EmptyState Icon="search_off" Title="No se encontraron productos" Description="Intenta con otro término de búsqueda." />
+            }
+        </section>
+    }
+</div>
+
+@code {
+    private string search = "";
+    private string activeTab = "stores";
+    private bool isLoading = true;
+    private string? storesLoadError;
+    private List<PublicStoreDto> stores = new();
+    private List<SearchResult> productResults = new();
+    private bool isSearchingProducts;
+    private string? productSearchError;
+    private int latestSearchRequestId;
+
+    private List<PublicStoreDto> FilteredStores =>
+        string.IsNullOrWhiteSpace(search)
+            ? stores
+            : stores.Where(s => s.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || (s.Address?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+
+    private string GetProductPrice(SearchResult product)
+        => (product.Stores.FirstOrDefault()?.Price ?? product.Price).ToString("C");
+
+    protected override async Task OnInitializedAsync()
+    {
+        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+        var query = uri.Query;
+        if (query.Contains("search="))
+        {
+            var start = query.IndexOf("search=") + 7;
+            var end = query.IndexOf("&", start);
+            var value = end == -1 ? query.Substring(start) : query.Substring(start, end - start);
+            search = Uri.UnescapeDataString(value);
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                activeTab = "products";
+            }
+        }
+
+        try
+        {
+            isLoading = true;
+            storesLoadError = null;
+            stores = await StoreService.GetPublicStoresAsync();
+            // If query param present, execute product search
+            if (!string.IsNullOrWhiteSpace(search))
+            {
+                await ExecuteProductSearch(search);
+            }
+        }
+        catch
+        {
+            storesLoadError = "No se pudieron cargar las tiendas. Intenta de nuevo más tarde.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private async Task ExecuteProductSearch(string query)
+    {
+        var requestId = ++latestSearchRequestId;
+
+        if (string.IsNullOrWhiteSpace(query))
+        {
+            isSearchingProducts = false;
+            productSearchError = null;
+            productResults.Clear();
+            return;
+        }
+
+        isSearchingProducts = true;
+        productSearchError = null;
+
+        try
+        {
+            var results = await StoreService.SearchMarketplaceAsync(query);
+            if (requestId != latestSearchRequestId)
+            {
+                return;
+            }
+
+            productResults = results;
+        }
+        catch
+        {
+            if (requestId != latestSearchRequestId)
+            {
+                return;
+            }
+
+            productResults.Clear();
+            productSearchError = "No se pudieron cargar los productos del marketplace.";
+        }
+        finally
+        {
+            if (requestId == latestSearchRequestId)
+            {
+                isSearchingProducts = false;
+            }
+        }
+    }
+
+    private async Task OnSearchInput(ChangeEventArgs args)
+    {
+        search = args.Value?.ToString() ?? string.Empty;
+        await ExecuteProductSearch(search.Trim());
+    }
+}

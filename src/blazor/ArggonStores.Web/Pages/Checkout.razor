@@ -1,0 +1,143 @@
+@page "/"
+@layout Layouts.PosLayout
+@inject CartState CartState
+@inject SaleService SaleService
+@inject AuthState AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>Checkout - ArggonStores POS</PageTitle>
+
+@if (completedSale != null)
+{
+    <Receipt Sale="completedSale" OnNewSale="ResetSale" />
+}
+else
+{
+    <div class="grid h-full grid-cols-12 gap-6">
+        @if (!string.IsNullOrEmpty(statusMessage))
+        {
+            <Toast Message="@statusMessage" Type="success" OnClose="() => statusMessage = null" />
+        }
+
+        <section class="col-span-8 flex flex-col gap-6 overflow-hidden bg-surface rounded-3xl p-6 shadow-[0px_20px_40px_rgba(25,28,30,0.06)]">
+            <ProductSearch OnProductSelect="HandleUnitProduct" OnWeightRequired="HandleWeightProduct" />
+            <div class="flex-1 min-h-0 overflow-y-auto">
+                <CartItemsGrid />
+            </div>
+            <div class="bg-surface-container-low rounded-3xl p-5 shadow-inner shrink-0">
+                <NumericKeypad Id="pos-numeric-keypad" InitialValue="@keypadValue" OnChange="(v) => keypadValue = v" OnValue="(v) => keypadValue = v" OnCancel="() => keypadValue = string.Empty" />
+            </div>
+        </section>
+
+        <div class="col-span-4 flex flex-col gap-4 h-full overflow-hidden">
+            <div class="flex-1 min-h-0 overflow-hidden">
+                <Cart CartState="CartState" />
+            </div>
+            <CheckoutPanel CartState="CartState" OnPayClick="ShowPayModal" CashTendered="@cashTendered" />
+        </div>
+    </div>
+}
+
+<WeightEntryModal Show="showWeightModal" Product="selectedProduct" OnConfirm="ConfirmWeight" OnCancel="() => showWeightModal = false" />
+<UnitProductModal Show="showUnitModal" Product="selectedProduct" OnConfirm="ConfirmUnit" OnCancel="() => showUnitModal = false" />
+<CashPaymentModal Show="showPayModal" Total="CartState.GetTotal()" CashTendered="cashTendered" OnComplete="CompleteSale" OnCancel="() => showPayModal = false" />
+
+@code {
+    private string keypadValue = "";
+    private string? statusMessage;
+    private bool showWeightModal;
+    private bool showUnitModal;
+    private bool showPayModal;
+    private ProductDto? selectedProduct;
+    private Sale? completedSale;
+
+    private decimal cashTendered => decimal.TryParse(keypadValue, out var val) ? val : 0;
+
+    private void HandleUnitProduct(ProductDto product)
+    {
+        selectedProduct = product;
+        showUnitModal = true;
+    }
+
+    private void HandleWeightProduct(ProductDto product)
+    {
+        selectedProduct = product;
+        showWeightModal = true;
+    }
+
+    private void ConfirmWeight(decimal weight)
+    {
+        if (selectedProduct != null)
+        {
+            CartState.AddItem(selectedProduct, weight);
+        }
+        showWeightModal = false;
+        selectedProduct = null;
+    }
+
+    private void ConfirmUnit(int quantity)
+    {
+        if (selectedProduct != null)
+        {
+            CartState.AddItem(selectedProduct, null, quantity);
+        }
+        showUnitModal = false;
+        selectedProduct = null;
+    }
+
+    private void ShowPayModal()
+    {
+        if (CartState.Items.Count > 0)
+        {
+            showPayModal = true;
+        }
+    }
+
+    private async Task CompleteSale()
+    {
+        try
+        {
+            var request = new CreateSaleRequest
+            {
+                ExternalId = Guid.NewGuid().ToString(),
+                CashTendered = cashTendered,
+                Items = CartState.Items.Select(i => new CreateSaleItemRequest
+                {
+                    ProductId = i.ProductId,
+                    Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity
+                }).ToList()
+            };
+
+            var response = await SaleService.CreateSaleAsync(request);
+            completedSale = new Sale
+            {
+                Id = response.Id,
+                ExternalId = response.ExternalId,
+                ReceiptNumber = response.ReceiptNumber,
+                CashierName = response.CashierName,
+                SubTotal = response.SubTotal,
+                TaxTotal = response.TaxTotal,
+                Total = response.Total,
+                CashTendered = response.CashTendered,
+                ChangeGiven = response.ChangeGiven,
+                CreatedAt = response.CreatedAt,
+                Items = response.Items,
+                Status = "Completed"
+            };
+            statusMessage = $"Venta #{response.ReceiptNumber} completada";
+            CartState.ClearCart();
+            keypadValue = "";
+            showPayModal = false;
+        }
+        catch
+        {
+            throw;
+        }
+    }
+
+    private void ResetSale()
+    {
+        completedSale = null;
+        statusMessage = null;
+    }
+}

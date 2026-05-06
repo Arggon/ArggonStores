@@ -1,0 +1,114 @@
+@if (Sale != null)
+{
+    <div id="pos-receipt" class="fixed inset-0 z-50 bg-gray-100 flex flex-col items-center justify-center p-4">
+        <!-- Receipt Container -->
+        <div id="receipt-content" class="bg-white p-6 shadow-xl rounded-md w-full max-w-[350px] font-mono text-sm leading-tight text-gray-900 overflow-y-auto max-h-[70vh] flex flex-col items-stretch">
+            <div class="text-center mb-4">
+                <div>=============================</div>
+                <div class="font-bold text-lg">ARGGON STORES</div>
+                <div>123 Main St, City</div>
+                <div>=============================</div>
+            </div>
+
+            <div class="mb-4">
+                <div>Fecha: @FormatDate(Sale.CreatedAt)</div>
+                <div>Recibo: @Sale.ReceiptNumber</div>
+                <div>Cajero: @Sale.CashierName</div>
+                <div>-----------------------------</div>
+            </div>
+
+            <div class="mb-4 flex-grow">
+                @foreach (var item in Sale.Items)
+                {
+                    var isWeight = item.Weight.HasValue;
+                    <div class="mb-2">
+                        <div class="flex justify-between">
+                            <span>
+                                @item.ProductName
+                                @(isWeight ? $" {item.Quantity}kg" : "")
+                            </span>
+                            @if (!isWeight)
+                            {
+                                <span>x@(item.Quantity.ToString("0.##"))</span>
+                            }
+                            <span>@FormatMoney(item.LineTotal)</span>
+                        </div>
+                        @if (isWeight)
+                        {
+                            <div class="pl-4 text-xs text-gray-600">
+                                @($"@ {FormatMoney(item.UnitPrice)}/kg")
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+
+            <div class="mb-4">
+                <div>-----------------------------</div>
+                <div class="flex justify-between">
+                    <span>Subtotal:</span>
+                    <span>@FormatMoney(Sale.SubTotal)</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>Impuesto:</span>
+                    <span>@FormatMoney(Sale.TaxTotal)</span>
+                </div>
+                <div class="flex justify-between font-bold text-base mt-1">
+                    <span>TOTAL:</span>
+                    <span>@FormatMoney(Sale.Total)</span>
+                </div>
+                <div class="flex justify-between mt-2">
+                    <span>Efectivo:</span>
+                    <span>@FormatMoney(Sale.CashTendered)</span>
+                </div>
+                <div class="flex justify-between">
+                    <span>Cambio:</span>
+                    <span>@FormatMoney(Sale.ChangeGiven)</span>
+                </div>
+            </div>
+
+            <div class="text-center mt-2">
+                <div>=============================</div>
+                <div class="font-bold">¡Gracias por tu compra!</div>
+                <div>=============================</div>
+            </div>
+        </div>
+
+        <!-- Action Buttons (Hidden on print via print.css) -->
+        <div class="no-print mt-6 flex gap-4 w-full max-w-[350px]">
+            <button type="button" class="flex-1 inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high" @onclick="PrintReceipt">
+                Imprimir Recibo
+            </button>
+            <button type="button" class="flex-1 inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-primary text-on-primary hover:bg-primary-container" @onclick="OnNewSale">
+                Nueva Venta
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public Sale? Sale { get; set; }
+
+    [Parameter]
+    public EventCallback OnNewSale { get; set; }
+
+    [Inject]
+    private IJSRuntime JSRuntime { get; set; } = default!;
+
+    private async Task PrintReceipt()
+    {
+        await JSRuntime.InvokeVoidAsync("print");
+    }
+
+    private static string FormatMoney(decimal value) => $"${value:N2}";
+
+    private static string FormatDate(string createdAt)
+    {
+        if (DateTime.TryParse(createdAt, out var date))
+        {
+            return date.ToString("yyyy-MM-dd HH:mm");
+        }
+        return createdAt;
+    }
+}

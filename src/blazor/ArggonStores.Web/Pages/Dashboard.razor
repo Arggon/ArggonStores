@@ -1,0 +1,259 @@
+@page "/inventory"
+@layout Layouts.ManagerLayout
+@inject DashboardService DashboardService
+@inject NavigationManager Navigation
+
+<PageTitle>Panel - ArggonStores Manager</PageTitle>
+
+<div class="flex flex-col gap-6 p-6 animate-fade-in">
+    <div>
+        <h1 class="text-2xl font-bold font-headline text-on-surface">Panel de Inventario</h1>
+        <p class="text-sm text-on-surface-variant mt-0.5">Resumen de tu stock y movimientos</p>
+    </div>
+
+    @if (stats != null)
+    {
+        <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
+            <div class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/20 flex flex-col justify-between">
+                <div class="flex items-start justify-between mb-4">
+                    <div class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+                        <span class="material-symbols-outlined text-[20px]">category</span>
+                    </div>
+                    <span class="px-2 py-1 bg-green-100 text-green-700 text-xs font-bold rounded-full">+12%</span>
+                </div>
+                <div>
+                    <p class="text-3xl font-bold font-headline text-on-surface">@stats.TotalSkuCount</p>
+                    <p class="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Total SKU</p>
+                </div>
+            </div>
+
+            <div class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/20 flex flex-col justify-between">
+                <div class="flex items-start justify-between mb-4">
+                    <div class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+                        <span class="material-symbols-outlined text-[20px]">payments</span>
+                    </div>
+                    <span class="px-2 py-1 bg-surface-container text-on-surface-variant text-xs font-bold rounded-full">Estable</span>
+                </div>
+                <div>
+                    <p class="text-3xl font-bold font-headline text-on-surface">@FormatMoney(stats.InventoryValue)</p>
+                    <p class="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Valor del Inventario</p>
+                </div>
+            </div>
+
+            <div class="bg-secondary/5 p-6 rounded-xl border border-secondary/20 flex flex-col justify-between">
+                <div class="flex items-start justify-between mb-4">
+                    <div class="w-10 h-10 rounded-full bg-secondary/10 text-secondary flex items-center justify-center">
+                        <span class="material-symbols-outlined text-[20px]">report_problem</span>
+                    </div>
+                    <span class="px-2 py-1 bg-secondary/10 text-secondary text-xs font-bold rounded-full">Alerta</span>
+                </div>
+                <div>
+                    <p class="text-3xl font-bold font-headline text-secondary">@stats.LowStockCount</p>
+                    <p class="text-xs font-bold uppercase tracking-widest text-secondary mt-1">Stock Bajo</p>
+                </div>
+            </div>
+
+            <div class="bg-chrome-dark p-6 rounded-xl border border-chrome-dark-hover flex flex-col justify-between">
+                <div class="flex items-start justify-between mb-4">
+                    <div class="w-10 h-10 rounded-full bg-white/10 text-white flex items-center justify-center">
+                        <span class="material-symbols-outlined text-[20px]">block</span>
+                    </div>
+                    <span class="px-2 py-1 bg-error/20 text-error-container text-xs font-bold rounded-full">Inmediato</span>
+                </div>
+                <div>
+                    <p class="text-3xl font-bold font-headline text-white">@stats.OutOfStockCount</p>
+                    <p class="text-xs font-bold uppercase tracking-widest text-white/70 mt-1">Sin Stock</p>
+                </div>
+            </div>
+
+            <div class="bg-surface-container-lowest p-6 rounded-xl border border-outline-variant/20 flex flex-col justify-between">
+                <div class="flex items-start justify-between mb-4">
+                    <div class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center">
+                        <span class="material-symbols-outlined text-[20px]">sync</span>
+                    </div>
+                    @{
+                        var isPositive = stats.TurnoverRateChange >= 0;
+                        var changeColorClass = isPositive ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700";
+                        var changeIcon = isPositive ? "arrow_upward" : "arrow_downward";
+                        var changeText = $"{(isPositive ? "+" : "")}{stats.TurnoverRateChange}%";
+                    }
+                    <span class="px-2 py-1 @changeColorClass text-xs font-bold rounded-full flex items-center gap-1">
+                        <span class="material-symbols-outlined text-[12px]">@changeIcon</span>
+                        @changeText
+                    </span>
+                </div>
+                <div>
+                    <p class="text-3xl font-bold font-headline text-on-surface">@stats.TurnoverRate.ToString("0.0")</p>
+                    <p class="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Rotación</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+            <!-- Critical Stock Alerts -->
+            <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 overflow-hidden flex flex-col shadow-sm shadow-secondary/10">
+                <div class="p-6 border-b border-outline-variant/20 bg-secondary/5">
+                    <h2 class="text-lg font-bold font-headline text-secondary flex items-center gap-2">
+                        <span class="material-symbols-outlined">warning</span>
+                        Alertas Críticas de Stock
+                    </h2>
+                </div>
+                <div class="p-0 overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-surface-container/50 text-on-surface-variant text-xs uppercase tracking-wider">
+                                <th class="p-4 font-medium">Producto</th>
+                                <th class="p-4 font-medium">Categoría</th>
+                                <th class="p-4 font-medium text-right">Stock</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-outline-variant/10">
+                            @foreach (var alert in stats.CriticalStockAlerts)
+                            {
+                                <tr class="hover:bg-surface-container/30 transition-colors">
+                                    <td class="p-4">
+                                        <p class="font-medium text-on-surface">@alert.Name</p>
+                                        <p class="text-xs text-on-surface-variant">@alert.Barcode</p>
+                                    </td>
+                                    <td class="p-4 text-sm text-on-surface-variant">@alert.CategoryName</td>
+                                    <td class="p-4 text-right">
+                                        <div class="flex items-center justify-end gap-2">
+                                            <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
+                                                @alert.CurrentStock / @alert.MinStock
+                                            </span>
+                                            <a href="/inventory/products" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                        </div>
+                                    </td>
+                                </tr>
+                            }
+                            @if (!stats.CriticalStockAlerts.Any())
+                            {
+                                <tr>
+                                    <td colspan="3" class="p-8 text-center text-on-surface-variant text-sm">
+                                        No hay alertas críticas
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Stock by Category -->
+            <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 overflow-hidden flex flex-col">
+                <div class="p-6 border-b border-outline-variant/20">
+                    <h2 class="text-lg font-bold font-headline text-on-surface flex items-center gap-2">
+                        <span class="material-symbols-outlined text-primary">pie_chart</span>
+                        Stock por Categoría
+                    </h2>
+                </div>
+                <div class="p-6 flex-1 flex flex-col justify-center">
+                    <div class="space-y-4">
+                        @{
+                            var colors = new[] { "bg-blue-500", "bg-emerald-500", "bg-violet-500", "bg-amber-500", "bg-rose-500", "bg-cyan-500" };
+                            var i = 0;
+                        }
+                        @foreach (var cat in stats.StockByCategory.OrderByDescending(c => c.Percentage))
+                        {
+                            var colorClass = colors[i % colors.Length];
+                            i++;
+                            <div>
+                                <div class="flex justify-between text-sm mb-1">
+                                    <span class="font-medium text-on-surface">@cat.CategoryName</span>
+                                    <span class="text-on-surface-variant">@cat.TotalStock (@cat.Percentage.ToString("0.0")%)</span>
+                                </div>
+                                <div class="w-full bg-surface-container rounded-full h-2 overflow-hidden">
+                                    <div class="@colorClass h-2 rounded-full" style="width: @cat.Percentage.ToString(System.Globalization.CultureInfo.InvariantCulture)%"></div>
+                                </div>
+                            </div>
+                        }
+                        @if (!stats.StockByCategory.Any())
+                        {
+                            <div class="text-center text-on-surface-variant text-sm py-4">
+                                No hay datos de categorías
+                            </div>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            <!-- Recent Movements -->
+            <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 overflow-hidden flex flex-col lg:col-span-2">
+                <div class="p-6 border-b border-outline-variant/20">
+                    <h2 class="text-lg font-bold font-headline text-on-surface flex items-center gap-2">
+                        <span class="material-symbols-outlined text-primary">history</span>
+                        Movimientos Recientes
+                    </h2>
+                </div>
+                <div class="p-0 overflow-x-auto">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-surface-container/50 text-on-surface-variant text-xs uppercase tracking-wider">
+                                <th class="p-4 font-medium">Producto</th>
+                                <th class="p-4 font-medium">Tipo</th>
+                                <th class="p-4 font-medium text-right">Cantidad</th>
+                                <th class="p-4 font-medium">Usuario</th>
+                                <th class="p-4 font-medium">Fecha</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-outline-variant/10">
+                            @foreach (var mov in stats.RecentMovements)
+                            {
+                                <tr class="hover:bg-surface-container/30 transition-colors">
+                                    <td class="p-4 font-medium text-on-surface text-sm">@mov.ProductName</td>
+                                    <td class="p-4">
+                                        @{
+                                            var typeLower = mov.Type.ToLower();
+                                            var typeColor = typeLower.Contains("in") || typeLower.Contains("entrada") ? "bg-green-100 text-green-700" :
+                                                            typeLower.Contains("out") || typeLower.Contains("salida") ? "bg-red-100 text-red-700" :
+                                                            "bg-blue-100 text-blue-700";
+                                        }
+                                        <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold @typeColor">
+                                            @mov.Type
+                                        </span>
+                                    </td>
+                                    <td class="p-4 text-right text-sm font-medium text-on-surface">
+                                        @(mov.Quantity > 0 ? "+" : "")@mov.Quantity
+                                    </td>
+                                    <td class="p-4 text-sm text-on-surface-variant">@mov.UserName</td>
+                                    <td class="p-4 text-sm text-on-surface-variant">@mov.CreatedAt</td>
+                                </tr>
+                            }
+                            @if (!stats.RecentMovements.Any())
+                            {
+                                <tr>
+                                    <td colspan="5" class="p-8 text-center text-on-surface-variant text-sm">
+                                        No hay movimientos recientes
+                                    </td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    }
+    else
+    {
+        <div class="flex items-center justify-center h-64">
+            <LoadingSpinner />
+        </div>
+    }
+</div>
+
+@code {
+    private DashboardStats? stats;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            stats = await DashboardService.GetStatsAsync();
+        }
+        catch
+        {
+        }
+    }
+
+    private static string FormatMoney(decimal value) => $"${value:N2}";
+}

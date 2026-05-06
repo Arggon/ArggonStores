@@ -1,0 +1,106 @@
+@namespace ArggonStores.Web.Components.UI
+
+<div class="flex flex-col gap-3 w-full bg-surface-container-low rounded-3xl p-4 shadow-inner outline-none focus-visible:ring-2 focus-visible:ring-primary @Class" 
+     tabindex="0" 
+     @onkeydown="HandleKeyDown"
+     @attributes="AdditionalAttributes">
+    
+    <div class="bg-surface-container-lowest rounded-2xl p-4 text-right text-3xl min-h-[72px] font-headline break-all flex items-center justify-end shadow-inner text-on-surface">
+        @currentValue
+    </div>
+
+    <div class="grid grid-cols-3 gap-3">
+        @for (int i = 1; i <= 9; i++)
+        {
+            var num = i.ToString();
+            <Button Variant="secondary" class="min-h-[64px] text-2xl font-semibold active:translate-y-0.5 active:shadow-inner" OnClick="@(() => AppendChar(num))">
+                @num
+            </Button>
+        }
+        
+        <Button Variant="secondary" class="min-h-[64px] text-2xl font-semibold active:translate-y-0.5 active:shadow-inner" OnClick="@(() => AppendChar("."))">
+            .
+        </Button>
+        
+        <Button Variant="secondary" class="min-h-[64px] text-2xl font-semibold active:translate-y-0.5 active:shadow-inner" OnClick="@(() => AppendChar("0"))">
+            0
+        </Button>
+        
+        <Button Variant="secondary" class="min-h-[64px] text-2xl font-semibold active:translate-y-0.5 active:shadow-inner" OnClick="HandleBackspace">
+            <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z" />
+            </svg>
+        </Button>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string InitialValue { get; set; } = "";
+    [Parameter] public EventCallback<string> OnValue { get; set; }
+    [Parameter] public EventCallback<string> OnChange { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public string Class { get; set; } = "";
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string currentValue = "";
+
+    protected override void OnInitialized()
+    {
+        currentValue = InitialValue;
+    }
+
+    private async Task AppendChar(string c)
+    {
+        if (c == "." && currentValue.Contains(".")) return;
+        
+        currentValue += c;
+        await NotifyChange();
+    }
+
+    private async Task HandleBackspace()
+    {
+        if (currentValue.Length > 0)
+        {
+            currentValue = currentValue.Substring(0, currentValue.Length - 1);
+            await NotifyChange();
+        }
+    }
+
+    private async Task NotifyChange()
+    {
+        if (OnChange.HasDelegate)
+        {
+            await OnChange.InvokeAsync(currentValue);
+        }
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key.Length == 1 && char.IsDigit(e.Key[0]))
+        {
+            await AppendChar(e.Key);
+        }
+        else if (e.Key == ".")
+        {
+            await AppendChar(".");
+        }
+        else if (e.Key == "Backspace")
+        {
+            await HandleBackspace();
+        }
+        else if (e.Key == "Enter")
+        {
+            if (OnValue.HasDelegate)
+            {
+                await OnValue.InvokeAsync(currentValue);
+            }
+        }
+        else if (e.Key == "Escape")
+        {
+            if (OnCancel.HasDelegate)
+            {
+                await OnCancel.InvokeAsync();
+            }
+        }
+    }
+}

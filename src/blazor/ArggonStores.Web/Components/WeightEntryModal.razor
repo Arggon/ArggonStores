@@ -1,0 +1,232 @@
+@if (Show && Product != null)
+{
+    <div id="pos-weight-entry-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onkeydown="HandleModalKeyDown" tabindex="0">
+        <div class="bg-surface-container-lowest w-full max-w-2xl rounded-xl overflow-hidden shadow-[0px_20px_40px_rgba(25,28,30,0.12)] border border-outline-variant/10 flex flex-col md:flex-row animate-modal-in">
+            <!-- Left: Product Image -->
+            <div class="w-full md:w-1/2 aspect-square relative bg-surface-container">
+                <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
+                    <span class="text-9xl font-black text-primary/20 uppercase">
+                        @(string.IsNullOrEmpty(Product.Name) ? "?" : Product.Name.Substring(0, 1))
+                    </span>
+                </div>
+                <div class="absolute top-4 left-4">
+                    @if (inStock)
+                    {
+                        <span class="bg-primary-fixed text-primary text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">
+                            En Stock
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="bg-error-container text-error text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">
+                            Sin Stock
+                        </span>
+                    }
+                </div>
+                <button type="button"
+                    @onclick="OnCancelInternal"
+                    class="absolute top-4 right-4 w-10 h-10 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-on-surface hover:bg-white transition-colors">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+
+            <!-- Right: Product Details -->
+            <div class="w-full md:w-1/2 p-8 flex flex-col">
+                <div class="mb-auto">
+                    <div class="flex items-center gap-2 mb-2">
+                        <span class="text-primary font-headline text-xs font-bold uppercase tracking-widest">
+                            @(Product.Category?.Name ?? "")
+                        </span>
+                    </div>
+                    <h1 class="font-headline text-3xl font-extrabold text-on-surface leading-tight mb-1">
+                        @Product.Name
+                    </h1>
+                    <div class="flex items-center gap-3 mb-6">
+                        <span class="text-on-surface-variant text-sm font-mono bg-surface-container px-2 py-0.5 rounded">
+                            SKU: @(Product.Barcode ?? "N/A")
+                        </span>
+                    </div>
+                    <div class="flex items-baseline gap-1 mb-8">
+                        <span class="text-4xl font-headline font-extrabold text-on-surface">
+                            @FormatMoney(unitPrice)
+                        </span>
+                        <span class="text-on-surface-variant font-medium">/ kg</span>
+                    </div>
+
+                    <div class="flex flex-col gap-3 mb-8">
+                        <label for="weight-entry-input" class="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">
+                            Seleccionar Peso (kg)
+                        </label>
+                        <div class="flex items-center bg-surface-container rounded-xl p-1 w-full max-w-[240px] relative">
+                            <button type="button"
+                                @onclick="HandleDecrement"
+                                class="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90">
+                                <span class="material-symbols-outlined">remove</span>
+                            </button>
+                            <div class="flex-1 flex items-center justify-center gap-1">
+                                <input
+                                    id="weight-entry-input"
+                                    @ref="inputRef"
+                                    class="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0"
+                                    type="number"
+                                    value="@draftWeight"
+                                    @oninput="HandleInputChange"
+                                    @onkeydown="HandleInputKeyDown"
+                                    placeholder="0"
+                                    min="0.1"
+                                    step="0.1" />
+                                <span class="text-on-surface-variant font-headline font-bold text-lg pr-4">kg</span>
+                            </div>
+                            <button type="button"
+                                @onclick="HandleIncrement"
+                                class="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90">
+                                <span class="material-symbols-outlined">add</span>
+                            </button>
+                        </div>
+                        @if (!string.IsNullOrEmpty(error))
+                        {
+                            <p class="text-sm font-semibold text-error">@error</p>
+                        }
+                    </div>
+                </div>
+
+                <div class="flex flex-col gap-3">
+                    <div class="flex justify-between items-center px-1 mb-2">
+                        <span class="text-sm font-medium text-on-surface-variant">Subtotal Estimado</span>
+                        <span class="font-headline font-bold text-lg text-on-surface">
+                            @FormatMoney(estimatedSubtotal)
+                        </span>
+                    </div>
+                    <button type="button"
+                        @onclick="HandleAddToCart"
+                        class="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform">
+                        <span class="material-symbols-outlined">shopping_cart</span>
+                        Agregar al Carrito
+                    </button>
+                    <button type="button"
+                        @onclick="OnCancelInternal"
+                        class="w-full h-12 text-secondary font-headline font-bold text-sm flex items-center justify-center gap-2 hover:bg-secondary/5 rounded-xl transition-colors">
+                        Cancelar y Volver
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter]
+    public bool Show { get; set; }
+
+    [Parameter]
+    public ProductDto? Product { get; set; }
+
+    [Parameter]
+    public EventCallback<decimal> OnConfirm { get; set; }
+
+    [Parameter]
+    public EventCallback OnCancel { get; set; }
+
+    private string draftWeight = "";
+    private string? error;
+    private ElementReference inputRef;
+    private bool shouldFocus;
+    private bool wasShowing;
+    private string? lastProductId;
+
+    private decimal unitPrice => Product?.UnitPrice ?? Product?.Price ?? 0;
+    private decimal numericWeight => decimal.TryParse(draftWeight, out var w) ? w : 0;
+    private decimal estimatedSubtotal => numericWeight > 0 ? numericWeight * unitPrice : 0;
+    private bool inStock => Product?.Stock > 0;
+
+    protected override void OnParametersSet()
+    {
+        var productChanged = Product?.Id != lastProductId;
+        var opening = Show && !wasShowing;
+
+        if (opening || (Show && productChanged))
+        {
+            draftWeight = "";
+            error = null;
+            shouldFocus = true;
+            lastProductId = Product?.Id;
+        }
+
+        wasShowing = Show;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (shouldFocus)
+        {
+            shouldFocus = false;
+            await inputRef.FocusAsync();
+        }
+    }
+
+    private void HandleIncrement()
+    {
+        var current = decimal.TryParse(draftWeight, out var d) ? d : 0;
+        draftWeight = (current + 0.1m).ToString("0.0");
+        error = null;
+    }
+
+    private void HandleDecrement()
+    {
+        var current = decimal.TryParse(draftWeight, out var d) ? d : 0;
+        var next = Math.Max(0, current - 0.1m);
+        draftWeight = next > 0 ? next.ToString("0.0") : "";
+        error = null;
+    }
+
+    private void HandleInputChange(ChangeEventArgs e)
+    {
+        draftWeight = e.Value?.ToString() ?? "";
+        error = null;
+    }
+
+    private async Task HandleAddToCart()
+    {
+        var validationMessage = ValidateWeight(numericWeight);
+        if (!string.IsNullOrEmpty(validationMessage))
+        {
+            error = validationMessage;
+            return;
+        }
+
+        error = null;
+        await OnConfirm.InvokeAsync(numericWeight);
+    }
+
+    private async Task OnCancelInternal()
+    {
+        await OnCancel.InvokeAsync();
+    }
+
+    private async Task HandleInputKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await HandleAddToCart();
+        }
+    }
+
+    private async Task HandleModalKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            await OnCancelInternal();
+        }
+    }
+
+    private static string? ValidateWeight(decimal weight)
+    {
+        if (weight <= 0)
+            return "Ingresa un peso mayor a 0.";
+        if (weight > 100)
+            return "El peso no puede exceder 100.";
+        return null;
+    }
+
+    private static string FormatMoney(decimal value) => $"${value:N2}";
+}

@@ -1,0 +1,63 @@
+@namespace ArggonStores.Web.Components.UI
+
+<button type="@Type" class="@GetClasses()" disabled="@(Disabled || Loading)" @onclick="OnClickCallback" @attributes="AdditionalAttributes">
+    <span class="@(Loading ? "opacity-0" : "opacity-100") transition-opacity duration-200 inline-flex items-center justify-center">
+        @ChildContent
+    </span>
+    @if (Loading)
+    {
+        <span class="absolute inset-0 flex items-center justify-center">
+            <LoadingSpinner Size="sm" Color="on-primary" />
+        </span>
+    }
+</button>
+
+@code {
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+    [Parameter] public string Variant { get; set; } = "primary";
+    [Parameter] public string Size { get; set; } = "md";
+    [Parameter] public bool Loading { get; set; }
+    [Parameter] public bool Disabled { get; set; }
+    [Parameter] public string Type { get; set; } = "button";
+    [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private async Task OnClickCallback(MouseEventArgs e)
+    {
+        if (!Disabled && !Loading && OnClick.HasDelegate)
+        {
+            await OnClick.InvokeAsync(e);
+        }
+    }
+
+    private string GetClasses()
+    {
+        var baseStyles = "relative overflow-hidden inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] min-w-[44px]";
+        
+        var sizeStyles = Size switch
+        {
+            "sm" => "px-3 text-sm",
+            "lg" => "px-6 text-lg",
+            _ => "px-4 text-base"
+        };
+
+        var variantStyles = Variant switch
+        {
+            "secondary" => "bg-surface-container text-on-surface hover:bg-surface-container-high active:bg-surface-container-highest",
+            "danger" => "bg-secondary text-on-secondary hover:bg-secondary-container active:bg-secondary-container active:scale-[0.98]",
+            "ghost" => "bg-transparent text-on-surface-variant hover:bg-surface-container-low active:bg-surface-container",
+            "gradient" => "bg-gradient-to-br from-primary to-primary-container text-on-primary shadow-lg hover:shadow-xl active:scale-[0.98] hover:scale-[1.02] hover:-translate-y-0.5",
+            _ => "bg-primary text-on-primary hover:bg-primary-container active:bg-primary-container active:scale-[0.98] hover:scale-[1.02] hover:-translate-y-0.5"
+        };
+
+        var disabledStyles = (Disabled || Loading) ? "opacity-50 cursor-not-allowed" : "";
+        
+        var customClass = "";
+        if (AdditionalAttributes != null && AdditionalAttributes.TryGetValue("class", out var classObj))
+        {
+            customClass = classObj?.ToString() ?? "";
+        }
+
+        return $"{baseStyles} {sizeStyles} {variantStyles} {disabledStyles} {customClass}".Trim();
+    }
+}

@@ -1,0 +1,140 @@
+<section id="pos-cart" class="flex h-full flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl">
+    <div class="bg-surface-container-low px-6 py-5 rounded-t-3xl">
+        <p class="text-xs font-semibold uppercase tracking-[0.3em] text-on-surface-variant">Venta actual</p>
+        <h2 class="mt-2 text-2xl font-black text-on-surface">Carrito</h2>
+    </div>
+
+    <div class="flex-1 overflow-y-auto px-4 py-4">
+        @if (CartState.Items.Count == 0)
+        {
+            <div class="flex h-full min-h-64 items-center justify-center rounded-2xl bg-surface-container-low px-6 text-center text-lg font-medium text-on-surface-variant">
+                Escanea un producto para comenzar
+            </div>
+        }
+        else
+        {
+            <ul class="space-y-3">
+                @for (int i = 0; i < CartState.Items.Count; i++)
+                {
+                    var index = i;
+                    var item = CartState.Items[i];
+                    <li class="rounded-2xl bg-surface-container-low p-4 shadow-sm group animate-fade-in transition-all duration-200">
+                        <div class="flex items-start justify-between gap-4">
+                            <div class="min-w-0 flex-1">
+                                <p class="truncate text-lg font-bold text-on-surface">@item.ProductName</p>
+                                <p class="mt-1 text-sm font-medium text-on-surface-variant">
+                                    @GetItemSummary(item)
+                                </p>
+                            </div>
+                            <div class="flex items-center gap-2">
+                                <div class="flex items-center gap-1 bg-surface-container-high rounded-lg px-1">
+                                    <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" @onclick="() => Decrement(index)">
+                                        <span class="text-lg font-bold">−</span>
+                                    </button>
+                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@(item.UnitType == "Weight" ? 0.1m : 1m)" min="0" />
+                                    <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" @onclick="() => Increment(index)">
+                                        <span class="text-lg font-bold">+</span>
+                                    </button>
+                                </div>
+                                <p class="text-right text-lg font-black text-on-surface w-20">@FormatMoney(item.LineTotal)</p>
+                                <button type="button" class="rounded-full px-2 text-on-surface-variant hover:text-error transition-colors" @onclick="() => CartState.RemoveItem(index)">
+                                    ×
+                                </button>
+                            </div>
+                        </div>
+                    </li>
+                }
+            </ul>
+        }
+    </div>
+
+    <div class="bg-inverse-surface px-6 py-5 rounded-b-3xl">
+        <dl class="space-y-3 text-sm">
+            <div class="flex items-center justify-between">
+                <dt class="uppercase tracking-[0.2em] text-surface-container-high">Subtotal</dt>
+                <dd class="text-base font-semibold text-surface-container-lowest">@FormatMoney(CartState.GetSubTotal())</dd>
+            </div>
+            <div class="flex items-center justify-between">
+                <dt class="uppercase tracking-[0.2em] text-surface-container-high">Impuesto</dt>
+                <dd class="text-base font-semibold text-surface-container-lowest">@FormatMoney(CartState.GetTaxTotal())</dd>
+            </div>
+            <div class="flex items-center justify-between pt-3 mt-3">
+                <dt class="text-lg font-bold uppercase tracking-[0.2em] text-surface-container-lowest">Total</dt>
+                <dd class="text-3xl font-black text-surface-container-lowest">@FormatMoney(CartState.GetTotal())</dd>
+            </div>
+        </dl>
+        <button id="pos-clear-cart" type="button" class="mt-5 w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-transparent text-secondary hover:bg-secondary/10" @onclick="CartState.ClearCart">
+            Vaciar Carrito
+        </button>
+    </div>
+</section>
+
+@code {
+    [Parameter]
+    public CartState CartState { get; set; } = default!;
+
+    protected override void OnInitialized()
+    {
+        CartState.OnChange += StateHasChanged;
+    }
+
+    public void Dispose()
+    {
+        CartState.OnChange -= StateHasChanged;
+    }
+
+    private string GetItemSummary(CartItem item)
+    {
+        if (item.Weight.HasValue)
+        {
+            return $"{item.Weight.Value}kg × {FormatMoney(item.UnitPrice)}/kg";
+        }
+        return $"×{item.Quantity} @ {FormatMoney(item.UnitPrice)}";
+    }
+
+    private string GetDisplayValue(CartItem item) => item.UnitType == "Weight" ? (item.Weight?.ToString() ?? "0") : item.Quantity.ToString();
+
+    private void Increment(int index)
+    {
+        var item = CartState.Items[index];
+        if (item.UnitType == "Weight")
+        {
+            CartState.UpdateQuantity(index, (item.Weight ?? 0) + 0.5m);
+        }
+        else
+        {
+            CartState.UpdateQuantity(index, item.Quantity + 1);
+        }
+    }
+
+    private void Decrement(int index)
+    {
+        var item = CartState.Items[index];
+        if (item.UnitType == "Weight")
+        {
+            var newWeight = Math.Max(0.1m, (item.Weight ?? 0) - 0.5m);
+            CartState.UpdateQuantity(index, newWeight);
+        }
+        else
+        {
+            var newQty = item.Quantity - 1;
+            if (newQty <= 0)
+                CartState.RemoveItem(index);
+            else
+                CartState.UpdateQuantity(index, newQty);
+        }
+    }
+
+    private void UpdateQuantity(int index, ChangeEventArgs e)
+    {
+        if (decimal.TryParse(e.Value?.ToString(), out var val))
+        {
+            if (val <= 0)
+                CartState.RemoveItem(index);
+            else
+                CartState.UpdateQuantity(index, val);
+        }
+    }
+
+    private static string FormatMoney(decimal value) => $"${value:N2}";
+}

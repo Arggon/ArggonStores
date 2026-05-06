@@ -1,0 +1,161 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthState AuthState
+@inject NavigationManager Navigation
+
+<div id="layout-manager" class="flex flex-col h-screen bg-surface overflow-hidden">
+    <header class="h-16 bg-chrome-dark flex items-center justify-between px-6 shrink-0 z-10">
+        <div class="flex items-center gap-3">
+            <div class="w-8 h-8 bg-primary rounded flex items-center justify-center text-white">
+                <span class="material-symbols-outlined text-xl">store</span>
+            </div>
+            <span class="text-xl font-extrabold text-white tracking-tight font-headline">
+                ArggonStores Manager
+            </span>
+        </div>
+        <div class="flex items-center gap-3">
+            <a href="/marketplace/start-selling" class="hidden rounded-full border border-white/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-white/80 transition-colors hover:bg-white/10 sm:inline-flex">
+                Empieza a vender
+            </a>
+            <a href="/" class="hidden rounded-full border border-white/15 px-3 py-2 text-xs font-semibold uppercase tracking-[0.18em] text-white/80 transition-colors hover:bg-white/10 sm:inline-flex">
+                Ver POS
+            </a>
+            <div class="hidden sm:block text-right">
+                <p class="text-xs font-bold text-white">@(AuthState.User?.FullName ?? AuthState.User?.Username ?? "")</p>
+                <p class="text-[10px] text-on-surface-variant">Gerente de Tienda</p>
+            </div>
+            <button @onclick="Logout" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors" title="Cerrar Sesión" type="button">
+                <span class="material-symbols-outlined text-[22px]">account_circle</span>
+            </button>
+        </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden">
+        <aside class="hidden md:flex flex-col w-64 bg-chrome-light border-r border-surface-container shrink-0 overflow-y-auto">
+            <nav class="flex-1 space-y-1 px-3 py-4">
+                @foreach (var item in NavItems)
+                {
+                    @if (item.Disabled)
+                    {
+                        <div class="flex items-center gap-3 px-4 py-3 text-on-surface-variant/50 cursor-not-allowed rounded-lg transition-all duration-200">
+                            <span class="material-symbols-outlined">@item.Icon</span>
+                            <span>@item.Label</span>
+                        </div>
+                    }
+                    else if (IsActive(item.To))
+                    {
+                        <a href="@item.To" class="flex items-center gap-3 px-4 py-3 rounded-lg bg-primary/10 text-primary font-semibold transition-all duration-200">
+                            <span class="material-symbols-outlined" style="font-variation-settings: 'FILL' 1">@item.Icon</span>
+                            <span>@item.Label</span>
+                        </a>
+                    }
+                    else
+                    {
+                        <a href="@item.To" class="flex items-center gap-3 px-4 py-3 rounded-lg text-on-surface-variant hover:bg-surface-container transition-all duration-200">
+                            <span class="material-symbols-outlined">@item.Icon</span>
+                            <span>@item.Label</span>
+                        </a>
+                    }
+                }
+            </nav>
+
+            <div class="p-4 border-t border-surface-container">
+                <div class="flex items-center gap-3">
+                    <div class="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center">
+                        <span class="material-symbols-outlined text-primary text-[18px]">account_circle</span>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <p class="text-sm font-semibold text-on-surface truncate">@(AuthState.User?.Username ?? "")</p>
+                        <span class="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-bold text-primary bg-primary/10 rounded-full">Gerente</span>
+                    </div>
+                </div>
+            </div>
+        </aside>
+
+        <main class="flex-1 bg-surface overflow-auto pb-16 md:pb-0 animate-fade-in">
+            @Body
+        </main>
+    </div>
+
+    <nav class="flex md:hidden fixed bottom-0 left-0 right-0 bg-chrome-dark border-t border-chrome-dark-hover z-20">
+        @foreach (var item in NavItems)
+        {
+            @if (item.Disabled)
+            {
+                <div class="flex-1 flex flex-col items-center gap-0.5 py-2 text-on-surface-variant/50 cursor-not-allowed">
+                    <span class="material-symbols-outlined text-[22px]">@item.Icon</span>
+                    <span class="text-[10px]">@item.Label</span>
+                </div>
+            }
+            else if (IsActive(item.To))
+            {
+                <a href="@item.To" class="flex-1 flex flex-col items-center gap-0.5 py-2 text-primary active:scale-[0.98] transition-transform">
+                    <span class="material-symbols-outlined text-[22px]" style="font-variation-settings: 'FILL' 1">@item.Icon</span>
+                    <span class="text-[10px] font-semibold">@item.Label</span>
+                </a>
+            }
+            else
+            {
+                <a href="@item.To" class="flex-1 flex flex-col items-center gap-0.5 py-2 text-on-surface-variant hover:text-primary transition-colors active:scale-[0.98] transition-transform">
+                    <span class="material-symbols-outlined text-[22px]">@item.Icon</span>
+                    <span class="text-[10px]">@item.Label</span>
+                </a>
+            }
+        }
+    </nav>
+</div>
+
+@code {
+    private class NavItem
+    {
+        public string Icon { get; set; } = string.Empty;
+        public string Label { get; set; } = string.Empty;
+        public string To { get; set; } = string.Empty;
+        public bool Disabled { get; set; }
+    }
+
+    private readonly List<NavItem> NavItems = new()
+    {
+        new() { Icon = "dashboard", Label = "Panel", To = "/inventory" },
+        new() { Icon = "inventory_2", Label = "Inventario", To = "/inventory/products" },
+        new() { Icon = "receipt_long", Label = "Pedidos", To = "/inventory/orders" },
+        new() { Icon = "point_of_sale", Label = "Ventas", To = "/inventory/sales-history" },
+        new() { Icon = "group", Label = "Clientes", Disabled = true },
+        new() { Icon = "bar_chart", Label = "Reportes", Disabled = true },
+    };
+
+    protected override async Task OnInitializedAsync()
+    {
+        AuthState.OnChange += StateHasChanged;
+        await AuthState.InitializeAsync();
+        if (!AuthState.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+            return;
+        }
+        if (!AuthState.IsManager)
+        {
+            Navigation.NavigateTo("/");
+        }
+    }
+
+    public void Dispose()
+    {
+        AuthState.OnChange -= StateHasChanged;
+    }
+
+    private bool IsActive(string to)
+    {
+        var uri = Navigation.Uri;
+        // Find the longest matching nav item to avoid false positives
+        var matchingItems = NavItems.Where(i => !i.Disabled && uri.Contains(i.To, StringComparison.OrdinalIgnoreCase)).ToList();
+        var longestMatch = matchingItems.OrderByDescending(i => i.To.Length).FirstOrDefault();
+        return longestMatch?.To == to;
+    }
+
+    private void Logout()
+    {
+        AuthState.Logout();
+        Navigation.NavigateTo("/login");
+    }
+}

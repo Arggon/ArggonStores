@@ -1,0 +1,408 @@
+@page "/inventory/sales-history"
+@layout Layouts.ManagerLayout
+@implements IDisposable
+@inject SaleService SaleService
+@inject AuthState AuthState
+@inject IJSRuntime JS
+
+<PageTitle>Historial de Ventas - ArggonStores Manager</PageTitle>
+
+<div class="p-6 animate-fade-in">
+    <div class="flex justify-between items-center mb-6">
+        <div>
+            <h1 class="text-2xl font-bold text-on-surface">Historial de Ventas</h1>
+            <p class="text-on-surface-variant">Revisa todas las transacciones.</p>
+        </div>
+        <div class="flex items-center gap-4">
+            <div class="relative">
+                <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]">search</span>
+                <input type="text" placeholder="Buscar por recibo o cajero..." @bind="searchTerm" @bind:event="oninput" @bind:after="HandleSearchInput" class="pl-10 pr-4 py-2.5 bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary w-64" />
+            </div>
+            <div class="flex items-center gap-2">
+                <label class="text-sm text-on-surface-variant">Desde:</label>
+                <input type="date" @bind="fromDate" @bind:after="OnFromDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary block p-2.5" />
+            </div>
+            <div class="flex items-center gap-2">
+                <label class="text-sm text-on-surface-variant">Hasta:</label>
+                <input type="date" @bind="toDate" @bind:after="OnToDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary block p-2.5" />
+            </div>
+        </div>
+    </div>
+
+    @if (stats != null)
+    {
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
+            <div class="bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/20 shadow-sm">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-sm font-medium text-on-surface-variant mb-1">Ingresos Totales</p>
+                        <h3 class="text-2xl font-bold text-on-surface">@FormatMoney(stats.TotalRevenue)</h3>
+                    </div>
+                    <div class="p-2 bg-primary/10 rounded-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center text-sm">
+                    <span class="@(stats.RevenueChangePercent >= 0 ? "text-green-600" : "text-red-600") font-medium flex items-center">
+                        @if (stats.RevenueChangePercent >= 0)
+                        {
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                            </svg>
+                        }
+                        else
+                        {
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
+                            </svg>
+                        }
+                        @(stats.RevenueChangePercent.HasValue ? Math.Abs(stats.RevenueChangePercent.Value).ToString("0.0") : "0.0")%
+                    </span>
+                    <span class="text-on-surface-variant ml-2">vs periodo anterior</span>
+                </div>
+            </div>
+
+            <div class="bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/20 shadow-sm">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-sm font-medium text-on-surface-variant mb-1">Transacciones</p>
+                        <h3 class="text-2xl font-bold text-on-surface">@stats.TransactionCount</h3>
+                    </div>
+                    <div class="p-2 bg-blue-500/10 rounded-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                        </svg>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center text-sm">
+                    <span class="@(stats.TransactionChangePercent >= 0 ? "text-green-600" : "text-red-600") font-medium flex items-center">
+                        @if (stats.TransactionChangePercent >= 0)
+                        {
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                            </svg>
+                        }
+                        else
+                        {
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
+                            </svg>
+                        }
+                        @(stats.TransactionChangePercent.HasValue ? Math.Abs(stats.TransactionChangePercent.Value).ToString("0.0") : "0.0")%
+                    </span>
+                    <span class="text-on-surface-variant ml-2">vs periodo anterior</span>
+                </div>
+            </div>
+
+            <div class="bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/20 shadow-sm">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <p class="text-sm font-medium text-on-surface-variant mb-1">Venta Promedio</p>
+                        <h3 class="text-2xl font-bold text-on-surface">@FormatMoney(stats.AverageSale)</h3>
+                    </div>
+                    <div class="p-2 bg-purple-500/10 rounded-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-purple-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
+                        </svg>
+                    </div>
+                </div>
+                <div class="mt-4 flex items-center text-sm">
+                    <span class="@(stats.AvgSaleChangePercent >= 0 ? "text-green-600" : "text-red-600") font-medium flex items-center">
+                        @if (stats.AvgSaleChangePercent >= 0)
+                        {
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
+                            </svg>
+                        }
+                        else
+                        {
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
+                            </svg>
+                        }
+                        @(stats.AvgSaleChangePercent.HasValue ? Math.Abs(stats.AvgSaleChangePercent.Value).ToString("0.0") : "0.0")%
+                    </span>
+                    <span class="text-on-surface-variant ml-2">vs periodo anterior</span>
+                </div>
+            </div>
+        </div>
+    }
+
+    @if (filteredSales != null && filteredSales.Count > 0)
+    {
+        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 overflow-hidden">
+            <table class="w-full">
+                <thead class="bg-surface-container/50">
+                    <tr>
+                        <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Recibo</th>
+                        <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Cajero</th>
+                        <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Estado</th>
+                        <th class="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Total</th>
+                        <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Fecha</th>
+                        <th class="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var sale in filteredSales)
+                    {
+                        <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer @(sale.Status == "Voided" ? "opacity-60" : "")" @onclick="() => ShowSaleDetails(sale)">
+                            <td class="px-4 py-3 text-sm font-medium text-on-surface">@sale.ReceiptNumber</td>
+                            <td class="px-4 py-3 text-sm text-on-surface-variant">@sale.CashierName</td>
+                            <td class="px-4 py-3 text-sm">
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @(sale.Status == "Voided" ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800")">
+                                    @(sale.Status == "Voided" ? "Anulada" : "Completada")
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 text-sm text-right font-medium @(sale.Status == "Voided" ? "line-through" : "")">@FormatMoney(sale.Total)</td>
+                            <td class="px-4 py-3 text-sm text-on-surface-variant">@sale.CreatedAt</td>
+                            <td class="px-4 py-3 text-sm text-right" @onclick:stopPropagation="true">
+                                @if (sale.Status != "Voided")
+                                {
+                                    <button @onclick="() => VoidSale(sale.Id.ToString())" class="px-3 py-1 bg-red-100 text-red-800 rounded-md text-xs font-medium hover:bg-red-200 transition-colors">Anular</button>
+                                }
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            
+            @if (totalPages > 1)
+            {
+                <div class="px-4 py-3 border-t border-outline-variant/10 flex items-center justify-between bg-surface-container/30">
+                    <div class="text-sm text-on-surface-variant">
+                        Mostrando página <span class="font-medium text-on-surface">@currentPage</span> de <span class="font-medium text-on-surface">@totalPages</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <button @onclick="PreviousPage" disabled="@(currentPage == 1)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Anterior</button>
+                        <button @onclick="NextPage" disabled="@(currentPage == totalPages)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Siguiente</button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-xl border border-outline-variant/20">No hay ventas registradas en este periodo</div>
+    }
+</div>
+
+@if (selectedSale != null)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseSaleDetails">
+        <div class="bg-surface-container-lowest rounded-xl shadow-lg p-6 max-w-md w-full max-h-[90vh] overflow-y-auto" @onclick:stopPropagation="true">
+            <div class="flex justify-between items-start mb-6">
+                <div>
+                    <h2 class="text-xl font-bold text-on-surface">Detalle de Venta</h2>
+                    <p class="text-sm text-on-surface-variant">@selectedSale.ReceiptNumber</p>
+                </div>
+                <button @onclick="CloseSaleDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="text-center mb-6">
+                <div class="text-sm text-on-surface-variant">ArggonStores</div>
+                <div class="text-xs text-on-surface-variant mt-1">@selectedSale.CreatedAt</div>
+                <div class="text-xs text-on-surface-variant mt-1">Cajero: @selectedSale.CashierName</div>
+                @if (selectedSale.Status == "Voided")
+                {
+                    <div class="mt-2 inline-block px-2 py-1 bg-red-100 text-red-800 text-xs font-bold rounded">ANULADA</div>
+                }
+            </div>
+
+            <div class="mb-6 border-t border-b border-outline-variant/20 py-4">
+                <table class="w-full">
+                    <thead>
+                        <tr>
+                            <th class="text-left text-xs font-semibold text-on-surface-variant pb-2">Cant</th>
+                            <th class="text-left text-xs font-semibold text-on-surface-variant pb-2">Producto</th>
+                            <th class="text-right text-xs font-semibold text-on-surface-variant pb-2">Total</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @if (selectedSale.Items != null)
+                        {
+                            @foreach (var item in selectedSale.Items)
+                            {
+                                <tr>
+                                    <td class="text-sm text-on-surface py-1 align-top">@item.Quantity</td>
+                                    <td class="text-sm text-on-surface py-1">
+                                        <div>@item.ProductName</div>
+                                        <div class="text-xs text-on-surface-variant">@FormatMoney(item.UnitPrice) c/u</div>
+                                    </td>
+                                    <td class="text-sm text-right text-on-surface py-1 align-top">@FormatMoney(item.Quantity * item.UnitPrice)</td>
+                                </tr>
+                            }
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            <div class="space-y-2 mb-6">
+                <div class="flex justify-between text-sm">
+                    <span class="text-on-surface-variant">Subtotal</span>
+                    <span class="text-on-surface">@FormatMoney(selectedSale.SubTotal)</span>
+                </div>
+                <div class="flex justify-between text-sm">
+                    <span class="text-on-surface-variant">Impuestos</span>
+                    <span class="text-on-surface">@FormatMoney(selectedSale.TaxTotal)</span>
+                </div>
+                <div class="flex justify-between text-lg font-bold pt-2 border-t border-outline-variant/20">
+                    <span class="text-on-surface">Total</span>
+                    <span class="text-on-surface">@FormatMoney(selectedSale.Total)</span>
+                </div>
+            </div>
+
+            <div class="space-y-1 text-sm">
+                <div class="flex justify-between">
+                    <span class="text-on-surface-variant">Efectivo Recibido</span>
+                    <span class="text-on-surface">@FormatMoney(selectedSale.CashTendered)</span>
+                </div>
+                <div class="flex justify-between">
+                    <span class="text-on-surface-variant">Cambio</span>
+                    <span class="text-on-surface">@FormatMoney(selectedSale.ChangeGiven)</span>
+                </div>
+            </div>
+            
+            @if (selectedSale.Status != "Voided")
+            {
+                <div class="mt-8 pt-4 border-t border-outline-variant/20">
+                    <button @onclick="() => VoidSale(selectedSale.Id)" class="w-full py-2 bg-red-100 text-red-800 rounded-lg text-sm font-medium hover:bg-red-200 transition-colors">Anular Venta</button>
+                </div>
+            }
+        </div>
+    </div>
+}
+
+@code {
+    private List<Sale> sales = new();
+    private List<Sale> filteredSales = new();
+    private SalesStats? stats;
+    private DateTime? fromDate = DateTime.Today.AddDays(-30);
+    private DateTime? toDate = DateTime.Today;
+    private string searchTerm = "";
+    private int currentPage = 1;
+    private int pageSize = 10;
+    private int totalPages = 1;
+    private Sale? selectedSale;
+    private System.Timers.Timer? searchTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        searchTimer = new System.Timers.Timer(500);
+        searchTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadData);
+        searchTimer.AutoReset = false;
+        await LoadData();
+    }
+
+    private async Task LoadData()
+    {
+        try
+        {
+            stats = await SaleService.GetSalesStatsAsync();
+            
+            var result = await SaleService.GetSalesAsync(currentPage, pageSize, searchTerm, fromDate, toDate);
+            sales = result.Items;
+            totalPages = result.TotalPages;
+            ApplyFilter();
+        }
+        catch
+        {
+            // Handle error
+        }
+    }
+
+    private void HandleSearchInput()
+    {
+        currentPage = 1;
+        searchTimer?.Stop();
+        searchTimer?.Start();
+    }
+
+    private void HandleSearch(KeyboardEventArgs e)
+    {
+        currentPage = 1;
+        searchTimer?.Stop();
+        searchTimer?.Start();
+    }
+
+    private async Task OnFromDateChanged()
+    {
+        currentPage = 1;
+        await LoadData();
+    }
+
+    private async Task OnToDateChanged()
+    {
+        currentPage = 1;
+        await LoadData();
+    }
+
+    private void ApplyFilter()
+    {
+        filteredSales = sales.ToList();
+        StateHasChanged();
+    }
+
+    private async Task VoidSale(string id)
+    {
+        bool confirmed = await JS.InvokeAsync<bool>("confirm", "¿Estás seguro de que deseas anular esta venta?");
+        if (confirmed)
+        {
+            try
+            {
+                await SaleService.VoidSaleAsync(id);
+                await LoadData();
+                
+                if (selectedSale != null && selectedSale.Id == id)
+                {
+                    selectedSale = await SaleService.GetSaleAsync(id);
+                }
+            }
+            catch
+            {
+                // Handle error
+            }
+        }
+    }
+
+    private void ShowSaleDetails(Sale sale)
+    {
+        selectedSale = sale;
+    }
+
+    private void CloseSaleDetails()
+    {
+        selectedSale = null;
+    }
+
+    private async Task PreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            await LoadData();
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (currentPage < totalPages)
+        {
+            currentPage++;
+            await LoadData();
+        }
+    }
+
+    private static string FormatMoney(decimal value) => $"${value:N2}";
+
+    public void Dispose()
+    {
+        searchTimer?.Stop();
+        searchTimer?.Dispose();
+    }
+}

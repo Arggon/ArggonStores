@@ -1,0 +1,273 @@
+@page "/inventory/orders"
+@layout Layouts.ManagerLayout
+@inject OrderService OrderService
+@inject AuthState AuthState
+
+<PageTitle>Pedidos - ArggonStores Manager</PageTitle>
+
+<div class="p-6 animate-fade-in">
+    <div class="flex justify-between items-center mb-6">
+        <div>
+            <h1 class="text-2xl font-bold text-on-surface">Pedidos</h1>
+            <p class="text-on-surface-variant">Gestiona los pedidos de tu tienda.</p>
+        </div>
+        <div class="flex items-center gap-4">
+            <select @bind="selectedStatus" @bind:after="OnStatusChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary block p-2.5">
+                <option value="">Todos los estados</option>
+                <option value="PendingPayment">Pendiente de Pago</option>
+                <option value="Paid">Pagado</option>
+                <option value="Fulfilled">Completado</option>
+                <option value="Cancelled">Cancelado</option>
+            </select>
+        </div>
+    </div>
+
+    @if (orders != null && orders.Count > 0)
+    {
+        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 overflow-hidden">
+            <table class="w-full">
+                <thead class="bg-surface-container/50">
+                    <tr>
+                        <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Cliente</th>
+                        <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Estado</th>
+                        <th class="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Total</th>
+                        <th class="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Acciones</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var order in orders)
+                    {
+                        <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer" @onclick="() => ShowOrderDetails(order)">
+                            <td class="px-4 py-3 text-sm text-on-surface">
+                                <div>@order.CustomerName</div>
+                                <div class="text-xs text-on-surface-variant">@order.OrderToken</div>
+                            </td>
+                            <td class="px-4 py-3 text-sm">
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @GetStatusClass(order.Status)">
+                                    @order.Status
+                                </span>
+                            </td>
+                            <td class="px-4 py-3 text-sm text-right">@FormatMoney(order.Total)</td>
+                            <td class="px-4 py-3 text-sm text-right" @onclick:stopPropagation="true">
+                                <div class="flex justify-end gap-2">
+                                    @if (order.Status == "PendingPayment")
+                                    {
+                                        <button @onclick='() => UpdateStatus(order.Id, "Paid")' class="px-3 py-1 bg-green-100 text-green-800 rounded-md text-xs font-medium hover:bg-green-200 transition-colors">Marcar como Pagado</button>
+                                    }
+                                    else if (order.Status == "Paid")
+                                    {
+                                        <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")' class="px-3 py-1 bg-blue-100 text-blue-800 rounded-md text-xs font-medium hover:bg-blue-200 transition-colors">Completar</button>
+                                    }
+                                    
+                                    @if (order.Status != "Cancelled")
+                                    {
+                                        <button @onclick='() => UpdateStatus(order.Id, "Cancelled")' class="px-3 py-1 bg-red-100 text-red-800 rounded-md text-xs font-medium hover:bg-red-200 transition-colors">Cancelar</button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            
+            @if (totalPages > 1)
+            {
+                <div class="px-4 py-3 border-t border-outline-variant/10 flex items-center justify-between bg-surface-container/30">
+                    <div class="text-sm text-on-surface-variant">
+                        Mostrando página <span class="font-medium text-on-surface">@currentPage</span> de <span class="font-medium text-on-surface">@totalPages</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <button @onclick="PreviousPage" disabled="@(currentPage == 1)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Anterior</button>
+                        <button @onclick="NextPage" disabled="@(currentPage == totalPages)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Siguiente</button>
+                    </div>
+                </div>
+            }
+        </div>
+    }
+    else
+    {
+        <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-xl border border-outline-variant/20">No hay pedidos</div>
+    }
+</div>
+
+@if (selectedOrder != null)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseOrderDetails">
+        <div class="bg-surface-container-lowest rounded-xl shadow-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" @onclick:stopPropagation="true">
+            <div class="flex justify-between items-start mb-6">
+                <div>
+                    <h2 class="text-xl font-bold text-on-surface">Detalles del Pedido</h2>
+                    <p class="text-sm text-on-surface-variant">@selectedOrder.OrderToken</p>
+                </div>
+                <button @onclick="CloseOrderDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
+                <div>
+                    <h3 class="text-sm font-semibold text-on-surface-variant mb-2 uppercase tracking-wider">Información del Cliente</h3>
+                    <div class="bg-surface-container/30 p-4 rounded-lg">
+                        <p class="text-on-surface font-medium">@selectedOrder.CustomerName</p>
+                        <p class="text-on-surface-variant text-sm">@selectedOrder.CustomerEmail</p>
+                        <p class="text-on-surface-variant text-sm">@selectedOrder.CustomerPhone</p>
+                    </div>
+                </div>
+                <div>
+                    <h3 class="text-sm font-semibold text-on-surface-variant mb-2 uppercase tracking-wider">Detalles de Envío</h3>
+                    <div class="bg-surface-container/30 p-4 rounded-lg">
+                        <p class="text-on-surface font-medium">@selectedOrder.FulfillmentMethod</p>
+                        <p class="text-on-surface-variant text-sm">@(selectedOrder.ShippingAddressLine1 ?? "—") @(selectedOrder.City) @(selectedOrder.StateOrProvince) @(selectedOrder.PostalCode)</p>
+                    </div>
+                </div>
+            </div>
+
+            <div class="mb-6">
+                <h3 class="text-sm font-semibold text-on-surface-variant mb-2 uppercase tracking-wider">Artículos</h3>
+                <div class="bg-surface-container/30 rounded-lg overflow-hidden border border-outline-variant/10">
+                    <table class="w-full">
+                        <thead class="bg-surface-container/50">
+                            <tr>
+                                <th class="text-left px-4 py-2 text-xs font-semibold text-on-surface-variant">Producto</th>
+                                <th class="text-right px-4 py-2 text-xs font-semibold text-on-surface-variant">Cant.</th>
+                                <th class="text-right px-4 py-2 text-xs font-semibold text-on-surface-variant">Precio</th>
+                                <th class="text-right px-4 py-2 text-xs font-semibold text-on-surface-variant">Total</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            @if (selectedOrder.Items != null)
+                            {
+                                @foreach (var item in selectedOrder.Items)
+                                {
+                                    <tr class="border-t border-outline-variant/10">
+                                        <td class="px-4 py-2 text-sm text-on-surface">@item.ProductName</td>
+                                        <td class="px-4 py-2 text-sm text-right text-on-surface-variant">@item.Quantity</td>
+                                        <td class="px-4 py-2 text-sm text-right text-on-surface-variant">@FormatMoney(item.UnitPrice)</td>
+                                        <td class="px-4 py-2 text-sm text-right font-medium text-on-surface">@FormatMoney(item.Quantity * item.UnitPrice)</td>
+                                    </tr>
+                                }
+                            }
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="flex justify-between items-end">
+                <div>
+                    <div class="mb-2">
+                        <span class="text-sm text-on-surface-variant mr-2">Estado:</span>
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @GetStatusClass(selectedOrder.Status)">
+                            @selectedOrder.Status
+                        </span>
+                    </div>
+                    <div>
+                        <span class="text-sm text-on-surface-variant mr-2">Pago:</span>
+                        <span class="text-sm font-medium text-on-surface">@selectedOrder.PaymentStatus</span>
+                    </div>
+                    <div class="mt-2 text-xs text-on-surface-variant">
+                        Creado: @selectedOrder.CreatedAt
+                    </div>
+                </div>
+                <div class="text-right">
+                    <div class="text-sm text-on-surface-variant mb-1">Subtotal: @FormatMoney(selectedOrder.SubTotal)</div>
+                    <div class="text-sm text-on-surface-variant mb-1">Impuestos: @FormatMoney(selectedOrder.TaxTotal)</div>
+                    <div class="text-xl font-bold text-on-surface mt-2">Total: @FormatMoney(selectedOrder.Total)</div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<EcommerceOrderDto> orders = new();
+    private string selectedStatus = "";
+    private int currentPage = 1;
+    private int pageSize = 10;
+    private int totalPages = 1;
+    private EcommerceOrderDto? selectedOrder;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadOrders();
+    }
+
+    private async Task LoadOrders()
+    {
+        try
+        {
+            var statusFilter = string.IsNullOrEmpty(selectedStatus) ? null : selectedStatus;
+            var result = await OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
+            orders = result.Items;
+            totalPages = result.TotalPages;
+        }
+        catch
+        {
+            // Handle error
+        }
+    }
+
+    private async Task OnStatusChanged()
+    {
+        currentPage = 1;
+        await LoadOrders();
+    }
+
+    private async Task UpdateStatus(string id, string newStatus)
+    {
+        try
+        {
+            await OrderService.UpdateOrderStatusAsync(id, newStatus);
+            await LoadOrders();
+            
+            if (selectedOrder != null && selectedOrder.Id == id)
+            {
+                selectedOrder = await OrderService.GetOrderAsync(id);
+            }
+        }
+        catch
+        {
+            // Handle error
+        }
+    }
+
+    private void ShowOrderDetails(EcommerceOrderDto order)
+    {
+        selectedOrder = order;
+    }
+
+    private void CloseOrderDetails()
+    {
+        selectedOrder = null;
+    }
+
+    private async Task PreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            await LoadOrders();
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (currentPage < totalPages)
+        {
+            currentPage++;
+            await LoadOrders();
+        }
+    }
+
+    private string GetStatusClass(string status) => status switch
+    {
+        "Paid" => "bg-green-100 text-green-800",
+        "PendingPayment" => "bg-yellow-100 text-yellow-800",
+        "Cancelled" => "bg-red-100 text-red-800",
+        "Fulfilled" => "bg-blue-100 text-blue-800",
+        _ => "bg-surface-container-highest text-on-surface"
+    };
+
+    private static string FormatMoney(decimal value) => $"${value:N2}";
+}

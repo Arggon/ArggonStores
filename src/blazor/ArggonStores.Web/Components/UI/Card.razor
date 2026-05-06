@@ -1,0 +1,40 @@
+@namespace ArggonStores.Web.Components.UI
+
+<div class="@GetClasses()">
+    @ChildContent
+</div>
+
+@code {
+    [Parameter] public RenderFragment ChildContent { get; set; }
+    [Parameter] public bool Hover { get; set; } = true;
+    [Parameter] public bool Glass { get; set; }
+    [Parameter] public string Radius { get; set; } = "xl";
+    [Parameter] public string Class { get; set; } = "";
+
+    string GetClasses()
+    {
+        var classes = "bg-surface-container-lowest overflow-hidden transition-all duration-200";
+        classes += Radius switch
+        {
+            "sm" => " rounded-lg",
+            "2xl" => " rounded-2xl",
+            "3xl" => " rounded-3xl",
+            "card" => " rounded-card",
+            "hero" => " rounded-hero",
+            _ => " rounded-xl"
+        };
+
+        classes += Glass
+            ? " glass-modal border border-outline-variant/20"
+            : " border border-outline-variant/30";
+
+        classes += Hover
+            ? " shadow-card hover:shadow-card-hover hover:-translate-y-1"
+            : " shadow-card";
+
+        if (!string.IsNullOrEmpty(Class))
+            classes += " " + Class;
+
+        return classes;
+    }
+}

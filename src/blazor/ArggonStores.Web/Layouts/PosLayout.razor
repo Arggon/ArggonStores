@@ -1,0 +1,133 @@
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthState AuthState
+@inject NavigationManager Navigation
+@inject IJSRuntime JSRuntime
+
+<div id="layout-pos" class="flex flex-col h-screen bg-surface overflow-hidden">
+    <header class="h-16 bg-chrome-dark flex items-center justify-between px-6 shrink-0 z-10">
+        <span class="text-2xl font-extrabold text-white tracking-tight font-headline">
+            ArggonStores POS
+        </span>
+        <div class="flex items-center gap-2">
+            <button class="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors active:scale-90 transition-transform" type="button">
+                <span class="material-symbols-outlined text-[22px]">notifications</span>
+            </button>
+            <button class="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors active:scale-90 transition-transform" type="button">
+                <span class="material-symbols-outlined text-[22px]">wifi</span>
+            </button>
+            @if (AuthState.IsManager)
+            {
+                <a href="/inventory" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors active:scale-90 transition-transform" title="Gestión de Inventario">
+                    <span class="material-symbols-outlined text-[22px]">inventory_2</span>
+                </a>
+            }
+            <button @onclick="Logout" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors active:scale-90 transition-transform" title="Cerrar Sesión" type="button">
+                <span class="material-symbols-outlined text-[22px]">account_circle</span>
+            </button>
+        </div>
+    </header>
+
+    <div class="flex flex-1 overflow-hidden">
+        <aside class="w-64 bg-chrome-light border-r border-surface-container flex flex-col shrink-0 overflow-y-auto">
+            <div class="p-5 bg-surface-container-lowest/30">
+                <p class="text-sm font-semibold text-on-surface truncate">
+                    @(AuthState.User?.Role == "Manager" ? "Gerente" : AuthState.User?.Role == "Cashier" ? "Cajero" : AuthState.User?.Username ?? "Cajero")
+                </p>
+                <p class="text-xs text-on-surface-variant mt-0.5">Terminal 01</p>
+            </div>
+            <PendingOrdersSidebar />
+        </aside>
+
+        <main class="flex-1 bg-surface p-6 flex flex-col gap-6 overflow-hidden animate-fade-in">
+            @Body
+        </main>
+    </div>
+</div>
+
+@code {
+    protected override async Task OnInitializedAsync()
+    {
+        AuthState.OnChange += StateHasChanged;
+        await AuthState.InitializeAsync();
+        if (!AuthState.IsAuthenticated)
+        {
+            Navigation.NavigateTo("/login");
+        }
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await JSRuntime.InvokeVoidAsync("eval", @"
+                window.posBarcodeBuffer = '';
+                window.posBarcodeTimer = null;
+                window.posKeydownHandler = function(e) {
+                    // Keyboard shortcuts (Ctrl/Cmd) — ignore when focus is inside editable fields
+                    var isEditable = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable;
+                    if (e.ctrlKey || e.metaKey) {
+                        if (isEditable) return;
+                        var key = e.key.toLowerCase();
+                        if (key === 'k') {
+                            e.preventDefault();
+                            document.getElementById('pos-product-search')?.focus();
+                            return;
+                        }
+                        if (key === 'p') {
+                            e.preventDefault();
+                            document.getElementById('pos-pay-now')?.click();
+                            return;
+                        }
+                        if (key === 'l') {
+                            e.preventDefault();
+                            document.getElementById('pos-clear-cart')?.click();
+                            return;
+                        }
+                    }
+                    // Barcode scanner
+                    if (isEditable) return;
+                    if (e.ctrlKey || e.metaKey || e.altKey) return;
+                    var now = Date.now();
+                    if (window.posBarcodeTimer) clearTimeout(window.posBarcodeTimer);
+                    if (now - (window.posBarcodeLastTime || 0) > 100) {
+                        window.posBarcodeBuffer = '';
+                    }
+                    window.posBarcodeLastTime = now;
+                    if (e.key.length === 1) {
+                        window.posBarcodeBuffer += e.key;
+                    } else if (e.key === 'Enter' && window.posBarcodeBuffer.length >= 3) {
+                        var input = document.getElementById('pos-product-search');
+                        if (input) {
+                            input.value = window.posBarcodeBuffer;
+                            input.dispatchEvent(new Event('input'));
+                            input.focus();
+                        }
+                        window.posBarcodeBuffer = '';
+                    }
+                    window.posBarcodeTimer = setTimeout(function() {
+                        window.posBarcodeBuffer = '';
+                    }, 150);
+                };
+                window.addEventListener('keydown', window.posKeydownHandler);
+            ");
+        }
+    }
+
+    public void Dispose()
+    {
+        AuthState.OnChange -= StateHasChanged;
+        JSRuntime.InvokeVoidAsync("eval", @"
+            if (window.posKeydownHandler) {
+                window.removeEventListener('keydown', window.posKeydownHandler);
+                window.posKeydownHandler = null;
+            }
+        ");
+    }
+
+    private void Logout()
+    {
+        AuthState.Logout();
+        Navigation.NavigateTo("/login");
+    }
+}

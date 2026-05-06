@@ -1,0 +1,76 @@
+@page "/login"
+
+<PageTitle>Iniciar Sesión - ArggonStores POS</PageTitle>
+
+<div id="page-login" class="min-h-screen bg-surface flex items-center justify-center p-4">
+    <div class="bg-surface-container-lowest p-8 rounded-xl shadow-card w-full max-w-md">
+        <div class="text-center mb-8">
+            <h1 class="text-3xl font-bold text-on-surface mb-2 font-headline">ArggonStores</h1>
+            <p class="text-on-surface-variant">Punto de Venta</p>
+        </div>
+
+        <form @onsubmit="HandleSubmit" class="flex flex-col gap-6">
+            <div class="flex flex-col gap-1">
+                <label class="text-sm font-medium text-on-surface-variant">Usuario</label>
+                <input @bind="username" type="text" required autofocus class="rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent" />
+            </div>
+
+            <div class="flex flex-col gap-1">
+                <label class="text-sm font-medium text-on-surface-variant">Contraseña</label>
+                <input @bind="password" type="password" required class="rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent" />
+            </div>
+
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <div class="text-red-500 text-sm text-center font-medium">
+                    @error
+                </div>
+            }
+
+            <button type="submit" disabled="@isLoading" class="inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] min-w-[44px] px-6 text-lg bg-primary text-on-primary hover:bg-primary-container active:bg-primary-container active:scale-[0.98] w-full mt-2">
+                @if (isLoading)
+                {
+                    <span class="mr-2 animate-spin">⟳</span>
+                }
+                Iniciar Sesión
+            </button>
+        </form>
+    </div>
+</div>
+
+@code {
+    private string username = string.Empty;
+    private string password = string.Empty;
+    private string? error;
+    private bool isLoading;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = default!;
+
+    [Inject]
+    private ApiClient ApiClient { get; set; } = default!;
+
+    [Inject]
+    private AuthState AuthState { get; set; } = default!;
+
+    private async Task HandleSubmit()
+    {
+        error = null;
+        isLoading = true;
+
+        try
+        {
+            var response = await ApiClient.PostAsync<LoginResponse>("/api/auth/login", new LoginRequest { Username = username, Password = password });
+            await AuthState.LoginWithResponseAsync(response);
+            Navigation.NavigateTo("/");
+        }
+        catch
+        {
+            error = "Usuario o contraseña inválidos";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

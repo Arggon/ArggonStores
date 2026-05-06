@@ -1,0 +1,80 @@
+@inject CartState CartState
+
+@if (CartState.Items.Count == 0)
+{
+    <div class="flex h-full min-h-64 items-center justify-center rounded-2xl bg-surface-container-low px-6 text-center text-lg font-medium text-on-surface-variant">
+        Escanea un producto para comenzar
+    </div>
+}
+else
+{
+    <div id="pos-cart-items-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+        @foreach (var entry in GetKeyedItems())
+        {
+            <button type="button" class="group rounded-2xl bg-surface-container-low overflow-hidden shadow-sm hover:shadow-md hover:bg-surface-container-high transition-all duration-200 cursor-pointer text-left" @onclick="() => HandleItemClick(entry.Index, entry.Item)">
+                <div class="w-full h-32 bg-gradient-to-br from-primary-fixed to-surface-container flex items-center justify-center">
+                    <span class="text-5xl font-black text-primary/20 uppercase">
+                        @(entry.Item.ProductName.Length > 0 ? entry.Item.ProductName[0] : "?")
+                    </span>
+                </div>
+                <div class="p-3">
+                    <p class="truncate text-sm font-bold text-on-surface">@entry.Item.ProductName</p>
+                    <p class="mt-1 text-xs font-medium text-on-surface-variant">
+                        @GetItemSummary(entry.Item)
+                    </p>
+                    <p class="mt-2 text-right text-sm font-black text-on-surface">
+                        @FormatMoney(entry.Item.LineTotal)
+                    </p>
+                </div>
+            </button>
+        }
+    </div>
+}
+
+@code {
+    protected override void OnInitialized()
+    {
+        CartState.OnChange += StateHasChanged;
+    }
+
+    public void Dispose()
+    {
+        CartState.OnChange -= StateHasChanged;
+    }
+
+    private List<(CartItem Item, string Key, int Index)> GetKeyedItems()
+    {
+        var result = new List<(CartItem Item, string Key, int Index)>();
+        for (int i = 0; i < CartState.Items.Count; i++)
+        {
+            var item = CartState.Items[i];
+            var signature = $"{item.ProductId}-{item.UnitType}-{item.Weight ?? item.Quantity}-{item.LineTotal}";
+            var duplicateCount = result.Count(e => e.Key.StartsWith(signature));
+            result.Add((item, $"{signature}-{duplicateCount + 1}", i));
+        }
+        return result;
+    }
+
+    private void HandleItemClick(int index, CartItem item)
+    {
+        if (item.UnitType == "Weight")
+        {
+            CartState.UpdateQuantity(index, (item.Weight ?? 0) + 1);
+        }
+        else
+        {
+            CartState.UpdateQuantity(index, item.Quantity + 1);
+        }
+    }
+
+    private string GetItemSummary(CartItem item)
+    {
+        if (item.Weight.HasValue)
+        {
+            return $"{item.Weight.Value}kg × {FormatMoney(item.UnitPrice)}/kg";
+        }
+        return $"×{item.Quantity} @ {FormatMoney(item.UnitPrice)}";
+    }
+
+    private static string FormatMoney(decimal value) => $"${value:N2}";
+}

@@ -1,0 +1,124 @@
+@page "/marketplace"
+@layout Layouts.PublicLayout
+@using ArggonStores.Web.Components.UI
+@inject StoreService StoreService
+@inject NavigationManager NavigationManager
+
+<PageTitle>Marketplace - ArggonStores</PageTitle>
+
+<div class="p-6 animate-fade-in">
+    <div class="bg-gradient-to-b from-primary/10 to-surface rounded-hero p-8 md:p-16 mb-12">
+        <div class="text-center mb-8">
+            <h1 class="text-4xl md:text-5xl font-bold text-on-surface text-center font-headline mb-4">ArggonStores Marketplace</h1>
+            <p class="text-lg text-on-surface-variant text-center mt-4 max-w-2xl mx-auto font-body">Descubre tiendas locales y encuentra los mejores productos cerca de ti.</p>
+        </div>
+
+        <div class="max-w-xl mx-auto mb-6">
+            <div class="glass-search rounded-3xl px-4 py-3 flex items-center gap-3">
+                <span class="material-symbols-outlined text-on-surface-variant">search</span>
+                <input type="text" placeholder="Buscar tiendas o productos..." @bind="searchQuery" @onkeyup="HandleSearchKey" class="flex-1 bg-transparent border-none outline-none text-on-surface placeholder:text-on-surface-variant/60" />
+            </div>
+        </div>
+
+        <div class="flex justify-center gap-4 flex-wrap">
+            <Button Variant="gradient" Size="lg" @onclick="SearchStores">
+                <span class="material-symbols-outlined mr-2">search</span>
+                Buscar Tiendas
+            </Button>
+            <Button Variant="primary" Size="lg" @onclick='() => NavigationManager.NavigateTo("/marketplace/start-selling")'>
+                <span class="material-symbols-outlined mr-2">storefront</span>
+                Empieza a vender
+            </Button>
+        </div>
+    </div>
+
+    <h2 class="text-2xl font-bold text-on-surface mb-6 font-headline">Tiendas Destacadas</h2>
+    
+    @if (isLoading)
+    {
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+            @for (int i = 0; i < 6; i++)
+            {
+                <div class="bg-surface-container-lowest rounded-xl p-6 shadow-card">
+                    <Skeleton Circle="true" Width="64px" Height="64px" />
+                    <Skeleton Width="80%" Height="20px" class="mt-4" />
+                    <Skeleton Width="60%" Height="16px" class="mt-2" />
+                </div>
+            }
+        </div>
+    }
+    else if (!string.IsNullOrEmpty(loadError))
+    {
+        <EmptyState Icon="error" Title="Error de carga" Description="@loadError" />
+    }
+    else if (stores == null || stores.Count == 0)
+    {
+        <EmptyState Icon="store" Title="No hay tiendas destacadas" Description="Aún no hay tiendas registradas en el marketplace." />
+    }
+    else
+    {
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 stagger-children">
+            @foreach (var store in stores.Take(6))
+            {
+                <Card Radius="xl">
+                    <a href="/marketplace/stores/@store.Subdomain" class="block p-6">
+                        <div class="w-16 h-16 bg-primary/10 text-primary rounded-lg flex items-center justify-center mb-4">
+                            <span class="material-symbols-outlined text-2xl">store</span>
+                        </div>
+                        <h3 class="text-lg font-bold text-on-surface font-headline">@store.Name</h3>
+                        <p class="text-sm text-on-surface-variant mt-1">@store.Address</p>
+                        @if (!string.IsNullOrEmpty(store.Phone))
+                        {
+                            <p class="text-sm text-primary mt-1">@store.Phone</p>
+                        }
+                    </a>
+                </Card>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    private List<PublicStoreDto> stores = new();
+    private bool isLoading = true;
+    private string? loadError;
+    private string searchQuery = "";
+
+    private void HandleSearchKey(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(searchQuery))
+        {
+            NavigationManager.NavigateTo($"/marketplace/stores?search={Uri.EscapeDataString(searchQuery.Trim())}");
+        }
+    }
+
+    private void SearchStores()
+    {
+        if (!string.IsNullOrWhiteSpace(searchQuery))
+        {
+            NavigationManager.NavigateTo($"/marketplace/stores?search={Uri.EscapeDataString(searchQuery.Trim())}");
+        }
+        else
+        {
+            NavigationManager.NavigateTo("/marketplace/stores");
+        }
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            isLoading = true;
+            loadError = null;
+            stores = await StoreService.GetPublicStoresAsync();
+        }
+        catch
+        {
+            loadError = "No se pudieron cargar las tiendas. Intenta de nuevo más tarde.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}
