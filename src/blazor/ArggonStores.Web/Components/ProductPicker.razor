@@ -1,0 +1,227 @@
+@using ArggonStores.Web.Models
+@inject ProductService ProductService
+@inject StoreService StoreService
+
+@if (IsOpen)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
+         @onclick="OnClose">
+        <div class="bg-surface-container-lowest w-full max-w-4xl rounded-xl shadow-lg flex flex-col max-h-[90vh]"
+             @onclick:stopPropagation="true">
+            <!-- Header -->
+            <div class="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20 shrink-0">
+                <div>
+                    <h2 class="text-xl font-bold text-on-surface font-headline">Catálogo Global de Productos</h2>
+                    <p class="text-sm text-on-surface-variant mt-0.5">Selecciona productos para agregar a tu inventario</p>
+                </div>
+                <button type="button" @onclick="OnClose" class="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors">
+                    <span class="material-symbols-outlined text-[20px]">close</span>
+                </button>
+            </div>
+
+            <!-- Search & Error -->
+            <div class="p-6 shrink-0 flex flex-col gap-4 border-b border-outline-variant/20">
+                <div class="relative">
+                    <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant">search</span>
+                    <input type="text"
+                           placeholder="Buscar por nombre o código de barras..."
+                           @bind="searchTerm"
+                           @bind:event="oninput"
+                           class="w-full pl-10 pr-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30" />
+                </div>
+                @if (!string.IsNullOrEmpty(apiError))
+                {
+                    <div class="p-3 bg-error/10 rounded-lg">
+                        <p class="text-error text-sm">@apiError</p>
+                    </div>
+                }
+            </div>
+
+            <!-- Product Grid -->
+            <div class="flex-1 overflow-y-auto p-6 bg-surface-container-lowest">
+                @if (isLoading)
+                {
+                    <div class="flex justify-center items-center h-32">
+                        <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+                    </div>
+                }
+                else if (FilteredCatalog.Count > 0)
+                {
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        @foreach (var product in FilteredCatalog)
+                        {
+                            var isSelected = selectedIds.Contains(product.Id);
+                            <button type="button"
+                                    @onclick="() => ToggleSelection(product.Id)"
+                                    class="relative p-4 rounded-xl border cursor-pointer transition-all text-left @(isSelected ? "border-primary bg-primary/5 shadow-sm" : "border-outline-variant/30 hover:border-primary/50 hover:bg-surface-container/50")">
+                                <div class="flex justify-between items-start mb-2">
+                                    <h3 class="font-semibold text-on-surface line-clamp-2 pr-6">@product.Name</h3>
+                                    <div class="absolute top-4 right-4 w-5 h-5 rounded-full border flex items-center justify-center @(isSelected ? "bg-primary border-primary text-on-primary" : "border-outline-variant")">
+                                        @if (isSelected)
+                                        {
+                                            <span class="material-symbols-outlined text-[14px]">check</span>
+                                        }
+                                    </div>
+                                </div>
+                                <div class="flex flex-col gap-1 mt-3">
+                                    <div class="flex items-center gap-1.5 text-sm text-on-surface-variant">
+                                        <span class="material-symbols-outlined text-[16px]">barcode</span>
+                                        <span class="font-mono">@(product.Barcode ?? "Sin código")</span>
+                                    </div>
+                                    <div class="flex items-center gap-1.5 text-sm text-on-surface-variant">
+                                        <span class="material-symbols-outlined text-[16px]">category</span>
+                                        <span>@(product.Category?.Name ?? "Sin categoría")</span>
+                                    </div>
+                                    <div class="flex items-center justify-between mt-2 pt-2 border-t border-outline-variant/20">
+                                        <span class="font-medium text-primary">$@FormatMoney(product.Price ?? 0)</span>
+                                        <span class="text-xs px-2 py-1 rounded-md bg-surface-container text-on-surface-variant">
+                                            @(product.UnitType == "Weight" ? "KG" : "Unidad")
+                                        </span>
+                                    </div>
+                                </div>
+                            </button>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="text-center py-12">
+                        <div class="inline-flex items-center justify-center w-12 h-12 rounded-full bg-surface-container mb-4">
+                            <span class="material-symbols-outlined text-on-surface-variant text-2xl">inventory_2</span>
+                        </div>
+                        <h3 class="text-lg font-medium text-on-surface mb-1">No se encontraron productos</h3>
+                        <p class="text-on-surface-variant text-sm mb-6">
+                            @(string.IsNullOrEmpty(searchTerm) ? "El catálogo global está vacío" : "Intenta con otros términos de búsqueda")
+                        </p>
+                    </div>
+                }
+            </div>
+
+            <!-- Footer -->
+            <div class="p-6 border-t border-outline-variant/20 shrink-0 bg-surface-container-lowest rounded-b-xl flex flex-col sm:flex-row items-center justify-between gap-4">
+                <button type="button"
+                        @onclick="HandleAddNew"
+                        class="flex items-center gap-2 px-4 py-2.5 text-primary hover:bg-primary/10 rounded-lg font-medium text-sm transition-colors w-full sm:w-auto justify-center">
+                    <span class="material-symbols-outlined text-[18px]">add_circle</span>
+                    ¿Producto no encontrado? Agregar nuevo
+                </button>
+
+                <div class="flex items-center gap-3 w-full sm:w-auto">
+                    <button type="button"
+                            @onclick="OnClose"
+                            class="px-4 py-2.5 rounded-lg text-on-surface-variant hover:bg-surface-container transition-colors font-medium text-sm flex-1 sm:flex-none">
+                        Cancelar
+                    </button>
+                    <button type="button"
+                            @onclick="HandleSave"
+                            disabled="@(selectedIds.Count == 0 || isSaving)"
+                            class="flex items-center justify-center gap-2 px-6 py-2.5 bg-primary text-on-primary rounded-lg font-medium text-sm hover:bg-primary/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-1 sm:flex-none">
+                        @if (isSaving)
+                        {
+                            <div class="animate-spin rounded-full h-4 w-4 border-b-2 border-on-primary"></div>
+                            <span>Agregando...</span>
+                        }
+                        else
+                        {
+                            <span class="material-symbols-outlined text-[18px]">add_shopping_cart</span>
+                            <span>Agregar Seleccionados (@selectedIds.Count)</span>
+                        }
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool IsOpen { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnAddNew { get; set; }
+    [Parameter] public EventCallback OnProductsAdded { get; set; }
+    [Parameter] public string? StoreId { get; set; }
+
+    private string searchTerm = "";
+    private List<ProductDto> catalog = new();
+    private HashSet<string> selectedIds = new();
+    private bool isLoading = false;
+    private bool isSaving = false;
+    private string? apiError;
+
+    private List<ProductDto> FilteredCatalog =>
+        string.IsNullOrWhiteSpace(searchTerm)
+            ? catalog
+            : catalog.Where(p =>
+                p.Name.Contains(searchTerm, StringComparison.OrdinalIgnoreCase) ||
+                (p.Barcode != null && p.Barcode.Contains(searchTerm, StringComparison.OrdinalIgnoreCase))
+            ).ToList();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (IsOpen && catalog.Count == 0)
+        {
+            await LoadCatalog();
+        }
+    }
+
+    private async Task LoadCatalog()
+    {
+        isLoading = true;
+        apiError = null;
+        try
+        {
+            catalog = await ProductService.GetCatalogAsync();
+        }
+        catch (Exception ex)
+        {
+            apiError = "Error al cargar el catálogo: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void ToggleSelection(string id)
+    {
+        if (selectedIds.Contains(id))
+        {
+            selectedIds.Remove(id);
+        }
+        else
+        {
+            selectedIds.Add(id);
+        }
+    }
+
+    private async Task HandleAddNew()
+    {
+        await OnClose.InvokeAsync();
+        await OnAddNew.InvokeAsync();
+    }
+
+    private static string FormatMoney(decimal value) => $"${value:N2}";
+
+    private async Task HandleSave()
+    {
+        if (selectedIds.Count == 0 || string.IsNullOrEmpty(StoreId)) return;
+
+        apiError = null;
+        isSaving = true;
+        try
+        {
+            await StoreService.AddStoreProductsAsync(StoreId, selectedIds.ToList());
+            selectedIds.Clear();
+            searchTerm = "";
+            await OnProductsAdded.InvokeAsync();
+            await OnClose.InvokeAsync();
+        }
+        catch (Exception ex)
+        {
+            apiError = ex.Message ?? "Error al agregar productos";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+}

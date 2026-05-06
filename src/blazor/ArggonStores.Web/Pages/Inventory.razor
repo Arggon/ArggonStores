@@ -1,0 +1,810 @@
+@page "/inventory/products"
+@layout Layouts.ManagerLayout
+@implements IDisposable
+@inject StoreService StoreService
+@inject AuthState AuthState
+@inject ProductService ProductService
+@inject CategoryService CategoryService
+
+<PageTitle>Inventario - ArggonStores Manager</PageTitle>
+
+<div class="flex flex-col gap-6 p-6 animate-fade-in">
+    <div class="flex items-center justify-between">
+        <div>
+            <h1 class="text-2xl font-bold font-headline text-on-surface">Inventario</h1>
+            <p class="text-sm text-on-surface-variant mt-0.5">Administra tus productos y stock</p>
+        </div>
+        <div class="flex gap-3">
+            <button type="button" @onclick="OpenCategoryManager" class="flex items-center gap-2 px-4 py-2.5 bg-surface-container-high text-on-surface rounded-lg font-medium text-sm hover:bg-surface-container-highest transition-colors">
+                <span class="material-symbols-outlined text-[18px]">category</span>
+                Gestionar Categorías
+            </button>
+            <button type="button" @onclick="OpenProductPicker" class="flex items-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded-lg font-medium text-sm hover:bg-primary/90 transition-colors">
+                <span class="material-symbols-outlined text-[18px]">add</span>
+                Agregar Producto
+            </button>
+        </div>
+    </div>
+
+    <div class="flex gap-4">
+        <div class="bg-surface-container-lowest rounded-xl p-5 flex items-center gap-4 border border-outline-variant/20 flex-1">
+            <div class="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                <span class="material-symbols-outlined">inventory_2</span>
+            </div>
+            <div>
+                <p class="text-sm text-on-surface-variant font-medium">Total de Productos</p>
+                <p class="text-2xl font-bold font-headline text-on-surface">@totalCount</p>
+            </div>
+        </div>
+    </div>
+
+    <div class="flex gap-3">
+        <div class="relative flex-1">
+            <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]">search</span>
+            <input type="text" placeholder="Buscar por nombre o código..." @bind="search" @bind:event="oninput" @bind:after="HandleSearchInput" class="w-full pl-10 pr-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30" />
+        </div>
+        <div class="w-64">
+            <select @bind="selectedCategoryId" @bind:after="OnCategoryChanged" class="w-full px-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30">
+                <option value="">Todas las categorías</option>
+                @foreach (var category in categories)
+                {
+                    <option value="@category.Id">@category.Name</option>
+                }
+            </select>
+        </div>
+    </div>
+
+    <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 overflow-hidden">
+        <table class="w-full">
+            <thead class="bg-surface-container/50">
+                <tr>
+                    <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Producto</th>
+                    <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Código</th>
+                    <th class="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Precio</th>
+                    <th class="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Stock</th>
+                    <th class="text-center px-4 py-3 text-sm font-semibold text-on-surface-variant">Estado</th>
+                    <th class="text-center px-4 py-3 text-sm font-semibold text-on-surface-variant">Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var product in products)
+                {
+                    <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors">
+                        <td class="px-4 py-3">
+                            <div class="flex items-center gap-3">
+                                <div class="w-8 h-8 rounded-full bg-primary-fixed text-primary flex items-center justify-center text-sm font-bold shrink-0">
+                                    @(product.Name[..1].ToUpper())
+                                </div>
+                                <span class="font-medium text-on-surface text-sm">@product.Name</span>
+                            </div>
+                        </td>
+                        <td class="px-4 py-3 font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</td>
+                        <td class="px-4 py-3 text-sm text-on-surface text-right" @onclick="() => StartEditPrice(product)">
+                            @if (editingPriceId == product.Id)
+                            {
+                                <input type="number" step="0.01" @bind="editPriceValue" @onblur="() => SavePrice(product)" @onkeyup="@(e => HandlePriceKey(e, product))" class="w-24 px-2 py-1 text-right bg-surface-container rounded border border-primary focus:outline-none" autofocus />
+                            }
+                            else
+                            {
+                                <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@FormatMoney(product.UnitPrice ?? product.Price ?? 0)</span>
+                            }
+                        </td>
+                        <td class="px-4 py-3 text-sm text-right font-medium @(product.Stock < 10 ? "text-error" : "text-on-surface")" @onclick="() => StartEditStock(product)">
+                            @if (editingStockId == product.Id)
+                            {
+                                <input type="number" @bind="editStockValue" @onblur="() => SaveStock(product)" @onkeyup="@(e => HandleStockKey(e, product))" class="w-20 px-2 py-1 text-right bg-surface-container rounded border border-primary focus:outline-none" autofocus />
+                            }
+                            else
+                            {
+                                <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@product.Stock</span>
+                            }
+                        </td>
+                        <td class="px-4 py-3 text-center">
+                            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @(product.IsActive ? "bg-primary/10 text-primary" : "bg-error/10 text-error")">
+                                @(product.IsActive ? "Activo" : "Inactivo")
+                            </span>
+                        </td>
+                        <td class="px-4 py-3 text-center">
+                            <div class="flex items-center justify-center gap-1">
+                                <button @onclick="() => OpenEditProductModal(product)" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded-full hover:bg-primary/10" title="Editar producto">
+                                    <span class="material-symbols-outlined text-[20px]">edit</span>
+                                </button>
+                                <button @onclick="() => OpenStockModal(product)" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded-full hover:bg-primary/10" title="Editar stock">
+                                    <span class="material-symbols-outlined text-[20px]">inventory</span>
+                                </button>
+                                <button @onclick="() => OpenPriceModal(product)" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded-full hover:bg-primary/10" title="Editar precio">
+                                    <span class="material-symbols-outlined text-[20px]">payments</span>
+                                </button>
+                                <button @onclick="() => DeleteProduct(product.Id)" class="text-on-surface-variant hover:text-error transition-colors p-1 rounded-full hover:bg-error/10" title="Eliminar producto">
+                                    <span class="material-symbols-outlined text-[20px]">delete</span>
+                                </button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        
+        @if (totalPages > 1)
+        {
+            <div class="flex items-center justify-between px-4 py-3 border-t border-outline-variant/20 bg-surface-container/30">
+                <span class="text-sm text-on-surface-variant">Mostrando página @currentPage de @totalPages</span>
+                <div class="flex gap-2">
+                    <button @onclick="() => ChangePage(currentPage - 1)" disabled="@(currentPage == 1)" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-surface-container hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Anterior</button>
+                    <button @onclick="() => ChangePage(currentPage + 1)" disabled="@(currentPage == totalPages)" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-surface-container hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Siguiente</button>
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@if (showProductModal)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20">
+        <div class="bg-surface-container-lowest rounded-xl shadow-lg p-6 w-full max-w-md">
+            <h2 class="text-xl font-bold text-on-surface mb-4">@(isEditingProduct ? "Editar Producto" : "Agregar Producto")</h2>
+            
+            <div class="flex flex-col gap-4">
+                <div>
+                    <label class="block text-sm font-medium text-on-surface-variant mb-1">Nombre</label>
+                    <input type="text" @bind="productForm.Name" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-on-surface-variant mb-1">Código de Barras</label>
+                    <input type="text" @bind="productForm.Barcode" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
+                </div>
+                <div>
+                    <label class="block text-sm font-medium text-on-surface-variant mb-1">Descripción</label>
+                    <textarea @bind="productForm.Description" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2"></textarea>
+                </div>
+                <div class="flex gap-4">
+                    <div class="flex-1">
+                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Precio</label>
+                        <input type="number" step="0.01" @bind="productForm.Price" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
+                    </div>
+                    <div class="flex-1">
+                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de Impuesto (%)</label>
+                        <input type="number" step="0.01" @bind="productForm.TaxRate" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
+                    </div>
+                </div>
+                <div class="flex gap-4">
+                    <div class="flex-1">
+                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Tipo de Unidad</label>
+                        <select @bind="productForm.UnitType" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2">
+                            <option value="Unit">Unidad</option>
+                            <option value="Weight">Peso</option>
+                        </select>
+                    </div>
+                    <div class="flex-1">
+                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Categoría</label>
+                        <select @bind="productForm.CategoryId" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2">
+                            <option value="">Sin categoría</option>
+                            @foreach (var category in categories)
+                            {
+                                <option value="@category.Id">@category.Name</option>
+                            }
+                        </select>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="flex justify-end gap-3 mt-6">
+                <button @onclick="CloseProductModal" class="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container transition-colors">Cancelar</button>
+                <button @onclick="SaveProduct" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Guardar</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showCategoryModal)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20">
+        <div class="bg-surface-container-lowest rounded-xl shadow-lg p-6 w-full max-w-md max-h-[80vh] flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-bold text-on-surface">Gestionar Categorías</h2>
+                <button @onclick="CloseCategoryModal" class="text-on-surface-variant hover:text-on-surface">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+            
+            <div class="flex gap-2 mb-4">
+                <input type="text" @bind="newCategoryName" placeholder="Nueva categoría..." class="flex-1 rounded-xl bg-surface-container-low px-4 py-2 focus:outline-none focus:ring-primary focus:ring-2" />
+                <button @onclick="CreateCategory" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Agregar</button>
+            </div>
+            
+            <div class="overflow-y-auto flex-1 pr-2">
+                @foreach (var category in categories)
+                {
+                    <div class="flex items-center justify-between py-2 border-b border-outline-variant/10 last:border-0">
+                        @if (editingCategoryId == category.Id)
+                        {
+                            <input type="text" @bind="editCategoryName" @onblur="() => SaveCategory(category)" @onkeyup="@(e => HandleCategoryKey(e, category))" class="flex-1 rounded bg-surface-container px-2 py-1 focus:outline-none border border-primary mr-2" autofocus />
+                        }
+                        else
+                        {
+                            <span class="text-on-surface font-medium">@category.Name</span>
+                        }
+                        
+                        <div class="flex gap-1">
+                            <button @onclick="() => StartEditCategory(category)" class="p-1 text-on-surface-variant hover:text-primary rounded hover:bg-primary/10">
+                                <span class="material-symbols-outlined text-[18px]">edit</span>
+                            </button>
+                            <button @onclick="() => DeleteCategory(category.Id)" class="p-1 text-on-surface-variant hover:text-error rounded hover:bg-error/10">
+                                <span class="material-symbols-outlined text-[18px]">delete</span>
+                            </button>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
+<ProductPicker
+    IsOpen="showProductPicker"
+    OnClose="CloseProductPicker"
+    OnAddNew="OpenCreateProductModalFromPicker"
+    OnProductsAdded="HandleProductsAdded"
+    StoreId="@AuthState.StoreId" />
+
+@if (showStockModal && editingStockProduct != null)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseStockModal">
+        <div class="bg-surface-container-lowest w-full max-w-sm rounded-xl shadow-lg p-6" @onclick:stopPropagation="true">
+            <h3 class="text-lg font-bold mb-4">Editar Stock: @editingStockProduct.Name</h3>
+            <input type="number" min="0" @bind="modalStockValue" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface mb-4 focus:outline-none focus:border-primary/50" />
+            <div class="flex gap-3 justify-end">
+                <button type="button" @onclick="CloseStockModal" class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container">Cancelar</button>
+                <button type="button" @onclick="SaveStockFromModal" disabled="@isSavingStock" class="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary/90 disabled:opacity-50">@(isSavingStock ? "Guardando..." : "Guardar")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (showPriceModal && editingPriceProduct != null)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="ClosePriceModal">
+        <div class="bg-surface-container-lowest w-full max-w-sm rounded-xl shadow-lg p-6" @onclick:stopPropagation="true">
+            <h3 class="text-lg font-bold mb-4">Editar Precio: @editingPriceProduct.Name</h3>
+            @if (editingPriceProduct.BasePrice.HasValue && editingPriceProduct.BasePrice != editingPriceProduct.Price)
+            {
+                <p class="text-sm text-on-surface-variant mb-3">Precio base: @FormatMoney(editingPriceProduct.BasePrice.Value)</p>
+            }
+            <input type="number" min="0" step="0.01" @bind="modalPriceValue" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface mb-4 focus:outline-none focus:border-primary/50" />
+            <div class="flex gap-3 justify-end">
+                <button type="button" @onclick="ClosePriceModal" class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container">Cancelar</button>
+                <button type="button" @onclick="SavePriceFromModal" disabled="@isSavingPrice" class="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary/90 disabled:opacity-50">@(isSavingPrice ? "Guardando..." : "Guardar")</button>
+            </div>
+        </div>
+    </div>
+}
+
+@if (!string.IsNullOrEmpty(toastMessage))
+{
+    <div class="fixed bottom-4 right-4 bg-inverse-surface text-inverse-on-surface px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 z-50 animate-fade-in">
+        <span class="material-symbols-outlined @(toastIsError ? "text-error" : "text-primary")">
+            @(toastIsError ? "error" : "check_circle")
+        </span>
+        <span>@toastMessage</span>
+    </div>
+}
+
+@code {
+    private string search = "";
+    private List<ProductDto> products = new();
+    private List<CategoryListDto> categories = new();
+    private string? selectedCategoryId;
+    
+    private int currentPage = 1;
+    private int pageSize = 20;
+    private int totalPages = 1;
+    private int totalCount = 0;
+    
+    private System.Timers.Timer? searchTimer;
+
+    // Inline editing state
+    private string? editingStockId;
+    private decimal editStockValue;
+    private string? editingPriceId;
+    private decimal editPriceValue;
+
+    // Product Modal state
+    private bool showProductModal = false;
+    private bool isEditingProduct = false;
+    private string? editingProductId;
+    private CreateProductRequest productForm = new() { UnitType = "Unit" };
+
+    // Category Modal state
+    private bool showCategoryModal = false;
+    private string newCategoryName = "";
+    private string? editingCategoryId;
+    private string editCategoryName = "";
+
+    // Toast state
+    private string? toastMessage;
+    private bool toastIsError;
+
+    // Product Picker state
+    private bool showProductPicker = false;
+
+    // Stock Modal state
+    private bool showStockModal = false;
+    private ProductDto? editingStockProduct;
+    private decimal modalStockValue;
+    private bool isSavingStock = false;
+
+    // Price Modal state
+    private bool showPriceModal = false;
+    private ProductDto? editingPriceProduct;
+    private decimal modalPriceValue;
+    private bool isSavingPrice = false;
+
+    protected override async Task OnInitializedAsync()
+    {
+        searchTimer = new System.Timers.Timer(500);
+        searchTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadProducts);
+        searchTimer.AutoReset = false;
+
+        await LoadCategories();
+        await LoadProducts();
+    }
+
+    private async Task LoadProducts()
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(AuthState.StoreId))
+            {
+                var response = await ProductService.GetProductsAsync(currentPage, pageSize, search, selectedCategoryId);
+                products = response.Items.ToList();
+                totalCount = response.TotalCount;
+                totalPages = response.TotalPages;
+
+                // Load inventory data and merge with products
+                try
+                {
+                    var inventory = await StoreService.GetStoreInventoryAsync(AuthState.StoreId);
+                    foreach (var product in products)
+                    {
+                        var inv = inventory.FirstOrDefault(i => i.ProductId == product.Id);
+                        if (inv != null)
+                        {
+                            product.Stock = inv.Stock;
+                            product.MinStock = inv.MinStock;
+                        }
+                    }
+                }
+                catch
+                {
+                    // Ignore inventory load errors
+                }
+
+                StateHasChanged();
+            }
+        }
+        catch (Exception)
+        {
+            ShowToast("Error al cargar productos", true);
+        }
+    }
+
+    private async Task LoadCategories()
+    {
+        try
+        {
+            categories = await CategoryService.GetCategoriesAsync();
+        }
+        catch
+        {
+            // Ignore
+        }
+    }
+
+    private void HandleSearchInput()
+    {
+        currentPage = 1;
+        searchTimer?.Stop();
+        searchTimer?.Start();
+    }
+
+    private void HandleSearch(KeyboardEventArgs e)
+    {
+        currentPage = 1;
+        searchTimer?.Stop();
+        searchTimer?.Start();
+    }
+
+    private async Task OnCategoryChanged()
+    {
+        currentPage = 1;
+        await LoadProducts();
+    }
+
+    private async Task ChangePage(int page)
+    {
+        if (page >= 1 && page <= totalPages)
+        {
+            currentPage = page;
+            await LoadProducts();
+        }
+    }
+
+    // --- Inline Stock Editing ---
+    private void StartEditStock(ProductDto product)
+    {
+        editingStockId = product.Id;
+        editStockValue = product.Stock;
+    }
+
+    private async Task SaveStock(ProductDto product)
+    {
+        if (editingStockId == product.Id)
+        {
+            try
+            {
+                if (editStockValue != product.Stock)
+                {
+                    var existingMinStock = product.MinStock;
+                    await StoreService.UpdateInventoryAsync(AuthState.StoreId!, product.Id, new UpdateInventoryDto { Stock = editStockValue, MinStock = existingMinStock });
+                    product.Stock = editStockValue;
+                    ShowToast("Stock actualizado");
+                }
+            }
+            catch
+            {
+                ShowToast("Error al actualizar stock", true);
+            }
+            finally
+            {
+                editingStockId = null;
+            }
+        }
+    }
+
+    private async Task HandleStockKey(KeyboardEventArgs e, ProductDto product)
+    {
+        if (e.Key == "Enter")
+        {
+            await SaveStock(product);
+        }
+        else if (e.Key == "Escape")
+        {
+            editingStockId = null;
+        }
+    }
+
+    // --- Inline Price Editing ---
+    private void StartEditPrice(ProductDto product)
+    {
+        editingPriceId = product.Id;
+        editPriceValue = product.UnitPrice ?? product.Price ?? 0;
+    }
+
+    private async Task SavePrice(ProductDto product)
+    {
+        if (editingPriceId == product.Id)
+        {
+            try
+            {
+                var currentPrice = product.UnitPrice ?? product.Price ?? 0;
+                if (editPriceValue != currentPrice)
+                {
+                    await StoreService.UpdateStoreProductPriceAsync(AuthState.StoreId!, product.Id, new UpdateStoreProductPriceRequest { Price = editPriceValue });
+                    product.UnitPrice = editPriceValue;
+                    ShowToast("Precio actualizado");
+                }
+            }
+            catch
+            {
+                ShowToast("Error al actualizar precio", true);
+            }
+            finally
+            {
+                editingPriceId = null;
+            }
+        }
+    }
+
+    private async Task HandlePriceKey(KeyboardEventArgs e, ProductDto product)
+    {
+        if (e.Key == "Enter")
+        {
+            await SavePrice(product);
+        }
+        else if (e.Key == "Escape")
+        {
+            editingPriceId = null;
+        }
+    }
+
+    // --- Product Modal ---
+    private void OpenCreateProductModal()
+    {
+        isEditingProduct = false;
+        editingProductId = null;
+        productForm = new CreateProductRequest { UnitType = "Unit" };
+        showProductModal = true;
+    }
+
+    private void OpenEditProductModal(ProductDto product)
+    {
+        isEditingProduct = true;
+        editingProductId = product.Id;
+        productForm = new CreateProductRequest
+        {
+            Name = product.Name,
+            Barcode = product.Barcode ?? string.Empty,
+            Description = product.Description ?? string.Empty,
+            Price = product.BasePrice ?? product.Price ?? 0,
+            TaxRate = product.TaxRate,
+            UnitType = product.UnitType ?? "Unit",
+            CategoryId = product.CategoryId
+        };
+        showProductModal = true;
+    }
+
+    private void CloseProductModal()
+    {
+        showProductModal = false;
+    }
+
+    private async Task SaveProduct()
+    {
+        try
+        {
+            if (isEditingProduct && editingProductId != null)
+            {
+                var updateReq = new UpdateProductRequest
+                {
+                    Name = productForm.Name,
+                    Barcode = productForm.Barcode,
+                    Description = productForm.Description,
+                    Price = productForm.Price,
+                    TaxRate = productForm.TaxRate,
+                    UnitType = productForm.UnitType,
+                    CategoryId = productForm.CategoryId
+                };
+                await ProductService.UpdateProductAsync(editingProductId, updateReq);
+                ShowToast("Producto actualizado");
+            }
+            else
+            {
+                var created = await ProductService.CreateProductAsync(productForm);
+                await StoreService.AddStoreProductAsync(AuthState.StoreId!, created.Id);
+                ShowToast("Producto creado");
+            }
+            
+            CloseProductModal();
+            await LoadProducts();
+        }
+        catch
+        {
+            ShowToast("Error al guardar producto", true);
+        }
+    }
+
+    // --- Product Picker ---
+    private void OpenProductPicker()
+    {
+        showProductPicker = true;
+    }
+
+    private void CloseProductPicker()
+    {
+        showProductPicker = false;
+    }
+
+    private void OpenCreateProductModalFromPicker()
+    {
+        OpenCreateProductModal();
+    }
+
+    private async Task HandleProductsAdded()
+    {
+        await LoadProducts();
+        ShowToast("Productos agregados al inventario");
+    }
+
+    // --- Stock Modal ---
+    private void OpenStockModal(ProductDto product)
+    {
+        editingStockProduct = product;
+        modalStockValue = product.Stock;
+        showStockModal = true;
+    }
+
+    private void CloseStockModal()
+    {
+        showStockModal = false;
+        editingStockProduct = null;
+    }
+
+    private async Task SaveStockFromModal()
+    {
+        if (editingStockProduct == null) return;
+
+        isSavingStock = true;
+        try
+        {
+            if (modalStockValue != editingStockProduct.Stock)
+            {
+                await StoreService.UpdateInventoryAsync(AuthState.StoreId!, editingStockProduct.Id, new UpdateInventoryDto { Stock = modalStockValue, MinStock = editingStockProduct.MinStock });
+                editingStockProduct.Stock = modalStockValue;
+                ShowToast("Stock actualizado");
+            }
+            CloseStockModal();
+            StateHasChanged();
+        }
+        catch
+        {
+            ShowToast("Error al actualizar stock", true);
+        }
+        finally
+        {
+            isSavingStock = false;
+        }
+    }
+
+    // --- Price Modal ---
+    private void OpenPriceModal(ProductDto product)
+    {
+        editingPriceProduct = product;
+        modalPriceValue = product.UnitPrice ?? product.Price ?? 0;
+        showPriceModal = true;
+    }
+
+    private void ClosePriceModal()
+    {
+        showPriceModal = false;
+        editingPriceProduct = null;
+    }
+
+    private async Task SavePriceFromModal()
+    {
+        if (editingPriceProduct == null) return;
+
+        isSavingPrice = true;
+        try
+        {
+            var currentPrice = editingPriceProduct.UnitPrice ?? editingPriceProduct.Price ?? 0;
+            if (modalPriceValue != currentPrice)
+            {
+                await StoreService.UpdateStoreProductPriceAsync(AuthState.StoreId!, editingPriceProduct.Id, new UpdateStoreProductPriceRequest { Price = modalPriceValue });
+                editingPriceProduct.UnitPrice = modalPriceValue;
+                ShowToast("Precio actualizado");
+            }
+            ClosePriceModal();
+            StateHasChanged();
+        }
+        catch
+        {
+            ShowToast("Error al actualizar precio", true);
+        }
+        finally
+        {
+            isSavingPrice = false;
+        }
+    }
+
+    // --- Category Modal ---
+    private void OpenCategoryManager()
+    {
+        showCategoryModal = true;
+    }
+
+    private void CloseCategoryModal()
+    {
+        showCategoryModal = false;
+        newCategoryName = "";
+        editingCategoryId = null;
+    }
+
+    private async Task CreateCategory()
+    {
+        if (string.IsNullOrWhiteSpace(newCategoryName)) return;
+
+        try
+        {
+            await CategoryService.CreateCategoryAsync(new CreateCategoryRequest { Name = newCategoryName });
+            newCategoryName = "";
+            await LoadCategories();
+            ShowToast("Categoría creada");
+        }
+        catch
+        {
+            ShowToast("Error al crear categoría", true);
+        }
+    }
+
+    private void StartEditCategory(CategoryListDto category)
+    {
+        editingCategoryId = category.Id;
+        editCategoryName = category.Name;
+    }
+
+    private async Task SaveCategory(CategoryListDto category)
+    {
+        if (editingCategoryId == category.Id)
+        {
+            try
+            {
+                if (editCategoryName != category.Name && !string.IsNullOrWhiteSpace(editCategoryName))
+                {
+                    await CategoryService.UpdateCategoryAsync(category.Id, new UpdateCategoryRequest { Name = editCategoryName });
+                    await LoadCategories();
+                    ShowToast("Categoría actualizada");
+                }
+            }
+            catch
+            {
+                ShowToast("Error al actualizar categoría", true);
+            }
+            finally
+            {
+                editingCategoryId = null;
+            }
+        }
+    }
+
+    private async Task HandleCategoryKey(KeyboardEventArgs e, CategoryListDto category)
+    {
+        if (e.Key == "Enter")
+        {
+            await SaveCategory(category);
+        }
+        else if (e.Key == "Escape")
+        {
+            editingCategoryId = null;
+        }
+    }
+
+    private async Task DeleteCategory(string id)
+    {
+        try
+        {
+            await CategoryService.DeleteCategoryAsync(id);
+            await LoadCategories();
+            ShowToast("Categoría eliminada");
+        }
+        catch
+        {
+            ShowToast("Error al eliminar categoría", true);
+        }
+    }
+
+    private async Task DeleteProduct(string id)
+    {
+        try
+        {
+            await ProductService.DeleteProductAsync(id);
+            await LoadProducts();
+            ShowToast("Producto eliminado");
+        }
+        catch
+        {
+            ShowToast("Error al eliminar producto", true);
+        }
+    }
+
+    // --- Toast ---
+    private void ShowToast(string message, bool isError = false)
+    {
+        toastMessage = message;
+        toastIsError = isError;
+        StateHasChanged();
+
+        Task.Delay(3000).ContinueWith(_ =>
+        {
+            toastMessage = null;
+            InvokeAsync(StateHasChanged);
+        });
+    }
+
+    private static string FormatMoney(decimal value) => $"${value:N2}";
+
+    public void Dispose()
+    {
+        searchTimer?.Stop();
+        searchTimer?.Dispose();
+    }
+}
