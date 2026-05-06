@@ -58,7 +58,7 @@ public class StorefrontController : ControllerBase
         var normalizedSubdomain = subdomain.Trim().ToLower();
         var store = await _context.Stores
             .AsNoTracking()
-            .SingleOrDefaultAsync(s => s.Subdomain.ToLower() == normalizedSubdomain);
+            .SingleOrDefaultAsync(s => s.Subdomain.ToLower() == normalizedSubdomain && s.IsActive);
 
         if (store is null)
         {
@@ -167,9 +167,15 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("carts/{id:guid}")]
     [AllowAnonymous]
-    public async Task<ActionResult<EcommerceCartDto>> GetCartById(Guid id)
+    public async Task<ActionResult<EcommerceCartDto>> GetCartById(Guid id, [FromQuery] string subdomain)
     {
-        var cart = await _cartService.GetCartByIdAsync(id);
+        var (storeId, normalizedSubdomain, error) = await ResolveRequiredStoreAsync(subdomain);
+        if (error is not null)
+        {
+            return error;
+        }
+
+        var cart = await _cartService.GetCartByIdAsync(id, storeId!.Value);
         return cart is null ? NotFound() : Ok(cart);
     }
 
@@ -177,29 +183,17 @@ public class StorefrontController : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<EcommerceCartDto>> UpsertCart(
         [FromBody] CreateOrUpdateCartRequest request,
-        [FromQuery] string? subdomain = null)
+        [FromQuery] string subdomain)
     {
         try
         {
-            Guid? storeId = null;
-            var resolvedSubdomain = ResolveStorefrontSubdomain(subdomain);
-
-            if (!string.IsNullOrWhiteSpace(resolvedSubdomain))
+            var (storeId, normalizedSubdomain, error) = await ResolveRequiredStoreAsync(subdomain);
+            if (error is not null)
             {
-                var normalizedSubdomain = resolvedSubdomain.Trim().ToLower();
-                var store = await _context.Stores
-                    .AsNoTracking()
-                    .SingleOrDefaultAsync(s => s.Subdomain.ToLower() == normalizedSubdomain);
-
-                if (store is null)
-                {
-                    return BadRequest("Store not found.");
-                }
-
-                storeId = store.Id;
+                return error;
             }
 
-            var result = await _cartService.UpsertCartAsync(request, storeId);
+            var result = await _cartService.UpsertCartAsync(request, storeId!.Value);
 
             if (!result.Found || result.Cart is null)
             {
@@ -207,7 +201,7 @@ public class StorefrontController : ControllerBase
             }
 
             return result.Created
-                ? CreatedAtAction(nameof(GetCartById), new { id = result.Cart.Id }, result.Cart)
+                ? CreatedAtAction(nameof(GetCartById), new { id = result.Cart.Id, subdomain = normalizedSubdomain }, result.Cart)
                 : Ok(result.Cart);
         }
         catch (InvalidOperationException ex)
@@ -216,35 +210,65 @@ public class StorefrontController : ControllerBase
         }
     }
 
-    private string? ResolveStorefrontSubdomain(string? subdomain)
+    [HttpDelete("carts/{id:guid}")]
+    [AllowAnonymous]
+    public async Task<ActionResult> DeleteCart(Guid id, [FromQuery] string subdomain)
     {
-        if (!string.IsNullOrWhiteSpace(subdomain))
+        try
         {
-            return subdomain;
+            var (storeId, _, error) = await ResolveRequiredStoreAsync(subdomain);
+            if (error is not null)
+            {
+                return error;
+            }
+
+            var deleted = await _cartService.DeleteCartAsync(id, storeId!.Value);
+            return deleted ? NoContent() : NotFound();
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    private async Task<(Guid? StoreId, string? NormalizedSubdomain, ActionResult? Error)> ResolveRequiredStoreAsync(string? subdomain)
+    {
+        if (string.IsNullOrWhiteSpace(subdomain))
+        {
+            return (null, null, BadRequest("Subdomain is required."));
         }
 
-        if (Request.Headers.TryGetValue("X-Store-Subdomain", out var storeSubdomainHeader)
-            && !string.IsNullOrWhiteSpace(storeSubdomainHeader.ToString()))
+        var normalizedSubdomain = subdomain.Trim().ToLower();
+        var store = await _context.Stores
+            .AsNoTracking()
+            .SingleOrDefaultAsync(s => s.Subdomain.ToLower() == normalizedSubdomain);
+
+        if (store is null)
         {
-            return storeSubdomainHeader.ToString();
+            return (null, null, NotFound("Store not found."));
         }
 
-        if (Request.Headers.TryGetValue("subdomain", out var subdomainHeader)
-            && !string.IsNullOrWhiteSpace(subdomainHeader.ToString()))
+        if (!store.IsActive)
         {
-            return subdomainHeader.ToString();
+            return (null, null, NotFound("Store not found."));
         }
 
-        return null;
+        return (store.Id, normalizedSubdomain, null);
     }
 
     [HttpPost("orders")]
     [AllowAnonymous]
-    public async Task<ActionResult<EcommerceOrderDto>> CreateOrder([FromBody] CreateOrderRequest request)
+    public async Task<ActionResult<EcommerceOrderDto>> CreateOrder([FromBody] CreateOrderRequest request, [FromQuery] string subdomain)
     {
         try
         {
-            var order = await _orderService.CreateOrderAsync(request);
+            var (storeId, _, error) = await ResolveRequiredStoreAsync(subdomain);
+            if (error is not null)
+            {
+                return error;
+            }
+
+            var order = await _orderService.CreateOrderAsync(request, storeId!.Value);
             return CreatedAtAction(nameof(GetOrderById), new { id = order.Id }, order);
         }
         catch (InvalidOperationException ex) when (ex.Message == "Cart not found.")
@@ -321,7 +345,15 @@ public class StorefrontController : ControllerBase
 
         try
         {
-            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order);
+            var store = order.StoreId.HasValue
+                ? await _context.Stores.AsNoTracking().SingleOrDefaultAsync(s => s.Id == order.StoreId.Value)
+                : null;
+
+            var storefrontBaseUrl = store is not null
+                ? $"{Request.Scheme}://{Request.Host}/marketplace/stores/{store.Subdomain}"
+                : null;
+
+            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storefrontBaseUrl);
 
             _logger.LogInformation(
                 "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
