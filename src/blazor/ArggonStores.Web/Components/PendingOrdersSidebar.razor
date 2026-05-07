@@ -49,7 +49,7 @@
 
                         <div class="flex items-center justify-between mt-1">
                             <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium @GetStatusBadgeClass(order.PaymentStatus)">
-                                @(order.PaymentStatus == "PendingPayment" ? "Pendiente" : "Pagado")
+                                @(order.PaymentStatus == "Pending" ? "Pendiente" : "Pagado")
                             </span>
                             <div class="flex items-center gap-2">
                                 <span class="text-[11px] text-primary font-medium">Ver Detalle</span>
@@ -74,7 +74,7 @@
                         }
                         else
                         {
-                            @if (order.PaymentStatus == "PendingPayment")
+                            @if (order.PaymentStatus == "Pending")
                             {
                                 <button class="flex-1 py-1.5 rounded bg-green-100 text-green-700 hover:bg-green-200 text-xs font-medium transition-colors"
                                         @onclick="() => ConfirmPay(order.Id)">Pagar</button>
@@ -148,7 +148,7 @@
                 </div>
             </div>
             <div class="mt-6 flex gap-2">
-                @if (detailOrder.PaymentStatus == "PendingPayment")
+                @if (detailOrder.PaymentStatus == "Pending")
                 {
                     <button class="flex-1 py-2 rounded bg-green-100 text-green-700 hover:bg-green-200 text-sm font-medium transition-colors"
                             @onclick="() => { CloseDetail(); ConfirmPay(detailOrder.Id); }">Pagar</button>
@@ -205,13 +205,13 @@
             isLoading = orders.Count == 0;
             loadError = false;
 
-            var pendingTask = OrderService.GetOrdersAsync(1, 10, "PendingPayment");
-            var paidTask = OrderService.GetOrdersAsync(1, 10, "Paid");
+            // Only fetch PendingPayment pickup orders - paid orders should NOT appear on POS
+            // This fixes the bug where paid pickup orders incorrectly show on POS
+            var pendingTask = OrderService.GetOrdersAsync(1, 10, "PendingPayment", "Pickup");
 
             var pending = await pendingTask;
-            var paid = await paidTask;
 
-            orders = pending.Items.Concat(paid.Items)
+            orders = pending.Items
                 .OrderByDescending(o => DateTime.TryParse(o.CreatedAt, out var dt) ? dt : DateTime.MinValue)
                 .Take(10)
                 .ToList();
@@ -299,7 +299,7 @@
 
     private static string GetStatusBadgeClass(string status) => status switch
     {
-        "PendingPayment" => "bg-amber-100 text-amber-800",
+        "Pending" => "bg-amber-100 text-amber-800",
         "Paid" => "bg-green-100 text-green-800",
         _ => "bg-gray-100 text-gray-800"
     };
