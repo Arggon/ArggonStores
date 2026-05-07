@@ -1,5 +1,6 @@
 using ArggonStores.Application.DTOs;
 using ArggonStores.Application.Services;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
@@ -378,12 +379,13 @@ public class StorefrontController : ControllerBase
     [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<PaginatedResponse<EcommerceOrderDto>>> GetOrders(
         [FromQuery] string? status = null,
+        [FromQuery] string? fulfillmentMethod = null,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
         if (!await _context.Stores.AnyAsync())
         {
-            var legacyResult = await _orderService.GetOrdersAsync(status, page, pageSize);
+            var legacyResult = await _orderService.GetOrdersAsync(status, page, pageSize, null, ParseFulfillmentMethod(fulfillmentMethod));
             return Ok(legacyResult);
         }
 
@@ -404,8 +406,16 @@ public class StorefrontController : ControllerBase
             return Forbid();
         }
 
-        var result = await _orderService.GetOrdersAsync(status, page, pageSize, user.StoreId);
+        var result = await _orderService.GetOrdersAsync(status, page, pageSize, user.StoreId, ParseFulfillmentMethod(fulfillmentMethod));
         return Ok(result);
+    }
+
+    private static FulfillmentMethod? ParseFulfillmentMethod(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value))
+            return null;
+
+        return Enum.TryParse<FulfillmentMethod>(value, true, out var result) ? result : null;
     }
 
     [HttpPut("orders/{id:guid}/status")]

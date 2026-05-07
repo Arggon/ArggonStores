@@ -11,10 +11,11 @@ public class OrderService
         _apiClient = apiClient;
     }
 
-    public Task<PaginatedResponse<EcommerceOrderDto>> GetOrdersAsync(int page = 1, int pageSize = 20, string? status = null)
+    public Task<PaginatedResponse<EcommerceOrderDto>> GetOrdersAsync(int page = 1, int pageSize = 20, string? status = null, string? fulfillmentMethod = null)
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(status)) query += $"&status={status}";
+        if (!string.IsNullOrEmpty(fulfillmentMethod)) query += $"&fulfillmentMethod={fulfillmentMethod}";
         return _apiClient.GetAsync<PaginatedResponse<EcommerceOrderDto>>("/api/storefront/orders" + query);
     }
 

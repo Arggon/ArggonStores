@@ -202,13 +202,19 @@ public class OrderService
         string? status,
         int page,
         int pageSize,
-        Guid? storeId = null)
+        Guid? storeId = null,
+        FulfillmentMethod? fulfillmentMethod = null)
     {
         var query = _context.EcommerceOrders
             .AsNoTracking()
             .Include(o => o.Items)
             .Where(o => storeId == null || o.StoreId == storeId)
             .AsQueryable();
+
+        if (fulfillmentMethod.HasValue)
+        {
+            query = query.Where(o => o.FulfillmentMethod == fulfillmentMethod.Value);
+        }
 
         if (!string.IsNullOrWhiteSpace(status)
             && Enum.TryParse<EcommerceOrderStatus>(status, true, out var parsedStatus))
