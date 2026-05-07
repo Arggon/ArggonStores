@@ -124,11 +124,15 @@ builder.Services.AddScoped<MarketplaceSearchService>();
 builder.Services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
 builder.Services.AddScoped<StoreProductPriceService>();
 
-// Configure MercadoPago SDK
 var mercadoPagoSettings = builder.Configuration.GetSection("PosSettings:MercadoPago");
 var mercadoPagoAccessToken = mercadoPagoSettings["AccessToken"]
-    ?? throw new InvalidOperationException("MercadoPago AccessToken is not configured.");
-MercadoPagoConfig.AccessToken = mercadoPagoAccessToken;
+    ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__AccessToken")
+    ?? string.Empty;
+
+if (!string.IsNullOrWhiteSpace(mercadoPagoAccessToken))
+{
+    MercadoPagoConfig.AccessToken = mercadoPagoAccessToken;
+}
 
 var app = builder.Build();
 

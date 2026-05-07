@@ -12,343 +12,300 @@
 
 <PageTitle>Tienda - ArggonStores</PageTitle>
 
-<div class="p-6 animate-fade-in relative min-h-screen">
-    @if (store != null)
-    {
-        <div class="rounded-hero bg-chrome-dark text-white shadow-hero p-6 md:p-10 mb-8 relative overflow-hidden">
-            <div class="absolute inset-0 bg-gradient-to-r from-primary/20 to-transparent pointer-events-none"></div>
-            <div class="relative flex justify-between items-start">
-                <div>
-                    <h1 class="text-2xl md:text-3xl font-bold font-headline">@store.Name</h1>
-                    <p class="text-sm text-white/70 flex items-center gap-1 mt-1">
-                        <span class="material-symbols-outlined text-sm">location_on</span>
-                        @store.Address
-                    </p>
-                </div>
-                <button @onclick="ToggleCart" class="relative p-3 bg-white/10 hover:bg-white/20 transition-colors rounded-full active:scale-[0.98]">
-                    <span class="material-symbols-outlined">shopping_cart</span>
-                    @if (cartItems.Count > 0)
-                    {
-                        <span class="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-secondary text-white text-xs font-bold flex items-center justify-center">
-                            @cartItems.Sum(i => i.Quantity)
-                        </span>
-                    }
-                </button>
-            </div>
-            <div class="relative mt-6">
-                <div class="glass-search rounded-3xl px-4 py-3 flex items-center gap-3 max-w-xl">
-                    <span class="material-symbols-outlined text-on-surface-variant">search</span>
-                    <input type="text" placeholder="Buscar productos..." value="@searchTerm" @oninput="HandleSearchInput" class="flex-1 bg-transparent border-none outline-none text-on-surface placeholder:text-on-surface-variant/60" />
-                </div>
-            </div>
-        </div>
-    }
+@if (orderConfirmation != null || !string.IsNullOrEmpty(paymentReturnOrderId))
+{
+    <!-- Order Confirmation State - React Style -->
+    <div id="page-storefront" class="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(0,91,191,0.14),_transparent_28%),linear-gradient(180deg,_#f7f9fb_0%,_#eef3f8_100%)] px-4 py-10 text-on-surface">
+        <div class="mx-auto max-w-3xl rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-8 shadow-[0_24px_60px_rgba(15,23,42,0.08)]">
+            <p class="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
+                @(returningFromPayment ? "Estado del Pedido" : "Pedido Creado")
+            </p>
+            <h1 class="mt-3 text-4xl font-headline font-extrabold">
+                @if (returningFromPayment && (paymentReturnStatus == "paid" || paymentReturnStatus == "success"))
+                {
+                    <span>Orden Pagada. ¡Gracias!</span>
+                }
+                else if (returningFromPayment && (paymentReturnStatus == "failed" || paymentReturnStatus == "failure"))
+                {
+                    <span>Pago Fallido.</span>
+                }
+                else
+                {
+                    <span>Tu pedido está en espera de pago.</span>
+                }
+            </h1>
+            <p class="mt-4 max-w-2xl text-on-surface-variant">
+                @if (returningFromPayment && (paymentReturnStatus == "paid" || paymentReturnStatus == "success"))
+                {
+                    <span>Tu pago ha sido procesado exitosamente y tu pedido está siendo preparado.</span>
+                }
+                else if (returningFromPayment && (paymentReturnStatus == "failed" || paymentReturnStatus == "failure"))
+                {
+                    <span>Hubo un problema procesando tu pago. Por favor intenta de nuevo.</span>
+                }
+                else
+                {
+                    <span>Puedes proceder al pago de tu pedido ahora mismo a través de Mercado Pago.</span>
+                }
+            </p>
 
-    @if (orderConfirmation != null || !string.IsNullOrEmpty(paymentReturnOrderId))
-    {
-        <div class="max-w-2xl mx-auto animate-fade-in">
-            <Card Radius="3xl" class="p-8 text-center">
-                @if (!string.IsNullOrEmpty(paymentReturnStatus))
+            <div class="mt-8 grid gap-4 rounded-3xl bg-surface p-6 md:grid-cols-2">
+                <div>
+                    <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pedido</p>
+                    <p class="mt-1 text-sm font-semibold">@(orderConfirmation?.Id.ToString().Substring(0, Math.Min(8, orderConfirmation.Id.ToString().Length)) ?? "")</p>
+                </div>
+                <div>
+                    <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Total</p>
+                    <p class="mt-1 text-sm font-semibold">@FormatMoney(orderConfirmation?.Total ?? 0)</p>
+                </div>
+                <div>
+                    <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Estado</p>
+                    <p class="mt-1 text-sm font-semibold">@orderConfirmation?.Status</p>
+                </div>
+                <div>
+                    <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pago</p>
+                    <p class="mt-1 text-sm font-semibold text-secondary">@orderConfirmation?.PaymentStatus</p>
+                </div>
+            </div>
+
+            @if (!string.IsNullOrEmpty(checkoutError))
+            {
+                <p class="mt-4 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@checkoutError</p>
+            }
+
+            <div class="mt-8 flex flex-col gap-4 sm:flex-row">
+                @if (orderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending")
                 {
-                    @if (paymentReturnStatus == "success" || paymentReturnStatus == "paid")
-                    {
-                        <div class="w-16 h-16 bg-primary/10 text-primary rounded-full flex items-center justify-center mx-auto mb-4">
-                            <span class="material-symbols-outlined text-3xl">check_circle</span>
-                        </div>
-                        <h2 class="text-2xl font-bold text-on-surface font-headline mb-2">¡Pago Exitoso!</h2>
-                        <p class="text-on-surface-variant mb-6">Tu pago fue procesado correctamente.</p>
-                    }
-                    else if (paymentReturnStatus == "failure" || paymentReturnStatus == "failed")
-                    {
-                        <div class="w-16 h-16 bg-error/10 text-error rounded-full flex items-center justify-center mx-auto mb-4">
-                            <span class="material-symbols-outlined text-3xl">error</span>
-                        </div>
-                        <h2 class="text-2xl font-bold text-on-surface font-headline mb-2">Pago Fallido</h2>
-                        <p class="text-on-surface-variant mb-6">Hubo un problema con tu pago. Intenta de nuevo o contacta al vendedor.</p>
-                    }
-                    else if (paymentReturnStatus == "pending")
-                    {
-                        <div class="w-16 h-16 bg-secondary/10 text-secondary rounded-full flex items-center justify-center mx-auto mb-4">
-                            <span class="material-symbols-outlined text-3xl">pending</span>
-                        </div>
-                        <h2 class="text-2xl font-bold text-on-surface font-headline mb-2">Pago Pendiente</h2>
-                        <p class="text-on-surface-variant mb-6">Tu pago está siendo procesado. Te notificaremos cuando se complete.</p>
-                    }
-                    else
-                    {
-                        <div class="w-16 h-16 bg-primary/10 text-primary rounded-full flex items-center justify-center mx-auto mb-4">
-                            <span class="material-symbols-outlined text-3xl">check_circle</span>
-                        </div>
-                        <h2 class="text-2xl font-bold text-on-surface font-headline mb-2">¡Orden Confirmada!</h2>
-                        <p class="text-on-surface-variant mb-6">Tu orden ha sido creada exitosamente.</p>
-                    }
-                }
-                else
-                {
-                    <div class="w-16 h-16 bg-primary/10 text-primary rounded-full flex items-center justify-center mx-auto mb-4">
-                        <span class="material-symbols-outlined text-3xl">check_circle</span>
-                    </div>
-                    <h2 class="text-2xl font-bold text-on-surface font-headline mb-2">¡Orden Confirmada!</h2>
-                    <p class="text-on-surface-variant mb-6">Tu orden ha sido creada exitosamente.</p>
-                }
-                @if (orderConfirmation != null)
-                {
-                    @if (!string.IsNullOrEmpty(checkoutError))
-                    {
-                        <div class="p-4 bg-error-container text-error rounded-xl mb-4 text-sm font-medium">
-                            @checkoutError
-                        </div>
-                    }
-                    <div class="bg-surface-container-low rounded-xl p-4 mb-6 text-left">
-                        <p class="text-sm text-on-surface-variant">Token de Orden</p>
-                        <p class="text-lg font-mono font-bold text-on-surface">@orderConfirmation.OrderToken</p>
-                    </div>
-                    @if (string.IsNullOrEmpty(paymentReturnStatus) || paymentReturnStatus == "pending")
-                    {
-                        @if (!string.IsNullOrEmpty(paymentPreferenceUrl))
-                        {
-                            <a href="@paymentPreferenceUrl" class="inline-block w-full py-3 px-4 bg-primary text-on-primary rounded-xl font-bold hover:bg-primary-container transition-colors active:scale-[0.98]">
-                                Proceder al Pago
-                            </a>
-                        }
-                        else if (isRegeneratingPayment)
-                        {
-                            <button disabled class="w-full py-3 px-4 bg-surface-variant text-on-surface-variant rounded-xl font-bold">
-                                Generando enlace...
-                            </button>
-                        }
-                        else
-                        {
-                            <button @onclick="RegeneratePaymentPreference" class="w-full py-3 px-4 bg-primary text-on-primary rounded-xl font-bold hover:bg-primary-container transition-colors active:scale-[0.98]">
-                                Generar enlace de pago
-                            </button>
-                        }
-                    }
-                    else
-                    {
-                        <button @onclick="ResetStore" class="w-full py-3 px-4 bg-surface-variant text-on-surface rounded-xl font-bold hover:bg-surface-container-highest transition-colors active:scale-[0.98]">
-                            Crear otro pedido
-                        </button>
-                    }
-                }
-                else
-                {
-                    <button @onclick="ResetStore" class="w-full py-3 px-4 bg-surface-variant text-on-surface rounded-xl font-bold hover:bg-surface-container-highest transition-colors active:scale-[0.98]">
-                        Volver a la Tienda
+                    <button type="button" @onclick="HandlePayNow" disabled="@isRedirecting" class="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0">
+                        @(isRedirecting ? "Redirigiendo a Mercado Pago..." : "Pagar Ahora")
                     </button>
                 }
-            </Card>
-        </div>
-    }
-    else
-    {
-        @if (isLoadingProducts)
-        {
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                @for (int i = 0; i < 9; i++)
-                {
-                    <div class="bg-surface-container-lowest rounded-card p-6 shadow-card">
-                        <Skeleton Width="100%" Height="150px" class="mb-4" />
-                        <Skeleton Width="60%" Height="20px" class="mb-2" />
-                        <Skeleton Width="40%" Height="16px" />
-                    </div>
-                }
+                
+                <button type="button" @onclick="ResetStore" class="rounded-full border border-outline-variant/40 bg-surface px-6 py-3 text-sm font-semibold transition-colors hover:bg-surface-container-low">
+                    Crear Otro Pedido
+                </button>
             </div>
-        }
-        else if (products != null && products.Count > 0)
-        {
-            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 stagger-children">
-                @foreach (var product in products)
+        </div>
+    </div>
+}
+else
+{
+    <!-- Main Storefront - Two Column Layout (React Style) -->
+    <div id="page-storefront" class="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(0,91,191,0.14),_transparent_28%),linear-gradient(180deg,_#f7f9fb_0%,_#eef3f8_100%)] text-on-surface">
+        <div class="mx-auto flex max-w-7xl flex-col gap-8 px-4 py-8 lg:flex-row">
+            
+            <!-- Main Content Column -->
+            <section class="flex-1">
+                <!-- Hero Section - React Style -->
+                <div class="overflow-hidden rounded-[2rem] border border-outline-variant/30 bg-chrome-dark text-white shadow-[0_24px_60px_rgba(15,23,42,0.16)]">
+                    <div class="px-6 py-8 md:px-10">
+                        <p class="text-xs font-semibold uppercase tracking-[0.28em] text-primary-fixed-dim">
+                            Integrated E-Commerce
+                        </p>
+                        <div class="mt-4 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+                            <div class="max-w-2xl">
+                                <h1 class="text-4xl font-headline font-extrabold md:text-5xl">
+                                    Lanzar el mostrador online sin salir de ArggonStores.
+                                </h1>
+                                <p class="mt-3 text-sm text-slate-300 md:text-base">
+                                    Este storefront lee de tu catálogo de productos en vivo y crea pedidos pendientes de pago directamente en la plataforma.
+                                </p>
+                            </div>
+                            <div class="rounded-3xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-200 backdrop-blur">
+                                Próximamente Mercado Pago:
+                                <span class="block pt-1 text-xs text-slate-400">
+                                    preferencia de checkout + confirmación por webhook
+                                </span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Search Bar - React Style -->
+                <div class="mt-6">
+                    <div class="relative">
+                        <span class="material-symbols-outlined absolute left-4 top-1/2 -translate-y-1/2 text-on-surface-variant">
+                            search
+                        </span>
+                        <input
+                            type="text"
+                            value="@searchTerm"
+                            @oninput="HandleSearchInput"
+                            placeholder="Buscar por producto o código..."
+                            class="w-full rounded-full border border-outline-variant/40 bg-surface-container-lowest py-3 pl-12 pr-4 text-sm shadow-sm outline-none transition focus:border-primary/50 focus:ring-2 focus:ring-primary/10"
+                        />
+                    </div>
+                </div>
+
+                <!-- Loading State -->
+                @if (isLoadingProducts)
                 {
-                    <Card Radius="card" Hover="true" class="flex flex-col">
-                        <div class="p-6 flex flex-col flex-grow">
-                            <div class="aspect-[4/3] bg-surface-container rounded-xl mb-4 flex items-center justify-center">
-                                <span class="material-symbols-outlined text-5xl text-on-surface-variant/30">package</span>
-                            </div>
-                            @if (!string.IsNullOrEmpty(product.CategoryName))
-                            {
-                                <Badge Variant="primary" Size="sm">@product.CategoryName</Badge>
-                            }
-                            <h3 class="text-lg font-bold text-on-surface font-headline mt-2">@product.Name</h3>
-                            <p class="text-sm text-on-surface-variant mt-1 flex-grow">@product.Description</p>
-                            <div class="flex items-center justify-between mt-4 mb-4">
-                                <span class="text-xl font-bold text-primary font-headline">@FormatMoney(product.Price)</span>
-                                <Badge Variant="outline" Size="sm">@product.UnitType</Badge>
-                            </div>
-                            @if (product.InStock)
-                            {
-                                <div class="flex items-center gap-3 mt-auto">
-                                    <div class="flex items-center border border-outline-variant rounded-xl overflow-hidden">
-                                        <button @onclick="() => DecrementQuantity(product)" class="px-3 py-2 bg-surface-container-low hover:bg-surface-container-high text-on-surface transition-colors active:scale-90">-</button>
-                                        <span class="px-4 py-2 font-medium min-w-[3rem] text-center">@GetQuantity(product.Id)</span>
-                                        <button @onclick="() => IncrementQuantity(product)" class="px-3 py-2 bg-surface-container-low hover:bg-surface-container-high text-on-surface transition-colors active:scale-90">+</button>
+                    <p class="mt-6 text-sm text-on-surface-variant">Cargando catálogo...</p>
+                }
+                else if (!string.IsNullOrEmpty(productsLoadError))
+                {
+                    <p class="mt-6 text-sm text-error">@productsLoadError</p>
+                }
+
+                <!-- Product Grid - React Style -->
+                <div class="mt-6 grid gap-4 md:grid-cols-2 xl:grid-cols-3">
+                    @if (products != null)
+                    {
+                        @foreach (var product in products)
+                        {
+                            <article class="group rounded-[1.75rem] border border-outline-variant/30 bg-surface-container-lowest p-5 shadow-[0_18px_40px_rgba(15,23,42,0.06)] transition-transform hover:-translate-y-1">
+                                <div class="flex items-start justify-between gap-4">
+                                    <div>
+                                        <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">
+                                            @(product.CategoryName ?? "Catálogo")
+                                        </p>
+                                        <h2 class="mt-2 text-xl font-headline font-bold">@product.Name</h2>
                                     </div>
-                                    <button @onclick="() => AddToCart(product)" class="flex-grow py-2 bg-primary text-on-primary rounded-xl font-medium hover:bg-primary-container transition-colors active:scale-[0.98]">
-                                        Agregar
+                                    <div class="rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
+                                        @product.UnitType
+                                    </div>
+                                </div>
+
+                                <p class="mt-3 min-h-[3.75rem] text-sm text-on-surface-variant">
+                                    @(product.Description ?? "Disponible desde tu inventario en vivo.")
+                                </p>
+
+                                <div class="mt-5 flex items-end justify-between">
+                                    <div>
+                                        <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Precio</p>
+                                        <p class="mt-1 text-2xl font-headline font-bold">@FormatMoney(product.Price)</p>
+                                    </div>
+                                    <div class="text-right text-xs text-on-surface-variant">
+                                        <p>@product.AvailableStock disponible</p>
+                                        <p>@product.Barcode</p>
+                                    </div>
+                                </div>
+
+                                <button type="button" @onclick="() => AddToCart(product)" class="mt-5 inline-flex w-full items-center justify-center rounded-full bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-primary/90">
+                                    Agregar al carrito
+                                </button>
+                            </article>
+                        }
+                    }
+                </div>
+            </section>
+
+            <!-- Sticky Sidebar - React Style -->
+            <aside class="w-full lg:sticky lg:top-6 lg:w-[25rem] lg:self-start">
+                <div class="rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-6 shadow-[0_24px_60px_rgba(15,23,42,0.08)]">
+                    <!-- Cart Header -->
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-[0.24em] text-on-surface-variant">
+                                Carrito
+                            </p>
+                            <h2 class="mt-2 text-2xl font-headline font-bold">Finalizar</h2>
+                        </div>
+                        <div class="rounded-full bg-secondary/10 px-3 py-1 text-xs font-semibold text-secondary">
+                            @cartItems.Count artículos
+                        </div>
+                    </div>
+
+                    <!-- Cart Items -->
+                    <div class="mt-5 space-y-3">
+                        @if (cartItems.Count == 0)
+                        {
+                            <p class="rounded-2xl bg-surface px-4 py-5 text-sm text-on-surface-variant">
+                                Tu carrito está vacío. Agrega productos del catálogo para comenzar un pedido.
+                            </p>
+                        }
+
+                        @foreach (var item in cartItems)
+                        {
+                            var step = item.Product.UnitType == "Weight" ? 0.5m : 1m;
+                            <div class="rounded-2xl bg-surface px-4 py-4">
+                                <div class="flex items-start justify-between gap-3">
+                                    <div>
+                                        <p class="font-semibold">@item.Product.Name</p>
+                                        <p class="text-xs text-on-surface-variant">@FormatMoney(item.Product.Price) cada uno</p>
+                                    </div>
+                                    <button type="button" @onclick="() => RemoveFromCart(item.Product.Id)" class="rounded-full p-1 text-on-surface-variant transition-colors hover:bg-error/10 hover:text-error">
+                                        <span class="material-symbols-outlined text-[18px]">close</span>
                                     </button>
                                 </div>
-                            }
-                            else
-                            {
-                                <div class="py-2 text-center bg-surface-variant text-on-surface-variant rounded-xl font-medium mt-auto">
-                                    Agotado
+
+                                <div class="mt-3 flex items-center justify-between gap-3">
+                                    <div class="flex items-center gap-2">
+                                        <button type="button" @onclick="() => UpdateCartItemQuantity(item.Product.Id, Math.Max(0, item.Quantity - step))" class="rounded-full border border-outline-variant/40 px-3 py-1 text-sm">
+                                            -
+                                        </button>
+                                        <input type="number" min="@step" step="@step" value="@item.Quantity" @onchange="(e) => UpdateCartItemQuantity(item.Product.Id, decimal.TryParse(e.Value?.ToString(), out var q) ? q : item.Quantity)" class="w-20 rounded-full border border-outline-variant/40 bg-surface-container-low px-3 py-1 text-center text-sm outline-none" />
+                                        <button type="button" @onclick="() => UpdateCartItemQuantity(item.Product.Id, item.Quantity + step)" class="rounded-full border border-outline-variant/40 px-3 py-1 text-sm">
+                                            +
+                                        </button>
+                                    </div>
+
+                                    <p class="text-sm font-semibold">
+                                        @FormatMoney(item.Product.Price * item.Quantity * (1 + item.Product.TaxRate))
+                                    </p>
                                 </div>
-                            }
-                        </div>
-                    </Card>
-                }
-            </div>
-
-            @if (totalPages > 1)
-            {
-                <div class="flex items-center justify-between mt-8 px-4 py-3 border-t border-outline-variant/20">
-                    <span class="text-sm text-on-surface-variant">Página @currentPage de @totalPages</span>
-                    <div class="flex gap-2">
-                        <button @onclick="PreviousPage" disabled="@(currentPage == 1)" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-surface-container hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Anterior</button>
-                        <button @onclick="NextPage" disabled="@(currentPage == totalPages)" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-surface-container hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Siguiente</button>
-                    </div>
-                </div>
-            }
-        }
-        else if (!string.IsNullOrEmpty(productsLoadError))
-        {
-            <EmptyState Icon="error" Title="Error de carga" Description="@productsLoadError" />
-        }
-        else
-        {
-            <EmptyState Icon="shopping_basket" Title="No hay productos disponibles" Description="Esta tienda aún no tiene productos en su catálogo." />
-        }
-    }
-
-    <!-- Cart Sidebar -->
-    @if (isCartOpen)
-    {
-        <div class="fixed inset-0 z-40 bg-chrome-dark/50 backdrop-blur-sm animate-fade-in" @onclick="ToggleCart"></div>
-        <div class="fixed right-0 top-0 h-full w-full md:w-96 glass-modal shadow-modal animate-slide-in-right flex flex-col rounded-l-3xl z-50">
-            <div class="px-6 py-5 bg-surface-container rounded-tl-3xl flex items-center justify-between">
-                <h2 class="text-xl font-bold text-on-surface font-headline">Tu Carrito</h2>
-                <button @onclick="ToggleCart" class="p-2 hover:bg-surface-container-high rounded-full text-on-surface-variant transition-colors active:scale-90">
-                    <span class="material-symbols-outlined">close</span>
-                </button>
-            </div>
-            <div class="flex-1 overflow-y-auto px-4 py-4 space-y-3">
-                @if (!string.IsNullOrEmpty(cartError))
-                {
-                    <div class="p-3 bg-error-container text-error rounded-xl text-sm font-medium animate-fade-in">
-                        @cartError
-                    </div>
-                }
-                @if (cartItems.Count == 0)
-                {
-                    <EmptyState Icon="shopping_cart_off" Title="Tu carrito está vacío" Description="Agrega productos para comenzar tu compra." />
-                }
-                else
-                {
-                    @foreach (var item in cartItems)
-                    {
-                        <div class="flex justify-between items-center bg-surface-container-low p-4 rounded-2xl animate-fade-in">
-                            <div class="flex-grow">
-                                <h4 class="font-bold text-on-surface text-sm font-headline">@item.Product.Name</h4>
-                                <p class="text-primary font-medium text-sm">@FormatMoney(item.Product.Price)</p>
                             </div>
-                            <div class="flex items-center gap-2">
-                                <div class="flex items-center border border-outline-variant rounded-xl overflow-hidden bg-surface-container-lowest">
-                                    <button @onclick='() => UpdateCartItemQuantity(item.Product.Id, item.Quantity - (item.Product.UnitType == "Weight" ? 0.5m : 1m))' class="px-2 py-1 hover:bg-surface-container-high text-on-surface text-sm active:scale-90">-</button>
-                                    <span class="px-2 py-1 font-medium min-w-[2rem] text-center text-sm">@item.Quantity</span>
-                                    <button @onclick='() => UpdateCartItemQuantity(item.Product.Id, item.Quantity + (item.Product.UnitType == "Weight" ? 0.5m : 1m))' class="px-2 py-1 hover:bg-surface-container-high text-on-surface text-sm active:scale-90">+</button>
-                                </div>
-                                <button @onclick="() => RemoveFromCart(item.Product.Id)" class="p-1 text-error hover:bg-error-container rounded-lg transition-colors active:scale-90">
-                                    <span class="material-symbols-outlined text-sm">delete</span>
-                                </button>
-                            </div>
-                        </div>
-                    }
-                }
-            </div>
-            @if (cartItems.Count > 0)
-            {
-                <div class="p-6 bg-surface rounded-bl-3xl border-t border-outline-variant/20">
-                    <div class="flex justify-between mb-2 text-sm text-on-surface-variant">
-                        <span>Subtotal</span>
-                        <span>@FormatMoney(cartSubtotal)</span>
+                        }
                     </div>
-                    <div class="flex justify-between mb-4 text-sm text-on-surface-variant">
-                        <span>Impuestos</span>
-                        <span>@FormatMoney(cartTax)</span>
-                    </div>
-                    <div class="flex justify-between mb-4 text-lg font-bold text-on-surface font-headline">
-                        <span>Total</span>
-                        <span>@FormatMoney(cartTotal)</span>
-                    </div>
-                    <Button Variant="gradient" Size="lg" class="w-full" OnClick="OpenCheckout">
-                        Proceder al Pago
-                    </Button>
-                </div>
-            }
-        </div>
-    }
 
-    <!-- Checkout Modal -->
-    @if (isCheckoutOpen)
-    {
-        <div class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm animate-fade-in p-4">
-            <div class="w-full max-w-md glass-modal rounded-3xl shadow-modal p-6 md:p-8 animate-modal-in max-h-[90vh] overflow-y-auto">
-                <div class="flex items-center justify-between mb-6">
-                    <h2 class="text-2xl font-bold text-on-surface font-headline">Finalizar Compra</h2>
-                    <button @onclick="CloseCheckout" class="p-2 hover:bg-surface-container-low rounded-full text-on-surface-variant transition-colors active:scale-90">
-                        <span class="material-symbols-outlined">close</span>
-                    </button>
-                </div>
-                <EditForm Model="@checkoutModel" OnValidSubmit="SubmitOrder">
-                    <DataAnnotationsValidator />
-                    <div class="space-y-4">
-                        <Input Label="Nombre Completo *" @bind-Value="checkoutModel.CustomerName" required />
-                        <Input Label="Correo Electrónico *" @bind-Value="checkoutModel.CustomerEmail" Type="email" required />
-                        <Input Label="Teléfono" @bind-Value="checkoutModel.CustomerPhone" />
-                        <div>
-                            <label class="block text-sm font-medium text-on-surface mb-1">Método de Entrega</label>
-                            <div class="flex rounded-xl bg-surface-container p-1">
-                                <button type="button" @onclick="@(() => checkoutModel.FulfillmentMethod = "Pickup")" class="@(checkoutModel.FulfillmentMethod == "Pickup" ? "bg-primary text-on-primary shadow-sm" : "text-on-surface-variant") flex-1 py-2 rounded-lg transition-all duration-200 font-medium">Retiro en tienda</button>
-                                <button type="button" @onclick="@(() => checkoutModel.FulfillmentMethod = "Delivery")" class="@(checkoutModel.FulfillmentMethod == "Delivery" ? "bg-primary text-on-primary shadow-sm" : "text-on-surface-variant") flex-1 py-2 rounded-lg transition-all duration-200 font-medium">Delivery</button>
-                            </div>
+                    <!-- Inline Checkout Form -->
+                    <div class="mt-6 space-y-3 border-t border-outline-variant/30 pt-5">
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <input type="text" @bind="checkoutModel.CustomerName" placeholder="Nombre del cliente" class="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50" />
+                            <input type="email" @bind="checkoutModel.CustomerEmail" placeholder="Email del cliente" class="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50" />
                         </div>
+
+                        <div class="grid gap-3 sm:grid-cols-2">
+                            <input type="text" @bind="checkoutModel.CustomerPhone" placeholder="Teléfono del cliente" class="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50" />
+                            <select @bind="checkoutModel.FulfillmentMethod" class="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50">
+                                <option value="Delivery">Entrega</option>
+                                <option value="Pickup">Retiro</option>
+                            </select>
+                        </div>
+
                         @if (checkoutModel.FulfillmentMethod == "Delivery")
                         {
-                            <div class="p-4 bg-surface-container-low rounded-xl space-y-3 border border-outline-variant/30 animate-fade-in">
-                                <h4 class="font-medium text-sm text-on-surface">Dirección de Envío</h4>
-                                <Input Label="Calle y Número *" @bind-Value="checkoutModel.ShippingAddressLine1" required />
-                                <Input Label="Interior, Depto, etc." @bind-Value="checkoutModel.ShippingAddressLine2" />
-                                <div class="grid grid-cols-2 gap-3">
-                                    <Input Label="Ciudad *" @bind-Value="checkoutModel.City" required />
-                                    <Input Label="Estado *" @bind-Value="checkoutModel.StateOrProvince" required />
-                                </div>
-                                <Input Label="Código Postal *" @bind-Value="checkoutModel.PostalCode" required />
+                            <input type="text" @bind="checkoutModel.ShippingAddressLine1" placeholder="Dirección línea 1" class="w-full rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50" />
+                            <input type="text" @bind="checkoutModel.ShippingAddressLine2" placeholder="Dirección línea 2" class="w-full rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50" />
+                            <div class="grid gap-3 sm:grid-cols-3">
+                                <input type="text" @bind="checkoutModel.City" placeholder="Ciudad" class="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50" />
+                                <input type="text" @bind="checkoutModel.StateOrProvince" placeholder="Provincia" class="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50" />
+                                <input type="text" @bind="checkoutModel.PostalCode" placeholder="Código postal" class="rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50" />
                             </div>
                         }
-                        <div>
-                            <label class="block text-sm font-medium text-on-surface mb-1">Notas Adicionales</label>
-                            <InputTextArea @bind-Value="checkoutModel.Notes" class="w-full p-3 border border-outline-variant rounded-xl bg-surface focus:border-primary focus:ring-2 focus:ring-primary outline-none transition-all" rows="2" />
+
+                        <textarea @bind="checkoutModel.Notes" placeholder="Notas del pedido" rows="3" class="w-full rounded-2xl border border-outline-variant/40 bg-surface px-4 py-3 text-sm outline-none focus:border-primary/50"></textarea>
+                    </div>
+
+                    <!-- Totals -->
+                    <div class="mt-6 rounded-3xl bg-surface px-4 py-5">
+                        <div class="flex items-center justify-between text-sm">
+                            <span class="text-on-surface-variant">Subtotal</span>
+                            <span>@FormatMoney(cartSubtotal)</span>
+                        </div>
+                        <div class="mt-2 flex items-center justify-between text-sm">
+                            <span class="text-on-surface-variant">Impuesto estimado</span>
+                            <span>@FormatMoney(cartTax)</span>
+                        </div>
+                        <div class="mt-4 flex items-center justify-between border-t border-outline-variant/30 pt-4">
+                            <span class="text-sm font-semibold uppercase tracking-[0.2em] text-on-surface-variant">Total</span>
+                            <span class="text-2xl font-headline font-bold">@FormatMoney(cartTotal)</span>
                         </div>
                     </div>
-                        @if (!string.IsNullOrEmpty(checkoutError))
-                        {
-                            <div class="mt-4 p-3 bg-error-container text-error rounded-xl text-sm font-medium">
-                                @checkoutError
-                            </div>
-                        }
-                        <div class="mt-4">
-                            <Button Type="submit" Variant="gradient" Size="lg" class="w-full" Loading="@isSubmitting">
-                                @if (!isSubmitting)
-                                {
-                                    <span>Confirmar y Pagar @FormatMoney(cartTotal)</span>
-                                }
-                            </Button>
-                        </div>
-                </EditForm>
-            </div>
+
+                    @if (!string.IsNullOrEmpty(checkoutError))
+                    {
+                        <p class="mt-4 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@checkoutError</p>
+                    }
+
+                    <button type="button" @onclick="SubmitOrder" disabled="@(isSubmitting || cartItems.Count == 0)" class="mt-5 inline-flex w-full items-center justify-center rounded-full bg-primary px-4 py-3 text-sm font-semibold text-on-primary transition-colors hover:bg-primary/90 disabled:cursor-not-allowed disabled:opacity-60">
+                        @(isSubmitting ? "Creando pedido..." : "Crear pedido en espera de pago")
+                    </button>
+                </div>
+            </aside>
         </div>
-    }
-</div>
+    </div>
+}
 
 @code {
     [Parameter]
@@ -360,15 +317,14 @@
     
     // Cart State
     private List<StoreCartLine> cartItems = new();
-    private Dictionary<Guid, decimal> productQuantities = new();
     private Guid? currentCartId;
-    private bool isCartOpen = false;
     
     // Checkout State
-    private bool isCheckoutOpen = false;
     private bool isSubmitting = false;
     private bool isRegeneratingPayment = false;
-    private CreateStoreOrderRequest checkoutModel = new() { FulfillmentMethod = "Pickup" };
+    private bool isRedirecting = false;
+    private bool returningFromPayment = false;
+    private CreateStoreOrderRequest checkoutModel = new() { FulfillmentMethod = "Delivery" };
     
     // Order Confirmation State
     private StorefrontOrder? orderConfirmation;
@@ -409,6 +365,12 @@
             var end = query.IndexOf("&", start);
             paymentReturnToken = end == -1 ? query.Substring(start) : query.Substring(start, end - start);
             paymentReturnToken = Uri.UnescapeDataString(paymentReturnToken);
+        }
+
+        // Check if returning from payment
+        if (!string.IsNullOrEmpty(paymentReturnOrderId) && !string.IsNullOrEmpty(paymentReturnStatus))
+        {
+            returningFromPayment = true;
         }
 
         // Fetch authoritative order status if token is available
@@ -457,13 +419,6 @@
             var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize);
             products = productResponse.Items;
             totalPages = productResponse.TotalPages;
-            
-            // Initialize quantities
-            foreach (var p in products)
-            {
-                if (!productQuantities.ContainsKey(p.Id))
-                    productQuantities[p.Id] = p.UnitType == "Weight" ? 0.5m : 1m;
-            }
         }
         catch
         {
@@ -483,30 +438,6 @@
         searchTimer?.Start();
     }
 
-    private void HandleSearch(KeyboardEventArgs e)
-    {
-        searchTimer?.Stop();
-        searchTimer?.Start();
-    }
-
-    private async Task PreviousPage()
-    {
-        if (currentPage > 1)
-        {
-            currentPage--;
-            await LoadProducts();
-        }
-    }
-
-    private async Task NextPage()
-    {
-        if (currentPage < totalPages)
-        {
-            currentPage++;
-            await LoadProducts();
-        }
-    }
-
     private async Task RestoreCartFromStorage()
     {
         try
@@ -517,7 +448,6 @@
                 var data = JsonSerializer.Deserialize<StorefrontCartData>(stored);
                 if (data != null)
                 {
-                    // Do NOT restore CartId from storage to avoid stale server cart IDs
                     foreach (var item in data.Items)
                     {
                         if (!Guid.TryParse(item.ProductId, out var productGuid))
@@ -564,7 +494,6 @@
 
         var data = new StorefrontCartData
         {
-            // Do NOT persist CartId to avoid stale server cart IDs
             Items = cartItems.Select(i => new StorefrontCartItemData
             {
                 ProductId = i.Product.Id.ToString(),
@@ -605,56 +534,21 @@
     private int totalPages = 1;
     private System.Timers.Timer? searchTimer;
 
-    private decimal GetQuantity(Guid productId)
-    {
-        var product = products.FirstOrDefault(p => p.Id == productId);
-        var defaultQty = product?.UnitType == "Weight" ? 0.5m : 1m;
-        return productQuantities.TryGetValue(productId, out var q) ? q : defaultQty;
-    }
-
-    private void IncrementQuantity(StorefrontProduct product)
-    {
-        var step = product.UnitType == "Weight" ? 0.5m : 1m;
-        if (productQuantities.ContainsKey(product.Id))
-        {
-            productQuantities[product.Id] += step;
-        }
-        else
-        {
-            var defaultQty = product.UnitType == "Weight" ? 0.5m : 1m;
-            productQuantities[product.Id] = defaultQty + step;
-        }
-    }
-
-    private void DecrementQuantity(StorefrontProduct product)
-    {
-        var step = product.UnitType == "Weight" ? 0.5m : 1m;
-        var minVal = product.UnitType == "Weight" ? 0.5m : 1m;
-        if (productQuantities.ContainsKey(product.Id) && productQuantities[product.Id] > minVal)
-        {
-            productQuantities[product.Id] -= step;
-        }
-    }
-
     private async Task AddToCart(StorefrontProduct product)
     {
-        var qty = GetQuantity(product.Id);
+        var step = product.UnitType == "Weight" ? 0.5m : 1m;
         var existingItem = cartItems.FirstOrDefault(i => i.Product.Id == product.Id);
         
         if (existingItem != null)
         {
-            existingItem.Quantity += qty;
+            existingItem.Quantity += step;
         }
         else
         {
-            cartItems.Add(new StoreCartLine { Product = product, Quantity = qty });
+            cartItems.Add(new StoreCartLine { Product = product, Quantity = step });
         }
         
-        // Reset selector quantity
-        productQuantities[product.Id] = product.UnitType == "Weight" ? 0.5m : 1m;
-        
         await SyncCartWithServer();
-        isCartOpen = true;
     }
 
     private async Task UpdateCartItemQuantity(Guid productId, decimal newQuantity)
@@ -681,22 +575,13 @@
             cartItems.Remove(item);
             await SyncCartWithServer();
         }
-        
-        if (cartItems.Count == 0)
-        {
-            isCartOpen = false;
-        }
-    }
-
-    private void ToggleCart()
-    {
-        isCartOpen = !isCartOpen;
     }
 
     private async Task SyncCartWithServer()
     {
-        cartError = null;
+        checkoutError = null;
         PersistCartToStorage();
+        
         if (cartItems.Count == 0)
         {
             PersistCartToStorage();
@@ -738,7 +623,6 @@
         catch (Exception ex)
         {
             var message = ex.Message;
-            // If server cart is gone (404/not found), clear local ID and retry once
             if (currentCartId.HasValue &&
                 (message.Contains("not found", StringComparison.OrdinalIgnoreCase) ||
                  message.Contains("404", StringComparison.OrdinalIgnoreCase) ||
@@ -749,41 +633,46 @@
                 await SyncCartWithServer();
                 return;
             }
-            cartError = "Error al sincronizar el carrito. Tus cambios se guardaron localmente.";
+            checkoutError = "Error al sincronizar el carrito. Tus cambios se guardaron localmente.";
             Console.WriteLine($"Error syncing cart: {ex.Message}");
         }
     }
 
     // --- Checkout Methods ---
 
-    private void OpenCheckout()
-    {
-        isCartOpen = false;
-        isCheckoutOpen = true;
-        checkoutModel.CartId = currentCartId ?? Guid.Empty;
-    }
-
-    private void CloseCheckout()
-    {
-        isCheckoutOpen = false;
-    }
-
     private string? checkoutError;
-    private string? cartError;
 
     private async Task SubmitOrder()
     {
         checkoutError = null;
-        cartError = null;
         
+        if (cartItems.Count == 0)
+        {
+            checkoutError = "Agrega al menos un producto antes de crear un pedido.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(checkoutModel.CustomerName) || string.IsNullOrWhiteSpace(checkoutModel.CustomerEmail))
+        {
+            checkoutError = "El nombre y email del cliente son requeridos.";
+            return;
+        }
+
+        if (checkoutModel.FulfillmentMethod == "Delivery" && 
+            (string.IsNullOrWhiteSpace(checkoutModel.ShippingAddressLine1) || 
+             string.IsNullOrWhiteSpace(checkoutModel.City) || 
+             string.IsNullOrWhiteSpace(checkoutModel.StateOrProvince)))
+        {
+            checkoutError = "Los pedidos con delivery requieren dirección, ciudad y provincia.";
+            return;
+        }
+
         isSubmitting = true;
         try
         {
-            // Ensure cart is in sync before creating order
             await SyncCartWithServer();
-            if (!string.IsNullOrEmpty(cartError) || !currentCartId.HasValue)
+            if (!string.IsNullOrEmpty(checkoutError) || !currentCartId.HasValue)
             {
-                checkoutError = "Error al sincronizar el carrito. Intenta de nuevo.";
                 return;
             }
 
@@ -795,7 +684,6 @@
             {
                 var prefResponse = await StorefrontService.CreatePaymentPreferenceAsync(order.Id, order.OrderToken, order.CustomerEmail);
                 
-                // Extract init_point from the dynamic object
                 var jsonElement = (JsonElement)prefResponse;
                 if (jsonElement.TryGetProperty("init_point", out var initPoint))
                 {
@@ -812,10 +700,8 @@
                 Console.WriteLine($"Error creating payment preference: {ex.Message}");
             }
             
-            // Clear cart
             cartItems.Clear();
             currentCartId = null;
-            isCheckoutOpen = false;
             PersistCartToStorage();
         }
         catch (Exception ex)
@@ -829,15 +715,17 @@
         }
     }
 
-    private async Task RegeneratePaymentPreference()
+    private async Task HandlePayNow()
     {
         if (orderConfirmation == null) return;
-        isRegeneratingPayment = true;
         checkoutError = null;
+        isRedirecting = true;
+        
         try
         {
-            var prefResponse = await StorefrontService.CreatePaymentPreferenceAsync(orderConfirmation.Id, orderConfirmation.OrderToken, orderConfirmation.CustomerEmail);
-            var jsonElement = (JsonElement)prefResponse;
+            var token = orderConfirmation.OrderToken;
+            var response = await StorefrontService.CreatePaymentPreferenceAsync(orderConfirmation.Id, token, orderConfirmation.CustomerEmail);
+            var jsonElement = (JsonElement)response;
             if (jsonElement.TryGetProperty("init_point", out var initPoint))
             {
                 paymentPreferenceUrl = initPoint.GetString();
@@ -846,15 +734,22 @@
             {
                 paymentPreferenceUrl = sandboxInitPoint.GetString();
             }
+            
+            if (!string.IsNullOrEmpty(paymentPreferenceUrl))
+            {
+                await JSRuntime.InvokeVoidAsync("eval", $"window.location.href = '{paymentPreferenceUrl}'");
+            }
+            else
+            {
+                checkoutError = "No se pudo obtener el link de pago.";
+                isRedirecting = false;
+            }
         }
         catch (Exception ex)
         {
-            checkoutError = "No se pudo generar el enlace de pago. Intenta de nuevo más tarde.";
-            Console.WriteLine($"Error regenerating payment preference: {ex.Message}");
-        }
-        finally
-        {
-            isRegeneratingPayment = false;
+            checkoutError = "Error inesperado al iniciar el pago.";
+            Console.WriteLine($"Error starting payment: {ex.Message}");
+            isRedirecting = false;
         }
     }
 
@@ -866,10 +761,11 @@
         paymentReturnStatus = null;
         paymentReturnToken = null;
         isRegeneratingPayment = false;
+        returningFromPayment = false;
         cartItems.Clear();
         currentCartId = null;
+        checkoutModel = new CreateStoreOrderRequest { FulfillmentMethod = "Delivery" };
         PersistCartToStorage();
-        // Clear payment-return query params from URL
         NavigationManager.NavigateTo($"/marketplace/stores/{Subdomain}", forceLoad: false);
     }
 

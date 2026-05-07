@@ -116,16 +116,19 @@ public class PaymentService
             throw new InvalidOperationException("MercadoPago preference response did not contain a valid preference id.");
         }
 
-        if (string.IsNullOrWhiteSpace(preferenceResponse.InitPoint))
+        if (string.IsNullOrWhiteSpace(preferenceResponse.InitPoint) && string.IsNullOrWhiteSpace(preferenceResponse.SandboxInitPoint))
         {
-            _logger.LogWarning(
-                "MercadoPago preference created but InitPoint is null/empty. OrderId: {OrderId}, PreferenceId: {PreferenceId}. SandboxMode: {SandboxMode}, SandboxInitPoint: {SandboxInitPoint}",
-                orderId,
-                preferenceResponse.Id,
-                string.Equals(_posSettings.MercadoPago.Mode, "sandbox", StringComparison.OrdinalIgnoreCase),
-                preferenceResponse.SandboxInitPoint);
-            throw new InvalidOperationException("MercadoPago preference response did not contain a valid preference id or init_point.");
+            _logger.LogError(
+                "MercadoPago preference created but both InitPoint and SandboxInitPoint are null/empty. OrderId: {OrderId}, PreferenceId: {PreferenceId}",
+                orderId, preferenceResponse.Id);
+            throw new InvalidOperationException("MercadoPago preference response did not contain a valid init point.");
         }
+
+        _logger.LogInformation(
+            "MercadoPago preference created successfully. OrderId: {OrderId}, PreferenceId: {PreferenceId}, InitPoint: {HasInitPoint}, SandboxInitPoint: {HasSandboxInitPoint}",
+            orderId, preferenceResponse.Id,
+            !string.IsNullOrWhiteSpace(preferenceResponse.InitPoint),
+            !string.IsNullOrWhiteSpace(preferenceResponse.SandboxInitPoint));
 
         var paymentTransaction = await GetOrCreatePaymentTransactionAsync(orderId, order);
         paymentTransaction.ProviderReference = preferenceResponse.Id;
