@@ -80,12 +80,11 @@ public class PaymentService
 
         if (!string.IsNullOrWhiteSpace(storefrontBaseUrl))
         {
-            var tokenParam = !string.IsNullOrWhiteSpace(order.OrderToken) ? $"&token={Uri.EscapeDataString(order.OrderToken)}" : "";
             paymentPreference.BackUrls = new PreferenceBackUrlsRequest
             {
-                Success = $"{storefrontBaseUrl}?orderId={orderId}&paymentStatus=success{tokenParam}",
-                Failure = $"{storefrontBaseUrl}?orderId={orderId}&paymentStatus=failure{tokenParam}",
-                Pending = $"{storefrontBaseUrl}?orderId={orderId}&paymentStatus=pending{tokenParam}"
+                Success = $"{storefrontBaseUrl}?orderId={orderId}&paymentStatus=success",
+                Failure = $"{storefrontBaseUrl}?orderId={orderId}&paymentStatus=failure",
+                Pending = $"{storefrontBaseUrl}?orderId={orderId}&paymentStatus=pending"
             };
         }
 

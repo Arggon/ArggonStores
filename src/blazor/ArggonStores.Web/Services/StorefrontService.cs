@@ -50,13 +50,18 @@ public class StorefrontService
         => _apiClient.GetAsync<StorefrontOrder>($"/api/storefront/orders/{id}");
 
     public Task<StorefrontOrder?> GetOrderStatusAsync(string token)
-        => _apiClient.PublicGetAsync<StorefrontOrder?>($"/api/storefront/orders/status?token={Uri.EscapeDataString(token)}");
-
-    public Task<object> CreatePaymentPreferenceAsync(Guid orderId, string? token = null, string? email = null)
     {
-        var query = "";
-        if (!string.IsNullOrEmpty(token)) query += $"?token={Uri.EscapeDataString(token)}";
-        if (!string.IsNullOrEmpty(email)) query += (string.IsNullOrEmpty(query) ? "?" : "&") + $"email={Uri.EscapeDataString(email)}";
-        return _apiClient.PublicPostAsync<object>($"/api/storefront/orders/{orderId}/payment-preference" + query, new { });
+        var headers = new Dictionary<string, string> { ["X-Order-Token"] = token };
+        return _apiClient.PublicGetWithHeadersAsync<StorefrontOrder?>("/api/storefront/orders/status", headers);
+    }
+
+    public Task<object> CreatePaymentPreferenceAsync(Guid orderId, string? token)
+    {
+        if (string.IsNullOrEmpty(token))
+        {
+            return Task.FromResult<object>(new { error = "Token is required" });
+        }
+        var headers = new Dictionary<string, string> { ["X-Order-Token"] = token };
+        return _apiClient.PublicPostWithHeadersAsync<object>($"/api/storefront/orders/{orderId}/payment-preference", new { }, headers);
     }
 }

@@ -48,26 +48,30 @@ public static class DataSeeder
 
         var now = DateTime.UtcNow;
 
+        var defaultUsername = Environment.GetEnvironmentVariable("SEED_DEFAULT_USERNAME");
+        var defaultPassword = Environment.GetEnvironmentVariable("SEED_DEFAULT_PASSWORD");
+        var defaultRole = Environment.GetEnvironmentVariable("SEED_DEFAULT_ROLE");
+
+        if (string.IsNullOrWhiteSpace(defaultUsername) || string.IsNullOrWhiteSpace(defaultPassword))
+        {
+            return;
+        }
+
+        var role = defaultRole?.ToLowerInvariant() switch
+        {
+            "manager" => UserRole.Manager,
+            _ => UserRole.Cashier
+        };
+
         var users = new[]
         {
             new User
             {
                 Id = Guid.NewGuid(),
-                Username = "manager1",
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
-                FullName = "Store Manager",
-                Role = UserRole.Manager,
-                StoreId = storeId,
-                IsActive = true,
-                CreatedAt = now
-            },
-            new User
-            {
-                Id = Guid.NewGuid(),
-                Username = "cashier1",
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
-                FullName = "Store Cashier",
-                Role = UserRole.Cashier,
+                Username = defaultUsername,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(defaultPassword),
+                FullName = "Default User",
+                Role = role,
                 StoreId = storeId,
                 IsActive = true,
                 CreatedAt = now

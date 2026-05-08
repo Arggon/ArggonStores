@@ -359,46 +359,31 @@ else
             paymentReturnStatus = end == -1 ? query.Substring(start) : query.Substring(start, end - start);
             paymentReturnStatus = Uri.UnescapeDataString(paymentReturnStatus);
         }
-        if (query.Contains("token="))
-        {
-            var start = query.IndexOf("token=") + 6;
-            var end = query.IndexOf("&", start);
-            paymentReturnToken = end == -1 ? query.Substring(start) : query.Substring(start, end - start);
-            paymentReturnToken = Uri.UnescapeDataString(paymentReturnToken);
-        }
 
-        // Check if returning from payment
-        if (!string.IsNullOrEmpty(paymentReturnOrderId) && !string.IsNullOrEmpty(paymentReturnStatus))
+        if (query.Contains("orderId=") && query.Contains("paymentStatus="))
         {
             returningFromPayment = true;
-        }
-
-        // Fetch authoritative order status if token is available
-        if (!string.IsNullOrEmpty(paymentReturnToken))
-        {
             try
             {
-                var order = await StorefrontService.GetOrderStatusAsync(paymentReturnToken);
-                if (order != null)
+                if (Guid.TryParse(paymentReturnOrderId, out var orderId))
                 {
-                    orderConfirmation = order;
-                    paymentReturnStatus = order.PaymentStatus.ToLowerInvariant();
+                    var tokenKey = $"order_token_{orderId}";
+                    var savedToken = await JSRuntime.InvokeAsync<string>("localStorage.getItem", tokenKey);
+                    if (!string.IsNullOrEmpty(savedToken))
+                    {
+                        var order = await StorefrontService.GetOrderStatusAsync(savedToken);
+                        if (order != null)
+                        {
+                            orderConfirmation = order;
+                            paymentReturnStatus = order.PaymentStatus?.ToLowerInvariant() ?? paymentReturnStatus;
+                        }
+                    }
                 }
             }
             catch (Exception ex)
             {
                 Console.WriteLine($"Error fetching order status: {ex.Message}");
             }
-        }
-
-        // Clean payment-return query params from URL so refresh/back doesn't replay the state
-        if (!string.IsNullOrEmpty(paymentReturnOrderId) || !string.IsNullOrEmpty(paymentReturnToken) || !string.IsNullOrEmpty(paymentReturnStatus))
-        {
-            try
-            {
-                await JSRuntime.InvokeVoidAsync("eval", $"history.replaceState(null, '', '/marketplace/stores/{Subdomain}');");
-            }
-            catch { }
         }
 
         searchTimer = new System.Timers.Timer(500);
@@ -680,9 +665,14 @@ else
             var order = await StorefrontService.CreateOrderAsync(checkoutModel, Subdomain);
             orderConfirmation = order;
             
+            if (!string.IsNullOrEmpty(order.OrderToken))
+            {
+                await JSRuntime.InvokeVoidAsync("localStorage.setItem", $"order_token_{order.Id}", order.OrderToken);
+            }
+            
             try
             {
-                var prefResponse = await StorefrontService.CreatePaymentPreferenceAsync(order.Id, order.OrderToken, order.CustomerEmail);
+                var prefResponse = await StorefrontService.CreatePaymentPreferenceAsync(order.Id, order.OrderToken);
                 
                 var jsonElement = (JsonElement)prefResponse;
                 if (jsonElement.TryGetProperty("init_point", out var initPoint))
@@ -724,7 +714,7 @@ else
         try
         {
             var token = orderConfirmation.OrderToken;
-            var response = await StorefrontService.CreatePaymentPreferenceAsync(orderConfirmation.Id, token, orderConfirmation.CustomerEmail);
+            var response = await StorefrontService.CreatePaymentPreferenceAsync(orderConfirmation.Id, token);
             var jsonElement = (JsonElement)response;
             if (jsonElement.TryGetProperty("init_point", out var initPoint))
             {
@@ -737,7 +727,7 @@ else
             
             if (!string.IsNullOrEmpty(paymentPreferenceUrl))
             {
-                await JSRuntime.InvokeVoidAsync("eval", $"window.location.href = '{paymentPreferenceUrl}'");
+                NavigationManager.NavigateTo(paymentPreferenceUrl, forceLoad: true);
             }
             else
             {

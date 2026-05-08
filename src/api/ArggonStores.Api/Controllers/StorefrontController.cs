@@ -166,9 +166,9 @@ public class StorefrontController : ControllerBase
         return product is null ? NotFound() : Ok(product);
     }
 
-    [HttpGet("carts/{id:guid}")]
+[HttpGet("carts/{id:guid}")]
     [AllowAnonymous]
-    public async Task<ActionResult<EcommerceCartDto>> GetCartById(Guid id, [FromQuery] string subdomain)
+    public async Task<ActionResult<PublicCartDto>> GetCartById(Guid id, [FromQuery] string subdomain)
     {
         var (storeId, normalizedSubdomain, error) = await ResolveRequiredStoreAsync(subdomain);
         if (error is not null)
@@ -177,12 +177,28 @@ public class StorefrontController : ControllerBase
         }
 
         var cart = await _cartService.GetCartByIdAsync(id, storeId!.Value);
-        return cart is null ? NotFound() : Ok(cart);
+        if (cart is null)
+        {
+            return NotFound();
+        }
+
+        var publicCart = new PublicCartDto
+        {
+            Id = cart.Id,
+            SubTotal = cart.SubTotal,
+            TaxTotal = cart.TaxTotal,
+            Total = cart.Total,
+            CreatedAt = cart.CreatedAt,
+            UpdatedAt = cart.UpdatedAt,
+            Items = cart.Items
+        };
+
+        return Ok(publicCart);
     }
 
-    [HttpPost("carts")]
+[HttpPost("carts")]
     [AllowAnonymous]
-    public async Task<ActionResult<EcommerceCartDto>> UpsertCart(
+    public async Task<ActionResult<PublicCartDto>> UpsertCart(
         [FromBody] CreateOrUpdateCartRequest request,
         [FromQuery] string subdomain)
     {
@@ -201,9 +217,20 @@ public class StorefrontController : ControllerBase
                 return NotFound();
             }
 
+            var publicCart = new PublicCartDto
+            {
+                Id = result.Cart.Id,
+                SubTotal = result.Cart.SubTotal,
+                TaxTotal = result.Cart.TaxTotal,
+                Total = result.Cart.Total,
+                CreatedAt = result.Cart.CreatedAt,
+                UpdatedAt = result.Cart.UpdatedAt,
+                Items = result.Cart.Items
+            };
+
             return result.Created
-                ? CreatedAtAction(nameof(GetCartById), new { id = result.Cart.Id, subdomain = normalizedSubdomain }, result.Cart)
-                : Ok(result.Cart);
+                ? CreatedAtAction(nameof(GetCartById), new { id = publicCart.Id, subdomain = normalizedSubdomain }, publicCart)
+                : Ok(publicCart);
         }
         catch (InvalidOperationException ex)
         {
@@ -257,9 +284,9 @@ public class StorefrontController : ControllerBase
         return (store.Id, normalizedSubdomain, null);
     }
 
-    [HttpPost("orders")]
+[HttpPost("orders")]
     [AllowAnonymous]
-    public async Task<ActionResult<EcommerceOrderDto>> CreateOrder([FromBody] CreateOrderRequest request, [FromQuery] string subdomain)
+    public async Task<ActionResult<AnonymousOrderResponseDto>> CreateOrder([FromBody] CreateOrderRequest request, [FromQuery] string subdomain)
     {
         try
         {
@@ -270,7 +297,18 @@ public class StorefrontController : ControllerBase
             }
 
             var order = await _orderService.CreateOrderAsync(request, storeId!.Value);
-            return CreatedAtAction(nameof(GetOrderById), new { id = order.Id }, order);
+
+            var response = new AnonymousOrderResponseDto
+            {
+                Id = order.Id,
+                OrderToken = order.OrderToken,
+                Status = order.Status,
+                PaymentStatus = order.PaymentStatus,
+                Total = order.Total,
+                CreatedAt = order.CreatedAt
+            };
+
+            return CreatedAtAction(nameof(GetOrderById), new { id = response.Id }, response);
         }
         catch (InvalidOperationException ex) when (ex.Message == "Cart not found.")
         {
@@ -309,39 +347,52 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("orders/status")]
     [AllowAnonymous]
-    public async Task<ActionResult<EcommerceOrderDto>> GetOrderStatus([FromQuery] string token)
+    public async Task<ActionResult<PublicOrderDto>> GetOrderStatus()
     {
+        var token = Request.Headers["X-Order-Token"].FirstOrDefault();
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            return BadRequest("X-Order-Token header is required.");
+        }
+
         var order = await _orderService.GetOrderByTokenAsync(token);
-        return order is null ? NotFound() : Ok(order);
+        if (order is null)
+        {
+            return NotFound();
+        }
+
+        var publicOrder = new PublicOrderDto
+        {
+            Id = order.Id,
+            Status = order.Status,
+            PaymentStatus = order.PaymentStatus,
+            Total = order.Total,
+            CreatedAt = order.CreatedAt,
+            PaidAt = order.PaidAt,
+            Items = order.Items
+        };
+
+        return Ok(publicOrder);
     }
 
     [HttpPost("orders/{orderId:guid}/payment-preference")]
     [AllowAnonymous]
-    public async Task<ActionResult<object>> CreatePaymentPreference(Guid orderId, [FromQuery] string? token = null, [FromQuery] string? email = null)
+    public async Task<ActionResult<object>> CreatePaymentPreference(Guid orderId)
     {
+        var token = Request.Headers["X-Order-Token"].FirstOrDefault();
+
         var order = !string.IsNullOrWhiteSpace(token)
             ? await _orderService.GetOrderEntityByTokenAsync(token)
             : null;
 
         if (order is null)
         {
-            if (string.IsNullOrWhiteSpace(email))
-            {
-                return BadRequest("Order token or email is required.");
-            }
-
-            order = await _orderService.GetOrderEntityByIdAsync(orderId);
+            return BadRequest("Valid X-Order-Token header is required.");
         }
 
-        if (order is null)
+        if (order.Id != orderId)
         {
-            return NotFound();
-        }
-
-        if (!string.IsNullOrWhiteSpace(email)
-            && !string.Equals(order.CustomerEmail, email, StringComparison.OrdinalIgnoreCase))
-        {
-            return BadRequest("Order access verification failed.");
+            return BadRequest("Order ID mismatch.");
         }
 
         try

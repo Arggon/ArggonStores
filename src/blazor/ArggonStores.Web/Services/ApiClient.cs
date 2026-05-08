@@ -113,4 +113,24 @@ public class ApiClient
         var request = CreateRequest(HttpMethod.Delete, url, includeAuth: false);
         await SendAsync(request, redirectOnUnauthorized: false);
     }
+
+    public async Task<T> PublicGetWithHeadersAsync<T>(string url, Dictionary<string, string> headers)
+    {
+        var request = CreateRequest(HttpMethod.Get, url, includeAuth: false);
+        foreach (var header in headers)
+        {
+            request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+        return await SendAsync<T>(request, redirectOnUnauthorized: false);
+    }
+
+    public async Task<T> PublicPostWithHeadersAsync<T>(string url, object body, Dictionary<string, string> headers)
+    {
+        var request = CreateRequest(HttpMethod.Post, url, body, includeAuth: false);
+        foreach (var header in headers)
+        {
+            request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+        }
+        return await SendAsync<T>(request, redirectOnUnauthorized: false);
+    }
 }

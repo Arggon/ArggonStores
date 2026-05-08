@@ -69,26 +69,48 @@ builder.Services.AddInfrastructure(
     builder.Configuration,
     registerDbContext: !builder.Environment.IsEnvironment("Testing"));
 
-// JWT Authentication
-var jwtSecret = builder.Configuration["Jwt:Secret"]
-    ?? throw new InvalidOperationException("Jwt:Secret is not configured.");
+// JWT Authentication - skip in Testing environment
+var jwtSecret = builder.Configuration["Jwt:Secret"];
 var jwtIssuer = builder.Configuration["Jwt:Issuer"] ?? "ArggonStores";
 var jwtAudience = builder.Configuration["Jwt:Audience"] ?? "ArggonStores";
 
-builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
-    .AddJwtBearer(options =>
-    {
-        options.TokenValidationParameters = new TokenValidationParameters
+if (builder.Environment.IsEnvironment("Testing"))
+{
+    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        .AddJwtBearer(options =>
         {
-            ValidateIssuer = true,
-            ValidateAudience = true,
-            ValidateLifetime = true,
-            ValidateIssuerSigningKey = true,
-            ValidIssuer = jwtIssuer,
-            ValidAudience = jwtAudience,
-            IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
-        };
-    });
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = false,
+                ValidateAudience = false,
+                ValidateLifetime = false,
+                ValidateIssuerSigningKey = false,
+                SignatureValidator = (token, parameters) => new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(token)
+            };
+        });
+}
+else
+{
+    if (string.IsNullOrWhiteSpace(jwtSecret))
+    {
+        throw new InvalidOperationException("Jwt:Secret is not configured.");
+    }
+
+    builder.Services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+        .AddJwtBearer(options =>
+        {
+            options.TokenValidationParameters = new TokenValidationParameters
+            {
+                ValidateIssuer = true,
+                ValidateAudience = true,
+                ValidateLifetime = true,
+                ValidateIssuerSigningKey = true,
+                ValidIssuer = jwtIssuer,
+                ValidAudience = jwtAudience,
+                IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
+            };
+        });
+}
 
 builder.Services.AddAuthorization();
 
@@ -125,13 +147,19 @@ builder.Services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver
 builder.Services.AddScoped<StoreProductPriceService>();
 
 var mercadoPagoSettings = builder.Configuration.GetSection("PosSettings:MercadoPago");
-var mercadoPagoAccessToken = mercadoPagoSettings["AccessToken"]
-    ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__AccessToken")
-    ?? string.Empty;
+var envToken = Environment.GetEnvironmentVariable("MERCADOPAGO_ACCESS_TOKEN")
+    ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__AccessToken");
+var configToken = mercadoPagoSettings["AccessToken"];
+var mercadoPagoAccessToken = !string.IsNullOrWhiteSpace(envToken) ? envToken : configToken;
 
 if (!string.IsNullOrWhiteSpace(mercadoPagoAccessToken))
 {
     MercadoPagoConfig.AccessToken = mercadoPagoAccessToken;
+}
+else if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+{
+    throw new InvalidOperationException(
+        "MercadoPago AccessToken is not configured. Set MERCADOPAGO_ACCESS_TOKEN environment variable.");
 }
 
 var app = builder.Build();

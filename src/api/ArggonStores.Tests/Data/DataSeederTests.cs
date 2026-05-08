@@ -41,32 +41,10 @@ public class DataSeederTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task SeedAsync_Creates_Exactly_2_Users()
+    public async Task SeedAsync_Creates_Zero_Users_By_Default()
     {
         var count = await _context.Users.CountAsync();
-        Assert.Equal(2, count);
-    }
-
-    [Fact]
-    public async Task SeedAsync_Creates_Manager_User()
-    {
-        var manager = await _context.Users
-            .FirstOrDefaultAsync(u => u.Username == "manager1");
-        Assert.NotNull(manager);
-        Assert.Equal(UserRole.Manager, manager.Role);
-        Assert.True(manager.IsActive);
-        Assert.NotEmpty(manager.PasswordHash);
-    }
-
-    [Fact]
-    public async Task SeedAsync_Creates_Cashier_User()
-    {
-        var cashier = await _context.Users
-            .FirstOrDefaultAsync(u => u.Username == "cashier1");
-        Assert.NotNull(cashier);
-        Assert.Equal(UserRole.Cashier, cashier.Role);
-        Assert.True(cashier.IsActive);
-        Assert.NotEmpty(cashier.PasswordHash);
+        Assert.Equal(0, count);
     }
 
     [Fact]
@@ -88,7 +66,6 @@ public class DataSeederTests : IAsyncLifetime
         Assert.Equal(3.99m, product.Price);
         Assert.Equal(UnitType.Unit, product.UnitType);
 
-        // Verify stock is in StoreInventory, not Product
         var store = await _context.Stores.FirstOrDefaultAsync(s => s.Subdomain == "principal");
         Assert.NotNull(store);
         var inventory = await _context.StoreInventories
@@ -102,11 +79,6 @@ public class DataSeederTests : IAsyncLifetime
     {
         var store = await _context.Stores.FirstOrDefaultAsync(s => s.Subdomain == "principal");
         Assert.NotNull(store);
-
-        var manager = await _context.Users.FirstOrDefaultAsync(u => u.Username == "manager1");
-        var cashier = await _context.Users.FirstOrDefaultAsync(u => u.Username == "cashier1");
-        Assert.Equal(store!.Id, manager!.StoreId);
-        Assert.Equal(store.Id, cashier!.StoreId);
 
         var storeProductCount = await _context.StoreProducts.CountAsync(sp => sp.StoreId == store.Id && sp.IsActive);
         var inventoryCount = await _context.StoreInventories.CountAsync(si => si.StoreId == store.Id);
@@ -194,11 +166,10 @@ public class DataSeederTests : IAsyncLifetime
     [Fact]
     public async Task SeedAsync_Is_Idempotent_WhenCalledTwice()
     {
-        // Call seeder a second time — should not throw and should not duplicate data
         await DataSeeder.SeedAsync(_context);
 
         var userCount = await _context.Users.CountAsync();
-        Assert.Equal(2, userCount);
+        Assert.Equal(0, userCount);
 
         var productCount = await _context.Products.CountAsync();
         Assert.True(productCount >= 50);

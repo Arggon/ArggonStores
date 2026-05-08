@@ -22,9 +22,6 @@ public class OrderService
     public Task<EcommerceOrderDto> GetOrderAsync(string id)
         => _apiClient.GetAsync<EcommerceOrderDto>($"/api/storefront/orders/{id}");
 
-    public Task<EcommerceOrderDto> GetOrderStatusAsync(string token)
-        => _apiClient.PublicGetAsync<EcommerceOrderDto>($"/api/storefront/orders/status?token={Uri.EscapeDataString(token)}");
-
     public Task UpdateOrderStatusAsync(string id, string status)
         => _apiClient.PutAsync<object>($"/api/storefront/orders/{id}/status", new UpdateOrderStatusRequest { Status = status });
 }
