@@ -7,9 +7,10 @@ vi.mock('../services/api', () => ({
     get: vi.fn(),
     post: vi.fn(),
   },
+  publicPostWithHeaders: vi.fn(),
 }));
 
-import { publicApiClient } from '../services/api';
+import { publicApiClient, publicPostWithHeaders } from '../services/api';
 import {
   useCreateStorefrontOrder,
   useCreateStorefrontOrderPaymentPreference,
@@ -29,6 +30,7 @@ function createWrapper() {
 
 const mockApiGet = vi.mocked(publicApiClient.get);
 const mockApiPost = vi.mocked(publicApiClient.post);
+const mockPublicPostWithHeaders = vi.mocked(publicPostWithHeaders);
 
 describe('useStorefront', () => {
   beforeEach(() => {
@@ -131,29 +133,19 @@ describe('useStorefront', () => {
     expect(mockApiGet).not.toHaveBeenCalled();
   });
 
-  it('posts payment preference using order id and token', async () => {
-    mockApiPost.mockResolvedValue({ init_point: 'https://pay.example', preference_id: 'pref-1' });
+  it('posts payment preference with token', async () => {
+    mockPublicPostWithHeaders.mockResolvedValue({ init_point: 'https://pay.example', preference_id: 'pref-1' });
 
     const wrapper = createWrapper();
     const { result } = renderHook(() => useCreateStorefrontOrderPaymentPreference(), { wrapper });
 
     await result.current.mutateAsync({ orderId: 'order-1', token: 'tok_123' });
 
-    expect(mockApiPost).toHaveBeenCalledWith(
-      '/storefront/orders/order-1/payment-preference?token=tok_123',
+    expect(mockPublicPostWithHeaders).toHaveBeenCalledWith(
+      '/storefront/orders/order-1/payment-preference',
       {},
+      { 'X-Order-Token': 'tok_123' },
     );
-  });
-
-  it('posts payment preference without token when token is omitted', async () => {
-    mockApiPost.mockResolvedValue({ init_point: 'https://pay.example', preference_id: 'pref-1' });
-
-    const wrapper = createWrapper();
-    const { result } = renderHook(() => useCreateStorefrontOrderPaymentPreference(), { wrapper });
-
-    await result.current.mutateAsync({ orderId: 'order-1' });
-
-    expect(mockApiPost).toHaveBeenCalledWith('/storefront/orders/order-1/payment-preference', {});
   });
 
   it('does not fetch storefront order when order id is empty', () => {

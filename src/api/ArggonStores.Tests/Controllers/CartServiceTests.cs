@@ -82,7 +82,7 @@ public class CartServiceTests : IAsyncLifetime
     // ── GetCartById ──────────────────────────────────────────────────
 
     [Fact]
-    public async Task GetCartById_ExistingCart_ReturnsEcommerceCartDto()
+    public async Task GetCartById_ExistingCart_ReturnsPublicCartDto()
     {
         var createRequest = new CreateOrUpdateCartRequest
         {
@@ -93,16 +93,16 @@ public class CartServiceTests : IAsyncLifetime
             ]
         };
 
-        var createResponse = await _client.PostAsJsonAsync("/api/storefront/carts", createRequest);
+        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", createRequest);
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
 
-        var createdCart = await createResponse.Content.ReadFromJsonAsync<EcommerceCartDto>(JsonOptions);
+        var createdCart = await createResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
         Assert.NotNull(createdCart);
 
-        var getResponse = await _client.GetAsync($"/api/storefront/carts/{createdCart.Id}");
+        var getResponse = await _client.GetAsync($"/api/storefront/carts/{createdCart.Id}?subdomain={StoreSubdomain}");
 
         Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
-        var cart = await getResponse.Content.ReadFromJsonAsync<EcommerceCartDto>(JsonOptions);
+        var cart = await getResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
         Assert.NotNull(cart);
         Assert.Equal(createdCart.Id, cart.Id);
         Assert.Equal(2, cart.Items.Count);
@@ -111,14 +111,14 @@ public class CartServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetCartById_NonExistentCart_Returns404()
     {
-        var response = await _client.GetAsync($"/api/storefront/carts/{Guid.NewGuid()}");
+        var response = await _client.GetAsync($"/api/storefront/carts/{Guid.NewGuid()}?subdomain={StoreSubdomain}");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
     public async Task GetCartById_IsAnonymous_NoAuthRequired()
     {
-        var response = await _client.GetAsync($"/api/storefront/carts/{Guid.NewGuid()}");
+        var response = await _client.GetAsync($"/api/storefront/carts/{Guid.NewGuid()}?subdomain={StoreSubdomain}");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
@@ -136,14 +136,13 @@ public class CartServiceTests : IAsyncLifetime
             ]
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/carts", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
-        var cart = await response.Content.ReadFromJsonAsync<EcommerceCartDto>(JsonOptions);
+        var cart = await response.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
         Assert.NotNull(cart);
         Assert.NotEqual(Guid.Empty, cart.Id);
-        Assert.Equal("test@example.com", cart.CustomerEmail);
         Assert.Single(cart.Items);
 
         var item = cart.Items[0];
@@ -178,11 +177,11 @@ public class CartServiceTests : IAsyncLifetime
             ]
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/carts", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
-        var cart = await response.Content.ReadFromJsonAsync<EcommerceCartDto>(JsonOptions);
+        var cart = await response.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
         Assert.NotNull(cart);
         Assert.Equal(2, cart.Items.Count);
 
@@ -204,8 +203,8 @@ public class CartServiceTests : IAsyncLifetime
             Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
         };
 
-        var createResponse = await _client.PostAsJsonAsync("/api/storefront/carts", createRequest);
-        var createdCart = await createResponse.Content.ReadFromJsonAsync<EcommerceCartDto>(JsonOptions);
+        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", createRequest);
+        var createdCart = await createResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
         Assert.NotNull(createdCart);
 
         var updateRequest = new CreateOrUpdateCartRequest
@@ -218,14 +217,13 @@ public class CartServiceTests : IAsyncLifetime
             ]
         };
 
-        var updateResponse = await _client.PostAsJsonAsync("/api/storefront/carts", updateRequest);
+        var updateResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", updateRequest);
 
         Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
 
-        var updatedCart = await updateResponse.Content.ReadFromJsonAsync<EcommerceCartDto>(JsonOptions);
+        var updatedCart = await updateResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
         Assert.NotNull(updatedCart);
         Assert.Equal(createdCart.Id, updatedCart.Id);
-        Assert.Equal("updated@example.com", updatedCart.CustomerEmail);
         Assert.Single(updatedCart.Items);
         Assert.Equal(ProductMilkId, updatedCart.Items[0].ProductId);
         Assert.Equal(3m, updatedCart.Items[0].Quantity);
@@ -245,7 +243,7 @@ public class CartServiceTests : IAsyncLifetime
             Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/carts", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
@@ -259,7 +257,7 @@ public class CartServiceTests : IAsyncLifetime
             Items = []
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/carts", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
@@ -271,7 +269,7 @@ public class CartServiceTests : IAsyncLifetime
             Items = [new CartLineRequest { ProductId = ProductInactiveId, Quantity = 1m }]
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/carts", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
@@ -283,7 +281,7 @@ public class CartServiceTests : IAsyncLifetime
             Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 9999m }]
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/carts", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
@@ -295,7 +293,7 @@ public class CartServiceTests : IAsyncLifetime
             Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 0m }]
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/carts", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
@@ -307,7 +305,7 @@ public class CartServiceTests : IAsyncLifetime
             Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = -1m }]
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/carts", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
@@ -319,7 +317,7 @@ public class CartServiceTests : IAsyncLifetime
             Items = [new CartLineRequest { ProductId = Guid.NewGuid(), Quantity = 1m }]
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/carts", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
@@ -331,7 +329,7 @@ public class CartServiceTests : IAsyncLifetime
             Items = [new CartLineRequest { ProductId = ProductOutOfStockId, Quantity = 1m }]
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/carts", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
@@ -343,7 +341,7 @@ public class CartServiceTests : IAsyncLifetime
             Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/carts", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
@@ -359,7 +357,7 @@ public class CartServiceTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
-        var cart = await response.Content.ReadFromJsonAsync<EcommerceCartDto>(JsonOptions);
+        var cart = await response.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
         Assert.NotNull(cart);
 
         using var scope = _factory.Services.CreateScope();
@@ -370,16 +368,15 @@ public class CartServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UpsertCart_WithSubdomainHeader_AssociatesCartWithStore()
+    public async Task UpsertCart_WithSubdomainQueryOnHttpRequestMessage_AssociatesCartWithStore()
     {
-        using var requestMessage = new HttpRequestMessage(HttpMethod.Post, "/api/storefront/carts")
+        using var requestMessage = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/carts?subdomain={StoreSubdomain}")
         {
             Content = JsonContent.Create(new CreateOrUpdateCartRequest
             {
                 Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
             })
         };
-        requestMessage.Headers.Add("X-Store-Subdomain", StoreSubdomain);
 
         var response = await _client.SendAsync(requestMessage);
 
@@ -387,7 +384,7 @@ public class CartServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UpsertCart_WithUnknownSubdomain_Returns400()
+    public async Task UpsertCart_WithUnknownSubdomain_Returns404()
     {
         var request = new CreateOrUpdateCartRequest
         {
@@ -396,7 +393,7 @@ public class CartServiceTests : IAsyncLifetime
 
         var response = await _client.PostAsJsonAsync("/api/storefront/carts?subdomain=missing-store", request);
 
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]

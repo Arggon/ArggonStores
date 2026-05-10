@@ -9,6 +9,7 @@ using ArggonStores.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -38,6 +39,7 @@ public class OrderServiceTests : IAsyncLifetime
     private static readonly Guid CartEmptyId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
     private static readonly Guid SeededOrderId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
     private static readonly Guid StoreId = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
+    private const string StoreSubdomain = "order-test-store";
 
     public OrderServiceTests()
     {
@@ -62,7 +64,9 @@ public class OrderServiceTests : IAsyncLifetime
                 {
                     var dbName = $"OrderTestDb_{Guid.NewGuid()}";
                     services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
+                        options
+                            .UseInMemoryDatabase(dbName)
+                            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
                 });
             });
     }
@@ -108,26 +112,32 @@ public class OrderServiceTests : IAsyncLifetime
             FulfillmentMethod = FulfillmentMethod.Pickup
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/orders", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
 
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
 
-        var order = await response.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
+        var order = await response.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
         Assert.NotNull(order);
-        Assert.Equal(CartWithItemsId, order.SourceCartId);
-        Assert.Equal("John Doe", order.CustomerName);
-        Assert.Equal("john@example.com", order.CustomerEmail);
+        Assert.NotEqual(Guid.Empty, order.Id);
+        Assert.False(string.IsNullOrWhiteSpace(order.OrderToken));
         Assert.Equal("PendingPayment", order.Status);
         Assert.Equal("Pending", order.PaymentStatus);
-        Assert.Equal(3.99m, order.SubTotal);
-        Assert.Equal(0.40m, order.TaxTotal);
         Assert.Equal(4.39m, order.Total);
-        Assert.Single(order.Items);
 
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        var storedOrder = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
+        var storedOrder = await context.EcommerceOrders
+            .AsNoTracking()
+            .Include(o => o.Items)
+            .SingleAsync(o => o.Id == order.Id);
         Assert.Equal(StoreId, storedOrder.StoreId);
+        Assert.Equal(CartWithItemsId, storedOrder.SourceCartId);
+        Assert.Equal("John Doe", storedOrder.CustomerName);
+        Assert.Equal("john@example.com", storedOrder.CustomerEmail);
+        Assert.Equal(3.99m, storedOrder.SubTotal);
+        Assert.Equal(0.40m, storedOrder.TaxTotal);
+        Assert.Equal(4.39m, storedOrder.Total);
+        Assert.Single(storedOrder.Items);
     }
 
     [Fact]
@@ -141,7 +151,7 @@ public class OrderServiceTests : IAsyncLifetime
             FulfillmentMethod = FulfillmentMethod.Pickup
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/orders", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -157,7 +167,7 @@ public class OrderServiceTests : IAsyncLifetime
             FulfillmentMethod = FulfillmentMethod.Pickup
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/orders", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -173,7 +183,7 @@ public class OrderServiceTests : IAsyncLifetime
             FulfillmentMethod = FulfillmentMethod.Pickup
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/orders", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -189,7 +199,7 @@ public class OrderServiceTests : IAsyncLifetime
             FulfillmentMethod = FulfillmentMethod.Pickup
         };
 
-        var response = await _client.PostAsJsonAsync("/api/storefront/orders", request);
+        var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -342,9 +352,9 @@ public class OrderServiceTests : IAsyncLifetime
             CustomerEmail = "stock@test.com",
             FulfillmentMethod = FulfillmentMethod.Pickup
         };
-        var createResponse = await _client.PostAsJsonAsync("/api/storefront/orders", createRequest);
+        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", createRequest);
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
-        var createdOrder = await createResponse.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
+        var createdOrder = await createResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
         Assert.NotNull(createdOrder);
 
         var productBefore = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
@@ -487,8 +497,8 @@ public class OrderServiceTests : IAsyncLifetime
             CustomerEmail = "refund@test.com",
             FulfillmentMethod = FulfillmentMethod.Pickup
         };
-        var createResponse = await _client.PostAsJsonAsync("/api/storefront/orders", createRequest);
-        var createdOrder = await createResponse.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
+        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", createRequest);
+        var createdOrder = await createResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
         Assert.NotNull(createdOrder);
 
         await _client.PutAsJsonAsync(
@@ -551,7 +561,7 @@ public class OrderServiceTests : IAsyncLifetime
             Id = StoreId,
             Name = "Order Test Store",
             Address = "456 Checkout Rd",
-            Subdomain = "order-test-store",
+            Subdomain = StoreSubdomain,
             IsActive = true,
             CreatedAt = now,
             UpdatedAt = now
@@ -659,6 +669,7 @@ public class OrderServiceTests : IAsyncLifetime
         var cartEmpty = new EcommerceCart
         {
             Id = CartEmptyId,
+            StoreId = StoreId,
             CustomerEmail = "empty@example.com",
             SubTotal = 0m,
             TaxTotal = 0m,
