@@ -298,7 +298,7 @@ private async Task<PaymentTransaction?> GetExistingValidTransactionAsync(Guid or
 
     private string ResolveApiBaseUrl()
     {
-        var configuredValue = Environment.GetEnvironmentVariable("ARGGONSTORES_API_BASE_URL");
+        var configuredValue = _posSettings.ApiBaseUrl;
         return NormalizeBaseUrl(configuredValue, DefaultApiBaseUrl);
     }
 

@@ -1,5 +1,6 @@
 using ArggonStores.Application.DTOs;
 using ArggonStores.Application.Services;
+using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using System.Security.Claims;
@@ -18,6 +19,7 @@ public class StorefrontController : ControllerBase
     private readonly OrderService _orderService;
     private readonly PaymentService _paymentService;
     private readonly PosDbContext _context;
+    private readonly PosSettings _posSettings;
     private readonly ILogger<StorefrontController> _logger;
 
     public StorefrontController(
@@ -26,6 +28,7 @@ public class StorefrontController : ControllerBase
         OrderService orderService,
         PaymentService paymentService,
         PosDbContext context,
+        PosSettings posSettings,
         ILogger<StorefrontController> logger)
     {
         _productService = productService;
@@ -33,6 +36,7 @@ public class StorefrontController : ControllerBase
         _orderService = orderService;
         _paymentService = paymentService;
         _context = context;
+        _posSettings = posSettings;
         _logger = logger;
     }
 
@@ -411,7 +415,7 @@ public class StorefrontController : ControllerBase
                 "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
                 orderId, !string.IsNullOrWhiteSpace(initPoint), preferenceId);
 
-            return Ok(new { init_point = initPoint, preference_id = preferenceId });
+            return Ok(new { init_point = initPoint, preference_id = preferenceId, public_key = _posSettings.MercadoPago.PublicKey });
         }
         catch (InvalidOperationException ex)
         {
