@@ -156,25 +156,65 @@ public class MercadoPagoWebhookController : ControllerBase
 
     private bool IsValidSignature(string webhookSecret, string rawBody)
     {
-        var timestamp = Request.Headers["x-timestamp"].ToString();
         var signatureHeader = Request.Headers["x-signature"].ToString();
+        var requestId = Request.Headers["x-request-id"].ToString();
 
-        if (string.IsNullOrWhiteSpace(timestamp) || string.IsNullOrWhiteSpace(signatureHeader))
+        if (string.IsNullOrWhiteSpace(signatureHeader))
         {
             return false;
         }
 
-        var providedSignature = ExtractSignature(signatureHeader);
-        if (string.IsNullOrWhiteSpace(providedSignature))
+        if (!TryParseSignatureHeader(signatureHeader, out var ts, out var providedSignature))
         {
             return false;
         }
+
+        var parts = new List<string>();
+        var dataId = Request.Query["data.id"].ToString().Trim();
+
+        if (!string.IsNullOrWhiteSpace(dataId))
+            parts.Add($"id:{dataId.ToLowerInvariant()}");
+
+        if (!string.IsNullOrWhiteSpace(requestId))
+            parts.Add($"request-id:{requestId}");
+
+        parts.Add($"ts:{ts}");
+
+        var manifest = string.Join(';', parts) + ";";
 
         using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(webhookSecret));
-        var payload = Encoding.UTF8.GetBytes(string.Concat(timestamp, rawBody));
-        var computedSignature = Convert.ToHexString(hmac.ComputeHash(payload)).ToLowerInvariant();
+        var computedSignature = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(manifest)))
+            .ToLowerInvariant();
 
         return FixedTimeEquals(providedSignature, computedSignature);
+    }
+
+    private static bool TryParseSignatureHeader(string header, out string timestamp, out string signature)
+    {
+        timestamp = "";
+        signature = "";
+
+        if (string.IsNullOrWhiteSpace(header))
+            return false;
+
+        var parts = header.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        foreach (var part in parts)
+        {
+            var separatorIndex = part.IndexOf('=');
+            if (separatorIndex <= 0)
+                continue;
+
+            var name = part[..separatorIndex].Trim();
+            var value = part[(separatorIndex + 1)..].Trim();
+
+            if (string.Equals(name, "ts", StringComparison.OrdinalIgnoreCase))
+                timestamp = value;
+            else if (string.Equals(name, "v1", StringComparison.OrdinalIgnoreCase)
+                    || string.Equals(name, "sha256", StringComparison.OrdinalIgnoreCase))
+                signature = value;
+        }
+
+        return !string.IsNullOrWhiteSpace(timestamp) && !string.IsNullOrWhiteSpace(signature);
     }
 
     private static MercadoPagoWebhookNotification? ParseNotification(string rawBody)
