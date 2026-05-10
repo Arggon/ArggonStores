@@ -101,9 +101,17 @@ POSTGRES_PASSWORD=pos_dev_password
 # JWT configuration (change in production)
 JWT_SECRET=your-256-bit-secret-key-here-for-development
 
-# Application URLs (for API to redirect after payment)
+# IMPORTANT: Must be a public HTTPS URL for MercadoPago webhooks - localhost won't work!
 ARGGONSTORES_STOREFRONT_BASE_URL=http://localhost:$WEB_PORT
 ARGGONSTORES_API_BASE_URL=http://localhost:$API_PORT
+
+# MercadoPago configuration (obtain from https://www.mercadopago.com/developers/panel)
+# Access Token: Keep SECRET - server-side only
+# Public Key: Safe to expose in frontend - for payment brick initialization
+# Webhook Secret: Keep SECRET - for webhook signature verification
+MERCADOPAGO_ACCESS_TOKEN=YOUR_ACCESS_TOKEN_HERE
+MERCADOPAGO_PUBLIC_KEY=YOUR_PUBLIC_KEY_HERE
+MERCADOPAGO_WEBHOOK_SECRET=YOUR_WEBHOOK_SECRET_HERE
 EOF
 
 echo -e "${GREEN}✓ Created $ENV_FILE${NC}"
