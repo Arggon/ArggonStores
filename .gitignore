@@ -38,5 +38,3 @@ src/web/tsconfig.tsbuildinfo
 .worktrees/
 UPI/
 
-# Local credentials (never commit)
-.mercadopagoIntegracion/
