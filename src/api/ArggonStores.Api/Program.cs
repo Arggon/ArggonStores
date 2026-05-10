@@ -61,7 +61,28 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
-builder.Services.AddSingleton(sp => sp.GetRequiredService<IOptions<PosSettings>>().Value);
+builder.Services.AddSingleton(sp =>
+{
+    var posSettings = sp.GetRequiredService<IOptions<PosSettings>>().Value;
+    var mercadoPagoSection = builder.Configuration.GetSection("PosSettings:MercadoPago");
+    var envAccessToken = Environment.GetEnvironmentVariable("MERCADOPAGO_ACCESS_TOKEN")
+        ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__AccessToken");
+    var envPublicKey = Environment.GetEnvironmentVariable("MERCADOPAGO_PUBLIC_KEY")
+        ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__PublicKey");
+    var envWebhookSecret = Environment.GetEnvironmentVariable("MERCADOPAGO_WEBHOOK_SECRET")
+        ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__WebhookSecret");
+    var envApiBaseUrl = Environment.GetEnvironmentVariable("ARGGONSTORES_API_BASE_URL")
+        ?? Environment.GetEnvironmentVariable("PosSettings__ApiBaseUrl");
+    if (!string.IsNullOrWhiteSpace(envAccessToken))
+        posSettings.MercadoPago.AccessToken = envAccessToken;
+    if (!string.IsNullOrWhiteSpace(envPublicKey))
+        posSettings.MercadoPago.PublicKey = envPublicKey;
+    if (!string.IsNullOrWhiteSpace(envWebhookSecret))
+        posSettings.MercadoPago.WebhookSecret = envWebhookSecret;
+    if (!string.IsNullOrWhiteSpace(envApiBaseUrl))
+        posSettings.ApiBaseUrl = envApiBaseUrl;
+    return posSettings;
+});
 builder.Services.AddSingleton(_ => new PaymentClient());
 builder.Services.AddScoped(_ => new PreferenceClient());
 
@@ -147,19 +168,94 @@ builder.Services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver
 builder.Services.AddScoped<StoreProductPriceService>();
 
 var mercadoPagoSettings = builder.Configuration.GetSection("PosSettings:MercadoPago");
-var envToken = Environment.GetEnvironmentVariable("MERCADOPAGO_ACCESS_TOKEN")
+var envAccessToken = Environment.GetEnvironmentVariable("MERCADOPAGO_ACCESS_TOKEN")
     ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__AccessToken");
-var configToken = mercadoPagoSettings["AccessToken"];
-var mercadoPagoAccessToken = !string.IsNullOrWhiteSpace(envToken) ? envToken : configToken;
+var envPublicKey = Environment.GetEnvironmentVariable("MERCADOPAGO_PUBLIC_KEY")
+    ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__PublicKey");
+var envWebhookSecret = Environment.GetEnvironmentVariable("MERCADOPAGO_WEBHOOK_SECRET")
+    ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__WebhookSecret");
+var configAccessToken = mercadoPagoSettings["AccessToken"];
+var configPublicKey = mercadoPagoSettings["PublicKey"];
+var configWebhookSecret = mercadoPagoSettings["WebhookSecret"];
+
+var mercadoPagoAccessToken = !string.IsNullOrWhiteSpace(envAccessToken) ? envAccessToken : configAccessToken;
+var mercadoPagoPublicKey = !string.IsNullOrWhiteSpace(envPublicKey) ? envPublicKey : configPublicKey;
+var mercadoPagoWebhookSecret = !string.IsNullOrWhiteSpace(envWebhookSecret) ? envWebhookSecret : configWebhookSecret;
+
+// Validate MercadoPago configuration - fail fast in production
+var isProduction = !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing");
 
 if (!string.IsNullOrWhiteSpace(mercadoPagoAccessToken))
 {
+    if (isProduction && IsPlaceholderValue(mercadoPagoAccessToken))
+    {
+        throw new InvalidOperationException(
+            "MercadoPago AccessToken has placeholder value. Set MERCADOPAGO_ACCESS_TOKEN to a valid token.");
+    }
     MercadoPagoConfig.AccessToken = mercadoPagoAccessToken;
 }
-else if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+else if (isProduction)
 {
     throw new InvalidOperationException(
         "MercadoPago AccessToken is not configured. Set MERCADOPAGO_ACCESS_TOKEN environment variable.");
+}
+
+if (isProduction)
+{
+    if (string.IsNullOrWhiteSpace(mercadoPagoPublicKey))
+    {
+        throw new InvalidOperationException(
+            "MercadoPago PublicKey is not configured. Set MERCADOPAGO_PUBLIC_KEY.");
+    }
+    if (IsPlaceholderValue(mercadoPagoPublicKey))
+    {
+        throw new InvalidOperationException(
+            "MercadoPago PublicKey has placeholder value. Set MERCADOPAGO_PUBLIC_KEY.");
+    }
+
+    if (string.IsNullOrWhiteSpace(mercadoPagoWebhookSecret))
+    {
+        throw new InvalidOperationException(
+            "MercadoPago WebhookSecret is not configured. Webhook authentication will fail. Set MERCADOPAGO_WEBHOOK_SECRET.");
+    }
+    if (IsPlaceholderValue(mercadoPagoWebhookSecret))
+    {
+        throw new InvalidOperationException(
+            "MercadoPago WebhookSecret has placeholder value. Set MERCADOPAGO_WEBHOOK_SECRET.");
+    }
+}
+
+var configApiBaseUrl = builder.Configuration["PosSettings:ApiBaseUrl"]
+    ?? builder.Configuration["ARGGONSTORES_API_BASE_URL"];
+var apiBaseUrl = Environment.GetEnvironmentVariable("ARGGONSTORES_API_BASE_URL")
+    ?? Environment.GetEnvironmentVariable("PosSettings__ApiBaseUrl")
+    ?? configApiBaseUrl;
+
+if (isProduction)
+{
+    if (string.IsNullOrWhiteSpace(apiBaseUrl))
+    {
+        throw new InvalidOperationException(
+            "ARGGONSTORES_API_BASE_URL is not configured. Set a public HTTPS URL for webhook delivery.");
+    }
+    if (apiBaseUrl.Contains("localhost", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException(
+            "ARGGONSTORES_API_BASE_URL contains 'localhost'. Set a public HTTPS URL for webhook delivery.");
+    }
+    if (!apiBaseUrl.StartsWith("https://", StringComparison.OrdinalIgnoreCase))
+    {
+        throw new InvalidOperationException(
+            "ARGGONSTORES_API_BASE_URL must use HTTPS. Set a public HTTPS URL for webhook delivery.");
+    }
+}
+else if (string.IsNullOrWhiteSpace(apiBaseUrl))
+{
+    Console.WriteLine("WARNING: ARGGONSTORES_API_BASE_URL is not configured. Webhooks will use localhost fallback.");
+}
+else if (apiBaseUrl.Contains("localhost", StringComparison.OrdinalIgnoreCase))
+{
+    Console.WriteLine("WARNING: ARGGONSTORES_API_BASE_URL contains 'localhost'. MercadoPago webhooks will not be delivered.");
 }
 
 var app = builder.Build();
@@ -192,4 +288,19 @@ if (!app.Environment.IsEnvironment("Testing"))
 
 app.Run();
 
-public partial class Program { }
+public partial class Program
+{
+    private static bool IsPlaceholderValue(string value)
+    {
+        var trimmed = value.Trim();
+        return string.Equals(trimmed, "YOUR_ACCESS_TOKEN", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "YOUR_ACCESS_TOKEN_HERE", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "YOUR_PUBLIC_KEY", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "YOUR_PUBLIC_KEY_HERE", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "YOUR_WEBHOOK_SECRET", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(trimmed, "YOUR_WEBHOOK_SECRET_HERE", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("TEST_TOKEN_", StringComparison.OrdinalIgnoreCase)
+            || trimmed.StartsWith("access_token=", StringComparison.OrdinalIgnoreCase)
+            || trimmed.Contains("xxxxxxxx");
+    }
+}
