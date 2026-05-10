@@ -8,6 +8,7 @@ public class PosSettings
     public string CurrencyCode { get; set; } = "USD";
     public decimal DefaultTaxRate { get; set; } = 0.08m;
     public string TerminalId { get; set; } = "T001";
+    public string ApiBaseUrl { get; set; } = "http://localhost:5000";
     public MercadoPagoSettings MercadoPago { get; set; } = new();
 
     public class MercadoPagoSettings
