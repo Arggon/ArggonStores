@@ -6,7 +6,7 @@ import {
   useStorefrontProducts,
   useUpsertStorefrontCart,
 } from '../hooks/useStorefront';
-import { ApiError, publicApiClient } from '../services/api';
+import { ApiError, publicApiClient, publicPostWithHeaders, publicGetWithHeaders } from '../services/api';
 import type {
   CreateStoreOrderRequest,
   FulfillmentMethod,
@@ -85,7 +85,7 @@ export default function Storefront() {
     pageSize: 24,
   }, subdomain);
   const upsertCart = useUpsertStorefrontCart(subdomain);
-  const createOrder = useCreateStorefrontOrder();
+  const createOrder = useCreateStorefrontOrder(subdomain);
   const createPaymentPreference = useCreateStorefrontOrderPaymentPreference();
 
   useEffect(() => {
@@ -103,8 +103,9 @@ export default function Storefront() {
         }
 
         try {
-          const order = await publicApiClient.get<StorefrontOrder>(
-            `/storefront/orders/status?token=${encodeURIComponent(token)}`,
+          const order = await publicGetWithHeaders<StorefrontOrder>(
+            '/storefront/orders/status',
+            { 'X-Order-Token': token },
           );
           setCompletedOrder(order);
           localStorage.removeItem('storefront_order_token');

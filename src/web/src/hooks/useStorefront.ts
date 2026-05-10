@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { publicApiClient } from '../services/api';
+import { publicApiClient, publicPostWithHeaders } from '../services/api';
 import type { PaginatedResponse } from '../types/product';
 import type {
   CreateOrUpdateCartRequest,
@@ -46,10 +46,12 @@ export function useUpsertStorefrontCart(subdomain?: string) {
   });
 }
 
-export function useCreateStorefrontOrder() {
+export function useCreateStorefrontOrder(subdomain?: string) {
   return useMutation({
-    mutationFn: (data: CreateStoreOrderRequest) =>
-      publicApiClient.post<StorefrontOrder>('/storefront/orders', data),
+    mutationFn: (data: CreateStoreOrderRequest) => {
+      const queryParams = subdomain ? `?subdomain=${subdomain}` : '';
+      return publicApiClient.post<StorefrontOrder>(`/storefront/orders${queryParams}`, data);
+    },
   });
 }
 
@@ -63,13 +65,12 @@ export function useGetStorefrontOrder(orderId: string, enabled = true) {
 
 export function useCreateStorefrontOrderPaymentPreference() {
   return useMutation({
-    mutationFn: ({ orderId, token }: { orderId: string; token?: string }) => {
-      const params = new URLSearchParams();
-      if (token) params.set('token', token);
-      const query = params.toString();
-      return publicApiClient.post<{ init_point: string; preference_id: string }>(
-        `/storefront/orders/${orderId}/payment-preference${query ? `?${query}` : ''}`,
-        {}
+    mutationFn: ({ orderId, token }: { orderId: string; token: string }) => {
+      if (!token) throw new Error('Order token is required');
+      return publicPostWithHeaders<{ init_point: string; preference_id: string }>(
+        `/storefront/orders/${orderId}/payment-preference`,
+        {},
+        { 'X-Order-Token': token }
       );
     },
   });

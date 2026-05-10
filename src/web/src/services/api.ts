@@ -90,3 +90,23 @@ export async function registerStore(data: RegisterStoreRequest): Promise<Registe
 }
 
 export const publicApiClient = { get: publicGet, post: publicPost, registerStore }
+
+export async function publicPostWithHeaders<T>(url: string, body: unknown, headers: Record<string, string> = {}): Promise<T> {
+  const res = await request(
+    url,
+    { method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) },
+    false,
+    false,
+  )
+  return res.json()
+}
+
+export async function publicGetWithHeaders<T>(url: string, headers: Record<string, string> = {}): Promise<T> {
+  const res = await request(
+    url,
+    { method: 'GET', headers: { ...headers } },
+    false,
+    false,
+  )
+  return res.json()
+}
