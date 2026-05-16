@@ -169,7 +169,7 @@
         apiError = null;
         try
         {
-            catalog = await ProductService.GetCatalogAsync();
+            catalog = (await ProductService.GetCatalogAsync()).Data ?? new List<ProductDto>();
         }
         catch (Exception ex)
         {

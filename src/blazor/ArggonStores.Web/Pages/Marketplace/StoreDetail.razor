@@ -88,7 +88,7 @@
         {
             isLoading = true;
             loadError = null;
-            store = await StoreService.GetPublicStoreAsync(Subdomain);
+            store = (await StoreService.GetPublicStoreAsync(Subdomain)).Data;
         }
         catch
         {

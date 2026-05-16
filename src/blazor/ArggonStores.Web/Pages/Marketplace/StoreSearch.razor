@@ -179,7 +179,7 @@
         {
             isLoading = true;
             storesLoadError = null;
-            stores = await StoreService.GetPublicStoresAsync();
+            stores = (await StoreService.GetPublicStoresAsync()).Data ?? new List<PublicStoreDto>();
             // If query param present, execute product search
             if (!string.IsNullOrWhiteSpace(search))
             {
@@ -211,15 +211,15 @@
         isSearchingProducts = true;
         productSearchError = null;
 
-        try
+try
         {
-            var results = await StoreService.SearchMarketplaceAsync(query);
+            var productResult = await StoreService.SearchMarketplaceAsync(query);
             if (requestId != latestSearchRequestId)
             {
                 return;
             }
 
-            productResults = results;
+            productResults = productResult.Data ?? new List<SearchResult>();
         }
         catch
         {

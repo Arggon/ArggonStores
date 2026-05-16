@@ -5,23 +5,45 @@ namespace ArggonStores.Web.Services;
 public class OrderService
 {
     private readonly ApiClient _apiClient;
+    private readonly QueryCacheService _cache;
 
-    public OrderService(ApiClient apiClient)
+    public OrderService(ApiClient apiClient, QueryCacheService cache)
     {
         _apiClient = apiClient;
+        _cache = cache;
     }
 
-    public Task<PaginatedResponse<EcommerceOrderDto>> GetOrdersAsync(int page = 1, int pageSize = 20, string? status = null, string? fulfillmentMethod = null)
+    private static readonly QueryOptions OrderListOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(2),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10),
+        RetryCount = 3,
+    };
+
+    public Task<QueryResult<PaginatedResponse<EcommerceOrderDto>>> GetOrdersAsync(
+        int page = 1, int pageSize = 20, string? status = null, string? fulfillmentMethod = null)
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(status)) query += $"&status={status}";
         if (!string.IsNullOrEmpty(fulfillmentMethod)) query += $"&fulfillmentMethod={fulfillmentMethod}";
-        return _apiClient.GetAsync<PaginatedResponse<EcommerceOrderDto>>("/api/storefront/orders" + query);
+        var key = QueryKeys.Orders(new { page, pageSize, status, fulfillmentMethod });
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<PaginatedResponse<EcommerceOrderDto>>("/api/storefront/orders" + query),
+            OrderListOptions);
     }
 
-    public Task<EcommerceOrderDto> GetOrderAsync(string id)
-        => _apiClient.GetAsync<EcommerceOrderDto>($"/api/storefront/orders/{id}");
+    public Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(string id)
+    {
+        var key = QueryKeys.Order(id);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<EcommerceOrderDto>($"/api/storefront/orders/{id}"),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(1), RetryCount = 2 });
+    }
 
     public Task UpdateOrderStatusAsync(string id, string status)
-        => _apiClient.PutAsync<object>($"/api/storefront/orders/{id}/status", new UpdateOrderStatusRequest { Status = status });
+    {
+        _cache.InvalidateByPrefix("orders");
+        _cache.Remove(QueryKeys.Order(id));
+        return _apiClient.PutAsync<object>($"/api/storefront/orders/{id}/status", new UpdateOrderStatusRequest { Status = status });
+    }
 }

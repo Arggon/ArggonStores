@@ -5,6 +5,7 @@
 @inject AuthState AuthState
 @inject ProductService ProductService
 @inject CategoryService CategoryService
+@inject BarcodeScanService BarcodeScanService
 
 <PageTitle>Inventario - ArggonStores Manager</PageTitle>
 
@@ -339,13 +340,22 @@
     private decimal modalPriceValue;
     private bool isSavingPrice = false;
 
-    protected override async Task OnInitializedAsync()
+protected override async Task OnInitializedAsync()
     {
         searchTimer = new System.Timers.Timer(500);
         searchTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadProducts);
         searchTimer.AutoReset = false;
 
+        BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
         await LoadCategories();
+        await LoadProducts();
+    }
+
+    private async void OnBarcodeScanned(object? sender, string barcode)
+    {
+        // Jump to the first page and search by barcode.
+        currentPage = 1;
+        search = barcode;
         await LoadProducts();
     }
 
@@ -354,23 +364,31 @@
         try
         {
             if (!string.IsNullOrEmpty(AuthState.StoreId))
-            {
+{
                 var response = await ProductService.GetProductsAsync(currentPage, pageSize, search, selectedCategoryId);
-                products = response.Items.ToList();
-                totalCount = response.TotalCount;
-                totalPages = response.TotalPages;
+                var data = response.Data;
+                if (data != null)
+                {
+                    products = data.Items.ToList();
+                    totalCount = data.TotalCount;
+                    totalPages = data.TotalPages;
+                }
 
                 // Load inventory data and merge with products
                 try
                 {
-                    var inventory = await StoreService.GetStoreInventoryAsync(AuthState.StoreId);
-                    foreach (var product in products)
+                    var inventoryResult = await StoreService.GetStoreInventoryAsync(AuthState.StoreId);
+                    if (inventoryResult.Data != null)
                     {
-                        var inv = inventory.FirstOrDefault(i => i.ProductId == product.Id);
-                        if (inv != null)
+                        var inventory = inventoryResult.Data;
+                        foreach (var product in products)
                         {
-                            product.Stock = inv.Stock;
-                            product.MinStock = inv.MinStock;
+                            var inv = inventory.FirstOrDefault(i => i.ProductId == product.Id);
+                            if (inv != null)
+                            {
+                                product.Stock = inv.Stock;
+                                product.MinStock = inv.MinStock;
+                            }
                         }
                     }
                 }
@@ -392,7 +410,7 @@
     {
         try
         {
-            categories = await CategoryService.GetCategoriesAsync();
+            categories = (await CategoryService.GetCategoriesAsync()).Data ?? new();
         }
         catch
         {
@@ -802,9 +820,10 @@
 
     private static string FormatMoney(decimal value) => $"${value:N2}";
 
-    public void Dispose()
+public void Dispose()
     {
         searchTimer?.Stop();
         searchTimer?.Dispose();
+        BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
     }
 }

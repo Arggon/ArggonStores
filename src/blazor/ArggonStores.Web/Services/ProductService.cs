@@ -5,60 +5,136 @@ namespace ArggonStores.Web.Services;
 public class ProductService
 {
     private readonly ApiClient _apiClient;
+    private readonly QueryCacheService _cache;
 
-    public ProductService(ApiClient apiClient)
+    public ProductService(ApiClient apiClient, QueryCacheService cache)
     {
         _apiClient = apiClient;
+        _cache = cache;
     }
 
-    public Task<PaginatedResponse<ProductDto>> GetProductsAsync(int page = 1, int pageSize = 20, string? search = null, string? categoryId = null)
+    private static readonly QueryOptions ProductListOptions = new()
+    {
+        StaleTime = TimeSpan.FromSeconds(30),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5),
+        RetryCount = 3,
+    };
+
+    private static readonly QueryOptions CatalogOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(5),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15),
+        RetryCount = 2,
+    };
+
+    public Task<QueryResult<PaginatedResponse<ProductDto>>> GetProductsAsync(
+        int page = 1, int pageSize = 20, string? search = null, string? categoryId = null)
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
         if (!string.IsNullOrEmpty(categoryId)) query += $"&categoryId={categoryId}";
-        return _apiClient.GetAsync<PaginatedResponse<ProductDto>>("/api/products" + query);
+        var key = QueryKeys.Products(new { page, pageSize, search, categoryId });
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<PaginatedResponse<ProductDto>>("/api/products" + query),
+            ProductListOptions);
     }
 
-    public Task<ProductDto> GetProductByBarcodeAsync(string barcode)
-        => _apiClient.GetAsync<ProductDto>($"/api/products/barcode/{Uri.EscapeDataString(barcode)}");
+    public Task<QueryResult<ProductDto>> GetProductByBarcodeAsync(string barcode)
+    {
+        var key = QueryKeys.ProductByBarcode(barcode);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<ProductDto>($"/api/products/barcode/{Uri.EscapeDataString(barcode)}"),
+            new QueryOptions { StaleTime = TimeSpan.FromSeconds(30), RetryCount = 3 });
+    }
 
-    public Task<ProductDto> GetProductAsync(string id)
-        => _apiClient.GetAsync<ProductDto>($"/api/products/{id}");
+    public Task<QueryResult<ProductDto>> GetProductAsync(string id)
+    {
+        var key = QueryKeys.Product(id);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<ProductDto>($"/api/products/{id}"),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
+    }
 
-    public Task<List<ProductDto>> GetCatalogAsync()
-        => _apiClient.GetAsync<List<ProductDto>>("/api/products/catalog");
+    public Task<QueryResult<List<ProductDto>>> GetCatalogAsync()
+    {
+        var key = QueryKeys.Catalog();
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<List<ProductDto>>("/api/products/catalog"),
+            CatalogOptions);
+    }
 
     public Task<ProductDetailDto> CreateProductAsync(CreateProductRequest request)
-        => _apiClient.PostAsync<ProductDetailDto>("/api/products", request);
+    {
+        _cache.InvalidateByPrefix("products");
+        return _apiClient.PostAsync<ProductDetailDto>("/api/products", request);
+    }
 
     public Task<ProductDetailDto> UpdateProductAsync(string id, UpdateProductRequest request)
-        => _apiClient.PutAsync<ProductDetailDto>($"/api/products/{id}", request);
+    {
+        _cache.InvalidateByPrefix("products");
+        _cache.Remove(QueryKeys.Product(id));
+        return _apiClient.PutAsync<ProductDetailDto>($"/api/products/{id}", request);
+    }
 
     public Task DeleteProductAsync(string id)
-        => _apiClient.DeleteAsync($"/api/products/{id}");
+    {
+        _cache.InvalidateByPrefix("products");
+        _cache.Remove(QueryKeys.Product(id));
+        return _apiClient.DeleteAsync($"/api/products/{id}");
+    }
 }
 
 public class CategoryService
 {
     private readonly ApiClient _apiClient;
+    private readonly QueryCacheService _cache;
 
-    public CategoryService(ApiClient apiClient)
+    public CategoryService(ApiClient apiClient, QueryCacheService cache)
     {
         _apiClient = apiClient;
+        _cache = cache;
     }
 
-    public Task<List<CategoryListDto>> GetCategoriesAsync()
-        => _apiClient.GetAsync<List<CategoryListDto>>("/api/categories");
+    private static readonly QueryOptions CategoryListOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(5),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30),
+        RetryCount = 2,
+    };
 
-    public Task<CategoryListDto> GetCategoryAsync(string id)
-        => _apiClient.GetAsync<CategoryListDto>($"/api/categories/{id}");
+    public Task<QueryResult<List<CategoryListDto>>> GetCategoriesAsync()
+    {
+        var key = QueryKeys.Categories();
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<List<CategoryListDto>>("/api/categories"),
+            CategoryListOptions);
+    }
+
+    public Task<QueryResult<CategoryListDto>> GetCategoryAsync(string id)
+    {
+        var key = QueryKeys.Category(id);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<CategoryListDto>($"/api/categories/{id}"),
+            CategoryListOptions);
+    }
 
     public Task<CategoryListDto> CreateCategoryAsync(CreateCategoryRequest request)
-        => _apiClient.PostAsync<CategoryListDto>("/api/categories", request);
+    {
+        _cache.InvalidateByPrefix("categories");
+        return _apiClient.PostAsync<CategoryListDto>("/api/categories", request);
+    }
 
     public Task<CategoryListDto> UpdateCategoryAsync(string id, UpdateCategoryRequest request)
-        => _apiClient.PutAsync<CategoryListDto>($"/api/categories/{id}", request);
+    {
+        _cache.InvalidateByPrefix("categories");
+        _cache.Remove(QueryKeys.Category(id));
+        return _apiClient.PutAsync<CategoryListDto>($"/api/categories/{id}", request);
+    }
 
     public Task DeleteCategoryAsync(string id)
-        => _apiClient.DeleteAsync($"/api/categories/{id}");
+    {
+        _cache.InvalidateByPrefix("categories");
+        _cache.Remove(QueryKeys.Category(id));
+        return _apiClient.DeleteAsync($"/api/categories/{id}");
+    }
 }

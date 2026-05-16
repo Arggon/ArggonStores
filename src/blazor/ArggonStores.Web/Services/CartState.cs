@@ -6,7 +6,7 @@ namespace ArggonStores.Web.Services;
 
 public class CartState
 {
-    private readonly IJSRuntime _jsRuntime;
+    private readonly IJSInProcessRuntime _jsRuntime;
     private const string StorageKey = "pos_cart";
     private List<CartItem> _items = new();
 
@@ -15,14 +15,14 @@ public class CartState
 
     public CartState(IJSRuntime jsRuntime)
     {
-        _jsRuntime = jsRuntime;
+        _jsRuntime = (IJSInProcessRuntime)jsRuntime;
     }
 
     public async Task InitializeAsync()
     {
         try
         {
-            var stored = await _jsRuntime.InvokeAsync<string?>("localStorageHelper.getItem", StorageKey);
+            var stored = await LocalStorage.GetItemAsStringAsync(_jsRuntime, StorageKey);
             if (!string.IsNullOrEmpty(stored))
             {
                 var items = JsonSerializer.Deserialize<List<CartItem>>(stored, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
@@ -38,20 +38,20 @@ public class CartState
         }
     }
 
-    public void AddItem(ProductDto product, decimal? weight = null, int quantity = 1)
+    public async Task AddItem(ProductDto product, decimal? weight = null, int quantity = 1)
     {
         var unitPrice = product.UnitPrice ?? product.Price ?? 0;
         var measuredQuantity = product.UnitType == "Weight" ? weight ?? 0 : quantity;
 
         if (product.UnitType == "Unit")
         {
-            var existingIndex = _items.FindIndex(i => i.ProductId == product.Id && i.UnitType == "Unit");
+            var existingIndex = _items.FindIndex(i => i.ProductId == product.Id.ToString() && i.UnitType == "Unit");
             if (existingIndex >= 0)
             {
                 var item = _items[existingIndex];
                 var newQuantity = item.Quantity + quantity;
                 _items[existingIndex] = item with { Quantity = newQuantity, LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity) };
-                PersistAsync();
+                await PersistAsync();
                 NotifyStateChanged();
                 return;
             }
@@ -70,27 +70,27 @@ public class CartState
             LineTotal = CalculateLineTotal(unitPrice, measuredQuantity)
         });
 
-        PersistAsync();
+        await PersistAsync();
         NotifyStateChanged();
     }
 
-    public void RemoveItem(int index)
+    public async Task RemoveItem(int index)
     {
         if (index >= 0 && index < _items.Count)
         {
             _items.RemoveAt(index);
-            PersistAsync();
+            await PersistAsync();
             NotifyStateChanged();
         }
     }
 
-    public void UpdateQuantity(int index, decimal qty)
+    public async Task UpdateQuantity(int index, decimal qty)
     {
         if (index < 0 || index >= _items.Count) return;
 
         if (qty <= 0)
         {
-            RemoveItem(index);
+            await RemoveItem(index);
             return;
         }
 
@@ -104,14 +104,14 @@ public class CartState
             _items[index] = item with { Quantity = (int)qty, LineTotal = CalculateLineTotal(item.UnitPrice, (int)qty) };
         }
 
-        PersistAsync();
+        await PersistAsync();
         NotifyStateChanged();
     }
 
-    public void ClearCart()
+    public async Task ClearCart()
     {
         _items.Clear();
-        PersistAsync();
+        await PersistAsync();
         NotifyStateChanged();
     }
 
@@ -125,9 +125,9 @@ public class CartState
 
     private static decimal RoundMoney(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
-    private void PersistAsync()
+    private async Task PersistAsync()
     {
-        _ = _jsRuntime.InvokeVoidAsync("localStorageHelper.setItem", StorageKey, JsonSerializer.Serialize(_items));
+        await LocalStorage.SetItemAsync(_jsRuntime, StorageKey, JsonSerializer.Serialize(_items));
     }
 
     private void NotifyStateChanged() => OnChange?.Invoke();

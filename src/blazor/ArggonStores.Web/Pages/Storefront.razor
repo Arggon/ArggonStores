@@ -371,11 +371,11 @@ else
                     var savedToken = await JSRuntime.InvokeAsync<string>("localStorage.getItem", tokenKey);
                     if (!string.IsNullOrEmpty(savedToken))
                     {
-                        var order = await StorefrontService.GetOrderStatusAsync(savedToken);
-                        if (order != null)
+var orderResult = await StorefrontService.GetOrderStatusAsync(savedToken);
+                        if (orderResult.Data != null)
                         {
-                            orderConfirmation = order;
-                            paymentReturnStatus = order.PaymentStatus?.ToLowerInvariant() ?? paymentReturnStatus;
+                            orderConfirmation = orderResult.Data;
+                            paymentReturnStatus = orderResult.Data.PaymentStatus?.ToLowerInvariant() ?? paymentReturnStatus;
                         }
                     }
                 }
@@ -400,10 +400,17 @@ else
         {
             isLoadingProducts = true;
             productsLoadError = null;
-            store = await StoreService.GetPublicStoreAsync(Subdomain);
+var storeResult = await StoreService.GetPublicStoreAsync(Subdomain);
+            if (storeResult.Data != null)
+            {
+                store = storeResult.Data;
+            }
             var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize);
-            products = productResponse.Items;
-            totalPages = productResponse.TotalPages;
+            if (productResponse.Data != null)
+            {
+                products = productResponse.Data.Items;
+                totalPages = productResponse.Data.TotalPages;
+            }
         }
         catch
         {

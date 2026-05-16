@@ -2,6 +2,7 @@
 @implements IDisposable
 @inject AuthState AuthState
 @inject NavigationManager Navigation
+@inject BarcodeScanService BarcodeScanService
 
 <div id="layout-manager" class="flex flex-col h-screen bg-surface overflow-hidden">
     <header class="h-16 bg-chrome-dark flex items-center justify-between px-6 shrink-0 z-10">
@@ -114,7 +115,7 @@
         public bool Disabled { get; set; }
     }
 
-    private readonly List<NavItem> NavItems = new()
+private readonly List<NavItem> NavItems = new()
     {
         new() { Icon = "dashboard", Label = "Panel", To = "/inventory" },
         new() { Icon = "inventory_2", Label = "Inventario", To = "/inventory/products" },
@@ -136,12 +137,23 @@
         if (!AuthState.IsManager)
         {
             Navigation.NavigateTo("/");
+            return;
         }
+        BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
+        await BarcodeScanService.StartListeningAsync();
+    }
+
+    private void OnBarcodeScanned(object? sender, string barcode)
+    {
+        // Could trigger a JS-side highlight or toast here if desired.
+        InvokeAsync(StateHasChanged).Wait();
     }
 
     public void Dispose()
     {
         AuthState.OnChange -= StateHasChanged;
+        BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
+        _ = BarcodeScanService.StopListeningAsync();
     }
 
     private bool IsActive(string to)

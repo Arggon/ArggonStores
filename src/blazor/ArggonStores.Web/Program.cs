@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
+using Microsoft.Extensions.Caching.Memory;
 using ArggonStores.Web;
 using ArggonStores.Web.Services;
 
@@ -11,6 +12,8 @@ var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl") ?? builder
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
 builder.Services.AddScoped<AuthState>();
 builder.Services.AddScoped<ApiClient>();
+builder.Services.AddMemoryCache();
+builder.Services.AddScoped<QueryCacheService>();
 builder.Services.AddScoped<CartState>();
 builder.Services.AddScoped<ProductService>();
 builder.Services.AddScoped<CategoryService>();
@@ -19,6 +22,8 @@ builder.Services.AddScoped<OrderService>();
 builder.Services.AddScoped<StorefrontService>();
 builder.Services.AddScoped<StoreService>();
 builder.Services.AddScoped<DashboardService>();
+builder.Services.AddScoped<PaymentPreferenceService>();
+builder.Services.AddScoped<BarcodeScanService>();
 
 var host = builder.Build();
 

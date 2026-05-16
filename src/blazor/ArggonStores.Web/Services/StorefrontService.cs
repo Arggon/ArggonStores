@@ -5,54 +5,98 @@ namespace ArggonStores.Web.Services;
 public class StorefrontService
 {
     private readonly ApiClient _apiClient;
+    private readonly QueryCacheService _cache;
 
-    public StorefrontService(ApiClient apiClient)
+    public StorefrontService(ApiClient apiClient, QueryCacheService cache)
     {
         _apiClient = apiClient;
+        _cache = cache;
     }
 
-    public Task<PaginatedResponse<StorefrontProduct>> GetStorefrontProductsAsync(string? subdomain = null, string? search = null, int page = 1, int pageSize = 24)
+    private static readonly QueryOptions ProductListOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(2),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15),
+        RetryCount = 2,
+    };
+
+    private static readonly QueryOptions CartOptions = new()
+    {
+        StaleTime = TimeSpan.FromSeconds(30),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(2),
+        RetryCount = 2,
+    };
+
+    private static readonly QueryOptions OrderStatusOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(1),
+        RetryCount = 3,
+    };
+
+    public Task<QueryResult<PaginatedResponse<StorefrontProduct>>> GetStorefrontProductsAsync(
+        string? subdomain = null, string? search = null, int page = 1, int pageSize = 24)
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (subdomain != null) query += $"&subdomain={Uri.EscapeDataString(subdomain)}";
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
-        return _apiClient.PublicGetAsync<PaginatedResponse<StorefrontProduct>>("/api/storefront/products" + query);
+        var key = QueryKeys.StorefrontProducts(new { subdomain, search, page, pageSize });
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.PublicGetAsync<PaginatedResponse<StorefrontProduct>>("/api/storefront/products" + query),
+            ProductListOptions);
     }
 
-    public Task<StorefrontProduct> GetStorefrontProductAsync(Guid id)
-        => _apiClient.PublicGetAsync<StorefrontProduct>($"/api/storefront/products/{id}");
+    public Task<QueryResult<StorefrontProduct>> GetStorefrontProductAsync(Guid id)
+    {
+        var key = QueryKeys.StorefrontProduct(id);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.PublicGetAsync<StorefrontProduct>($"/api/storefront/products/{id}"),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 });
+    }
 
-    public Task<StorefrontCart> GetCartAsync(Guid cartId)
-        => _apiClient.PublicGetAsync<StorefrontCart>($"/api/storefront/carts/{cartId}");
+    public Task<QueryResult<StorefrontCart>> GetCartAsync(Guid cartId)
+    {
+        var key = QueryKeys.Cart(cartId);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.PublicGetAsync<StorefrontCart>($"/api/storefront/carts/{cartId}"),
+            CartOptions);
+    }
 
     public Task<StorefrontCart> CreateOrUpdateCartAsync(CreateOrUpdateCartRequest request, string? subdomain = null)
     {
-        var query = "";
-        if (!string.IsNullOrEmpty(subdomain)) query = $"?subdomain={Uri.EscapeDataString(subdomain)}";
+        _cache.InvalidateByPrefix("cart");
+        var query = !string.IsNullOrEmpty(subdomain) ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
         return _apiClient.PublicPostAsync<StorefrontCart>("/api/storefront/carts" + query, request);
     }
 
     public Task DeleteCartAsync(Guid cartId, string? subdomain = null)
     {
-        var query = "";
-        if (!string.IsNullOrEmpty(subdomain)) query = $"?subdomain={Uri.EscapeDataString(subdomain)}";
+        _cache.Remove(QueryKeys.Cart(cartId));
+        var query = !string.IsNullOrEmpty(subdomain) ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
         return _apiClient.PublicDeleteAsync($"/api/storefront/carts/{cartId}" + query);
     }
 
     public Task<StorefrontOrder> CreateOrderAsync(CreateStoreOrderRequest request, string? subdomain = null)
     {
-        var query = "";
-        if (!string.IsNullOrEmpty(subdomain)) query = $"?subdomain={Uri.EscapeDataString(subdomain)}";
+        _cache.InvalidateByPrefix("storefront:orders");
+        var query = !string.IsNullOrEmpty(subdomain) ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
         return _apiClient.PublicPostAsync<StorefrontOrder>("/api/storefront/orders" + query, request);
     }
 
-    public Task<StorefrontOrder> GetOrderAsync(Guid id)
-        => _apiClient.GetAsync<StorefrontOrder>($"/api/storefront/orders/{id}");
-
-    public Task<StorefrontOrder?> GetOrderStatusAsync(string token)
+    public Task<QueryResult<StorefrontOrder>> GetOrderAsync(Guid id)
     {
+        var key = QueryKeys.StorefrontOrder(id);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<StorefrontOrder>($"/api/storefront/orders/{id}"),
+            OrderStatusOptions);
+    }
+
+    public Task<QueryResult<StorefrontOrder?>> GetOrderStatusAsync(string token)
+    {
+        var key = $"storefront:order:status:{token}";
         var headers = new Dictionary<string, string> { ["X-Order-Token"] = token };
-        return _apiClient.PublicGetWithHeadersAsync<StorefrontOrder?>("/api/storefront/orders/status", headers);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.PublicGetWithHeadersAsync<StorefrontOrder?>("/api/storefront/orders/status", headers),
+            OrderStatusOptions);
     }
 
     public Task<object> CreatePaymentPreferenceAsync(Guid orderId, string? token)
@@ -62,6 +106,7 @@ public class StorefrontService
             return Task.FromResult<object>(new { error = "Token is required" });
         }
         var headers = new Dictionary<string, string> { ["X-Order-Token"] = token };
-        return _apiClient.PublicPostWithHeadersAsync<object>($"/api/storefront/orders/{orderId}/payment-preference", new { }, headers);
+        return _apiClient.PublicPostWithHeadersAsync<object>($"/api/storefront/orders/{orderId}/payment-preference",
+            new { }, headers);
     }
 }

@@ -5,66 +5,170 @@ namespace ArggonStores.Web.Services;
 public class StoreService
 {
     private readonly ApiClient _apiClient;
+    private readonly QueryCacheService _cache;
 
-    public StoreService(ApiClient apiClient)
+    public StoreService(ApiClient apiClient, QueryCacheService cache)
     {
         _apiClient = apiClient;
+        _cache = cache;
     }
 
-    public Task<List<StoreDto>> GetStoresAsync()
-        => _apiClient.GetAsync<List<StoreDto>>("/api/stores");
+    private static readonly QueryOptions StoreListOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(5),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(30),
+        RetryCount = 2,
+    };
 
-    public Task<StoreDto> GetStoreAsync(string id)
-        => _apiClient.GetAsync<StoreDto>($"/api/stores/{id}");
+    private static readonly QueryOptions StoreDetailOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(2),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(15),
+        RetryCount = 2,
+    };
 
-    public Task<StoreDto> GetStoreBySubdomainAsync(string subdomain)
-        => _apiClient.GetAsync<StoreDto>($"/api/stores/subdomain/{subdomain}");
+    private static readonly QueryOptions PublicOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(10),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1),
+        RetryCount = 2,
+    };
+
+    public Task<QueryResult<List<StoreDto>>> GetStoresAsync()
+    {
+        var key = QueryKeys.Stores();
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<List<StoreDto>>("/api/stores"),
+            StoreListOptions);
+    }
+
+    public Task<QueryResult<StoreDto>> GetStoreAsync(string id)
+    {
+        var key = QueryKeys.Store(id);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<StoreDto>($"/api/stores/{id}"),
+            StoreDetailOptions);
+    }
+
+    public Task<QueryResult<StoreDto>> GetStoreBySubdomainAsync(string subdomain)
+    {
+        var key = QueryKeys.StoreBySubdomain(subdomain);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<StoreDto>($"/api/stores/subdomain/{subdomain}"),
+            StoreDetailOptions);
+    }
 
     public Task<StoreDto> CreateStoreAsync(CreateStoreDto request)
-        => _apiClient.PostAsync<StoreDto>("/api/stores", request);
+    {
+        _cache.InvalidateByPrefix("stores");
+        return _apiClient.PostAsync<StoreDto>("/api/stores", request);
+    }
 
     public Task<RegisterStoreResponseDto> RegisterStoreAsync(RegisterStoreRequest request)
-        => _apiClient.PublicPostAsync<RegisterStoreResponseDto>("/api/stores/register", request);
+    {
+        _cache.InvalidateByPrefix("stores");
+        return _apiClient.PublicPostAsync<RegisterStoreResponseDto>("/api/stores/register", request);
+    }
 
     public Task<StoreDto> UpdateStoreAsync(string id, UpdateStoreDto request)
-        => _apiClient.PutAsync<StoreDto>($"/api/stores/{id}", request);
+    {
+        _cache.InvalidateByPrefix("stores");
+        _cache.Remove(QueryKeys.Store(id));
+        return _apiClient.PutAsync<StoreDto>($"/api/stores/{id}", request);
+    }
 
     public Task DeleteStoreAsync(string id)
-        => _apiClient.DeleteAsync($"/api/stores/{id}");
+    {
+        _cache.InvalidateByPrefix("stores");
+        _cache.Remove(QueryKeys.Store(id));
+        return _apiClient.DeleteAsync($"/api/stores/{id}");
+    }
 
-    public Task<List<ProductDto>> GetStoreProductsAsync(string storeId)
-        => _apiClient.GetAsync<List<ProductDto>>($"/api/stores/{storeId}/products");
+    public Task<QueryResult<List<ProductDto>>> GetStoreProductsAsync(string storeId)
+    {
+        var key = QueryKeys.StoreProducts(storeId);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<List<ProductDto>>($"/api/stores/{storeId}/products"),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
+    }
 
     public Task AddStoreProductAsync(string storeId, string productId)
-        => _apiClient.PostAsync<object>($"/api/stores/{storeId}/products", new { ProductIds = new List<string> { productId } });
+    {
+        _cache.Remove(QueryKeys.StoreProducts(storeId));
+        return _apiClient.PostAsync<object>($"/api/stores/{storeId}/products",
+            new { ProductIds = new List<string> { productId } });
+    }
 
     public Task<List<ProductDto>> AddStoreProductsAsync(string storeId, List<string> productIds)
-        => _apiClient.PostAsync<List<ProductDto>>($"/api/stores/{storeId}/products", new { ProductIds = productIds });
+    {
+        _cache.Remove(QueryKeys.StoreProducts(storeId));
+        return _apiClient.PostAsync<List<ProductDto>>($"/api/stores/{storeId}/products",
+            new { ProductIds = productIds });
+    }
 
     public Task RemoveStoreProductAsync(string storeId, string productId)
-        => _apiClient.DeleteAsync($"/api/stores/{storeId}/products/{productId}");
+    {
+        _cache.Remove(QueryKeys.StoreProducts(storeId));
+        return _apiClient.DeleteAsync($"/api/stores/{storeId}/products/{productId}");
+    }
 
-    public Task<List<InventoryDto>> GetStoreInventoryAsync(string storeId)
-        => _apiClient.GetAsync<List<InventoryDto>>($"/api/stores/{storeId}/inventory");
+    public Task<QueryResult<List<InventoryDto>>> GetStoreInventoryAsync(string storeId)
+    {
+        var key = QueryKeys.StoreInventory(storeId);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<List<InventoryDto>>($"/api/stores/{storeId}/inventory"),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(1), RetryCount = 2 });
+    }
 
     public Task UpdateInventoryAsync(string storeId, string productId, UpdateInventoryDto request)
-        => _apiClient.PutAsync<object>($"/api/stores/{storeId}/inventory/{productId}", request);
+    {
+        _cache.Remove(QueryKeys.StoreInventory(storeId));
+        return _apiClient.PutAsync<object>($"/api/stores/{storeId}/inventory/{productId}", request);
+    }
 
     public Task UpdateStoreProductPriceAsync(string storeId, string productId, UpdateStoreProductPriceRequest request)
-        => _apiClient.PutAsync<object>($"/api/stores/{storeId}/products/{productId}/price", request);
+    {
+        _cache.Remove(QueryKeys.StoreProducts(storeId));
+        return _apiClient.PutAsync<object>($"/api/stores/{storeId}/products/{productId}/price", request);
+    }
 
-    public Task<List<PriceHistoryDto>> GetPriceHistoryAsync(string storeId, string productId)
-        => _apiClient.GetAsync<List<PriceHistoryDto>>($"/api/stores/{storeId}/products/{productId}/price-history");
+    public Task<QueryResult<List<PriceHistoryDto>>> GetPriceHistoryAsync(string storeId, string productId)
+    {
+        var key = $"store:{storeId}:product:{productId}:price-history";
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<List<PriceHistoryDto>>($"/api/stores/{storeId}/products/{productId}/price-history"),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(30), RetryCount = 2 });
+    }
 
-    public Task<List<PublicStoreDto>> GetPublicStoresAsync()
-        => _apiClient.PublicGetAsync<List<PublicStoreDto>>("/api/public/stores");
+    public Task<QueryResult<List<PublicStoreDto>>> GetPublicStoresAsync()
+    {
+        var key = QueryKeys.PublicStores();
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.PublicGetAsync<List<PublicStoreDto>>("/api/public/stores"),
+            PublicOptions);
+    }
 
-    public Task<PublicStoreDto> GetPublicStoreAsync(string subdomain)
-        => _apiClient.PublicGetAsync<PublicStoreDto>($"/api/public/stores/{subdomain}");
+    public Task<QueryResult<PublicStoreDto>> GetPublicStoreAsync(string subdomain)
+    {
+        var key = QueryKeys.PublicStore(subdomain);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.PublicGetAsync<PublicStoreDto>($"/api/public/stores/{subdomain}"),
+            PublicOptions);
+    }
 
-    public Task<List<SearchResult>> SearchMarketplaceAsync(string query)
-        => _apiClient.PublicGetAsync<List<SearchResult>>($"/api/marketplace/search?query={Uri.EscapeDataString(query)}");
+    public Task<QueryResult<List<SearchResult>>> SearchMarketplaceAsync(string query)
+    {
+        var key = QueryKeys.MarketplaceSearch(query);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.PublicGetAsync<List<SearchResult>>($"/api/marketplace/search?query={Uri.EscapeDataString(query)}"),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 });
+    }
 
-    public Task<List<StoreProductResult>> GetProductStoresAsync(string productId)
-        => _apiClient.GetAsync<List<StoreProductResult>>($"/api/marketplace/products/{productId}/stores");
+    public Task<QueryResult<List<StoreProductResult>>> GetProductStoresAsync(string productId)
+    {
+        var key = $"product:{productId}:stores";
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<List<StoreProductResult>>($"/api/marketplace/products/{productId}/stores"),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 });
+    }
 }

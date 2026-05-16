@@ -4,6 +4,7 @@
 @inject SaleService SaleService
 @inject AuthState AuthState
 @inject NavigationManager Navigation
+@inject PaymentPreferenceService PaymentPreferenceService
 
 <PageTitle>Checkout - ArggonStores POS</PageTitle>
 
@@ -33,13 +34,79 @@ else
             <div class="flex-1 min-h-0 overflow-hidden">
                 <Cart CartState="CartState" />
             </div>
-            <CheckoutPanel CartState="CartState" OnPayClick="ShowPayModal" CashTendered="@cashTendered" />
+            <CheckoutPanel CartState="CartState" OnPayClick="ShowPaymentOptions" CashTendered="@cashTendered" />
         </div>
     </div>
 }
 
 <WeightEntryModal Show="showWeightModal" Product="selectedProduct" OnConfirm="ConfirmWeight" OnCancel="() => showWeightModal = false" />
 <UnitProductModal Show="showUnitModal" Product="selectedProduct" OnConfirm="ConfirmUnit" OnCancel="() => showUnitModal = false" />
+
+@if (showPaymentMethodModal)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
+        <div class="w-full max-w-lg glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] p-8 animate-modal-in">
+            <div class="text-center mb-6">
+                <p class="text-4xl font-headline font-black text-primary">@FormatMoney(CartState.GetTotal())</p>
+                <p class="text-sm text-on-surface-variant mt-1">Selecciona el método de pago</p>
+            </div>
+
+            <div class="space-y-3">
+                <button type="button"
+                    class="w-full py-4 px-6 text-lg font-extrabold inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[64px] bg-gradient-to-br from-primary to-primary-container text-on-primary shadow-lg hover:shadow-xl active:scale-[0.98]"
+                    @onclick="SelectCashPayment">
+                    <span class="material-symbols-outlined text-[24px] mr-3">payments</span>
+                    Efectivo
+                </button>
+
+                <button type="button"
+                    class="w-full py-4 px-6 text-lg font-extrabold inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[64px] bg-gradient-to-br from-[#00B1EA] to-[#0066CC] text-white shadow-lg hover:shadow-xl active:scale-[0.98]"
+                    @onclick="SelectCardPayment"
+                    disabled="@(CartState.Items.Count == 0)">
+                    <svg class="w-6 h-6 mr-3" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/>
+                    </svg>
+                    Tarjeta (MercadoPago)
+                </button>
+            </div>
+
+            <button type="button"
+                class="w-full mt-4 text-on-surface-variant inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-transparent hover:bg-surface-container-high"
+                @onclick="() => showPaymentMethodModal = false">
+                Cancelar
+            </button>
+        </div>
+    </div>
+}
+
+@if (showCardPayment)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
+        <div class="w-full max-w-2xl glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] p-6 animate-modal-in max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-headline font-bold text-on-surface">Pago con Tarjeta</h2>
+                <button type="button"
+                    class="p-2 rounded-full hover:bg-surface-container-high transition-colors"
+                    @onclick="CancelCardPayment">
+                    <span class="material-symbols-outlined text-on-surface-variant">close</span>
+                </button>
+            </div>
+
+            <div class="text-center mb-4">
+                <p class="text-sm text-on-surface-variant">Total a pagar</p>
+                <p class="text-3xl font-headline font-black text-primary">@FormatMoney(CartState.GetTotal())</p>
+            </div>
+
+            <MercadoPagoPaymentBrick 
+                Amount="CartState.GetTotal()"
+                ExternalReference="@Guid.NewGuid().ToString()"
+                OnPaymentSubmit="HandleCardPaymentSubmit"
+                OnError="HandleCardPaymentError"
+                OnBrickReady="HandleBrickReady" />
+        </div>
+    </div>
+}
+
 <CashPaymentModal Show="showPayModal" Total="CartState.GetTotal()" CashTendered="cashTendered" OnComplete="CompleteSale" OnCancel="() => showPayModal = false" />
 
 @code {
@@ -48,6 +115,9 @@ else
     private bool showWeightModal;
     private bool showUnitModal;
     private bool showPayModal;
+    private bool showPaymentMethodModal;
+    private bool showCardPayment;
+    private bool cardPaymentInProgress;
     private ProductDto? selectedProduct;
     private Sale? completedSale;
 
@@ -85,12 +155,98 @@ else
         selectedProduct = null;
     }
 
-    private void ShowPayModal()
+    private void ShowPaymentOptions()
     {
         if (CartState.Items.Count > 0)
         {
-            showPayModal = true;
+            showPaymentMethodModal = true;
         }
+    }
+
+    private void SelectCashPayment()
+    {
+        showPaymentMethodModal = false;
+        showPayModal = true;
+    }
+
+    private void SelectCardPayment()
+    {
+        showPaymentMethodModal = false;
+        showCardPayment = true;
+    }
+
+    private void CancelCardPayment()
+    {
+        showCardPayment = false;
+    }
+
+    private void HandleBrickReady()
+    {
+        // Brick is ready - could show success notification
+    }
+
+    private async Task HandleCardPaymentSubmit(MercadoPagoPaymentBrick.PaymentSubmitResult result)
+    {
+        if (cardPaymentInProgress) return;
+        
+        cardPaymentInProgress = true;
+        try
+        {
+            // For card payments, create a sale with payment method indicator
+            var request = new CreateSaleRequest
+            {
+                ExternalId = Guid.NewGuid().ToString(),
+                CashTendered = 0, // Card payment - no cash tendered
+                PaymentMethod = "card",
+                Items = CartState.Items.Select(i => new CreateSaleItemRequest
+                {
+                    ProductId = i.ProductId,
+                    Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity
+                }).ToList()
+            };
+
+            var saleResult = await SaleService.CreateSaleAsync(request);
+            if (saleResult.Data != null)
+            {
+                var response = saleResult.Data;
+                completedSale = new Sale
+                {
+                    Id = response.Id,
+                    ExternalId = response.ExternalId,
+                    ReceiptNumber = response.ReceiptNumber,
+                    CashierName = response.CashierName,
+                    SubTotal = response.SubTotal,
+                    TaxTotal = response.TaxTotal,
+                    Total = response.Total,
+                    CashTendered = response.CashTendered,
+                    ChangeGiven = response.ChangeGiven,
+                    CreatedAt = response.CreatedAt,
+                    Items = response.Items,
+                    Status = "Completed"
+                };
+                statusMessage = $"Venta #{response.ReceiptNumber} completada (Tarjeta)";
+            }
+            else
+            {
+                statusMessage = $"Error en pago con tarjeta: {saleResult.Error ?? "Error desconocido"}";
+            }
+            CartState.ClearCart();
+            keypadValue = "";
+            showCardPayment = false;
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Error en pago con tarjeta: {ex.Message}";
+        }
+        finally
+        {
+            cardPaymentInProgress = false;
+        }
+    }
+
+    private void HandleCardPaymentError(string error)
+    {
+        statusMessage = $"Error: {error}";
     }
 
     private async Task CompleteSale()
@@ -101,6 +257,7 @@ else
             {
                 ExternalId = Guid.NewGuid().ToString(),
                 CashTendered = cashTendered,
+                PaymentMethod = "cash",
                 Items = CartState.Items.Select(i => new CreateSaleItemRequest
                 {
                     ProductId = i.ProductId,
@@ -108,23 +265,31 @@ else
                 }).ToList()
             };
 
-            var response = await SaleService.CreateSaleAsync(request);
-            completedSale = new Sale
+            var saleResult = await SaleService.CreateSaleAsync(request);
+            if (saleResult.Data != null)
             {
-                Id = response.Id,
-                ExternalId = response.ExternalId,
-                ReceiptNumber = response.ReceiptNumber,
-                CashierName = response.CashierName,
-                SubTotal = response.SubTotal,
-                TaxTotal = response.TaxTotal,
-                Total = response.Total,
-                CashTendered = response.CashTendered,
-                ChangeGiven = response.ChangeGiven,
-                CreatedAt = response.CreatedAt,
-                Items = response.Items,
-                Status = "Completed"
-            };
-            statusMessage = $"Venta #{response.ReceiptNumber} completada";
+                var response = saleResult.Data;
+                completedSale = new Sale
+                {
+                    Id = response.Id,
+                    ExternalId = response.ExternalId,
+                    ReceiptNumber = response.ReceiptNumber,
+                    CashierName = response.CashierName,
+                    SubTotal = response.SubTotal,
+                    TaxTotal = response.TaxTotal,
+                    Total = response.Total,
+                    CashTendered = response.CashTendered,
+                    ChangeGiven = response.ChangeGiven,
+                    CreatedAt = response.CreatedAt,
+                    Items = response.Items,
+                    Status = "Completed"
+                };
+                statusMessage = $"Venta #{response.ReceiptNumber} completada";
+            }
+            else
+            {
+                statusMessage = $"Error en venta: {saleResult.Error ?? "Error desconocido"}";
+            }
             CartState.ClearCart();
             keypadValue = "";
             showPayModal = false;
@@ -140,4 +305,6 @@ else
         completedSale = null;
         statusMessage = null;
     }
+
+    private static string FormatMoney(decimal value) => $"${value:N2}";
 }

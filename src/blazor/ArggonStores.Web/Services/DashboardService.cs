@@ -5,12 +5,38 @@ namespace ArggonStores.Web.Services;
 public class DashboardService
 {
     private readonly ApiClient _apiClient;
+    private readonly QueryCacheService _cache;
 
-    public DashboardService(ApiClient apiClient)
+    public DashboardService(ApiClient apiClient, QueryCacheService cache)
     {
         _apiClient = apiClient;
+        _cache = cache;
     }
 
-    public Task<DashboardStats> GetStatsAsync()
-        => _apiClient.GetAsync<DashboardStats>("/api/dashboard/stats");
+    private static readonly QueryOptions DashboardOptions = new()
+    {
+        StaleTime = TimeSpan.FromSeconds(30),
+        RefetchInterval = TimeSpan.FromMinutes(1),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5),
+        RetryCount = 3,
+    };
+
+    public Task<QueryResult<DashboardStats>> GetStatsAsync()
+    {
+        var key = QueryKeys.Dashboard();
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<DashboardStats>("/api/dashboard/stats"),
+            DashboardOptions);
+    }
+
+    /// <summary>
+    /// Force refresh dashboard stats (ignores cache).
+    /// </summary>
+    public Task<QueryResult<DashboardStats>> RefreshStatsAsync()
+    {
+        var key = QueryKeys.Dashboard();
+        return _cache.InvalidateAndFetchAsync(key,
+            () => _apiClient.GetAsync<DashboardStats>("/api/dashboard/stats"),
+            DashboardOptions);
+    }
 }

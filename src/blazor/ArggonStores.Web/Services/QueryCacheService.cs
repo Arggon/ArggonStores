@@ -1,0 +1,264 @@
+using Microsoft.Extensions.Caching.Memory;
+
+namespace ArggonStores.Web.Services;
+
+/// <summary>
+/// In-memory query cache service for Blazor WASM.
+/// Provides stale-while-revalidate, automatic retry, and cache invalidation
+/// matching the pattern used by React Query in the React baseline.
+/// </summary>
+public class QueryCacheService
+{
+    private readonly IMemoryCache _cache;
+    private readonly Dictionary<string, CacheEntry> _metadata = new();
+
+    // Default stale times by resource type
+    private static readonly TimeSpan DefaultStaleTime = TimeSpan.FromSeconds(30);
+    private static readonly TimeSpan DefaultAbsoluteExpiration = TimeSpan.FromMinutes(5);
+    private static readonly int DefaultRetryCount = 3;
+    private static readonly TimeSpan DefaultRetryDelay = TimeSpan.FromSeconds(1);
+
+    public QueryCacheService(IMemoryCache cache)
+    {
+        _cache = cache;
+    }
+
+    /// <summary>
+    /// Get a cached value or fetch + cache it. Provides stale-while-revalidate:
+    /// returns cached data immediately while fetching fresh data in the background.
+    /// </summary>
+    public async Task<QueryResult<T>> GetOrFetchAsync<T>(
+        string key,
+        Func<Task<T>> fetchFn,
+        QueryOptions? options = null)
+    {
+        options ??= QueryOptions.Default;
+
+        // Try to get cached value
+        if (_cache.TryGetValue<CachedValue<T>>(key, out var cached))
+        {
+            var age = DateTime.UtcNow - cached!.FetchedAt;
+
+            if (age < options.StaleTime)
+            {
+                // Fresh enough — return cached, optionally refresh in background
+                if (options.RefetchInterval.HasValue)
+                {
+                    _ = RefreshInBackgroundAsync(key, fetchFn, options);
+                }
+                return QueryResult<T>.FromCache(cached.Value, isStale: false);
+            }
+            else
+            {
+                // Stale — return cached but trigger refresh if within interval
+                if (!options.RefetchInterval.HasValue || age < options.RefetchInterval.Value)
+                {
+                    _ = RefreshInBackgroundAsync(key, fetchFn, options);
+                }
+                return QueryResult<T>.FromCache(cached.Value, isStale: true);
+            }
+        }
+
+        // Nothing cached — fetch synchronously
+        return await FetchAndCacheAsync(key, fetchFn, options);
+    }
+
+    /// <summary>
+    /// Fetch data and store in cache. Blocks until data is available.
+    /// </summary>
+    public async Task<QueryResult<T>> FetchAndCacheAsync<T>(
+        string key,
+        Func<Task<T>> fetchFn,
+        QueryOptions? options = null)
+    {
+        options ??= QueryOptions.Default;
+
+        var result = await ExecuteWithRetryAsync(fetchFn, options.RetryCount, options.RetryDelay);
+
+        if (result.Success)
+        {
+            var cachedValue = new CachedValue<T>(
+                result.Data!,
+                DateTime.UtcNow
+            );
+            _cache.Set(key, cachedValue, options.AbsoluteExpirationRelativeToNow ?? DefaultAbsoluteExpiration);
+            _metadata[key] = new CacheEntry(key, DateTime.UtcNow);
+        }
+
+        return new QueryResult<T>(
+            result.Data,
+            false,
+            !result.Success,
+            result.Error,
+            false
+        );
+    }
+
+    /// <summary>
+    /// Force-refresh: ignores cache and fetches fresh data.
+    /// </summary>
+    public async Task<QueryResult<T>> InvalidateAndFetchAsync<T>(
+        string key,
+        Func<Task<T>> fetchFn,
+        QueryOptions? options = null)
+    {
+        Remove(key);
+        return await FetchAndCacheAsync(key, fetchFn, options);
+    }
+
+    /// <summary>
+    /// Invalidate cache entries matching the given key prefix.
+    /// For query-key-prefix invalidation (like React Query's invalidateQueries).
+    /// </summary>
+    public void InvalidateByPrefix(string prefix)
+    {
+        var keysToRemove = _metadata.Keys.Where(k => k.StartsWith(prefix)).ToList();
+        foreach (var key in keysToRemove)
+        {
+            Remove(key);
+        }
+    }
+
+    /// <summary>
+    /// Invalidate a specific cache entry.
+    /// </summary>
+    public void Remove(string key)
+    {
+        _cache.Remove(key);
+        _metadata.Remove(key);
+    }
+
+    /// <summary>
+    /// Check if a key is currently cached.
+    /// </summary>
+    public bool IsCached(string key) => _cache.TryGetValue(key, out _);
+
+    private async Task RefreshInBackgroundAsync<T>(
+        string key,
+        Func<Task<T>> fetchFn,
+        QueryOptions options)
+    {
+        try
+        {
+            await Task.Yield(); // Yield to avoid blocking
+            var result = await ExecuteWithRetryAsync(fetchFn, options.RetryCount, options.RetryDelay);
+            if (result.Success)
+            {
+                _cache.Set(key, new CachedValue<T>(result.Data!, DateTime.UtcNow),
+                    options.AbsoluteExpirationRelativeToNow ?? DefaultAbsoluteExpiration);
+                _metadata[key] = new CacheEntry(key, DateTime.UtcNow);
+            }
+        }
+        catch
+        {
+            // Background refresh failed silently — caller still has cached data
+        }
+    }
+
+    private async Task<FetchResult<T>> ExecuteWithRetryAsync<T>(
+        Func<Task<T>> fetchFn,
+        int retryCount,
+        TimeSpan retryDelay)
+    {
+        int attempts = 0;
+        Exception? lastError = null;
+
+        while (attempts <= retryCount)
+        {
+            try
+            {
+                var data = await fetchFn();
+                return new FetchResult<T>(data, true, null);
+            }
+            catch (Exception ex)
+            {
+                lastError = ex;
+                attempts++;
+                if (attempts <= retryCount)
+                {
+                    await Task.Delay(retryDelay * attempts); // Exponential backoff
+                }
+            }
+        }
+
+        return new FetchResult<T>(default, false, lastError?.Message ?? "Unknown error");
+    }
+
+    private class CacheEntry
+    {
+        public string Key { get; }
+        public DateTime CachedAt { get; }
+
+        public CacheEntry(string key, DateTime cachedAt)
+        {
+            Key = key;
+            CachedAt = cachedAt;
+        }
+    }
+
+    private class CachedValue<T>(T value, DateTime fetchedAt)
+    {
+        public T Value { get; } = value;
+        public DateTime FetchedAt { get; } = fetchedAt;
+    }
+
+    private struct FetchResult<T>
+    {
+        public T? Data { get; init; }
+        public bool Success { get; init; }
+        public string? Error { get; init; }
+
+        public FetchResult(T? data, bool success, string? error)
+        {
+            Data = data;
+            Success = success;
+            Error = error;
+        }
+    }
+}
+
+/// <summary>
+/// Configuration options for query caching.
+/// </summary>
+public class QueryOptions
+{
+    public TimeSpan StaleTime { get; init; } = TimeSpan.FromSeconds(30);
+    public TimeSpan? RefetchInterval { get; init; }
+    public int RetryCount { get; init; } = 3;
+    public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(1);
+    public TimeSpan? AbsoluteExpirationRelativeToNow { get; init; }
+
+    public static readonly QueryOptions Default = new();
+}
+
+/// <summary>
+/// Result of a cached query operation.
+/// </summary>
+public class QueryResult<T>
+{
+    public T? Data { get; init; }
+    public bool IsLoading { get; init; }
+    public bool IsError { get; init; }
+    public string? Error { get; init; }
+    public bool IsStale { get; init; }
+    public int TotalPages { get; init; }
+
+    public QueryResult(T? data, bool isLoading, bool isError, string? error, bool isStale, int totalPages = 0)
+    {
+        Data = data;
+        IsLoading = isLoading;
+        IsError = isError;
+        Error = error;
+        IsStale = isStale;
+        TotalPages = totalPages;
+    }
+
+    public static QueryResult<T> FromCache(T data, bool isStale)
+        => new(data, isLoading: false, isError: false, error: null, isStale: isStale);
+
+    public static QueryResult<T> Loading()
+        => new(default, isLoading: true, isError: false, error: null, isStale: false);
+
+    public static QueryResult<T> FromError(string error)
+        => new(default, isLoading: false, isError: true, error: error, isStale: false);
+}

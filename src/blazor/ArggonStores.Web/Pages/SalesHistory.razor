@@ -297,17 +297,20 @@
         searchTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadData);
         searchTimer.AutoReset = false;
         await LoadData();
-    }
+}
 
     private async Task LoadData()
     {
         try
         {
-            stats = await SaleService.GetSalesStatsAsync();
+            stats = (await SaleService.GetSalesStatsAsync()).Data;
             
             var result = await SaleService.GetSalesAsync(currentPage, pageSize, searchTerm, fromDate, toDate);
-            sales = result.Items;
-            totalPages = result.TotalPages;
+            if (result.Data != null)
+            {
+                sales = result.Data.Items;
+                totalPages = result.Data.TotalPages;
+            }
             ApplyFilter();
         }
         catch
@@ -320,7 +323,7 @@
     {
         currentPage = 1;
         searchTimer?.Stop();
-        searchTimer?.Start();
+searchTimer?.Start();
     }
 
     private void HandleSearch(KeyboardEventArgs e)
@@ -360,7 +363,7 @@
                 
                 if (selectedSale != null && selectedSale.Id == id)
                 {
-                    selectedSale = await SaleService.GetSaleAsync(id);
+                    selectedSale = (await SaleService.GetSaleAsync(id)).Data;
                 }
             }
             catch

@@ -110,7 +110,7 @@
         {
             isLoading = true;
             loadError = null;
-            stores = await StoreService.GetPublicStoresAsync();
+            stores = (await StoreService.GetPublicStoresAsync()).Data ?? new();
         }
         catch
         {

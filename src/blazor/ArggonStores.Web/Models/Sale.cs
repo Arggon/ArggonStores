@@ -40,6 +40,7 @@ public class CreateSaleRequest
 {
     public string ExternalId { get; set; } = string.Empty;
     public decimal CashTendered { get; set; }
+    public string? PaymentMethod { get; set; }
     public List<CreateSaleItemRequest> Items { get; set; } = new();
 }
 

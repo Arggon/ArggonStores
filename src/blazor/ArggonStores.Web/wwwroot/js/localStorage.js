@@ -1,41 +1,40 @@
-window.localStorageHelper = {
-    getItem: function (key) {
-        return localStorage.getItem(key);
-    },
-    setItem: function (key, value) {
-        localStorage.setItem(key, value);
-    },
-    removeItem: function (key) {
-        localStorage.removeItem(key);
+// localStorage helpers
+window.saveToStorage = (key, value) => {
+    try {
+        localStorage.setItem(key, JSON.stringify(value));
+    } catch (e) {
+        console.warn('saveToStorage failed', e);
     }
 };
 
-window.printHelper = {
-    printReceipt: function () {
-        window.print();
+window.getFromStorage = (key) => {
+    try {
+        const item = localStorage.getItem(key);
+        return item ? JSON.parse(item) : null;
+    } catch (e) {
+        return null;
     }
 };
 
-window.barcodeScanner = {
-    onScan: null,
-    init: function (dotNetHelper) {
-        this.onScan = function (e) {
-            // Only handle barcode scanner input (rapid consecutive characters)
-            if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
-            var char = e.key;
-            if (char.length === 1 && char.match(/[\w\-]/)) {
-                dotNetHelper.invokeMethodAsync('HandleBarcodeCharacter', char);
-            }
-            if (e.key === 'Enter') {
-                dotNetHelper.invokeMethodAsync('HandleBarcodeEnter');
-            }
-        };
-        document.addEventListener('keydown', this.onScan);
+// ProductFormModal escape key handler
+window.hermesKanbanPfm = {
+    _currentCallback: null,
+
+    attachEscape: function (dotNetRef) {
+        this._currentCallback = dotNetRef;
+        document.removeEventListener('keydown', this._onKeyDown);
+        document.addEventListener('keydown', this._onKeyDown.bind(this));
     },
-    destroy: function () {
-        if (this.onScan) {
-            document.removeEventListener('keydown', this.onScan);
-            this.onScan = null;
+
+    detachEscape: function () {
+        document.removeEventListener('keydown', this._onKeyDown);
+        this._currentCallback = null;
+    },
+
+    _onKeyDown: async function (e) {
+        if (e.key === 'Escape' && window.hermesKanbanPfm._currentCallback) {
+            e.preventDefault();
+            await window.hermesKanbanPfm._currentCallback.invokeMethodAsync('OnEscapePressed');
         }
     }
 };

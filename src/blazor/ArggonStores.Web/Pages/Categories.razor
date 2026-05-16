@@ -1,0 +1,272 @@
+@layout Layouts.ManagerLayout
+@inject CategoryService CategoryService
+@inject AuthState AuthState
+
+<PageTitle>Categorías - ArggonStores Manager</PageTitle>
+
+<div class="flex flex-col gap-6 p-6 animate-fade-in">
+    <div class="flex items-center justify-between">
+        <div>
+            <h1 class="text-2xl font-bold font-headline text-on-surface">Categorías</h1>
+            <p class="text-sm text-on-surface-variant mt-0.5">Administra tu jerarquía de categorías de productos</p>
+        </div>
+    </div>
+
+    @if (isLoading)
+    {
+        <div class="flex items-center justify-center py-12">
+            <div class="w-8 h-8 border-2 border-primary border-t-transparent rounded-full animate-spin"></div>
+        </div>
+    }
+    else
+    {
+        <div id="pos-category-manager" class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-6">
+            <div class="flex items-center justify-between gap-3 mb-6">
+                <h2 class="text-lg font-semibold text-on-surface">Todas las Categorías</h2>
+                <button type="button" @onclick="OpenCreateForm" class="flex items-center gap-2 px-4 py-2.5 bg-primary text-on-primary rounded-lg font-medium text-sm hover:bg-primary/90 transition-colors">
+                    <span class="material-symbols-outlined text-[18px]">add</span>
+                    Agregar Categoría
+                </button>
+            </div>
+
+            @if (!string.IsNullOrEmpty(errorMessage))
+            {
+                <div class="mb-4 p-3 bg-error/10 text-error rounded-lg text-sm flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[18px]">error</span>
+                    @errorMessage
+                </div>
+            }
+
+            @if (showForm)
+            {
+                <div class="mb-6 rounded-lg border border-outline-variant/30 bg-surface-container p-5">
+                    <div class="grid gap-4 md:grid-cols-2">
+                        <div>
+                            <label class="block text-sm font-medium text-on-surface-variant mb-1.5">Nombre</label>
+                            <input type="text" @bind="formName" @bind:event="oninput"
+                                class="w-full rounded-lg border border-outline-variant/30 bg-surface-container-lowest px-4 py-2.5 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
+                                placeholder="Nombre de categoría" />
+                        </div>
+
+                        <div>
+                            <label class="block text-sm font-medium text-on-surface-variant mb-1.5">Categoría Padre</label>
+                            <select @bind="formParentId"
+                                class="w-full rounded-lg border border-outline-variant/30 bg-surface-container-lowest px-4 py-2.5 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30">
+                                <option value="">Ninguna (categoría raíz)</option>
+                                @foreach (var category in parentOptions)
+                                {
+                                    <option value="@category.Id">@category.Name</option>
+                                }
+                            </select>
+                        </div>
+                    </div>
+
+                    @if (!string.IsNullOrEmpty(formError))
+                    {
+                        <p class="mt-3 text-sm text-error">@formError</p>
+                    }
+
+                    <div class="mt-5 flex items-center justify-end gap-3">
+                        <button type="button" @onclick="CancelForm"
+                            class="rounded-lg border border-outline-variant/30 px-4 py-2.5 text-sm font-medium text-on-surface hover:bg-surface-container transition-colors">
+                            Cancelar
+                        </button>
+                        <button type="button" @onclick="HandleSubmit"
+                            disabled="@isSaving"
+                            class="rounded-lg px-4 py-2.5 text-sm font-medium bg-primary text-on-primary hover:bg-primary/90 transition-colors disabled:opacity-50">
+                            @(isSaving ? "Guardando..." : (editingCategory != null ? "Actualizar" : "Crear"))
+                        </button>
+                    </div>
+                </div>
+            }
+
+            <div class="divide-y divide-outline-variant/10">
+                @if (categories.Count == 0)
+                {
+                    <div class="py-12 text-center">
+                        <span class="material-symbols-outlined text-4xl text-on-surface-variant/50">category</span>
+                        <p class="mt-2 text-sm text-on-surface-variant">Aún no hay categorías</p>
+                        <button type="button" @onclick="OpenCreateForm" class="mt-3 text-sm text-primary hover:underline">
+                            Crear la primera categoría
+                        </button>
+                    </div>
+                }
+                else
+                {
+                    @foreach (var category in categories)
+                    {
+                        <div class="flex items-center justify-between gap-4 py-4 first:pt-0 last:pb-0">
+                            <div class="min-w-0 flex-1">
+                                <p class="font-medium text-on-surface">@category.Name</p>
+                                <p class="text-sm text-on-surface-variant flex items-center gap-1.5 mt-0.5">
+                                    @if (!string.IsNullOrEmpty(category.ParentName))
+                                    {
+                                        <span class="material-symbols-outlined text-[14px]">subdirectory_arrow_right</span>
+                                        <span>@category.ParentName</span>
+                                        <span class="mx-1">·</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="material-symbols-outlined text-[14px]">roots</span>
+                                        <span>Categoría raíz</span>
+                                        <span class="mx-1">·</span>
+                                    }
+                                    <span class="material-symbols-outlined text-[14px]">inventory_2</span>
+                                    @category.ProductCount productos
+                                </p>
+                            </div>
+
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" @onclick="() => OpenEditForm(category)"
+                                    class="rounded-md p-2 text-on-surface-variant hover:bg-surface-container hover:text-on-surface transition-colors"
+                                    title="Editar categoría">
+                                    <span class="material-symbols-outlined text-[20px]">edit</span>
+                                </button>
+                                <button type="button" @onclick="() => HandleDelete(category.Id)"
+                                    class="rounded-md p-2 text-on-surface-variant hover:bg-error/10 hover:text-error transition-colors"
+                                    title="Eliminar categoría">
+                                    <span class="material-symbols-outlined text-[20px]">delete</span>
+                                </button>
+                            </div>
+                        </div>
+                    }
+                }
+            </div>
+        </div>
+    }
+</div>
+
+@code {
+    [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
+
+    private List<CategoryListDto> categories = new();
+    private bool isLoading = true;
+    private string? errorMessage;
+
+    // Form state
+    private bool showForm = false;
+    private CategoryListDto? editingCategory;
+    private string formName = "";
+    private string formParentId = "";
+    private string formError = "";
+    private bool isSaving = false;
+
+    private List<CategoryListDto> parentOptions => categories
+        .Where(c => editingCategory == null || c.Id != editingCategory.Id)
+        .ToList();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCategories();
+    }
+
+    private async Task LoadCategories()
+    {
+        isLoading = true;
+        errorMessage = null;
+        try
+        {
+            categories = (await CategoryService.GetCategoriesAsync()).Data ?? new();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error al cargar categorías: " + ex.Message;
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+
+    private void OpenCreateForm()
+    {
+        editingCategory = null;
+        formName = "";
+        formParentId = "";
+        formError = "";
+        showForm = true;
+    }
+
+    private void OpenEditForm(CategoryListDto category)
+    {
+        editingCategory = category;
+        formName = category.Name;
+        formParentId = category.ParentCategoryId ?? "";
+        formError = "";
+        showForm = true;
+    }
+
+    private void CancelForm()
+    {
+        showForm = false;
+        editingCategory = null;
+        formName = "";
+        formParentId = "";
+        formError = "";
+    }
+
+    private async Task HandleSubmit()
+    {
+        var trimmedName = formName.Trim();
+        if (string.IsNullOrEmpty(trimmedName))
+        {
+            formError = "El nombre de la categoría es requerido";
+            return;
+        }
+
+        formError = "";
+        isSaving = true;
+        try
+        {
+            var payload = new CreateCategoryRequest
+            {
+                Name = trimmedName,
+                ParentCategoryId = string.IsNullOrEmpty(formParentId) ? null : formParentId
+            };
+
+            if (editingCategory != null)
+            {
+                var updatePayload = new UpdateCategoryRequest
+                {
+                    Name = trimmedName,
+                    ParentCategoryId = string.IsNullOrEmpty(formParentId) ? null : formParentId
+                };
+                await CategoryService.UpdateCategoryAsync(editingCategory.Id, updatePayload);
+            }
+            else
+            {
+                await CategoryService.CreateCategoryAsync(payload);
+            }
+
+            CancelForm();
+            await LoadCategories();
+        }
+        catch (Exception ex)
+        {
+            formError = ex.Message ?? "Error al guardar categoría";
+        }
+        finally
+        {
+            isSaving = false;
+        }
+    }
+
+    private async Task HandleDelete(string id)
+    {
+        if (!await JSRuntime.InvokeAsync<bool>("confirm", "¿Estás seguro de que quieres eliminar esta categoría?"))
+        {
+            return;
+        }
+
+        errorMessage = null;
+        try
+        {
+            await CategoryService.DeleteCategoryAsync(id);
+            await LoadCategories();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = "Error al eliminar: " + ex.Message;
+        }
+    }
+}

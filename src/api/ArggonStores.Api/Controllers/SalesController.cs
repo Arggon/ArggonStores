@@ -14,12 +14,16 @@ namespace ArggonStores.Api.Controllers;
 public class SalesController : ControllerBase
 {
     private readonly SaleService _saleService;
+    private readonly PaymentService _paymentService;
     private readonly PosDbContext _context;
+    private readonly ILogger<SalesController> _logger;
 
-    public SalesController(SaleService saleService, PosDbContext context)
+    public SalesController(SaleService saleService, PaymentService paymentService, PosDbContext context, ILogger<SalesController> logger)
     {
         _saleService = saleService;
+        _paymentService = paymentService;
         _context = context;
+        _logger = logger;
     }
 
     [HttpPost]
@@ -278,6 +282,54 @@ public class SalesController : ControllerBase
         {
             return BadRequest(ex.Message);
         }
+    }
+
+    [HttpPost("payment-preference")]
+    [Authorize]
+    public async Task<ActionResult<PosPaymentPreferenceResponse>> CreatePaymentPreference([FromBody] PosPaymentPreferenceRequest request)
+    {
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var cashierId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _context.Users.FindAsync(cashierId);
+        if (user is null)
+        {
+            return Unauthorized();
+        }
+
+        try
+        {
+            var (initPoint, preferenceId) = await _paymentService.CreatePosPaymentPreferenceAsync(
+                request.Amount,
+                request.ExternalReference ?? Guid.NewGuid().ToString(),
+                cashierId
+            );
+
+            return Ok(new PosPaymentPreferenceResponse
+            {
+                InitPoint = initPoint,
+                PreferenceId = preferenceId,
+                PublicKey = _paymentService.GetPublicKey()
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogError(ex, "Error creating POS payment preference for user {UserId}", cashierId);
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpGet("mercadopago-config")]
+    [AllowAnonymous]
+    public ActionResult<MercadoPagoConfigResponse> GetMercadoPagoConfig()
+    {
+        return Ok(new MercadoPagoConfigResponse
+        {
+            PublicKey = _paymentService.GetPublicKey()
+        });
     }
 
 }

@@ -205,13 +205,13 @@
             isLoading = orders.Count == 0;
             loadError = false;
 
-            // Only fetch PendingPayment pickup orders - paid orders should NOT appear on POS
+// Only fetch PendingPayment pickup orders - paid orders should NOT appear on POS
             // This fixes the bug where paid pickup orders incorrectly show on POS
             var pendingTask = OrderService.GetOrdersAsync(1, 10, "PendingPayment", "Pickup");
 
             var pending = await pendingTask;
 
-            orders = pending.Items
+            orders = (pending.Data?.Items ?? new List<EcommerceOrderDto>())
                 .OrderByDescending(o => DateTime.TryParse(o.CreatedAt, out var dt) ? dt : DateTime.MinValue)
                 .Take(10)
                 .ToList();
@@ -263,10 +263,10 @@
     {
         try
         {
-            var sale = await SaleService.GetSaleByExternalIdAsync(orderId);
-            if (sale != null)
+var saleResult = await SaleService.GetSaleByExternalIdAsync(orderId);
+            if (saleResult.Data != null)
             {
-                receiptSale = sale;
+                receiptSale = saleResult.Data;
                 showReceiptModal = true;
             }
         }

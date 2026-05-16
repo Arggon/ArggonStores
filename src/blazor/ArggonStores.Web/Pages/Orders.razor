@@ -199,8 +199,8 @@
         {
             var statusFilter = string.IsNullOrEmpty(selectedStatus) ? null : selectedStatus;
             var result = await OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
-            orders = result.Items;
-            totalPages = result.TotalPages;
+orders = result.Data?.Items ?? new List<EcommerceOrderDto>();
+                totalPages = result.Data?.TotalPages ?? 0;
         }
         catch
         {
@@ -223,7 +223,7 @@
             
             if (selectedOrder != null && selectedOrder.Id == id)
             {
-                selectedOrder = await OrderService.GetOrderAsync(id);
+                selectedOrder = (await OrderService.GetOrderAsync(id)).Data;
             }
         }
         catch

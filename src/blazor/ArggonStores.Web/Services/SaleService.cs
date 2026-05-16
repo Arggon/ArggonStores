@@ -5,35 +5,79 @@ namespace ArggonStores.Web.Services;
 public class SaleService
 {
     private readonly ApiClient _apiClient;
+    private readonly QueryCacheService _cache;
 
-    public SaleService(ApiClient apiClient)
+    public SaleService(ApiClient apiClient, QueryCacheService cache)
     {
         _apiClient = apiClient;
+        _cache = cache;
     }
 
-    public Task<CreateSaleResponse> CreateSaleAsync(CreateSaleRequest request)
-        => _apiClient.PostAsync<CreateSaleResponse>("/api/sales", request);
+    private static readonly QueryOptions SalesListOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(1),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(10),
+        RetryCount = 3,
+    };
 
-    public Task<PaginatedResponse<Sale>> GetSalesAsync(int page = 1, int pageSize = 20, string? search = null, DateTime? fromDate = null, DateTime? toDate = null)
+    private static readonly QueryOptions StatsOptions = new()
+    {
+        StaleTime = TimeSpan.FromSeconds(30),
+        RefetchInterval = TimeSpan.FromMinutes(1),
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromMinutes(5),
+        RetryCount = 3,
+    };
+
+    public Task<QueryResult<CreateSaleResponse>> CreateSaleAsync(CreateSaleRequest request)
+    {
+        _cache.InvalidateByPrefix("sales");
+        return _cache.GetOrFetchAsync("sale:pending",
+            () => _apiClient.PostAsync<CreateSaleResponse>("/api/sales", request),
+            new QueryOptions { StaleTime = TimeSpan.Zero, RetryCount = 0 });
+    }
+
+    public Task<QueryResult<PaginatedResponse<Sale>>> GetSalesAsync(
+        int page = 1, int pageSize = 20, string? search = null,
+        DateTime? fromDate = null, DateTime? toDate = null)
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
         if (fromDate.HasValue) query += $"&fromDate={fromDate.Value:O}";
         if (toDate.HasValue) query += $"&toDate={toDate.Value:O}";
-        return _apiClient.GetAsync<PaginatedResponse<Sale>>("/api/sales" + query);
+        var key = QueryKeys.Sales(new { page, pageSize, search, fromDate, toDate });
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<PaginatedResponse<Sale>>("/api/sales" + query),
+            SalesListOptions);
     }
 
-    public Task<SalesStats> GetSalesStatsAsync()
+    public Task<QueryResult<SalesStats>> GetSalesStatsAsync()
     {
-        return _apiClient.GetAsync<SalesStats>("/api/sales/stats");
+        var key = QueryKeys.SalesStats();
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<SalesStats>("/api/sales/stats"),
+            StatsOptions);
     }
 
-    public Task<Sale> GetSaleAsync(string id)
-        => _apiClient.GetAsync<Sale>($"/api/sales/{id}");
+    public Task<QueryResult<Sale>> GetSaleAsync(string id)
+    {
+        var key = QueryKeys.Sale(id);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<Sale>($"/api/sales/{id}"),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
+    }
 
-    public Task<Sale> GetSaleByExternalIdAsync(string externalId)
-        => _apiClient.GetAsync<Sale>($"/api/sales/by-external-id/{externalId}");
+    public Task<QueryResult<Sale>> GetSaleByExternalIdAsync(string externalId)
+    {
+        var key = $"sale:external:{externalId}";
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<Sale>($"/api/sales/by-external-id/{externalId}"),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
+    }
 
     public Task VoidSaleAsync(string id)
-        => _apiClient.PostAsync<object>($"/api/sales/{id}/void", new { });
+    {
+        _cache.InvalidateByPrefix("sales");
+        _cache.Remove(QueryKeys.Sale(id));
+        return _apiClient.PostAsync<object>($"/api/sales/{id}/void", new { });
+    }
 }

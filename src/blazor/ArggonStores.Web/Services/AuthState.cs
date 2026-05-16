@@ -6,7 +6,7 @@ namespace ArggonStores.Web.Services;
 
 public class AuthState
 {
-    private readonly IJSRuntime _jsRuntime;
+    private readonly IJSInProcessRuntime _jsRuntime;
 
     public User? User { get; private set; }
     public string? Token { get; private set; }
@@ -16,15 +16,15 @@ public class AuthState
 
     public AuthState(IJSRuntime jsRuntime)
     {
-        _jsRuntime = jsRuntime;
+        _jsRuntime = (IJSInProcessRuntime)jsRuntime;
     }
 
     public async Task InitializeAsync()
     {
         try
         {
-            var token = await _jsRuntime.InvokeAsync<string?>("localStorageHelper.getItem", "pos_token");
-            var userJson = await _jsRuntime.InvokeAsync<string?>("localStorageHelper.getItem", "pos_user");
+            var token = await LocalStorage.GetItemAsStringAsync(_jsRuntime, "pos_token");
+            var userJson = await LocalStorage.GetItemAsStringAsync(_jsRuntime, "pos_user");
 
             if (!string.IsNullOrEmpty(token) && !string.IsNullOrEmpty(userJson))
             {
@@ -54,20 +54,20 @@ public class AuthState
         User = response.User;
         StoreId = response.User.StoreId;
 
-        await _jsRuntime.InvokeVoidAsync("localStorageHelper.setItem", "pos_token", response.Token);
-        await _jsRuntime.InvokeVoidAsync("localStorageHelper.setItem", "pos_user", JsonSerializer.Serialize(response.User));
+        await LocalStorage.SetItemAsync(_jsRuntime, "pos_token", response.Token);
+        await LocalStorage.SetItemAsync(_jsRuntime, "pos_user", JsonSerializer.Serialize(response.User));
 
         NotifyStateChanged();
     }
 
-    public void Logout()
+    public async Task Logout()
     {
         Token = null;
         User = null;
         StoreId = null;
 
-        _jsRuntime.InvokeVoidAsync("localStorageHelper.removeItem", "pos_token");
-        _jsRuntime.InvokeVoidAsync("localStorageHelper.removeItem", "pos_user");
+        await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_token");
+        await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_user");
 
         NotifyStateChanged();
     }
