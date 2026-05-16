@@ -1,0 +1,213 @@
+@inject IJSRuntime JSRuntime
+@inject PaymentPreferenceService PaymentPreferenceService
+@inject ILogger<MercadoPagoPaymentBrick> Logger
+
+@if (IsLoading)
+{
+    <div class="rounded-2xl bg-surface-container-low p-8 text-center">
+        <div class="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent mx-auto"></div>
+        <p class="text-sm text-on-surface-variant mt-3">Cargando opciones de pago...</p>
+    </div>
+}
+else if (!string.IsNullOrEmpty(ErrorMessage))
+{
+    <div class="rounded-2xl bg-error/10 p-4 text-center text-error">
+        <p class="font-semibold">Error al cargar pago</p>
+        <p class="text-sm mt-1">@ErrorMessage</p>
+    </div>
+}
+else if (IsBrickReady)
+{
+    <div id="@BrickContainerId" class="bg-surface-container-low rounded-2xl p-4">
+        @if (IsSubmitting)
+        {
+            <div class="mb-3 flex items-center justify-center gap-2 rounded-xl bg-primary/10 px-4 py-2 text-sm text-primary">
+                <div class="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+                Procesando pago...
+            </div>
+        }
+    </div>
+}
+
+@code {
+    private const string BrickContainerId = "pos-mercadopago-brick-container";
+
+    [Parameter, EditorRequired]
+    public decimal Amount { get; set; }
+
+    [Parameter]
+    public string? ExternalReference { get; set; }
+
+    [Parameter]
+    public EventCallback<MercadoPagoPaymentBrick.PaymentSubmitResult> OnPaymentSubmit { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnError { get; set; }
+
+    [Parameter]
+    public EventCallback OnBrickReady { get; set; }
+
+    private bool IsLoading { get; set; } = true;
+    private bool IsBrickReady { get; set; }
+    private bool IsSubmitting { get; set; }
+    private string? ErrorMessage;
+    private string? PublicKey;
+    private string? PreferenceId;
+    private DotNetObjectReference<MercadoPagoPaymentBrick>? _dotNetRef;
+
+    protected override void OnInitialized()
+    {
+        _dotNetRef = DotNetObjectReference.Create(this);
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadPaymentPreferenceAsync();
+    }
+
+    private async Task LoadPaymentPreferenceAsync()
+    {
+        try
+        {
+            IsLoading = true;
+            ErrorMessage = null;
+
+            var config = await PaymentPreferenceService.GetMercadoPagoConfigAsync();
+            PublicKey = config.PublicKey;
+
+            var response = await PaymentPreferenceService.CreatePaymentPreferenceAsync(
+                Amount, 
+                ExternalReference ?? Guid.NewGuid().ToString()
+            );
+            PreferenceId = response.PreferenceId;
+
+            if (string.IsNullOrEmpty(PreferenceId))
+            {
+                ErrorMessage = "No se pudo crear la preferencia de pago";
+                IsLoading = false;
+                return;
+            }
+
+            await MountBrickAsync();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error loading payment preference");
+            ErrorMessage = "Error al conectar con el servidor de pagos";
+            IsLoading = false;
+        }
+    }
+
+    private async Task MountBrickAsync()
+    {
+        try
+        {
+            IsLoading = true;
+
+            // Register event listeners
+            await RegisterEventListenersAsync();
+
+            // Initialize and mount the brick
+            await JSRuntime.InvokeVoidAsync(
+                "MercadoPagoInterop.init",
+                BrickContainerId,
+                PublicKey,
+                PreferenceId,
+                Amount
+            );
+
+            // The onReady callback will be triggered via DOM event
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error mounting MercadoPago brick");
+            ErrorMessage = "Error al inicializar el formulario de pago";
+            IsLoading = false;
+        }
+    }
+
+    private async Task RegisterEventListenersAsync()
+    {
+        // Pass DotNet reference and callback names so JS can invoke Blazor methods
+        await JSRuntime.InvokeVoidAsync(
+            "MercadoPagoInterop.setCallbacks",
+            _dotNetRef,
+            "HandleBrickReady",
+            "HandleBrickSubmit",
+            "HandleBrickError"
+        );
+    }
+
+    [JSInvokable]
+    public void HandleBrickReady()
+    {
+        IsLoading = false;
+        IsBrickReady = true;
+        InvokeAsync(StateHasChanged);
+        OnBrickReady.InvokeAsync();
+    }
+
+    [JSInvokable]
+    public async Task HandleBrickSubmit(string paymentMethodId, object formData)
+    {
+        IsSubmitting = true;
+        await InvokeAsync(StateHasChanged);
+
+        try
+        {
+            var result = new PaymentSubmitResult
+            {
+                SelectedPaymentMethod = paymentMethodId,
+                FormData = formData,
+                Success = true
+            };
+
+            await OnPaymentSubmit.InvokeAsync(result);
+
+            await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", true);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Error in payment submit");
+            await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", false);
+            await OnError.InvokeAsync("Error al procesar el pago");
+        }
+        finally
+        {
+            IsSubmitting = false;
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    [JSInvokable]
+    public void HandleBrickError(string errorMessage)
+    {
+        ErrorMessage = errorMessage;
+        OnError.InvokeAsync(errorMessage);
+    }
+
+    public async Task UpdateAmountAsync(decimal newAmount)
+    {
+        if (newAmount != Amount)
+        {
+            Amount = newAmount;
+            if (IsBrickReady)
+            {
+                await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.updateAmount", newAmount);
+            }
+        }
+    }
+
+    public void Dispose()
+    {
+        _dotNetRef?.Dispose();
+        _ = JSRuntime.InvokeVoidAsync("MercadoPagoInterop.unmount");
+    }
+
+    public class PaymentSubmitResult
+    {
+        public string SelectedPaymentMethod { get; set; } = "card";
+        public object? FormData { get; set; }
+        public bool Success { get; set; }
+    }
+}
