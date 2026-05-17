@@ -1,0 +1,8 @@
+{
+  "appHost": {
+    "path": "AppHost.csproj"
+  },
+  "Parameters": {
+    "Jwt:Secret": "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired"
+  }
+}

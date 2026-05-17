@@ -1,4 +1,4 @@
-const baseUrl = '/api'
+const baseUrl = import.meta.env.VITE_API_URL ?? '/api'
 
 export interface RegisterStoreRequest {
   name: string

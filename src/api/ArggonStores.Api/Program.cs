@@ -18,7 +18,14 @@ using Microsoft.OpenApi;
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.WebHost.ConfigureKestrel(options => options.ListenAnyIP(5000));
+builder.WebHost.ConfigureKestrel(options =>
+{
+    // Only hardcode port 5000 when NOT running under Aspire (Aspire manages ports via ASPNETCORE_URLS)
+    if (string.IsNullOrEmpty(Environment.GetEnvironmentVariable("ASPNETCORE_URLS")))
+    {
+        options.ListenAnyIP(5000);
+    }
+});
 
 builder.Services.AddControllers()
     .AddJsonOptions(options =>

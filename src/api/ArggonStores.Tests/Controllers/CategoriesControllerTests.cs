@@ -44,7 +44,7 @@ public class CategoriesControllerTests : IAsyncLifetime
                 {
                     var testConfig = new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_Minimum",
+                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
                         ["Jwt:Issuer"] = "ArggonStores",
                         ["Jwt:Audience"] = "ArggonStores",
                         ["Jwt:ExpiryHours"] = "8",
@@ -178,7 +178,7 @@ public class CategoriesControllerTests : IAsyncLifetime
 
     private static string GenerateTestToken(string role = "Cashier")
     {
-        var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_Minimum";
+        var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
         var issuer = "ArggonStores";
         var audience = "ArggonStores";
 

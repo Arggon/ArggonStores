@@ -47,7 +47,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_Minimum",
+                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
                         ["Jwt:Issuer"] = "ArggonStores",
                         ["Jwt:Audience"] = "ArggonStores",
                         ["Jwt:ExpiryHours"] = "8",

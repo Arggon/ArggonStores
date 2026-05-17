@@ -8,7 +8,9 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
-var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl") ?? builder.HostEnvironment.BaseAddress;
+var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl")
+    ?? Environment.GetEnvironmentVariable("services__api__http__0")
+    ?? builder.HostEnvironment.BaseAddress;
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
 builder.Services.AddScoped<AuthState>();
 builder.Services.AddScoped<ApiClient>();
