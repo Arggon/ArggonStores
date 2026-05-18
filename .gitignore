@@ -19,13 +19,13 @@ dist/
 .playwright-mcp/
 
 # .sisyphus
-.sisyphus/evidence/
-.sisyphus/drafts/
-.sisyphus/boulder.json
+.omo/evidence/
+.omo/drafts/
+.omo/boulder.json
 
 *.Identifier
-# opencode
 .opencode/
+!/.opencode/
 .playwright-cli/*
 
 # frontend build
@@ -37,4 +37,3 @@ src/web/tsconfig.tsbuildinfo
 # Git worktrees
 .worktrees/
 UPI/
-
