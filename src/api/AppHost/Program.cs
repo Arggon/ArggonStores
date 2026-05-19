@@ -20,6 +20,7 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithEnvironment("Jwt:Secret", Environment.GetEnvironmentVariable("JWT_SECRET") ?? "dev-secret-12345")
     .WithEnvironment("SEED_DEFAULT_USERNAME", builder.Configuration["SEED_DEFAULT_USERNAME"] ?? "admin")
     .WithEnvironment("SEED_DEFAULT_PASSWORD", builder.Configuration["SEED_DEFAULT_PASSWORD"] ?? "admin123")
+    .WithEnvironment("SEED_DEFAULT_ROLE", builder.Configuration["SEED_DEFAULT_ROLE"] ?? "cashier")
     .WithEnvironment("ARGGONSTORES_STOREFRONT_BASE_URL", builder.Configuration["ARGGONSTORES_STOREFRONT_BASE_URL"] ?? "http://localhost:8080")
     .WithEnvironment("ARGGONSTORES_API_BASE_URL", builder.Configuration["ARGGONSTORES_API_BASE_URL"] ?? "http://localhost:5000")
     .WithEnvironment("PosSettings__MercadoPago__AccessToken",
@@ -35,8 +36,7 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
 var web = builder.AddViteApp("web", "../../web")
     .WithBun()
     .WithReference(api)
-    .WaitFor(api)
-    .WithEnvironment("VITE_API_URL", api.GetEndpoint("http")?.Url ?? "http://localhost:5000");
+    .WaitFor(api);
 
 // ═══════════════════════════════════════════
 // Blazor WASM POS

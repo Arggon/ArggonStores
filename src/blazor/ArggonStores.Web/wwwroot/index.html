@@ -13,6 +13,35 @@
     <link rel="stylesheet" href="css/app.css" />
     <link rel="icon" type="image/png" href="favicon.png" />
     <script type="importmap"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@opentelemetry/api@1.9.0/build/opentelemetry.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@opentelemetry/sdk-trace-base@1.30.1/build/browser/index.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@opentelemetry/sdk-trace-web@1.30.1/build/browser/index.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@opentelemetry/exporter-trace-otlp-http@0.57.1/build/browser/index.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@opentelemetry/instrumentation-fetch@0.57.1/build/browser/index.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@opentelemetry/instrumentation-xml-http-request@0.57.1/build/browser/index.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@opentelemetry/resources@1.30.1/build/browser/index.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@opentelemetry/semantic-conventions@1.28.0/lib/index.js"></script>
+    <script>
+        // OpenTelemetry initialization for Blazor WASM
+        (function() {
+            const otel = window.OpenTelemetry;
+            if (!otel) return;
+            const { WebTracerProvider } = otel.sdk_trace_web || {};
+            const { OTLPTraceExporter } = otel.exporter_trace_otlp_http || {};
+            const { FetchInstrumentation } = otel.instrumentation_fetch || {};
+            const { XMLHttpRequestInstrumentation } = otel.instrumentation_xml_http_request || {};
+            const { Resource } = otel.resources || {};
+            const { SemanticResourceAttributes } = otel.semantic_conventions || {};
+            if (!WebTracerProvider || !OTLPTraceExporter) return;
+            const provider = new WebTracerProvider({
+                resource: new Resource({ 'service.name': 'arggonstores-pos' })
+            });
+            provider.addSpanProcessor(new otel.sdk_trace_base.BatchSpanProcessor(
+                new OTLPTraceExporter({ url: '/v1/traces' })
+            ));
+            provider.register();
+        })();
+    </script>
 </head>
 
 <body>
