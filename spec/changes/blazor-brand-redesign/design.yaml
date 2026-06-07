@@ -1,0 +1,144 @@
+title: "Technical Design — Blazor Brand Redesign"
+status: draft
+createdAt: "2026-06-07T12:00:00Z"
+
+context: |
+  The Blazor WASM frontend currently uses a functional but generic design system.
+  The CSS foundation (app.css, 234 lines) has duplicate definitions, no grain textures,
+  basic animations without spring physics, and shadow values using pure gray.
+  Components and pages mix Tailwind token classes with hardcoded hex values.
+  The React frontend is deprecated — all brand investment goes into Blazor.
+
+goals:
+  - "Establish consistent brand identity across all 14 pages and 3 layouts"
+  - "Eliminate all hardcoded color values from .razor files"
+  - "Add premium tactile quality through grain textures, tinted shadows, spring animations"
+  - "Achieve full mobile responsiveness across all layouts"
+  - "Maintain existing functionality — this is a visual/UX overhaul, not a feature change"
+
+non-goals:
+  - "No changes to backend API or data models"
+  - "No changes to React frontend (deprecated)"
+  - "No new pages or features — redesign of existing only"
+  - "No bUnit test infrastructure (out of scope for brand work)"
+  - "No changes to business logic in @code blocks"
+
+decisions:
+  - id: decision-001
+    title: "CSS-First Token Approach"
+    rationale: |
+      All design tokens remain in the app.css @theme block (Tailwind v4 style).
+      No CSS-in-JS or additional theming libraries. Blazor components reference
+      tokens via Tailwind utility classes (bg-primary, text-on-surface, etc.).
+      This keeps the build pipeline simple (Tailwind CLI only) and avoids
+      adding dependencies.
+    alternatives:
+      - name: "CSS custom properties without Tailwind"
+        pros: "Full control, no build step"
+        cons: "Loses utility-class DX, inconsistent with existing code"
+      - name: "Blazor CSS isolation"
+        pros: "Component-scoped styles"
+        cons: "Breaks shared token system, adds complexity"
+
+  - id: decision-002
+    title: "SVG Logo Strategy"
+    rationale: |
+      The Cart Arc logo is stored as an SVG file (wwwroot/logo.svg) and inlined
+      in components where needed (layouts, login, loading screen). SVG provides
+      crisp rendering at all sizes, small file size, and CSS color control via
+      currentColor/fill. No icon library dependency.
+    alternatives:
+      - name: "Icon font"
+        pros: "Single HTTP request"
+        cons: "Less crisp, harder to customize, accessibility issues"
+      - name: "PNG favicon + SVG logo"
+        pros: "Simple"
+        cons: "PNG doesn't scale, inconsistent format"
+
+  - id: decision-003
+    title: "Grain Texture via CSS SVG Filter"
+    rationale: |
+      The grain/noise overlay is implemented using a CSS pseudo-element with an
+      inline SVG feTurbulence filter. This avoids an extra image request, is
+      resolution-independent, and can be controlled via CSS opacity. The overlay
+      uses pointer-events: none and position: fixed to cover the viewport without
+      interfering with interactions.
+    alternatives:
+      - name: "PNG noise image"
+        pros: "Simpler CSS"
+        cons: "Extra HTTP request, doesn't tile perfectly, file size"
+      - name: "Canvas-generated noise"
+        pros: "Dynamic"
+        cons: "Performance cost, JS dependency, overkill for static texture"
+
+  - id: decision-004
+    title: "Spring Animation via Cubic-Bezier"
+    rationale: |
+      Spring-physics animations are approximated using cubic-bezier curves with
+      overshoot values (e.g., cubic-bezier(0.34, 1.56, 0.64, 1) for a bouncy enter).
+      This is pure CSS — no JS animation library needed. The curves are defined
+      as CSS custom properties for consistency. True spring physics (WAAPI with
+      spring easing) is not yet broadly supported in Blazor WASM contexts.
+    alternatives:
+      - name: "GSAP or Framer Motion equivalent"
+        pros: "True spring physics"
+        cons: "Heavy dependency, JS interop overhead in Blazor"
+      - name: "CSS transition only"
+        pros: "Simple"
+        cons: "No overshoot/bounce, less premium feel"
+
+  - id: decision-005
+    title: "Mobile Navigation Pattern"
+    rationale: |
+      POS layout uses a bottom tab bar on mobile (thumb-reachable for one-handed
+      use during fast checkout). Manager and Public layouts use a hamburger menu
+      with slide-in drawer. This matches the different usage patterns: POS is
+      task-switching heavy (needs persistent nav), while Manager/Public are
+      browse-heavy (nav can be tucked away).
+    alternatives:
+      - name: "Bottom tab bar for all layouts"
+        pros: "Consistent"
+        cons: "Wastes vertical space on content-heavy public pages"
+      - name: "Hamburger for all layouts"
+        pros: "Consistent"
+        cons: "Too many taps for POS cashier switching between actions"
+
+  - id: decision-006
+    title: "Incremental Page Migration"
+    rationale: |
+      Pages are migrated in dependency order: foundation first (CSS tokens),
+      then layouts (which frame pages), then pages from simplest to most complex.
+      Each page task is self-contained — the page must be fully token-compliant
+      when its task is done. This allows parallel work and easy verification.
+    alternatives:
+      - name: "Big-bang rewrite"
+        pros: "Consistent from the start"
+        cons: "High risk, hard to review, blocks all other work"
+
+risks:
+  - risk: "Inventory.razor is 829 lines — large surface area for regressions"
+    mitigation: "Task scope is CSS-only changes; no @code block modifications. Verify functionality after each change."
+  - risk: "Spring animations may feel inconsistent across browsers"
+    mitigation: "Test cubic-bezier values in Chrome, Firefox, Safari. Use prefers-reduced-motion fallback."
+  - risk: "Grain texture overlay may interfere with print styles"
+    mitigation: "Hide grain overlay in @media print block."
+  - risk: "PWA manifest icons need specific sizes"
+    mitigation: "Generate favicon.png (32x32), icon-192.png (192x192), icon-512.png (512x512) from Cart Arc SVG."
+  - risk: "Dark sidebar may have contrast issues with nav text"
+    mitigation: "Verify all text on chrome-dark meets WCAG AA (4.5:1). Use on-surface token adjusted for dark bg."
+
+architecture: |
+  No architectural changes. The component tree, routing, state management,
+  and service layer remain unchanged. Only visual presentation layers are modified:
+  
+  ```
+  app.css (tokens, textures, animations)
+    ↓
+  Layouts/*.razor (structure, navigation, footer)
+    ↓
+  Pages/*.razor (page-specific styling)
+  Components/**/*.razor (component styling)
+  ```
+  
+  The grain overlay is a fixed pseudo-element on <body> via app.css.
+  The loading screen is static HTML in index.html, replaced by Blazor on mount.

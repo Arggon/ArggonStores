@@ -1,0 +1,25 @@
+name: blazor-brand-redesign
+schema: spec-driven
+createdAt: "2026-06-07T12:00:00Z"
+status: active
+
+artifacts:
+  proposal:
+    status: complete
+    file: proposal.yaml
+  specs:
+    status: complete
+    files:
+      - specs/brand-identity.yaml
+      - specs/design-foundation.yaml
+      - specs/layout-system.yaml
+      - specs/page-redesign.yaml
+      - specs/component-upgrades.yaml
+  design:
+    status: complete
+    file: design.yaml
+  tasks:
+    status: complete
+    file: tasks.yaml
+
+isComplete: true

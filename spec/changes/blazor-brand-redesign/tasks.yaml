@@ -1,0 +1,668 @@
+change: blazor-brand-redesign
+createdAt: "2026-06-07T12:00:00Z"
+
+groups:
+  - id: foundation
+    name: "Design Foundation"
+    description: "CSS tokens, textures, animations, and HTML meta infrastructure"
+  - id: brand-assets
+    name: "Brand Assets"
+    description: "Logo SVG, favicon, PWA manifest"
+  - id: layouts
+    name: "Layout System"
+    description: "All 3 layouts with responsive design and footer"
+  - id: components
+    name: "Component Upgrades"
+    description: "Fix hardcoded colors and enhance UI primitives"
+  - id: pages-simple
+    name: "Simple Pages"
+    description: "Pages needing token alignment only"
+  - id: pages-moderate
+    name: "Moderate Pages"
+    description: "Pages needing density + token fixes"
+  - id: pages-complex
+    name: "Complex Pages"
+    description: "Pages needing full redesign or editorial treatment"
+  - id: docs
+    name: "Documentation"
+    description: "Update DESIGN.md with new brand guidelines"
+
+tasks:
+  - id: T001
+    group: foundation
+    title: "Overhaul CSS token system in app.css"
+    description: |
+      Update the @theme block with evolved color palette. Consolidate duplicate
+      CSS class definitions (glass-search, glass-modal appear twice). Add new
+      tokens: --shadow-tint (primary-tinted rgba), --grain-opacity, spring
+      cubic-bezier values as custom properties.
+    depends_on: []
+    spec_refs:
+      - capability: design-foundation
+        requirement: design-foundation-001
+    affected_files:
+      - src/blazor/ArggonStores.Web/Styles/app.css
+    acceptance:
+      - "No duplicate CSS class definitions in app.css"
+      - "All existing color tokens preserved or evolved (not removed)"
+      - "New shadow-tint, grain-opacity, spring-bezier tokens added"
+    complexity: moderate
+    estimated_minutes: 45
+    status: pending
+
+  - id: T002
+    group: foundation
+    title: "Implement tinted shadow system"
+    description: |
+      Replace existing shadow definitions with tinted shadows using primary-blue
+      rgba values. Add complete shadow scale: shadow-sm, shadow-md, shadow-lg,
+      shadow-xl, shadow-modal. Ensure no pure black/gray shadows remain.
+    depends_on: [T001]
+    spec_refs:
+      - capability: design-foundation
+        requirement: design-foundation-002
+    affected_files:
+      - src/blazor/ArggonStores.Web/Styles/app.css
+    acceptance:
+      - "5 shadow levels defined (sm, md, lg, xl, modal)"
+      - "All shadows use primary-tinted rgba, not pure gray"
+      - "Existing shadow-card, shadow-card-hover updated to tinted values"
+    complexity: low
+    estimated_minutes: 20
+    status: pending
+
+  - id: T003
+    group: foundation
+    title: "Add grain/noise texture overlay"
+    description: |
+      Implement grain texture using CSS with inline SVG feTurbulence filter.
+      Apply as fixed pseudo-element on body with pointer-events: none.
+      Control opacity via --grain-opacity token. Hide in @media print.
+      Must respect prefers-reduced-motion (static, not animated).
+    depends_on: [T001]
+    spec_refs:
+      - capability: design-foundation
+        requirement: design-foundation-003
+    affected_files:
+      - src/blazor/ArggonStores.Web/Styles/app.css
+    acceptance:
+      - "Grain texture visible on all pages"
+      - "Grain does not interfere with text readability"
+      - "Grain hidden in print styles"
+      - "pointer-events: none on grain overlay"
+    complexity: moderate
+    estimated_minutes: 30
+    status: pending
+
+  - id: T004
+    group: foundation
+    title: "Implement spring-physics animation system"
+    description: |
+      Add spring cubic-bezier curves as CSS custom properties. Update existing
+      animations (fade-in, modal-in, slide-in-right, toast) to use spring easing.
+      Add new keyframes: page-enter, card-hover-lift, button-press. Ensure all
+      animations respect prefers-reduced-motion.
+    depends_on: [T001]
+    spec_refs:
+      - capability: design-foundation
+        requirement: design-foundation-004
+    affected_files:
+      - src/blazor/ArggonStores.Web/Styles/app.css
+    acceptance:
+      - "Spring cubic-bezier values defined as custom properties"
+      - "Existing animations updated to spring easing"
+      - "New page-enter, card-hover-lift, button-press keyframes added"
+      - "prefers-reduced-motion disables all animations"
+    complexity: moderate
+    estimated_minutes: 35
+    status: pending
+
+  - id: T005
+    group: brand-assets
+    title: "Create Cart Arc logo SVG"
+    description: |
+      Design and create the Cart Arc logo as an SVG file at wwwroot/logo.svg.
+      The logo is a sweeping arc forming a cart silhouette. Must be clean,
+      minimal, and work at sizes from 16x16 (favicon) to 128x128 (loading screen).
+      Use currentColor for fill to allow CSS color control.
+    depends_on: []
+    spec_refs:
+      - capability: brand-identity
+        requirement: brand-identity-001
+    affected_files:
+      - src/blazor/ArggonStores.Web/wwwroot/logo.svg
+    acceptance:
+      - "logo.svg exists and is valid SVG"
+      - "Logo renders crisply at 16px, 32px, 64px, 128px"
+      - "SVG uses currentColor or minimal color palette"
+    complexity: high
+    estimated_minutes: 60
+    status: pending
+
+  - id: T006
+    group: brand-assets
+    title: "Generate favicon and PWA icons"
+    description: |
+      Create new favicon.png (32x32) and icon-192.png (192x192) featuring
+      the Cart Arc mark. Create wwwroot/manifest.json with app name, short_name,
+      theme_color (matching primary), background_color, display: standalone,
+      and icon references.
+    depends_on: [T005]
+    spec_refs:
+      - capability: brand-identity
+        requirement: brand-identity-002
+      - capability: design-foundation
+        requirement: design-foundation-006
+    affected_files:
+      - src/blazor/ArggonStores.Web/wwwroot/favicon.png
+      - src/blazor/ArggonStores.Web/wwwroot/icon-192.png
+      - src/blazor/ArggonStores.Web/wwwroot/manifest.json
+    acceptance:
+      - "favicon.png replaced with Cart Arc design"
+      - "icon-192.png replaced with Cart Arc design"
+      - "manifest.json is valid and contains required fields"
+    complexity: low
+    estimated_minutes: 20
+    status: pending
+
+  - id: T007
+    group: foundation
+    title: "Update index.html with meta tags, loading screen, manifest link"
+    description: |
+      Add complete meta tags to index.html: viewport, theme-color, description,
+      og:title, og:description, og:image, twitter:card. Add font preconnect
+      hints for Google Fonts. Add branded loading screen markup (Cart Arc logo,
+      app name, progress indicator) that displays during Blazor WASM init.
+      Link manifest.json.
+    depends_on: [T005, T006]
+    spec_refs:
+      - capability: design-foundation
+        requirement: design-foundation-005
+      - capability: design-foundation
+        requirement: design-foundation-007
+    affected_files:
+      - src/blazor/ArggonStores.Web/wwwroot/index.html
+    acceptance:
+      - "All meta tags present (viewport, theme-color, OG, twitter)"
+      - "Font preconnect hints present"
+      - "Loading screen with Cart Arc logo displays before app mount"
+      - "manifest.json linked in <head>"
+    complexity: moderate
+    estimated_minutes: 30
+    status: pending
+
+  - id: T008
+    group: layouts
+    title: "Redesign PosLayout with dark sidebar and mobile responsiveness"
+    description: |
+      Redesign PosLayout.razor with dark sidebar (chrome-dark), Cart Arc logo,
+      collapsible nav items with Material Symbols icons, user profile section,
+      and footer. On mobile (< 768px), sidebar collapses to bottom tab bar.
+      No horizontal overflow at any viewport width.
+    depends_on: [T001, T002, T003, T005]
+    spec_refs:
+      - capability: layout-system
+        requirement: layout-system-001
+      - capability: layout-system
+        requirement: layout-system-005
+    affected_files:
+      - src/blazor/ArggonStores.Web/Layouts/PosLayout.razor
+    acceptance:
+      - "Dark sidebar with logo, nav icons, user profile"
+      - "Bottom tab bar on mobile (< 768px)"
+      - "No horizontal scroll at 375px, 768px, 1024px, 1440px"
+      - "Footer with app version"
+      - "All colors use design tokens"
+    complexity: high
+    estimated_minutes: 90
+    status: pending
+
+  - id: T009
+    group: layouts
+    title: "Redesign ManagerLayout with dark sidebar and mobile responsiveness"
+    description: |
+      Redesign ManagerLayout.razor following the same dark sidebar pattern as
+      PosLayout but with manager-specific nav items (Dashboard, Inventory, Orders,
+      SalesHistory, Categories). Include footer and mobile hamburger menu.
+    depends_on: [T008]
+    spec_refs:
+      - capability: layout-system
+        requirement: layout-system-002
+    affected_files:
+      - src/blazor/ArggonStores.Web/Layouts/ManagerLayout.razor
+    acceptance:
+      - "Dark sidebar with manager nav items"
+      - "Hamburger menu on mobile"
+      - "Footer present"
+      - "All colors use design tokens"
+    complexity: high
+    estimated_minutes: 75
+    status: pending
+
+  - id: T010
+    group: layouts
+    title: "Redesign PublicLayout with editorial header, glassmorphism, footer"
+    description: |
+      Redesign PublicLayout.razor with editorial header (Cart Arc logo, nav links),
+      glassmorphism on scroll (backdrop-blur after 50px scroll), full footer with
+      brand info and links, and hamburger menu on mobile.
+    depends_on: [T001, T003, T005]
+    spec_refs:
+      - capability: layout-system
+        requirement: layout-system-003
+    affected_files:
+      - src/blazor/ArggonStores.Web/Layouts/PublicLayout.razor
+    acceptance:
+      - "Editorial header with logo and nav"
+      - "Glassmorphism activates on scroll > 50px"
+      - "Footer with brand info and links"
+      - "Hamburger menu on mobile"
+      - "All colors use design tokens"
+    complexity: high
+    estimated_minutes: 90
+    status: pending
+
+  - id: T011
+    group: components
+    title: "Fix PendingOrdersSidebar hardcoded colors"
+    description: |
+      Replace all hardcoded hex color values in PendingOrdersSidebar.razor with
+      Tailwind token classes (bg-surface-container, text-primary, etc.).
+    depends_on: [T001]
+    spec_refs:
+      - capability: component-upgrades
+        requirement: component-upgrades-001
+    affected_files:
+      - src/blazor/ArggonStores.Web/Components/PendingOrdersSidebar.razor
+    acceptance:
+      - "Zero hardcoded hex values in PendingOrdersSidebar.razor"
+      - "Visual appearance consistent with design tokens"
+    complexity: low
+    estimated_minutes: 15
+    status: pending
+
+  - id: T012
+    group: components
+    title: "Fix DonutChart hardcoded colors"
+    description: |
+      Replace all hardcoded hex color values in DonutChart.razor and
+      DonutChart.razor.cs with design token references. Chart colors must
+      be themeable via CSS custom properties.
+    depends_on: [T001]
+    spec_refs:
+      - capability: component-upgrades
+        requirement: component-upgrades-002
+    affected_files:
+      - src/blazor/ArggonStores.Web/Components/DonutChart.razor
+      - src/blazor/ArggonStores.Web/Components/DonutChart.razor.cs
+    acceptance:
+      - "Zero hardcoded hex values in DonutChart.razor"
+      - "Zero hardcoded hex values in DonutChart.razor.cs"
+      - "Chart renders with themeable colors"
+    complexity: moderate
+    estimated_minutes: 30
+    status: pending
+
+  - id: T013
+    group: components
+    title: "Fix Receipt hardcoded colors"
+    description: |
+      Replace all hardcoded hex color values in Receipt.razor with design tokens.
+      Ensure print styles still work correctly after changes.
+    depends_on: [T001]
+    spec_refs:
+      - capability: component-upgrades
+        requirement: component-upgrades-003
+    affected_files:
+      - src/blazor/ArggonStores.Web/Components/Receipt.razor
+    acceptance:
+      - "Zero hardcoded hex values in Receipt.razor"
+      - "Print preview still renders correctly"
+    complexity: low
+    estimated_minutes: 15
+    status: pending
+
+  - id: T014
+    group: components
+    title: "Fix remaining feature component hardcoded colors"
+    description: |
+      Scan and fix hardcoded colors in Cart.razor, CheckoutPanel.razor,
+      and ProductPicker.razor. Replace with Tailwind token classes.
+    depends_on: [T001]
+    spec_refs:
+      - capability: component-upgrades
+        requirement: component-upgrades-004
+    affected_files:
+      - src/blazor/ArggonStores.Web/Components/Cart.razor
+      - src/blazor/ArggonStores.Web/Components/CheckoutPanel.razor
+      - src/blazor/ArggonStores.Web/Components/ProductPicker.razor
+    acceptance:
+      - "Zero hardcoded hex values in Cart.razor"
+      - "Zero hardcoded hex values in CheckoutPanel.razor"
+      - "Zero hardcoded hex values in ProductPicker.razor"
+    complexity: low
+    estimated_minutes: 25
+    status: pending
+
+  - id: T015
+    group: components
+    title: "Enhance Button and Input UI primitives"
+    description: |
+      Add spring-physics hover/active states to Button.razor (gradient shift
+      on hover, press-down on active). Add focus ring animation to Input.razor
+      with primary color and spring easing.
+    depends_on: [T004]
+    spec_refs:
+      - capability: component-upgrades
+        requirement: component-upgrades-005
+      - capability: component-upgrades
+        requirement: component-upgrades-006
+    affected_files:
+      - src/blazor/ArggonStores.Web/Components/UI/Button.razor
+      - src/blazor/ArggonStores.Web/Components/UI/Input.razor
+    acceptance:
+      - "Button has visible hover state change with spring easing"
+      - "Button has tactile press effect on :active"
+      - "Input has animated focus ring with spring easing"
+    complexity: moderate
+    estimated_minutes: 35
+    status: pending
+
+  - id: T016
+    group: components
+    title: "Enhance Card and remaining UI primitives"
+    description: |
+      Add hover elevation to Card.razor (shadow lift + subtle scale with spring).
+      Enhance Badge.razor, EmptyState.razor, LoadingSpinner.razor, Skeleton.razor,
+      Toast.razor, NumericKeypad.razor with refined transitions using design tokens.
+    depends_on: [T004, T015]
+    spec_refs:
+      - capability: component-upgrades
+        requirement: component-upgrades-007
+      - capability: component-upgrades
+        requirement: component-upgrades-008
+    affected_files:
+      - src/blazor/ArggonStores.Web/Components/UI/Card.razor
+      - src/blazor/ArggonStores.Web/Components/UI/Badge.razor
+      - src/blazor/ArggonStores.Web/Components/UI/EmptyState.razor
+      - src/blazor/ArggonStores.Web/Components/UI/LoadingSpinner.razor
+      - src/blazor/ArggonStores.Web/Components/UI/Skeleton.razor
+      - src/blazor/ArggonStores.Web/Components/UI/Toast.razor
+      - src/blazor/ArggonStores.Web/Components/UI/NumericKeypad.razor
+    acceptance:
+      - "Card lifts on hover with shadow elevation change"
+      - "Toast uses spring animation"
+      - "LoadingSpinner uses primary color"
+      - "All primitives use design tokens (zero hardcoded hex)"
+    complexity: moderate
+    estimated_minutes: 45
+    status: pending
+
+  - id: T017
+    group: pages-simple
+    title: "Token-align Checkout, Dashboard, Categories, Storefront pages"
+    description: |
+      Scan Checkout.razor, Dashboard.razor, Categories.razor, and Storefront.razor
+      for hardcoded hex values. Replace all with Tailwind token classes. Fix any
+      density/spacing issues to match design system.
+    depends_on: [T001]
+    spec_refs:
+      - capability: page-redesign
+        requirement: page-redesign-011
+      - capability: page-redesign
+        requirement: page-redesign-012
+    affected_files:
+      - src/blazor/ArggonStores.Web/Pages/Checkout.razor
+      - src/blazor/ArggonStores.Web/Pages/Dashboard.razor
+      - src/blazor/ArggonStores.Web/Pages/Categories.razor
+      - src/blazor/ArggonStores.Web/Pages/Storefront.razor
+    acceptance:
+      - "Zero hardcoded hex values in all 4 files"
+      - "Pages render correctly with design tokens"
+      - "No visual regressions in layout/functionality"
+    complexity: low
+    estimated_minutes: 40
+    status: pending
+
+  - id: T018
+    group: pages-moderate
+    title: "Improve Inventory page density and tokens"
+    description: |
+      Replace hardcoded colors in Inventory.razor (829 lines) with design tokens.
+      Improve density: better spacing, card-based product display, alternating
+      tonal shifts per No-Line rule. Do NOT modify @code block logic.
+    depends_on: [T001, T016]
+    spec_refs:
+      - capability: page-redesign
+        requirement: page-redesign-003
+    affected_files:
+      - src/blazor/ArggonStores.Web/Pages/Inventory.razor
+    acceptance:
+      - "Zero hardcoded hex values in Inventory.razor"
+      - "Product list uses tonal shifts instead of borders"
+      - "Improved spacing and density"
+      - "No @code block logic changes"
+    complexity: high
+    estimated_minutes: 60
+    status: pending
+
+  - id: T019
+    group: pages-moderate
+    title: "Improve SalesHistory and Orders pages"
+    description: |
+      Replace hardcoded colors in SalesHistory.razor and Orders.razor with
+      design tokens. Improve density and spacing. Use Badge primitive for
+      order statuses. Use Card primitive for sale entries.
+    depends_on: [T001, T016]
+    spec_refs:
+      - capability: page-redesign
+        requirement: page-redesign-004
+      - capability: page-redesign
+        requirement: page-redesign-005
+    affected_files:
+      - src/blazor/ArggonStores.Web/Pages/SalesHistory.razor
+      - src/blazor/ArggonStores.Web/Pages/Orders.razor
+    acceptance:
+      - "Zero hardcoded hex values in both files"
+      - "Order statuses use Badge primitive"
+      - "Sale entries use Card primitive"
+    complexity: moderate
+    estimated_minutes: 40
+    status: pending
+
+  - id: T020
+    group: pages-complex
+    title: "Redesign Login page"
+    description: |
+      Complete redesign of Login.razor with premium branded experience: Cart Arc
+      logo prominently displayed, split-layout (hero/brand left, form right on
+      desktop), stacked on mobile. Use enhanced Input primitive with floating
+      labels. Background uses grain texture. All tokens, no hardcoded colors.
+    depends_on: [T003, T005, T015]
+    spec_refs:
+      - capability: page-redesign
+        requirement: page-redesign-001
+    affected_files:
+      - src/blazor/ArggonStores.Web/Pages/Login.razor
+    acceptance:
+      - "Cart Arc logo visible on login page"
+      - "Split layout on desktop, stacked on mobile"
+      - "Zero hardcoded hex values"
+      - "Uses enhanced Input and Button primitives"
+    complexity: high
+    estimated_minutes: 60
+    status: pending
+
+  - id: T021
+    group: pages-complex
+    title: "Redesign NotFound page"
+    description: |
+      Complete redesign of NotFound.razor with engaging typographic treatment
+      for "404", Cart Arc logo, brief friendly message, and prominent
+      "Return Home" button. Must feel premium, not default.
+    depends_on: [T005, T015]
+    spec_refs:
+      - capability: page-redesign
+        requirement: page-redesign-002
+    affected_files:
+      - src/blazor/ArggonStores.Web/Pages/NotFound.razor
+    acceptance:
+      - "Branded 404 with logo and return button"
+      - "Zero hardcoded hex values"
+      - "Feels premium, not generic"
+    complexity: moderate
+    estimated_minutes: 30
+    status: pending
+
+  - id: T022
+    group: pages-complex
+    title: "Editorial redesign of Marketplace Homepage"
+    description: |
+      Full editorial redesign of Marketplace/Homepage.razor: asymmetric hero
+      section with large Manrope typography, featured store cards with hover
+      animations, category browsing section, trending stores section. Break
+      grid-template feel with intentional asymmetry. All design tokens.
+    depends_on: [T001, T004, T010, T016]
+    spec_refs:
+      - capability: page-redesign
+        requirement: page-redesign-006
+    affected_files:
+      - src/blazor/ArggonStores.Web/Pages/Marketplace/Homepage.razor
+    acceptance:
+      - "Asymmetric hero with large typography"
+      - "Featured store cards with hover animations"
+      - "Zero hardcoded hex values"
+      - "Does not resemble generic template layout"
+    complexity: high
+    estimated_minutes: 90
+    status: pending
+
+  - id: T023
+    group: pages-complex
+    title: "Redesign StartSelling landing page"
+    description: |
+      Complete redesign of Marketplace/StartSelling.razor as premium SaaS
+      landing page: hero with value proposition, benefits section with icons,
+      step-by-step process visualization, social proof/testimonials, prominent
+      CTA to CreateStore. All design tokens, editorial quality.
+    depends_on: [T001, T004, T010, T016]
+    spec_refs:
+      - capability: page-redesign
+        requirement: page-redesign-007
+    affected_files:
+      - src/blazor/ArggonStores.Web/Pages/Marketplace/StartSelling.razor
+    acceptance:
+      - "Multi-section landing page (hero, benefits, process, CTA)"
+      - "Zero hardcoded hex values"
+      - "Feels like premium SaaS landing page"
+    complexity: high
+    estimated_minutes: 75
+    status: pending
+
+  - id: T024
+    group: pages-complex
+    title: "Redesign CreateStore form experience"
+    description: |
+      Complete redesign of Marketplace/CreateStore.razor with premium form
+      experience: clear sections with visual separation, enhanced Input primitives,
+      progress indication, branded header. All design tokens.
+    depends_on: [T001, T015, T010]
+    spec_refs:
+      - capability: page-redesign
+        requirement: page-redesign-008
+    affected_files:
+      - src/blazor/ArggonStores.Web/Pages/Marketplace/CreateStore.razor
+    acceptance:
+      - "Premium form with clear sections and progress indication"
+      - "Zero hardcoded hex values"
+      - "Uses enhanced Input primitive"
+    complexity: high
+    estimated_minutes: 60
+    status: pending
+
+  - id: T025
+    group: pages-complex
+    title: "Editorial redesign of StoreDetail page"
+    description: |
+      Full editorial redesign of Marketplace/StoreDetail.razor: hero banner
+      with store name/description/rating, product grid with hover effects,
+      store info sidebar, related stores section. All design tokens.
+    depends_on: [T001, T004, T010, T016]
+    spec_refs:
+      - capability: page-redesign
+        requirement: page-redesign-009
+    affected_files:
+      - src/blazor/ArggonStores.Web/Pages/Marketplace/StoreDetail.razor
+    acceptance:
+      - "Hero banner, product grid, info sidebar in editorial layout"
+      - "Zero hardcoded hex values"
+      - "Product cards have hover effects"
+    complexity: high
+    estimated_minutes: 75
+    status: pending
+
+  - id: T026
+    group: pages-complex
+    title: "Editorial redesign of StoreSearch page"
+    description: |
+      Full editorial redesign of Marketplace/StoreSearch.razor: prominent
+      glassmorphism search bar, filter sidebar, store result cards with hover
+      animations. All design tokens.
+    depends_on: [T001, T003, T010, T016]
+    spec_refs:
+      - capability: page-redesign
+        requirement: page-redesign-010
+    affected_files:
+      - src/blazor/ArggonStores.Web/Pages/Marketplace/StoreSearch.razor
+    acceptance:
+      - "Glassmorphism search bar prominent"
+      - "Store result cards with hover animations"
+      - "Zero hardcoded hex values"
+    complexity: high
+    estimated_minutes: 60
+    status: pending
+
+  - id: T027
+    group: components
+    title: "Verify zero hardcoded colors across entire project"
+    description: |
+      Run comprehensive scan of ALL .razor files in Pages/ and Components/
+      for any remaining hardcoded hex color values. Fix any found. This is
+      the final gate before the change can be considered complete.
+    depends_on: [T011, T012, T013, T014, T017, T018, T019, T020, T021, T022, T023, T024, T025, T026]
+    spec_refs:
+      - capability: component-upgrades
+        requirement: component-upgrades-009
+    affected_files:
+      - src/blazor/ArggonStores.Web/Pages/**/*.razor
+      - src/blazor/ArggonStores.Web/Components/**/*.razor
+    acceptance:
+      - "grep -r '#[0-9a-fA-F]{6}' on Pages/ and Components/ returns 0 matches"
+      - "All pages render correctly"
+      - "No visual regressions"
+    complexity: low
+    estimated_minutes: 30
+    status: pending
+
+  - id: T028
+    group: docs
+    title: "Update DESIGN.md with new brand guidelines"
+    description: |
+      Update DESIGN.md to document: Cart Arc logo (construction, usage rules,
+      clear space), evolved color palette with swatches, typography scale with
+      tracking values, grain texture usage, spring animation parameters,
+      premium dark visual mode direction, mobile navigation patterns.
+    depends_on: [T001, T005, T004, T008, T010]
+    spec_refs:
+      - capability: brand-identity
+        requirement: brand-identity-005
+    affected_files:
+      - DESIGN.md
+    acceptance:
+      - "DESIGN.md contains Cart Arc logo section"
+      - "DESIGN.md documents evolved color palette"
+      - "DESIGN.md documents grain texture and spring animations"
+      - "DESIGN.md documents mobile navigation patterns"
+    complexity: moderate
+    estimated_minutes: 45
+    status: pending
