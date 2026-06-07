@@ -20,7 +20,7 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithEnvironment("Jwt:Secret", Environment.GetEnvironmentVariable("JWT_SECRET") ?? "dev-secret-12345")
     .WithEnvironment("SEED_DEFAULT_USERNAME", builder.Configuration["SEED_DEFAULT_USERNAME"] ?? "admin")
     .WithEnvironment("SEED_DEFAULT_PASSWORD", builder.Configuration["SEED_DEFAULT_PASSWORD"] ?? "admin123")
-    .WithEnvironment("SEED_DEFAULT_ROLE", builder.Configuration["SEED_DEFAULT_ROLE"] ?? "cashier")
+    .WithEnvironment("SEED_DEFAULT_ROLE", builder.Configuration["SEED_DEFAULT_ROLE"] ?? "manager")
     .WithEnvironment("ARGGONSTORES_STOREFRONT_BASE_URL", builder.Configuration["ARGGONSTORES_STOREFRONT_BASE_URL"] ?? "http://localhost:8080")
     .WithEnvironment("ARGGONSTORES_API_BASE_URL", builder.Configuration["ARGGONSTORES_API_BASE_URL"] ?? "http://localhost:5000")
     .WithEnvironment("PosSettings__MercadoPago__AccessToken",
