@@ -5,71 +5,145 @@
 
 <PageTitle>Detalle de Tienda - ArggonStores</PageTitle>
 
-<div class="p-6 animate-fade-in">
-    <a href="/marketplace/stores" class="flex items-center gap-1 text-on-surface-variant hover:text-primary transition-colors mb-4">
-        <span class="material-symbols-outlined">arrow_back</span>
-        <span class="text-sm font-medium">Volver</span>
-    </a>
-
+<div class="animate-fade-in">
     @if (isLoading)
     {
-        <div class="max-w-2xl mx-auto">
-            <Card Radius="3xl" class="p-8">
+        <section class="relative overflow-hidden bg-chrome-dark">
+            <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-20 pb-16 md:pt-28 md:pb-24">
                 <div class="flex flex-col items-center text-center">
-                    <Skeleton Circle="true" Width="96px" Height="96px" />
-                    <Skeleton Width="60%" Height="28px" class="mt-6" />
-                    <Skeleton Width="80%" Height="16px" class="mt-2" />
-                    <Skeleton Width="40%" Height="16px" class="mt-4" />
+                    <Skeleton Circle="true" Width="80px" Height="80px" />
+                    <Skeleton Width="280px" Height="36px" class="mt-6" />
+                    <Skeleton Width="200px" Height="18px" class="mt-4" />
                 </div>
-            </Card>
-        </div>
+            </div>
+        </section>
+
+        <section class="max-w-[1400px] mx-auto px-6 py-12 md:py-16">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-4xl mx-auto">
+                <div class="bg-surface-container-lowest rounded-2xl shadow-card p-8">
+                    <Skeleton Width="60%" Height="20px" class="mb-6" />
+                    <Skeleton Width="80%" Height="16px" class="mb-3" />
+                    <Skeleton Width="70%" Height="16px" />
+                </div>
+                <div class="bg-surface-container-lowest rounded-2xl shadow-card p-8">
+                    <Skeleton Width="60%" Height="20px" class="mb-6" />
+                    <Skeleton Width="50%" Height="44px" />
+                </div>
+            </div>
+        </section>
     }
     else if (store != null)
     {
-        <div class="flex justify-center px-4 py-8">
-            <Card Radius="3xl" class="w-full max-w-2xl">
-                <div class="flex flex-col items-center text-center p-8">
-                    <div class="w-24 h-24 bg-primary/10 text-primary rounded-2xl flex items-center justify-center mb-6">
-                        <span class="material-symbols-outlined text-6xl">store</span>
-                    </div>
-                    <h1 class="text-3xl font-bold text-on-surface font-headline mb-2">@store.Name</h1>
-                    <p class="flex items-center gap-2 text-on-surface-variant mb-1">
-                        <span class="material-symbols-outlined text-sm">location_on</span>
-                        @store.Address
-                    </p>
+        <section class="relative overflow-hidden bg-chrome-dark">
+            <div class="absolute top-0 left-0 w-full h-full pointer-events-none"
+                 style="background: radial-gradient(ellipse 60% 50% at 50% 40%, rgba(26, 111, 255, 0.06) 0%, transparent 55%);">
+            </div>
 
-                    <div class="space-y-3 mt-4">
+            <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-16 pb-12 md:pt-24 md:pb-20">
+                <a href="/marketplace/stores" class="inline-flex items-center gap-2 text-on-dark/60 hover:text-on-dark transition-colors mb-8 group">
+                    <span class="material-symbols-outlined text-lg group-hover:-translate-x-0.5 transition-transform">arrow_back</span>
+                    <span class="text-sm font-medium">Volver a Tiendas</span>
+                </a>
+
+                <div class="flex flex-col items-center text-center">
+                    <div class="w-20 h-20 rounded-full bg-primary/20 flex items-center justify-center mb-6">
+                        <span class="material-symbols-outlined text-4xl text-on-dark">store</span>
+                    </div>
+                    <h1 class="font-headline text-4xl md:text-5xl font-extrabold text-on-dark tracking-tight leading-[1.05] mb-4">
+                        @store.Name
+                    </h1>
+                    @if (!string.IsNullOrEmpty(store.Address))
+                    {
+                        <p class="flex items-center gap-2 text-on-dark/60 text-base">
+                            <span class="material-symbols-outlined text-base">location_on</span>
+                            @store.Address
+                        </p>
+                    }
+                </div>
+            </div>
+        </section>
+
+        <section class="max-w-[1400px] mx-auto px-6 py-12 md:py-16">
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 max-w-4xl mx-auto">
+                <div class="bg-surface-container-lowest rounded-2xl shadow-card p-8">
+                    <div class="flex items-center gap-3 mb-6">
+                        <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center">
+                            <span class="material-symbols-outlined text-primary text-xl">info</span>
+                        </div>
+                        <h2 class="font-headline text-lg font-bold text-on-surface">Contacto</h2>
+                    </div>
+
+                    <div class="space-y-4">
                         @if (!string.IsNullOrEmpty(store.Phone))
                         {
-                            <a href="tel:@store.Phone" class="flex items-center gap-3 text-primary hover:underline">
-                                <span class="material-symbols-outlined">phone</span>
-                                <span>@store.Phone</span>
+                            <a href="tel:@store.Phone" class="flex items-center gap-4 p-4 rounded-xl bg-surface-container-low hover:bg-surface-container-high transition-colors group">
+                                <div class="w-10 h-10 rounded-full bg-primary/6 flex items-center justify-center">
+                                    <span class="material-symbols-outlined text-primary text-lg">phone</span>
+                                </div>
+                                <div>
+                                    <p class="text-xs text-on-surface-variant font-medium uppercase tracking-wider mb-0.5">Teléfono</p>
+                                    <p class="text-base font-semibold text-primary group-hover:underline">@store.Phone</p>
+                                </div>
                             </a>
                         }
+
                         @if (!string.IsNullOrEmpty(store.Email))
                         {
-                            <div class="flex items-center gap-3 text-on-surface-variant">
-                                <span class="material-symbols-outlined">email</span>
-                                <span>@store.Email</span>
-                            </div>
+                            <a href="mailto:@store.Email" class="flex items-center gap-4 p-4 rounded-xl bg-surface-container-low hover:bg-surface-container-high transition-colors group">
+                                <div class="w-10 h-10 rounded-full bg-primary/6 flex items-center justify-center">
+                                    <span class="material-symbols-outlined text-primary text-lg">email</span>
+                                </div>
+                                <div>
+                                    <p class="text-xs text-on-surface-variant font-medium uppercase tracking-wider mb-0.5">Email</p>
+                                    <p class="text-base font-semibold text-primary group-hover:underline">@store.Email</p>
+                                </div>
+                            </a>
+                        }
+
+                        @if (string.IsNullOrEmpty(store.Phone) && string.IsNullOrEmpty(store.Email))
+                        {
+                            <p class="text-on-surface-variant text-sm py-4">No hay información de contacto disponible.</p>
                         }
                     </div>
-
-                    <div class="mt-8 w-full md:w-auto">
-                        <a href="/marketplace/stores/@store.Subdomain" class="inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] min-w-[44px] px-6 text-lg bg-primary text-on-primary hover:bg-primary-container active:bg-primary-container active:scale-[0.98] hover:scale-[1.02] hover:-translate-y-0.5">
-                            Ver Catálogo
-                        </a>
-                    </div>
                 </div>
-            </Card>
-        </div>
+
+                <div class="bg-surface-container-lowest rounded-2xl shadow-card p-8 flex flex-col items-center justify-center text-center">
+                    <div class="w-16 h-16 rounded-2xl bg-primary/6 flex items-center justify-center mb-6">
+                        <span class="material-symbols-outlined text-primary text-3xl">shopping_bag</span>
+                    </div>
+                    <h2 class="font-headline text-2xl font-bold text-on-surface mb-2">Ver Catálogo</h2>
+                    <p class="text-on-surface-variant text-sm mb-8 max-w-xs">Explora los productos disponibles en esta tienda.</p>
+                    <a href="/marketplace/stores/@store.Subdomain"
+                       class="inline-flex items-center gap-2.5 px-8 py-4 rounded-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-bold text-base transition-all duration-300 hover:-translate-y-1 hover:scale-[1.03] hover:shadow-xl group">
+                        Explorar Productos
+                        <span class="material-symbols-outlined text-xl group-hover:translate-x-0.5 transition-transform">arrow_forward</span>
+                    </a>
+                </div>
+            </div>
+        </section>
     }
     else if (!string.IsNullOrEmpty(loadError))
     {
+        <section class="relative overflow-hidden bg-chrome-dark">
+            <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-20 pb-16 md:pt-28 md:pb-24">
+                <a href="/marketplace/stores" class="inline-flex items-center gap-2 text-on-dark/60 hover:text-on-dark transition-colors mb-8 group">
+                    <span class="material-symbols-outlined text-lg group-hover:-translate-x-0.5 transition-transform">arrow_back</span>
+                    <span class="text-sm font-medium">Volver a Tiendas</span>
+                </a>
+            </div>
+        </section>
         <EmptyState Icon="error" Title="Error de carga" Description="@loadError" />
     }
     else
     {
+        <section class="relative overflow-hidden bg-chrome-dark">
+            <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-20 pb-16 md:pt-28 md:pb-24">
+                <a href="/marketplace/stores" class="inline-flex items-center gap-2 text-on-dark/60 hover:text-on-dark transition-colors mb-8 group">
+                    <span class="material-symbols-outlined text-lg group-hover:-translate-x-0.5 transition-transform">arrow_back</span>
+                    <span class="text-sm font-medium">Volver a Tiendas</span>
+                </a>
+            </div>
+        </section>
         <EmptyState Icon="store_off" Title="Tienda no encontrada" Description="La tienda que buscas no existe o no está disponible." />
     }
 </div>

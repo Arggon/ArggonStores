@@ -5,47 +5,135 @@
 @inject IJSRuntime JSRuntime
 
 <div id="layout-pos" class="flex flex-col h-screen bg-surface overflow-hidden">
-    <header class="h-16 bg-chrome-dark flex items-center justify-between px-6 shrink-0 z-10">
-        <span class="text-2xl font-extrabold text-white tracking-tight font-headline">
-            ArggonStores POS
-        </span>
-        <div class="flex items-center gap-2">
-            <button class="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors active:scale-90 transition-transform" type="button">
-                <span class="material-symbols-outlined text-[22px]">notifications</span>
+    <header class="h-14 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
+        <div class="flex items-center gap-2.5">
+            <button class="flex md:hidden p-1.5 rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button" @onclick="ToggleMobileSidebar">
+                <span class="material-symbols-outlined text-[22px]">menu</span>
             </button>
-            <button class="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors active:scale-90 transition-transform" type="button">
-                <span class="material-symbols-outlined text-[22px]">wifi</span>
+            <svg class="w-7 h-7 text-white shrink-0" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M10 80C8 34 56 2 112 26C60 8 16 40 18 80ZM108 24L116 18L112 30Z" fill="currentColor"/>
+                <circle cx="32" cy="94" r="5.5" fill="currentColor"/>
+                <circle cx="82" cy="90" r="5.5" fill="currentColor"/>
+            </svg>
+            <span class="text-lg font-extrabold text-white tracking-tight font-headline hidden sm:inline">
+                ArggonStores POS
+            </span>
+        </div>
+        <div class="flex items-center gap-1">
+            <button class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" type="button">
+                <span class="material-symbols-outlined text-[20px]">notifications</span>
+            </button>
+            <button class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" type="button">
+                <span class="material-symbols-outlined text-[20px]">wifi</span>
             </button>
             @if (AuthState.IsManager)
             {
-                <a href="/inventory" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors active:scale-90 transition-transform" title="Gestión de Inventario">
-                    <span class="material-symbols-outlined text-[22px]">inventory_2</span>
+                <a href="/inventory" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Gestión de Inventario">
+                    <span class="material-symbols-outlined text-[20px]">inventory_2</span>
                 </a>
             }
-            <button @onclick="Logout" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white transition-colors active:scale-90 transition-transform" title="Cerrar Sesión" type="button">
-                <span class="material-symbols-outlined text-[22px]">account_circle</span>
+            <button @onclick="Logout" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Cerrar Sesión" type="button">
+                <span class="material-symbols-outlined text-[20px]">account_circle</span>
             </button>
         </div>
     </header>
 
-    <div class="flex flex-1 overflow-hidden">
-        <aside class="w-64 bg-chrome-light border-r border-surface-container flex flex-col shrink-0 overflow-y-auto">
-            <div class="p-5 bg-surface-container-lowest/30">
-                <p class="text-sm font-semibold text-on-surface truncate">
-                    @(AuthState.User?.Role == "Manager" ? "Gerente" : AuthState.User?.Role == "Cashier" ? "Cajero" : AuthState.User?.Username ?? "Cajero")
-                </p>
-                <p class="text-xs text-on-surface-variant mt-0.5">Terminal 01</p>
+    <div class="flex flex-1 overflow-hidden relative">
+        @if (mobileSidebarOpen)
+        {
+            <div class="fixed inset-0 z-40 bg-black/50 md:hidden" @onclick="ToggleMobileSidebar"></div>
+        }
+
+        <aside class="@(mobileSidebarOpen ? "translate-x-0" : "-translate-x-full") md:translate-x-0 fixed md:static z-50 md:z-auto top-14 md:top-0 bottom-0 w-60 bg-chrome-dark flex flex-col shrink-0 overflow-hidden transition-transform duration-300 ease-out">
+            <div class="p-4 border-b border-white/10">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white text-sm font-bold shrink-0">
+                        @GetUserInitials()
+                    </div>
+                    <div class="min-w-0">
+                        <p class="text-sm font-semibold text-white truncate">
+                            @(AuthState.User?.Role == "Manager" ? "Gerente" : AuthState.User?.Role == "Cashier" ? "Cajero" : AuthState.User?.Username ?? "Cajero")
+                        </p>
+                        <p class="text-xs text-white/50 mt-0.5">Terminal 01</p>
+                    </div>
+                </div>
             </div>
-            <PendingOrdersSidebar />
+
+            <div class="flex-1 overflow-y-auto">
+                <PendingOrdersSidebar />
+            </div>
+
+            <div class="p-3 border-t border-white/10">
+                <p class="text-[10px] text-white/30 text-center">&copy; 2026 ArggonStores</p>
+            </div>
         </aside>
 
-        <main class="flex-1 bg-surface p-6 flex flex-col gap-6 overflow-hidden animate-fade-in">
+        <main class="flex-1 bg-surface p-4 md:p-6 lg:p-8 flex flex-col gap-4 md:gap-6 overflow-hidden overflow-y-auto animate-fade-in pb-20 md:pb-0">
             @Body
         </main>
     </div>
+
+    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-chrome-dark border-t border-white/10 flex md:hidden safe-bottom">
+        <button class="flex-1 flex flex-col items-center justify-center py-2.5 text-white/60 hover:text-white transition-colors" type="button" @onclick="NavigateToPos">
+            <span class="material-symbols-outlined text-[20px]">point_of_sale</span>
+            <span class="text-[10px] mt-0.5 font-medium">POS</span>
+        </button>
+        <button class="flex-1 flex flex-col items-center justify-center py-2.5 text-white/60 hover:text-white transition-colors" type="button" @onclick="NavigateToOrders">
+            <span class="material-symbols-outlined text-[20px]">receipt_long</span>
+            <span class="text-[10px] mt-0.5 font-medium">Pedidos</span>
+        </button>
+        @if (AuthState.IsManager)
+        {
+            <button class="flex-1 flex flex-col items-center justify-center py-2.5 text-white/60 hover:text-white transition-colors" type="button" @onclick="NavigateToInventory">
+                <span class="material-symbols-outlined text-[20px]">inventory_2</span>
+                <span class="text-[10px] mt-0.5 font-medium">Inventario</span>
+            </button>
+        }
+        <button class="flex-1 flex flex-col items-center justify-center py-2.5 text-white/60 hover:text-white transition-colors" type="button" @onclick="Logout">
+            <span class="material-symbols-outlined text-[20px]">logout</span>
+            <span class="text-[10px] mt-0.5 font-medium">Salir</span>
+        </button>
+    </nav>
 </div>
 
 @code {
+    private bool mobileSidebarOpen = false;
+
+    private void ToggleMobileSidebar()
+    {
+        mobileSidebarOpen = !mobileSidebarOpen;
+    }
+
+    private void CloseMobileSidebar()
+    {
+        mobileSidebarOpen = false;
+    }
+
+    private string GetUserInitials()
+    {
+        var username = AuthState.User?.Username ?? "CJ";
+        if (username.Length >= 2) return username[..2].ToUpper();
+        return username.ToUpper().PadRight(2, 'C');
+    }
+
+    private void NavigateToPos()
+    {
+        CloseMobileSidebar();
+        Navigation.NavigateTo("/");
+    }
+
+    private void NavigateToOrders()
+    {
+        CloseMobileSidebar();
+        Navigation.NavigateTo("/orders");
+    }
+
+    private void NavigateToInventory()
+    {
+        CloseMobileSidebar();
+        Navigation.NavigateTo("/inventory");
+    }
+
     protected override async Task OnInitializedAsync()
     {
         AuthState.OnChange += StateHasChanged;
@@ -64,7 +152,6 @@
                 window.posBarcodeBuffer = '';
                 window.posBarcodeTimer = null;
                 window.posKeydownHandler = function(e) {
-                    // Keyboard shortcuts (Ctrl/Cmd) — ignore when focus is inside editable fields
                     var isEditable = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable;
                     if (e.ctrlKey || e.metaKey) {
                         if (isEditable) return;
@@ -85,7 +172,6 @@
                             return;
                         }
                     }
-                    // Barcode scanner
                     if (isEditable) return;
                     if (e.ctrlKey || e.metaKey || e.altKey) return;
                     var now = Date.now();

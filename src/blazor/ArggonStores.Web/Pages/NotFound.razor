@@ -2,13 +2,38 @@
 
 <PageTitle>Página no encontrada</PageTitle>
 
-<div class="flex items-center justify-center h-screen bg-surface">
-    <div class="text-center animate-fade-in">
-        <div class="text-6xl mb-4">🔍</div>
-        <h1 class="text-4xl font-bold text-on-surface mb-4">404</h1>
-        <p class="text-on-surface-variant mb-6">La página que buscas no existe.</p>
-        <a href="/" class="inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] px-6 bg-primary text-on-primary hover:bg-primary-container">
-            Volver al inicio
-        </a>
+<div class="min-h-screen bg-chrome-dark flex flex-col items-center justify-center relative overflow-hidden grid-pattern bg-[radial-gradient(ellipse_at_top,_rgba(26,111,255,0.06),_transparent_60%)] animate-gradient-drift">
+    <div class="relative z-10 flex flex-col items-center gap-6 p-8 text-center animate-fade-in">
+        <div class="text-[8rem] font-extrabold font-headline tracking-tighter leading-none bg-gradient-to-b from-primary to-transparent bg-clip-text text-transparent select-none">404</div>
+
+        <svg class="w-12 h-12 text-primary -rotate-[5deg] animate-float shrink-0" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M10 80C8 34 56 2 112 26C60 8 16 40 18 80ZM108 24L116 18L112 30Z" fill="currentColor"/>
+            <circle cx="32" cy="94" r="5.5" fill="currentColor"/>
+            <circle cx="82" cy="90" r="5.5" fill="currentColor"/>
+        </svg>
+
+        <h1 class="text-2xl font-bold text-on-dark font-headline">Página no encontrada</h1>
+        <p class="text-on-dark/50 font-body max-w-[360px] leading-relaxed">La página que buscas no existe o fue movida.</p>
+
+        <div class="flex flex-col items-center gap-4 mt-2">
+            <a href="/"
+               class="btn-spring inline-flex items-center gap-2 bg-gradient-to-br from-primary to-primary-container text-on-dark font-semibold text-[0.9375rem] rounded-xl px-8 py-4 shadow-[0_4px_16px_rgba(26,111,255,0.3)] hover:scale-[1.03] active:scale-[0.98]">
+                Volver al inicio
+                <span class="material-symbols-outlined text-lg">arrow_forward</span>
+            </a>
+            <a href="/pos"
+               class="inline-flex items-center gap-1.5 text-on-dark/50 hover:text-on-dark font-medium text-sm px-3 py-2 rounded-lg hover:bg-on-dark/[0.06] transition-colors duration-200">
+                <span class="material-symbols-outlined text-base">point_of_sale</span>
+                Ir al POS
+            </a>
+        </div>
+    </div>
+
+    <div class="absolute top-1/4 left-1/4 w-20 h-20 rounded-full border border-white/5 animate-float" style="animation-delay: 0s; animation-duration: 6s;"></div>
+    <div class="absolute top-1/3 right-1/4 w-14 h-14 rounded-full border border-primary/10 animate-float" style="animation-delay: 2s; animation-duration: 8s;"></div>
+    <div class="absolute bottom-1/4 left-1/3 w-16 h-16 rounded-2xl border border-white/5 animate-float" style="animation-delay: 4s; animation-duration: 7s;"></div>
+
+    <div class="fixed bottom-8 left-0 right-0 text-center z-10">
+        <span class="text-on-dark/20 text-xs font-headline font-semibold tracking-wide">ArggonStores</span>
     </div>
 </div>

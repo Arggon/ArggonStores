@@ -1,4 +1,4 @@
-<div id="pos-checkout-panel" class="bg-surface-container-low rounded-3xl p-6 shadow-sm">
+<div id="pos-checkout-panel" class="bg-surface-container-low rounded-3xl p-6 shadow-[0_4px_16px_rgba(26,111,255,0.12)]">
     <dl class="space-y-3">
         <div class="flex items-center justify-between">
             <dt class="text-sm font-label uppercase tracking-widest text-on-surface-variant">Subtotal</dt>
@@ -11,7 +11,7 @@
         <div class="bg-surface-container-high h-px" />
         <div class="flex items-center justify-between pt-3 mt-3">
             <dt class="text-base font-label uppercase tracking-widest text-on-surface-variant">Total</dt>
-            <dd class="text-2xl font-extrabold text-on-surface font-headline">@FormatMoney(CartState.GetTotal())</dd>
+            <dd class="text-[1.75rem] font-extrabold text-on-surface font-headline">@FormatMoney(CartState.GetTotal())</dd>
         </div>
         @if (CashTendered > 0 && CartState.Items.Count > 0)
         {

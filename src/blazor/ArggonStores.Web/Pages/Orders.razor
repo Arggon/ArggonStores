@@ -8,7 +8,7 @@
 <div class="p-6 animate-fade-in">
     <div class="flex justify-between items-center mb-6">
         <div>
-            <h1 class="text-2xl font-bold text-on-surface">Pedidos</h1>
+            <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Pedidos</h1>
             <p class="text-on-surface-variant">Gestiona los pedidos de tu tienda.</p>
         </div>
         <div class="flex items-center gap-4">
@@ -24,44 +24,90 @@
 
     @if (orders != null && orders.Count > 0)
     {
-        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 overflow-hidden">
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+            <Card Hover="false" Class="p-5 shadow-[0_2px_8px_rgba(26,111,255,0.06)] hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] hover:-translate-y-0.5 transition-all duration-300">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                        <span class="material-symbols-outlined text-[20px]">orders</span>
+                    </div>
+                    <div>
+                        <p class="text-xs text-on-surface-variant font-medium">Total Pedidos</p>
+                        <p class="text-xl font-bold font-headline text-on-surface">@orders.Count</p>
+                    </div>
+                </div>
+            </Card>
+            <Card Hover="false" Class="p-5 shadow-[0_2px_8px_rgba(26,111,255,0.06)] hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] hover:-translate-y-0.5 transition-all duration-300">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-secondary/10 text-secondary flex items-center justify-center shrink-0">
+                        <span class="material-symbols-outlined text-[20px]">pending</span>
+                    </div>
+                    <div>
+                        <p class="text-xs text-on-surface-variant font-medium">Pendientes</p>
+                        <p class="text-xl font-bold font-headline text-on-surface">@orders.Count(o => o.Status == "PendingPayment")</p>
+                    </div>
+                </div>
+            </Card>
+            <Card Hover="false" Class="p-5 shadow-[0_2px_8px_rgba(26,111,255,0.06)] hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] hover:-translate-y-0.5 transition-all duration-300">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-primary-fixed-dim text-primary flex items-center justify-center shrink-0">
+                        <span class="material-symbols-outlined text-[20px]">check_circle</span>
+                    </div>
+                    <div>
+                        <p class="text-xs text-on-surface-variant font-medium">Completados</p>
+                        <p class="text-xl font-bold font-headline text-on-surface">@orders.Count(o => o.Status == "Fulfilled")</p>
+                    </div>
+                </div>
+            </Card>
+            <Card Hover="false" Class="p-5 shadow-[0_2px_8px_rgba(26,111,255,0.06)] hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] hover:-translate-y-0.5 transition-all duration-300">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-full bg-tertiary/10 text-tertiary flex items-center justify-center shrink-0">
+                        <span class="material-symbols-outlined text-[20px]">payments</span>
+                    </div>
+                    <div>
+                        <p class="text-xs text-on-surface-variant font-medium">Ingresos</p>
+                        <p class="text-xl font-bold font-headline text-on-surface">@FormatMoney(orders.Sum(o => o.Total))</p>
+                    </div>
+                </div>
+            </Card>
+        </div>
+        <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-hidden">
             <table class="w-full">
-                <thead class="bg-surface-container/50">
+                <thead class="bg-surface-container-low">
                     <tr>
-                        <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Cliente</th>
-                        <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Estado</th>
-                        <th class="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Total</th>
-                        <th class="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Acciones</th>
+                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cliente</th>
+                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
+                        <th class="text-right px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
+                        <th class="text-right px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var order in orders)
                     {
                         <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer" @onclick="() => ShowOrderDetails(order)">
-                            <td class="px-4 py-3 text-sm text-on-surface">
+                            <td class="px-4 py-4 text-sm text-on-surface">
                                 <div>@order.CustomerName</div>
                                 <div class="text-xs text-on-surface-variant">@order.OrderToken</div>
                             </td>
-                            <td class="px-4 py-3 text-sm">
+                            <td class="px-4 py-4 text-sm">
                                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @GetStatusClass(order.Status)">
                                     @order.Status
                                 </span>
                             </td>
-                            <td class="px-4 py-3 text-sm text-right">@FormatMoney(order.Total)</td>
-                            <td class="px-4 py-3 text-sm text-right" @onclick:stopPropagation="true">
+                            <td class="px-4 py-4 text-sm text-right font-medium text-on-surface">@FormatMoney(order.Total)</td>
+                            <td class="px-4 py-4 text-sm text-right" @onclick:stopPropagation="true">
                                 <div class="flex justify-end gap-2">
                                     @if (order.Status == "PendingPayment")
                                     {
-                                        <button @onclick='() => UpdateStatus(order.Id, "Paid")' class="px-3 py-1 bg-green-100 text-green-800 rounded-md text-xs font-medium hover:bg-green-200 transition-colors">Marcar como Pagado</button>
+                                        <button @onclick='() => UpdateStatus(order.Id, "Paid")' class="px-3 py-1 bg-primary/10 text-primary rounded-md text-xs font-medium hover:bg-primary/20 transition-colors">Marcar como Pagado</button>
                                     }
                                     else if (order.Status == "Paid")
                                     {
-                                        <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")' class="px-3 py-1 bg-blue-100 text-blue-800 rounded-md text-xs font-medium hover:bg-blue-200 transition-colors">Completar</button>
+                                        <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")' class="px-3 py-1 bg-primary-fixed-dim text-primary rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">Completar</button>
                                     }
                                     
                                     @if (order.Status != "Cancelled")
                                     {
-                                        <button @onclick='() => UpdateStatus(order.Id, "Cancelled")' class="px-3 py-1 bg-red-100 text-red-800 rounded-md text-xs font-medium hover:bg-red-200 transition-colors">Cancelar</button>
+                                        <button @onclick='() => UpdateStatus(order.Id, "Cancelled")' class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Cancelar</button>
                                     }
                                 </div>
                             </td>
@@ -86,23 +132,21 @@
     }
     else
     {
-        <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-xl border border-outline-variant/20">No hay pedidos</div>
+        <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)]">No hay pedidos</div>
     }
 </div>
 
 @if (selectedOrder != null)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseOrderDetails">
-        <div class="bg-surface-container-lowest rounded-xl shadow-lg p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" @onclick:stopPropagation="true">
+        <div class="glass-modal rounded-3xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" @onclick:stopPropagation="true">
             <div class="flex justify-between items-start mb-6">
                 <div>
                     <h2 class="text-xl font-bold text-on-surface">Detalles del Pedido</h2>
                     <p class="text-sm text-on-surface-variant">@selectedOrder.OrderToken</p>
                 </div>
                 <button @onclick="CloseOrderDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
+                    <span class="material-symbols-outlined text-on-surface-variant">close</span>
                 </button>
             </div>
 
@@ -262,11 +306,11 @@ orders = result.Data?.Items ?? new List<EcommerceOrderDto>();
 
     private string GetStatusClass(string status) => status switch
     {
-        "Paid" => "bg-green-100 text-green-800",
-        "PendingPayment" => "bg-yellow-100 text-yellow-800",
-        "Cancelled" => "bg-red-100 text-red-800",
-        "Fulfilled" => "bg-blue-100 text-blue-800",
-        _ => "bg-surface-container-highest text-on-surface"
+        "Paid" => "bg-primary/10 text-primary",
+        "PendingPayment" => "bg-secondary/10 text-secondary",
+        "Cancelled" => "bg-error-container text-error",
+        "Fulfilled" => "bg-primary-fixed-dim text-primary",
+        _ => "bg-surface-container text-on-surface-variant"
     };
 
     private static string FormatMoney(decimal value) => $"${value:N2}";

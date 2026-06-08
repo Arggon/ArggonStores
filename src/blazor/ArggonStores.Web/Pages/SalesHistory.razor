@@ -10,7 +10,7 @@
 <div class="p-6 animate-fade-in">
     <div class="flex justify-between items-center mb-6">
         <div>
-            <h1 class="text-2xl font-bold text-on-surface">Historial de Ventas</h1>
+            <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Historial de Ventas</h1>
             <p class="text-on-surface-variant">Revisa todas las transacciones.</p>
         </div>
         <div class="flex items-center gap-4">
@@ -20,11 +20,11 @@
             </div>
             <div class="flex items-center gap-2">
                 <label class="text-sm text-on-surface-variant">Desde:</label>
-                <input type="date" @bind="fromDate" @bind:after="OnFromDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary block p-2.5" />
+                <input type="date" @bind="fromDate" @bind:after="OnFromDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
             </div>
             <div class="flex items-center gap-2">
                 <label class="text-sm text-on-surface-variant">Hasta:</label>
-                <input type="date" @bind="toDate" @bind:after="OnToDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary block p-2.5" />
+                <input type="date" @bind="toDate" @bind:after="OnToDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
             </div>
         </div>
     </div>
@@ -32,135 +32,117 @@
     @if (stats != null)
     {
         <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-            <div class="bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/20 shadow-sm">
+            <Card Hover="false" Class="p-6 shadow-[0_2px_8px_rgba(26,111,255,0.06)] hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] hover:-translate-y-0.5 transition-all duration-300">
                 <div class="flex justify-between items-start">
                     <div>
                         <p class="text-sm font-medium text-on-surface-variant mb-1">Ingresos Totales</p>
                         <h3 class="text-2xl font-bold text-on-surface">@FormatMoney(stats.TotalRevenue)</h3>
                     </div>
-                    <div class="p-2 bg-primary/10 rounded-lg">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                        </svg>
+                    <div class="p-2 bg-primary/10 rounded-xl">
+                        <span class="material-symbols-outlined text-primary text-[24px]">payments</span>
                     </div>
                 </div>
                 <div class="mt-4 flex items-center text-sm">
-                    <span class="@(stats.RevenueChangePercent >= 0 ? "text-green-600" : "text-red-600") font-medium flex items-center">
+                    <span class="@(stats.RevenueChangePercent >= 0 ? "text-primary" : "text-error") font-medium flex items-center">
                         @if (stats.RevenueChangePercent >= 0)
                         {
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-                            </svg>
+                            <span class="material-symbols-outlined text-[16px] mr-1">trending_up</span>
                         }
                         else
                         {
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
-                            </svg>
+                            <span class="material-symbols-outlined text-[16px] mr-1">trending_down</span>
                         }
                         @(stats.RevenueChangePercent.HasValue ? Math.Abs(stats.RevenueChangePercent.Value).ToString("0.0") : "0.0")%
                     </span>
                     <span class="text-on-surface-variant ml-2">vs periodo anterior</span>
                 </div>
-            </div>
+            </Card>
 
-            <div class="bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/20 shadow-sm">
+            <Card Hover="false" Class="p-6 shadow-[0_2px_8px_rgba(26,111,255,0.06)] hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] hover:-translate-y-0.5 transition-all duration-300">
                 <div class="flex justify-between items-start">
                     <div>
                         <p class="text-sm font-medium text-on-surface-variant mb-1">Transacciones</p>
                         <h3 class="text-2xl font-bold text-on-surface">@stats.TransactionCount</h3>
                     </div>
-                    <div class="p-2 bg-blue-500/10 rounded-lg">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-blue-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
-                        </svg>
+                    <div class="p-2 bg-primary-fixed-dim rounded-xl">
+                        <span class="material-symbols-outlined text-primary text-[24px]">receipt_long</span>
                     </div>
                 </div>
                 <div class="mt-4 flex items-center text-sm">
-                    <span class="@(stats.TransactionChangePercent >= 0 ? "text-green-600" : "text-red-600") font-medium flex items-center">
+                    <span class="@(stats.TransactionChangePercent >= 0 ? "text-primary" : "text-error") font-medium flex items-center">
                         @if (stats.TransactionChangePercent >= 0)
                         {
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-                            </svg>
+                            <span class="material-symbols-outlined text-[16px] mr-1">trending_up</span>
                         }
                         else
                         {
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
-                            </svg>
+                            <span class="material-symbols-outlined text-[16px] mr-1">trending_down</span>
                         }
                         @(stats.TransactionChangePercent.HasValue ? Math.Abs(stats.TransactionChangePercent.Value).ToString("0.0") : "0.0")%
                     </span>
                     <span class="text-on-surface-variant ml-2">vs periodo anterior</span>
                 </div>
-            </div>
+            </Card>
 
-            <div class="bg-surface-container-lowest rounded-xl p-6 border border-outline-variant/20 shadow-sm">
+            <Card Hover="false" Class="p-6 shadow-[0_2px_8px_rgba(26,111,255,0.06)] hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] hover:-translate-y-0.5 transition-all duration-300">
                 <div class="flex justify-between items-start">
                     <div>
                         <p class="text-sm font-medium text-on-surface-variant mb-1">Venta Promedio</p>
                         <h3 class="text-2xl font-bold text-on-surface">@FormatMoney(stats.AverageSale)</h3>
                     </div>
-                    <div class="p-2 bg-purple-500/10 rounded-lg">
-                        <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6 text-purple-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 11V7a4 4 0 00-8 0v4M5 9h14l1 12H4L5 9z" />
-                        </svg>
+                    <div class="p-2 bg-secondary/10 rounded-xl">
+                        <span class="material-symbols-outlined text-secondary text-[24px]">shopping_cart</span>
                     </div>
                 </div>
                 <div class="mt-4 flex items-center text-sm">
-                    <span class="@(stats.AvgSaleChangePercent >= 0 ? "text-green-600" : "text-red-600") font-medium flex items-center">
+                    <span class="@(stats.AvgSaleChangePercent >= 0 ? "text-primary" : "text-error") font-medium flex items-center">
                         @if (stats.AvgSaleChangePercent >= 0)
                         {
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
-                            </svg>
+                            <span class="material-symbols-outlined text-[16px] mr-1">trending_up</span>
                         }
                         else
                         {
-                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4 mr-1" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 17h8m0 0V9m0 8l-8-8-4 4-6-6" />
-                            </svg>
+                            <span class="material-symbols-outlined text-[16px] mr-1">trending_down</span>
                         }
                         @(stats.AvgSaleChangePercent.HasValue ? Math.Abs(stats.AvgSaleChangePercent.Value).ToString("0.0") : "0.0")%
                     </span>
                     <span class="text-on-surface-variant ml-2">vs periodo anterior</span>
                 </div>
-            </div>
+            </Card>
         </div>
     }
 
     @if (filteredSales != null && filteredSales.Count > 0)
     {
-        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 overflow-hidden">
+        <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-hidden">
             <table class="w-full">
-                <thead class="bg-surface-container/50">
+                <thead class="bg-surface-container-low">
                     <tr>
-                        <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Recibo</th>
-                        <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Cajero</th>
-                        <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Estado</th>
-                        <th class="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Total</th>
-                        <th class="text-left px-4 py-3 text-sm font-semibold text-on-surface-variant">Fecha</th>
-                        <th class="text-right px-4 py-3 text-sm font-semibold text-on-surface-variant">Acciones</th>
+                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Recibo</th>
+                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cajero</th>
+                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
+                        <th class="text-right px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
+                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Fecha</th>
+                        <th class="text-right px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var sale in filteredSales)
                     {
                         <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer @(sale.Status == "Voided" ? "opacity-60" : "")" @onclick="() => ShowSaleDetails(sale)">
-                            <td class="px-4 py-3 text-sm font-medium text-on-surface">@sale.ReceiptNumber</td>
-                            <td class="px-4 py-3 text-sm text-on-surface-variant">@sale.CashierName</td>
-                            <td class="px-4 py-3 text-sm">
-                                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @(sale.Status == "Voided" ? "bg-red-100 text-red-800" : "bg-green-100 text-green-800")">
+                            <td class="px-4 py-4 text-sm font-medium text-on-surface">@sale.ReceiptNumber</td>
+                            <td class="px-4 py-4 text-sm text-on-surface-variant">@sale.CashierName</td>
+                            <td class="px-4 py-4 text-sm">
+                                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @(sale.Status == "Voided" ? "bg-error-container text-error" : "bg-primary/10 text-primary")">
                                     @(sale.Status == "Voided" ? "Anulada" : "Completada")
                                 </span>
                             </td>
-                            <td class="px-4 py-3 text-sm text-right font-medium @(sale.Status == "Voided" ? "line-through" : "")">@FormatMoney(sale.Total)</td>
-                            <td class="px-4 py-3 text-sm text-on-surface-variant">@sale.CreatedAt</td>
-                            <td class="px-4 py-3 text-sm text-right" @onclick:stopPropagation="true">
+                            <td class="px-4 py-4 text-sm text-right font-medium @(sale.Status == "Voided" ? "line-through" : "")">@FormatMoney(sale.Total)</td>
+                            <td class="px-4 py-4 text-sm text-on-surface-variant">@sale.CreatedAt</td>
+                            <td class="px-4 py-4 text-sm text-right" @onclick:stopPropagation="true">
                                 @if (sale.Status != "Voided")
                                 {
-                                    <button @onclick="() => VoidSale(sale.Id.ToString())" class="px-3 py-1 bg-red-100 text-red-800 rounded-md text-xs font-medium hover:bg-red-200 transition-colors">Anular</button>
+                                    <button @onclick="() => VoidSale(sale.Id.ToString())" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
                                 }
                             </td>
                         </tr>
@@ -184,23 +166,21 @@
     }
     else
     {
-        <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-xl border border-outline-variant/20">No hay ventas registradas en este periodo</div>
+        <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)]">No hay ventas registradas en este periodo</div>
     }
 </div>
 
 @if (selectedSale != null)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseSaleDetails">
-        <div class="bg-surface-container-lowest rounded-xl shadow-lg p-6 max-w-md w-full max-h-[90vh] overflow-y-auto" @onclick:stopPropagation="true">
+        <div class="glass-modal rounded-3xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto" @onclick:stopPropagation="true">
             <div class="flex justify-between items-start mb-6">
                 <div>
                     <h2 class="text-xl font-bold text-on-surface">Detalle de Venta</h2>
                     <p class="text-sm text-on-surface-variant">@selectedSale.ReceiptNumber</p>
                 </div>
                 <button @onclick="CloseSaleDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
-                    <svg xmlns="http://www.w3.org/2000/svg" class="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                        <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12" />
-                    </svg>
+                    <span class="material-symbols-outlined text-on-surface-variant">close</span>
                 </button>
             </div>
 
@@ -210,7 +190,7 @@
                 <div class="text-xs text-on-surface-variant mt-1">Cajero: @selectedSale.CashierName</div>
                 @if (selectedSale.Status == "Voided")
                 {
-                    <div class="mt-2 inline-block px-2 py-1 bg-red-100 text-red-800 text-xs font-bold rounded">ANULADA</div>
+                    <div class="mt-2 inline-block px-2 py-1 bg-error-container text-error text-xs font-bold rounded">ANULADA</div>
                 }
             </div>
 
@@ -271,7 +251,7 @@
             @if (selectedSale.Status != "Voided")
             {
                 <div class="mt-8 pt-4 border-t border-outline-variant/20">
-                    <button @onclick="() => VoidSale(selectedSale.Id)" class="w-full py-2 bg-red-100 text-red-800 rounded-lg text-sm font-medium hover:bg-red-200 transition-colors">Anular Venta</button>
+                    <button @onclick="() => VoidSale(selectedSale.Id)" class="w-full py-2 bg-error-container text-error rounded-lg text-sm font-medium hover:bg-error/20 transition-colors">Anular Venta</button>
                 </div>
             }
         </div>

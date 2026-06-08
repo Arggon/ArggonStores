@@ -13,7 +13,7 @@
 
     string GetClasses()
     {
-        var classes = "bg-surface-container-lowest overflow-hidden transition-all duration-200";
+        var classes = "bg-surface-container-lowest overflow-hidden";
         classes += Radius switch
         {
             "sm" => " rounded-lg",
@@ -29,8 +29,8 @@
             : " border border-outline-variant/30";
 
         classes += Hover
-            ? " shadow-card hover:shadow-card-hover hover:-translate-y-1"
-            : " shadow-card";
+            ? " shadow-card hover:shadow-card-hover hover:-translate-y-0.5 card-spring"
+            : " shadow-card transition-all duration-200";
 
         if (!string.IsNullOrEmpty(Class))
             classes += " " + Class;

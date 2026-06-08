@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tienda - ArggonStores</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Manrope:wght@500;600;700;800&family=Material+Symbols+Outlined:opsz,wght,FILL,GRAD@24,400,0,0" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    
+    :root {
+      --primary: #1a6fff;
+      --primary-container: #3d85ff;
+      --secondary: #b6171e;
+      --chrome-dark: #0f172a;
+      --chrome-dark-hover: #1e293b;
+      --surface: #f7f9fb;
+      --surface-container-lowest: #ffffff;
+      --surface-container-low: #f2f4f6;
+      --on-surface: #191c1e;
+      --on-surface-variant: #414754;
+      --outline-variant: #c1c6d6;
+      --spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    }
+    
+    body {
+      font-family: 'Inter', sans-serif;
+      background: var(--surface);
+      color: var(--on-surface);
+      line-height: 1.6;
+      overflow-x: hidden;
+    }
+    
+    .grain-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      pointer-events: none;
+      z-index: 9999;
+      opacity: 0.03;
+    }
+    
+    .grain-overlay svg { width: 100%; height: 100%; }
+    
+    header {
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      background: rgba(15, 23, 42, 0.95);
+      backdrop-filter: blur(12px);
+      border-bottom: 1px solid rgba(255,255,255,0.05);
+    }
+    
+    .header-inner {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 1rem 2rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    
+    .logo-group {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    
+    .logo-group span {
+      font-family: 'Manrope', sans-serif;
+      font-weight: 700;
+      font-size: 1.125rem;
+      color: white;
+      letter-spacing: -0.01em;
+    }
+    
+    nav {
+      display: flex;
+      align-items: center;
+      gap: 2rem;
+    }
+    
+    nav a {
+      color: rgba(255,255,255,0.8);
+      text-decoration: none;
+      font-size: 0.9375rem;
+      font-weight: 500;
+      transition: color 0.2s;
+    }
+    
+    nav a:hover { color: white; }
+    
+    .hero {
+      background: var(--chrome-dark);
+      position: relative;
+      overflow: hidden;
+      padding: 6rem 2rem 5rem;
+    }
+    
+    .hero::before {
+      content: '';
+      position: absolute;
+      top: -50%;
+      left: -20%;
+      width: 80%;
+      height: 200%;
+      background: radial-gradient(circle, rgba(26, 111, 255, 0.08) 0%, transparent 60%);
+      pointer-events: none;
+    }
+    
+    .hero-inner {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4rem;
+      align-items: center;
+      position: relative;
+      z-index: 1;
+    }
+    
+    .hero-content h1 {
+      font-family: 'Manrope', sans-serif;
+      font-size: 4rem;
+      font-weight: 800;
+      color: white;
+      letter-spacing: -0.02em;
+      line-height: 1.1;
+      margin-bottom: 1.5rem;
+    }
+    
+    .hero-content p {
+      font-size: 1.125rem;
+      color: rgba(255,255,255,0.7);
+      line-height: 1.7;
+      margin-bottom: 2rem;
+      max-width: 500px;
+    }
+    
+    .search-bar {
+      display: flex;
+      align-items: center;
+      background: rgba(255,255,255,0.1);
+      backdrop-filter: blur(8px);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 9999px;
+      padding: 0.875rem 1.5rem;
+      gap: 0.75rem;
+      max-width: 500px;
+      transition: all 0.3s var(--spring);
+    }
+    
+    .search-bar:focus-within {
+      background: rgba(255,255,255,0.15);
+      border-color: var(--primary);
+      transform: scale(1.02);
+    }
+    
+    .search-bar input {
+      flex: 1;
+      background: none;
+      border: none;
+      outline: none;
+      color: white;
+      font-size: 1rem;
+      font-family: 'Inter', sans-serif;
+    }
+    
+    .search-bar input::placeholder { color: rgba(255,255,255,0.5); }
+    
+    .search-icon {
+      color: rgba(255,255,255,0.6);
+      font-size: 1.25rem;
+    }
+    
+    .hero-decoration {
+      position: relative;
+      height: 400px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    
+    .hero-decoration svg {
+      width: 100%;
+      height: 100%;
+      opacity: 0.1;
+    }
+    
+    .main-content {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 4rem 2rem;
+      display: grid;
+      grid-template-columns: 1fr 380px;
+      gap: 3rem;
+      background: radial-gradient(ellipse at top left, rgba(26, 111, 255, 0.05) 0%, var(--surface) 50%);
+    }
+    
+    .products-section { min-width: 0; }
+    
+    .category-pills {
+      display: flex;
+      gap: 0.75rem;
+      margin-bottom: 2.5rem;
+      flex-wrap: wrap;
+    }
+    
+    .pill {
+      padding: 0.625rem 1.25rem;
+      border-radius: 9999px;
+      background: var(--surface-container-lowest);
+      border: 1px solid var(--outline-variant);
+      font-size: 0.9375rem;
+      font-weight: 500;
+      color: var(--on-surface-variant);
+      cursor: pointer;
+      transition: all 0.3s var(--spring);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+    
+    .pill:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08);
+    }
+    
+    .pill.active {
+      background: var(--primary);
+      color: white;
+      border-color: var(--primary);
+    }
+    
+    .product-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 1.5rem;
+    }
+    
+    .product-card {
+      background: var(--surface-container-lowest);
+      border-radius: 1.75rem;
+      padding: 2rem;
+      box-shadow: 0 4px 24px rgba(26, 111, 255, 0.08);
+      transition: all 0.4s var(--spring);
+      cursor: pointer;
+    }
+    
+    .product-card:hover {
+      transform: translateY(-4px);
+      box-shadow: 0 12px 40px rgba(26, 111, 255, 0.12);
+    }
+    
+    .product-icon {
+      width: 4rem;
+      height: 4rem;
+      border-radius: 50%;
+      background: rgba(26, 111, 255, 0.05);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 2.5rem;
+      margin-bottom: 1.25rem;
+    }
+    
+    .product-name {
+      font-family: 'Manrope', sans-serif;
+      font-size: 1.125rem;
+      font-weight: 600;
+      color: var(--on-surface);
+      margin-bottom: 0.25rem;
+    }
+    
+    .product-variant {
+      font-size: 0.875rem;
+      color: var(--on-surface-variant);
+      margin-bottom: 1rem;
+    }
+    
+    .product-footer {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    
+    .product-price {
+      font-family: 'Manrope', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 700;
+      color: var(--primary);
+    }
+    
+    .add-btn {
+      padding: 0.5rem 1rem;
+      border-radius: 0.75rem;
+      background: var(--primary);
+      color: white;
+      border: none;
+      font-size: 0.875rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s var(--spring);
+      display: flex;
+      align-items: center;
+      gap: 0.375rem;
+    }
+    
+    .add-btn:hover {
+      background: var(--primary-container);
+      transform: scale(1.05);
+    }
+    
+    .cart-sidebar {
+      position: sticky;
+      top: 5rem;
+      height: fit-content;
+      background: var(--surface-container-lowest);
+      border-radius: 1.5rem;
+      padding: 2rem;
+      box-shadow: 0 8px 32px rgba(26, 111, 255, 0.1);
+    }
+    
+    .cart-header {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+      padding-bottom: 1rem;
+      border-bottom: 1px solid var(--outline-variant);
+    }
+    
+    .cart-header h3 {
+      font-family: 'Manrope', sans-serif;
+      font-size: 1.25rem;
+      font-weight: 700;
+    }
+    
+    .cart-badge {
+      background: var(--primary);
+      color: white;
+      border-radius: 9999px;
+      padding: 0.25rem 0.625rem;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    
+    .cart-items {
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+    }
+    
+    .cart-item {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    
+    .cart-item-emoji { font-size: 1.5rem; }
+    
+    .cart-item-info { flex: 1; }
+    
+    .cart-item-name {
+      font-size: 0.9375rem;
+      font-weight: 500;
+      margin-bottom: 0.125rem;
+    }
+    
+    .cart-item-qty {
+      font-size: 0.8125rem;
+      color: var(--on-surface-variant);
+    }
+    
+    .cart-item-price {
+      font-family: 'Manrope', sans-serif;
+      font-weight: 600;
+      color: var(--on-surface);
+    }
+    
+    .cart-totals {
+      padding-top: 1.5rem;
+      border-top: 1px solid var(--outline-variant);
+      display: flex;
+      flex-direction: column;
+      gap: 0.75rem;
+      margin-bottom: 1.5rem;
+    }
+    
+    .cart-total-row {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.9375rem;
+    }
+    
+    .cart-total-row.total {
+      font-family: 'Manrope', sans-serif;
+      font-size: 1.125rem;
+      font-weight: 700;
+      padding-top: 0.75rem;
+      border-top: 1px solid var(--outline-variant);
+    }
+    
+    .checkout-btn {
+      width: 100%;
+      padding: 1rem;
+      border-radius: 1rem;
+      background: linear-gradient(135deg, var(--primary) 0%, var(--primary-container) 100%);
+      color: white;
+      border: none;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s var(--spring);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+    }
+    
+    .checkout-btn:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 8px 24px rgba(26, 111, 255, 0.3);
+    }
+    
+    footer {
+      background: var(--surface-container-low);
+      padding: 3rem 2rem;
+      text-align: center;
+    }
+    
+    footer p {
+      color: var(--on-surface-variant);
+      font-size: 0.875rem;
+    }
+    
+    footer a {
+      color: var(--on-surface-variant);
+      text-decoration: none;
+      margin: 0 0.75rem;
+      transition: color 0.2s;
+    }
+    
+    footer a:hover { color: var(--primary); }
+    
+    @media (max-width: 1024px) {
+      .hero-inner { grid-template-columns: 1fr; }
+      .hero-decoration { display: none; }
+      .main-content { grid-template-columns: 1fr; }
+      .cart-sidebar { position: static; }
+    }
+    
+    @media (max-width: 640px) {
+      .hero-content h1 { font-size: 2.5rem; }
+      .product-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="grain-overlay">
+    <svg>
+      <filter id="grain">
+        <feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="4" stitchTiles="stitch"/>
+      </filter>
+      <rect width="100%" height="100%" filter="url(#grain)"/>
+    </svg>
+  </div>
+  
+  <header>
+    <div class="header-inner">
+      <div class="logo-group">
+        <svg width="28" height="28" viewBox="0 0 28 28" fill="none">
+          <path d="M4 20C4 20 8 8 14 8C20 8 24 20 24 20" stroke="#1a6fff" stroke-width="2.5" stroke-linecap="round"/>
+          <path d="M6 20H22" stroke="#1a6fff" stroke-width="2.5" stroke-linecap="round"/>
+          <circle cx="10" cy="23" r="1.5" fill="#1a6fff"/>
+          <circle cx="18" cy="23" r="1.5" fill="#1a6fff"/>
+        </svg>
+        <span>Tiendas Arggon</span>
+      </div>
+      <nav>
+        <a href="#">Tiendas</a>
+        <a href="#">Iniciar Sesión</a>
+      </nav>
+    </div>
+  </header>
+  
+  <section class="hero">
+    <div class="hero-inner">
+      <div class="hero-content">
+        <h1>Frutas Frescas</h1>
+        <p>Directo del campo a tu mesa. Cada pieza seleccionada con cuidado para garantizar la mejor calidad y sabor.</p>
+        <div class="search-bar">
+          <span class="material-symbols-outlined search-icon">search</span>
+          <input type="text" placeholder="Buscar productos...">
+        </div>
+      </div>
+      <div class="hero-decoration">
+        <svg viewBox="0 0 400 400" fill="none">
+          <circle cx="200" cy="200" r="150" stroke="#1a6fff" stroke-width="2"/>
+          <circle cx="200" cy="200" r="100" stroke="#1a6fff" stroke-width="2"/>
+          <circle cx="200" cy="200" r="50" stroke="#1a6fff" stroke-width="2"/>
+          <path d="M50 200 Q200 50 350 200" stroke="#1a6fff" stroke-width="2"/>
+          <path d="M50 200 Q200 350 350 200" stroke="#1a6fff" stroke-width="2"/>
+        </svg>
+      </div>
+    </div>
+  </section>
+  
+  <div class="main-content">
+    <div class="products-section">
+      <div class="category-pills">
+        <button class="pill active">Todas</button>
+        <button class="pill">Frutas</button>
+        <button class="pill">Verduras</button>
+        <button class="pill">Lácteos</button>
+        <button class="pill">Panadería</button>
+      </div>
+      
+      <div class="product-grid">
+        <div class="product-card">
+          <div class="product-icon">🍎</div>
+          <div class="product-name">Manzana</div>
+          <div class="product-variant">Royal Gala</div>
+          <div class="product-footer">
+            <div class="product-price">$3.40/kg</div>
+            <button class="add-btn">
+              <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
+              Agregar
+            </button>
+          </div>
+        </div>
+        
+        <div class="product-card">
+          <div class="product-icon">🥖</div>
+          <div class="product-name">Pan Artesanal</div>
+          <div class="product-variant">Recién horneado</div>
+          <div class="product-footer">
+            <div class="product-price">$2.50/und</div>
+            <button class="add-btn">
+              <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
+              Agregar
+            </button>
+          </div>
+        </div>
+        
+        <div class="product-card">
+          <div class="product-icon">🥛</div>
+          <div class="product-name">Leche Entera</div>
+          <div class="product-variant">1 litro</div>
+          <div class="product-footer">
+            <div class="product-price">$4.80/lt</div>
+            <button class="add-btn">
+              <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
+              Agregar
+            </button>
+          </div>
+        </div>
+        
+        <div class="product-card">
+          <div class="product-icon">🍊</div>
+          <div class="product-name">Naranja</div>
+          <div class="product-variant">De Valencia</div>
+          <div class="product-footer">
+            <div class="product-price">$2.80/kg</div>
+            <button class="add-btn">
+              <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
+              Agregar
+            </button>
+          </div>
+        </div>
+        
+        <div class="product-card">
+          <div class="product-icon">🧀</div>
+          <div class="product-name">Queso Fresco</div>
+          <div class="product-variant">Artesanal</div>
+          <div class="product-footer">
+            <div class="product-price">$8.90/kg</div>
+            <button class="add-btn">
+              <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
+              Agregar
+            </button>
+          </div>
+        </div>
+        
+        <div class="product-card">
+          <div class="product-icon">🥐</div>
+          <div class="product-name">Croissant</div>
+          <div class="product-variant">Mantequilla</div>
+          <div class="product-footer">
+            <div class="product-price">$1.50/und</div>
+            <button class="add-btn">
+              <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
+              Agregar
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    
+    <div class="cart-sidebar">
+      <div class="cart-header">
+        <span class="material-symbols-outlined">shopping_cart</span>
+        <h3>Tu Carrito</h3>
+        <span class="cart-badge">3</span>
+      </div>
+      
+      <div class="cart-items">
+        <div class="cart-item">
+          <span class="cart-item-emoji">🍎</span>
+          <div class="cart-item-info">
+            <div class="cart-item-name">Manzana</div>
+            <div class="cart-item-qty">x2</div>
+          </div>
+          <div class="cart-item-price">$6.80</div>
+        </div>
+        
+        <div class="cart-item">
+          <span class="cart-item-emoji">🥖</span>
+          <div class="cart-item-info">
+            <div class="cart-item-name">Pan</div>
+            <div class="cart-item-qty">x1</div>
+          </div>
+          <div class="cart-item-price">$2.50</div>
+        </div>
+        
+        <div class="cart-item">
+          <span class="cart-item-emoji">🥛</span>
+          <div class="cart-item-info">
+            <div class="cart-item-name">Leche</div>
+            <div class="cart-item-qty">x1</div>
+          </div>
+          <div class="cart-item-price">$4.80</div>
+        </div>
+      </div>
+      
+      <div class="cart-totals">
+        <div class="cart-total-row">
+          <span>Subtotal</span>
+          <span>$14.10</span>
+        </div>
+        <div class="cart-total-row">
+          <span>IVA 13%</span>
+          <span>$1.83</span>
+        </div>
+        <div class="cart-total-row total">
+          <span>Total</span>
+          <span>$15.93</span>
+        </div>
+      </div>
+      
+      <button class="checkout-btn">
+        Finalizar Compra
+        <span class="material-symbols-outlined">arrow_forward</span>
+      </button>
+    </div>
+  </div>
+  
+  <footer>
+    <p>© 2026 ArggonStores · <a href="#">Privacidad</a> · <a href="#">Términos</a></p>
+  </footer>
+</body>
+</html>

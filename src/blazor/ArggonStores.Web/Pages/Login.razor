@@ -3,39 +3,53 @@
 
 <PageTitle>Iniciar Sesión - ArggonStores</PageTitle>
 
-<div id="page-login" class="min-h-screen bg-surface flex items-center justify-center p-4">
-    <div class="bg-surface-container-lowest p-8 rounded-xl shadow-card w-full max-w-md">
-        <div class="text-center mb-8">
-            <h1 class="text-3xl font-bold text-on-surface mb-2 font-headline">ArggonStores</h1>
-            <p class="text-on-surface-variant">Punto de Venta</p>
+<div id="page-login" class="min-h-screen bg-chrome-dark flex items-center justify-center p-4 relative overflow-hidden grid-pattern bg-[radial-gradient(ellipse_at_top,_rgba(26,111,255,0.08),_transparent_60%)]">
+    <div class="relative z-10 flex flex-col items-center gap-8 max-w-[420px] w-full animate-fade-in">
+        <svg class="w-16 h-16 text-primary animate-pulse shrink-0" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M10 80C8 34 56 2 112 26C60 8 16 40 18 80ZM108 24L116 18L112 30Z" fill="currentColor"/>
+            <circle cx="32" cy="94" r="5.5" fill="currentColor"/>
+            <circle cx="82" cy="90" r="5.5" fill="currentColor"/>
+        </svg>
+
+        <div class="text-center flex flex-col gap-2">
+            <h1 class="text-[2rem] font-extrabold tracking-tight font-headline text-on-dark leading-none">ArggonStores</h1>
+            <p class="text-sm uppercase tracking-[0.2em] text-on-dark/60 font-body">Punto de Venta</p>
         </div>
 
-        <form @onsubmit="HandleSubmit" class="flex flex-col gap-6">
-            <div class="flex flex-col gap-1">
-                <label class="text-sm font-medium text-on-surface-variant">Usuario</label>
-                <input @bind="username" type="text" required autofocus class="rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent" />
-            </div>
-
-            <div class="flex flex-col gap-1">
-                <label class="text-sm font-medium text-on-surface-variant">Contraseña</label>
-                <input @bind="password" type="password" required class="rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent" />
-            </div>
-
-            @if (!string.IsNullOrEmpty(error))
-            {
-                <div class="text-red-500 text-sm text-center font-medium">
-                    @error
-                </div>
-            }
-
-            <button type="submit" disabled="@isLoading" class="inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] min-w-[44px] px-6 text-lg bg-primary text-on-primary hover:bg-primary-container active:bg-primary-container active:scale-[0.98] w-full mt-2">
-                @if (isLoading)
+        <div class="w-full bg-on-dark/[0.06] backdrop-blur-xl border border-on-dark/10 rounded-3xl px-8 py-10 shadow-[0_8px_32px_rgba(26,111,255,0.08),0_2px_8px_rgba(0,0,0,0.2)]">
+            <form @onsubmit="HandleSubmit" class="flex flex-col gap-6">
+                @if (!string.IsNullOrEmpty(error))
                 {
-                    <span class="mr-2 animate-spin">⟳</span>
+                    <div class="bg-error/10 border border-error/30 rounded-lg px-4 py-3 text-error text-sm font-medium flex items-center gap-2">
+                        <span class="material-symbols-outlined text-[1.25rem]">error</span>
+                        @error
+                    </div>
                 }
-                Iniciar Sesión
-            </button>
-        </form>
+
+                <div class="relative flex flex-col">
+                    <input @bind="username" type="text" required autofocus placeholder=" "
+                           class="floating-input peer w-full bg-transparent border-b border-on-dark/15 pb-3 pt-3 text-on-dark text-base font-body outline-none focus:border-primary transition-colors duration-300" />
+                    <label class="absolute left-0 top-3 text-on-dark/50 text-base pointer-events-none transition-all duration-200 peer-focus:-translate-y-2.5 peer-focus:scale-75 peer-focus:text-primary peer-[:not(:placeholder-shown)]:-translate-y-2.5 peer-[:not(:placeholder-shown)]:scale-75 font-body">Usuario</label>
+                </div>
+
+                <div class="relative flex flex-col">
+                    <input @bind="password" type="password" required placeholder=" "
+                           class="floating-input peer w-full bg-transparent border-b border-on-dark/15 pb-3 pt-3 text-on-dark text-base font-body outline-none focus:border-primary transition-colors duration-300" />
+                    <label class="absolute left-0 top-3 text-on-dark/50 text-base pointer-events-none transition-all duration-200 peer-focus:-translate-y-2.5 peer-focus:scale-75 peer-focus:text-primary peer-[:not(:placeholder-shown)]:-translate-y-2.5 peer-[:not(:placeholder-shown)]:scale-75 font-body">Contraseña</label>
+                </div>
+
+                <button type="submit" disabled="@isLoading"
+                        class="btn-spring w-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-semibold text-base rounded-xl py-4 mt-2 min-h-[44px] shadow-[0_4px_16px_rgba(26,111,255,0.3)] hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center">
+                    @if (isLoading)
+                    {
+                        <span class="mr-2 animate-spin">⟳</span>
+                    }
+                    Iniciar Sesión
+                </button>
+            </form>
+        </div>
+
+        <p class="text-on-dark/30 text-xs font-body">© 2026 ArggonStores</p>
     </div>
 </div>
 

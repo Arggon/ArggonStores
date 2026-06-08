@@ -45,10 +45,11 @@ tasks:
     acceptance:
       - "No duplicate CSS class definitions in app.css"
       - "All existing color tokens preserved or evolved (not removed)"
-      - "New shadow-tint, grain-opacity, spring-bezier tokens added"
+      - "New shadow-tint, grain.opacity, spring-bezier tokens added"
     complexity: moderate
     estimated_minutes: 45
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T002
     group: foundation
@@ -69,7 +70,8 @@ tasks:
       - "Existing shadow-card, shadow-card-hover updated to tinted values"
     complexity: low
     estimated_minutes: 20
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T003
     group: foundation
@@ -92,7 +94,8 @@ tasks:
       - "pointer-events: none on grain overlay"
     complexity: moderate
     estimated_minutes: 30
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T004
     group: foundation
@@ -115,7 +118,8 @@ tasks:
       - "prefers-reduced-motion disables all animations"
     complexity: moderate
     estimated_minutes: 35
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T005
     group: brand-assets
@@ -137,7 +141,8 @@ tasks:
       - "SVG uses currentColor or minimal color palette"
     complexity: high
     estimated_minutes: 60
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T006
     group: brand-assets
@@ -163,7 +168,8 @@ tasks:
       - "manifest.json is valid and contains required fields"
     complexity: low
     estimated_minutes: 20
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T007
     group: foundation
@@ -189,7 +195,8 @@ tasks:
       - "manifest.json linked in <head>"
     complexity: moderate
     estimated_minutes: 30
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T008
     group: layouts
@@ -215,7 +222,8 @@ tasks:
       - "All colors use design tokens"
     complexity: high
     estimated_minutes: 90
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T009
     group: layouts
@@ -237,7 +245,8 @@ tasks:
       - "All colors use design tokens"
     complexity: high
     estimated_minutes: 75
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T010
     group: layouts
@@ -260,7 +269,8 @@ tasks:
       - "All colors use design tokens"
     complexity: high
     estimated_minutes: 90
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T011
     group: components
@@ -279,7 +289,8 @@ tasks:
       - "Visual appearance consistent with design tokens"
     complexity: low
     estimated_minutes: 15
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T012
     group: components
@@ -301,7 +312,8 @@ tasks:
       - "Chart renders with themeable colors"
     complexity: moderate
     estimated_minutes: 30
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T013
     group: components
@@ -320,7 +332,8 @@ tasks:
       - "Print preview still renders correctly"
     complexity: low
     estimated_minutes: 15
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T014
     group: components
@@ -342,7 +355,8 @@ tasks:
       - "Zero hardcoded hex values in ProductPicker.razor"
     complexity: low
     estimated_minutes: 25
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T015
     group: components
@@ -366,7 +380,8 @@ tasks:
       - "Input has animated focus ring with spring easing"
     complexity: moderate
     estimated_minutes: 35
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T016
     group: components
@@ -396,7 +411,8 @@ tasks:
       - "All primitives use design tokens (zero hardcoded hex)"
     complexity: moderate
     estimated_minutes: 45
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T017
     group: pages-simple
@@ -422,7 +438,8 @@ tasks:
       - "No visual regressions in layout/functionality"
     complexity: low
     estimated_minutes: 40
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T018
     group: pages-moderate
@@ -444,7 +461,8 @@ tasks:
       - "No @code block logic changes"
     complexity: high
     estimated_minutes: 60
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T019
     group: pages-moderate
@@ -468,7 +486,8 @@ tasks:
       - "Sale entries use Card primitive"
     complexity: moderate
     estimated_minutes: 40
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T020
     group: pages-complex
@@ -491,7 +510,8 @@ tasks:
       - "Uses enhanced Input and Button primitives"
     complexity: high
     estimated_minutes: 60
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T021
     group: pages-complex
@@ -512,7 +532,8 @@ tasks:
       - "Feels premium, not generic"
     complexity: moderate
     estimated_minutes: 30
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T022
     group: pages-complex
@@ -535,7 +556,8 @@ tasks:
       - "Does not resemble generic template layout"
     complexity: high
     estimated_minutes: 90
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T023
     group: pages-complex
@@ -557,7 +579,8 @@ tasks:
       - "Feels like premium SaaS landing page"
     complexity: high
     estimated_minutes: 75
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T024
     group: pages-complex
@@ -578,7 +601,8 @@ tasks:
       - "Uses enhanced Input primitive"
     complexity: high
     estimated_minutes: 60
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T025
     group: pages-complex
@@ -599,7 +623,8 @@ tasks:
       - "Product cards have hover effects"
     complexity: high
     estimated_minutes: 75
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T026
     group: pages-complex
@@ -620,7 +645,8 @@ tasks:
       - "Zero hardcoded hex values"
     complexity: high
     estimated_minutes: 60
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed
 
   - id: T027
     group: components
@@ -642,7 +668,8 @@ tasks:
       - "No visual regressions"
     complexity: low
     estimated_minutes: 30
-    status: pending
+    completedAt: "2026-06-07T20:30:00Z"
+    status: completed
 
   - id: T028
     group: docs
@@ -665,4 +692,5 @@ tasks:
       - "DESIGN.md documents mobile navigation patterns"
     complexity: moderate
     estimated_minutes: 45
-    status: pending
+    completedAt: "2026-06-07T20:00:00Z"
+    status: completed

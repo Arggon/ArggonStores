@@ -20,7 +20,7 @@
                     cy="@Center"
                     r="@Radius"
                     fill="none"
-                    stroke="var(--color-surface-container-high, #e2e8f0)"
+                    stroke="var(--color-surface-container-high)"
                     stroke-width="@StrokeWidth"
                 />
                 
@@ -61,8 +61,8 @@
                 <div class="flex items-center justify-between">
                     <div class="flex items-center gap-2">
                         <div 
-                            class="w-3 h-3 rounded-full @GetStrokeColor(index)"
-                            style="background-color: var(--tw-@GetStrokeColor(index)); background-color: oklch(60% 0.2 var(--tw-hue-rotate, 220deg)); opacity: 1;"
+                            class="w-3 h-3 rounded-full"
+                            style="background-color: @GetStrokeColor(index);"
                         ></div>
                         <span class="text-xs font-bold text-on-surface">@item.CategoryName</span>
                     </div>
@@ -91,17 +91,17 @@
     private int Center => Size / 2;
     private double Circumference => 2 * Math.PI * Radius;
 
-    // Chart colors matching the Dashboard.razor palette
+    // Chart colors using CSS custom properties (design tokens)
     private static readonly string[] ChartColors = 
     {
-        "#3b82f6", // blue-500
-        "#10b981", // emerald-500
-        "#8b5cf6", // violet-500
-        "#f59e0b", // amber-500
-        "#f43f5e", // rose-500
-        "#06b6d4", // cyan-500
-        "#ec4899", // pink-500
-        "#6366f1", // indigo-500
+        "var(--color-primary)",
+        "var(--color-secondary)",
+        "var(--color-tertiary)",
+        "var(--color-error)",
+        "var(--color-primary-fixed-dim)",
+        "var(--color-secondary-fixed-dim)",
+        "var(--color-tertiary-fixed-dim)",
+        "var(--color-primary-fixed)",
     };
 
     private double GetOffset(double cumulativePercentage)

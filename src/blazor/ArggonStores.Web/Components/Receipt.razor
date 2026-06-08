@@ -1,8 +1,8 @@
 @if (Sale != null)
 {
-    <div id="pos-receipt" class="fixed inset-0 z-50 bg-gray-100 flex flex-col items-center justify-center p-4">
+    <div id="pos-receipt" class="fixed inset-0 z-50 bg-surface-container flex flex-col items-center justify-center p-4">
         <!-- Receipt Container -->
-        <div id="receipt-content" class="bg-white p-6 shadow-xl rounded-md w-full max-w-[350px] font-mono text-sm leading-tight text-gray-900 overflow-y-auto max-h-[70vh] flex flex-col items-stretch">
+        <div id="receipt-content" class="bg-surface-container-lowest p-6 shadow-xl rounded-md w-full max-w-[350px] font-mono text-sm leading-tight text-on-surface overflow-y-auto max-h-[70vh] flex flex-col items-stretch">
             <div class="text-center mb-4">
                 <div>=============================</div>
                 <div class="font-bold text-lg">ARGGON STORES</div>
@@ -35,7 +35,7 @@
                         </div>
                         @if (isWeight)
                         {
-                            <div class="pl-4 text-xs text-gray-600">
+                            <div class="pl-4 text-xs text-on-surface-variant">
                                 @($"@ {FormatMoney(item.UnitPrice)}/kg")
                             </div>
                         }

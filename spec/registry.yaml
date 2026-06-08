@@ -1,7 +1,8 @@
 changes:
   - name: blazor-brand-redesign
     schema: spec-driven
-    status: active
-    path: changes/blazor-brand-redesign
+    status: archived
+    path: archive/2026-06-07-blazor-brand-redesign
     createdAt: "2026-06-07T12:00:00Z"
+    archivedAt: "2026-06-07T21:00:00Z"
     isComplete: true

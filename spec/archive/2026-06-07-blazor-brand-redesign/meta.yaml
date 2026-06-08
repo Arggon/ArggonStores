@@ -1,0 +1,42 @@
+name: blazor-brand-redesign
+schema: spec-driven
+createdAt: "2026-06-07T12:00:00Z"
+status: complete
+
+artifacts:
+  proposal:
+    status: complete
+    file: proposal.yaml
+  specs:
+    status: complete
+    files:
+      - specs/brand-identity.yaml
+      - specs/design-foundation.yaml
+      - specs/layout-system.yaml
+      - specs/page-redesign.yaml
+      - specs/component-upgrades.yaml
+  design:
+    status: complete
+    file: design.yaml
+  tasks:
+    status: complete
+    file: tasks.yaml
+  previews:
+    status: complete
+    files:
+      - file: previews/brand-system.html
+        description: "Complete brand identity board — logo, colors, typography, components, motion"
+      - file: previews/login.html
+        description: "Premium dark glass-morphism login page"
+      - file: previews/not-found.html
+        description: "Branded 404 page with personality"
+      - file: previews/pos-checkout.html
+        description: "POS checkout screen — cashier interface"
+      - file: previews/dashboard.html
+        description: "Manager dashboard with KPIs and charts"
+      - file: previews/storefront.html
+        description: "Editorial e-commerce storefront"
+      - file: previews/marketplace.html
+        description: "Full editorial marketplace landing page"
+
+isComplete: true

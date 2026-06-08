@@ -1,85 +1,301 @@
-# Design System Specification: ArggonStores POS
- 
-## 1. Overview & Creative North Star
-### Creative North Star: "The Precision Concierge"
-Modern retail demands more than utility; it demands a frictionless, editorial-grade interface that balances high-speed data entry with a premium, tactile aesthetic. This design system departs from the generic, grid-locked POS systems of the past. By utilizing **The Precision Concierge** philosophy, we prioritize a high-contrast, "layered paper" approach that guides the eye through intentional asymmetry and authoritative typography.
- 
-The system breaks the "template" look by using deep tonal shifts (Navy and Slate) to anchor the navigation, while allowing the transactional workspace to breathe within crisp, expansive whites. This is not just a tool; it is a signature digital environment where every tap feels deliberate and every price is displayed with editorial weight.
- 
+# Design System: ArggonStores
+
+## 1. Brand Identity
+
+### The Cart Arc
+
+The logo is a stylized shopping cart rendered as a sweeping arc with two wheels — a single fluid stroke that doubles as a motion mark. It uses `currentColor` throughout, inheriting the text color of its container.
+
+**SVG source:** `wwwroot/logo.svg` (viewBox `0 0 120 120`)
+
+#### Sizes
+
+| Context | Height | Usage |
+|---------|--------|-------|
+| Compact | 28px | Headers, nav bars, breadcrumbs |
+| Standard | 64px | Login screen, empty states |
+| Brand | 128px | Splash, onboarding, marketing |
+
+#### Clear Space
+
+Maintain a minimum clear space equal to the wheel radius (≈ 25% of logo height) on all sides. No other element may intrude.
+
+#### Rules
+
+- **Do** render in `currentColor` — the logo adapts to light and dark surfaces automatically.
+- **Do** keep the logo on a solid or subtly textured background.
+- **Don't** rotate, skew, or add drop shadows to the logo.
+- **Don't** place on busy photographic backgrounds without a scrim.
+- **Don't** recolor individual paths — the logo is monochrome.
+
 ---
- 
-## 2. Colors
-Our palette is rooted in a "High-Contrast Professionalism" ethos. We use deep saturations for structural grounding and vibrant accents for kinetic energy.
- 
-### Color Tokens
-*   **Surface Foundation:** `surface` (#f7f9fb) & `surface_container_lowest` (#ffffff)
-*   **Primary Action:** `primary` (#005bbf) – A professional blue with enough "vibrancy" to command attention without fatigue.
-*   **Warning/Urgency:** `secondary` (#b6171e) – Reserved strictly for destructive actions like "Clear Cart" or "Cancel."
-*   **Structural Anchors:** `on_surface_variant` (#414754) – Used for headers and sidebars to create a "Deep Slate" grounding effect.
- 
-### The "No-Line" Rule
-**Explicit Instruction:** Do not use 1px solid borders for sectioning content. Boundaries are defined exclusively through background shifts. For example, a card (`surface_container_lowest`) sits on a background (`surface`) to create a natural edge. 
- 
-### The "Glass & Gradient" Rule
-To elevate the experience, floating modals and search bars should utilize a subtle **Glassmorphism** effect:
-*   Use semi-transparent surface colors with a `20px` backdrop-blur.
-*   **Signature Textures:** Main CTAs (like "Checkout") should feature a subtle linear gradient from `primary` (#005bbf) to `primary_container` (#1a73e8) at a 135-degree angle to provide a "jeweled" tactile feel.
- 
+
+## 2. Color Palette
+
+### Core Tokens
+
+| Token | Value | Role |
+|-------|-------|------|
+| `primary` | `#1a6fff` | CTAs, links, active states |
+| `on-primary` | `#ffffff` | Text on primary |
+| `primary-container` | `#3d85ff` | Hover/pressed primary surfaces |
+| `on-primary-container` | `#ffffff` | Text on primary-container |
+| `secondary` | `#b6171e` | Destructive actions only (Clear Cart, Cancel) |
+| `on-dark` | `#ffffff` | Text on dark surfaces (sidebar, header) |
+
+### Surface Tokens
+
+| Token | Value |
+|-------|-------|
+| `surface` | `#f7f9fb` |
+| `surface-container-lowest` | `#ffffff` |
+| `surface-container-low` | `#f2f4f6` |
+| `surface-container` | `#eceef0` |
+| `surface-container-high` | `#e6e8ea` |
+| `surface-container-highest` | `#e0e3e5` |
+
+### Chrome Tokens
+
+| Token | Value | Role |
+|-------|-------|------|
+| `chrome-dark` | `#0f172a` | Sidebar, header background |
+| `chrome-dark-hover` | `#1e293b` | Sidebar item hover |
+| `chrome-light` | `#f8fafc` | Light chrome surfaces |
+
+### Tinted Shadows
+
+All shadows use a blue tint (`rgba(26, 111, 255, α)`) instead of pure gray. This keeps the interface feeling alive and connected to the primary brand color.
+
+```css
+/* Token */
+--shadow-tint: rgba(26, 111, 255, 0.15);
+
+/* Scale */
+.shadow-sm  { box-shadow: 0  2px  8px  rgba(26, 111, 255, 0.06); }
+.shadow-md  { box-shadow: 0  8px  24px rgba(26, 111, 255, 0.08); }
+.shadow-lg  { box-shadow: 0 16px  40px rgba(26, 111, 255, 0.10); }
+.shadow-xl  { box-shadow: 0 24px  60px rgba(26, 111, 255, 0.12); }
+.shadow-card      { box-shadow: 0 20px 40px rgba(26, 111, 255, 0.06); }
+.shadow-card-hover { box-shadow: 0 24px 60px rgba(26, 111, 255, 0.12); }
+.shadow-hero  { box-shadow: 0 24px 60px rgba(26, 111, 255, 0.16); }
+.shadow-modal { box-shadow: 0 30px 60px rgba(26, 111, 255, 0.15); }
+```
+
 ---
- 
+
 ## 3. Typography
-The typography system uses a dual-font strategy: **Manrope** for authoritative display and **Inter** for high-legibility data.
- 
-*   **Display & Headlines (Manrope):** These are the "Editorial" layers. Use `display-lg` for grand totals and `headline-sm` for section titles. The geometric nature of Manrope provides a custom, modern feel.
-*   **Body & Labels (Inter):** Used for itemized lists and SKU details. Inter’s high x-height ensures that even at `body-sm` (0.75rem), prices are crystalline.
-*   **The Weight Rule:** Prices must always be `font-weight: 700`. Labels (e.g., "Tax", "Subtotal") should be `label-md` with `letter-spacing: 0.05em` to distinguish them from dynamic data.
- 
+
+A dual-font strategy: **Manrope** for editorial headlines and numeric display, **Inter** for body text and data.
+
+### Font Stack
+
+```css
+--font-family-headline: 'Manrope', sans-serif;
+--font-family-body: 'Inter', sans-serif;
+--font-family-label: 'Inter', sans-serif;
+```
+
+### Tracking
+
+| Context | Letter-spacing |
+|---------|---------------|
+| Display / large headlines | `-0.02em` |
+| Body text | `normal` (0) |
+| Labels (e.g., "Tax", "Subtotal") | `0.05em` |
+
+### Weight Rules
+
+- Prices: always `font-weight: 700`.
+- The entire price string (`$124.50`) uses uniform weight — never mix within a single value.
+- Labels use `label-md` with expanded tracking to distinguish from dynamic data.
+
 ---
- 
-## 4. Elevation & Depth
-We eschew the flat-design trend in favor of **Tonal Layering** and **Ambient Depth**.
- 
-*   **The Layering Principle:** Stacking containers creates hierarchy. 
-    *   *Level 0:* `surface` (The floor)
-    *   *Level 1:* `surface_container_low` (Sidebar/Background sections)
-    *   *Level 2:* `surface_container_lowest` (The active card/Work area)
-*   **Ambient Shadows:** Use shadows only for interactive floating elements (e.g., a keypad popup). Shadows must be "Long and Soft": `0px 20px 40px rgba(25, 28, 30, 0.06)`. Never use pure black for shadows; use a tint of the `on_surface` color.
-*   **The "Ghost Border" Fallback:** If a border is required for high-glare environments, use `outline_variant` (#c1c6d6) at **15% opacity**. This provides a hint of structure without the "boxiness" of standard UI.
- 
+
+## 4. Texture & Surfaces
+
+### Grain Overlay
+
+A full-viewport noise texture adds tactile warmth. Applied via `body::before` with `pointer-events: none` so it never blocks interaction.
+
+```css
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 9999;
+  opacity: var(--grain-opacity, 0.03);
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E");
+}
+```
+
+### Glass Effects
+
+Used for floating search bars, modals, and the scrolled public header. Always combine `backdrop-filter: blur(20px)` with a semi-transparent background.
+
+```css
+/* Light glass (search, modals) */
+.glass-modal {
+  backdrop-filter: blur(20px);
+  background: rgba(247, 249, 251, 0.85);
+}
+
+/* Dark glass (header on dark chrome) */
+.glass-search-dark {
+  backdrop-filter: blur(20px);
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+/* Scrolled public header */
+.public-header-scrolled {
+  background-color: color-mix(in srgb, var(--color-chrome-dark) 80%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+```
+
 ---
- 
-## 5. Components
- 
+
+## 5. Motion
+
+All motion uses spring-physics cubic-bezier curves — no linear or plain `ease`. This gives every interaction a physical, tactile quality.
+
+### Spring Bezier Tokens
+
+```css
+--spring-bezier-enter: cubic-bezier(0.34, 1.56, 0.64, 1);  /* overshoot on appear */
+--spring-bezier-exit:  cubic-bezier(0.16, 1, 0.3, 1);       /* fast-out, settle */
+--spring-bezier-press: cubic-bezier(0.2, 0, 0, 1);          /* snap on press */
+```
+
+### When to Use Each
+
+| Token | Use Case |
+|-------|----------|
+| `--spring-bezier-enter` | Elements appearing: modals, toasts, cards, spring-enter keyframes |
+| `--spring-bezier-exit` | Elements sliding in from off-screen: drawers, cart sidebar, page transitions |
+| `--spring-bezier-press` | Active/pressed states: button `:active`, drawer close, toast dismiss |
+
+### Duration Scale
+
+```css
+--anim-duration-fast: 150ms;
+--anim-duration-normal: 200ms;
+--anim-duration-slow: 300ms;
+```
+
+### Reduced Motion
+
+All animations respect `prefers-reduced-motion: reduce` — durations collapse to `0.01ms` and the grain overlay animation is disabled.
+
+---
+
+## 6. Layout Patterns
+
+### Dark Sidebar (All Layouts)
+
+All three layouts (POS, Manager, Public) use `chrome-dark` (`#0f172a`) for the sidebar. Text and icons use `on-dark` (`#ffffff`). Hover states use `chrome-dark-hover` (`#1e293b`).
+
+### Mobile Patterns
+
+| Layout | Mobile Pattern |
+|--------|---------------|
+| POS | Bottom tab bar with safe-area-inset padding |
+| Manager | Slide-in drawer from right (`animate-drawer-in` / `animate-drawer-out`) |
+| Public | Slide-in drawer from right + glassmorphic scrolled header |
+
+### Glassmorphism on Scroll
+
+The public header transitions from transparent to a dark glass effect when scrolled:
+
+```css
+.public-header-scrolled {
+  background-color: color-mix(in srgb, var(--color-chrome-dark) 80%, transparent);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+```
+
+### PWA
+
+A `manifest.json` in `wwwroot/` enables install-to-homescreen. The logo SVG is used as the app icon.
+
+---
+
+## 7. The "No-Line" Rule
+
+**Do not use `1px solid` borders for sectioning content.** Boundaries are defined exclusively through background tonal shifts. A card (`surface-container-lowest`) sits on a background (`surface`) to create a natural edge.
+
+**Fallback — Ghost Border:** If a border is absolutely required (e.g., high-glare environments), use `outline-variant` (`#c1c6d6`) at **15% opacity**.
+
+---
+
+## 8. Touch Targets
+
+All interactive elements must be at least **48 x 48px** to accommodate the fast-paced retail environment. This applies to buttons, list items, nav links, and keypad keys.
+
+---
+
+## 9. Components
+
 ### Buttons
-*   **Primary:** High-contrast `primary` background. 12px rounded corners (`md`). For "Pay" or "Enter."
-*   **Secondary/Warning:** `secondary` background. Used for "Cancel" or "Clear Transaction."
-*   **Tactile Keypad:** Use `surface_container_high` for digit buttons with `title-lg` typography. Ensure a 2px "inset" shadow on active states to mimic a physical press.
- 
+
+- **Primary:** `primary` background, `on-primary` text, `md` rounded corners. For "Pay", "Enter", "Checkout."
+- **Secondary/Warning:** `secondary` background. Reserved for "Cancel", "Clear Transaction."
+- **Tactile Keypad:** `surface-container-high` background, `title-lg` type. 2px inset shadow on `:active` to mimic a physical press.
+- **Spring transitions:** Use `.btn-spring` — `0.2s` enter curve, `0.1s` press curve on `:active`.
+
 ### Input Fields
-*   **Scanning Bar:** Large, centered, and borderless. Use a `surface_container_highest` background. Typography should be `headline-sm` to ensure the cashier can see scanned items from a distance.
- 
+
+- **Scanning Bar:** Large, centered, borderless. `surface-container-highest` background. `headline-sm` type for distance readability.
+- **Spring transitions:** Use `.input-spring` — focus ring animates with enter curve, blur settles with exit curve.
+
 ### Cards & Lists
-*   **The Divider Forbiddance:** Never use lines to separate items in a cart. Use vertical white space (16px) or a alternating tonal shift (`surface_container_low` vs `surface_container_lowest`).
-*   **Cart Items:** Items are grouped in a `md` (0.75rem) rounded card. Use a `surface_container_lowest` background to "pop" against the cart's sidebar.
- 
-### Additional POS Components
-*   **Value Toggle:** For switching between "Quantity" and "Weight" modes. Use a pill-shaped container with a sliding `surface_container_lowest` indicator.
-*   **Status Micro-badge:** A small, vibrant `primary_fixed` circle in the header to indicate "Online" status, paired with `label-sm`.
- 
+
+- **No dividers:** Never use lines to separate cart items. Use 16px vertical whitespace or alternating tonal shifts.
+- **Cart Items:** Grouped in `md` (0.75rem) rounded cards with `surface-container-lowest` background.
+- **Spring transitions:** Use `.card-spring` for hover lift effects.
+
+### Additional Components
+
+- **Value Toggle:** Pill-shaped container with sliding `surface-container-lowest` indicator (Quantity / Weight modes).
+- **Status Micro-badge:** Small `primary-fixed` circle in header + `label-sm` for "Online" status.
+
 ---
- 
-## 6. Do's and Don'ts
- 
-### Do:
-*   **DO** use whitespace as a structural element. If a screen feels cluttered, increase the padding rather than adding a line.
-*   **DO** use `manrope` for numbers. It is a modern, high-end typeface that makes currency look premium.
-*   **DO** ensure all touch targets are at least 48x48px for the fast-paced retail environment.
- 
-### Don't:
-*   **DON'T** use 100% opaque borders. They create visual "noise" that slows down the user's cognitive processing.
-*   **DON'T** use generic "drop shadows." Follow the Ambient Shadow rule to maintain a sophisticated, soft-light look.
-*   **DON'T** mix weights within a single price string. The entire "Total" ($124.50) should be uniform in weight.
- 
+
+## 10. Tonal Layering
+
+Hierarchy is built through surface elevation, not shadows:
+
+| Level | Token | Use |
+|-------|-------|-----|
+| 0 | `surface` | Floor / page background |
+| 1 | `surface-container-low` | Sidebar sections, background panels |
+| 2 | `surface-container-lowest` | Active cards, work areas |
+
+Shadows are reserved for interactive floating elements (modals, popups, the cart sidebar).
+
 ---
- 
-*This design system is a living document intended to evolve with the ArggonStores brand, ensuring that every transaction is an exercise in speed, clarity, and premium craftsmanship.*
+
+## 11. Do's and Don'ts
+
+### Do
+
+- Use whitespace as structure — increase padding before adding a border.
+- Use Manrope for numbers — it makes currency look premium.
+- Ensure all touch targets are ≥ 48 x 48px.
+- Use spring bezier curves for all transitions.
+- Use blue-tinted shadows, never pure gray.
+
+### Don't
+
+- Use opaque 1px borders for sectioning.
+- Use generic drop shadows — follow the tinted shadow scale.
+- Mix weights within a single price string.
+- Use linear or plain `ease` timing — use spring beziers.
+- Place the logo on busy backgrounds without a scrim.
+
+---
+
+*This design system is the single source of truth for the ArggonStores brand. It evolves with the product — every transaction should feel fast, clear, and crafted.*

@@ -12,7 +12,7 @@
                    disabled="@Disabled"
                    placeholder=" "
                    @attributes="AdditionalAttributes" />
-            <label class="absolute left-4 top-3.5 text-on-surface-variant transition-all duration-200 origin-left pointer-events-none peer-focus:-translate-y-2.5 peer-focus:scale-75 peer-focus:text-primary">
+            <label class="absolute left-4 top-3.5 text-on-surface-variant origin-left pointer-events-none peer-focus:-translate-y-2.5 peer-focus:scale-75 peer-focus:text-primary" style="transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);">
                 @Label
             </label>
         </div>
@@ -56,7 +56,7 @@
 
     private string GetClasses()
     {
-        var baseStyles = "rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-60 disabled:cursor-not-allowed w-full";
+        var baseStyles = "rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body input-spring focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-60 disabled:cursor-not-allowed w-full";
         var errorStyles = !string.IsNullOrEmpty(Error) ? "ring-2 ring-error focus:ring-error" : "";
         
         var customClass = "";

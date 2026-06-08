@@ -5,65 +5,90 @@
 
 <PageTitle>Crear Tienda - ArggonStores</PageTitle>
 
-<div class="max-w-2xl mx-auto p-6 animate-fade-in">
-    <h1 class="text-2xl font-bold text-on-surface mb-2">Crear Tu Tienda</h1>
-    <p class="text-on-surface-variant mb-8">Configura tu nueva tienda en minutos.</p>
+<section class="relative overflow-hidden bg-chrome-dark">
+    <div class="absolute top-0 left-0 w-full h-full pointer-events-none"
+         style="background: radial-gradient(ellipse 60% 50% at 30% 40%, rgba(26, 111, 255, 0.08) 0%, transparent 55%);">
+    </div>
 
-    <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-8">
-        <div class="flex flex-col gap-6">
-            <div class="flex flex-col gap-1">
-                <label class="text-sm font-medium text-on-surface-variant">Nombre de la Tienda</label>
-                <input @bind="request.Name" type="text" required class="rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent" />
-            </div>
-
-            <div class="flex flex-col gap-1">
-                <label class="text-sm font-medium text-on-surface-variant">Subdominio</label>
-                <input @bind="request.Subdomain" type="text" required class="rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent" />
-                <p class="text-xs text-on-surface-variant">Tu tienda estará en /marketplace/stores/@(request.Subdomain)</p>
-            </div>
-
-            <div class="flex flex-col gap-1">
-                <label class="text-sm font-medium text-on-surface-variant">Dirección</label>
-                <input @bind="request.Address" type="text" required class="rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent" />
-            </div>
-
-            <div class="flex flex-col gap-1">
-                <label class="text-sm font-medium text-on-surface-variant">Teléfono</label>
-                <input @bind="request.Phone" type="tel" class="rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent" />
-            </div>
-
-            <div class="flex flex-col gap-1">
-                <label class="text-sm font-medium text-on-surface-variant">Email</label>
-                <input @bind="request.Email" type="email" class="rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent" />
-            </div>
-
-            <div class="border-t border-outline-variant/20 pt-6">
-                <h3 class="text-lg font-bold text-on-surface mb-4">Cuenta de Administrador</h3>
-                <div class="flex flex-col gap-1">
-                    <label class="text-sm font-medium text-on-surface-variant">Usuario</label>
-                    <input @bind="request.OwnerUsername" type="text" required class="rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent" />
-                </div>
-                <div class="flex flex-col gap-1 mt-4">
-                    <label class="text-sm font-medium text-on-surface-variant">Contraseña</label>
-                    <input @bind="request.OwnerPassword" type="password" required class="rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body transition-all duration-200 focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent" />
-                </div>
-            </div>
-
-            @if (!string.IsNullOrEmpty(error))
-            {
-                <div class="text-error text-sm text-center font-medium">@error</div>
-            }
-
-            <button type="button" disabled="@isLoading" class="inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] px-6 text-lg bg-primary text-on-primary hover:bg-primary-container active:bg-primary-container active:scale-[0.98] w-full" @onclick="Submit">
-                @if (isLoading)
-                {
-                    <LoadingSpinner Class="mr-2" />
-                }
-                Crear Tienda
-            </button>
+    <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-16 pb-12 md:pt-24 md:pb-20">
+        <div class="max-w-2xl">
+            <h1 class="font-headline text-4xl md:text-5xl font-extrabold text-on-dark tracking-tight leading-[1.05] mb-4">
+                Crea tu Tienda
+            </h1>
+            <p class="font-body text-lg text-on-dark/60 max-w-lg leading-relaxed">
+                Configura tu tienda en minutos
+            </p>
         </div>
     </div>
-</div>
+</section>
+
+<section class="max-w-[1400px] mx-auto px-6 py-12 md:py-16">
+    <div class="max-w-2xl mx-auto">
+        <div class="bg-surface-container-lowest rounded-2xl shadow-lg border border-outline-variant/15 overflow-hidden">
+
+            <div class="p-8 md:p-10">
+                <div class="flex items-center gap-3 mb-8">
+                    <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center">
+                        <span class="material-symbols-outlined text-primary text-xl">store</span>
+                    </div>
+                    <h2 class="font-headline text-xl font-bold text-on-surface">Información de la Tienda</h2>
+                </div>
+
+                <div class="flex flex-col gap-5">
+                    <Input Label="Nombre de la Tienda" @bind-Value="request.Name" />
+
+                    <div class="flex flex-col gap-1">
+                        <Input Label="Subdominio" @bind-Value="request.Subdomain" />
+                        <p class="text-xs text-on-surface-variant pl-1">Tu tienda estará en /marketplace/stores/@(request.Subdomain)</p>
+                    </div>
+
+                    <Input Label="Dirección" @bind-Value="request.Address" />
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                        <Input Label="Teléfono" Type="tel" @bind-Value="request.Phone" />
+                        <Input Label="Email" Type="email" @bind-Value="request.Email" />
+                    </div>
+                </div>
+            </div>
+
+            <div class="border-t border-outline-variant/10"></div>
+
+            <div class="p-8 md:p-10">
+                <div class="flex items-center gap-3 mb-8">
+                    <div class="w-10 h-10 rounded-xl bg-primary/6 flex items-center justify-center">
+                        <span class="material-symbols-outlined text-primary text-xl">person</span>
+                    </div>
+                    <h2 class="font-headline text-xl font-bold text-on-surface">Cuenta de Administrador</h2>
+                </div>
+
+                <div class="flex flex-col gap-5">
+                    <Input Label="Usuario" @bind-Value="request.OwnerUsername" />
+                    <Input Label="Contraseña" Type="password" @bind-Value="request.OwnerPassword" />
+                </div>
+            </div>
+
+            <div class="border-t border-outline-variant/10"></div>
+
+            <div class="p-8 md:p-10">
+                @if (!string.IsNullOrEmpty(error))
+                {
+                    <div class="bg-error-container text-error rounded-xl p-4 text-sm font-medium mb-6 flex items-center gap-2">
+                        <span class="material-symbols-outlined text-lg">error</span>
+                        @error
+                    </div>
+                }
+
+                <Button Variant="gradient" Size="lg" @onclick="Submit" class="w-full rounded-xl">
+                    @if (isLoading)
+                    {
+                        <LoadingSpinner Class="mr-2" Color="on-primary" />
+                    }
+                    <span>Crear Tienda</span>
+                </Button>
+            </div>
+        </div>
+    </div>
+</section>
 
 @code {
     private RegisterStoreRequest request = new();

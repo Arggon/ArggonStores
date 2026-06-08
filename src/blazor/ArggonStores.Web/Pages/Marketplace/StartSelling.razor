@@ -3,39 +3,162 @@
 
 <PageTitle>Comienza a Vender - ArggonStores</PageTitle>
 
-<div class="max-w-4xl mx-auto p-6 animate-fade-in">
-    <div class="text-center mb-12">
-        <h1 class="text-4xl font-extrabold text-on-surface mb-4 font-headline">Comienza a Vender</h1>
-        <p class="text-lg text-on-surface-variant">Únete a miles de comerciantes que ya usan ArggonStores para gestionar su negocio.</p>
+<section class="relative overflow-hidden bg-chrome-dark">
+    <div class="absolute top-0 left-0 w-full h-full pointer-events-none"
+         style="background: radial-gradient(ellipse 60% 50% at 70% 40%, rgba(26, 111, 255, 0.08) 0%, transparent 55%);">
     </div>
 
-    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-12">
-        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-6 text-center">
-            <div class="w-12 h-12 bg-primary/10 text-primary rounded-lg flex items-center justify-center mx-auto mb-4">
-                <span class="material-symbols-outlined text-2xl">store</span>
+    <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-20 pb-16 md:pt-32 md:pb-28">
+        <div class="max-w-2xl">
+            <h1 class="font-headline text-4xl md:text-6xl lg:text-[4.5rem] font-extrabold text-on-dark tracking-tight leading-[1.05] mb-6">
+                <span class="block">Vende en línea,</span>
+                <span class="block">sin complicaciones.</span>
+            </h1>
+            <p class="font-body text-lg text-on-dark/60 max-w-lg leading-relaxed mb-8">
+                Crea tu tienda online en minutos. Sin costos ocultos.
+            </p>
+            <div class="flex gap-4 flex-wrap">
+                <a href="/marketplace/create-store"
+                   class="inline-flex items-center gap-2 px-8 py-4 rounded-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-bold text-lg transition-all duration-300 hover:-translate-y-1 hover:shadow-xl">
+                    Crear Mi Tienda
+                    <span class="material-symbols-outlined text-xl">arrow_forward</span>
+                </a>
+                <a href="/marketplace"
+                   class="inline-flex items-center gap-2 px-8 py-4 rounded-full border border-white/20 text-on-dark/80 hover:border-white/40 hover:text-on-dark font-semibold text-lg transition-all duration-300 hover:-translate-y-0.5">
+                    <span class="material-symbols-outlined text-xl">play_circle</span>
+                    Ver demo
+                </a>
             </div>
-            <h3 class="text-lg font-bold text-on-surface mb-2">Crea tu Tienda</h3>
-            <p class="text-sm text-on-surface-variant">Configura tu tienda en minutos con un subdominio personalizado.</p>
-        </div>
-        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-6 text-center">
-            <div class="w-12 h-12 bg-primary/10 text-primary rounded-lg flex items-center justify-center mx-auto mb-4">
-                <span class="material-symbols-outlined text-2xl">inventory_2</span>
-            </div>
-            <h3 class="text-lg font-bold text-on-surface mb-2">Gestiona Productos</h3>
-            <p class="text-sm text-on-surface-variant">Administra tu inventario, precios y stock fácilmente.</p>
-        </div>
-        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-6 text-center">
-            <div class="w-12 h-12 bg-primary/10 text-primary rounded-lg flex items-center justify-center mx-auto mb-4">
-                <span class="material-symbols-outlined text-2xl">payments</span>
-            </div>
-            <h3 class="text-lg font-bold text-on-surface mb-2">Vende Online</h3>
-            <p class="text-sm text-on-surface-variant">Recibe pedidos online con pagos integrados.</p>
         </div>
     </div>
 
-    <div class="text-center">
-        <a href="/marketplace/create-store" class="inline-flex items-center gap-2 px-8 py-4 bg-primary text-on-primary rounded-xl font-bold text-lg hover:bg-primary-container transition-colors">
-            Crear Mi Tienda Ahora
+    <div class="absolute right-0 top-1/2 -translate-y-1/2 hidden lg:block opacity-[0.06] pointer-events-none">
+        <svg width="480" height="480" viewBox="0 0 500 500" fill="none">
+            <circle cx="250" cy="250" r="200" stroke="white" stroke-width="1.5"/>
+            <circle cx="250" cy="250" r="140" stroke="white" stroke-width="1.5"/>
+            <circle cx="250" cy="250" r="80" stroke="white" stroke-width="1.5"/>
+            <circle cx="250" cy="250" r="30" stroke="white" stroke-width="1.5"/>
+            <path d="M50 250 Q250 50 450 250" stroke="white" stroke-width="1.5"/>
+            <path d="M50 250 Q250 450 450 250" stroke="white" stroke-width="1.5"/>
+            <line x1="50" y1="250" x2="450" y2="250" stroke="white" stroke-width="1"/>
+            <line x1="250" y1="50" x2="250" y2="450" stroke="white" stroke-width="1"/>
+        </svg>
+    </div>
+</section>
+
+<section class="max-w-[1400px] mx-auto px-6 py-16 md:py-24">
+    <div class="mb-14">
+        <p class="font-headline text-xs font-bold uppercase tracking-[0.1em] text-primary mb-2">Cómo empezar</p>
+        <h2 class="font-headline text-3xl md:text-5xl font-bold text-on-surface tracking-tight">Tres pasos para vender</h2>
+    </div>
+
+    <div class="space-y-16 md:space-y-24">
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 items-center">
+            <div class="order-2 lg:order-1">
+                <span class="font-headline text-7xl md:text-8xl font-extrabold text-primary/10 block mb-4">01</span>
+                <h3 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-3">Crea tu Tienda</h3>
+                <p class="text-lg text-on-surface-variant leading-relaxed max-w-md">
+                    Configura tu tienda en minutos con un subdominio personalizado. Sin código, sin complicaciones técnicas.
+                </p>
+            </div>
+            <div class="order-1 lg:order-2 flex justify-start lg:justify-end">
+                <div class="w-24 h-24 rounded-3xl bg-primary/6 flex items-center justify-center">
+                    <span class="material-symbols-outlined text-4xl text-primary">store</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 items-center">
+            <div class="flex justify-start lg:justify-end">
+                <div class="w-24 h-24 rounded-3xl bg-primary/6 flex items-center justify-center">
+                    <span class="material-symbols-outlined text-4xl text-primary">inventory_2</span>
+                </div>
+            </div>
+            <div>
+                <span class="font-headline text-7xl md:text-8xl font-extrabold text-primary/10 block mb-4">02</span>
+                <h3 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-3">Gestiona Productos</h3>
+                <p class="text-lg text-on-surface-variant leading-relaxed max-w-md">
+                    Administra tu inventario, precios y stock fácilmente. Todo desde un panel intuitivo y rápido.
+                </p>
+            </div>
+        </div>
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-8 lg:gap-16 items-center">
+            <div class="order-2 lg:order-1">
+                <span class="font-headline text-7xl md:text-8xl font-extrabold text-primary/10 block mb-4">03</span>
+                <h3 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-3">Vende Online</h3>
+                <p class="text-lg text-on-surface-variant leading-relaxed max-w-md">
+                    Recibe pedidos online con pagos integrados. Entrega rápida y seguimiento en tiempo real.
+                </p>
+            </div>
+            <div class="order-1 lg:order-2 flex justify-start lg:justify-end">
+                <div class="w-24 h-24 rounded-3xl bg-primary/6 flex items-center justify-center">
+                    <span class="material-symbols-outlined text-4xl text-primary">payments</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="bg-surface-container-low py-16 md:py-24">
+    <div class="max-w-[1400px] mx-auto px-6">
+        <div class="text-center mb-14">
+            <p class="font-headline text-xs font-bold uppercase tracking-[0.1em] text-primary mb-2">Ventajas</p>
+            <h2 class="font-headline text-3xl md:text-5xl font-bold text-on-surface tracking-tight">¿Por qué ArggonStores?</h2>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+            <div class="text-center group">
+                <div class="w-20 h-20 rounded-3xl bg-surface-container-lowest shadow-[0_4px_24px_rgba(26,111,255,0.07)] flex items-center justify-center mx-auto mb-4 group-hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] group-hover:scale-105 transition-all duration-300">
+                    <span class="material-symbols-outlined text-2xl text-primary">payments</span>
+                </div>
+                <h3 class="font-headline text-base font-bold text-on-surface mb-1">Sin comisión mensual</h3>
+                <p class="text-sm text-on-surface-variant leading-relaxed">Paga solo por lo que vendes. Sin cargos fijos.</p>
+            </div>
+
+            <div class="text-center group">
+                <div class="w-20 h-20 rounded-3xl bg-surface-container-lowest shadow-[0_4px_24px_rgba(26,111,255,0.07)] flex items-center justify-center mx-auto mb-4 group-hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] group-hover:scale-105 transition-all duration-300">
+                    <span class="material-symbols-outlined text-2xl text-primary">shield</span>
+                </div>
+                <h3 class="font-headline text-base font-bold text-on-surface mb-1">Pago seguro</h3>
+                <p class="text-sm text-on-surface-variant leading-relaxed">Transacciones protegidas con encriptación de nivel bancario.</p>
+            </div>
+
+            <div class="text-center group">
+                <div class="w-20 h-20 rounded-3xl bg-surface-container-lowest shadow-[0_4px_24px_rgba(26,111,255,0.07)] flex items-center justify-center mx-auto mb-4 group-hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] group-hover:scale-105 transition-all duration-300">
+                    <span class="material-symbols-outlined text-2xl text-primary">local_shipping</span>
+                </div>
+                <h3 class="font-headline text-base font-bold text-on-surface mb-1">Entrega rápida</h3>
+                <p class="text-sm text-on-surface-variant leading-relaxed">Logística optimizada para entrega el mismo día.</p>
+            </div>
+
+            <div class="text-center group">
+                <div class="w-20 h-20 rounded-3xl bg-surface-container-lowest shadow-[0_4px_24px_rgba(26,111,255,0.07)] flex items-center justify-center mx-auto mb-4 group-hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] group-hover:scale-105 transition-all duration-300">
+                    <span class="material-symbols-outlined text-2xl text-primary">support_agent</span>
+                </div>
+                <h3 class="font-headline text-base font-bold text-on-surface mb-1">Soporte 24/7</h3>
+                <p class="text-sm text-on-surface-variant leading-relaxed">Estamos contigo en cada paso, a cualquier hora.</p>
+            </div>
+        </div>
+    </div>
+</section>
+
+<section class="relative overflow-hidden bg-chrome-dark py-24 md:py-32">
+    <div class="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full pointer-events-none"
+         style="background: radial-gradient(ellipse 50% 50% at 50% 40%, rgba(26, 111, 255, 0.06) 0%, transparent 55%);">
+    </div>
+
+    <div class="relative z-10 max-w-xl mx-auto px-6 text-center">
+        <h2 class="font-headline text-4xl md:text-5xl font-extrabold text-on-dark tracking-tight leading-tight mb-4">
+            ¿Listo para empezar?
+        </h2>
+        <p class="text-lg text-on-dark/60 leading-relaxed mb-8">
+            Únete a miles de comerciantes que ya usan ArggonStores.
+        </p>
+        <a href="/marketplace/create-store"
+           class="inline-flex items-center gap-2.5 px-8 py-4 rounded-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-bold text-lg transition-all duration-300 hover:-translate-y-1 hover:scale-[1.03] hover:shadow-xl">
+            Crear Mi Tienda Gratis
+            <span class="material-symbols-outlined text-xl">arrow_forward</span>
         </a>
     </div>
-</div>
+</section>

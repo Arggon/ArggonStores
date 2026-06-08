@@ -5,7 +5,7 @@
      @onkeydown="HandleKeyDown"
      @attributes="AdditionalAttributes">
     
-    <div class="bg-surface-container-lowest rounded-2xl p-4 text-right text-3xl min-h-[72px] font-headline break-all flex items-center justify-end shadow-inner text-on-surface">
+    <div class="bg-surface-container-lowest rounded-2xl p-4 text-right text-[2rem] font-bold font-headline min-h-[72px] break-all flex items-center justify-end shadow-inner text-on-surface">
         @currentValue
     </div>
 
@@ -13,20 +13,20 @@
         @for (int i = 1; i <= 9; i++)
         {
             var num = i.ToString();
-            <Button Variant="secondary" class="min-h-[64px] text-2xl font-semibold active:translate-y-0.5 active:shadow-inner" OnClick="@(() => AppendChar(num))">
+            <Button Variant="secondary" class="min-h-[64px] py-4 text-2xl font-semibold active:scale-95 rounded-2xl" OnClick="@(() => AppendChar(num))">
                 @num
             </Button>
         }
         
-        <Button Variant="secondary" class="min-h-[64px] text-2xl font-semibold active:translate-y-0.5 active:shadow-inner" OnClick="@(() => AppendChar("."))">
+        <Button Variant="secondary" class="min-h-[64px] py-4 text-2xl font-semibold active:scale-95 rounded-2xl" OnClick="@(() => AppendChar("."))">
             .
         </Button>
         
-        <Button Variant="secondary" class="min-h-[64px] text-2xl font-semibold active:translate-y-0.5 active:shadow-inner" OnClick="@(() => AppendChar("0"))">
+        <Button Variant="secondary" class="min-h-[64px] py-4 text-2xl font-semibold active:scale-95 rounded-2xl" OnClick="@(() => AppendChar("0"))">
             0
         </Button>
         
-        <Button Variant="secondary" class="min-h-[64px] text-2xl font-semibold active:translate-y-0.5 active:shadow-inner" OnClick="HandleBackspace">
+        <Button Variant="secondary" class="min-h-[64px] py-4 text-2xl font-semibold active:scale-95 rounded-2xl" OnClick="HandleBackspace">
             <svg xmlns="http://www.w3.org/2000/svg" class="h-8 w-8" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                 <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 12l6.414 6.414a2 2 0 001.414.586H19a2 2 0 002-2V7a2 2 0 00-2-2h-8.172a2 2 0 00-1.414.586L3 12z" />
             </svg>
