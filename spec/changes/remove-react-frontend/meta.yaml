@@ -1,0 +1,23 @@
+name: remove-react-frontend
+schema: spec-driven
+createdAt: "2026-06-11T12:00:00Z"
+status: proposed
+
+artifacts:
+  proposal:
+    status: complete
+    file: proposal.yaml
+  specs:
+    status: complete
+    files:
+      - specs/aspire-cleanup.yaml
+      - specs/react-removal.yaml
+      - specs/docs-update.yaml
+  design:
+    status: complete
+    file: design.yaml
+  tasks:
+    status: complete
+    file: tasks.yaml
+
+isComplete: true
