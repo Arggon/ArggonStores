@@ -3,7 +3,6 @@ schema: spec-driven
 context: |
   Tech stack: .NET 10, Blazor WASM (.NET 10), Tailwind CSS v4
   Frontend: Blazor WASM at src/blazor/ArggonStores.Web/ (43 files, 7214 lines)
-  React frontend at src/web/ is DEPRECATED (reference only)
   Testing: No Blazor tests currently
   Design system: "The Precision Concierge" defined in DESIGN.md
   Domain: Multi-tenant Grocery POS system with e-commerce storefronts and marketplace

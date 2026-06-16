@@ -5,7 +5,7 @@ namespace ArggonStores.Web.Services;
 /// <summary>
 /// In-memory query cache service for Blazor WASM.
 /// Provides stale-while-revalidate, automatic retry, and cache invalidation
-/// matching the pattern used by React Query in the React baseline.
+/// providing stale-while-revalidate caching.
 /// </summary>
 public class QueryCacheService
 {
@@ -108,7 +108,7 @@ public class QueryCacheService
 
     /// <summary>
     /// Invalidate cache entries matching the given key prefix.
-    /// For query-key-prefix invalidation (like React Query's invalidateQueries).
+    /// For prefix-based cache invalidation.
     /// </summary>
     public void InvalidateByPrefix(string prefix)
     {

@@ -31,14 +31,6 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
         builder.Configuration["MERCADOPAGO_WEBHOOK_SECRET"] ?? "");
 
 // ═══════════════════════════════════════════
-// React E-commerce (Vite)
-// ═══════════════════════════════════════════
-var web = builder.AddViteApp("web", "../../web")
-    .WithBun()
-    .WithReference(api)
-    .WaitFor(api);
-
-// ═══════════════════════════════════════════
 // Blazor WASM POS
 // ═══════════════════════════════════════════
 var pos = builder.AddProject<Projects.ArggonStores_Web>("pos")

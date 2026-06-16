@@ -8,5 +8,5 @@ Grocery POS MVP.
 aspire start
 ```
 
-Run from the project root. This starts PostgreSQL, the .NET API, React e-commerce, and Blazor POS via .NET Aspire.
+Run from the project root. This starts PostgreSQL, the .NET API, and Blazor POS via .NET Aspire.
 The Aspire Dashboard opens automatically in your browser.

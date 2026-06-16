@@ -2,7 +2,7 @@ namespace ArggonStores.Web.Services;
 
 /// <summary>
 /// Generates consistent, namespaced cache keys for query data.
-/// Mirrors React Query's queryKey pattern.
+/// Centralized query key generation pattern.
 /// </summary>
 public static class QueryKeys
 {

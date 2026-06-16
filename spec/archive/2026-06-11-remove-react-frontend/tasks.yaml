@@ -19,6 +19,7 @@ tasks:
   - id: T001
     group: aspire
     title: "Remove AddViteApp block from AppHost Program.cs"
+    status: done
     description: |
       Delete lines 33-39 from src/api/AppHost/Program.cs — the entire
       "React E-commerce (Vite)" section including the comment block,
@@ -41,6 +42,7 @@ tasks:
   - id: T002
     group: aspire
     title: "Remove Aspire.Hosting.JavaScript package from AppHost.csproj"
+    status: done
     description: |
       Remove line 15 from src/api/AppHost/AppHost.csproj:
       <PackageReference Include="Aspire.Hosting.JavaScript" Version="13.3.*" />
@@ -61,6 +63,7 @@ tasks:
   - id: T003
     group: deletion
     title: "Delete entire src/web/ directory"
+    status: done
     description: |
       Delete the entire src/web/ directory and all its contents. This includes:
       - src/ (components, hooks, context, services, types, layouts, pages)
@@ -86,6 +89,7 @@ tasks:
   - id: T004
     group: docs
     title: "Update root AGENTS.md — remove all React references"
+    status: done
     description: |
       Edit AGENTS.md to remove all React-specific content:
       1. Header (line 7): Change "React e-commerce, Blazor WASM POS" to "Blazor WASM POS + e-commerce"
@@ -123,6 +127,7 @@ tasks:
   - id: T005
     group: docs
     title: "Update openspec/specs/orchestration/spec.md"
+    status: done
     description: |
       Remove React/Vite references from the orchestration spec:
       1. Line 19: Change "Postgres, API, React, and Blazor" to "Postgres, API, and Blazor"
@@ -144,6 +149,7 @@ tasks:
   - id: T006
     group: docs
     title: "Update spec/config.yaml — remove deprecated React context"
+    status: done
     description: |
       Remove line 6 from spec/config.yaml:
       "React frontend at src/web/ is DEPRECATED (reference only)"
@@ -163,6 +169,7 @@ tasks:
   - id: T007
     group: docs
     title: "Check and update src/api/AGENTS.md if needed"
+    status: done
     description: |
       Review src/api/AGENTS.md for any React references. The file focuses on the
       API layer but may mention React in architecture overview context. Update
@@ -182,6 +189,7 @@ tasks:
   - id: T008
     group: verification
     title: "Build verification — all remaining projects compile"
+    status: done
     description: |
       Run dotnet build on all remaining .NET projects to verify nothing is broken:
       1. cd src/api && dotnet build (entire solution)
@@ -204,6 +212,7 @@ tasks:
   - id: T009
     group: verification
     title: "Comprehensive stale reference scan"
+    status: done
     description: |
       Run a comprehensive grep across all active source and documentation files
       to verify no stale React/web references remain. Check for:
@@ -230,6 +239,7 @@ tasks:
   - id: T010
     group: verification
     title: "Update spec/registry.yaml with change entry"
+    status: done
     description: |
       Add an entry for this change to spec/registry.yaml so it's tracked
       alongside other changes. Status should be 'active' until archived.
