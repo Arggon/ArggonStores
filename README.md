@@ -13,7 +13,7 @@ Grocery POS + e-commerce monorepo: .NET 10 API (Clean Architecture + Aspire), Bl
 ```bash
 dotnet restore src/api/ArggonStores.sln
 export JWT_SECRET="ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired"
-dotnet run --project src/api/AppHost/AppHost.csproj
+aspire start
 ```
 
 The Aspire Dashboard URL (with a unique login token) is printed in the console at startup — open it in your browser. PostgreSQL, the API, and Blazor POS are all managed automatically.
@@ -49,7 +49,7 @@ src/
 If running from `/mnt/c/` (Windows filesystem), prefix commands with `sudo`:
 
 ```bash
-sudo dotnet run --project src/api/AppHost/AppHost.csproj
+aspire start
 ```
 
 ## More Commands
