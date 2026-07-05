@@ -18,22 +18,11 @@ dist/
 # Playwright
 .playwright-mcp/
 
-# .sisyphus
-.omo/evidence/
-.omo/drafts/
-.omo/boulder.json
-
 *.Identifier
-.opencode/
-!/.opencode/
 .playwright-cli/*
 
 # frontend build
 src/web/tsconfig.tsbuildinfo
 
-# CocoIndex Code (ccc)
-/.cocoindex_code/
-
 # Git worktrees
 .worktrees/
-UPI/
