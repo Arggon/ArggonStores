@@ -15,4 +15,5 @@ public class SaleResponse
     public string Status { get; set; } = string.Empty;
     public DateTime CreatedAt { get; set; }
     public string? Source { get; set; }
+    public string? PaymentMethod { get; set; }
 }

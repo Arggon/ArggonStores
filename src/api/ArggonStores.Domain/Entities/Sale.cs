@@ -18,6 +18,7 @@ public class Sale
     public SaleStatus Status { get; set; }
     public DateTime CreatedAt { get; set; }
     public string? Source { get; set; }
+    public string? PaymentMethod { get; set; }
     public ICollection<SaleItem> Items { get; set; } = new List<SaleItem>();
     public User? Cashier { get; set; }
 }
