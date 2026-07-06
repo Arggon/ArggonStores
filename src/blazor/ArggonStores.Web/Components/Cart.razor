@@ -20,6 +20,11 @@
                     var item = CartState.Items[i];
                     <li class="rounded-2xl bg-surface-container-low p-4 shadow-sm group animate-fade-in transition-all duration-200">
                         <div class="flex items-start justify-between gap-4">
+                            <div class="w-64 h-32 bg-gradient-to-br from-primary-fixed to-surface-container flex items-center justify-center">
+                                <span class="text-5xl font-black text-primary/20 uppercase">
+                                    @(item.ProductName.Length > 0 ? item.ProductName[0] : "?")
+                                </span>
+                            </div>
                             <div class="min-w-0 flex-1">
                                 <p class="truncate text-lg font-bold text-on-surface">@item.ProductName</p>
                                 <p class="mt-1 text-sm font-medium text-on-surface-variant">
@@ -49,20 +54,6 @@
     </div>
 
     <div class="bg-inverse-surface px-6 py-5 rounded-b-3xl">
-        <dl class="space-y-3 text-sm">
-            <div class="flex items-center justify-between">
-                <dt class="uppercase tracking-[0.2em] text-surface-container-high">Subtotal</dt>
-                <dd class="text-base font-semibold text-surface-container-lowest">@FormatMoney(CartState.GetSubTotal())</dd>
-            </div>
-            <div class="flex items-center justify-between">
-                <dt class="uppercase tracking-[0.2em] text-surface-container-high">Impuesto</dt>
-                <dd class="text-base font-semibold text-surface-container-lowest">@FormatMoney(CartState.GetTaxTotal())</dd>
-            </div>
-            <div class="flex items-center justify-between pt-3 mt-3">
-                <dt class="text-lg font-bold uppercase tracking-[0.2em] text-surface-container-lowest">Total</dt>
-                <dd class="text-3xl font-black text-surface-container-lowest">@FormatMoney(CartState.GetTotal())</dd>
-            </div>
-        </dl>
         <button id="pos-clear-cart" type="button" class="mt-5 w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-transparent text-secondary hover:bg-secondary/10" @onclick="CartState.ClearCart">
             Vaciar Carrito
         </button>
