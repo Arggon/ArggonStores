@@ -100,7 +100,6 @@ else
 
             <MercadoPagoPaymentBrick 
                 Amount="CartState.GetTotal()"
-                ExternalReference="@Guid.NewGuid().ToString()"
                 MaxInstallments="12"
                 OnPaymentSubmit="HandleCardPaymentSubmit"
                 OnError="HandleCardPaymentError"
