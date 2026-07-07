@@ -210,7 +210,8 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SourceCartId");
+                    b.HasIndex("SourceCartId")
+                        .IsUnique();
 
                     b.HasIndex("StoreId");
 
@@ -415,6 +416,10 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.Property<Guid>("ExternalId")
                         .HasColumnType("uuid");
+
+                    b.Property<string>("PaymentMethod")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
 
                     b.Property<string>("ReceiptNumber")
                         .IsRequired()

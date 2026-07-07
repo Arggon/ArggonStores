@@ -12,7 +12,7 @@ var storesDb = postgres.AddDatabase("stores-db", "stores");
 // .NET API
 // ═══════════════════════════════════════════
 var api = builder.AddProject<Projects.ArggonStores_Api>("api")
-    .WithHttpEndpoint(name: "http")
+    .WithHttpEndpoint(name: "http", port: 5000)
     .WithReference(storesDb)
     .WaitFor(storesDb)
     // Aspire injects as ConnectionStrings__stores-db, but API expects DefaultConnection

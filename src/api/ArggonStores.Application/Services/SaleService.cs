@@ -157,7 +157,8 @@ public class SaleService
             var taxTotal = RoundMoney(taxBase);
             var total = RoundMoney(subtotal + taxTotal);
 
-            if (request.CashTendered < total)
+            var isCashPayment = request.PaymentMethod is null or "cash";
+            if (isCashPayment && request.CashTendered < total)
             {
                 throw new InvalidOperationException("Cash tendered is insufficient.");
             }
@@ -174,9 +175,10 @@ public class SaleService
                 TaxTotal = taxTotal,
                 Total = total,
                 CashTendered = RoundMoney(request.CashTendered),
-                ChangeGiven = RoundMoney(request.CashTendered - total),
+                ChangeGiven = isCashPayment ? RoundMoney(request.CashTendered - total) : 0,
                 Status = SaleStatus.Completed,
                 CreatedAt = now,
+                PaymentMethod = request.PaymentMethod ?? (isCashPayment ? "cash" : null),
                 Items = saleItems
             };
 
@@ -479,11 +481,12 @@ public class SaleService
                 SubTotal = order.SubTotal,
                 TaxTotal = order.TaxTotal,
                 Total = order.Total,
-                CashTendered = order.Total,
+                CashTendered = 0,
                 ChangeGiven = 0,
                 Status = SaleStatus.Completed,
                 CreatedAt = now,
                 Source = "Ecommerce",
+                PaymentMethod = "MercadoPago",
                 Items = saleItems
             };
 
@@ -560,7 +563,8 @@ public class SaleService
             CashierName = sale.CashierName ?? sale.Cashier?.FullName ?? "Unknown",
             Status = sale.Status.ToString(),
             CreatedAt = sale.CreatedAt,
-            Source = sale.Source
+            Source = sale.Source,
+            PaymentMethod = sale.PaymentMethod
         };
     }
 

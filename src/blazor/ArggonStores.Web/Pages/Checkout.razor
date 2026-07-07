@@ -5,6 +5,7 @@
 @inject AuthState AuthState
 @inject NavigationManager Navigation
 @inject PaymentPreferenceService PaymentPreferenceService
+@inject IJSRuntime JSRuntime
 
 <PageTitle>Checkout - ArggonStores POS</PageTitle>
 
@@ -96,7 +97,7 @@ else
 
             <MercadoPagoPaymentBrick 
                 Amount="CartState.GetTotal()"
-                ExternalReference="@Guid.NewGuid().ToString()"
+                MaxInstallments="12"
                 OnPaymentSubmit="HandleCardPaymentSubmit"
                 OnError="HandleCardPaymentError"
                 OnBrickReady="HandleBrickReady" />
@@ -189,12 +190,27 @@ else
         cardPaymentInProgress = true;
         try
         {
-            // For card payments, create a sale with payment method indicator
-            var request = new CreateSaleRequest
+            var formData = result.FormData as System.Text.Json.JsonElement?;
+            var token = formData?.TryGetProperty("token", out var t) == true ? t.GetString() : null;
+            var paymentMethodId = formData?.TryGetProperty("payment_method_id", out var pm) == true ? pm.GetString() : null;
+            var installments = formData?.TryGetProperty("installments", out var inst) == true ? inst.GetInt32() : 1;
+            var issuerId = formData?.TryGetProperty("issuer_id", out var iss) == true ? iss.GetString() : null;
+            string? payerEmail = null;
+            if (formData?.TryGetProperty("payer", out var payer) == true && payer.TryGetProperty("email", out var email))
             {
-                ExternalId = Guid.NewGuid().ToString(),
-                CashTendered = 0, // Card payment - no cash tendered
-                PaymentMethod = "card",
+                payerEmail = email.GetString();
+            }
+
+            var externalId = Guid.NewGuid().ToString();
+            var cardRequest = new CardPaymentRequest
+            {
+                Token = token ?? string.Empty,
+                PaymentMethodId = paymentMethodId ?? "card",
+                Installments = installments,
+                IssuerId = issuerId,
+                PayerEmail = payerEmail,
+                Amount = CartState.GetTotal(),
+                ExternalId = externalId,
                 Items = CartState.Items.Select(i => new CreateSaleItemRequest
                 {
                     ProductId = i.ProductId,
@@ -202,10 +218,11 @@ else
                 }).ToList()
             };
 
-            var saleResult = await SaleService.CreateSaleAsync(request);
-            if (saleResult.Data != null)
+            var resultData = await SaleService.ProcessCardPaymentAsync(cardRequest);
+
+            if (resultData.Data is { Success: true, Sale: not null } cardResult)
             {
-                var response = saleResult.Data;
+                var response = cardResult.Sale;
                 completedSale = new Sale
                 {
                     Id = response.Id,
@@ -219,21 +236,27 @@ else
                     ChangeGiven = response.ChangeGiven,
                     CreatedAt = response.CreatedAt,
                     Items = response.Items,
-                    Status = "Completed"
+                    Status = "Completed",
+                    PaymentMethod = response.PaymentMethod
                 };
                 statusMessage = $"Venta #{response.ReceiptNumber} completada (Tarjeta)";
+                CartState.ClearCart();
+                keypadValue = "";
+                showCardPayment = false;
+                await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", true);
             }
             else
             {
-                statusMessage = $"Error en pago con tarjeta: {saleResult.Error ?? "Error desconocido"}";
+                var errorMsg = resultData.Data?.ErrorMessage ?? resultData.Error ?? "Error desconocido";
+                statusMessage = $"Error en pago con tarjeta: {errorMsg}";
+                showCardPayment = false;
+                await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", false);
             }
-            CartState.ClearCart();
-            keypadValue = "";
-            showCardPayment = false;
         }
         catch (Exception ex)
         {
             statusMessage = $"Error en pago con tarjeta: {ex.Message}";
+            try { await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", false); } catch { }
         }
         finally
         {

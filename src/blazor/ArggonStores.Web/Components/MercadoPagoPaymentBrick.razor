@@ -2,30 +2,33 @@
 @inject PaymentPreferenceService PaymentPreferenceService
 @inject ILogger<MercadoPagoPaymentBrick> Logger
 
-@if (IsLoading)
-{
-    <div class="rounded-2xl bg-surface-container-low p-8 text-center">
-        <div class="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent mx-auto"></div>
-        <p class="text-sm text-on-surface-variant mt-3">Cargando opciones de pago...</p>
-    </div>
-}
-else if (!string.IsNullOrEmpty(ErrorMessage))
+@if (!string.IsNullOrEmpty(ErrorMessage))
 {
     <div class="rounded-2xl bg-error/10 p-4 text-center text-error">
         <p class="font-semibold">Error al cargar pago</p>
         <p class="text-sm mt-1">@ErrorMessage</p>
     </div>
 }
-else if (IsBrickReady)
-{
-    <div id="@BrickContainerId" class="bg-surface-container-low rounded-2xl p-4">
-        @if (IsSubmitting)
-        {
-            <div class="mb-3 flex items-center justify-center gap-2 rounded-xl bg-primary/10 px-4 py-2 text-sm text-primary">
-                <div class="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
-                Procesando pago...
+
+<div class="@(string.IsNullOrEmpty(ErrorMessage) ? "bg-surface-container-low rounded-2xl w-full min-h-[300px] overflow-hidden relative" : "")">
+    @if (!IsBrickReady && string.IsNullOrEmpty(ErrorMessage))
+    {
+        <div class="absolute inset-0 flex items-center justify-center p-8 z-10">
+            <div class="text-center">
+                <div class="animate-spin rounded-full h-8 w-8 border-2 border-primary border-t-transparent mx-auto"></div>
+                <p class="text-sm text-on-surface-variant mt-3">Cargando opciones de pago...</p>
             </div>
-        }
+        </div>
+    }
+    <div id="@BrickContainerId"
+         class="p-4 w-full min-h-[300px]"></div>
+</div>
+
+@if (IsSubmitting)
+{
+    <div class="mb-3 flex items-center justify-center gap-2 rounded-xl bg-primary/10 px-4 py-2 text-sm text-primary">
+        <div class="h-4 w-4 animate-spin rounded-full border-2 border-primary border-t-transparent"></div>
+        Procesando pago...
     </div>
 }
 
@@ -36,9 +39,6 @@ else if (IsBrickReady)
     public decimal Amount { get; set; }
 
     [Parameter]
-    public string? ExternalReference { get; set; }
-
-    [Parameter]
     public EventCallback<MercadoPagoPaymentBrick.PaymentSubmitResult> OnPaymentSubmit { get; set; }
 
     [Parameter]
@@ -47,12 +47,20 @@ else if (IsBrickReady)
     [Parameter]
     public EventCallback OnBrickReady { get; set; }
 
+    [Parameter]
+    public int MaxInstallments { get; set; } = 12;
+
+    [Parameter]
+    public string? PayerEmail { get; set; }
+
+    [Parameter]
+    public EventCallback<string> OnBinChange { get; set; }
+
     private bool IsLoading { get; set; } = true;
     private bool IsBrickReady { get; set; }
     private bool IsSubmitting { get; set; }
     private string? ErrorMessage;
     private string? PublicKey;
-    private string? PreferenceId;
     private DotNetObjectReference<MercadoPagoPaymentBrick>? _dotNetRef;
 
     protected override void OnInitialized()
@@ -75,15 +83,9 @@ else if (IsBrickReady)
             var config = await PaymentPreferenceService.GetMercadoPagoConfigAsync();
             PublicKey = config.PublicKey;
 
-            var response = await PaymentPreferenceService.CreatePaymentPreferenceAsync(
-                Amount, 
-                ExternalReference ?? Guid.NewGuid().ToString()
-            );
-            PreferenceId = response.PreferenceId;
-
-            if (string.IsNullOrEmpty(PreferenceId))
+            if (string.IsNullOrEmpty(PublicKey))
             {
-                ErrorMessage = "No se pudo crear la preferencia de pago";
+                ErrorMessage = "Configuración de MercadoPago no disponible";
                 IsLoading = false;
                 return;
             }
@@ -92,7 +94,7 @@ else if (IsBrickReady)
         }
         catch (Exception ex)
         {
-            Logger.LogError(ex, "Error loading payment preference");
+            Logger.LogError(ex, "Error loading MercadoPago config");
             ErrorMessage = "Error al conectar con el servidor de pagos";
             IsLoading = false;
         }
@@ -103,18 +105,27 @@ else if (IsBrickReady)
         try
         {
             IsLoading = true;
+            StateHasChanged();
 
             // Register event listeners
             await RegisterEventListenersAsync();
 
             // Initialize and mount the brick
-            await JSRuntime.InvokeVoidAsync(
+            var result = await JSRuntime.InvokeAsync<MercadoPagoInitResult>(
                 "MercadoPagoInterop.init",
                 BrickContainerId,
                 PublicKey,
-                PreferenceId,
-                Amount
+                Amount,
+                MaxInstallments,
+                PayerEmail
             );
+
+            if (result is { Success: false })
+            {
+                Logger.LogError("MercadoPago brick init failed: {Error}", result.Error);
+                ErrorMessage = result.Error ?? "Error al inicializar el formulario de pago";
+                IsLoading = false;
+            }
 
             // The onReady callback will be triggered via DOM event
         }
@@ -126,6 +137,12 @@ else if (IsBrickReady)
         }
     }
 
+    private class MercadoPagoInitResult
+    {
+        public bool Success { get; set; }
+        public string? Error { get; set; }
+    }
+
     private async Task RegisterEventListenersAsync()
     {
         // Pass DotNet reference and callback names so JS can invoke Blazor methods
@@ -134,7 +151,8 @@ else if (IsBrickReady)
             _dotNetRef,
             "HandleBrickReady",
             "HandleBrickSubmit",
-            "HandleBrickError"
+            "HandleBrickError",
+            "HandleBinChange"
         );
     }
 
@@ -184,6 +202,12 @@ else if (IsBrickReady)
     {
         ErrorMessage = errorMessage;
         OnError.InvokeAsync(errorMessage);
+    }
+
+    [JSInvokable]
+    public void HandleBinChange(string bin)
+    {
+        OnBinChange.InvokeAsync(bin);
     }
 
     public async Task UpdateAmountAsync(decimal newAmount)

@@ -203,6 +203,9 @@ public class PosDbContext : DbContext
             entity.Property(s => s.ChangeGiven)
                 .HasColumnType("decimal(18,2)");
 
+            entity.Property(s => s.PaymentMethod)
+                .HasMaxLength(50);
+
             entity.Property(s => s.Status)
                 .HasConversion<int>();
 

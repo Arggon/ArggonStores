@@ -16,19 +16,21 @@
   // onReadyMethod: string name of the Blazor method to call on ready
   // onSubmitMethod: string name of the Blazor method to call on submit
   // onErrorMethod: string name of the Blazor method to call on error
-  mp.setCallbacks = function(dotNetRef, onReadyMethod, onSubmitMethod, onErrorMethod) {
+  // onBinChangeMethod: string name of the Blazor method to call on bin change
+  mp.setCallbacks = function(dotNetRef, onReadyMethod, onSubmitMethod, onErrorMethod, onBinChangeMethod) {
     mp.dotNetRef = dotNetRef;
     mp.callbacks = {
       onReady: onReadyMethod,
       onSubmit: onSubmitMethod,
-      onError: onErrorMethod
+      onError: onErrorMethod,
+      onBinChange: onBinChangeMethod
     };
   };
 
   // Load MercadoPago SDK script dynamically
   mp.loadSdk = function () {
     return new Promise(function (resolve, reject) {
-      if (window.mercadopago) {
+      if (window.MercadoPago) {
         mp.sdkLoaded = true;
         resolve();
         return;
@@ -48,24 +50,38 @@
   };
 
   // Initialize with public key and mount brick
-  mp.init = async function (containerId, publicKey, preferenceId, amount) {
+  // maxInstallments: max cuotas to show (default 12)
+  // payerEmail: optional payer email to prefill
+  mp.init = async function (containerId, publicKey, amount, maxInstallments, payerEmail) {
     try {
       await mp.loadSdk();
 
-      var mpInstance = window.mercadopago;
-      // Preload identification types for faster brick
-      mpInstance.getIdentificationTypes();
+      if (typeof window.MercadoPago !== 'function') {
+        return { success: false, error: 'MercadoPago SDK no disponible' };
+      }
 
-      var self = mp;
-      mp.brickController = await mpInstance.bricks().create('payment', containerId, {
-        initialization: {
-          preferenceId: preferenceId,
-          amount: amount
-        },
+      var mpInstance = new window.MercadoPago(publicKey, { locale: 'es-AR' });
+
+      var initialization = {
+        amount: amount
+      };
+
+      if (payerEmail) {
+        initialization.payer = { email: payerEmail };
+      }
+
+      mp.brickController = await mpInstance.bricks().create('cardPayment', containerId, {
+        initialization: initialization,
         customization: {
+          visual: {
+            style: { theme: 'bootstrap' }
+          },
           paymentMethods: {
-            creditCard: 'all',
-            debitCard: 'all'
+            maxInstallments: maxInstallments || 12,
+            minInstallments: 1,
+            types: {
+              included: ['credit_card', 'debit_card']
+            }
           }
         },
         callbacks: {
@@ -79,13 +95,17 @@
               mp.dotNetRef.invokeMethodAsync(mp.callbacks.onSubmit, formData.paymentMethodId || 'card', formData);
             }
             return new Promise(function(resolve) {
-              // Store resolve for later call from Blazor
               mp._submitResolve = resolve;
             });
           },
           onError: function(error) {
             if (mp.dotNetRef && mp.callbacks.onError) {
               mp.dotNetRef.invokeMethodAsync(mp.callbacks.onError, error.message || String(error));
+            }
+          },
+          onBinChange: function(bin) {
+            if (mp.dotNetRef && mp.callbacks.onBinChange) {
+              mp.dotNetRef.invokeMethodAsync(mp.callbacks.onBinChange, bin || '');
             }
           }
         }

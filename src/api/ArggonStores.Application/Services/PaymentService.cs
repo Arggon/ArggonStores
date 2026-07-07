@@ -3,6 +3,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using MercadoPago.Client.Common;
+using MercadoPago.Client.Payment;
 using MercadoPago.Client.Preference;
 using MercadoPago.Config;
 using MercadoPago.Error;
@@ -19,17 +20,20 @@ public partial class PaymentService
 
     private readonly PosDbContext _context;
     private readonly PreferenceClient _preferenceClient;
+    private readonly PaymentClient _paymentClient;
     private readonly PosSettings _posSettings;
     private readonly ILogger<PaymentService> _logger;
 
     public PaymentService(
         PosDbContext context,
         PreferenceClient preferenceClient,
+        PaymentClient paymentClient,
         PosSettings posSettings,
         ILogger<PaymentService> logger)
     {
         _context = context;
         _preferenceClient = preferenceClient;
+        _paymentClient = paymentClient;
         _posSettings = posSettings;
         _logger = logger;
     }
@@ -49,7 +53,6 @@ public partial class PaymentService
         MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
 
         var existingTransaction = await _context.PaymentTransactions
-            .AsNoTracking()
             .FirstOrDefaultAsync(t => t.EcommerceOrderId == orderId && t.Provider == MercadoPagoProvider);
 
         if (existingTransaction?.Status == PaymentStatus.Paid)
@@ -192,6 +195,71 @@ public partial class PaymentService
         var initPoint = SelectInitPoint(preferenceResponse);
 
         return (initPoint, preferenceResponse.Id);
+    }
+
+    public async Task<(bool Success, long? PaymentId, string? StatusDetail, string? ErrorMessage)> ProcessCardPaymentAsync(
+        string token,
+        string paymentMethodId,
+        int installments,
+        string? issuerId,
+        string? payerEmail,
+        decimal amount,
+        string externalReference)
+    {
+        if (string.IsNullOrWhiteSpace(_posSettings.MercadoPago.AccessToken))
+        {
+            return (false, null, null, "MercadoPago access token is not configured.");
+        }
+
+        MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
+
+        try
+        {
+            var paymentRequest = new PaymentCreateRequest
+            {
+                Token = token,
+                PaymentMethodId = paymentMethodId,
+                Installments = installments,
+                IssuerId = issuerId,
+                TransactionAmount = amount,
+                ExternalReference = externalReference,
+                Description = $"Venta POS ArggonStores - Ref: {externalReference}",
+                // NotificationUrl omitido en sandbox (localhost no es válido para MP)
+                BinaryMode = true,
+                Payer = new PaymentPayerRequest
+                {
+                    Email = payerEmail ?? "cliente@pos.arggonstores.com",
+                }
+            };
+
+            var payment = await _paymentClient.CreateAsync(paymentRequest);
+
+            if (payment is null)
+            {
+                return (false, null, null, "No se recibió respuesta de MercadoPago.");
+            }
+
+            var isApproved = string.Equals(payment.Status, "approved", StringComparison.OrdinalIgnoreCase);
+
+            if (isApproved)
+            {
+                return (true, payment.Id, payment.StatusDetail, null);
+            }
+
+            return (false, payment.Id, payment.StatusDetail, $"Pago {payment.Status}: {payment.StatusDetail}");
+        }
+        catch (MercadoPagoApiException ex)
+        {
+            _logger.LogError(ex,
+                "MercadoPago API error processing card payment. StatusCode: {StatusCode}, Error: {Error}",
+                ex.StatusCode, ex.Message);
+            return (false, null, null, $"Error de MercadoPago: {ex.StatusCode} {ex.Message}".Trim());
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Unexpected error processing card payment.");
+            return (false, null, null, $"Error inesperado: {ex.Message}");
+        }
     }
 
     private string ResolveCurrencyCode()

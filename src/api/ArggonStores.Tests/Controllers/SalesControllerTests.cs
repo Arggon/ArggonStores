@@ -333,6 +333,34 @@ public class SalesControllerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task PostSales_WithCardPayment_NoCashTendered_Returns201()
+    {
+        var response = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 0,
+            PaymentMethod = "card",
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 1m
+                }
+            ]
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var sale = await response.Content.ReadFromJsonAsync<SaleResponse>();
+        Assert.NotNull(sale);
+        Assert.Equal("card", sale.PaymentMethod);
+        Assert.Equal(0, sale.CashTendered);
+        Assert.Equal(0, sale.ChangeGiven);
+        Assert.Equal("Completed", sale.Status);
+    }
+
+    [Fact]
     public async Task PostSales_WithEmptyItems_Returns400()
     {
         var response = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest

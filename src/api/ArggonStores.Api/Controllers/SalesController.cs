@@ -284,6 +284,79 @@ public class SalesController : ControllerBase
         }
     }
 
+    [HttpPost("card-payment")]
+    public async Task<ActionResult<CardPaymentResponse>> ProcessCardPayment([FromBody] CardPaymentRequest request)
+    {
+        if (request.Items.Count == 0)
+        {
+            return BadRequest(new CardPaymentResponse { Success = false, ErrorMessage = "At least one item is required." });
+        }
+
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var cashierId))
+        {
+            return Unauthorized();
+        }
+
+        var user = await _context.Users.FindAsync(cashierId);
+        if (user is null || !user.StoreId.HasValue)
+        {
+            return Unauthorized();
+        }
+
+        var externalRef = request.ExternalId == Guid.Empty ? Guid.NewGuid().ToString() : request.ExternalId.ToString();
+
+        var (success, paymentId, statusDetail, errorMessage) = await _paymentService.ProcessCardPaymentAsync(
+            request.Token,
+            request.PaymentMethodId,
+            request.Installments,
+            request.IssuerId,
+            request.PayerEmail,
+            request.Amount,
+            externalRef);
+
+        if (!success)
+        {
+            return Ok(new CardPaymentResponse
+            {
+                Success = false,
+                PaymentId = paymentId,
+                StatusDetail = statusDetail,
+                ErrorMessage = errorMessage
+            });
+        }
+
+        try
+        {
+            var saleRequest = new CreateSaleRequest
+            {
+                ExternalId = request.ExternalId == Guid.Empty ? Guid.NewGuid() : request.ExternalId,
+                CashTendered = 0,
+                PaymentMethod = "card",
+                Items = request.Items
+            };
+
+            var result = await _saleService.CreateSaleAsync(user.StoreId.Value, saleRequest, cashierId);
+
+            if (result is null)
+            {
+                return Ok(new CardPaymentResponse { Success = false, ErrorMessage = "Could not create sale." });
+            }
+
+            return Ok(new CardPaymentResponse
+            {
+                Success = true,
+                Sale = result.Sale,
+                PaymentId = paymentId,
+                StatusDetail = statusDetail
+            });
+        }
+        catch (InvalidOperationException ex)
+        {
+            return Ok(new CardPaymentResponse { Success = false, ErrorMessage = ex.Message, PaymentId = paymentId, StatusDetail = statusDetail });
+        }
+    }
+
     [HttpPost("payment-preference")]
     [Authorize]
     public async Task<ActionResult<PosPaymentPreferenceResponse>> CreatePaymentPreference([FromBody] PosPaymentPreferenceRequest request)

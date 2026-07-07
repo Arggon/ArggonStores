@@ -74,6 +74,13 @@ public class SaleService
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
     }
 
+    public Task<QueryResult<CardPaymentResponse>> ProcessCardPaymentAsync(CardPaymentRequest request)
+    {
+        return _cache.GetOrFetchAsync("sale:card-payment",
+            () => _apiClient.PostAsync<CardPaymentResponse>("/api/sales/card-payment", request),
+            new QueryOptions { StaleTime = TimeSpan.Zero, RetryCount = 0 });
+    }
+
     public Task VoidSaleAsync(string id)
     {
         _cache.InvalidateByPrefix("sales");
