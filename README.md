@@ -241,3 +241,34 @@ Si querés ejecutar desde WSL (no recomendado para este proyecto):
 - Usar `sudo dotnet build` para evitar problemas de permisos
 - Esperar errores `MSB3021` si antes compilaste desde Windows — limpiar con PowerShell primero
 - Docker funciona, pero la AppHost corre como proceso Linux y no puede ver el named pipe de Docker Desktop para ciertas operaciones
+
+---
+
+OpenSpec
+
+---
+
+codebase-memory-mcp
+
+One-line install (macOS / Linux):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh | bash -s -- --ui
+```
+
+Windows (PowerShell):
+```powershell
+# 1. Download the installer
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.ps1 -OutFile install.ps1
+
+# 2. (Optional but recommended) Inspect the script
+notepad install.ps1
+
+# 3. Unblock the downloaded file (removes Mark-of-the-Web restriction added by browsers/Invoke-WebRequest)
+Unblock-File .\install.ps1
+
+# 4. Run it
+.\install.ps1
+```
+
+
