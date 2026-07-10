@@ -2,9 +2,11 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using ArggonStores.Api.HealthChecks;
 using ArggonStores.Api.Middleware;
 using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.Services;
+using Npgsql;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Extensions;
@@ -13,19 +15,30 @@ using MercadoPago.Client.Preference;
 using MercadoPago.Config;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using OpenTelemetry.Logs;
+using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
-ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls13;
 
 var builder = WebApplication.CreateBuilder(args);
 
 // ── OpenTelemetry ──
+var serviceName = "arggonstores-api";
+var serviceVersion = typeof(Program).Assembly.GetName().Version?.ToString() ?? "unknown";
+
 builder.Logging.AddOpenTelemetry(options => options.AddOtlpExporter());
 builder.Services.AddOpenTelemetry()
+    .ConfigureResource(resource => resource
+        .AddService(serviceName: serviceName, serviceVersion: serviceVersion)
+        .AddAttributes(new Dictionary<string, object>
+        {
+            ["deployment.environment"] = builder.Environment.EnvironmentName
+        }))
     .WithTracing(t => t
         .AddAspNetCoreInstrumentation()
         .AddHttpClientInstrumentation()
@@ -52,19 +65,79 @@ builder.Services.AddControllers()
 
 builder.Services.AddCors(options =>
 {
-    options.AddPolicy("Dev", policy =>
+    options.AddPolicy("ApiCors", policy =>
     {
-        if (builder.Environment.IsDevelopment())
+        var corsSection = builder.Configuration.GetSection("Cors");
+        var allowAnyOrigin = corsSection.GetValue<bool>("AllowAnyOrigin");
+
+        if (allowAnyOrigin && (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")))
         {
             policy.AllowAnyOrigin();
         }
         else
         {
-            policy.WithOrigins("http://localhost:8080");
+            var allowedOrigins = corsSection.GetSection("AllowedOrigins").Get<string[]>();
+            if (allowedOrigins is null || allowedOrigins.Length == 0)
+            {
+                if (!builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing"))
+                {
+                    throw new InvalidOperationException(
+                        "Cors:AllowedOrigins must contain at least one origin in non-development environments. " +
+                        "Set via appsettings.json, user secrets, or Cors__AllowedOrigins__0 environment variable.");
+                }
+            }
+            else
+            {
+                policy.WithOrigins(allowedOrigins);
+            }
         }
         policy.AllowAnyHeader().AllowAnyMethod();
     });
 });
+
+// ── Health Checks ──
+var posHealthUrl = builder.Configuration["PosSettings:PosBaseUrl"]
+    ?? builder.Configuration["services__pos__http__0"]
+    ?? "";
+
+builder.Services.AddHealthChecks()
+    .AddAsyncCheck("PostgreSQL", async ct =>
+    {
+        var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
+        if (string.IsNullOrWhiteSpace(connectionString))
+            return HealthCheckResult.Unhealthy("Connection string 'DefaultConnection' not found");
+
+        try
+        {
+            using var conn = new NpgsqlConnection(connectionString);
+            await conn.OpenAsync(ct);
+            return HealthCheckResult.Healthy("PostgreSQL is running");
+        }
+        catch (Exception ex)
+        {
+            return HealthCheckResult.Unhealthy(ex.Message);
+        }
+    })
+    .AddCheck<MercadoPagoHealthCheck>("mercado_pago")
+    .AddCheck("api", () => HealthCheckResult.Healthy("API is running"))
+    .AddAsyncCheck("pos", async ct =>
+    {
+        if (string.IsNullOrWhiteSpace(posHealthUrl))
+            return HealthCheckResult.Healthy("POS URL not configured — skipping");
+
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(5) };
+            var response = await client.GetAsync(posHealthUrl, ct);
+            return response.IsSuccessStatusCode
+                ? HealthCheckResult.Healthy("POS is reachable")
+                : HealthCheckResult.Unhealthy($"POS returned {(int)response.StatusCode}");
+        }
+        catch (Exception ex)
+        {
+            return HealthCheckResult.Unhealthy($"POS unreachable: {ex.Message}");
+        }
+    });
 
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen(options =>
@@ -266,9 +339,26 @@ else if (apiBaseUrl.Contains("localhost", StringComparison.OrdinalIgnoreCase))
 
 var app = builder.Build();
 
+app.UseExceptionHandler(appBuilder =>
+{
+    appBuilder.Run(async context =>
+    {
+        context.Response.StatusCode = StatusCodes.Status500InternalServerError;
+        context.Response.ContentType = "application/json";
+        var traceId = context.TraceIdentifier;
+        var json = JsonSerializer.Serialize(new
+        {
+            error = "Internal Server Error",
+            statusCode = 500,
+            traceId
+        });
+        await context.Response.WriteAsync(json);
+    });
+});
+
 app.UseStaticFiles();
 app.UseRouting();
-app.UseCors("Dev");
+app.UseCors("ApiCors");
 app.UseMiddleware<SubdomainMiddleware>();
 
 app.UseAuthentication();
@@ -280,22 +370,74 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
+app.MapHealthChecks("/health/live", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Name is "PostgreSQL",
+    ResponseWriter = WriteDetailedResponse
+});
+
+app.MapHealthChecks("/health/ready", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Name is "mercado_pago",
+    ResponseWriter = WriteDetailedResponse
+});
+
+app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks.HealthCheckOptions
+{
+    Predicate = check => check.Name is "api" or "pos",
+    ResponseWriter = WriteDetailedResponse
+});
+
 app.MapControllers();
 app.MapFallbackToFile("index.html");
 
-// Seed database on startup (skip in Testing environment)
+// Database migration and seeding (skip in Testing environment)
 if (!app.Environment.IsEnvironment("Testing"))
 {
-    using var scope = app.Services.CreateScope();
-    var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-    await dbContext.Database.MigrateAsync();
-    await DataSeeder.SeedAsync(scope.ServiceProvider);
+    var autoMigrate = app.Configuration.GetValue<bool>("Database:AutoMigrate");
+    var seedData = app.Configuration.GetValue<bool>("Database:SeedData");
+
+    if (autoMigrate || seedData)
+    {
+        using var scope = app.Services.CreateScope();
+        var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        if (autoMigrate)
+        {
+            await dbContext.Database.MigrateAsync();
+        }
+
+        if (seedData)
+        {
+            await DataSeeder.SeedAsync(scope.ServiceProvider);
+        }
+    }
 }
 
 app.Run();
 
 public partial class Program
 {
+    private static async Task WriteDetailedResponse(HttpContext context, HealthReport report)
+    {
+        context.Response.ContentType = "application/json; charset=utf-8";
+        var utcNow = DateTime.UtcNow;
+        var result = JsonSerializer.Serialize(new
+        {
+            status = report.Status.ToString(),
+            timestamp = utcNow.ToString("o"),
+            entries = report.Entries.ToDictionary(
+                e => e.Key,
+                e => new
+                {
+                    status = e.Value.Status.ToString(),
+                    description = e.Value.Description,
+                    checkedAt = utcNow.ToString("o")
+                })
+        });
+        await context.Response.WriteAsync(result);
+    }
+
     private static bool IsPlaceholderValue(string value)
     {
         var trimmed = value.Trim();

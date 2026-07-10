@@ -15,6 +15,7 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithHttpEndpoint(name: "http", port: 5000)
     .WithReference(storesDb)
     .WaitFor(storesDb)
+    .WithHttpHealthCheck("/health/ready")
     // Aspire injects as ConnectionStrings__stores-db, but API expects DefaultConnection
     .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
     .WithEnvironment("Jwt:Secret", Environment.GetEnvironmentVariable("JWT_SECRET") ?? "dev-secret-12345")
@@ -34,7 +35,9 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
 // Blazor WASM POS
 // ═══════════════════════════════════════════
 var pos = builder.AddProject<Projects.ArggonStores_Web>("pos")
+    .WithHttpEndpoint(name: "http", port: 8080)
     .WithReference(api)
-    .WaitFor(api);
+    .WaitFor(api)
+    .WithHttpHealthCheck("/");
 
 builder.Build().Run();

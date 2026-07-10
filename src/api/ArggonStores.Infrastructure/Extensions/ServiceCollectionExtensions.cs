@@ -4,6 +4,7 @@ using ArggonStores.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
+using Npgsql;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Infrastructure.Extensions;
@@ -17,14 +18,35 @@ public static class ServiceCollectionExtensions
     {
         if (registerDbContext)
         {
-            var connectionString = configuration.GetConnectionString("DefaultConnection")
+            var baseConnectionString = configuration.GetConnectionString("DefaultConnection")
                 ?? throw new InvalidOperationException(
                     "Connection string 'DefaultConnection' not found.");
 
-            services.AddDbContext<PosDbContext>(options =>
+            var poolSection = configuration.GetSection("Database:ConnectionPool");
+            var maxPoolSize = poolSection.GetValue<int>("MaxPoolSize", 80);
+            var minPoolSize = poolSection.GetValue<int>("MinPoolSize", 5);
+            var connectionLifetime = poolSection.GetValue<int>("ConnectionLifetimeSeconds", 600);
+            var pruningInterval = poolSection.GetValue<int>("ConnectionPruningIntervalSeconds", 30);
+            var commandTimeout = poolSection.GetValue<int>("CommandTimeoutSeconds", 60);
+            var maxRetryCount = poolSection.GetValue<int>("MaxRetryCount", 3);
+            var maxRetryDelay = poolSection.GetValue<int>("MaxRetryDelaySeconds", 10);
+
+            var connBuilder = new NpgsqlConnectionStringBuilder(baseConnectionString)
             {
-                options.UseNpgsql(connectionString);
-                options.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
+                MaxPoolSize = maxPoolSize,
+                MinPoolSize = minPoolSize,
+                ConnectionLifetime = connectionLifetime,
+                ConnectionPruningInterval = pruningInterval
+            };
+
+            services.AddDbContext<PosDbContext>(dbOptions =>
+            {
+                dbOptions.UseNpgsql(connBuilder.ConnectionString, npgsqlOptions =>
+                {
+                    npgsqlOptions.EnableRetryOnFailure(maxRetryCount, TimeSpan.FromSeconds(maxRetryDelay), null);
+                    npgsqlOptions.CommandTimeout(commandTimeout);
+                });
+                dbOptions.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
             });
         }
 
