@@ -1,24 +1,38 @@
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Application.Services;
 
-public class StoreProductPriceService
+public class StoreProductPriceService : IStoreProductPriceService
 {
-    private readonly PosDbContext _context;
+    private readonly IStoreProductPriceRepository _storeProductPriceRepository;
+    private readonly IStoreRepository _storeRepository;
+    private readonly IProductRepository _productRepository;
+    private readonly IStoreProductRepository _storeProductRepository;
+    private readonly IUserRepository _userRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
-    public StoreProductPriceService(PosDbContext context)
+    public StoreProductPriceService(
+        IStoreProductPriceRepository storeProductPriceRepository,
+        IStoreRepository storeRepository,
+        IProductRepository productRepository,
+        IStoreProductRepository storeProductRepository,
+        IUserRepository userRepository,
+        IUnitOfWork unitOfWork)
     {
-        _context = context;
+        _storeProductPriceRepository = storeProductPriceRepository;
+        _storeRepository = storeRepository;
+        _productRepository = productRepository;
+        _storeProductRepository = storeProductRepository;
+        _userRepository = userRepository;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<StoreProductPrice?> GetStoreProductPriceAsync(Guid storeId, Guid productId)
     {
-        return await _context.StoreProductPrices
-            .AsNoTracking()
-            .FirstOrDefaultAsync(sp => sp.StoreId == storeId && sp.ProductId == productId);
+        return await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId);
     }
 
     public async Task<StoreProductPrice> UpdateStoreProductPriceAsync(
@@ -30,22 +44,21 @@ public class StoreProductPriceService
         if (price <= 0)
             throw new InvalidOperationException("Price must be greater than zero.");
 
-        var storeExists = await _context.Stores.AnyAsync(s => s.Id == storeId);
-        if (!storeExists)
+        var store = await _storeRepository.GetByIdAsync(storeId);
+        if (store is null)
             throw new InvalidOperationException("Store not found.");
 
-        var productExists = await _context.Products.AnyAsync(p => p.Id == productId);
-        if (!productExists)
+        var product = await _productRepository.GetByIdAsync(productId);
+        if (product is null)
             throw new InvalidOperationException("Product not found.");
 
-        var isLinkedToStore = await _context.StoreProducts.AnyAsync(sp => sp.StoreId == storeId && sp.ProductId == productId && sp.IsActive);
-        if (!isLinkedToStore)
+        var storeProduct = await _storeProductRepository.GetByStoreAndProductAsync(storeId, productId);
+        if (storeProduct is null || !storeProduct.IsActive)
             throw new InvalidOperationException("Product is not linked to this store.");
 
         var now = DateTime.UtcNow;
 
-        var storePrice = await _context.StoreProductPrices
-            .FirstOrDefaultAsync(sp => sp.StoreId == storeId && sp.ProductId == productId);
+        var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId);
 
         if (storePrice is null)
         {
@@ -57,15 +70,18 @@ public class StoreProductPriceService
                 Price = price,
                 UpdatedAt = now
             };
-            _context.StoreProductPrices.Add(storePrice);
+            await _storeProductPriceRepository.AddAsync(storePrice);
         }
         else
         {
             storePrice.Price = price;
             storePrice.UpdatedAt = now;
+            _storeProductPriceRepository.Update(storePrice);
         }
 
-        _context.ProductPriceHistories.Add(new ProductPriceHistory
+        await _unitOfWork.SaveChangesAsync();
+
+        await _storeProductPriceRepository.AddPriceHistoryAsync(new ProductPriceHistory
         {
             Id = Guid.NewGuid(),
             ProductId = productId,
@@ -74,31 +90,28 @@ public class StoreProductPriceService
             ChangedAt = now,
             ChangedByUserId = changedByUserId
         });
-
-        await _context.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync();
 
         return storePrice;
     }
 
     public async Task<List<PriceHistoryDto>> GetPriceHistoryAsync(Guid storeId, Guid productId)
     {
-        var history = await _context.ProductPriceHistories
-            .AsNoTracking()
-            .Where(h => h.StoreId == storeId && h.ProductId == productId)
-            .OrderByDescending(h => h.ChangedAt)
-            .Select(h => new PriceHistoryDto
-            {
-                Id = h.Id,
-                ProductId = h.ProductId,
-                StoreId = h.StoreId,
-                Price = h.Price,
-                ChangedAt = h.ChangedAt,
-                ChangedByUserName = h.ChangedByUserId.HasValue
-                    ? _context.Users.Where(u => u.Id == h.ChangedByUserId.Value).Select(u => u.FullName).FirstOrDefault()
-                    : null
-            })
-            .ToListAsync();
+        var history = await _storeProductPriceRepository.GetPriceHistoryAsync(storeId, productId);
 
-        return history;
+        var allUsers = await _userRepository.GetAllAsync();
+        var userNames = allUsers.ToDictionary(u => u.Id, u => u.FullName);
+
+        return history.Select(h => new PriceHistoryDto
+        {
+            Id = h.Id,
+            ProductId = h.ProductId,
+            StoreId = h.StoreId,
+            Price = h.Price,
+            ChangedAt = h.ChangedAt,
+            ChangedByUserName = h.ChangedByUserId.HasValue
+                ? userNames.GetValueOrDefault(h.ChangedByUserId.Value)
+                : null
+        }).ToList();
     }
 }

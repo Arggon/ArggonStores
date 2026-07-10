@@ -1,40 +1,53 @@
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Application.Services;
 
-public class StoreProductService
+public class StoreProductService : IStoreProductService
 {
-    private readonly PosDbContext _context;
-    private readonly IStoreProductPriceResolver _priceResolver;
+    private readonly IStoreProductRepository _storeProductRepository;
+    private readonly IStoreInventoryRepository _storeInventoryRepository;
+    private readonly IStoreProductPriceRepository _storeProductPriceRepository;
+    private readonly IStoreRepository _storeRepository;
+    private readonly IProductRepository _productRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
-    public StoreProductService(PosDbContext context, IStoreProductPriceResolver priceResolver)
+    public StoreProductService(
+        IStoreProductRepository storeProductRepository,
+        IStoreInventoryRepository storeInventoryRepository,
+        IStoreProductPriceRepository storeProductPriceRepository,
+        IStoreRepository storeRepository,
+        IProductRepository productRepository,
+        IUnitOfWork unitOfWork)
     {
-        _context = context;
-        _priceResolver = priceResolver;
+        _storeProductRepository = storeProductRepository;
+        _storeInventoryRepository = storeInventoryRepository;
+        _storeProductPriceRepository = storeProductPriceRepository;
+        _storeRepository = storeRepository;
+        _productRepository = productRepository;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<List<ProductDto>> GetProductsAsync(Guid storeId)
     {
-        var storeExists = await _context.Stores.AnyAsync(s => s.Id == storeId);
-        if (!storeExists)
+        var store = await _storeRepository.GetByIdAsync(storeId);
+        if (store is null)
             throw new InvalidOperationException("Store not found.");
 
-        var productIds = await _context.StoreProducts
+        var storeProducts = await _storeProductRepository.GetAllAsync();
+        var productIds = storeProducts
             .Where(sp => sp.StoreId == storeId && sp.IsActive)
             .Select(sp => sp.ProductId)
-            .ToListAsync();
+            .ToList();
 
-        var products = await _context.Products
-            .Include(p => p.Category)
-                .ThenInclude(c => c!.ParentCategory)
-            .Where(p => productIds.Contains(p.Id))
-            .AsNoTracking()
-            .ToListAsync();
+        var allProducts = await _productRepository.GetAllAsync();
+        var products = allProducts.Where(p => productIds.Contains(p.Id)).ToList();
 
-        var resolvedPrices = await _priceResolver.GetPricesAsync(products.Select(p => p.Id), storeId);
+        var storePricesList = await _storeProductPriceRepository.GetPricesForProductsAsync(storeId, productIds);
+        var storePriceDict = storePricesList.ToDictionary(sp => sp.ProductId, sp => sp.Price);
+        var resolvedPrices = products.ToDictionary(p => p.Id, p => storePriceDict.GetValueOrDefault(p.Id, p.Price));
 
         return products.Select(p => new ProductDto
         {
@@ -57,25 +70,27 @@ public class StoreProductService
 
     public async Task<List<ProductDto>> SelectProductsAsync(Guid storeId, SelectProductsRequest request)
     {
-        var store = await _context.Stores.FindAsync(storeId);
+        var store = await _storeRepository.GetByIdAsync(storeId);
         if (store is null)
             throw new InvalidOperationException("Store not found.");
 
         if (request.ProductIds is null || request.ProductIds.Count == 0)
             throw new InvalidOperationException("At least one product must be selected.");
 
-        var validProducts = await _context.Products
+        var allProducts = await _productRepository.GetAllAsync();
+        var validProducts = allProducts
             .Where(p => request.ProductIds.Contains(p.Id))
             .Select(p => p.Id)
-            .ToListAsync();
+            .ToList();
 
         var invalidIds = request.ProductIds.Except(validProducts).ToList();
         if (invalidIds.Count > 0)
             throw new InvalidOperationException($"Products not found: {string.Join(", ", invalidIds)}");
 
-        var existingLinks = await _context.StoreProducts
+        var allStoreProducts = await _storeProductRepository.GetAllAsync();
+        var existingLinks = allStoreProducts
             .Where(sp => sp.StoreId == storeId && request.ProductIds.Contains(sp.ProductId))
-            .ToListAsync();
+            .ToList();
 
         foreach (var productId in request.ProductIds)
         {
@@ -90,10 +105,10 @@ public class StoreProductService
                     AddedAt = DateTime.UtcNow,
                     IsActive = true
                 };
-                _context.StoreProducts.Add(storeProduct);
+                await _storeProductRepository.AddAsync(storeProduct);
 
-                var inventoryExists = await _context.StoreInventories
-                    .AnyAsync(si => si.StoreId == storeId && si.ProductId == productId);
+                var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId, productId);
+                var inventoryExists = inventory is not null;
 
                 if (!inventoryExists)
                 {
@@ -106,24 +121,22 @@ public class StoreProductService
                         MinStock = 0,
                         UpdatedAt = DateTime.UtcNow
                     };
-                    _context.StoreInventories.Add(storeInventory);
+                    await _storeInventoryRepository.AddAsync(storeInventory);
                 }
 
-                var priceExists = await _context.StoreProductPrices
-                    .AnyAsync(sp => sp.StoreId == storeId && sp.ProductId == productId);
+                var price = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId);
+                var priceExists = price is not null;
 
                 if (!priceExists)
                 {
-                    var product = await _context.Products
-                        .AsNoTracking()
-                        .FirstAsync(p => p.Id == productId);
+                    var product = await _productRepository.GetByIdAsync(productId);
 
-                    _context.StoreProductPrices.Add(new StoreProductPrice
+                    await _storeProductPriceRepository.AddAsync(new StoreProductPrice
                     {
                         Id = Guid.NewGuid(),
                         StoreId = storeId,
                         ProductId = productId,
-                        Price = product.Price,
+                        Price = product!.Price,
                         UpdatedAt = DateTime.UtcNow
                     });
                 }
@@ -132,28 +145,27 @@ public class StoreProductService
             {
                 existing.IsActive = true;
                 existing.AddedAt = DateTime.UtcNow;
+                _storeProductRepository.Update(existing);
 
-                var priceExists = await _context.StoreProductPrices
-                    .AnyAsync(sp => sp.StoreId == storeId && sp.ProductId == productId);
+                var price = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId);
+                var priceExists = price is not null;
 
                 if (!priceExists)
                 {
-                    var product = await _context.Products
-                        .AsNoTracking()
-                        .FirstAsync(p => p.Id == productId);
+                    var product = await _productRepository.GetByIdAsync(productId);
 
-                    _context.StoreProductPrices.Add(new StoreProductPrice
+                    await _storeProductPriceRepository.AddAsync(new StoreProductPrice
                     {
                         Id = Guid.NewGuid(),
                         StoreId = storeId,
                         ProductId = productId,
-                        Price = product.Price,
+                        Price = product!.Price,
                         UpdatedAt = DateTime.UtcNow
                     });
                 }
 
-                var inventoryExists = await _context.StoreInventories
-                    .AnyAsync(si => si.StoreId == storeId && si.ProductId == productId);
+                var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId, productId);
+                var inventoryExists = inventory is not null;
 
                 if (!inventoryExists)
                 {
@@ -166,26 +178,26 @@ public class StoreProductService
                         MinStock = 0,
                         UpdatedAt = DateTime.UtcNow
                     };
-                    _context.StoreInventories.Add(storeInventory);
+                    await _storeInventoryRepository.AddAsync(storeInventory);
                 }
             }
         }
 
-        await _context.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync();
 
         return await GetProductsAsync(storeId);
     }
 
     public async Task<bool> RemoveProductAsync(Guid storeId, Guid productId)
     {
-        var link = await _context.StoreProducts
-            .FirstOrDefaultAsync(sp => sp.StoreId == storeId && sp.ProductId == productId);
+        var link = await _storeProductRepository.GetByStoreAndProductAsync(storeId, productId);
 
         if (link is null)
             return false;
 
         link.IsActive = false;
-        await _context.SaveChangesAsync();
+        _storeProductRepository.Update(link);
+        await _unitOfWork.SaveChangesAsync();
 
         return true;
     }

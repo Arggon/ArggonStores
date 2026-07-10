@@ -1,119 +1,148 @@
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Application.Services;
 
-public class DashboardService
+public class DashboardService : IDashboardService
 {
-    private readonly PosDbContext _db;
-    private readonly IStoreProductPriceResolver _priceResolver;
+    private readonly ISaleRepository _saleRepository;
+    private readonly IStoreInventoryRepository _storeInventoryRepository;
+    private readonly IOrderRepository _orderRepository;
+    private readonly IStoreRepository _storeRepository;
+    private readonly IStockMovementRepository _stockMovementRepository;
+    private readonly IProductRepository _productRepository;
+    private readonly ICategoryRepository _categoryRepository;
+    private readonly IUserRepository _userRepository;
+    private readonly ISaleItemRepository _saleItemRepository;
+    private readonly IStoreProductPriceRepository _storeProductPriceRepository;
 
-    public DashboardService(PosDbContext db, IStoreProductPriceResolver priceResolver)
+    public DashboardService(
+        ISaleRepository saleRepository,
+        IStoreInventoryRepository storeInventoryRepository,
+        IOrderRepository orderRepository,
+        IStoreRepository storeRepository,
+        IStockMovementRepository stockMovementRepository,
+        IProductRepository productRepository,
+        ICategoryRepository categoryRepository,
+        IUserRepository userRepository,
+        ISaleItemRepository saleItemRepository,
+        IStoreProductPriceRepository storeProductPriceRepository)
     {
-        _db = db;
-        _priceResolver = priceResolver;
+        _saleRepository = saleRepository;
+        _storeInventoryRepository = storeInventoryRepository;
+        _orderRepository = orderRepository;
+        _storeRepository = storeRepository;
+        _stockMovementRepository = stockMovementRepository;
+        _productRepository = productRepository;
+        _categoryRepository = categoryRepository;
+        _userRepository = userRepository;
+        _saleItemRepository = saleItemRepository;
+        _storeProductPriceRepository = storeProductPriceRepository;
     }
 
     public async Task<DashboardStatsResponse> GetStatsAsync(Guid? storeId = null)
     {
+        var allInventories = await _storeInventoryRepository.GetAllAsync();
+        var allProducts = await _productRepository.GetAllAsync();
+        var allCategories = await _categoryRepository.GetAllAsync();
+        var allStockMovements = await _stockMovementRepository.GetAllAsync();
+        var allSales = await _saleRepository.GetAllAsync();
+        var allSaleItems = await _saleItemRepository.GetAllAsync();
+        var allUsers = await _userRepository.GetAllAsync();
+
+        var activeProducts = allProducts.Where(p => p.IsActive).ToList();
+        var categoryLookup = allCategories.ToDictionary(c => c.Id, c => c.Name);
+
         if (storeId.HasValue)
         {
             var currentStoreId = storeId.Value;
 
-            var totalSkuCount = await _db.StoreInventories
-                .AsNoTracking()
+            var storeInventories = allInventories
                 .Where(inventory => inventory.StoreId == currentStoreId)
-                .CountAsync();
+                .ToList();
 
-            var inventoryItems = await _db.StoreInventories
-                .AsNoTracking()
-                .Where(inventory => inventory.StoreId == currentStoreId)
+            var totalSkuCount = storeInventories.Count;
+
+            var inventoryItems = storeInventories
                 .Select(inventory => new { inventory.ProductId, inventory.Stock })
-                .ToListAsync();
+                .ToList();
 
             var inventoryProductIds = inventoryItems.Select(i => i.ProductId).ToList();
-            var inventoryPrices = await _priceResolver.GetPricesAsync(inventoryProductIds, currentStoreId);
+
+            var allStorePrices = await _storeProductPriceRepository.GetAllAsync();
+            var storePrices = allStorePrices
+                .Where(sp => sp.StoreId == currentStoreId && inventoryProductIds.Contains(sp.ProductId))
+                .ToDictionary(sp => sp.ProductId, sp => sp.Price);
 
             var inventoryValue = inventoryItems
-                .Sum(item => item.Stock * inventoryPrices.GetValueOrDefault(item.ProductId, 0m));
+                .Sum(item =>
+                {
+                    var basePrice = activeProducts.FirstOrDefault(p => p.Id == item.ProductId)?.Price ?? 0m;
+                    var price = storePrices.TryGetValue(item.ProductId, out var sp) ? sp : basePrice;
+                    return item.Stock * price;
+                });
 
-            var lowStockCount = await _db.StoreInventories
-                .AsNoTracking()
-                .CountAsync(inventory => inventory.StoreId == currentStoreId && inventory.Stock > 0 && inventory.Stock < 10);
+            var lowStockCount = storeInventories
+                .Count(inventory => inventory.Stock > 0 && inventory.Stock < 10);
 
-            var outOfStockCount = await _db.StoreInventories
-                .AsNoTracking()
-                .CountAsync(inventory => inventory.StoreId == currentStoreId && inventory.Stock == 0);
+            var outOfStockCount = storeInventories
+                .Count(inventory => inventory.Stock == 0);
 
-            var criticalStockAlerts = await _db.StoreInventories
-                .AsNoTracking()
-                .Where(inventory => inventory.StoreId == currentStoreId && inventory.Stock < 10)
-                .Join(
-                    _db.Products.AsNoTracking(),
-                    inventory => inventory.ProductId,
-                    product => product.Id,
-                    (inventory, product) => new
+            var criticalStockAlerts = storeInventories
+                .Where(inventory => inventory.Stock < 10)
+                .Select(inventory =>
+                {
+                    var product = activeProducts.FirstOrDefault(p => p.Id == inventory.ProductId);
+                    var categoryName = product != null && categoryLookup.TryGetValue(product.CategoryId, out var cn) ? cn : "Uncategorized";
+                    return new
                     {
                         inventory.ProductId,
-                        ProductName = product.Name,
-                        product.Barcode,
+                        ProductName = product?.Name ?? "",
+                        product?.Barcode,
                         CurrentStock = inventory.Stock,
                         inventory.MinStock,
-                        product.CategoryId
-                    })
-                .GroupJoin(
-                    _db.Categories.AsNoTracking(),
-                    item => item.CategoryId,
-                    category => category.Id,
-                    (item, categories) => new
-                    {
-                        item.ProductId,
-                        item.ProductName,
-                        item.Barcode,
-                        item.CurrentStock,
-                        item.MinStock,
-                        CategoryName = categories.Select(category => category.Name).FirstOrDefault() ?? "Uncategorized"
-                    })
+                        CategoryName = categoryName
+                    };
+                })
                 .OrderBy(item => item.CurrentStock)
                 .Take(5)
                 .Select(item => new CriticalStockAlertDto(
                     item.ProductId,
                     item.ProductName,
-                    item.Barcode,
+                    item.Barcode ?? "",
                     (int)decimal.Truncate(item.CurrentStock),
-                    (int)decimal.Truncate(item.MinStock),
+                    item.MinStock,
                     item.CategoryName))
-                .ToListAsync();
+                .ToList();
 
-            var inboundMovements = await _db.StockMovements
-                .AsNoTracking()
+            var inboundMovements = allStockMovements
                 .Where(movement => movement.StoreId == currentStoreId && movement.Type == MovementType.Inbound)
                 .OrderByDescending(movement => movement.CreatedAt)
                 .Take(10)
                 .Select(movement => new RecentMovementDto(
                     movement.Id,
-                    movement.Product.Name,
+                    activeProducts.FirstOrDefault(p => p.Id == movement.ProductId)?.Name ?? "",
                     "Inbound",
                     movement.Quantity,
                     movement.CreatedAt,
-                    movement.User != null ? movement.User.FullName : "System"))
-                .ToListAsync();
+                    movement.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == movement.UserId.Value)?.FullName ?? "System" : "System"))
+                .ToList();
 
-            var outboundMovementData = await _db.StockMovements
-                .AsNoTracking()
+            var outboundMovementData = allStockMovements
                 .Where(movement => movement.StoreId == currentStoreId && movement.Type == MovementType.Outbound)
                 .OrderByDescending(movement => movement.CreatedAt)
                 .Take(10)
                 .Select(movement => new RecentMovementDto(
                     movement.Id,
-                    movement.Product.Name,
+                    activeProducts.FirstOrDefault(p => p.Id == movement.ProductId)?.Name ?? "",
                     "Outbound",
                     movement.Quantity,
                     movement.CreatedAt,
-                    movement.User != null ? movement.User.FullName : "System"))
-                .ToListAsync();
+                    movement.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == movement.UserId.Value)?.FullName ?? "System" : "System"))
+                .ToList();
 
             var recentMovements = inboundMovements
                 .Concat(outboundMovementData)
@@ -121,27 +150,17 @@ public class DashboardService
                 .Take(10)
                 .ToList();
 
-            var categoryTotals = await _db.StoreInventories
-                .AsNoTracking()
-                .Where(inventory => inventory.StoreId == currentStoreId)
-                .Join(
-                    _db.Products.AsNoTracking(),
-                    inventory => inventory.ProductId,
-                    product => product.Id,
-                    (inventory, product) => new
+            var categoryTotals = storeInventories
+                .Select(inventory =>
+                {
+                    var product = activeProducts.FirstOrDefault(p => p.Id == inventory.ProductId);
+                    var categoryName = product != null && categoryLookup.TryGetValue(product.CategoryId, out var cn) ? cn : "Uncategorized";
+                    return new
                     {
                         inventory.Stock,
-                        product.CategoryId
-                    })
-                .GroupJoin(
-                    _db.Categories.AsNoTracking(),
-                    item => item.CategoryId,
-                    category => category.Id,
-                    (item, categories) => new
-                    {
-                        item.Stock,
-                        CategoryName = categories.Select(category => category.Name).FirstOrDefault() ?? "Uncategorized"
-                    })
+                        CategoryName = categoryName
+                    };
+                })
                 .GroupBy(item => item.CategoryName)
                 .Select(group => new
                 {
@@ -149,7 +168,7 @@ public class DashboardService
                     TotalStock = group.Sum(item => item.Stock)
                 })
                 .OrderByDescending(group => group.TotalStock)
-                .ToListAsync();
+                .ToList();
 
             var totalStock = categoryTotals.Sum(category => category.TotalStock);
             var stockByCategory = categoryTotals
@@ -176,23 +195,25 @@ public class DashboardService
             var thirtyDaysAgo = now.AddDays(-30);
             var sixtyDaysAgo = now.AddDays(-60);
 
-            var unitsSoldCurrentPeriod = await _db.SaleItems
-                .AsNoTracking()
-                .Where(saleItem => saleItem.Sale.StoreId == currentStoreId && saleItem.Sale.CreatedAt >= thirtyDaysAgo && saleItem.Sale.CreatedAt < now)
-                .Select(saleItem => (double?)saleItem.Quantity)
-                .SumAsync() ?? 0d;
+            var currentPeriodSaleIds = allSales
+                .Where(s => s.StoreId == currentStoreId && s.CreatedAt >= thirtyDaysAgo && s.CreatedAt < now)
+                .Select(s => s.Id)
+                .ToHashSet();
 
-            var unitsSoldPreviousPeriod = await _db.SaleItems
-                .AsNoTracking()
-                .Where(saleItem => saleItem.Sale.StoreId == currentStoreId && saleItem.Sale.CreatedAt >= sixtyDaysAgo && saleItem.Sale.CreatedAt < thirtyDaysAgo)
-                .Select(saleItem => (double?)saleItem.Quantity)
-                .SumAsync() ?? 0d;
+            var previousPeriodSaleIds = allSales
+                .Where(s => s.StoreId == currentStoreId && s.CreatedAt >= sixtyDaysAgo && s.CreatedAt < thirtyDaysAgo)
+                .Select(s => s.Id)
+                .ToHashSet();
 
-            var averageInventory = await _db.StoreInventories
-                .AsNoTracking()
-                .Where(inventory => inventory.StoreId == currentStoreId)
-                .Select(inventory => (double?)inventory.Stock)
-                .SumAsync() ?? 0d;
+            var unitsSoldCurrentPeriod = allSaleItems
+                .Where(si => currentPeriodSaleIds.Contains(si.SaleId))
+                .Sum(si => (double)si.Quantity);
+
+            var unitsSoldPreviousPeriod = allSaleItems
+                .Where(si => previousPeriodSaleIds.Contains(si.SaleId))
+                .Sum(si => (double)si.Quantity);
+
+            var averageInventory = (double)storeInventories.Sum(inventory => inventory.Stock);
 
             var turnoverRate = averageInventory > 0
                 ? decimal.Round((decimal)(unitsSoldCurrentPeriod / averageInventory), 2)
@@ -218,83 +239,65 @@ public class DashboardService
 
         else
         {
-            var totalSkuCount = await _db.Products
-                .AsNoTracking()
-                .CountAsync(p => p.IsActive);
+            var totalSkuCount = activeProducts.Count;
 
-            var inventoryValue = await _db.StoreInventories
-                .AsNoTracking()
-                .Join(
-                    _db.Products.AsNoTracking(),
-                    inventory => inventory.ProductId,
-                    product => product.Id,
-                    (inventory, product) => new { inventory.Stock, product.Price })
-                .Select(item => (decimal?)(item.Stock * item.Price))
-                .SumAsync() ?? 0m;
+            var inventoryValue = allInventories
+                .Select(inventory =>
+                {
+                    var product = activeProducts.FirstOrDefault(p => p.Id == inventory.ProductId);
+                    return inventory.Stock * (product?.Price ?? 0m);
+                })
+                .Sum();
 
-            var lowStockCount = await _db.StoreInventories
-                .AsNoTracking()
-                .CountAsync(inventory => inventory.Stock > 0 && inventory.Stock <= 10);
+            var lowStockCount = allInventories
+                .Count(inventory => inventory.Stock > 0 && inventory.Stock <= 10);
 
-            var outOfStockCount = await _db.StoreInventories
-                .AsNoTracking()
-                .CountAsync(inventory => inventory.Stock == 0);
+            var outOfStockCount = allInventories
+                .Count(inventory => inventory.Stock == 0);
 
-            var criticalStockAlerts = (await _db.StoreInventories
-                .AsNoTracking()
+            var criticalStockAlerts = allInventories
                 .Where(inventory => inventory.Stock <= 10)
-                .Join(
-                    _db.Products.AsNoTracking().Include(p => p.Category),
-                    inventory => inventory.ProductId,
-                    product => product.Id,
-                    (inventory, product) => new
-                    {
-                        product.Id,
-                        product.Name,
-                        product.Barcode,
-                        CurrentStock = inventory.Stock,
-                        MinStock = inventory.MinStock,
-                        CategoryName = product.Category != null ? product.Category.Name : "Uncategorized"
-                    })
+                .Select(inventory =>
+                {
+                    var product = activeProducts.FirstOrDefault(p => p.Id == inventory.ProductId);
+                    var categoryName = product != null && categoryLookup.TryGetValue(product.CategoryId, out var cn) ? cn : "Uncategorized";
+                    return new CriticalStockAlertDto(
+                        inventory.ProductId,
+                        product?.Name ?? "",
+                        product?.Barcode ?? "",
+                        (int)decimal.Truncate(inventory.Stock),
+                        inventory.MinStock,
+                        categoryName);
+                })
                 .OrderBy(item => item.CurrentStock)
                 .Take(5)
-                .ToListAsync())
-                .Select(p => new CriticalStockAlertDto(
-                    p.Id,
-                    p.Name,
-                    p.Barcode,
-                    (int)decimal.Truncate(p.CurrentStock),
-                    p.MinStock,
-                    p.CategoryName))
                 .ToList();
 
-            var inboundMovements = await _db.StockMovements
-                .AsNoTracking()
+            var inboundMovements = allStockMovements
                 .Where(sm => sm.Type == MovementType.Inbound)
                 .OrderByDescending(sm => sm.CreatedAt)
                 .Take(10)
                 .Select(sm => new RecentMovementDto(
                     sm.Id,
-                    sm.Product.Name,
+                    activeProducts.FirstOrDefault(p => p.Id == sm.ProductId)?.Name ?? "",
                     "Inbound",
                     sm.Quantity,
                     sm.CreatedAt,
-                    sm.User != null ? sm.User.FullName : "System"))
-                .ToListAsync();
+                    sm.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == sm.UserId.Value)?.FullName ?? "System" : "System"))
+                .ToList();
 
-            var outboundMovementData = await _db.StockMovements
-                .AsNoTracking()
+            var outboundMovementData = allStockMovements
                 .Where(movement => movement.Type == MovementType.Outbound)
                 .OrderByDescending(movement => movement.CreatedAt)
                 .Take(10)
                 .Select(movement => new RecentMovementDto(
                     movement.Id,
-                    movement.Product.Name,
+                    activeProducts.FirstOrDefault(p => p.Id == movement.ProductId)?.Name ?? "",
                     "Outbound",
                     movement.Quantity,
                     movement.CreatedAt,
-                    movement.User != null ? movement.User.FullName : "System"))
-                .ToListAsync();
+                    movement.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == movement.UserId.Value)?.FullName ?? "System" : "System"))
+                .ToList();
 
             var recentMovements = inboundMovements
                 .Concat(outboundMovementData)
@@ -302,17 +305,17 @@ public class DashboardService
                 .Take(10)
                 .ToList();
 
-            var categoryTotals = await _db.StoreInventories
-                .AsNoTracking()
-                .Join(
-                    _db.Products.AsNoTracking().Include(p => p.Category),
-                    inventory => inventory.ProductId,
-                    product => product.Id,
-                    (inventory, product) => new
+            var categoryTotals = allInventories
+                .Select(inventory =>
+                {
+                    var product = activeProducts.FirstOrDefault(p => p.Id == inventory.ProductId);
+                    var categoryName = product != null && categoryLookup.TryGetValue(product.CategoryId, out var cn) ? cn : "Uncategorized";
+                    return new
                     {
                         inventory.Stock,
-                        CategoryName = product.Category != null ? product.Category.Name : "Uncategorized"
-                    })
+                        CategoryName = categoryName
+                    };
+                })
                 .GroupBy(p => p.CategoryName)
                 .Select(group => new
                 {
@@ -320,7 +323,7 @@ public class DashboardService
                     TotalStock = group.Sum(product => product.Stock)
                 })
                 .OrderByDescending(group => group.TotalStock)
-                .ToListAsync();
+                .ToList();
 
             var totalStock = categoryTotals.Sum(category => category.TotalStock);
             var stockByCategory = categoryTotals
@@ -347,22 +350,25 @@ public class DashboardService
             var thirtyDaysAgo = now.AddDays(-30);
             var sixtyDaysAgo = now.AddDays(-60);
 
-            var unitsSoldCurrentPeriod = await _db.SaleItems
-                .AsNoTracking()
-                .Where(si => si.Sale.CreatedAt >= thirtyDaysAgo && si.Sale.CreatedAt < now)
-                .Select(si => (double?)si.Quantity)
-                .SumAsync() ?? 0d;
+            var currentPeriodSaleIds = allSales
+                .Where(s => s.CreatedAt >= thirtyDaysAgo && s.CreatedAt < now)
+                .Select(s => s.Id)
+                .ToHashSet();
 
-            var unitsSoldPreviousPeriod = await _db.SaleItems
-                .AsNoTracking()
-                .Where(si => si.Sale.CreatedAt >= sixtyDaysAgo && si.Sale.CreatedAt < thirtyDaysAgo)
-                .Select(si => (double?)si.Quantity)
-                .SumAsync() ?? 0d;
+            var previousPeriodSaleIds = allSales
+                .Where(s => s.CreatedAt >= sixtyDaysAgo && s.CreatedAt < thirtyDaysAgo)
+                .Select(s => s.Id)
+                .ToHashSet();
 
-            var averageInventory = await _db.StoreInventories
-                .AsNoTracking()
-                .Select(p => (double?)p.Stock)
-                .SumAsync() ?? 0d;
+            var unitsSoldCurrentPeriod = allSaleItems
+                .Where(si => currentPeriodSaleIds.Contains(si.SaleId))
+                .Sum(si => (double)si.Quantity);
+
+            var unitsSoldPreviousPeriod = allSaleItems
+                .Where(si => previousPeriodSaleIds.Contains(si.SaleId))
+                .Sum(si => (double)si.Quantity);
+
+            var averageInventory = (double)allInventories.Sum(p => p.Stock);
 
             var turnoverRate = averageInventory > 0
                 ? decimal.Round((decimal)(unitsSoldCurrentPeriod / averageInventory), 2)

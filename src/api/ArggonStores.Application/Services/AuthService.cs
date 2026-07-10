@@ -1,30 +1,32 @@
 using System.IdentityModel.Tokens.Jwt;
 using System.Security.Claims;
 using System.Text;
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
+using ArggonStores.Domain.Abstractions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.IdentityModel.Tokens;
 
-namespace ArggonStores.Api.Services;
+namespace ArggonStores.Application.Services;
 
-public class AuthService
+public class AuthService : IAuthService
 {
-    private readonly PosDbContext _context;
+    private readonly IUserRepository _userRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly IConfiguration _configuration;
 
-    public AuthService(PosDbContext context, IConfiguration configuration)
+    public AuthService(IUserRepository userRepository, IUnitOfWork unitOfWork, IConfiguration configuration)
     {
-        _context = context;
+        _userRepository = userRepository;
+        _unitOfWork = unitOfWork;
         _configuration = configuration;
     }
 
     public async Task<LoginResponse?> LoginAsync(LoginRequest request)
     {
-        var user = await _context.Users
-            .FirstOrDefaultAsync(u => u.Username == request.Username && u.IsActive);
+        var user = await _userRepository.GetByUsernameAsync(request.Username);
 
-        if (user == null)
+        if (user == null || !user.IsActive)
             return null;
 
         if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))

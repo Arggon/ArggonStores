@@ -1,21 +1,37 @@
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace ArggonStores.Application.Services;
 
-public class SaleService
+public class SaleService : ISaleService
 {
-    private readonly PosDbContext _context;
+    private readonly ISaleRepository _saleRepository;
+    private readonly IStoreInventoryRepository _storeInventoryRepository;
+    private readonly IStockMovementRepository _stockMovementRepository;
     private readonly IStoreProductPriceResolver _priceResolver;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly IUserRepository _userRepository;
+    private readonly IProductRepository _productRepository;
 
-    public SaleService(PosDbContext context, IStoreProductPriceResolver priceResolver)
+    public SaleService(
+        ISaleRepository saleRepository,
+        IStoreInventoryRepository storeInventoryRepository,
+        IStockMovementRepository stockMovementRepository,
+        IStoreProductPriceResolver priceResolver,
+        IUnitOfWork unitOfWork,
+        IUserRepository userRepository,
+        IProductRepository productRepository)
     {
-        _context = context;
+        _saleRepository = saleRepository;
+        _storeInventoryRepository = storeInventoryRepository;
+        _stockMovementRepository = stockMovementRepository;
         _priceResolver = priceResolver;
+        _unitOfWork = unitOfWork;
+        _userRepository = userRepository;
+        _productRepository = productRepository;
     }
 
     public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId)
@@ -26,30 +42,20 @@ public class SaleService
             return new CreateSaleResult(existingSale, false);
         }
 
-        var supportsTransaction = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
-        IDbContextTransaction? transaction = null;
         Sale? sale = null;
 
         try
         {
-            if (supportsTransaction && _context.Database.CurrentTransaction == null)
-            {
-                transaction = await _context.Database.BeginTransactionAsync();
-            }
-
             var now = DateTime.UtcNow;
             var startOfDay = now.Date;
             var endOfDay = startOfDay.AddDays(1);
 
-            var cashierName = await _context.Users
-                .Where(u => u.Id == cashierId)
-                .Select(u => u.FullName)
-                .FirstOrDefaultAsync() ?? "Unknown";
+            var user = await _userRepository.GetByIdAsync(cashierId);
+            var cashierName = user?.FullName ?? "Unknown";
 
             var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
-            var products = await _context.Products
-                .Where(p => productIds.Contains(p.Id))
-                .ToDictionaryAsync(p => p.Id);
+            var allProducts = await _productRepository.GetAllAsync();
+            var products = allProducts.Where(p => productIds.Contains(p.Id)).ToDictionary(p => p.Id);
 
             var resolvedPrices = storeId != Guid.Empty
                 ? await _priceResolver.GetPricesAsync(productIds, storeId)
@@ -64,22 +70,25 @@ public class SaleService
                 return 0m;
             }
 
-            var inventoryQuery = _context.StoreInventories
-                .Where(si => productIds.Contains(si.ProductId));
-
+            List<StoreInventory> inventories;
             if (storeId != Guid.Empty)
             {
-                inventoryQuery = inventoryQuery.Where(si => si.StoreId == storeId);
+                inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId, productIds);
+            }
+            else
+            {
+                var allInventories = await _storeInventoryRepository.GetAllAsync();
+                inventories = allInventories.Where(si => productIds.Contains(si.ProductId)).ToList();
             }
 
-            var inventories = await inventoryQuery.ToListAsync();
-
-            var receiptSequence = await _context.Sales.CountAsync(s => s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay) + 1;
+            var allSales = await _saleRepository.GetAllAsync();
+            var receiptSequence = allSales.Count(s => s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay) + 1;
             var receiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}";
 
             var saleItems = new List<SaleItem>();
             decimal subtotal = 0m;
             decimal taxBase = 0m;
+            var modifiedInventories = new List<StoreInventory>();
 
             foreach (var requestItem in request.Items)
             {
@@ -138,8 +147,9 @@ public class SaleService
                     var inventory = inventories.First(si => si.StoreId == storeId && si.ProductId == product.Id);
                     inventory.Stock = Math.Max(0m, inventory.Stock - requestItem.Quantity);
                     inventory.UpdatedAt = now;
+                    modifiedInventories.Add(inventory);
 
-                    _context.StockMovements.Add(new StockMovement
+                    await _stockMovementRepository.AddAsync(new StockMovement
                     {
                         Id = Guid.NewGuid(),
                         ProductId = product.Id,
@@ -182,38 +192,16 @@ public class SaleService
                 Items = saleItems
             };
 
-            await _context.Sales.AddAsync(sale);
-            await _context.SaveChangesAsync();
-
-            if (transaction is not null)
+            await _saleRepository.AddAsync(sale);
+            foreach (var inv in modifiedInventories)
             {
-                await transaction.CommitAsync();
+                _storeInventoryRepository.Update(inv);
             }
+            await _unitOfWork.SaveChangesAsync();
         }
-        catch (DbUpdateConcurrencyException)
+        catch (Exception ex) when (ex.GetType().Name == "DbUpdateConcurrencyException")
         {
-            if (transaction is not null)
-            {
-                await transaction.RollbackAsync();
-            }
-
             throw new InvalidOperationException("The product stock was modified by another transaction. Please try again.");
-        }
-        catch
-        {
-            if (transaction is not null)
-            {
-                await transaction.RollbackAsync();
-            }
-
-            throw;
-        }
-        finally
-        {
-            if (transaction is not null)
-            {
-                await transaction.DisposeAsync();
-            }
         }
 
         var createdSale = await GetSaleByIdAsync(sale!.Id)
@@ -224,20 +212,11 @@ public class SaleService
 
     public async Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId)
     {
-        var supportsTransaction = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
-        IDbContextTransaction? transaction = null;
         var now = DateTime.UtcNow;
 
         try
         {
-            if (supportsTransaction && _context.Database.CurrentTransaction == null)
-            {
-                transaction = await _context.Database.BeginTransactionAsync();
-            }
-
-            var sale = await _context.Sales
-                .Include(s => s.Items)
-                .SingleOrDefaultAsync(s => s.Id == saleId);
+            var sale = await _saleRepository.GetWithItemsAsync(saleId);
 
             if (sale is null)
             {
@@ -250,21 +229,20 @@ public class SaleService
             }
 
             sale.Status = SaleStatus.Voided;
-            
 
             foreach (var item in sale.Items)
             {
                 if (sale.StoreId.HasValue && sale.StoreId.Value != Guid.Empty)
                 {
-                    var inventory = await _context.StoreInventories
-                        .FirstOrDefaultAsync(si => si.StoreId == sale.StoreId.Value && si.ProductId == item.ProductId);
+                    var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(sale.StoreId.Value, item.ProductId);
 
                     if (inventory is not null)
                     {
                         inventory.Stock += item.Quantity;
                         inventory.UpdatedAt = now;
+                        _storeInventoryRepository.Update(inventory);
 
-                        _context.StockMovements.Add(new StockMovement
+                        await _stockMovementRepository.AddAsync(new StockMovement
                         {
                             Id = Guid.NewGuid(),
                             ProductId = item.ProductId,
@@ -279,39 +257,14 @@ public class SaleService
                 }
             }
 
-            await _context.SaveChangesAsync();
-
-            if (transaction is not null)
-            {
-                await transaction.CommitAsync();
-            }
+            _saleRepository.Update(sale);
+            await _unitOfWork.SaveChangesAsync();
 
             return MapSaleResponse(sale);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (Exception ex) when (ex.GetType().Name == "DbUpdateConcurrencyException")
         {
-            if (transaction is not null)
-            {
-                await transaction.RollbackAsync();
-            }
-
             throw new InvalidOperationException("The product stock was modified by another transaction. Please try again.");
-        }
-        catch
-        {
-            if (transaction is not null)
-            {
-                await transaction.RollbackAsync();
-            }
-
-            throw;
-        }
-        finally
-        {
-            if (transaction is not null)
-            {
-                await transaction.DisposeAsync();
-            }
         }
     }
 
@@ -323,43 +276,12 @@ public class SaleService
         DateTime? toDate,
         Guid? storeId = null)
     {
-        var query = _context.Sales
-            .AsNoTracking()
-            .Include(s => s.Items)
-            .Where(s => s.Status != SaleStatus.PendingSync)
-            .Where(s => storeId == null || s.StoreId == storeId);
-
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var lower = search.ToLower();
-            query = query.Where(s => s.ReceiptNumber.ToLower().Contains(lower) 
-                || (s.CashierName != null && s.CashierName.ToLower().Contains(lower)));
-        }
-
-        if (fromDate.HasValue)
-        {
-            var from = DateTime.SpecifyKind(fromDate.Value.Date, DateTimeKind.Utc);
-            query = query.Where(s => s.CreatedAt >= from);
-        }
-
-        if (toDate.HasValue)
-        {
-            var to = DateTime.SpecifyKind(toDate.Value.Date.AddDays(1), DateTimeKind.Utc);
-            query = query.Where(s => s.CreatedAt < to);
-        }
-
-        var total = await query.CountAsync();
-
-        var items = await query
-            .OrderByDescending(s => s.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .Select(s => MapSaleResponse(s))
-            .ToListAsync();
+        var (items, total) = await _saleRepository.GetSalesPaginatedAsync(
+            search, page, pageSize, fromDate, toDate, storeId);
 
         return new PaginatedResponse<SaleResponse>
         {
-            Items = items,
+            Items = items.Select(MapSaleResponse).ToList(),
             Page = page,
             PageSize = pageSize,
             TotalCount = total
@@ -373,18 +295,19 @@ public class SaleService
         var prevMonthStart = currentStart.AddMonths(-1);
         var prevMonthEnd = prevMonthStart.AddDays(now.Day);
 
-        var currentSales = await _context.Sales
+        var allSales = await _saleRepository.GetAllAsync();
+        var currentSales = allSales
             .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= currentStart && s.CreatedAt < now)
             .Where(s => storeId == null || s.StoreId == storeId)
-            .ToListAsync();
+            .ToList();
         var currentRevenue = currentSales.Sum(s => s.Total);
         var currentCount = currentSales.Count;
         var currentAvg = currentCount > 0 ? currentRevenue / currentCount : 0m;
 
-        var prevSales = await _context.Sales
+        var prevSales = allSales
             .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= prevMonthStart && s.CreatedAt < prevMonthEnd)
             .Where(s => storeId == null || s.StoreId == storeId)
-            .ToListAsync();
+            .ToList();
         var prevRevenue = prevSales.Sum(s => s.Total);
         var prevCount = prevSales.Count;
         var prevAvg = prevCount > 0 ? prevRevenue / prevCount : 0m;
@@ -393,8 +316,8 @@ public class SaleService
         decimal? transactionChange = prevCount > 0 ? ((decimal)(currentCount - prevCount) / prevCount) * 100 : null;
         decimal? avgChange = prevAvg > 0 ? ((currentAvg - prevAvg) / prevAvg) * 100 : null;
 
-        var lowStockCount = await _context.StoreInventories
-            .CountAsync(si => (storeId == null || si.StoreId == storeId) && si.Stock > 0 && si.Stock < 10);
+        var lowStockItems = await _storeInventoryRepository.GetLowStockAsync(storeId, 10);
+        var lowStockCount = lowStockItems.Count(si => si.Stock > 0);
 
         return new SalesStatsResponse
         {
@@ -410,43 +333,28 @@ public class SaleService
 
     public async Task<SaleResponse?> GetSaleByIdAsync(Guid id)
     {
-        var sale = await _context.Sales
-            .AsNoTracking()
-            .Include(s => s.Items)
-            .Include(s => s.Cashier)
-            .SingleOrDefaultAsync(s => s.Id == id);
-
+        var sale = await _saleRepository.GetWithItemsAsync(id);
         return sale is null ? null : MapSaleResponse(sale);
     }
 
     public async Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId)
     {
-        var sale = await _context.Sales
-            .AsNoTracking()
-            .Include(s => s.Items)
-            .Include(s => s.Cashier)
-            .SingleOrDefaultAsync(s => s.ExternalId == externalId);
-
-        return sale is null ? null : MapSaleResponse(sale);
+        var sale = await _saleRepository.GetByExternalIdAsync(externalId);
+        if (sale is null) return null;
+        var saleWithItems = await _saleRepository.GetWithItemsAsync(sale.Id);
+        return saleWithItems is null ? null : MapSaleResponse(saleWithItems);
     }
 
     public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId)
     {
-        var supportsTransaction = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
-        IDbContextTransaction? transaction = null;
-
         try
         {
-            if (supportsTransaction && _context.Database.CurrentTransaction == null)
-            {
-                transaction = await _context.Database.BeginTransactionAsync();
-            }
-
             var now = DateTime.UtcNow;
             var startOfDay = now.Date;
             var endOfDay = startOfDay.AddDays(1);
 
-            var receiptSequence = await _context.Sales.CountAsync(s => s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay) + 1;
+            var allSales = await _saleRepository.GetAllAsync();
+            var receiptSequence = allSales.Count(s => s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay) + 1;
 
             var saleItems = order.Items.Select(item => new SaleItem
             {
@@ -467,7 +375,8 @@ public class SaleService
             if (!string.IsNullOrEmpty(processedByUserId) && Guid.TryParse(processedByUserId, out var parsedGuid))
             {
                 cashierId = parsedGuid;
-                cashierName = await _context.Users.Where(u => u.Id == parsedGuid).Select(u => u.FullName).FirstOrDefaultAsync();
+                var user = await _userRepository.GetByIdAsync(parsedGuid);
+                cashierName = user?.FullName;
             }
 
             var sale = new Sale
@@ -490,11 +399,11 @@ public class SaleService
                 Items = saleItems
             };
 
-            await _context.Sales.AddAsync(sale);
+            await _saleRepository.AddAsync(sale);
 
             foreach (var item in order.Items)
             {
-                _context.StockMovements.Add(new StockMovement
+                await _stockMovementRepository.AddAsync(new StockMovement
                 {
                     Id = Guid.NewGuid(),
                     ProductId = item.ProductId,
@@ -507,30 +416,13 @@ public class SaleService
                 });
             }
 
-            await _context.SaveChangesAsync();
-
-            if (transaction is not null)
-            {
-                await transaction.CommitAsync();
-            }
+            await _unitOfWork.SaveChangesAsync();
 
             return MapSaleResponse(sale);
         }
         catch
         {
-            if (transaction is not null)
-            {
-                await transaction.RollbackAsync();
-            }
-
             throw;
-        }
-        finally
-        {
-            if (transaction is not null)
-            {
-                await transaction.DisposeAsync();
-            }
         }
     }
 
@@ -564,7 +456,8 @@ public class SaleService
             Status = sale.Status.ToString(),
             CreatedAt = sale.CreatedAt,
             Source = sale.Source,
-            PaymentMethod = sale.PaymentMethod
+            PaymentMethod = sale.PaymentMethod,
+            StoreId = sale.StoreId
         };
     }
 

@@ -1,0 +1,19 @@
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArggonStores.Infrastructure.Repositories;
+
+public class PaymentTransactionRepository : Repository<PaymentTransaction>, IPaymentTransactionRepository
+{
+    public PaymentTransactionRepository(PosDbContext context) : base(context)
+    {
+    }
+
+    public async Task<PaymentTransaction?> GetByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default)
+    {
+        return await _context.PaymentTransactions
+            .FirstOrDefaultAsync(pt => pt.EcommerceOrderId == orderId, cancellationToken);
+    }
+}

@@ -4,6 +4,8 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Infrastructure.Repositories;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
@@ -18,6 +20,21 @@ public class StoreServiceTests
         var databaseName = $"StoreServiceTests_{Guid.NewGuid()}";
         services.AddDbContext<PosDbContext>(options =>
             options.UseInMemoryDatabase(databaseName));
+        services.AddScoped<IStoreRepository, StoreRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<ISaleRepository, SaleRepository>();
+        services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
+        services.AddScoped<IStockMovementRepository, StockMovementRepository>();
+        services.AddScoped<ICartRepository, CartRepository>();
+        services.AddScoped<IStoreProductRepository, StoreProductRepository>();
+        services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
+        services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
+        services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+        services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
         services.AddScoped<StoreService>();
         services.AddScoped<StoreProductService>();
         _services = services.BuildServiceProvider();

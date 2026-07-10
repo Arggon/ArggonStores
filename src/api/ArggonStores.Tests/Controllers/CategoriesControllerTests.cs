@@ -13,6 +13,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Infrastructure.Repositories;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
@@ -58,6 +60,21 @@ public class CategoriesControllerTests : IAsyncLifetime
                     var dbName = $"CategoriesTestDb_{Guid.NewGuid()}";
                     services.AddDbContext<PosDbContext>(options =>
                         options.UseInMemoryDatabase(dbName));
+                    services.AddScoped<IStoreRepository, StoreRepository>();
+                    services.AddScoped<IUserRepository, UserRepository>();
+                    services.AddScoped<IProductRepository, ProductRepository>();
+                    services.AddScoped<ICategoryRepository, CategoryRepository>();
+                    services.AddScoped<ISaleRepository, SaleRepository>();
+                    services.AddScoped<IOrderRepository, OrderRepository>();
+                    services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
+                    services.AddScoped<IStockMovementRepository, StockMovementRepository>();
+                    services.AddScoped<ICartRepository, CartRepository>();
+                    services.AddScoped<IStoreProductRepository, StoreProductRepository>();
+                    services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
+                    services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
+                    services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
+                    services.AddScoped<IUnitOfWork, UnitOfWork>();
+                    services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
                 });
             });
     }

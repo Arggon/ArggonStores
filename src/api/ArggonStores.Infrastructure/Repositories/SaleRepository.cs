@@ -1,0 +1,103 @@
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArggonStores.Infrastructure.Repositories;
+
+public class SaleRepository : Repository<Sale>, ISaleRepository
+{
+    public SaleRepository(PosDbContext context) : base(context)
+    {
+    }
+
+    public async Task<(List<Sale> Items, int TotalCount)> GetSalesPaginatedAsync(
+        string? search, int page, int pageSize, DateTime? fromDate, DateTime? toDate, Guid? storeId, CancellationToken cancellationToken = default)
+    {
+        var query = _context.Sales
+            .AsNoTracking()
+            .AsQueryable();
+
+        if (storeId.HasValue)
+            query = query.Where(s => s.StoreId == storeId.Value);
+
+        if (fromDate.HasValue)
+            query = query.Where(s => s.CreatedAt >= fromDate.Value);
+
+        if (toDate.HasValue)
+            query = query.Where(s => s.CreatedAt <= toDate.Value);
+
+        query = query.Where(s => s.Status != SaleStatus.PendingSync);
+
+        if (!string.IsNullOrWhiteSpace(search))
+            query = query.Where(s => s.ReceiptNumber.ToLower().Contains(search.ToLower()) || s.ExternalId.ToString().Contains(search));
+
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var items = await query
+            .OrderByDescending(s => s.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
+    public async Task<Sale?> GetByExternalIdAsync(Guid externalId, CancellationToken cancellationToken = default)
+    {
+        return await _context.Sales
+            .AsNoTracking()
+            .FirstOrDefaultAsync(s => s.ExternalId == externalId, cancellationToken);
+    }
+
+    public async Task<(int TotalSales, decimal TotalRevenue, decimal AverageTicket)> GetStatsAsync(Guid? storeId, CancellationToken cancellationToken = default)
+    {
+        var query = _context.Sales
+            .AsNoTracking();
+
+        if (storeId.HasValue)
+            query = query.Where(s => s.StoreId == storeId.Value);
+
+        var stats = await query
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                TotalSales = g.Count(),
+                TotalRevenue = g.Sum(s => s.Total),
+                AverageTicket = g.Average(s => s.Total)
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (stats == null)
+            return (0, 0m, 0m);
+
+        return (stats.TotalSales, stats.TotalRevenue, stats.AverageTicket);
+    }
+
+    public async Task<List<Sale>> GetByStorePaginatedAsync(Guid storeId, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        return await _context.Sales
+            .AsNoTracking()
+            .Where(s => s.StoreId == storeId)
+            .OrderByDescending(s => s.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<Sale?> GetWithItemsAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return await _context.Sales
+            .AsNoTracking()
+            .Include(s => s.Items)
+            .FirstOrDefaultAsync(s => s.Id == id, cancellationToken);
+    }
+
+    public async Task<int> GetReceiptSequenceAsync(Guid storeId, CancellationToken cancellationToken = default)
+    {
+        return await _context.Sales
+            .Where(s => s.StoreId == storeId)
+            .CountAsync(cancellationToken) + 1;
+    }
+}

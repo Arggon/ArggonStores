@@ -1,0 +1,10 @@
+using ArggonStores.Domain.Entities;
+
+namespace ArggonStores.Domain.Abstractions;
+
+public interface ICartRepository : IRepository<EcommerceCart>
+{
+    Task<EcommerceCart?> GetWithItemsAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<List<EcommerceCart>> GetByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default);
+    Task DeleteCartItemsRawAsync(Guid cartId, CancellationToken cancellationToken = default);
+}

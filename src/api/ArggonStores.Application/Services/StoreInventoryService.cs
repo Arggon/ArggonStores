@@ -1,37 +1,54 @@
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Application.Services;
 
-public class StoreInventoryService
+public class StoreInventoryService : IStoreInventoryService
 {
-    private readonly PosDbContext _context;
+    private readonly IStoreInventoryRepository _storeInventoryRepository;
+    private readonly IStoreProductRepository _storeProductRepository;
+    private readonly IStockMovementRepository _stockMovementRepository;
+    private readonly IStoreRepository _storeRepository;
+    private readonly IProductRepository _productRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
-    public StoreInventoryService(PosDbContext context)
+    public StoreInventoryService(
+        IStoreInventoryRepository storeInventoryRepository,
+        IStoreProductRepository storeProductRepository,
+        IStockMovementRepository stockMovementRepository,
+        IStoreRepository storeRepository,
+        IProductRepository productRepository,
+        IUnitOfWork unitOfWork)
     {
-        _context = context;
+        _storeInventoryRepository = storeInventoryRepository;
+        _storeProductRepository = storeProductRepository;
+        _stockMovementRepository = stockMovementRepository;
+        _storeRepository = storeRepository;
+        _productRepository = productRepository;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<List<InventoryDto>> GetInventoryAsync(Guid storeId)
     {
-        var storeExists = await _context.Stores.AnyAsync(s => s.Id == storeId);
-        if (!storeExists)
+        var store = await _storeRepository.GetByIdAsync(storeId);
+        if (store is null)
             throw new InvalidOperationException("Store not found.");
 
-        var inventory = await _context.StoreInventories
-            .Where(i => i.StoreId == storeId)
-            .Join(
-                _context.Products,
-                i => i.ProductId,
-                p => p.Id,
-                (i, p) => new { Inventory = i, ProductName = p.Name })
-            .AsNoTracking()
-            .ToListAsync();
+        var allInventories = await _storeInventoryRepository.GetAllAsync();
+        var inventories = allInventories.Where(i => i.StoreId == storeId).ToList();
 
-        return inventory.Select(x => new InventoryDto
+        var allProducts = await _productRepository.GetAllAsync();
+
+        var inventoryData = inventories.Join(
+            allProducts,
+            i => i.ProductId,
+            p => p.Id,
+            (i, p) => new { Inventory = i, ProductName = p.Name }).ToList();
+
+        return inventoryData.Select(x => new InventoryDto
         {
             ProductId = x.Inventory.ProductId,
             ProductName = x.ProductName,
@@ -43,30 +60,24 @@ public class StoreInventoryService
 
     public async Task<InventoryDto?> GetInventoryItemAsync(Guid storeId, Guid productId)
     {
-        var storeExists = await _context.Stores.AnyAsync(s => s.Id == storeId);
-        if (!storeExists)
+        var store = await _storeRepository.GetByIdAsync(storeId);
+        if (store is null)
             throw new InvalidOperationException("Store not found.");
 
-        var inventory = await _context.StoreInventories
-            .Where(i => i.StoreId == storeId && i.ProductId == productId)
-            .Join(
-                _context.Products,
-                i => i.ProductId,
-                p => p.Id,
-                (i, p) => new { Inventory = i, ProductName = p.Name })
-            .AsNoTracking()
-            .FirstOrDefaultAsync();
+        var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId, productId);
 
         if (inventory is null)
             return null;
 
+        var product = await _productRepository.GetByIdAsync(productId);
+
         return new InventoryDto
         {
-            ProductId = inventory.Inventory.ProductId,
-            ProductName = inventory.ProductName,
-            Stock = inventory.Inventory.Stock,
-            MinStock = inventory.Inventory.MinStock,
-            UpdatedAt = inventory.Inventory.UpdatedAt
+            ProductId = inventory.ProductId,
+            ProductName = product?.Name ?? "",
+            Stock = inventory.Stock,
+            MinStock = inventory.MinStock,
+            UpdatedAt = inventory.UpdatedAt
         };
     }
 
@@ -74,22 +85,20 @@ public class StoreInventoryService
     {
         var now = DateTime.UtcNow;
 
-        var storeExists = await _context.Stores.AnyAsync(s => s.Id == storeId);
-        if (!storeExists)
+        var store = await _storeRepository.GetByIdAsync(storeId);
+        if (store is null)
             throw new InvalidOperationException("Store not found.");
 
-        var product = await _context.Products.FindAsync(productId);
+        var product = await _productRepository.GetByIdAsync(productId);
         if (product is null)
             throw new InvalidOperationException("Product not found.");
 
-        var storeProduct = await _context.StoreProducts
-            .FirstOrDefaultAsync(sp => sp.StoreId == storeId && sp.ProductId == productId && sp.IsActive);
+        var storeProduct = await _storeProductRepository.GetByStoreAndProductAsync(storeId, productId);
 
-        if (storeProduct is null)
+        if (storeProduct is null || !storeProduct.IsActive)
             throw new InvalidOperationException("Product is not linked to this store.");
 
-        var inventory = await _context.StoreInventories
-            .FirstOrDefaultAsync(i => i.StoreId == storeId && i.ProductId == productId);
+        var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId, productId);
 
         var isNewInventory = inventory is null;
         var previousStock = inventory?.Stock ?? 0m;
@@ -105,13 +114,14 @@ public class StoreInventoryService
                 MinStock = dto.MinStock,
                 UpdatedAt = now
             };
-            _context.StoreInventories.Add(inventory);
+            await _storeInventoryRepository.AddAsync(inventory);
         }
         else
         {
             inventory.Stock = dto.Stock;
             inventory.MinStock = dto.MinStock;
             inventory.UpdatedAt = now;
+            _storeInventoryRepository.Update(inventory);
         }
 
         if (isNewInventory || previousStock != dto.Stock)
@@ -144,7 +154,7 @@ public class StoreInventoryService
                 }
             }
 
-            _context.StockMovements.Add(new StockMovement
+            await _stockMovementRepository.AddAsync(new StockMovement
             {
                 Id = Guid.NewGuid(),
                 ProductId = productId,
@@ -157,7 +167,7 @@ public class StoreInventoryService
             });
         }
 
-        await _context.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync();
 
         return new InventoryDto
         {

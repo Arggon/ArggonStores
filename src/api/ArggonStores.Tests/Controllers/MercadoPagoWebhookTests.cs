@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ArggonStores.Application.Services;
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
@@ -187,7 +187,7 @@ public class MercadoPagoWebhookTests : IAsyncLifetime
         // simulate the processing directly to verify the full flow works.
         using (var scope = _factory.Services.CreateScope())
         {
-            var orderService = scope.ServiceProvider.GetRequiredService<OrderService>();
+            var orderService = scope.ServiceProvider.GetRequiredService<IOrderService>();
             await orderService.UpdatePaymentStatusAsync(OrderId, "54321", "Paid");
         }
 

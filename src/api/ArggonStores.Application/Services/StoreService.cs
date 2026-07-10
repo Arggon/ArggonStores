@@ -1,24 +1,28 @@
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Application.Services;
 
-public class StoreService
+public class StoreService : IStoreService
 {
-    private readonly PosDbContext _context;
+    private readonly IStoreRepository _storeRepository;
+    private readonly IUserRepository _userRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
-    public StoreService(PosDbContext context)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IUnitOfWork unitOfWork)
     {
-        _context = context;
+        _storeRepository = storeRepository;
+        _userRepository = userRepository;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<List<StoreSummaryDto>> GetAllAsync()
     {
-        return await _context.Stores
-            .AsNoTracking()
+        var stores = await _storeRepository.GetAllAsync();
+        return stores
             .OrderBy(s => s.Name)
             .Select(s => new StoreSummaryDto
             {
@@ -29,13 +33,13 @@ public class StoreService
                 Subdomain = s.Subdomain,
                 IsActive = s.IsActive
             })
-            .ToListAsync();
+            .ToList();
     }
 
     public async Task<List<StoreSummaryDto>> GetActiveStoresAsync()
     {
-        return await _context.Stores
-            .AsNoTracking()
+        var stores = await _storeRepository.GetAllAsync();
+        return stores
             .Where(s => s.IsActive)
             .OrderBy(s => s.Name)
             .Select(s => new StoreSummaryDto
@@ -47,14 +51,12 @@ public class StoreService
                 Subdomain = s.Subdomain,
                 IsActive = s.IsActive
             })
-            .ToListAsync();
+            .ToList();
     }
 
     public async Task<StoreDto?> GetByIdAsync(Guid id)
     {
-        var store = await _context.Stores
-            .AsNoTracking()
-            .SingleOrDefaultAsync(s => s.Id == id);
+        var store = await _storeRepository.GetByIdAsync(id);
 
         if (store is null)
             return null;
@@ -64,11 +66,9 @@ public class StoreService
 
     public async Task<StoreDto?> GetBySubdomainAsync(string subdomain)
     {
-        var store = await _context.Stores
-            .AsNoTracking()
-            .SingleOrDefaultAsync(s => s.Subdomain == subdomain && s.IsActive);
+        var store = await _storeRepository.GetBySubdomainAsync(subdomain);
 
-        if (store is null)
+        if (store is null || !store.IsActive)
             return null;
 
         return MapToDto(store);
@@ -85,8 +85,8 @@ public class StoreService
         if (string.IsNullOrWhiteSpace(request.Subdomain))
             throw new InvalidOperationException("Store subdomain is required.");
 
-        var subdomainExists = await _context.Stores.AnyAsync(s => s.Subdomain == request.Subdomain);
-        if (subdomainExists)
+        var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain);
+        if (existingStore is not null)
             throw new InvalidOperationException("A store with this subdomain already exists.");
 
         var shouldCreateOwner = !string.IsNullOrWhiteSpace(request.OwnerUsername)
@@ -96,8 +96,8 @@ public class StoreService
         {
             ValidateOwnerCredentials(request);
 
-            var usernameExists = await _context.Users.AnyAsync(u => u.Username == request.OwnerUsername);
-            if (usernameExists)
+            var existingUser = await _userRepository.GetByUsernameAsync(request.OwnerUsername!);
+            if (existingUser is not null)
                 throw new InvalidOperationException("A user with this username already exists.");
         }
 
@@ -118,14 +118,14 @@ public class StoreService
             UpdatedAt = DateTime.UtcNow
         };
 
-        _context.Stores.Add(store);
+        await _storeRepository.AddAsync(store);
 
         if (shouldCreateOwner)
         {
-            _context.Users.Add(CreateOwnerUser(request, store.Id));
+            await _userRepository.AddAsync(CreateOwnerUser(request, store.Id));
         }
 
-        await _context.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync();
 
         return MapToDto(store);
     }
@@ -143,12 +143,12 @@ public class StoreService
 
         ValidateOwnerCredentials(request);
 
-        var subdomainExists = await _context.Stores.AnyAsync(s => s.Subdomain == request.Subdomain);
-        if (subdomainExists)
+        var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain);
+        if (existingStore is not null)
             throw new InvalidOperationException("A store with this subdomain already exists.");
 
-        var usernameExists = await _context.Users.AnyAsync(u => u.Username == request.OwnerUsername);
-        if (usernameExists)
+        var existingUser = await _userRepository.GetByUsernameAsync(request.OwnerUsername!);
+        if (existingUser is not null)
             throw new InvalidOperationException("A user with this username already exists.");
 
         var store = new Store
@@ -168,12 +168,12 @@ public class StoreService
             UpdatedAt = DateTime.UtcNow
         };
 
-        _context.Stores.Add(store);
+        await _storeRepository.AddAsync(store);
 
         var owner = CreateOwnerUser(request, store.Id);
 
-        _context.Users.Add(owner);
-        await _context.SaveChangesAsync();
+        await _userRepository.AddAsync(owner);
+        await _unitOfWork.SaveChangesAsync();
 
         return new RegisterStoreResponseDto
         {
@@ -184,7 +184,7 @@ public class StoreService
 
     public async Task<StoreDto?> UpdateAsync(Guid id, UpdateStoreDto request)
     {
-        var store = await _context.Stores.FindAsync(id);
+        var store = await _storeRepository.GetByIdAsync(id);
         if (store is null)
             return null;
 
@@ -214,9 +214,8 @@ public class StoreService
 
         if (!string.IsNullOrWhiteSpace(request.Subdomain))
         {
-            var subdomainExists = await _context.Stores
-                .AnyAsync(s => s.Subdomain == request.Subdomain && s.Id != id);
-            if (subdomainExists)
+            var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain);
+            if (existingStore is not null && existingStore.Id != id)
                 throw new InvalidOperationException("A store with this subdomain already exists.");
 
             store.Subdomain = request.Subdomain;
@@ -224,21 +223,23 @@ public class StoreService
 
         store.UpdatedAt = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        _storeRepository.Update(store);
+        await _unitOfWork.SaveChangesAsync();
 
         return MapToDto(store);
     }
 
     public async Task<bool> DeleteAsync(Guid id)
     {
-        var store = await _context.Stores.FindAsync(id);
+        var store = await _storeRepository.GetByIdAsync(id);
         if (store is null)
             return false;
 
         store.IsActive = false;
         store.UpdatedAt = DateTime.UtcNow;
 
-        await _context.SaveChangesAsync();
+        _storeRepository.Update(store);
+        await _unitOfWork.SaveChangesAsync();
         return true;
     }
 

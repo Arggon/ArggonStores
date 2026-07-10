@@ -1,9 +1,8 @@
 using System.Security.Claims;
-using ArggonStores.Application.Services;
-using ArggonStores.Infrastructure.Data;
+using ArggonStores.Application.Abstractions;
+using ArggonStores.Domain.Abstractions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -12,44 +11,34 @@ namespace ArggonStores.Api.Controllers;
 [Authorize(Roles = "Manager")]
 public class DashboardController : ControllerBase
 {
-    private readonly DashboardService _dashboardService;
-    private readonly PosDbContext _context;
+    private readonly IDashboardService _dashboardService;
+    private readonly IUserRepository _userRepository;
 
-    public DashboardController(DashboardService dashboardService, PosDbContext context)
+    public DashboardController(IDashboardService dashboardService, IUserRepository userRepository)
     {
         _dashboardService = dashboardService;
-        _context = context;
+        _userRepository = userRepository;
+    }
+
+    private async Task<Guid?> GetCurrentUserStoreIdAsync()
+    {
+        var userIdValue = User.FindFirstValue("UserId")
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userIdValue is null || !Guid.TryParse(userIdValue, out var userId))
+            return null;
+        var user = await _userRepository.GetByIdAsync(userId);
+        return user?.StoreId;
     }
 
     [HttpGet("stats")]
     public async Task<IActionResult> GetStats()
     {
-        if (!await _context.Stores.AnyAsync())
-        {
-            var legacyResult = await _dashboardService.GetStatsAsync();
-            return Ok(legacyResult);
-        }
-
-        var userIdValue = User.FindFirstValue("UserId");
-        if (!Guid.TryParse(userIdValue, out var userId))
-        {
-            return Unauthorized();
-        }
-
-        var user = await _context.Users.FindAsync(userId);
-        if (user is null)
-        {
-            return Unauthorized();
-        }
-
-        if (!user.StoreId.HasValue)
-        {
-            return Forbid();
-        }
-
         try
         {
-            var result = await _dashboardService.GetStatsAsync(user.StoreId.Value);
+            var storeId = await GetCurrentUserStoreIdAsync();
+            if (storeId is null)
+                return Forbid();
+            var result = await _dashboardService.GetStatsAsync(storeId);
             return Ok(result);
         }
         catch (Exception)

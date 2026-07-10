@@ -1,5 +1,5 @@
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
-using ArggonStores.Application.Services;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ArggonStores.Api.Controllers;
@@ -8,9 +8,9 @@ namespace ArggonStores.Api.Controllers;
 [Route("api/public/stores")]
 public class PublicController : ControllerBase
 {
-    private readonly StoreService _storeService;
+    private readonly IStoreService _storeService;
 
-    public PublicController(StoreService storeService)
+    public PublicController(IStoreService storeService)
     {
         _storeService = storeService;
     }

@@ -1,14 +1,17 @@
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Application.Services;
 
-public class CartService
+public class CartService : ICartService
 {
-    private readonly PosDbContext _context;
-    private readonly IStoreProductPriceResolver _priceResolver;
+    private readonly ICartRepository _cartRepository;
+    private readonly IStoreInventoryRepository _storeInventoryRepository;
+    private readonly IProductRepository _productRepository;
+    private readonly IStoreProductPriceRepository _storeProductPriceRepository;
+    private readonly IUnitOfWork _unitOfWork;
 
     private sealed record ProductAvailability(
         Guid ProductId,
@@ -18,70 +21,67 @@ public class CartService
         decimal TaxRate,
         decimal AvailableStock);
 
-    public CartService(PosDbContext context, IStoreProductPriceResolver priceResolver)
+    public CartService(
+        ICartRepository cartRepository,
+        IStoreInventoryRepository storeInventoryRepository,
+        IProductRepository productRepository,
+        IStoreProductPriceRepository storeProductPriceRepository,
+        IUnitOfWork unitOfWork)
     {
-        _context = context;
-        _priceResolver = priceResolver;
+        _cartRepository = cartRepository;
+        _storeInventoryRepository = storeInventoryRepository;
+        _productRepository = productRepository;
+        _storeProductPriceRepository = storeProductPriceRepository;
+        _unitOfWork = unitOfWork;
     }
 
     public async Task<EcommerceCartDto?> GetCartByIdAsync(Guid id, Guid storeId)
     {
-        var cart = await _context.EcommerceCarts
-            .AsNoTracking()
-            .Include(c => c.Items)
-            .SingleOrDefaultAsync(c => c.Id == id && c.StoreId == storeId);
+        var cart = await _cartRepository.GetWithItemsAsync(id);
 
-        return cart is null ? null : MapCart(cart);
+        if (cart is null || cart.StoreId != storeId)
+            return null;
+
+        return MapCart(cart);
     }
 
     public async Task<bool> DeleteCartAsync(Guid id, Guid storeId)
     {
-        var cart = await _context.EcommerceCarts
-            .SingleOrDefaultAsync(c => c.Id == id && c.StoreId == storeId);
+        var cart = await _cartRepository.GetByIdAsync(id);
 
-        if (cart is null)
-        {
+        if (cart is null || cart.StoreId != storeId)
             return false;
-        }
 
-        _context.EcommerceCarts.Remove(cart);
-        await _context.SaveChangesAsync();
+        _cartRepository.Remove(cart);
+        await _unitOfWork.SaveChangesAsync();
         return true;
     }
 
     public async Task<UpsertCartResult> UpsertCartAsync(CreateOrUpdateCartRequest request, Guid storeId)
     {
         if (request.Items.Count == 0)
-        {
             throw new InvalidOperationException("At least one item is required.");
-        }
 
         var now = DateTime.UtcNow;
-        EcommerceCart? cart;
+        EcommerceCart cart;
         bool created;
 
-if (request.CartId.HasValue)
+        if (request.CartId.HasValue)
         {
-            var existingCart = await _context.EcommerceCarts
-                .AsNoTracking()
-                .SingleOrDefaultAsync(c => c.Id == request.CartId.Value && c.StoreId == storeId);
+            var existingCart = await _cartRepository.GetWithItemsAsync(request.CartId.Value);
 
-            if (existingCart is null)
-            {
+            if (existingCart is null || existingCart.StoreId != storeId)
                 return UpsertCartResult.NotFound();
-            }
 
-            await _context.Database.ExecuteSqlRawAsync(
-                "DELETE FROM \"EcommerceCartItems\" WHERE \"EcommerceCartId\" = {0}",
-                request.CartId.Value);
+            await _cartRepository.DeleteCartItemsRawAsync(request.CartId.Value);
 
-cart = new EcommerceCart
+            cart = new EcommerceCart
             {
                 Id = request.CartId.Value,
                 StoreId = storeId,
                 CreatedAt = existingCart.CreatedAt
             };
-            _context.EcommerceCarts.Update(cart);
+            _cartRepository.Update(cart);
             created = false;
         }
         else
@@ -93,7 +93,7 @@ cart = new EcommerceCart
                 StoreId = storeId
             };
 
-            await _context.EcommerceCarts.AddAsync(cart);
+            await _cartRepository.AddAsync(cart);
             created = true;
         }
 
@@ -101,9 +101,7 @@ cart = new EcommerceCart
         var products = await GetProductAvailabilityAsync(productIds, storeId);
 
         if (products.Count != productIds.Count)
-        {
             throw new InvalidOperationException("One or more products are unavailable.");
-        }
 
         var cartItems = new List<EcommerceCartItem>();
         decimal subtotal = 0m;
@@ -112,19 +110,13 @@ cart = new EcommerceCart
         foreach (var requestItem in request.Items)
         {
             if (requestItem.Quantity <= 0)
-            {
                 throw new InvalidOperationException("Quantity must be greater than zero.");
-            }
 
             if (!products.TryGetValue(requestItem.ProductId, out var product))
-            {
                 throw new InvalidOperationException("One or more products are unavailable.");
-            }
 
             if (product.AvailableStock < requestItem.Quantity)
-            {
                 throw new InvalidOperationException($"Insufficient stock for {product.Name}.");
-            }
 
             var lineSubtotal = RoundMoney(product.Price * requestItem.Quantity);
             var lineTaxTotal = RoundMoney(lineSubtotal * product.TaxRate);
@@ -154,25 +146,13 @@ cart = new EcommerceCart
         cart.TaxTotal = RoundMoney(taxTotal);
         cart.Total = RoundMoney(subtotal + taxTotal);
         cart.UpdatedAt = now;
-        
-        if (created)
-        {
-            foreach (var item in cartItems)
-            {
-                item.Cart = cart;
-            }
-            cart.Items = cartItems;
-        }
-        else
-        {
-            foreach (var item in cartItems)
-            {
-                item.Cart = cart;
-                _context.EcommerceCartItems.Add(item);
-            }
-        }
 
-        await _context.SaveChangesAsync();
+        foreach (var item in cartItems)
+            item.Cart = cart;
+
+        cart.Items = cartItems;
+
+        await _unitOfWork.SaveChangesAsync();
 
         return new UpsertCartResult(MapCart(cart), created, true);
     }
@@ -181,39 +161,30 @@ cart = new EcommerceCart
         IReadOnlyCollection<Guid> productIds,
         Guid storeId)
     {
-        var query = _context.StoreInventories
-            .AsNoTracking()
-            .Where(si => productIds.Contains(si.ProductId) && si.StoreId == storeId);
+        var productIdList = productIds.ToList();
 
-        var availabilities = await query
-            .Join(
-                _context.Products.AsNoTracking(),
-                inventory => inventory.ProductId,
-                product => product.Id,
-                (inventory, product) => new { inventory, product })
-            .GroupBy(x => x.inventory.ProductId)
-            .Select(g => new
-            {
-                ProductId = g.Key,
-                Name = g.First().product.Name,
-                Barcode = g.First().product.Barcode,
-                BasePrice = g.First().product.Price,
-                TaxRate = g.First().product.TaxRate,
-                AvailableStock = g.Sum(x => x.inventory.Stock)
-            })
-            .ToListAsync();
+        var inventory = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId, productIdList);
+        var allProducts = await _productRepository.GetAllAsync();
+        var storePrices = await _storeProductPriceRepository.GetPricesForProductsAsync(storeId, productIdList);
+        var priceDict = storePrices.ToDictionary(sp => sp.ProductId, sp => sp.Price);
+        var productDict = allProducts.Where(p => productIds.Contains(p.Id)).ToDictionary(p => p.Id);
 
-        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId);
-
-        return availabilities.ToDictionary(
-            a => a.ProductId,
-            a => new ProductAvailability(
-                a.ProductId,
-                a.Name,
-                a.Barcode,
-                resolvedPrices.GetValueOrDefault(a.ProductId, a.BasePrice),
-                a.TaxRate,
-                a.AvailableStock));
+        return inventory
+            .GroupBy(i => i.ProductId)
+            .ToDictionary(
+                g => g.Key,
+                g =>
+                {
+                    var p = productDict.GetValueOrDefault(g.Key);
+                    var basePrice = p?.Price ?? 0m;
+                    return new ProductAvailability(
+                        g.Key,
+                        p?.Name ?? "",
+                        p?.Barcode ?? "",
+                        priceDict.GetValueOrDefault(g.Key, basePrice),
+                        p?.TaxRate ?? 0m,
+                        g.Sum(i => i.Stock));
+                });
     }
 
     private static EcommerceCartDto MapCart(EcommerceCart cart)

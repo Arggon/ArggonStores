@@ -16,4 +16,5 @@ public class SaleResponse
     public DateTime CreatedAt { get; set; }
     public string? Source { get; set; }
     public string? PaymentMethod { get; set; }
+    public Guid? StoreId { get; set; }
 }

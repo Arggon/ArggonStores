@@ -1,8 +1,10 @@
 using ArggonStores.Application.DTOs;
 using ArggonStores.Application.Services;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Controllers;
@@ -126,7 +128,13 @@ public class StoreProductPriceServiceTests
         });
         await context.SaveChangesAsync();
 
-        var service = new StoreProductPriceService(context);
+        var storeProductPriceRepo = new StoreProductPriceRepository(context);
+        var storeRepo = new StoreRepository(context);
+        var productRepo = new ProductRepository(context);
+        var storeProductRepo = new StoreProductRepository(context);
+        var userRepo = new UserRepository(context);
+        var uow = new UnitOfWork(context);
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow);
         var userId = Guid.NewGuid();
         var result = await service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m, userId);
 
@@ -183,7 +191,13 @@ public class StoreProductPriceServiceTests
         });
         await context.SaveChangesAsync();
 
-        var service = new StoreProductPriceService(context);
+        var storeProductPriceRepo = new StoreProductPriceRepository(context);
+        var storeRepo = new StoreRepository(context);
+        var productRepo = new ProductRepository(context);
+        var storeProductRepo = new StoreProductRepository(context);
+        var userRepo = new UserRepository(context);
+        var uow = new UnitOfWork(context);
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow);
         var result = await service.UpdateStoreProductPriceAsync(store.Id, product.Id, 25.00m);
 
         Assert.Equal(25.00m, result.Price);
@@ -224,7 +238,13 @@ public class StoreProductPriceServiceTests
         context.Products.Add(product);
         await context.SaveChangesAsync();
 
-        var service = new StoreProductPriceService(context);
+        var storeProductPriceRepo = new StoreProductPriceRepository(context);
+        var storeRepo = new StoreRepository(context);
+        var productRepo = new ProductRepository(context);
+        var storeProductRepo = new StoreProductRepository(context);
+        var userRepo = new UserRepository(context);
+        var uow = new UnitOfWork(context);
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m));
@@ -290,7 +310,13 @@ public class StoreProductPriceServiceTests
         );
         await context.SaveChangesAsync();
 
-        var service = new StoreProductPriceService(context);
+        var storeProductPriceRepo = new StoreProductPriceRepository(context);
+        var storeRepo = new StoreRepository(context);
+        var productRepo = new ProductRepository(context);
+        var storeProductRepo = new StoreProductRepository(context);
+        var userRepo = new UserRepository(context);
+        var uow = new UnitOfWork(context);
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow);
         var history = await service.GetPriceHistoryAsync(store.Id, product.Id);
 
         Assert.Equal(3, history.Count);
@@ -332,7 +358,13 @@ public class StoreProductPriceServiceTests
         });
         await context.SaveChangesAsync();
 
-        var service = new StoreProductPriceService(context);
+        var storeProductPriceRepo = new StoreProductPriceRepository(context);
+        var storeRepo = new StoreRepository(context);
+        var productRepo = new ProductRepository(context);
+        var storeProductRepo = new StoreProductRepository(context);
+        var userRepo = new UserRepository(context);
+        var uow = new UnitOfWork(context);
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow);
 
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m));
@@ -358,7 +390,13 @@ public class StoreProductPriceServiceTests
         await context.SaveChangesAsync();
 
         var resolver = new StoreProductPriceResolver(context);
-        var service = new ProductService(context, resolver);
+        var productRepo2 = new ProductRepository(context);
+        var storeProductRepo2 = new StoreProductRepository(context);
+        var inventoryRepo2 = new StoreInventoryRepository(context);
+        var priceRepo2 = new StoreProductPriceRepository(context);
+        var categoryRepo = new CategoryRepository(context);
+        var uow2 = new UnitOfWork(context);
+        var service = new ProductService(productRepo2, storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2);
         var userId = Guid.NewGuid();
 
         var updated = await service.UpdateAsync(product.Id, new UpdateProductRequest
@@ -404,7 +442,13 @@ public class StoreProductPriceServiceTests
         await context.SaveChangesAsync();
 
         var resolver = new StoreProductPriceResolver(context);
-        var service = new ProductService(context, resolver);
+        var productRepo2 = new ProductRepository(context);
+        var storeProductRepo2 = new StoreProductRepository(context);
+        var inventoryRepo2 = new StoreInventoryRepository(context);
+        var priceRepo2 = new StoreProductPriceRepository(context);
+        var categoryRepo = new CategoryRepository(context);
+        var uow2 = new UnitOfWork(context);
+        var service = new ProductService(productRepo2, storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2);
 
         var updated = await service.UpdateAsync(product.Id, new UpdateProductRequest
         {
@@ -464,7 +508,13 @@ public class StoreProductPriceServiceTests
         await context.SaveChangesAsync();
 
         var resolver = new StoreProductPriceResolver(context);
-        var service = new StoreProductService(context, resolver);
+        var spRepo = new StoreProductRepository(context);
+        var invRepo = new StoreInventoryRepository(context);
+        var priceRepo = new StoreProductPriceRepository(context);
+        var storeRepo = new StoreRepository(context);
+        var prodRepo = new ProductRepository(context);
+        var uow = new UnitOfWork(context);
+        var service = new StoreProductService(spRepo, invRepo, priceRepo, storeRepo, prodRepo, uow);
 
         var result = await service.SelectProductsAsync(store.Id, new SelectProductsRequest
         {

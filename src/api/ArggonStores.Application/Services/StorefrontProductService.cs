@@ -1,19 +1,24 @@
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Application.Services;
 
-public class StorefrontProductService
+public class StorefrontProductService : IStorefrontProductService
 {
-    private readonly PosDbContext _context;
+    private readonly IStorefrontProductRepository _storefrontProductRepository;
     private readonly IStoreProductPriceResolver _priceResolver;
+    private readonly IStoreInventoryRepository _storeInventoryRepository;
 
-    public StorefrontProductService(PosDbContext context, IStoreProductPriceResolver priceResolver)
+    public StorefrontProductService(
+        IStorefrontProductRepository storefrontProductRepository,
+        IStoreProductPriceResolver priceResolver,
+        IStoreInventoryRepository storeInventoryRepository)
     {
-        _context = context;
+        _storefrontProductRepository = storefrontProductRepository;
         _priceResolver = priceResolver;
+        _storeInventoryRepository = storeInventoryRepository;
     }
 
     public async Task<PaginatedResponse<StorefrontProductDto>> GetProductsAsync(
@@ -23,41 +28,42 @@ public class StorefrontProductService
         Guid? categoryId,
         Guid? storeId = null)
     {
-        var query = _context.Products
-            .AsNoTracking()
-            .Include(p => p.Category)
-            .Where(p => p.IsActive && _context.StoreInventories.Any(si => si.ProductId == p.Id && si.Stock > 0));
+        var allProducts = await _storefrontProductRepository.GetAllAsync();
+        var allInventories = await _storeInventoryRepository.GetAllAsync();
+
+        var productsWithStock = allProducts
+            .Where(p => p.IsActive && allInventories.Any(si => si.ProductId == p.Id && si.Stock > 0));
 
         if (!string.IsNullOrWhiteSpace(search))
         {
             var lower = search.ToLower();
-            query = query.Where(p => p.Name.ToLower().Contains(lower) || p.Barcode.ToLower().Contains(lower));
+            productsWithStock = productsWithStock.Where(p =>
+                p.Name.ToLower().Contains(lower) || p.Barcode.ToLower().Contains(lower));
         }
 
         if (categoryId.HasValue)
         {
-            query = query.Where(p => p.CategoryId == categoryId.Value);
+            productsWithStock = productsWithStock.Where(p => p.CategoryId == categoryId.Value);
         }
 
-        var totalCount = await query.CountAsync();
-        var products = await query
-            .OrderBy(p => p.Name)
+        var orderedProducts = productsWithStock.OrderBy(p => p.Name).ToList();
+        var totalCount = orderedProducts.Count;
+        var pagedProducts = orderedProducts
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
-            .ToListAsync();
+            .ToList();
 
-        var productIds = products.Select(p => p.Id).ToList();
+        var productIds = pagedProducts.Select(p => p.Id).ToList();
         var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId);
 
-        var availableStocks = await _context.StoreInventories
-            .AsNoTracking()
+        var availableStocks = allInventories
             .Where(si => productIds.Contains(si.ProductId))
             .GroupBy(si => si.ProductId)
-            .ToDictionaryAsync(g => g.Key, g => g.Sum(si => si.Stock));
+            .ToDictionary(g => g.Key, g => g.Sum(si => si.Stock));
 
         return new PaginatedResponse<StorefrontProductDto>
         {
-            Items = products.Select(p =>
+            Items = pagedProducts.Select(p =>
             {
                 availableStocks.TryGetValue(p.Id, out var stock);
                 return new StorefrontProductDto
@@ -83,26 +89,20 @@ public class StorefrontProductService
 
     public async Task<StorefrontProductDto?> GetProductByIdAsync(Guid id, Guid? storeId = null)
     {
-        var product = await _context.Products
-            .AsNoTracking()
-            .Include(p => p.Category)
-            .Where(p => p.Id == id && p.IsActive)
-            .SingleOrDefaultAsync();
+        var product = await _storefrontProductRepository.GetByIdWithStockAsync(id, storeId);
 
-        if (product is null)
+        if (product is null || !product.IsActive)
             return null;
 
+        var allInventories = await _storeInventoryRepository.GetAllAsync();
+        var productInventories = allInventories.Where(si => si.ProductId == id);
+
         var availableStock = storeId.HasValue
-            ? await _context.StoreInventories
-                .AsNoTracking()
-                .Where(si => si.ProductId == id && si.StoreId == storeId.Value)
+            ? productInventories
+                .Where(si => si.StoreId == storeId.Value)
                 .Select(si => (decimal?)si.Stock)
-                .FirstOrDefaultAsync() ?? 0m
-            : await _context.StoreInventories
-                .AsNoTracking()
-                .Where(si => si.ProductId == id)
-                .Select(si => (decimal?)si.Stock)
-                .SumAsync() ?? 0m;
+                .FirstOrDefault() ?? 0m
+            : (decimal)productInventories.Sum(si => si.Stock);
 
         var resolvedPrice = await _priceResolver.GetPriceAsync(product.Id, storeId);
 

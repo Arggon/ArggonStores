@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using ArggonStores.Api.Middleware;
-using ArggonStores.Api.Services;
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.Services;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Data;
@@ -157,37 +157,21 @@ else
 
 builder.Services.AddAuthorization();
 
-// Register AuthService
-builder.Services.AddScoped<AuthService>();
-
-// Register ProductService
-builder.Services.AddScoped<ProductService>();
-
-// Register StorefrontProductService
-builder.Services.AddScoped<StorefrontProductService>();
-
-// Register CartService
-builder.Services.AddScoped<CartService>();
-
-// Register OrderService
-builder.Services.AddScoped<OrderService>();
-
-// Register PaymentService
-builder.Services.AddScoped<PaymentService>();
-
-// Register SaleService
-builder.Services.AddScoped<SaleService>();
-
-// Register CategoryService
-builder.Services.AddScoped<CategoryService>();
-
-builder.Services.AddScoped<DashboardService>();
-builder.Services.AddScoped<StoreService>();
-builder.Services.AddScoped<StoreProductService>();
-builder.Services.AddScoped<StoreInventoryService>();
-builder.Services.AddScoped<MarketplaceSearchService>();
-builder.Services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
-builder.Services.AddScoped<StoreProductPriceService>();
+// Application services
+builder.Services.AddScoped<IAuthService, ArggonStores.Application.Services.AuthService>();
+builder.Services.AddScoped<IProductService, ProductService>();
+builder.Services.AddScoped<IStorefrontProductService, StorefrontProductService>();
+builder.Services.AddScoped<ICartService, CartService>();
+builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IPaymentService, PaymentService>();
+builder.Services.AddScoped<ISaleService, SaleService>();
+builder.Services.AddScoped<ICategoryService, CategoryService>();
+builder.Services.AddScoped<IDashboardService, DashboardService>();
+builder.Services.AddScoped<IStoreService, StoreService>();
+builder.Services.AddScoped<IStoreProductService, StoreProductService>();
+builder.Services.AddScoped<IStoreInventoryService, StoreInventoryService>();
+builder.Services.AddScoped<IMarketplaceSearchService, MarketplaceSearchService>();
+builder.Services.AddScoped<IStoreProductPriceService, StoreProductPriceService>();
 
 var mercadoPagoSettings = builder.Configuration.GetSection("PosSettings:MercadoPago");
 var envAccessToken = Environment.GetEnvironmentVariable("MERCADOPAGO_ACCESS_TOKEN")

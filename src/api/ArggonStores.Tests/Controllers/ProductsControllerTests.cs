@@ -13,6 +13,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Infrastructure.Repositories;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
@@ -25,6 +27,8 @@ public class ProductsControllerTests : IAsyncLifetime
 
     // Known test barcode seeded in InitializeAsync
     private const string KnownBarcode = "7891234567890";
+    private static readonly Guid TestStoreId = Guid.Parse("aaaaaaaa-0000-0000-0000-aaaaaaaaaaaa");
+    private static readonly Guid TestUserId = Guid.Parse("aaaaaaaa-0000-0000-0000-aaaaaaaaaaab");
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
@@ -58,6 +62,21 @@ public class ProductsControllerTests : IAsyncLifetime
                     var dbName = $"ProductsTestDb_{Guid.NewGuid()}";
                     services.AddDbContext<PosDbContext>(options =>
                         options.UseInMemoryDatabase(dbName));
+                    services.AddScoped<IStoreRepository, StoreRepository>();
+                    services.AddScoped<IUserRepository, UserRepository>();
+                    services.AddScoped<IProductRepository, ProductRepository>();
+                    services.AddScoped<ICategoryRepository, CategoryRepository>();
+                    services.AddScoped<ISaleRepository, SaleRepository>();
+                    services.AddScoped<IOrderRepository, OrderRepository>();
+                    services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
+                    services.AddScoped<IStockMovementRepository, StockMovementRepository>();
+                    services.AddScoped<ICartRepository, CartRepository>();
+                    services.AddScoped<IStoreProductRepository, StoreProductRepository>();
+                    services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
+                    services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
+                    services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
+                    services.AddScoped<IUnitOfWork, UnitOfWork>();
+                    services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
                 });
             });
     }
@@ -185,7 +204,6 @@ public class ProductsControllerTests : IAsyncLifetime
 
     private static string GenerateTestToken()
     {
-        // Use the same secret as appsettings.Development.json / test config
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_Minimum";
         var issuer = "ArggonStores";
         var audience = "ArggonStores";
@@ -195,7 +213,7 @@ public class ProductsControllerTests : IAsyncLifetime
 
         var claims = new[]
         {
-            new Claim("UserId", Guid.NewGuid().ToString()),
+            new Claim("UserId", TestUserId.ToString()),
             new Claim("Username", "testcashier"),
             new Claim(ClaimTypes.Role, "Cashier"),
             new Claim(JwtRegisteredClaimNames.Sub, "testcashier"),
@@ -217,6 +235,32 @@ public class ProductsControllerTests : IAsyncLifetime
         if (await context.Products.AnyAsync()) return;
 
         var now = DateTime.UtcNow;
+
+        var store = new Store
+        {
+            Id = TestStoreId,
+            Name = "Products Test Store",
+            Address = "789 Test Blvd",
+            Subdomain = "products-test",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        var user = new User
+        {
+            Id = TestUserId,
+            Username = $"testcashier_{Guid.NewGuid():N}"[..24],
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
+            FullName = "Test Cashier",
+            Role = UserRole.Cashier,
+            StoreId = TestStoreId,
+            IsActive = true,
+            CreatedAt = now
+        };
+
+        await context.Stores.AddAsync(store);
+        await context.Users.AddAsync(user);
 
         // Root category
         var dairy = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
@@ -312,6 +356,18 @@ public class ProductsControllerTests : IAsyncLifetime
         };
 
         await context.Products.AddRangeAsync(products);
+        await context.SaveChangesAsync();
+
+        var storeProducts = products.Select(p => new StoreProduct
+        {
+            Id = Guid.NewGuid(),
+            StoreId = TestStoreId,
+            ProductId = p.Id,
+            IsActive = true,
+            AddedAt = now
+        }).ToList();
+
+        await context.StoreProducts.AddRangeAsync(storeProducts);
         await context.SaveChangesAsync();
     }
 }

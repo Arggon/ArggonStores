@@ -1,5 +1,5 @@
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
-using ArggonStores.Application.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -10,9 +10,9 @@ namespace ArggonStores.Api.Controllers;
 [Authorize]
 public class MarketplaceController : ControllerBase
 {
-    private readonly MarketplaceSearchService _searchService;
+    private readonly IMarketplaceSearchService _searchService;
 
-    public MarketplaceController(MarketplaceSearchService searchService)
+    public MarketplaceController(IMarketplaceSearchService searchService)
     {
         _searchService = searchService;
     }

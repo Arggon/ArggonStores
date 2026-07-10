@@ -1,0 +1,13 @@
+using ArggonStores.Domain.Entities;
+
+namespace ArggonStores.Domain.Abstractions;
+
+public interface ISaleRepository : IRepository<Sale>
+{
+    Task<(List<Sale> Items, int TotalCount)> GetSalesPaginatedAsync(string? search, int page, int pageSize, DateTime? fromDate, DateTime? toDate, Guid? storeId, CancellationToken cancellationToken = default);
+    Task<Sale?> GetByExternalIdAsync(Guid externalId, CancellationToken cancellationToken = default);
+    Task<(int TotalSales, decimal TotalRevenue, decimal AverageTicket)> GetStatsAsync(Guid? storeId, CancellationToken cancellationToken = default);
+    Task<List<Sale>> GetByStorePaginatedAsync(Guid storeId, int page, int pageSize, CancellationToken cancellationToken = default);
+    Task<Sale?> GetWithItemsAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<int> GetReceiptSequenceAsync(Guid storeId, CancellationToken cancellationToken = default);
+}

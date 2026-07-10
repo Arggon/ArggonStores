@@ -1,37 +1,43 @@
+using ArggonStores.Application.Abstractions;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
 using MercadoPago.Client.Common;
 using MercadoPago.Client.Payment;
 using MercadoPago.Client.Preference;
 using MercadoPago.Config;
 using MercadoPago.Error;
 using MercadoPago.Resource.Preference;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Services;
 
-public partial class PaymentService
+public class PaymentService : IPaymentService
 {
     private const string MercadoPagoProvider = "MercadoPago";
     private const string DefaultApiBaseUrl = "http://localhost:5000";
 
-    private readonly PosDbContext _context;
+    private readonly IPaymentTransactionRepository _paymentTransactionRepository;
+    private readonly IUserRepository _userRepository;
+    private readonly IUnitOfWork _unitOfWork;
     private readonly PreferenceClient _preferenceClient;
     private readonly PaymentClient _paymentClient;
     private readonly PosSettings _posSettings;
     private readonly ILogger<PaymentService> _logger;
 
     public PaymentService(
-        PosDbContext context,
+        IPaymentTransactionRepository paymentTransactionRepository,
+        IUserRepository userRepository,
+        IUnitOfWork unitOfWork,
         PreferenceClient preferenceClient,
         PaymentClient paymentClient,
         PosSettings posSettings,
         ILogger<PaymentService> logger)
     {
-        _context = context;
+        _paymentTransactionRepository = paymentTransactionRepository;
+        _userRepository = userRepository;
+        _unitOfWork = unitOfWork;
         _preferenceClient = preferenceClient;
         _paymentClient = paymentClient;
         _posSettings = posSettings;
@@ -39,6 +45,11 @@ public partial class PaymentService
     }
 
     public string GetPublicKey() => _posSettings.MercadoPago.PublicKey ?? string.Empty;
+
+    public async Task<PaymentTransaction?> GetTransactionByOrderIdAsync(Guid orderId)
+    {
+        return await _paymentTransactionRepository.GetByOrderIdAsync(orderId);
+    }
 
     public async Task<(string InitPoint, string PreferenceId)> CreatePaymentPreferenceAsync(
         Guid orderId,
@@ -52,8 +63,7 @@ public partial class PaymentService
 
         MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
 
-        var existingTransaction = await _context.PaymentTransactions
-            .FirstOrDefaultAsync(t => t.EcommerceOrderId == orderId && t.Provider == MercadoPagoProvider);
+        var existingTransaction = await _paymentTransactionRepository.GetByOrderIdAsync(orderId);
 
         if (existingTransaction?.Status == PaymentStatus.Paid)
         {
@@ -113,10 +123,10 @@ public partial class PaymentService
 
         if (existingTransaction is null)
         {
-            await _context.PaymentTransactions.AddAsync(transaction);
+            await _paymentTransactionRepository.AddAsync(transaction);
         }
 
-        await _context.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync();
 
         var initPoint = SelectInitPoint(preferenceResponse);
         return (initPoint, preferenceResponse.Id);
@@ -144,7 +154,7 @@ public partial class PaymentService
 
         MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
 
-        var user = await _context.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == userId);
+        var user = await _userRepository.GetByIdAsync(userId);
         var (firstName, surname) = SplitFullName(user?.FullName);
 
         var paymentPreference = new PreferenceRequest
@@ -224,7 +234,6 @@ public partial class PaymentService
                 TransactionAmount = amount,
                 ExternalReference = externalReference,
                 Description = $"Venta POS ArggonStores - Ref: {externalReference}",
-                // NotificationUrl omitido en sandbox (localhost no es válido para MP)
                 BinaryMode = true,
                 Payer = new PaymentPayerRequest
                 {

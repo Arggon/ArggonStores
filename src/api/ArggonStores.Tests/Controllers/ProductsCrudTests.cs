@@ -13,6 +13,8 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Infrastructure.Repositories;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
@@ -25,9 +27,12 @@ public class ProductsCrudTests : IAsyncLifetime
     private HttpClient _managerClient = null!;
 
     // Known IDs set during SeedTestDataAsync
+    private static Guid _seededStoreId;
     private static Guid _seededCategoryId;
     private static Guid _seededProduct1Id;
     private static Guid _seededProduct2Id;
+    private static Guid _seededCashierUserId;
+    private static Guid _seededManagerUserId;
 
     private const string KnownBarcode = "TEST-BARCODE-001";
     private const string KnownBarcode2 = "TEST-BARCODE-002";
@@ -63,6 +68,21 @@ public class ProductsCrudTests : IAsyncLifetime
                     var dbName = $"ProductsCrudTestDb_{Guid.NewGuid()}";
                     services.AddDbContext<PosDbContext>(options =>
                         options.UseInMemoryDatabase(dbName));
+                    services.AddScoped<IStoreRepository, StoreRepository>();
+                    services.AddScoped<IUserRepository, UserRepository>();
+                    services.AddScoped<IProductRepository, ProductRepository>();
+                    services.AddScoped<ICategoryRepository, CategoryRepository>();
+                    services.AddScoped<ISaleRepository, SaleRepository>();
+                    services.AddScoped<IOrderRepository, OrderRepository>();
+                    services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
+                    services.AddScoped<IStockMovementRepository, StockMovementRepository>();
+                    services.AddScoped<ICartRepository, CartRepository>();
+                    services.AddScoped<IStoreProductRepository, StoreProductRepository>();
+                    services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
+                    services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
+                    services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
+                    services.AddScoped<IUnitOfWork, UnitOfWork>();
+                    services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
                 });
             });
     }
@@ -79,9 +99,9 @@ public class ProductsCrudTests : IAsyncLifetime
         await SeedTestDataAsync(context);
 
         _cashierClient.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Cashier"));
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken(_seededCashierUserId, "Cashier"));
         _managerClient.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager"));
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken(_seededManagerUserId, "Manager"));
     }
 
     public async Task DisposeAsync()
@@ -370,7 +390,7 @@ public class ProductsCrudTests : IAsyncLifetime
     /// Generates a JWT test token for the given role.
     /// Uses the same secret/issuer/audience as the test config above.
     /// </summary>
-    private static string GenerateTestToken(string role = "Cashier")
+    private static string GenerateTestToken(Guid userId, string role)
     {
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
         var issuer = "ArggonStores";
@@ -381,7 +401,7 @@ public class ProductsCrudTests : IAsyncLifetime
 
         var claims = new[]
         {
-            new Claim("UserId", Guid.NewGuid().ToString()),
+            new Claim("UserId", userId.ToString()),
             new Claim("Username", $"test{role.ToLower()}"),
             new Claim(ClaimTypes.Role, role),
             new Claim(JwtRegisteredClaimNames.Sub, $"test{role.ToLower()}"),
@@ -403,6 +423,48 @@ public class ProductsCrudTests : IAsyncLifetime
         if (await context.Categories.AnyAsync()) return;
 
         var now = DateTime.UtcNow;
+
+        _seededStoreId = Guid.NewGuid();
+        _seededCashierUserId = Guid.NewGuid();
+        _seededManagerUserId = Guid.NewGuid();
+
+        var store = new Store
+        {
+            Id = _seededStoreId,
+            Name = "Products Test Store",
+            Address = "123 Test Ave",
+            Subdomain = "products-test",
+            IsActive = true,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        var cashier = new User
+        {
+            Id = _seededCashierUserId,
+            Username = $"cashier_{Guid.NewGuid():N}"[..24],
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
+            FullName = "Test Cashier",
+            Role = UserRole.Cashier,
+            StoreId = _seededStoreId,
+            IsActive = true,
+            CreatedAt = now
+        };
+
+        var manager = new User
+        {
+            Id = _seededManagerUserId,
+            Username = $"manager_{Guid.NewGuid():N}"[..24],
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Manager123!"),
+            FullName = "Test Manager",
+            Role = UserRole.Manager,
+            StoreId = _seededStoreId,
+            IsActive = true,
+            CreatedAt = now
+        };
+
+        await context.Stores.AddAsync(store);
+        await context.Users.AddRangeAsync(cashier, manager);
 
         // Seed one category used for create/update/filter tests
         var testCategory = new Category { Id = Guid.NewGuid(), Name = "Test Category" };
@@ -446,6 +508,24 @@ public class ProductsCrudTests : IAsyncLifetime
         _seededProduct2Id = product2.Id;
 
         await context.Products.AddRangeAsync(product1, product2);
+        await context.SaveChangesAsync();
+
+        await context.StoreProducts.AddAsync(new StoreProduct
+        {
+            Id = Guid.NewGuid(),
+            StoreId = _seededStoreId,
+            ProductId = product1.Id,
+            IsActive = true,
+            AddedAt = now
+        });
+        await context.StoreProducts.AddAsync(new StoreProduct
+        {
+            Id = Guid.NewGuid(),
+            StoreId = _seededStoreId,
+            ProductId = product2.Id,
+            IsActive = true,
+            AddedAt = now
+        });
         await context.SaveChangesAsync();
     }
 }

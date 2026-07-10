@@ -2,17 +2,15 @@ using System.Collections.Concurrent;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ArggonStores.Application.Services;
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
 using DomainPaymentStatus = ArggonStores.Domain.Enums.PaymentStatus;
 using MercadoPago.Client.Payment;
 using MercadoPago.Config;
 using MercadoPago.Resource.Payment;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -24,18 +22,18 @@ public class MercadoPagoWebhookController : ControllerBase
     private const string MercadoPagoProvider = "MercadoPago";
     private static readonly ConcurrentDictionary<string, byte> InFlightNotifications = new(StringComparer.Ordinal);
 
-    private readonly PaymentClient _paymentClient;
+    private readonly IPaymentService _paymentService;
     private readonly IServiceScopeFactory _serviceScopeFactory;
     private readonly PosSettings _posSettings;
     private readonly ILogger<MercadoPagoWebhookController> _logger;
 
     public MercadoPagoWebhookController(
-        PaymentClient paymentClient,
+        IPaymentService paymentService,
         IServiceScopeFactory serviceScopeFactory,
         PosSettings posSettings,
         ILogger<MercadoPagoWebhookController> logger)
     {
-        _paymentClient = paymentClient;
+        _paymentService = paymentService;
         _serviceScopeFactory = serviceScopeFactory;
         _posSettings = posSettings;
         _logger = logger;
@@ -110,13 +108,9 @@ public class MercadoPagoWebhookController : ControllerBase
         }
 
         await using var scope = _serviceScopeFactory.CreateAsyncScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        var orderService = scope.ServiceProvider.GetRequiredService<OrderService>();
+        var orderService = scope.ServiceProvider.GetRequiredService<IOrderService>();
 
-        var order = await context.EcommerceOrders
-            .AsNoTracking()
-            .Include(o => o.PaymentTransactions)
-            .SingleOrDefaultAsync(o => o.Id == orderId);
+        var order = await orderService.GetOrderEntityByIdAsync(orderId);
 
         if (order is null)
         {
@@ -142,7 +136,8 @@ public class MercadoPagoWebhookController : ControllerBase
         try
         {
             MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
-            return await _paymentClient.GetAsync(Convert.ToInt64(paymentId));
+            var client = new PaymentClient();
+            return await client.GetAsync(Convert.ToInt64(paymentId));
         }
         catch (Exception ex)
         {

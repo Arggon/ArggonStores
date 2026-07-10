@@ -1,4 +1,6 @@
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
@@ -25,6 +27,36 @@ public static class ServiceCollectionExtensions
                 options.ConfigureWarnings(w => w.Ignore(RelationalEventId.PendingModelChangesWarning));
             });
         }
+
+        services.AddRepositories();
+
+        return services;
+    }
+
+    public static IServiceCollection AddRepositories(
+        this IServiceCollection services)
+    {
+        // Repositories
+        services.AddScoped<IProductRepository, ProductRepository>();
+        services.AddScoped<ISaleRepository, SaleRepository>();
+        services.AddScoped<IOrderRepository, OrderRepository>();
+        services.AddScoped<IStoreRepository, StoreRepository>();
+        services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
+        services.AddScoped<ICategoryRepository, CategoryRepository>();
+        services.AddScoped<ICartRepository, CartRepository>();
+        services.AddScoped<IStoreProductRepository, StoreProductRepository>();
+        services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
+        services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
+        services.AddScoped<IStockMovementRepository, StockMovementRepository>();
+        services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
+        services.AddScoped<ISaleItemRepository, SaleItemRepository>();
+
+        // Unit of Work
+        services.AddScoped<IUnitOfWork, UnitOfWork>();
+
+        // Price resolver
+        services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
 
         return services;
     }

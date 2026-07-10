@@ -1,7 +1,11 @@
 using System.Text.Json;
+using ArggonStores.Application.Abstractions;
+using ArggonStores.Application.DTOs;
 using ArggonStores.Application.Services;
 using Microsoft.Extensions.Logging.Abstractions;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
+using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
@@ -36,7 +40,9 @@ public class PaymentServiceTests
         var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
 
         var service = new PaymentService(
-            context,
+            new PaymentTransactionRepository(context),
+            new UserRepository(context),
+            new UnitOfWork(context),
             preferenceClient,
             paymentClient,
             new PosSettings
@@ -91,7 +97,13 @@ public class PaymentServiceTests
         await context.EcommerceOrders.AddAsync(order);
         await context.SaveChangesAsync();
 
-        var orderService = new OrderService(context, new SaleService(context, new FakeStoreProductPriceResolver()));
+        var orderRepo = new OrderRepository(context);
+        var saleRepo = new SaleRepository(context);
+        var inventoryRepo = new StoreInventoryRepository(context);
+        var stockMovementRepo = new StockMovementRepository(context);
+        var uow = new UnitOfWork(context);
+        var cartRepo = new CartRepository(context);
+        var orderService = new OrderService(orderRepo, saleRepo, inventoryRepo, stockMovementRepo, uow, cartRepo, new FakeSaleService());
 
         var updatedOrder = await orderService.UpdateOrderStatusAsync(order.Id, "Paid", "webhook-user");
 
@@ -134,7 +146,9 @@ public class PaymentServiceTests
         var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
 
         var service = new PaymentService(
-            context,
+            new PaymentTransactionRepository(context),
+            new UserRepository(context),
+            new UnitOfWork(context),
             preferenceClient,
             paymentClient,
             new PosSettings
@@ -166,7 +180,9 @@ public class PaymentServiceTests
         var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
 
         var service = new PaymentService(
-            context,
+            new PaymentTransactionRepository(context),
+            new UserRepository(context),
+            new UnitOfWork(context),
             preferenceClient,
             paymentClient,
             new PosSettings
@@ -192,7 +208,9 @@ public class PaymentServiceTests
         var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
 
         var service = new PaymentService(
-            context,
+            new PaymentTransactionRepository(context),
+            new UserRepository(context),
+            new UnitOfWork(context),
             preferenceClient,
             paymentClient,
             new PosSettings
@@ -243,7 +261,9 @@ public class PaymentServiceTests
         var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
 
         var service = new PaymentService(
-            context,
+            new PaymentTransactionRepository(context),
+            new UserRepository(context),
+            new UnitOfWork(context),
             preferenceClient,
             paymentClient,
             new PosSettings
@@ -274,7 +294,9 @@ public class PaymentServiceTests
         var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
 
         var service = new PaymentService(
-            context,
+            new PaymentTransactionRepository(context),
+            new UserRepository(context),
+            new UnitOfWork(context),
             preferenceClient,
             paymentClient,
             new PosSettings
@@ -310,7 +332,9 @@ public class PaymentServiceTests
         var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient(approvedPayment));
 
         var service = new PaymentService(
-            context,
+            new PaymentTransactionRepository(context),
+            new UserRepository(context),
+            new UnitOfWork(context),
             preferenceClient,
             paymentClient,
             new PosSettings
@@ -351,7 +375,9 @@ public class PaymentServiceTests
         var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient(rejectedPayment));
 
         var service = new PaymentService(
-            context,
+            new PaymentTransactionRepository(context),
+            new UserRepository(context),
+            new UnitOfWork(context),
             preferenceClient,
             paymentClient,
             new PosSettings
@@ -386,7 +412,9 @@ public class PaymentServiceTests
         var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
 
         var service = new PaymentService(
-            context,
+            new PaymentTransactionRepository(context),
+            new UserRepository(context),
+            new UnitOfWork(context),
             preferenceClient,
             paymentClient,
             new PosSettings
@@ -498,6 +526,95 @@ public class PaymentServiceTests
         public Task<Dictionary<Guid, decimal>> GetPricesAsync(IEnumerable<Guid> productIds, Guid? storeId)
         {
             return Task.FromResult(new Dictionary<Guid, decimal>());
+        }
+    }
+
+    private sealed class FakeSaleService : ISaleService
+    {
+        public Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId)
+            => throw new NotImplementedException();
+
+        public Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId)
+            => throw new NotImplementedException();
+
+        public Task<PaginatedResponse<SaleResponse>> GetSalesAsync(string? search, int page, int pageSize, DateTime? fromDate, DateTime? toDate, Guid? storeId = null)
+            => throw new NotImplementedException();
+
+        public Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null)
+            => throw new NotImplementedException();
+
+        public Task<SaleResponse?> GetSaleByIdAsync(Guid id)
+            => throw new NotImplementedException();
+
+        public Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId)
+            => throw new NotImplementedException();
+
+        public Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId)
+        {
+            var now = DateTime.UtcNow;
+            var allSales = new List<Sale>();
+            var receiptSequence = allSales.Count + 1;
+            var receiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}";
+
+            var sale = new Sale
+            {
+                Id = Guid.NewGuid(),
+                StoreId = order.StoreId,
+                ReceiptNumber = receiptNumber,
+                SubTotal = order.SubTotal,
+                TaxTotal = order.TaxTotal,
+                Total = order.Total,
+                CashTendered = 0,
+                ChangeGiven = 0,
+                Status = SaleStatus.Completed,
+                CreatedAt = now,
+                Source = "Ecommerce",
+                PaymentMethod = "MercadoPago",
+                Items = order.Items.Select(i => new SaleItem
+                {
+                    Id = Guid.NewGuid(),
+                    ProductId = i.ProductId,
+                    ProductName = i.ProductName,
+                    Barcode = i.Barcode,
+                    UnitPrice = i.UnitPrice,
+                    Quantity = i.Quantity,
+                    TaxRate = i.TaxRate,
+                    LineTotal = i.LineTotal
+                }).ToList()
+            };
+
+            return Task.FromResult(MapSaleResponse(sale));
+        }
+
+        private static SaleResponse MapSaleResponse(Sale sale)
+        {
+            return new SaleResponse
+            {
+                Id = sale.Id,
+                ExternalId = sale.ExternalId,
+                ReceiptNumber = sale.ReceiptNumber,
+                Items = sale.Items.Select(i => new SaleItemResponse
+                {
+                    ProductId = i.ProductId,
+                    ProductName = i.ProductName,
+                    Barcode = i.Barcode,
+                    UnitPrice = i.UnitPrice,
+                    Quantity = i.Quantity,
+                    Weight = i.Weight,
+                    TaxRate = i.TaxRate,
+                    LineTotal = i.LineTotal
+                }).ToList(),
+                SubTotal = sale.SubTotal,
+                TaxTotal = sale.TaxTotal,
+                Total = sale.Total,
+                CashTendered = sale.CashTendered,
+                ChangeGiven = sale.ChangeGiven,
+                CashierName = sale.CashierName ?? "Unknown",
+                Status = sale.Status.ToString(),
+                CreatedAt = sale.CreatedAt,
+                Source = sale.Source,
+                PaymentMethod = sale.PaymentMethod
+            };
         }
     }
 }

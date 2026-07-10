@@ -1,18 +1,32 @@
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
+using ArggonStores.Domain.Abstractions;
 
 namespace ArggonStores.Application.Services;
 
-public class MarketplaceSearchService
+public class MarketplaceSearchService : IMarketplaceSearchService
 {
-    private readonly PosDbContext _context;
+    private readonly IStorefrontProductRepository _storefrontProductRepository;
+    private readonly IStoreRepository _storeRepository;
     private readonly IStoreProductPriceResolver _priceResolver;
+    private readonly IStoreProductRepository _storeProductRepository;
+    private readonly IStoreInventoryRepository _storeInventoryRepository;
+    private readonly IStoreProductPriceRepository _storeProductPriceRepository;
 
-    public MarketplaceSearchService(PosDbContext context, IStoreProductPriceResolver priceResolver)
+    public MarketplaceSearchService(
+        IStorefrontProductRepository storefrontProductRepository,
+        IStoreRepository storeRepository,
+        IStoreProductPriceResolver priceResolver,
+        IStoreProductRepository storeProductRepository,
+        IStoreInventoryRepository storeInventoryRepository,
+        IStoreProductPriceRepository storeProductPriceRepository)
     {
-        _context = context;
+        _storefrontProductRepository = storefrontProductRepository;
+        _storeRepository = storeRepository;
         _priceResolver = priceResolver;
+        _storeProductRepository = storeProductRepository;
+        _storeInventoryRepository = storeInventoryRepository;
+        _storeProductPriceRepository = storeProductPriceRepository;
     }
 
     public async Task<List<SearchResult>> SearchProductsAsync(string? query, double? lat, double? lng)
@@ -22,42 +36,48 @@ public class MarketplaceSearchService
 
         var lowerQuery = query.ToLower();
 
-        var productIdsWithStock = await _context.StoreInventories
+        var allInventories = await _storeInventoryRepository.GetAllAsync();
+        var productIdsWithStock = allInventories
             .Where(i => i.Stock > 0)
             .Select(i => i.ProductId)
             .Distinct()
-            .ToListAsync();
+            .ToList();
 
-        var matchingProducts = await _context.Products
+        var allProducts = await _storefrontProductRepository.GetAllAsync();
+        var matchingProducts = allProducts
             .Where(p => p.IsActive && p.Name.ToLower().Contains(lowerQuery) && productIdsWithStock.Contains(p.Id))
-            .ToListAsync();
+            .ToList();
+
+        var allStoreProducts = await _storeProductRepository.GetAllAsync();
+        var allStores = await _storeRepository.GetAllAsync();
+        var activeStores = allStores.Where(s => s.IsActive).ToList();
 
         var results = new List<SearchResult>();
 
         foreach (var product in matchingProducts)
         {
-            var storeProducts = await _context.StoreProducts
+            var storeProducts = allStoreProducts
                 .Where(sp => sp.ProductId == product.Id && sp.IsActive)
                 .Join(
-                    _context.StoreInventories.Where(i => i.Stock > 0),
+                    allInventories.Where(i => i.Stock > 0),
                     sp => new { sp.StoreId, sp.ProductId },
                     i => new { i.StoreId, i.ProductId },
                     (sp, i) => new { sp.StoreId, i.Stock })
                 .Join(
-                    _context.Stores.Where(s => s.IsActive),
+                    activeStores,
                     sp => sp.StoreId,
                     s => s.Id,
                     (sp, s) => new { s.Id, s.Name, s.Subdomain, s.Latitude, s.Longitude, sp.Stock })
-                .ToListAsync();
+                .ToList();
 
             if (storeProducts.Count == 0)
                 continue;
 
             var storeIds = storeProducts.Select(sp => sp.Id).ToList();
-            var storePrices = await _context.StoreProductPrices
-                .AsNoTracking()
+            var allPrices = await _storeProductPriceRepository.GetAllAsync();
+            var storePrices = allPrices
                 .Where(sp => sp.ProductId == product.Id && storeIds.Contains(sp.StoreId))
-                .ToDictionaryAsync(sp => sp.StoreId, sp => sp.Price);
+                .ToDictionary(sp => sp.StoreId, sp => sp.Price);
 
             var storeResults = storeProducts.Select(sp =>
             {
@@ -98,34 +118,39 @@ public class MarketplaceSearchService
 
     public async Task<List<StoreProductResult>> GetProductStoresAsync(Guid productId)
     {
-        var product = await _context.Products
-            .AsNoTracking()
+        var allProducts = await _storefrontProductRepository.GetAllAsync();
+        var product = allProducts
             .Where(p => p.Id == productId && p.IsActive)
             .Select(p => new { p.Id, p.Price })
-            .FirstOrDefaultAsync();
+            .FirstOrDefault();
 
         if (product is null)
             return [];
 
-        var storeProducts = await _context.StoreProducts
+        var allStoreProducts = await _storeProductRepository.GetAllAsync();
+        var allInventories = await _storeInventoryRepository.GetAllAsync();
+        var allStores = await _storeRepository.GetAllAsync();
+        var activeStores = allStores.Where(s => s.IsActive).ToList();
+
+        var storeProducts = allStoreProducts
             .Where(sp => sp.ProductId == productId && sp.IsActive)
             .Join(
-                _context.StoreInventories.Where(i => i.Stock > 0),
+                allInventories.Where(i => i.Stock > 0),
                 sp => new { sp.StoreId, sp.ProductId },
                 i => new { i.StoreId, i.ProductId },
                 (sp, i) => new { sp.StoreId, i.Stock })
             .Join(
-                _context.Stores.Where(s => s.IsActive),
+                activeStores,
                 sp => sp.StoreId,
                 s => s.Id,
                 (sp, s) => new { s.Id, s.Name, s.Subdomain, sp.Stock })
-            .ToListAsync();
+            .ToList();
 
         var storeIds = storeProducts.Select(sp => sp.Id).ToList();
-        var storePrices = await _context.StoreProductPrices
-            .AsNoTracking()
+        var allPrices = await _storeProductPriceRepository.GetAllAsync();
+        var storePrices = allPrices
             .Where(sp => sp.ProductId == productId && storeIds.Contains(sp.StoreId))
-            .ToDictionaryAsync(sp => sp.StoreId, sp => sp.Price);
+            .ToDictionary(sp => sp.StoreId, sp => sp.Price);
 
         return storeProducts.Select(sp => new StoreProductResult
         {

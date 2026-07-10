@@ -1,0 +1,49 @@
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArggonStores.Infrastructure.Repositories;
+
+public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInventoryRepository
+{
+    public StoreInventoryRepository(PosDbContext context) : base(context)
+    {
+    }
+
+    public async Task<StoreInventory?> GetByStoreAndProductAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default)
+    {
+        return await _context.StoreInventories
+            .FirstOrDefaultAsync(si => si.StoreId == storeId && si.ProductId == productId, cancellationToken);
+    }
+
+    public async Task<List<StoreInventory>> GetLowStockAsync(Guid? storeId, int threshold, CancellationToken cancellationToken = default)
+    {
+        var query = _context.StoreInventories
+            .AsNoTracking()
+            .Where(si => si.Stock <= threshold);
+
+        if (storeId.HasValue)
+            query = query.Where(si => si.StoreId == storeId.Value);
+
+        return await query
+            .OrderBy(si => si.Stock)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<List<StoreInventory>> GetByStoreProductIdsAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default)
+    {
+        return await _context.StoreInventories
+            .AsNoTracking()
+            .Where(si => si.StoreId == storeId && productIds.Contains(si.ProductId))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<List<StoreInventory>> GetAvailabilityAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default)
+    {
+        return await _context.StoreInventories
+            .AsNoTracking()
+            .Where(si => si.StoreId == storeId && productIds.Contains(si.ProductId) && si.Stock > 0)
+            .ToListAsync(cancellationToken);
+    }
+}

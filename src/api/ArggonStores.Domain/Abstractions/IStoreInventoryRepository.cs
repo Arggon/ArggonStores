@@ -1,0 +1,11 @@
+using ArggonStores.Domain.Entities;
+
+namespace ArggonStores.Domain.Abstractions;
+
+public interface IStoreInventoryRepository : IRepository<StoreInventory>
+{
+    Task<StoreInventory?> GetByStoreAndProductAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default);
+    Task<List<StoreInventory>> GetLowStockAsync(Guid? storeId, int threshold, CancellationToken cancellationToken = default);
+    Task<List<StoreInventory>> GetByStoreProductIdsAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default);
+    Task<List<StoreInventory>> GetAvailabilityAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default);
+}

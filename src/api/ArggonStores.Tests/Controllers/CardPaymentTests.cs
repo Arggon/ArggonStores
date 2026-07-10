@@ -269,7 +269,7 @@ public class CardPaymentTests : IAsyncLifetime
 
         var response = await noStoreClient.PostAsJsonAsync("/api/sales/card-payment", request);
 
-        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
     [Fact]

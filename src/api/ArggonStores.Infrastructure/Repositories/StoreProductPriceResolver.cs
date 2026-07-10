@@ -1,13 +1,8 @@
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
-namespace ArggonStores.Application.Services;
-
-public interface IStoreProductPriceResolver
-{
-    Task<decimal> GetPriceAsync(Guid productId, Guid? storeId);
-    Task<Dictionary<Guid, decimal>> GetPricesAsync(IEnumerable<Guid> productIds, Guid? storeId);
-}
+namespace ArggonStores.Infrastructure.Repositories;
 
 public class StoreProductPriceResolver : IStoreProductPriceResolver
 {
@@ -49,7 +44,6 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
 
         var result = new Dictionary<Guid, decimal>();
 
-        // Get base prices for all products
         var basePrices = await _context.Products
             .AsNoTracking()
             .Where(p => ids.Contains(p.Id))

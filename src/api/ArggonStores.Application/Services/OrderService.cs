@@ -1,22 +1,38 @@
+using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.DTOs;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.EntityFrameworkCore.Storage;
 
 namespace ArggonStores.Application.Services;
 
-public class OrderService
+public class OrderService : IOrderService
 {
-    private readonly PosDbContext _context;
-    private readonly SaleService _saleService;
+    private readonly IOrderRepository _orderRepository;
+    private readonly ISaleRepository _saleRepository;
+    private readonly IStoreInventoryRepository _storeInventoryRepository;
+    private readonly IStockMovementRepository _stockMovementRepository;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly ICartRepository _cartRepository;
+    private readonly ISaleService _saleService;
 
     private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
 
-    public OrderService(PosDbContext context, SaleService saleService)
+    public OrderService(
+        IOrderRepository orderRepository,
+        ISaleRepository saleRepository,
+        IStoreInventoryRepository storeInventoryRepository,
+        IStockMovementRepository stockMovementRepository,
+        IUnitOfWork unitOfWork,
+        ICartRepository cartRepository,
+        ISaleService saleService)
     {
-        _context = context;
+        _orderRepository = orderRepository;
+        _saleRepository = saleRepository;
+        _storeInventoryRepository = storeInventoryRepository;
+        _stockMovementRepository = stockMovementRepository;
+        _unitOfWork = unitOfWork;
+        _cartRepository = cartRepository;
         _saleService = saleService;
     }
 
@@ -32,11 +48,9 @@ public class OrderService
             throw new InvalidOperationException("Customer email is required.");
         }
 
-        var cart = await _context.EcommerceCarts
-            .Include(c => c.Items)
-            .SingleOrDefaultAsync(c => c.Id == request.CartId && c.StoreId == storeId);
+        var cart = await _cartRepository.GetWithItemsAsync(request.CartId);
 
-        if (cart is null)
+        if (cart is null || cart.StoreId != storeId)
         {
             throw new InvalidOperationException("Cart not found.");
         }
@@ -107,21 +121,14 @@ public class OrderService
             ]
         };
 
-        await using var transaction = await _context.Database.BeginTransactionAsync();
-
         try
         {
-            await _context.EcommerceOrders.AddAsync(order);
-            await _context.SaveChangesAsync();
-
-            _context.EcommerceCarts.Remove(cart);
-            await _context.SaveChangesAsync();
-
-            await transaction.CommitAsync();
+            await _orderRepository.AddAsync(order);
+            _cartRepository.Remove(cart);
+            await _unitOfWork.SaveChangesAsync();
         }
         catch
         {
-            await transaction.RollbackAsync();
             throw;
         }
 
@@ -132,27 +139,23 @@ public class OrderService
         IReadOnlyCollection<Guid> productIds,
         Guid? storeId)
     {
-        var query = _context.StoreInventories
-            .AsNoTracking()
-            .Where(si => productIds.Contains(si.ProductId));
+        var allInventories = await _storeInventoryRepository.GetAllAsync();
+        var query = allInventories.Where(si => productIds.Contains(si.ProductId));
 
         if (storeId.HasValue)
         {
             query = query.Where(si => si.StoreId == storeId.Value);
         }
 
-        return await query
+        return query
             .GroupBy(si => si.ProductId)
             .Select(g => new ProductAvailability(g.Key, g.Sum(si => si.Stock)))
-            .ToDictionaryAsync(p => p.ProductId);
+            .ToDictionary(p => p.ProductId);
     }
 
     public async Task<EcommerceOrderDto?> GetOrderByIdAsync(Guid id, Guid? storeId = null)
     {
-        var order = await _context.EcommerceOrders
-            .AsNoTracking()
-            .Include(o => o.Items)
-            .SingleOrDefaultAsync(o => o.Id == id);
+        var order = await _orderRepository.GetWithItemsAsync(id);
 
         if (order is null || (storeId.HasValue && order.StoreId != storeId.Value))
         {
@@ -164,10 +167,14 @@ public class OrderService
 
     public async Task<EcommerceOrder?> GetOrderEntityByIdAsync(Guid id)
     {
-        return await _context.EcommerceOrders
-            .Include(o => o.Items)
-            .Include(o => o.PaymentTransactions)
-            .SingleOrDefaultAsync(o => o.Id == id);
+        var order = await _orderRepository.GetWithItemsAsync(id);
+        if (order is null) return null;
+        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(id);
+        if (orderWithTransactions is not null)
+        {
+            order.PaymentTransactions = orderWithTransactions.PaymentTransactions;
+        }
+        return order;
     }
 
     public async Task<EcommerceOrderDto?> GetOrderByTokenAsync(string token)
@@ -177,12 +184,10 @@ public class OrderService
             return null;
         }
 
-        var order = await _context.EcommerceOrders
-            .AsNoTracking()
-            .Include(o => o.Items)
-            .SingleOrDefaultAsync(o => o.OrderToken == token);
-
-        return order is null ? null : MapOrder(order);
+        var order = await _orderRepository.GetByTokenAsync(token);
+        if (order is null) return null;
+        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id);
+        return orderWithItems is null ? null : MapOrder(orderWithItems);
     }
 
     public async Task<EcommerceOrder?> GetOrderEntityByTokenAsync(string token)
@@ -192,10 +197,19 @@ public class OrderService
             return null;
         }
 
-        return await _context.EcommerceOrders
-            .Include(o => o.Items)
-            .Include(o => o.PaymentTransactions)
-            .SingleOrDefaultAsync(o => o.OrderToken == token);
+        var order = await _orderRepository.GetByTokenAsync(token);
+        if (order is null) return null;
+        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id);
+        if (orderWithItems is not null)
+        {
+            order.Items = orderWithItems.Items;
+        }
+        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(order.Id);
+        if (orderWithTransactions is not null)
+        {
+            order.PaymentTransactions = orderWithTransactions.PaymentTransactions;
+        }
+        return order;
     }
 
     public async Task<PaginatedResponse<EcommerceOrderDto>> GetOrdersAsync(
@@ -205,29 +219,13 @@ public class OrderService
         Guid? storeId = null,
         FulfillmentMethod? fulfillmentMethod = null)
     {
-        var query = _context.EcommerceOrders
-            .AsNoTracking()
-            .Include(o => o.Items)
-            .Where(o => storeId == null || o.StoreId == storeId)
-            .AsQueryable();
+        var (items, totalCount) = await _orderRepository.GetOrdersPaginatedAsync(
+            status, page, pageSize, storeId);
 
         if (fulfillmentMethod.HasValue)
         {
-            query = query.Where(o => o.FulfillmentMethod == fulfillmentMethod.Value);
+            items = items.Where(o => o.FulfillmentMethod == fulfillmentMethod.Value).ToList();
         }
-
-        if (!string.IsNullOrWhiteSpace(status)
-            && Enum.TryParse<EcommerceOrderStatus>(status, true, out var parsedStatus))
-        {
-            query = query.Where(o => o.Status == parsedStatus);
-        }
-
-        var totalCount = await query.CountAsync();
-        var items = await query
-            .OrderByDescending(o => o.CreatedAt)
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToListAsync();
 
         return new PaginatedResponse<EcommerceOrderDto>
         {
@@ -240,8 +238,6 @@ public class OrderService
 
     public async Task<EcommerceOrderDto> UpdateOrderStatusAsync(Guid id, string newStatusValue, string? processedByUserId, Guid? storeId = null)
     {
-        var supportsTransaction = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
-        IDbContextTransaction? transaction = null;
         var now = DateTime.UtcNow;
         Guid? parsedProcessedByUserId = processedByUserId != null && Guid.TryParse(processedByUserId, out var parsedUserId)
             ? parsedUserId
@@ -249,15 +245,7 @@ public class OrderService
 
         try
         {
-            if (supportsTransaction)
-            {
-                transaction = await _context.Database.BeginTransactionAsync();
-            }
-
-            var order = await _context.EcommerceOrders
-                .Include(o => o.Items)
-                .Include(o => o.PaymentTransactions)
-                .SingleOrDefaultAsync(o => o.Id == id);
+            var order = await _orderRepository.GetWithItemsAsync(id);
 
             if (order is null || (storeId.HasValue && order.StoreId != storeId.Value))
             {
@@ -284,10 +272,9 @@ public class OrderService
                     throw new InvalidOperationException("Order must be associated with a store to be paid.");
                 }
 
-                // Validate stock sufficiency before any state mutation
                 foreach (var item in order.Items)
                 {
-                    var inventory = await _context.StoreInventories.FirstOrDefaultAsync(si => si.StoreId == orderStoreId.Value && si.ProductId == item.ProductId);
+                    var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId);
                     if (inventory is null || inventory.Stock < item.Quantity)
                     {
                         throw new InvalidOperationException($"Insufficient stock for product {item.ProductName}.");
@@ -302,11 +289,12 @@ public class OrderService
 
                 foreach (var item in order.Items)
                 {
-                    var inventory = orderStoreId.HasValue ? await _context.StoreInventories.FirstOrDefaultAsync(si => si.StoreId == orderStoreId.Value && si.ProductId == item.ProductId) : null;
+                    var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId) : null;
                     if (inventory != null && orderStoreId.HasValue)
                     {
                         inventory.Stock -= item.Quantity;
                         if (inventory.Stock < 0) inventory.Stock = 0;
+                        _storeInventoryRepository.Update(inventory);
                     }
                 }
 
@@ -321,12 +309,13 @@ public class OrderService
 
                 foreach (var item in order.Items)
                 {
-                    var inventory = orderStoreId.HasValue ? await _context.StoreInventories.FirstOrDefaultAsync(si => si.StoreId == orderStoreId.Value && si.ProductId == item.ProductId) : null;
+                    var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId) : null;
                     if (inventory != null && orderStoreId.HasValue)
                     {
                         inventory.Stock += item.Quantity;
+                        _storeInventoryRepository.Update(inventory);
 
-                        _context.StockMovements.Add(new StockMovement
+                        await _stockMovementRepository.AddAsync(new StockMovement
                         {
                             Id = Guid.NewGuid(),
                             ProductId = item.ProductId,
@@ -342,10 +331,11 @@ public class OrderService
 
                 order.PaymentStatus = PaymentStatus.Refunded;
 
-                var sale = await _context.Sales.FirstOrDefaultAsync(s => s.ExternalId == order.Id);
+                var sale = await _saleRepository.GetByExternalIdAsync(order.Id);
                 if (sale is not null && sale.Status == SaleStatus.Completed)
                 {
                     sale.Status = SaleStatus.Voided;
+                    _saleRepository.Update(sale);
                 }
             }
             else
@@ -355,30 +345,13 @@ public class OrderService
                 order.ProcessedBy = processedByUserId;
             }
 
-            await _context.SaveChangesAsync();
-
-            if (transaction is not null)
-            {
-                await transaction.CommitAsync();
-            }
+            await _unitOfWork.SaveChangesAsync();
 
             return MapOrder(order);
         }
         catch
         {
-            if (transaction is not null)
-            {
-                await transaction.RollbackAsync();
-            }
-
             throw;
-        }
-        finally
-        {
-            if (transaction is not null)
-            {
-                await transaction.DisposeAsync();
-            }
         }
     }
 
@@ -389,25 +362,21 @@ public class OrderService
 
     public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerReference, string paymentStatus)
     {
-        var supportsTransaction = _context.Database.ProviderName != "Microsoft.EntityFrameworkCore.InMemory";
-        IDbContextTransaction? transactionScope = null;
         var now = DateTime.UtcNow;
 
         try
         {
-            if (supportsTransaction)
-            {
-                transactionScope = await _context.Database.BeginTransactionAsync();
-            }
-
-            var order = await _context.EcommerceOrders
-                .Include(o => o.Items)
-                .Include(o => o.PaymentTransactions)
-                .SingleOrDefaultAsync(o => o.Id == orderId);
+            var order = await _orderRepository.GetWithTransactionsAsync(orderId);
 
             if (order is null)
             {
                 throw new InvalidOperationException("Order not found.");
+            }
+
+            var orderWithItems = await _orderRepository.GetWithItemsAsync(orderId);
+            if (orderWithItems is not null)
+            {
+                order.Items = orderWithItems.Items;
             }
 
             var mappedPaymentStatus = MapPaymentStatus(paymentStatus);
@@ -440,11 +409,10 @@ public class OrderService
                     throw new InvalidOperationException("Order must be associated with a store to be paid.");
                 }
 
-                // Validate stock sufficiency before any state mutation
                 foreach (var item in order.Items)
                 {
-                    var inventory = await _context.StoreInventories
-                        .FirstOrDefaultAsync(si => si.StoreId == orderStoreId.Value && si.ProductId == item.ProductId);
+                    var inventory = await _storeInventoryRepository
+                        .GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId);
                     if (inventory is null || inventory.Stock < item.Quantity)
                     {
                         throw new InvalidOperationException($"Insufficient stock for product {item.ProductName}.");
@@ -468,43 +436,27 @@ public class OrderService
 
                 foreach (var item in order.Items)
                 {
-                    var inventory = orderStoreId.HasValue ? await _context.StoreInventories
-                        .FirstOrDefaultAsync(si => si.StoreId == orderStoreId.Value && si.ProductId == item.ProductId) : null;
+                    var inventory = orderStoreId.HasValue ? await _storeInventoryRepository
+                        .GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId) : null;
                     if (inventory != null && orderStoreId.HasValue)
                     {
                         inventory.Stock -= item.Quantity;
                         if (inventory.Stock < 0) inventory.Stock = 0;
                         inventory.UpdatedAt = now;
+                        _storeInventoryRepository.Update(inventory);
                     }
                 }
 
                 await _saleService.CreateSaleFromOrderAsync(order, null);
             }
 
-            await _context.SaveChangesAsync();
-
-            if (transactionScope is not null)
-            {
-                await transactionScope.CommitAsync();
-            }
+            await _unitOfWork.SaveChangesAsync();
 
             return MapOrder(order);
         }
         catch
         {
-            if (transactionScope is not null)
-            {
-                await transactionScope.RollbackAsync();
-            }
-
             throw;
-        }
-        finally
-        {
-            if (transactionScope is not null)
-            {
-                await transactionScope.DisposeAsync();
-            }
         }
     }
 
