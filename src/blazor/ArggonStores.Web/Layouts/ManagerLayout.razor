@@ -3,6 +3,7 @@
 @inject AuthState AuthState
 @inject NavigationManager Navigation
 @inject BarcodeScanService BarcodeScanService
+@inject StoreService StoreService
 
 <div id="layout-manager" class="flex flex-col h-screen bg-surface overflow-hidden">
     <header class="h-14 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
@@ -20,9 +21,12 @@
             </span>
         </div>
         <div class="flex items-center gap-2">
-            <a href="/marketplace/start-selling" class="hidden rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80 transition-colors hover:bg-white/10 sm:inline-flex">
-                Empieza a vender
-            </a>
+            @if (_storeSubdomain is not null)
+            {
+                <a href="/marketplace/stores/@_storeSubdomain" class="hidden rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80 transition-colors hover:bg-white/10 sm:inline-flex">
+                    Ver Ecommerce
+                </a>
+            }
             <a href="/" class="hidden rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80 transition-colors hover:bg-white/10 sm:inline-flex">
                 Ver POS
             </a>
@@ -120,6 +124,7 @@
 
 @code {
     private bool mobileSidebarOpen = false;
+    private string? _storeSubdomain;
 
     private class NavItem
     {
@@ -180,6 +185,9 @@
             Navigation.NavigateTo("/");
             return;
         }
+        var storeResult = await StoreService.GetStoreAsync(AuthState.StoreId!);
+        _storeSubdomain = storeResult?.Data?.Subdomain;
+
         BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
         await BarcodeScanService.StartListeningAsync();
     }
