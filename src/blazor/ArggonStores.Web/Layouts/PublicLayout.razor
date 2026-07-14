@@ -1,6 +1,7 @@
 @inherits LayoutComponentBase
 @implements IAsyncDisposable
 @inject IJSRuntime JSRuntime
+@inject NavigationManager Navigation
 
 <div class="flex flex-col min-h-screen bg-surface">
     <header @ref="_headerRef"
@@ -12,7 +13,10 @@
 
         <nav class="hidden md:flex items-center gap-2">
             <a href="/marketplace/stores" class="text-sm text-white/60 hover:text-white transition-colors px-3 py-2">Tiendas</a>
-            <a href="/login" class="text-sm text-white/80 hover:text-white border border-white/20 hover:border-white/40 rounded-xl px-4 py-2 transition-all">Iniciar Sesión</a>
+            @if (!_isLoginPage)
+            {
+                <a href="/login" class="text-sm text-white/80 hover:text-white border border-white/20 hover:border-white/40 rounded-xl px-4 py-2 transition-all">Iniciar Sesión</a>
+            }
         </nav>
 
         <button @onclick="OpenMenu" class="md:hidden text-white p-2 active:scale-90 transition-transform" type="button" aria-label="Abrir menú">
@@ -35,7 +39,10 @@
                     <a href="/marketplace" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Inicio</a>
                     <a href="/marketplace/stores" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Tiendas</a>
                     <div class="my-2 border-t border-white/8"></div>
-                    <a href="/login" @onclick="CloseMenu" class="text-white border border-white/20 rounded-xl px-4 py-3.5 text-base text-center hover:border-white/40 transition-all">Iniciar Sesión</a>
+                    @if (!_isLoginPage)
+                    {
+                        <a href="/login" @onclick="CloseMenu" class="text-white border border-white/20 rounded-xl px-4 py-3.5 text-base text-center hover:border-white/40 transition-all">Iniciar Sesión</a>
+                    }
                 </nav>
             </div>
         </div>
@@ -100,6 +107,22 @@
     private bool _menuClosing;
     private string _drawerAnimation = "animate-drawer-in";
     private string _backdropAnimation = "animate-backdrop-in";
+    private bool _isLoginPage;
+
+    protected override void OnInitialized()
+    {
+        _isLoginPage = IsLoginPage(Navigation.Uri);
+        Navigation.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        _isLoginPage = IsLoginPage(e.Location);
+        StateHasChanged();
+    }
+
+    private static bool IsLoginPage(string uri) =>
+        new Uri(uri).AbsolutePath.TrimEnd('/').Equals("/login", StringComparison.OrdinalIgnoreCase);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -131,6 +154,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        Navigation.LocationChanged -= OnLocationChanged;
         if (_jsModule is not null)
         {
             try
