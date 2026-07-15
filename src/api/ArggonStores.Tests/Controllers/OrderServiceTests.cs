@@ -83,7 +83,7 @@ public class OrderServiceTests : IAsyncLifetime
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { username = "cashier1", password = "Test123!" });
         loginResponse.EnsureSuccessStatusCode();
         var login = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
-        _cashierToken = login.GetProperty("token").GetString()!;
+        _cashierToken = login.GetProperty("accessToken").GetString()!;
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
     }
 
@@ -97,7 +97,7 @@ public class OrderServiceTests : IAsyncLifetime
     {
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { username = "manager1", password = "Manager123!" });
         var loginResult = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
-        return loginResult.GetProperty("token").GetString()!;
+        return loginResult.GetProperty("accessToken").GetString()!;
     }
 
     [Fact]
@@ -292,7 +292,7 @@ public class OrderServiceTests : IAsyncLifetime
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { username = "nostore", password = "Test123!" });
         loginResponse.EnsureSuccessStatusCode();
         var login = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
-        var noStoreToken = login.GetProperty("token").GetString()!;
+        var noStoreToken = login.GetProperty("accessToken").GetString()!;
 
         using var noStoreClient = _factory.CreateClient();
         noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", noStoreToken);
@@ -465,7 +465,7 @@ public class OrderServiceTests : IAsyncLifetime
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { username = "nostore2", password = "Test123!" });
         loginResponse.EnsureSuccessStatusCode();
         var login = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
-        var noStoreToken = login.GetProperty("token").GetString()!;
+        var noStoreToken = login.GetProperty("accessToken").GetString()!;
 
         using var noStoreClient = _factory.CreateClient();
         noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", noStoreToken);

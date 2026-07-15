@@ -79,8 +79,8 @@ public class SalesControllerTests : IAsyncLifetime
 
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
         Assert.NotNull(login);
-        Assert.False(string.IsNullOrWhiteSpace(login.Token));
-        _cashierToken = login.Token;
+        Assert.False(string.IsNullOrWhiteSpace(login.AccessToken));
+        _cashierToken = login.AccessToken;
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
     }
 
@@ -95,7 +95,7 @@ public class SalesControllerTests : IAsyncLifetime
         var loginRequest = new { username = "manager1", password = "Manager123!" };
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", loginRequest);
         var loginResult = await loginResponse.Content.ReadFromJsonAsync<JsonElement>();
-        return loginResult.GetProperty("token").GetString()!;
+        return loginResult.GetProperty("accessToken").GetString()!;
     }
 
     [Fact]
@@ -407,9 +407,9 @@ public class SalesControllerTests : IAsyncLifetime
 
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions);
         Assert.NotNull(login);
-        Assert.False(string.IsNullOrWhiteSpace(login.Token));
+        Assert.False(string.IsNullOrWhiteSpace(login.AccessToken));
 
-        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
 
         var response = await noStoreClient.PostAsJsonAsync("/api/sales", new CreateSaleRequest
         {
@@ -1103,9 +1103,9 @@ public class SalesControllerTests : IAsyncLifetime
 
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions);
         Assert.NotNull(login);
-        Assert.False(string.IsNullOrWhiteSpace(login.Token));
+        Assert.False(string.IsNullOrWhiteSpace(login.AccessToken));
 
-        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
 
         var response = await noStoreClient.GetAsync("/api/sales");
 
@@ -1365,9 +1365,9 @@ public class SalesControllerTests : IAsyncLifetime
 
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions);
         Assert.NotNull(login);
-        Assert.False(string.IsNullOrWhiteSpace(login.Token));
+        Assert.False(string.IsNullOrWhiteSpace(login.AccessToken));
 
-        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
 
         var response = await noStoreClient.GetAsync($"/api/sales/by-external-id/{Guid.NewGuid()}");
 

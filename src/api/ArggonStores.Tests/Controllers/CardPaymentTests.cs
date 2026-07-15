@@ -87,7 +87,7 @@ public class CardPaymentTests : IAsyncLifetime
 
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
         Assert.NotNull(login);
-        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
     }
 
     public async Task DisposeAsync()
@@ -248,7 +248,7 @@ public class CardPaymentTests : IAsyncLifetime
         loginResponse.EnsureSuccessStatusCode();
         var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>(JsonOptions);
         Assert.NotNull(login);
-        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.Token);
+        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
 
         var request = new CardPaymentRequest
         {
