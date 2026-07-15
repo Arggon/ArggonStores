@@ -19,10 +19,26 @@ dist/
 .playwright-mcp/
 
 *.Identifier
-.playwright-cli/*
+.playwright-cli/
+!*.md
+*.yml
 
 # frontend build
 src/web/tsconfig.tsbuildinfo
 
 # Git worktrees
 .worktrees/
+
+# JetBrains Rider
+.idea/
+*.sln.DotSettings.user
+
+# Logs
+*.log
+
+# Test results
+TestResults/
+coverage/
+
+# EF migrations backup
+MigrationBackup/
