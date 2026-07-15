@@ -12,14 +12,17 @@ namespace ArggonStores.Application.Services;
 public class AuthService : IAuthService
 {
     private readonly IUserRepository _userRepository;
-    private readonly IUnitOfWork _unitOfWork;
     private readonly IConfiguration _configuration;
+    private readonly RefreshTokenService _refreshTokenService;
 
-    public AuthService(IUserRepository userRepository, IUnitOfWork unitOfWork, IConfiguration configuration)
+    public AuthService(
+        IUserRepository userRepository,
+        IConfiguration configuration,
+        RefreshTokenService refreshTokenService)
     {
         _userRepository = userRepository;
-        _unitOfWork = unitOfWork;
         _configuration = configuration;
+        _refreshTokenService = refreshTokenService;
     }
 
     public async Task<LoginResponse?> LoginAsync(LoginRequest request)
@@ -32,11 +35,14 @@ public class AuthService : IAuthService
         if (!BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
             return null;
 
-        var token = GenerateJwtToken(user.Id, user.Username, user.Role.ToString());
+        var accessToken = GenerateJwtToken(user.Id, user.Username, user.Role.ToString());
+
+        var issuedRefreshToken = await _refreshTokenService.IssueRefreshTokenAsync(user.Id, null);
 
         return new LoginResponse
         {
-            Token = token,
+            AccessToken = accessToken,
+            RefreshToken = issuedRefreshToken.RawToken,
             User = new UserDto
             {
                 Id = user.Id,
@@ -46,6 +52,11 @@ public class AuthService : IAuthService
                 Role = user.Role.ToString()
             }
         };
+    }
+
+    public string GenerateAccessToken(Guid userId, string username, string role)
+    {
+        return GenerateJwtToken(userId, username, role);
     }
 
     private string GenerateJwtToken(Guid userId, string username, string role)
