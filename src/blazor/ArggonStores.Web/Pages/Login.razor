@@ -38,16 +38,14 @@
                     }
                 </div>
 
-                @if (!string.IsNullOrEmpty(error))
-                {
-                    <div class="bg-error/10 border border-error/30 rounded-lg px-4 py-3 text-error text-sm font-medium flex items-center gap-2">
-                        <span class="material-symbols-outlined text-[1.25rem]">error</span>
-                        @error
-                    </div>
-                }
+                <div aria-live="polite" role="alert"
+                    class="@((!string.IsNullOrEmpty(error)) ? "opacity-100" : "opacity-0 pointer-events-none") transition-opacity duration-300 bg-error/10 border border-error/30 rounded-lg px-4 py-3 text-error text-sm font-medium flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[1.25rem]">error</span>
+                    @error
+                </div>
 
                 <button type="submit" disabled="@isLoading"
-                        class="btn-spring w-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-semibold text-base rounded-xl py-4 mt-2 min-h-[44px] shadow-[0_4px_16px_rgba(26,111,255,0.3)] hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center">
+                        class="btn-spring w-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-semibold text-base rounded-xl py-4 min-h-[44px] shadow-[0_4px_16px_rgba(26,111,255,0.3)] hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center">
                     @if (isLoading)
                     {
                         <span class="mr-2 animate-spin">⟳</span>
