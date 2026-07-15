@@ -79,6 +79,10 @@
             await AuthState.LoginWithResponseAsync(response);
             Navigation.NavigateTo("/");
         }
+        catch (ApiError ex) when (ex.Status == 429)
+        {
+            error = ex.Message;
+        }
         catch
         {
             error = "Usuario o contraseña inválidos";

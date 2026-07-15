@@ -16,6 +16,11 @@ window.getFromStorage = (key) => {
     }
 };
 
+// Wrappers that preserve `this` context for Blazor JS interop
+window.localStorageGetItem = (key) => localStorage.getItem(key);
+window.localStorageSetItem = (key, value) => localStorage.setItem(key, value);
+window.localStorageRemoveItem = (key) => localStorage.removeItem(key);
+
 // ProductFormModal escape key handler
 window.hermesKanbanPfm = {
     _currentCallback: null,

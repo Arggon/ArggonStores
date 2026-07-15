@@ -13,6 +13,7 @@ var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl")
     ?? builder.HostEnvironment.BaseAddress;
 
 builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
+builder.Services.AddScoped<BroadcastChannelService>();
 builder.Services.AddScoped<AuthState>();
 builder.Services.AddScoped<ApiClient>();
 builder.Services.AddMemoryCache();

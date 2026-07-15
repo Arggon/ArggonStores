@@ -211,9 +211,9 @@
         ");
     }
 
-    private void Logout()
+    private async Task Logout()
     {
-        AuthState.Logout();
+        await AuthState.Logout();
         Navigation.NavigateTo("/login");
     }
 }

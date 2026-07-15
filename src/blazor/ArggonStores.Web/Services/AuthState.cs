@@ -1,45 +1,109 @@
+using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Models;
+using System.Net.Http.Json;
 using System.Text.Json;
 
 namespace ArggonStores.Web.Services;
 
-public class AuthState
+public class AuthState : IDisposable, IAsyncDisposable
 {
     private readonly IJSInProcessRuntime _jsRuntime;
+    private readonly HttpClient _httpClient;
+    private readonly BroadcastChannelService _broadcastChannel;
+    private readonly NavigationManager _navigation;
+    private Timer? _refreshTimer;
+    private Action<string>? _onBroadcastMessage;
 
     public User? User { get; private set; }
-    public string? Token { get; private set; }
+    public string? AccessToken { get; set; }
+    public string? RefreshToken { get; set; }
     public string? StoreId { get; private set; }
 
     public event Action? OnChange;
+    public event Action? OnRefreshNeeded;
 
-    public AuthState(IJSRuntime jsRuntime)
+    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, BroadcastChannelService broadcastChannel, NavigationManager navigation)
     {
         _jsRuntime = (IJSInProcessRuntime)jsRuntime;
+        _httpClient = httpClient;
+        _broadcastChannel = broadcastChannel;
+        _navigation = navigation;
     }
+
+    private bool _initialized;
 
     public async Task InitializeAsync()
     {
+        if (_initialized) return;
+
         try
         {
-            var token = await LocalStorage.GetItemAsStringAsync(_jsRuntime, "pos_token");
-            var userJson = await LocalStorage.GetItemAsStringAsync(_jsRuntime, "pos_user");
+            await MigrateFromOldFormatAsync();
+            _initialized = true;
 
-            if (!string.IsNullOrEmpty(token) && !string.IsNullOrEmpty(userJson))
+            await _broadcastChannel.InitializeAsync();
+            _onBroadcastMessage = (type) =>
             {
-                var user = JsonSerializer.Deserialize<User>(userJson, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                if (user != null)
+                if (type == "logged-out")
                 {
-                    Token = token;
-                    User = user;
-                    StoreId = user.StoreId;
-                    NotifyStateChanged();
+                    _ = HandleRemoteLogoutAsync();
+                }
+                else if (type == "logged-in")
+                {
+                    if (!IsAuthenticated && !string.IsNullOrEmpty(RefreshToken))
+                    {
+                        OnRefreshNeeded?.Invoke();
+                    }
+                }
+            };
+            _broadcastChannel.OnMessage += _onBroadcastMessage;
+
+            var refreshToken = await LocalStorage.GetItemAsStringAsync(_jsRuntime, "pos_refresh_token");
+            if (!string.IsNullOrEmpty(refreshToken))
+            {
+                try
+                {
+                    var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh")
+                    {
+                        Content = JsonContent.Create(new { refreshToken })
+                    };
+                    var response = await _httpClient.SendAsync(request);
+                    if (response.IsSuccessStatusCode)
+                    {
+                        var refreshResponse = await response.Content.ReadFromJsonAsync<RefreshResponse>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        if (refreshResponse != null)
+                        {
+                            AccessToken = refreshResponse.AccessToken;
+                            RefreshToken = refreshResponse.RefreshToken;
+                            User = refreshResponse.User;
+                            StoreId = refreshResponse.User?.StoreId;
+                            await PersistRefreshTokenAsync(refreshResponse.RefreshToken);
+                            ScheduleRefresh(GetRefreshDelay());
+                            NotifyStateChanged();
+                        }
+                    }
+                    else
+                    {
+                        await ClearRefreshTokenAsync();
+                        _navigation.NavigateTo("/login");
+                        return;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    _initialized = false;
+                    Console.WriteLine($"AUTH: refresh failed: {ex.Message}");
+                    await ClearRefreshTokenAsync();
+                    _navigation.NavigateTo("/login");
+                    return;
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            _initialized = false;
+            Console.WriteLine($"AUTH: init failed: {ex.Message}");
         }
     }
 
@@ -50,31 +114,163 @@ public class AuthState
 
     public async Task LoginWithResponseAsync(LoginResponse response)
     {
-        Token = response.Token;
+        AccessToken = response.AccessToken;
+        RefreshToken = response.RefreshToken;
         User = response.User;
         StoreId = response.User.StoreId;
 
-        await LocalStorage.SetItemAsync(_jsRuntime, "pos_token", response.Token);
-        await LocalStorage.SetItemAsync(_jsRuntime, "pos_user", JsonSerializer.Serialize(response.User));
+        await PersistRefreshTokenAsync(response.RefreshToken);
+        ScheduleRefresh(GetRefreshDelay());
 
         NotifyStateChanged();
+
+        await _broadcastChannel.PostMessageAsync("logged-in");
     }
 
     public async Task Logout()
     {
-        Token = null;
+        try
+        {
+            var refreshToken = RefreshToken;
+            if (!string.IsNullOrEmpty(refreshToken))
+            {
+                var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout")
+                {
+                    Content = JsonContent.Create(new { refreshToken })
+                };
+                await _httpClient.SendAsync(request);
+            }
+        }
+        catch
+        {
+        }
+
+        AccessToken = null;
+        RefreshToken = null;
         User = null;
         StoreId = null;
 
+        CancelRefresh();
+
+        await ClearRefreshTokenAsync();
+        await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_token");
+        await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_user");
+
+        NotifyStateChanged();
+
+        await _broadcastChannel.PostMessageAsync("logged-out");
+    }
+
+    public bool IsAuthenticated => !string.IsNullOrEmpty(AccessToken);
+
+    public bool IsManager => User?.Role == "Manager";
+
+    public void ScheduleRefresh(TimeSpan delay)
+    {
+        _refreshTimer?.Dispose();
+        _refreshTimer = new Timer(async _ =>
+        {
+            OnRefreshNeeded?.Invoke();
+        }, null, delay, Timeout.InfiniteTimeSpan);
+    }
+
+    public void CancelRefresh()
+    {
+        _refreshTimer?.Dispose();
+        _refreshTimer = null;
+    }
+
+    internal async Task PersistRefreshTokenAsync(string refreshToken)
+    {
+        await LocalStorage.SetItemAsync(_jsRuntime, "pos_refresh_token", refreshToken);
+    }
+
+    private async Task ClearRefreshTokenAsync()
+    {
+        await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_refresh_token");
+    }
+
+    private async Task MigrateFromOldFormatAsync()
+    {
+        var oldToken = await LocalStorage.GetItemAsStringAsync(_jsRuntime, "pos_token");
+        if (!string.IsNullOrEmpty(oldToken))
+        {
+            await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_token");
+            await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_user");
+        }
+    }
+
+    private async Task HandleRemoteLogoutAsync()
+    {
+        AccessToken = null;
+        RefreshToken = null;
+        User = null;
+        StoreId = null;
+
+        CancelRefresh();
+
+        await ClearRefreshTokenAsync();
         await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_token");
         await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_user");
 
         NotifyStateChanged();
     }
 
-    public bool IsAuthenticated => !string.IsNullOrEmpty(Token);
+    internal TimeSpan GetRefreshDelay()
+    {
+        if (string.IsNullOrEmpty(AccessToken))
+            return TimeSpan.FromHours(6);
 
-    public bool IsManager => User?.Role == "Manager";
+        try
+        {
+            var parts = AccessToken.Split('.');
+            if (parts.Length != 3) return TimeSpan.FromHours(6);
+            var payload = parts[1];
+            var padding = (payload.Length % 4) switch
+            {
+                2 => "==",
+                3 => "=",
+                _ => ""
+            };
+            var base64 = (payload + padding).Replace('-', '+').Replace('_', '/');
+            var jsonBytes = Convert.FromBase64String(base64);
+            var json = System.Text.Encoding.UTF8.GetString(jsonBytes);
+            var claims = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>(json);
+
+            if (claims != null && claims.TryGetValue("exp", out var expElement) && expElement.TryGetInt64(out var expUnix))
+            {
+                var expDate = DateTimeOffset.FromUnixTimeSeconds(expUnix).UtcDateTime;
+                var remaining = expDate - DateTime.UtcNow;
+                if (remaining > TimeSpan.Zero)
+                {
+                    var delay = remaining * 0.75;
+                    if (delay > TimeSpan.Zero)
+                        return delay;
+                }
+            }
+        }
+        catch
+        {
+        }
+
+        return TimeSpan.FromHours(6);
+    }
+
+    public void Dispose()
+    {
+        _refreshTimer?.Dispose();
+        if (_onBroadcastMessage != null)
+        {
+            _broadcastChannel.OnMessage -= _onBroadcastMessage;
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        Dispose();
+        await _broadcastChannel.DisposeAsync();
+        GC.SuppressFinalize(this);
+    }
 
     private void NotifyStateChanged() => OnChange?.Invoke();
 }
