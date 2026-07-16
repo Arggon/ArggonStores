@@ -130,6 +130,16 @@ public class ProductsController : ControllerBase
         return NoContent();
     }
 
+    [HttpGet("top-selling")]
+    public async Task<ActionResult<List<ProductDto>>> GetTopSelling()
+    {
+        var storeId = await GetCurrentUserStoreIdAsync();
+        if (storeId is null)
+            return Forbid();
+        var result = await _productService.GetTopSellingAsync(storeId);
+        return Ok(result);
+    }
+
     [HttpGet("catalog")]
     public async Task<ActionResult<List<ProductCatalogDto>>> GetCatalog()
     {
