@@ -18,7 +18,7 @@
                 {
                     var index = i;
                     var item = CartState.Items[i];
-                    <li class="rounded-2xl bg-surface-container-low p-4 shadow-sm group animate-fade-in transition-all duration-200">
+                    <li class="rounded-2xl p-4 shadow-sm group animate-fade-in transition-all duration-200 @(CartState.SelectedIndex == index ? "ring-2 ring-primary bg-primary/5" : "bg-surface-container-low")">
                         <div class="flex items-start justify-between gap-4">
                             <div class="w-64 h-32 bg-gradient-to-br from-primary-fixed to-surface-container flex items-center justify-center">
                                 <span class="text-5xl font-black text-primary/20 uppercase">
