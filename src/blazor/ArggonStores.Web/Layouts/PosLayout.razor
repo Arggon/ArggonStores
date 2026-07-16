@@ -1,10 +1,18 @@
 @inherits LayoutComponentBase
-@implements IDisposable
+@implements IAsyncDisposable
 @inject AuthState AuthState
 @inject NavigationManager Navigation
 @inject IJSRuntime JSRuntime
+@inject BarcodeScanService BarcodeScanService
+@inject KeyboardShortcutService KeyboardShortcutService
+@inject CartState CartState
+@inject ProductService ProductService
 
 <div id="layout-pos" class="flex flex-col h-screen bg-surface overflow-hidden">
+    @if (_showScanFlash)
+    {
+        <div class="fixed inset-0 z-[100] pointer-events-none scan-flash"></div>
+    }
     <header class="h-14 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
         <div class="flex items-center gap-2.5">
             <button class="flex md:hidden p-1.5 rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button" @onclick="ToggleMobileSidebar">
@@ -98,6 +106,9 @@
 
 @code {
     private bool mobileSidebarOpen = false;
+    private bool _showScanFlash;
+    private List<ProductDto>? _topSellingProducts;
+    private bool _topSellingLoading;
 
     private void ToggleMobileSidebar()
     {
@@ -107,6 +118,85 @@
     private void CloseMobileSidebar()
     {
         mobileSidebarOpen = false;
+    }
+
+    private void OnCtrlK(object? sender, EventArgs e)
+    {
+        _ = JSRuntime.InvokeVoidAsync("__shortcutFocus", "pos-product-search");
+    }
+
+    private void OnCtrlP(object? sender, EventArgs e)
+    {
+        _ = JSRuntime.InvokeVoidAsync("__shortcutClick", "pos-pay-now");
+    }
+
+    private void OnCtrlL(object? sender, EventArgs e)
+    {
+        _ = JSRuntime.InvokeVoidAsync("__shortcutClick", "pos-clear-cart");
+    }
+
+    private async void OnCtrlNumber(object? sender, int number)
+    {
+        if (number < 1 || number > 9) return;
+
+        try
+        {
+            if (_topSellingProducts == null && !_topSellingLoading)
+            {
+                _topSellingLoading = true;
+                StateHasChanged();
+                try
+                {
+                    var result = await ProductService.GetTopSellingAsync();
+                    _topSellingProducts = result?.Data ?? new();
+                }
+                finally
+                {
+                    _topSellingLoading = false;
+                }
+            }
+
+            var index = number - 1;
+            if (index < _topSellingProducts.Count)
+            {
+                var product = _topSellingProducts[index];
+                if (product.UnitType == "Weight")
+                {
+                    await CartState.AddItem(product, 1m);
+                }
+                else
+                {
+                    await CartState.AddItem(product, null, 1);
+                }
+            }
+        }
+        catch
+        {
+        }
+    }
+
+    private void OnArrowUp(object? sender, EventArgs e)
+    {
+        CartState.SelectPrevious();
+    }
+
+    private void OnArrowDown(object? sender, EventArgs e)
+    {
+        CartState.SelectNext();
+    }
+
+    private void OnEscape(object? sender, EventArgs e)
+    {
+        if (mobileSidebarOpen)
+        {
+            mobileSidebarOpen = false;
+            StateHasChanged();
+        }
+    }
+
+    private async void OnDelete(object? sender, EventArgs e)
+    {
+        await CartState.RemoveSelected();
     }
 
     private string GetUserInitials()
@@ -136,6 +226,15 @@
 
     protected override async Task OnInitializedAsync()
     {
+        KeyboardShortcutService.CtrlK += OnCtrlK;
+        KeyboardShortcutService.CtrlP += OnCtrlP;
+        KeyboardShortcutService.CtrlL += OnCtrlL;
+        KeyboardShortcutService.CtrlNumber += OnCtrlNumber;
+        KeyboardShortcutService.ArrowUp += OnArrowUp;
+        KeyboardShortcutService.ArrowDown += OnArrowDown;
+        KeyboardShortcutService.Delete += OnDelete;
+        KeyboardShortcutService.Escape += OnEscape;
+        BarcodeScanService.ScanSucceeded += OnScanSucceeded;
         AuthState.OnChange += StateHasChanged;
         await AuthState.InitializeAsync();
         if (!AuthState.IsAuthenticated)
@@ -148,72 +247,41 @@
     {
         if (firstRender)
         {
-            await JSRuntime.InvokeVoidAsync("eval", @"
-                window.posBarcodeBuffer = '';
-                window.posBarcodeTimer = null;
-                window.posKeydownHandler = function(e) {
-                    var isEditable = e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA' || e.target.isContentEditable;
-                    if (e.ctrlKey || e.metaKey) {
-                        if (isEditable) return;
-                        var key = e.key.toLowerCase();
-                        if (key === 'k') {
-                            e.preventDefault();
-                            document.getElementById('pos-product-search')?.focus();
-                            return;
-                        }
-                        if (key === 'p') {
-                            e.preventDefault();
-                            document.getElementById('pos-pay-now')?.click();
-                            return;
-                        }
-                        if (key === 'l') {
-                            e.preventDefault();
-                            document.getElementById('pos-clear-cart')?.click();
-                            return;
-                        }
-                    }
-                    if (isEditable) return;
-                    if (e.ctrlKey || e.metaKey || e.altKey) return;
-                    var now = Date.now();
-                    if (window.posBarcodeTimer) clearTimeout(window.posBarcodeTimer);
-                    if (now - (window.posBarcodeLastTime || 0) > 100) {
-                        window.posBarcodeBuffer = '';
-                    }
-                    window.posBarcodeLastTime = now;
-                    if (e.key.length === 1) {
-                        window.posBarcodeBuffer += e.key;
-                    } else if (e.key === 'Enter' && window.posBarcodeBuffer.length >= 3) {
-                        var input = document.getElementById('pos-product-search');
-                        if (input) {
-                            input.value = window.posBarcodeBuffer;
-                            input.dispatchEvent(new Event('input'));
-                            input.focus();
-                        }
-                        window.posBarcodeBuffer = '';
-                    }
-                    window.posBarcodeTimer = setTimeout(function() {
-                        window.posBarcodeBuffer = '';
-                    }, 150);
-                };
-                window.addEventListener('keydown', window.posKeydownHandler);
-            ");
+            await BarcodeScanService.StartListeningAsync();
+            await KeyboardShortcutService.StartListeningAsync();
         }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        KeyboardShortcutService.CtrlK -= OnCtrlK;
+        KeyboardShortcutService.CtrlP -= OnCtrlP;
+        KeyboardShortcutService.CtrlL -= OnCtrlL;
+        KeyboardShortcutService.CtrlNumber -= OnCtrlNumber;
+        KeyboardShortcutService.ArrowUp -= OnArrowUp;
+        KeyboardShortcutService.ArrowDown -= OnArrowDown;
+        KeyboardShortcutService.Delete -= OnDelete;
+        KeyboardShortcutService.Escape -= OnEscape;
+        BarcodeScanService.ScanSucceeded -= OnScanSucceeded;
         AuthState.OnChange -= StateHasChanged;
-        JSRuntime.InvokeVoidAsync("eval", @"
-            if (window.posKeydownHandler) {
-                window.removeEventListener('keydown', window.posKeydownHandler);
-                window.posKeydownHandler = null;
-            }
-        ");
+        await BarcodeScanService.StopListeningAsync();
+        await KeyboardShortcutService.StopListeningAsync();
     }
 
     private void Logout()
     {
         AuthState.Logout();
         Navigation.NavigateTo("/login");
+    }
+
+    private void OnScanSucceeded(object? sender, EventArgs e)
+    {
+        _showScanFlash = true;
+        StateHasChanged();
+        _ = Task.Delay(500).ContinueWith(_ => InvokeAsync(() =>
+        {
+            _showScanFlash = false;
+            StateHasChanged();
+        }));
     }
 }
