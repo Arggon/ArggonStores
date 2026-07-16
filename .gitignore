@@ -21,8 +21,5 @@ dist/
 *.Identifier
 .playwright-cli/*
 
-# frontend build
-src/web/tsconfig.tsbuildinfo
-
 # Git worktrees
 .worktrees/
