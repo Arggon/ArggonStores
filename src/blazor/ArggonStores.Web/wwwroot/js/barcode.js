@@ -8,17 +8,38 @@ let resetTimer = null;
 let dotNetRef = null;
 
 /** Minimum interval (ms) between keystrokes that indicates manual typing. */
-const KEY_GAP_MS = 50;
+let KEY_GAP_MS = 50;
 
 /** How long to wait before flushing the buffer on silence. */
-const BUFFER_TIMEOUT_MS = 150;
+let BUFFER_TIMEOUT_MS = 150;
 
 /** Minimum barcode length to be accepted. */
 const MIN_LENGTH = 3;
 
+/** Play a short beep sound using Web Audio API. */
+function playBeep() {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.frequency.value = 880;
+    gain.gain.value = 0.15;
+    osc.start();
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.12);
+    osc.stop(ctx.currentTime + 0.12);
+    setTimeout(() => ctx.close(), 150);
+  } catch (_) {
+    // Web Audio not available — silently ignore
+  }
+}
+
 /** Start listening for barcode scan events. */
-export function startListening(dotNetObjectRef) {
+export function startListening(dotNetObjectRef, keyGapMs = 50, bufferTimeoutMs = 150) {
   dotNetRef = dotNetObjectRef;
+  KEY_GAP_MS = keyGapMs;
+  BUFFER_TIMEOUT_MS = bufferTimeoutMs;
   if (dotNetRef) {
     window.addEventListener('keydown', handleKeyDown, { capture: true });
   }
@@ -64,6 +85,7 @@ function handleKeyDown(e) {
     if (buffer.length >= MIN_LENGTH) {
       const barcode = buffer;
       buffer = '';
+      playBeep();
       if (dotNetRef) {
         dotNetRef.invokeMethodAsync('OnBarcodeScanned', barcode).catch(() => {});
       }

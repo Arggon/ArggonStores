@@ -27,6 +27,7 @@ public class BarcodeScanService : IAsyncDisposable
     private bool _disposed;
 
     public event EventHandler<string>? BarcodeScanned;
+    public event EventHandler? ScanSucceeded;
 
     public BarcodeScanService(IJSRuntime js, AuthState authState, NavigationManager navigation)
     {
@@ -35,14 +36,14 @@ public class BarcodeScanService : IAsyncDisposable
         _navigation = navigation;
     }
 
-    public async Task StartListeningAsync()
+    public async Task StartListeningAsync(int keyGapMs = 50, int bufferTimeoutMs = 150)
     {
         if (_isListening) return;
 
         try
         {
             _module = await _js.InvokeAsync<IJSObjectReference>("import", "./js/barcode.js");
-            await _module.InvokeVoidAsync("startListening", DotNetObjectReference.Create(this));
+            await _module.InvokeVoidAsync("startListening", DotNetObjectReference.Create(this), keyGapMs, bufferTimeoutMs);
             _isListening = true;
         }
         catch
@@ -75,6 +76,7 @@ public class BarcodeScanService : IAsyncDisposable
     {
         if (string.IsNullOrWhiteSpace(barcode) || barcode.Length < 3) return;
         BarcodeScanned?.Invoke(this, barcode);
+        ScanSucceeded?.Invoke(this, EventArgs.Empty);
     }
 
     public async ValueTask DisposeAsync()
