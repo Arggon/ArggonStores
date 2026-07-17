@@ -13,7 +13,7 @@
 
     @if (stats != null)
     {
-        <div class="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-5 gap-6">
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div class="bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/20 flex flex-col justify-between">
                 <div class="flex items-start justify-between mb-4">
                     <div class="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
@@ -37,32 +37,6 @@
                 <div>
                     <p class="text-[1.75rem] font-extrabold font-headline tracking-tight text-on-surface">@FormatMoney(stats.InventoryValue)</p>
                     <p class="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Valor del Inventario</p>
-                </div>
-            </div>
-
-            <div class="bg-secondary/5 p-6 rounded-xl border border-secondary/20 flex flex-col justify-between">
-                <div class="flex items-start justify-between mb-4">
-                    <div class="w-10 h-10 rounded-xl bg-secondary/10 text-secondary flex items-center justify-center">
-                        <span class="material-symbols-outlined text-[20px]">report_problem</span>
-                    </div>
-                    <span class="px-2 py-1 bg-secondary/10 text-secondary text-xs font-bold rounded-xl">Alerta</span>
-                </div>
-                <div>
-                    <p class="text-[1.75rem] font-extrabold font-headline tracking-tight text-secondary">@stats.LowStockCount</p>
-                    <p class="text-xs font-bold uppercase tracking-widest text-secondary mt-1">Stock Bajo</p>
-                </div>
-            </div>
-
-            <div class="bg-chrome-dark p-6 rounded-2xl shadow-[0_2px_8px_rgba(0,0,0,0.15)] flex flex-col justify-between">
-                <div class="flex items-start justify-between mb-4">
-                    <div class="w-10 h-10 rounded-xl bg-on-dark/10 text-on-dark flex items-center justify-center">
-                        <span class="material-symbols-outlined text-[20px]">block</span>
-                    </div>
-                    <span class="px-2 py-1 bg-error/20 text-error-container text-xs font-bold rounded-xl">Inmediato</span>
-                </div>
-                <div>
-                    <p class="text-[1.75rem] font-extrabold font-headline tracking-tight text-on-dark">@stats.OutOfStockCount</p>
-                    <p class="text-xs font-bold uppercase tracking-widest text-on-dark/70 mt-1">Sin Stock</p>
                 </div>
             </div>
 
@@ -96,6 +70,16 @@
                     <h2 class="text-lg font-bold font-headline text-secondary flex items-center gap-2">
                         <span class="material-symbols-outlined">warning</span>
                         Alertas Críticas de Stock
+                        <span class="ml-auto flex items-center gap-3 text-sm font-bold">
+                            <span class="inline-flex items-center gap-1 px-2 py-1 rounded bg-error/20 text-error">
+                                <span class="material-symbols-outlined text-[14px]">block</span>
+                                Sin Stock (@stats.CriticalStockAlerts.Count(a => a.CurrentStock == 0))
+                            </span>
+                            <span class="inline-flex items-center gap-1 px-2 py-1 rounded" style="background-color: #fef3c7; color: #92400e;">
+                                <span class="material-symbols-outlined text-[14px]">report_problem</span>
+                                Stock Bajo (@stats.CriticalStockAlerts.Count(a => a.CurrentStock > 0))
+                            </span>
+                        </span>
                     </h2>
                 </div>
                 <div class="p-0 overflow-x-auto">
@@ -105,6 +89,7 @@
                                 <th class="p-4 font-medium">Producto</th>
                                 <th class="p-4 font-medium">Categoría</th>
                                 <th class="p-4 font-medium text-right">Stock</th>
+                                <th class="p-4 font-medium">Estado</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-outline-variant/10">
@@ -124,12 +109,28 @@
                                             <a href="/inventory/products" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
                                         </div>
                                     </td>
+                                    <td class="p-4">
+                                        @if (alert.CurrentStock == 0)
+                                        {
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-error/20 text-error">
+                                                <span class="material-symbols-outlined text-[12px]">block</span>
+                                                Sin Stock
+                                            </span>
+                                        }
+                                        else
+                                        {
+                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold" style="background-color: #fef3c7; color: #92400e;">
+                                                <span class="material-symbols-outlined text-[14px]">report_problem</span>
+                                                Stock Bajo
+                                            </span>
+                                        }
+                                    </td>
                                 </tr>
                             }
                             @if (!stats.CriticalStockAlerts.Any())
                             {
                                 <tr>
-                                    <td colspan="3" class="p-8 text-center text-on-surface-variant text-sm">
+                                    <td colspan="4" class="p-8 text-center text-on-surface-variant text-sm">
                                         No hay alertas críticas
                                     </td>
                                 </tr>

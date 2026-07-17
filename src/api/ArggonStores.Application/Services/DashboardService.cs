@@ -108,7 +108,7 @@ public class DashboardService : IDashboardService
                     };
                 })
                 .OrderBy(item => item.CurrentStock)
-                .Take(5)
+                .Take(10)
                 .Select(item => new CriticalStockAlertDto(
                     item.ProductId,
                     item.ProductName,
@@ -270,7 +270,7 @@ public class DashboardService : IDashboardService
                         categoryName);
                 })
                 .OrderBy(item => item.CurrentStock)
-                .Take(5)
+                .Take(10)
                 .ToList();
 
             var inboundMovements = allStockMovements
