@@ -2,8 +2,11 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.RateLimiting;
 using ArggonStores.Api.HealthChecks;
 using ArggonStores.Api.Middleware;
+using ArggonStores.Api.Services;
 using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.Services;
 using Npgsql;
@@ -93,6 +96,51 @@ builder.Services.AddCors(options =>
         }
         policy.AllowAnyHeader().AllowAnyMethod();
     });
+});
+
+// ── Rate Limiting ──
+
+builder.Services.AddRateLimiter(options =>
+{
+    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("LoginPolicy", context =>
+    {
+        var section = context.RequestServices.GetRequiredService<IConfiguration>().GetSection("RateLimiting:Login");
+        var ws = section.GetValue<int>("WindowSeconds");
+        var wm = section.GetValue<int>("WindowMinutes", 15);
+        var pl = section.GetValue<int>("PermitLimit", 5);
+        var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = pl,
+                Window = window,
+                QueueLimit = 0
+            });
+    });
+
+    options.OnRejected = async (context, cancellationToken) =>
+    {
+        var section = context.HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetSection("RateLimiting:Login");
+        var ws = section.GetValue<int>("WindowSeconds");
+        var wm = section.GetValue<int>("WindowMinutes", 15);
+
+        var retryAfterSeconds = ws > 0 ? ws : wm * 60;
+        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+        {
+            retryAfterSeconds = (int)retryAfter.TotalSeconds;
+        }
+
+        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+        context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString();
+
+        var minutes = retryAfterSeconds / 60;
+        var response = new { error = $"Demasiados intentos. Intente nuevamente en {minutes} {(minutes == 1 ? "minuto" : "minutos")}", retryAfter = retryAfterSeconds };
+        await context.HttpContext.Response.WriteAsJsonAsync(response, cancellationToken);
+    };
 });
 
 // ── Health Checks ──
@@ -230,7 +278,10 @@ else
 
 builder.Services.AddAuthorization();
 
+builder.Services.AddHostedService<RefreshTokenCleanupService>();
+
 // Application services
+builder.Services.AddScoped<RefreshTokenService>();
 builder.Services.AddScoped<IAuthService, ArggonStores.Application.Services.AuthService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IStorefrontProductService, StorefrontProductService>();
@@ -359,6 +410,7 @@ app.UseExceptionHandler(appBuilder =>
 app.UseStaticFiles();
 app.UseRouting();
 app.UseCors("ApiCors");
+app.UseRateLimiter();
 app.UseMiddleware<SubdomainMiddleware>();
 
 app.UseAuthentication();

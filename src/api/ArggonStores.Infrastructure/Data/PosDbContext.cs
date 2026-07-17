@@ -13,6 +13,7 @@ public class PosDbContext : DbContext
     public DbSet<SaleItem> SaleItems => Set<SaleItem>();
     public DbSet<StockMovement> StockMovements => Set<StockMovement>();
     public DbSet<User> Users => Set<User>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<EcommerceCart> EcommerceCarts => Set<EcommerceCart>();
     public DbSet<EcommerceCartItem> EcommerceCartItems => Set<EcommerceCartItem>();
     public DbSet<EcommerceOrder> EcommerceOrders => Set<EcommerceOrder>();
@@ -170,6 +171,31 @@ public class PosDbContext : DbContext
                 .HasDefaultValue(true);
 
             entity.Property(u => u.CreatedAt)
+                .IsRequired();
+        });
+
+        // ── RefreshToken ─────────────────────────────────────────────────────
+        modelBuilder.Entity<RefreshToken>(entity =>
+        {
+            entity.HasKey(rt => rt.Id);
+
+            entity.Property(rt => rt.TokenHash)
+                .IsRequired()
+                .HasMaxLength(64);
+
+            entity.HasIndex(rt => rt.TokenHash);
+
+            entity.HasIndex(rt => rt.UserId);
+
+            entity.HasOne(rt => rt.User)
+                .WithMany()
+                .HasForeignKey(rt => rt.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.Property(rt => rt.CreatedAt)
+                .IsRequired();
+
+            entity.Property(rt => rt.ExpiresAt)
                 .IsRequired();
         });
 
