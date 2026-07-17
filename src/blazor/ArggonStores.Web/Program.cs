@@ -28,6 +28,7 @@ builder.Services.AddScoped<StoreService>();
 builder.Services.AddScoped<DashboardService>();
 builder.Services.AddScoped<PaymentPreferenceService>();
 builder.Services.AddScoped<BarcodeScanService>();
+builder.Services.AddScoped<KeyboardShortcutService>();
 
 var host = builder.Build();
 

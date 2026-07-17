@@ -12,4 +12,5 @@ public interface IProductService
     Task<bool> SoftDeleteAsync(Guid id);
     Task<List<ProductCatalogDto>> GetCatalogAsync();
     Task<List<PriceHistoryDto>> GetPriceHistoryAsync(Guid productId, Guid storeId);
+    Task<List<ProductDto>> GetTopSellingAsync(Guid? storeId, int count = 9);
 }

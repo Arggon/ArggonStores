@@ -23,9 +23,6 @@ dist/
 !*.md
 *.yml
 
-# frontend build
-src/web/tsconfig.tsbuildinfo
-
 # Git worktrees
 .worktrees/
 

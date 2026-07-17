@@ -29,6 +29,8 @@ public class PosDbContext : DbContext
     {
         base.OnModelCreating(modelBuilder);
 
+        modelBuilder.HasPostgresExtension("pg_trgm");
+
         // ── Product ──────────────────────────────────────────────────────────
         modelBuilder.Entity<Product>(entity =>
         {

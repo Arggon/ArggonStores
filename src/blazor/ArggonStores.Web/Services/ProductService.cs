@@ -55,6 +55,14 @@ public class ProductService
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
     }
 
+    public Task<QueryResult<List<ProductDto>>> GetTopSellingAsync()
+    {
+        var key = QueryKeys.TopSelling();
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<List<ProductDto>>("/api/products/top-selling"),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 });
+    }
+
     public Task<QueryResult<List<ProductDto>>> GetCatalogAsync()
     {
         var key = QueryKeys.Catalog();

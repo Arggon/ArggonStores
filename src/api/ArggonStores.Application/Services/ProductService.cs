@@ -52,6 +52,17 @@ public class ProductService : IProductService
             resolvedPrices = new Dictionary<Guid, decimal>();
         }
 
+        Dictionary<Guid, (decimal Stock, int MinStock)> resolvedStock;
+        if (storeId.HasValue && productIds.Count > 0)
+        {
+            var inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId.Value, productIds);
+            resolvedStock = inventories.ToDictionary(sp => sp.ProductId, sp => (sp.Stock, sp.MinStock));
+        }
+        else
+        {
+            resolvedStock = new Dictionary<Guid, (decimal, int)>();
+        }
+
         var items = products.Select(p => new ProductDto
         {
             Id = p.Id,
@@ -68,9 +79,11 @@ public class ProductService : IProductService
             {
                 Name = p.Category.Name,
                 ParentName = p.Category.ParentCategory != null ? p.Category.ParentCategory.Name : null
-            }
+            },
+            Stock = resolvedStock.GetValueOrDefault(p.Id).Stock,
+            MinStock = resolvedStock.GetValueOrDefault(p.Id).MinStock
         }).ToList();
-
+        
         return new PaginatedResponse<ProductDto>
         {
             Items = items,
@@ -87,15 +100,21 @@ public class ProductService : IProductService
         if (product is null)
             return null;
 
-        decimal resolvedPrice;
+        decimal resolvedPrice = product.Price;
+        decimal stock = 0;
+        int minStock = 10;
+
         if (storeId.HasValue)
         {
             var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId.Value, product.Id);
             resolvedPrice = storePrice?.Price ?? product.Price;
-        }
-        else
-        {
-            resolvedPrice = product.Price;
+
+            var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId.Value, product.Id);
+            if (inventory != null)
+            {
+                stock = inventory.Stock;
+                minStock = inventory.MinStock;
+            }
         }
 
         return new ProductDto
@@ -113,7 +132,9 @@ public class ProductService : IProductService
             {
                 Name = product.Category.Name,
                 ParentName = product.Category.ParentCategory?.Name
-            }
+            },
+            Stock = stock,
+            MinStock = minStock
         };
     }
 
@@ -289,6 +310,45 @@ public class ProductService : IProductService
             Name = p.Name,
             Price = p.Price,
             UnitType = p.UnitType.ToString()
+        }).ToList();
+    }
+
+    public async Task<List<ProductDto>> GetTopSellingAsync(Guid? storeId, int count = 9)
+    {
+        if (storeId == null) return new List<ProductDto>();
+
+        var products = await _productRepository.GetTopSellingAsync(storeId.Value, count);
+
+        var productIds = products.Select(p => p.Id).ToList();
+        Dictionary<Guid, decimal> resolvedPrices;
+        Dictionary<Guid, (decimal Stock, int MinStock)> resolvedStock;
+        if (storeId.HasValue && productIds.Count > 0)
+        {
+            var storePrices = await _storeProductPriceRepository.GetPricesForProductsAsync(storeId.Value, productIds);
+            resolvedPrices = storePrices.ToDictionary(sp => sp.ProductId, sp => sp.Price);
+
+            var inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId.Value, productIds);
+            resolvedStock = inventories.ToDictionary(sp => sp.ProductId, sp => (sp.Stock, sp.MinStock));
+        }
+        else
+        {
+            resolvedPrices = new Dictionary<Guid, decimal>();
+            resolvedStock = new Dictionary<Guid, (decimal, int)>();
+        }
+
+        return products.Select(p => new ProductDto
+        {
+            Id = p.Id,
+            Name = p.Name,
+            Barcode = p.Barcode,
+            Price = resolvedPrices.GetValueOrDefault(p.Id, p.Price),
+            BasePrice = p.Price,
+            UnitType = p.UnitType.ToString(),
+            TaxRate = p.TaxRate,
+            CategoryId = p.CategoryId,
+            IsActive = p.IsActive,
+            Stock = resolvedStock.GetValueOrDefault(p.Id).Stock,
+            MinStock = resolvedStock.GetValueOrDefault(p.Id).MinStock
         }).ToList();
     }
 

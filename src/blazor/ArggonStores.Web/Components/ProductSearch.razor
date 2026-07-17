@@ -2,7 +2,17 @@
     <div class="glass-search w-full">
         <div class="relative">
             <span class="material-symbols-outlined pointer-events-none absolute left-6 top-1/2 -translate-y-1/2 text-[20px] text-outline">search</span>
-            <input id="pos-product-search" type="text" placeholder="Escanea código o busca por nombre..." value="@searchTerm" @oninput="OnSearchChanged" class="w-full rounded-full bg-transparent border-none pl-14 pr-6 py-4 text-on-surface placeholder:text-outline focus:ring-primary focus:ring-2 focus:outline-none" autofocus />
+             <input id="pos-product-search" type="text" placeholder="Escanea código o busca por nombre..." value="@searchTerm" @oninput="OnSearchChanged" @onkeydown="HandleSearchKeyDown" class="w-full rounded-full bg-transparent border-none pl-14 pr-6 py-4 text-on-surface placeholder:text-outline focus:ring-primary focus:ring-2 focus:outline-none" autofocus />
+        </div>
+        <div class="mt-2 flex gap-2">
+            <select class="w-full rounded-full bg-transparent border border-outline-variant/20 px-4 py-2 text-sm text-on-surface focus:ring-primary focus:ring-2 focus:outline-none"
+                    @bind="_selectedCategoryId" @bind:after="OnCategoryChanged">
+                <option value="">Todas las categorías</option>
+                @foreach (var cat in _categories)
+                {
+                    <option value="@cat.Id">@cat.Name</option>
+                }
+            </select>
         </div>
     </div>
 
@@ -19,14 +29,21 @@
                     @foreach (var product in products)
                     {
                         <li>
-                            <button type="button" class="flex w-full items-center justify-between p-4 text-left hover:bg-surface-container-low" @onclick="() => SelectProduct(product)">
-                                <div class="flex flex-col">
-                                    <span class="font-semibold">@product.Name</span>
+                             <button type="button"
+                                 class="flex w-full items-center justify-between p-4 text-left transition-colors @(_selectedResultIndex == products.IndexOf(product) ? "bg-primary/10 ring-1 ring-primary" : "hover:bg-surface-container-low")"
+                                 @onclick="() => SelectProduct(product)">
+                                <div class="flex flex-col min-w-0">
+                                    <span class="font-semibold truncate">@product.Name</span>
                                     <span class="text-sm text-on-surface-variant">@FormatPrice(product)</span>
+                                    <span class="text-xs mt-0.5 @(product.Stock <= product.MinStock ? "text-secondary" : "text-on-surface-variant")">
+                                        Stock: @product.Stock
+                                    </span>
                                 </div>
-                                <span class="rounded-lg bg-surface-container px-2 py-1 text-xs font-medium text-on-surface-variant">
-                                    @(product.UnitType == "Weight" ? "KG" : "Unit")
-                                </span>
+                                <div class="flex flex-col items-end gap-1 shrink-0">
+                                    <span class="rounded-lg bg-surface-container px-2 py-1 text-xs font-medium text-on-surface-variant">
+                                        @(product.UnitType == "Weight" ? "KG" : "Unit")
+                                    </span>
+                                </div>
                             </button>
                         </li>
                     }
@@ -55,36 +72,108 @@
     [Inject]
     private ProductService ProductService { get; set; } = default!;
 
+    [Inject]
+    private CategoryService CategoryService { get; set; } = default!;
+
     private string searchTerm = string.Empty;
     private bool isLoading;
     private List<ProductDto> products = new();
     private bool showNotFoundToast;
+    private int _selectedResultIndex = -1;
+    private List<CategoryListDto> _categories = new();
+    private string? _selectedCategoryId;
+    private bool _categoriesLoading;
+    private int _searchVersion;
+    private Timer? _debounceTimer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _categoriesLoading = true;
+        try
+        {
+            var result = await CategoryService.GetCategoriesAsync();
+            if (result?.Data != null)
+                _categories = result.Data;
+        }
+        catch { }
+        finally
+        {
+            _categoriesLoading = false;
+        }
+    }
 
     private async Task OnSearchChanged(ChangeEventArgs e)
     {
         searchTerm = e.Value?.ToString() ?? "";
+        _selectedResultIndex = -1;
+
+        _debounceTimer?.Dispose();
+        _debounceTimer = null;
+
         if (string.IsNullOrWhiteSpace(searchTerm))
         {
             products.Clear();
+            isLoading = false;
             return;
         }
 
         isLoading = true;
-try
+        var capturedVersion = ++_searchVersion;
+        _debounceTimer = new Timer(async _ =>
         {
-            var result = await ProductService.GetProductsAsync(search: searchTerm, pageSize: 10);
-            if (result.Data != null)
+            _debounceTimer?.Dispose();
+            _debounceTimer = null;
+
+            try
             {
-                products = result.Data.Items;
+                var result = await ProductService.GetProductsAsync(search: searchTerm, pageSize: 10, categoryId: _selectedCategoryId);
+                if (capturedVersion != _searchVersion) return;
+                if (result.Data != null)
+                    products = result.Data.Items;
             }
-        }
-        catch
+            catch
+            {
+                if (capturedVersion == _searchVersion)
+                    products.Clear();
+            }
+            finally
+            {
+                if (capturedVersion == _searchVersion)
+                {
+                    isLoading = false;
+                    await InvokeAsync(StateHasChanged);
+                }
+            }
+        }, null, 300, Timeout.Infinite);
+    }
+
+    private async Task OnCategoryChanged()
+    {
+        await OnSearchChanged(new ChangeEventArgs { Value = searchTerm });
+    }
+
+    private void HandleSearchKeyDown(KeyboardEventArgs e)
+    {
+        if (products.Count == 0) return;
+
+        if (e.Key == "ArrowDown")
         {
+            _selectedResultIndex = Math.Min(_selectedResultIndex + 1, products.Count - 1);
+        }
+        else if (e.Key == "ArrowUp")
+        {
+            _selectedResultIndex = Math.Max(_selectedResultIndex - 1, -1);
+        }
+        else if (e.Key == "Enter" && _selectedResultIndex >= 0 && _selectedResultIndex < products.Count)
+        {
+            _ = SelectProduct(products[_selectedResultIndex]);
+            return;
+        }
+        else if (e.Key == "Escape")
+        {
+            searchTerm = "";
             products.Clear();
-        }
-        finally
-        {
-            isLoading = false;
+            _selectedResultIndex = -1;
         }
     }
 

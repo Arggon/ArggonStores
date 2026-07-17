@@ -11,6 +11,7 @@ public class CartState
     private List<CartItem> _items = new();
 
     public IReadOnlyList<CartItem> Items => _items;
+    public int SelectedIndex { get; set; } = -1;
     public event Action? OnChange;
 
     public CartState(IJSRuntime jsRuntime)
@@ -74,11 +75,46 @@ public class CartState
         NotifyStateChanged();
     }
 
+    public void SelectNext()
+    {
+        if (_items.Count == 0)
+        {
+            SelectedIndex = -1;
+            return;
+        }
+        SelectedIndex = Math.Min(SelectedIndex + 1, _items.Count - 1);
+        NotifyStateChanged();
+    }
+
+    public void SelectPrevious()
+    {
+        if (_items.Count == 0)
+        {
+            SelectedIndex = -1;
+            return;
+        }
+        SelectedIndex = Math.Max(SelectedIndex - 1, -1);
+        NotifyStateChanged();
+    }
+
+    public Task RemoveSelected()
+    {
+        if (SelectedIndex >= 0 && SelectedIndex < _items.Count)
+        {
+            return RemoveItem(SelectedIndex);
+        }
+        SelectedIndex = -1;
+        NotifyStateChanged();
+        return Task.CompletedTask;
+    }
+
     public async Task RemoveItem(int index)
     {
         if (index >= 0 && index < _items.Count)
         {
             _items.RemoveAt(index);
+            if (SelectedIndex >= _items.Count)
+                SelectedIndex = _items.Count - 1;
             await PersistAsync();
             NotifyStateChanged();
         }
@@ -111,6 +147,7 @@ public class CartState
     public async Task ClearCart()
     {
         _items.Clear();
+        SelectedIndex = -1;
         await PersistAsync();
         NotifyStateChanged();
     }

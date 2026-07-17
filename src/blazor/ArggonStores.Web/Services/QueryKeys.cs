@@ -13,6 +13,8 @@ public static class QueryKeys
 
     public static string ProductByBarcode(string barcode) => $"product:barcode:{barcode}";
 
+    public static string TopSelling() => "top-selling";
+
     public static string Catalog() => "products:catalog";
 
     public static string Categories() => "categories";

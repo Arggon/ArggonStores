@@ -13,6 +13,8 @@ public class ProductDto
     public Guid CategoryId { get; set; }
     public bool IsActive { get; set; }
     public CategoryDto? Category { get; set; }
+    public decimal Stock { get; set; }
+    public int MinStock { get; set; }
 }
 
 public class ProductCatalogDto

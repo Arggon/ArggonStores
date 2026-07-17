@@ -1,5 +1,5 @@
 @inherits LayoutComponentBase
-@implements IDisposable
+@implements IAsyncDisposable
 @inject AuthState AuthState
 @inject NavigationManager Navigation
 @inject BarcodeScanService BarcodeScanService
@@ -197,11 +197,11 @@
         InvokeAsync(StateHasChanged).Wait();
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         AuthState.OnChange -= StateHasChanged;
         BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
-        _ = BarcodeScanService.StopListeningAsync();
+        await BarcodeScanService.StopListeningAsync();
     }
 
     private bool IsActive(string to)

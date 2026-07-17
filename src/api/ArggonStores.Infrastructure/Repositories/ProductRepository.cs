@@ -11,6 +11,54 @@ public class ProductRepository : Repository<Product>, IProductRepository
     {
     }
 
+    public async Task<List<Product>> GetTopSellingAsync(Guid storeId, int count = 9, CancellationToken cancellationToken = default)
+    {
+        var today = DateTime.UtcNow.Date;
+
+        // Top selling products from today's sales
+        var topProductIds = await _context.SaleItems
+            .Where(si => si.Sale.CreatedAt >= today && si.Sale.StoreId == storeId)
+            .GroupBy(si => si.ProductId)
+            .OrderByDescending(g => g.Sum(si => si.Quantity))
+            .Take(count)
+            .Select(g => g.Key)
+            .ToListAsync(cancellationToken);
+
+        var result = new List<Product>(count);
+
+        if (topProductIds.Count > 0)
+        {
+            var topProducts = await _context.Products
+                .AsNoTracking()
+                .Include(p => p.Category)
+                .Where(p => topProductIds.Contains(p.Id))
+                .ToListAsync(cancellationToken);
+
+            result.AddRange(topProductIds
+                .Select(id => topProducts.FirstOrDefault(p => p.Id == id))
+                .Where(p => p != null)!);
+        }
+
+        // Fill remaining slots with fallback products (lowest IDs linked to this store)
+        if (result.Count < count)
+        {
+            var existingIds = result.Select(p => p.Id).ToHashSet();
+            var fallbackProducts = await _context.Products
+                .AsNoTracking()
+                .Include(p => p.Category)
+                .Where(p => !existingIds.Contains(p.Id)
+                    && p.StoreProducts.Any(sp => sp.StoreId == storeId)
+                    && p.IsActive)
+                .OrderBy(p => p.Id)
+                .Take(count - result.Count)
+                .ToListAsync(cancellationToken);
+
+            result.AddRange(fallbackProducts);
+        }
+
+        return result;
+    }
+
     public async Task<Product?> GetByBarcodeAsync(string barcode, Guid? storeId, CancellationToken cancellationToken = default)
     {
         var query = _context.Products
@@ -44,7 +92,20 @@ public class ProductRepository : Repository<Product>, IProductRepository
             query = query.Where(p => p.CategoryId == categoryId.Value);
 
         if (!string.IsNullOrWhiteSpace(search))
-            query = query.Where(p => p.Name.ToLower().Contains(search.ToLower()) || p.Barcode.ToLower().Contains(search.ToLower()));
+        {
+            var searchPattern = $"%{search}%";
+            query = query.Where(p =>
+                EF.Functions.ILike(p.Name, searchPattern) ||
+                (p.Barcode != null && EF.Functions.ILike(p.Barcode, searchPattern)));
+
+            query = query.OrderByDescending(p => EF.Functions.ILike(p.Name, $"{search}%") ? 2
+                                            : EF.Functions.ILike(p.Name, $"%{search}%") ? 1 : 0)
+                         .ThenBy(p => p.Name);
+        }
+        else
+        {
+            query = query.OrderBy(p => p.Name);
+        }
 
         if (storeId.HasValue)
             query = query.Where(p => p.StoreProducts.Any(sp => sp.StoreId == storeId.Value));
@@ -52,7 +113,6 @@ public class ProductRepository : Repository<Product>, IProductRepository
         var totalCount = await query.CountAsync(cancellationToken);
 
         var items = await query
-            .OrderBy(p => p.Name)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(cancellationToken);

@@ -1,11 +1,15 @@
 @page "/"
 @layout Layouts.PosLayout
+@implements IAsyncDisposable
 @inject CartState CartState
 @inject SaleService SaleService
 @inject AuthState AuthState
 @inject NavigationManager Navigation
 @inject PaymentPreferenceService PaymentPreferenceService
 @inject IJSRuntime JSRuntime
+@inject ProductService ProductService
+@inject BarcodeScanService BarcodeScanService
+@inject KeyboardShortcutService KeyboardShortcutService
 
 <PageTitle>Checkout - ArggonStores POS</PageTitle>
 
@@ -327,4 +331,60 @@ else
     }
 
     private static string FormatMoney(decimal value) => $"${value:N2}";
+
+    private void OnEscapeKey(object? sender, EventArgs e)
+    {
+        _ = InvokeAsync(() =>
+        {
+            if (showCardPayment) { showCardPayment = false; StateHasChanged(); }
+            else if (showPaymentMethodModal) { showPaymentMethodModal = false; StateHasChanged(); }
+            else if (showPayModal) { showPayModal = false; StateHasChanged(); }
+            else if (showWeightModal) { showWeightModal = false; StateHasChanged(); }
+            else if (showUnitModal) { showUnitModal = false; StateHasChanged(); }
+        });
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
+        KeyboardShortcutService.Escape += OnEscapeKey;
+    }
+
+    private async void OnBarcodeScanned(object? sender, string barcode)
+    {
+        try
+        {
+            var result = await ProductService.GetProductByBarcodeAsync(barcode);
+            if (result?.Data != null)
+            {
+                var product = result.Data;
+                if (product.UnitType == "Weight")
+                {
+                    selectedProduct = product;
+                    showWeightModal = true;
+                    await InvokeAsync(StateHasChanged);
+                }
+                else
+                {
+                    await CartState.AddItem(product, null, 1);
+                }
+            }
+            else
+            {
+                statusMessage = $"Producto no encontrado: {barcode}";
+                await InvokeAsync(StateHasChanged);
+            }
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Error al buscar producto: {ex.Message}";
+            await InvokeAsync(StateHasChanged);
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
+        KeyboardShortcutService.Escape -= OnEscapeKey;
+    }
 }
