@@ -274,14 +274,12 @@
         Navigation.NavigateTo("/login");
     }
 
-    private void OnScanSucceeded(object? sender, EventArgs e)
+    private async void OnScanSucceeded(object? sender, EventArgs e)
     {
         _showScanFlash = true;
         StateHasChanged();
-        _ = Task.Delay(500).ContinueWith(_ => InvokeAsync(() =>
-        {
-            _showScanFlash = false;
-            StateHasChanged();
-        }));
+        await Task.Delay(500);
+        _showScanFlash = false;
+        StateHasChanged();
     }
 }
