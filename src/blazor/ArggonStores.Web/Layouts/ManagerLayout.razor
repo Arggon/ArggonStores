@@ -188,19 +188,12 @@
         var storeResult = await StoreService.GetStoreAsync(AuthState.StoreId!);
         _storeSubdomain = storeResult?.Data?.Subdomain;
 
-        BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
         await BarcodeScanService.StartListeningAsync();
-    }
-
-    private void OnBarcodeScanned(object? sender, string barcode)
-    {
-        InvokeAsync(StateHasChanged).Wait();
     }
 
     public async ValueTask DisposeAsync()
     {
         AuthState.OnChange -= StateHasChanged;
-        BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
         await BarcodeScanService.StopListeningAsync();
     }
 
