@@ -1,3 +1,4 @@
+using ArggonStores.Shared;
 using System.Text.Json;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Models;
@@ -41,17 +42,18 @@ public class CartState
 
     public async Task AddItem(ProductDto product, decimal? weight = null, int quantity = 1)
     {
-        var unitPrice = product.UnitPrice ?? product.Price ?? 0;
+        var unitPrice = product.Price;
         var measuredQuantity = product.UnitType == "Weight" ? weight ?? 0 : quantity;
 
-        if (product.UnitType == "Unit")
+        if (product.UnitType == CartItem.UnitTypeUnit)
         {
-            var existingIndex = _items.FindIndex(i => i.ProductId == product.Id.ToString() && i.UnitType == "Unit");
+            var existingIndex = _items.FindIndex(i => i.ProductId == product.Id && i.UnitType == CartItem.UnitTypeUnit);
             if (existingIndex >= 0)
             {
                 var item = _items[existingIndex];
                 var newQuantity = item.Quantity + quantity;
-                _items[existingIndex] = item with { Quantity = newQuantity, LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity) };
+                item.Quantity = newQuantity;
+                item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
                 await PersistAsync();
                 NotifyStateChanged();
                 return;
@@ -60,7 +62,7 @@ public class CartState
 
         _items.Add(new CartItem
         {
-            ProductId = product.Id.ToString(),
+            ProductId = product.Id,
             ProductName = product.Name,
             Barcode = product.Barcode,
             UnitType = product.UnitType,
@@ -133,11 +135,13 @@ public class CartState
         var item = _items[index];
         if (item.UnitType == "Weight")
         {
-            _items[index] = item with { Weight = qty, LineTotal = CalculateLineTotal(item.UnitPrice, qty) };
+            item.Weight = qty;
+            item.LineTotal = CalculateLineTotal(item.UnitPrice, qty);
         }
         else
         {
-            _items[index] = item with { Quantity = (int)qty, LineTotal = CalculateLineTotal(item.UnitPrice, (int)qty) };
+            item.Quantity = (int)qty;
+            item.LineTotal = CalculateLineTotal(item.UnitPrice, (int)qty);
         }
 
         await PersistAsync();

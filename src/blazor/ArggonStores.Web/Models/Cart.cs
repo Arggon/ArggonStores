@@ -1,11 +1,13 @@
 namespace ArggonStores.Web.Models;
 
-public record CartItem
+public class CartItem
 {
-    public string ProductId { get; set; } = string.Empty;
+    public const string UnitTypeUnit = "Unit";
+
+    public Guid ProductId { get; set; }
     public string ProductName { get; set; } = string.Empty;
     public string? Barcode { get; set; }
-    public string UnitType { get; set; } = "Unit";
+    public string UnitType { get; set; } = UnitTypeUnit;
     public decimal UnitPrice { get; set; }
     public decimal TaxRate { get; set; }
     public int Quantity { get; set; }

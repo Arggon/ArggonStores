@@ -176,7 +176,7 @@
             var result = new PaymentSubmitResult
             {
                 SelectedPaymentMethod = paymentMethodId,
-                FormData = formData,
+                FormData = (System.Text.Json.JsonElement)formData,
                 Success = true
             };
 
@@ -231,7 +231,7 @@
     public class PaymentSubmitResult
     {
         public string SelectedPaymentMethod { get; set; } = "card";
-        public object? FormData { get; set; }
+        public System.Text.Json.JsonElement? FormData { get; set; }
         public bool Success { get; set; }
     }
 }

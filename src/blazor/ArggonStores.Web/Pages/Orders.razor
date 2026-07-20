@@ -243,7 +243,7 @@
         {
             var statusFilter = string.IsNullOrEmpty(selectedStatus) ? null : selectedStatus;
             var result = await OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
-orders = result.Data?.Items ?? new List<EcommerceOrderDto>();
+orders = result.Data?.Items.ToList() ?? new List<EcommerceOrderDto>();
                 totalPages = result.Data?.TotalPages ?? 0;
         }
         catch
@@ -258,7 +258,7 @@ orders = result.Data?.Items ?? new List<EcommerceOrderDto>();
         await LoadOrders();
     }
 
-    private async Task UpdateStatus(string id, string newStatus)
+    private async Task UpdateStatus(Guid id, string newStatus)
     {
         try
         {

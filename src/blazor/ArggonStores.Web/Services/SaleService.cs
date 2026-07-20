@@ -1,4 +1,4 @@
-using ArggonStores.Web.Models;
+using ArggonStores.Shared;
 
 namespace ArggonStores.Web.Services;
 
@@ -36,7 +36,7 @@ public class SaleService
             new QueryOptions { StaleTime = TimeSpan.Zero, RetryCount = 0 });
     }
 
-    public Task<QueryResult<PaginatedResponse<Sale>>> GetSalesAsync(
+    public Task<QueryResult<PaginatedResponse<SaleResponse>>> GetSalesAsync(
         int page = 1, int pageSize = 20, string? search = null,
         DateTime? fromDate = null, DateTime? toDate = null)
     {
@@ -46,31 +46,31 @@ public class SaleService
         if (toDate.HasValue) query += $"&toDate={toDate.Value:O}";
         var key = QueryKeys.Sales(new { page, pageSize, search, fromDate, toDate });
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<PaginatedResponse<Sale>>("/api/sales" + query),
+            () => _apiClient.GetAsync<PaginatedResponse<SaleResponse>>("/api/sales" + query),
             SalesListOptions);
     }
 
-    public Task<QueryResult<SalesStats>> GetSalesStatsAsync()
+    public Task<QueryResult<SalesStatsResponse>> GetSalesStatsAsync()
     {
         var key = QueryKeys.SalesStats();
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<SalesStats>("/api/sales/stats"),
+            () => _apiClient.GetAsync<SalesStatsResponse>("/api/sales/stats"),
             StatsOptions);
     }
 
-    public Task<QueryResult<Sale>> GetSaleAsync(string id)
+    public Task<QueryResult<SaleResponse>> GetSaleAsync(Guid id)
     {
         var key = QueryKeys.Sale(id);
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<Sale>($"/api/sales/{id}"),
+            () => _apiClient.GetAsync<SaleResponse>($"/api/sales/{id}"),
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
     }
 
-    public Task<QueryResult<Sale>> GetSaleByExternalIdAsync(string externalId)
+    public Task<QueryResult<SaleResponse>> GetSaleByExternalIdAsync(string externalId)
     {
         var key = $"sale:external:{externalId}";
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<Sale>($"/api/sales/by-external-id/{externalId}"),
+            () => _apiClient.GetAsync<SaleResponse>($"/api/sales/by-external-id/{externalId}"),
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
     }
 
@@ -81,7 +81,7 @@ public class SaleService
             new QueryOptions { StaleTime = TimeSpan.Zero, RetryCount = 0 });
     }
 
-    public Task VoidSaleAsync(string id)
+    public Task VoidSaleAsync(Guid id)
     {
         _cache.InvalidateByPrefix("sales");
         _cache.Remove(QueryKeys.Sale(id));

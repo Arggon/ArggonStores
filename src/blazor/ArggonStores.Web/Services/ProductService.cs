@@ -1,3 +1,4 @@
+using ArggonStores.Shared;
 using ArggonStores.Web.Models;
 
 namespace ArggonStores.Web.Services;
@@ -47,7 +48,7 @@ public class ProductService
             new QueryOptions { StaleTime = TimeSpan.FromSeconds(30), RetryCount = 3 });
     }
 
-    public Task<QueryResult<ProductDto>> GetProductAsync(string id)
+    public Task<QueryResult<ProductDto>> GetProductAsync(Guid id)
     {
         var key = QueryKeys.Product(id);
         return _cache.GetOrFetchAsync(key,
@@ -77,14 +78,14 @@ public class ProductService
         return _apiClient.PostAsync<ProductDetailDto>("/api/products", request);
     }
 
-    public Task<ProductDetailDto> UpdateProductAsync(string id, UpdateProductRequest request)
+    public Task<ProductDetailDto> UpdateProductAsync(Guid id, UpdateProductRequest request)
     {
         _cache.InvalidateByPrefix("products");
         _cache.Remove(QueryKeys.Product(id));
         return _apiClient.PutAsync<ProductDetailDto>($"/api/products/{id}", request);
     }
 
-    public Task DeleteProductAsync(string id)
+    public Task DeleteProductAsync(Guid id)
     {
         _cache.InvalidateByPrefix("products");
         _cache.Remove(QueryKeys.Product(id));
@@ -118,7 +119,7 @@ public class CategoryService
             CategoryListOptions);
     }
 
-    public Task<QueryResult<CategoryListDto>> GetCategoryAsync(string id)
+    public Task<QueryResult<CategoryListDto>> GetCategoryAsync(Guid id)
     {
         var key = QueryKeys.Category(id);
         return _cache.GetOrFetchAsync(key,
@@ -132,14 +133,14 @@ public class CategoryService
         return _apiClient.PostAsync<CategoryListDto>("/api/categories", request);
     }
 
-    public Task<CategoryListDto> UpdateCategoryAsync(string id, UpdateCategoryRequest request)
+    public Task<CategoryListDto> UpdateCategoryAsync(Guid id, UpdateCategoryRequest request)
     {
         _cache.InvalidateByPrefix("categories");
         _cache.Remove(QueryKeys.Category(id));
         return _apiClient.PutAsync<CategoryListDto>($"/api/categories/{id}", request);
     }
 
-    public Task DeleteCategoryAsync(string id)
+    public Task DeleteCategoryAsync(Guid id)
     {
         _cache.InvalidateByPrefix("categories");
         _cache.Remove(QueryKeys.Category(id));
