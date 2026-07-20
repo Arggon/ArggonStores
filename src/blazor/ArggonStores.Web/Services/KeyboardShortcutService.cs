@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Services;
@@ -5,6 +6,7 @@ namespace ArggonStores.Web.Services;
 public class KeyboardShortcutService : IAsyncDisposable
 {
     private readonly IJSRuntime _js;
+    private readonly ILogger<KeyboardShortcutService> _logger;
     private IJSObjectReference? _module;
     private bool _isListening;
     private bool _disposed;
@@ -18,9 +20,10 @@ public class KeyboardShortcutService : IAsyncDisposable
     public event EventHandler? Delete;
     public event EventHandler? Escape;
 
-    public KeyboardShortcutService(IJSRuntime js)
+    public KeyboardShortcutService(IJSRuntime js, ILogger<KeyboardShortcutService> logger)
     {
         _js = js;
+        _logger = logger;
     }
 
     public async Task StartListeningAsync()
@@ -32,7 +35,10 @@ public class KeyboardShortcutService : IAsyncDisposable
             await _module.InvokeVoidAsync("startListening", DotNetObjectReference.Create(this));
             _isListening = true;
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to start keyboard shortcut listener");
+        }
     }
 
     public async Task StopListeningAsync()
@@ -43,7 +49,10 @@ public class KeyboardShortcutService : IAsyncDisposable
             await _module.InvokeVoidAsync("stopListening");
             _isListening = false;
         }
-        catch { }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to stop keyboard shortcut listener");
+        }
     }
 
     [JSInvokable]
@@ -76,11 +85,13 @@ public class KeyboardShortcutService : IAsyncDisposable
         _disposed = true;
         if (_isListening && _module != null)
         {
-            try { await _module.InvokeVoidAsync("stopListening"); } catch { }
+            try { await _module.InvokeVoidAsync("stopListening"); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Failed to stop keyboard shortcut listener during dispose"); }
         }
         if (_module != null)
         {
-            try { await _module.DisposeAsync(); } catch { }
+            try { await _module.DisposeAsync(); }
+            catch (Exception ex) { _logger.LogWarning(ex, "Failed to dispose keyboard shortcut module"); }
         }
     }
 }
