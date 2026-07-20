@@ -1,0 +1,30 @@
+namespace ArggonStores.Web.Services.Abstractions;
+
+using ArggonStores.Web.Models;
+
+/// <summary>
+/// Contract for HTTP API communication with automatic Bearer token injection
+/// and 401 → /login redirect on unauthorized responses.
+/// Methods prefixed with <c>Public</c> skip auth token injection.
+/// </summary>
+public interface IApiClient : IDisposable
+{
+    /// <summary>Sends an authenticated GET request and deserializes the response.</summary>
+    Task<T> GetAsync<T>(string url);
+    /// <summary>Sends an authenticated POST request with a JSON body and deserializes the response.</summary>
+    Task<T> PostAsync<T>(string url, object body);
+    /// <summary>Sends an authenticated PUT request with a JSON body and deserializes the response.</summary>
+    Task<T> PutAsync<T>(string url, object body);
+    /// <summary>Sends an authenticated DELETE request.</summary>
+    Task DeleteAsync(string url);
+    /// <summary>Sends an unauthenticated GET request and deserializes the response.</summary>
+    Task<T> PublicGetAsync<T>(string url);
+    /// <summary>Sends an unauthenticated POST request with a JSON body and deserializes the response.</summary>
+    Task<T> PublicPostAsync<T>(string url, object body);
+    /// <summary>Sends an unauthenticated DELETE request.</summary>
+    Task PublicDeleteAsync(string url);
+    /// <summary>Sends an unauthenticated GET request with custom headers and deserializes the response.</summary>
+    Task<T> PublicGetWithHeadersAsync<T>(string url, Dictionary<string, string> headers);
+    /// <summary>Sends an unauthenticated POST request with a JSON body and custom headers, then deserializes the response.</summary>
+    Task<T> PublicPostWithHeadersAsync<T>(string url, object body, Dictionary<string, string> headers);
+}
