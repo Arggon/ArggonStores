@@ -1,3 +1,4 @@
+using ArggonStores.Shared;
 using ArggonStores.Application.DTOs;
 using ArggonStores.Application.Services;
 using ArggonStores.Domain.Abstractions;
@@ -405,7 +406,7 @@ public class StoreProductPriceServiceTests
             Name = product.Name,
             Description = product.Description,
             Price = 25.00m,
-            UnitType = product.UnitType,
+            UnitType = product.UnitType.ToString(),
             TaxRate = product.TaxRate,
             CategoryId = product.CategoryId
         }, userId);
@@ -456,7 +457,7 @@ public class StoreProductPriceServiceTests
             Name = "Updated Name",
             Description = product.Description,
             Price = 10.00m,
-            UnitType = product.UnitType,
+            UnitType = product.UnitType.ToString(),
             TaxRate = product.TaxRate,
             CategoryId = product.CategoryId
         });

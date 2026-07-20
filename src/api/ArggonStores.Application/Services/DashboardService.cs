@@ -1,5 +1,5 @@
 using ArggonStores.Application.Abstractions;
-using ArggonStores.Application.DTOs;
+using ArggonStores.Shared;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -109,39 +109,45 @@ public class DashboardService : IDashboardService
                 })
                 .OrderBy(item => item.CurrentStock)
                 .Take(10)
-                .Select(item => new CriticalStockAlertDto(
-                    item.ProductId,
-                    item.ProductName,
-                    item.Barcode ?? "",
-                    (int)decimal.Truncate(item.CurrentStock),
-                    item.MinStock,
-                    item.CategoryName))
+                .Select(item => new CriticalStockAlertDto
+                {
+                    ProductId = item.ProductId,
+                    Name = item.ProductName,
+                    Barcode = item.Barcode ?? "",
+                    CurrentStock = (int)decimal.Truncate(item.CurrentStock),
+                    MinStock = item.MinStock,
+                    CategoryName = item.CategoryName
+                })
                 .ToList();
 
             var inboundMovements = allStockMovements
                 .Where(movement => movement.StoreId == currentStoreId && movement.Type == MovementType.Inbound)
                 .OrderByDescending(movement => movement.CreatedAt)
                 .Take(10)
-                .Select(movement => new RecentMovementDto(
-                    movement.Id,
-                    activeProducts.FirstOrDefault(p => p.Id == movement.ProductId)?.Name ?? "",
-                    "Inbound",
-                    movement.Quantity,
-                    movement.CreatedAt,
-                    movement.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == movement.UserId.Value)?.FullName ?? "System" : "System"))
+                .Select(movement => new RecentMovementDto
+                {
+                    Id = movement.Id,
+                    ProductName = activeProducts.FirstOrDefault(p => p.Id == movement.ProductId)?.Name ?? "",
+                    Type = "Inbound",
+                    Quantity = movement.Quantity,
+                    CreatedAt = movement.CreatedAt,
+                    UserName = movement.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == movement.UserId.Value)?.FullName ?? "System" : "System"
+                })
                 .ToList();
 
             var outboundMovementData = allStockMovements
                 .Where(movement => movement.StoreId == currentStoreId && movement.Type == MovementType.Outbound)
                 .OrderByDescending(movement => movement.CreatedAt)
                 .Take(10)
-                .Select(movement => new RecentMovementDto(
-                    movement.Id,
-                    activeProducts.FirstOrDefault(p => p.Id == movement.ProductId)?.Name ?? "",
-                    "Outbound",
-                    movement.Quantity,
-                    movement.CreatedAt,
-                    movement.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == movement.UserId.Value)?.FullName ?? "System" : "System"))
+                .Select(movement => new RecentMovementDto
+                {
+                    Id = movement.Id,
+                    ProductName = activeProducts.FirstOrDefault(p => p.Id == movement.ProductId)?.Name ?? "",
+                    Type = "Outbound",
+                    Quantity = movement.Quantity,
+                    CreatedAt = movement.CreatedAt,
+                    UserName = movement.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == movement.UserId.Value)?.FullName ?? "System" : "System"
+                })
                 .ToList();
 
             var recentMovements = inboundMovements
@@ -173,10 +179,12 @@ public class DashboardService : IDashboardService
             var totalStock = categoryTotals.Sum(category => category.TotalStock);
             var stockByCategory = categoryTotals
                 .Take(3)
-                .Select(category => new CategoryStockDto(
-                    category.CategoryName,
-                    (int)decimal.Truncate(category.TotalStock),
-                    totalStock > 0 ? decimal.Round((decimal)category.TotalStock / totalStock * 100m, 2) : 0m))
+                .Select(category => new CategoryStockDto
+                {
+                    CategoryName = category.CategoryName,
+                    TotalStock = (int)decimal.Truncate(category.TotalStock),
+                    Percentage = totalStock > 0 ? decimal.Round((decimal)category.TotalStock / totalStock * 100m, 2) : 0m
+                })
                 .ToList();
 
             var otherStock = categoryTotals
@@ -185,10 +193,12 @@ public class DashboardService : IDashboardService
 
             if (otherStock > 0)
             {
-                stockByCategory.Add(new CategoryStockDto(
-                    "Other",
-                    (int)decimal.Truncate(otherStock),
-                    totalStock > 0 ? decimal.Round((decimal)otherStock / totalStock * 100m, 2) : 0m));
+                stockByCategory.Add(new CategoryStockDto
+                {
+                    CategoryName = "Other",
+                    TotalStock = (int)decimal.Truncate(otherStock),
+                    Percentage = totalStock > 0 ? decimal.Round((decimal)otherStock / totalStock * 100m, 2) : 0m
+                });
             }
 
             var now = DateTime.UtcNow;
@@ -225,16 +235,18 @@ public class DashboardService : IDashboardService
 
             var turnoverRateChange = decimal.Round(turnoverRate - previousTurnoverRate, 2);
 
-            return new DashboardStatsResponse(
-                totalSkuCount,
-                inventoryValue,
-                lowStockCount,
-                outOfStockCount,
-                criticalStockAlerts,
-                recentMovements,
-                stockByCategory,
-                turnoverRate,
-                turnoverRateChange);
+            return new DashboardStatsResponse
+            {
+                TotalSkuCount = totalSkuCount,
+                InventoryValue = inventoryValue,
+                LowStockCount = lowStockCount,
+                OutOfStockCount = outOfStockCount,
+                CriticalStockAlerts = criticalStockAlerts,
+                RecentMovements = recentMovements,
+                StockByCategory = stockByCategory,
+                TurnoverRate = turnoverRate,
+                TurnoverRateChange = turnoverRateChange
+            };
         }
 
         else
@@ -261,13 +273,15 @@ public class DashboardService : IDashboardService
                 {
                     var product = activeProducts.FirstOrDefault(p => p.Id == inventory.ProductId);
                     var categoryName = product != null && categoryLookup.TryGetValue(product.CategoryId, out var cn) ? cn : "Uncategorized";
-                    return new CriticalStockAlertDto(
-                        inventory.ProductId,
-                        product?.Name ?? "",
-                        product?.Barcode ?? "",
-                        (int)decimal.Truncate(inventory.Stock),
-                        inventory.MinStock,
-                        categoryName);
+                    return new CriticalStockAlertDto
+                    {
+                        ProductId = inventory.ProductId,
+                        Name = product?.Name ?? "",
+                        Barcode = product?.Barcode ?? "",
+                        CurrentStock = (int)decimal.Truncate(inventory.Stock),
+                        MinStock = inventory.MinStock,
+                        CategoryName = categoryName
+                    };
                 })
                 .OrderBy(item => item.CurrentStock)
                 .Take(10)
@@ -277,26 +291,30 @@ public class DashboardService : IDashboardService
                 .Where(sm => sm.Type == MovementType.Inbound)
                 .OrderByDescending(sm => sm.CreatedAt)
                 .Take(10)
-                .Select(sm => new RecentMovementDto(
-                    sm.Id,
-                    activeProducts.FirstOrDefault(p => p.Id == sm.ProductId)?.Name ?? "",
-                    "Inbound",
-                    sm.Quantity,
-                    sm.CreatedAt,
-                    sm.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == sm.UserId.Value)?.FullName ?? "System" : "System"))
+                .Select(sm => new RecentMovementDto
+                {
+                    Id = sm.Id,
+                    ProductName = activeProducts.FirstOrDefault(p => p.Id == sm.ProductId)?.Name ?? "",
+                    Type = "Inbound",
+                    Quantity = sm.Quantity,
+                    CreatedAt = sm.CreatedAt,
+                    UserName = sm.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == sm.UserId.Value)?.FullName ?? "System" : "System"
+                })
                 .ToList();
 
             var outboundMovementData = allStockMovements
                 .Where(movement => movement.Type == MovementType.Outbound)
                 .OrderByDescending(movement => movement.CreatedAt)
                 .Take(10)
-                .Select(movement => new RecentMovementDto(
-                    movement.Id,
-                    activeProducts.FirstOrDefault(p => p.Id == movement.ProductId)?.Name ?? "",
-                    "Outbound",
-                    movement.Quantity,
-                    movement.CreatedAt,
-                    movement.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == movement.UserId.Value)?.FullName ?? "System" : "System"))
+                .Select(movement => new RecentMovementDto
+                {
+                    Id = movement.Id,
+                    ProductName = activeProducts.FirstOrDefault(p => p.Id == movement.ProductId)?.Name ?? "",
+                    Type = "Outbound",
+                    Quantity = movement.Quantity,
+                    CreatedAt = movement.CreatedAt,
+                    UserName = movement.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == movement.UserId.Value)?.FullName ?? "System" : "System"
+                })
                 .ToList();
 
             var recentMovements = inboundMovements
@@ -328,10 +346,12 @@ public class DashboardService : IDashboardService
             var totalStock = categoryTotals.Sum(category => category.TotalStock);
             var stockByCategory = categoryTotals
                 .Take(3)
-                .Select(category => new CategoryStockDto(
-                    category.CategoryName,
-                    (int)decimal.Truncate(category.TotalStock),
-                    totalStock > 0 ? decimal.Round((category.TotalStock / totalStock) * 100m, 2) : 0m))
+                .Select(category => new CategoryStockDto
+                {
+                    CategoryName = category.CategoryName,
+                    TotalStock = (int)decimal.Truncate(category.TotalStock),
+                    Percentage = totalStock > 0 ? decimal.Round((category.TotalStock / totalStock) * 100m, 2) : 0m
+                })
                 .ToList();
 
             var otherStock = categoryTotals
@@ -340,10 +360,12 @@ public class DashboardService : IDashboardService
 
             if (otherStock > 0)
             {
-                stockByCategory.Add(new CategoryStockDto(
-                    "Other",
-                    (int)decimal.Truncate(otherStock),
-                    totalStock > 0 ? decimal.Round((otherStock / totalStock) * 100m, 2) : 0m));
+                stockByCategory.Add(new CategoryStockDto
+                {
+                    CategoryName = "Other",
+                    TotalStock = (int)decimal.Truncate(otherStock),
+                    Percentage = totalStock > 0 ? decimal.Round((otherStock / totalStock) * 100m, 2) : 0m
+                });
             }
 
             var now = DateTime.UtcNow;
@@ -380,16 +402,18 @@ public class DashboardService : IDashboardService
 
             var turnoverRateChange = decimal.Round(turnoverRate - previousTurnoverRate, 2);
 
-            return new DashboardStatsResponse(
-                totalSkuCount,
-                inventoryValue,
-                lowStockCount,
-                outOfStockCount,
-                criticalStockAlerts,
-                recentMovements,
-                stockByCategory,
-                turnoverRate,
-                turnoverRateChange);
+            return new DashboardStatsResponse
+            {
+                TotalSkuCount = totalSkuCount,
+                InventoryValue = inventoryValue,
+                LowStockCount = lowStockCount,
+                OutOfStockCount = outOfStockCount,
+                CriticalStockAlerts = criticalStockAlerts,
+                RecentMovements = recentMovements,
+                StockByCategory = stockByCategory,
+                TurnoverRate = turnoverRate,
+                TurnoverRateChange = turnoverRateChange
+            };
         }
     }
 }

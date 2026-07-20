@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ArggonStores.Application.Abstractions;
+using ArggonStores.Shared;
 using ArggonStores.Application.DTOs;
 using ArggonStores.Domain.Abstractions;
 using Microsoft.AspNetCore.Authorization;
@@ -246,7 +247,7 @@ public class SalesController : ControllerBase
 
     [HttpPost("payment-preference")]
     [Authorize]
-    public async Task<ActionResult<PosPaymentPreferenceResponse>> CreatePaymentPreference([FromBody] PosPaymentPreferenceRequest request)
+    public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference([FromBody] PaymentPreferenceRequest request)
     {
         var userIdValue = User.FindFirstValue("UserId");
         if (!Guid.TryParse(userIdValue, out var cashierId))
@@ -262,7 +263,7 @@ public class SalesController : ControllerBase
                 cashierId
             );
 
-            return Ok(new PosPaymentPreferenceResponse
+            return Ok(new PaymentPreferenceResponse
             {
                 InitPoint = initPoint,
                 PreferenceId = preferenceId,
@@ -278,9 +279,9 @@ public class SalesController : ControllerBase
 
     [HttpGet("mercadopago-config")]
     [AllowAnonymous]
-    public ActionResult<MercadoPagoConfigResponse> GetMercadoPagoConfig()
+    public ActionResult<MercadoPagoConfig> GetMercadoPagoConfig()
     {
-        return Ok(new MercadoPagoConfigResponse
+        return Ok(new MercadoPagoConfig
         {
             PublicKey = _paymentService.GetPublicKey()
         });

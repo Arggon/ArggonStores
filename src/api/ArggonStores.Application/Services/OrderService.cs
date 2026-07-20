@@ -1,7 +1,8 @@
 using ArggonStores.Application.Abstractions;
-using ArggonStores.Application.DTOs;
+using ArggonStores.Shared;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Application.Services;
@@ -81,7 +82,7 @@ public class OrderService : IOrderService
             CustomerName = request.CustomerName.Trim(),
             CustomerEmail = request.CustomerEmail.Trim(),
             CustomerPhone = string.IsNullOrWhiteSpace(request.CustomerPhone) ? null : request.CustomerPhone.Trim(),
-            FulfillmentMethod = request.FulfillmentMethod,
+            FulfillmentMethod = Enum.Parse<FulfillmentMethod>(request.FulfillmentMethod, ignoreCase: true),
             ShippingAddressLine1 = request.ShippingAddressLine1,
             ShippingAddressLine2 = request.ShippingAddressLine2,
             City = request.City,

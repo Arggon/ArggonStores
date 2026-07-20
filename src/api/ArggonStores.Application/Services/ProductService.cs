@@ -1,7 +1,9 @@
 using ArggonStores.Application.Abstractions;
+using ArggonStores.Shared;
 using ArggonStores.Application.DTOs;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Application.Services;
 
@@ -199,7 +201,7 @@ public class ProductService : IProductService
             Name = request.Name,
             Description = request.Description,
             Price = request.Price,
-            UnitType = request.UnitType,
+            UnitType = Enum.Parse<UnitType>(request.UnitType, ignoreCase: true),
             TaxRate = request.TaxRate,
             CategoryId = request.CategoryId,
             IsActive = true,
@@ -263,7 +265,7 @@ public class ProductService : IProductService
         product.Name = request.Name;
         product.Description = request.Description;
         product.Price = request.Price;
-        product.UnitType = request.UnitType;
+        product.UnitType = Enum.Parse<UnitType>(request.UnitType, ignoreCase: true);
         product.TaxRate = request.TaxRate;
         product.CategoryId = request.CategoryId;
         product.UpdatedAt = DateTime.UtcNow;

@@ -1,5 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
+using ArggonStores.Shared;
 using ArggonStores.Application.DTOs;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
@@ -64,7 +65,7 @@ public class MercadoPagoConfigTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var config = await response.Content.ReadFromJsonAsync<MercadoPagoConfigResponse>();
+        var config = await response.Content.ReadFromJsonAsync<MercadoPagoConfig>();
         Assert.NotNull(config);
         Assert.Equal(TestPublicKey, config.PublicKey);
     }
