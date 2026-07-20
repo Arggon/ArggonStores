@@ -1,11 +1,11 @@
 @page "/inventory/products"
 @layout Layouts.ManagerLayout
 @implements IDisposable
-@inject StoreService StoreService
-@inject AuthState AuthState
-@inject ProductService ProductService
-@inject CategoryService CategoryService
-@inject BarcodeScanService BarcodeScanService
+@inject IStoreService StoreService
+@inject IAuthState AuthState
+@inject IProductService ProductService
+@inject ICategoryService CategoryService
+@inject IBarcodeScanService BarcodeScanService
 
 <PageTitle>Inventario - ArggonStores Manager</PageTitle>
 

@@ -1,12 +1,12 @@
 @inherits LayoutComponentBase
 @implements IAsyncDisposable
-@inject AuthState AuthState
+@inject IAuthState AuthState
 @inject NavigationManager Navigation
 @inject IJSRuntime JSRuntime
-@inject BarcodeScanService BarcodeScanService
-@inject KeyboardShortcutService KeyboardShortcutService
-@inject CartState CartState
-@inject ProductService ProductService
+@inject IBarcodeScanService BarcodeScanService
+@inject IKeyboardShortcutService KeyboardShortcutService
+@inject ICartState CartState
+@inject IProductService ProductService
 
 <div id="layout-pos" class="flex flex-col h-screen bg-surface overflow-hidden">
     @if (_showScanFlash)
@@ -156,6 +156,7 @@
                 }
             }
 
+            if (_topSellingProducts == null) return;
             var index = number - 1;
             if (index < _topSellingProducts.Count)
             {
@@ -177,12 +178,12 @@
 
     private void OnArrowUp(object? sender, EventArgs e)
     {
-        CartState.SelectPrevious();
+        _ = CartState.SelectPrevious();
     }
 
     private void OnArrowDown(object? sender, EventArgs e)
     {
-        CartState.SelectNext();
+        _ = CartState.SelectNext();
     }
 
     private void OnEscape(object? sender, EventArgs e)

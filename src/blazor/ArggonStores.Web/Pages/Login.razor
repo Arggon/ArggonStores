@@ -64,10 +64,10 @@
     private NavigationManager Navigation { get; set; } = default!;
 
     [Inject]
-    private ApiClient ApiClient { get; set; } = default!;
+    private IApiClient ApiClient { get; set; } = default!;
 
     [Inject]
-    private AuthState AuthState { get; set; } = default!;
+    private IAuthState AuthState { get; set; } = default!;
 
     private async Task HandleSubmit()
     {

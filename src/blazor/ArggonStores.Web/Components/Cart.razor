@@ -64,7 +64,7 @@
 
 @code {
     [Parameter]
-    public CartState CartState { get; set; } = default!;
+    public ICartState CartState { get; set; } = default!;
 
     protected override void OnInitialized()
     {

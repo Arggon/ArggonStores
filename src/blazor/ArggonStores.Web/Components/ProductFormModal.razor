@@ -1,9 +1,9 @@
 @using Microsoft.AspNetCore.Components.Web
 @using Microsoft.JSInterop
 
-@inject ProductService ProductService
-@inject CategoryService CategoryService
-@inject StoreService StoreService
+@inject IProductService ProductService
+@inject ICategoryService CategoryService
+@inject IStoreService StoreService
 @inject IJSRuntime JSRuntime
 
 @if (IsOpen)

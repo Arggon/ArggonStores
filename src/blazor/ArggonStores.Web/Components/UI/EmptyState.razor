@@ -16,6 +16,6 @@
 @code {
     [Parameter] public string Icon { get; set; } = "inbox";
     [Parameter] public string Title { get; set; } = "No results";
-    [Parameter] public string Description { get; set; }
-    [Parameter] public RenderFragment ChildContent { get; set; }
+    [Parameter] public string Description { get; set; } = default!;
+    [Parameter] public RenderFragment ChildContent { get; set; } = default!;
 }
