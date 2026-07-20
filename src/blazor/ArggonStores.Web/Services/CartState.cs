@@ -2,10 +2,11 @@ using ArggonStores.Shared;
 using System.Text.Json;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Models;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class CartState
+public class CartState : ICartState
 {
     private readonly IJSInProcessRuntime _jsRuntime;
     private const string StorageKey = "pos_cart";
@@ -77,7 +78,7 @@ public class CartState
         NotifyStateChanged();
     }
 
-    public void SelectNext()
+    public async Task SelectNext()
     {
         if (_items.Count == 0)
         {
@@ -86,9 +87,10 @@ public class CartState
         }
         SelectedIndex = Math.Min(SelectedIndex + 1, _items.Count - 1);
         NotifyStateChanged();
+        await Task.Yield();
     }
 
-    public void SelectPrevious()
+    public async Task SelectPrevious()
     {
         if (_items.Count == 0)
         {
@@ -97,6 +99,7 @@ public class CartState
         }
         SelectedIndex = Math.Max(SelectedIndex - 1, -1);
         NotifyStateChanged();
+        await Task.Yield();
     }
 
     public Task RemoveSelected()

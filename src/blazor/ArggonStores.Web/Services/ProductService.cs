@@ -1,14 +1,15 @@
 using ArggonStores.Shared;
 using ArggonStores.Web.Models;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class ProductService
+public class ProductService : IProductService
 {
-    private readonly ApiClient _apiClient;
-    private readonly QueryCacheService _cache;
+    private readonly IApiClient _apiClient;
+    private readonly IQueryCacheService _cache;
 
-    public ProductService(ApiClient apiClient, QueryCacheService cache)
+    public ProductService(IApiClient apiClient, IQueryCacheService cache)
     {
         _apiClient = apiClient;
         _cache = cache;
@@ -93,12 +94,12 @@ public class ProductService
     }
 }
 
-public class CategoryService
+public class CategoryService : ICategoryService
 {
-    private readonly ApiClient _apiClient;
-    private readonly QueryCacheService _cache;
+    private readonly IApiClient _apiClient;
+    private readonly IQueryCacheService _cache;
 
-    public CategoryService(ApiClient apiClient, QueryCacheService cache)
+    public CategoryService(IApiClient apiClient, IQueryCacheService cache)
     {
         _apiClient = apiClient;
         _cache = cache;

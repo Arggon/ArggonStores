@@ -1,253 +1,126 @@
-using System.Text.Json;
-using ArggonStores.Shared;
-using System.Net.Http.Json;
-using Microsoft.AspNetCore.Components;
-using ArggonStores.Web.Models;
-
 namespace ArggonStores.Web.Services;
 
-public class ApiClient : IDisposable
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Microsoft.AspNetCore.Components.Authorization;
+
+public class ApiClient(HttpClient http, AuthenticationStateProvider authStateProvider, JsonSerializerOptions jsonOptions) : IApiClient
 {
-    private readonly HttpClient _httpClient;
-    private readonly AuthState _authState;
-    private readonly NavigationManager _navigation;
-    private readonly JsonSerializerOptions _jsonOptions;
-    private Task<bool>? _pendingRefresh;
-    private readonly SemaphoreSlim _refreshLock = new(1, 1);
-
-    public ApiClient(HttpClient httpClient, AuthState authState, NavigationManager navigation, JsonSerializerOptions jsonOptions)
-    {
-        _httpClient = httpClient;
-        _authState = authState;
-        _navigation = navigation;
-        _jsonOptions = jsonOptions;
-        _authState.OnRefreshNeeded += OnProactiveRefreshNeeded;
-    }
-
-    public void Dispose()
-    {
-        _authState.OnRefreshNeeded -= OnProactiveRefreshNeeded;
-    }
-
-    private HttpRequestMessage CreateRequest(HttpMethod method, string url, object? body = null, bool includeAuth = true)
-    {
-        var request = new HttpRequestMessage(method, url);
-
-        if (includeAuth && !string.IsNullOrEmpty(_authState.AccessToken))
-        {
-            request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _authState.AccessToken);
-        }
-
-        if (body != null)
-        {
-            request.Content = JsonContent.Create(body, body.GetType(), options: _jsonOptions);
-        }
-
-        return request;
-    }
-
-    private async Task<HttpResponseMessage?> SendWithRetryOnUnauthorizedAsync(HttpRequestMessage request, bool redirectOnUnauthorized = true)
-    {
-        var response = await _httpClient.SendAsync(request);
-
-        if (redirectOnUnauthorized && response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-        {
-            var refreshed = await TryRefreshTokenAsync();
-            if (refreshed)
-            {
-                _authState.ScheduleRefresh(_authState.GetRefreshDelay());
-                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _authState.AccessToken);
-                response = await _httpClient.SendAsync(request);
-
-                if (response.IsSuccessStatusCode)
-                    return response;
-
-                if (response.StatusCode != System.Net.HttpStatusCode.Unauthorized)
-                    return response;
-            }
-
-            _authState.Logout();
-            _navigation.NavigateTo("/login");
-            return null;
-        }
-
-        return response;
-    }
-
-    private async Task<T> SendAsync<T>(HttpRequestMessage request, bool redirectOnUnauthorized = true)
-    {
-        var response = await SendWithRetryOnUnauthorizedAsync(request, redirectOnUnauthorized);
-
-        if (response == null)
-            throw new ApiError(401, "Unauthorized");
-
-        if (!response.IsSuccessStatusCode)
-        {
-            var errorText = await response.Content.ReadAsStringAsync();
-            throw new ApiError((int)response.StatusCode, errorText);
-        }
-
-        return await response.Content.ReadFromJsonAsync<T>(_jsonOptions) ?? throw new ApiError(500, "Failed to parse response");
-    }
-
-    private async Task SendAsync(HttpRequestMessage request, bool redirectOnUnauthorized = true)
-    {
-        var response = await SendWithRetryOnUnauthorizedAsync(request, redirectOnUnauthorized);
-
-        if (response == null)
-            throw new ApiError(401, "Unauthorized");
-
-        if (!response.IsSuccessStatusCode)
-        {
-            var errorText = await response.Content.ReadAsStringAsync();
-            throw new ApiError((int)response.StatusCode, errorText);
-        }
-    }
-
-    private async Task<bool> TryRefreshTokenAsync()
-    {
-        Task<bool>? snapshot;
-        await _refreshLock.WaitAsync();
-        try
-        {
-            if (_pendingRefresh is not null)
-            {
-                snapshot = _pendingRefresh;
-            }
-            else
-            {
-                _pendingRefresh = PerformRefreshAsync();
-                snapshot = _pendingRefresh;
-            }
-        }
-        finally
-        {
-            _refreshLock.Release();
-        }
-
-        return await snapshot;
-
-        async Task<bool> PerformRefreshAsync()
-        {
-            try
-            {
-                if (string.IsNullOrEmpty(_authState.RefreshToken))
-                    return false;
-
-                var refreshRequest = new { refreshToken = _authState.RefreshToken };
-                var response = await _httpClient.PostAsJsonAsync("/api/auth/refresh", refreshRequest, _jsonOptions);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    var result = await response.Content.ReadFromJsonAsync<RefreshResponse>(_jsonOptions);
-                    if (result != null)
-                    {
-                        _authState.AccessToken = result.AccessToken;
-                        _authState.RefreshToken = result.RefreshToken;
-                        await _authState.PersistRefreshTokenAsync(result.RefreshToken);
-                        return true;
-                    }
-                }
-
-                return false;
-            }
-            finally
-            {
-                await _refreshLock.WaitAsync();
-                try
-                {
-                    _pendingRefresh = null;
-                }
-                finally
-                {
-                    _refreshLock.Release();
-                }
-            }
-        }
-    }
-
-    private async void OnProactiveRefreshNeeded()
+    public async Task<T> GetAsync<T>(string endpoint)
     {
         try
         {
-            var refreshed = await TryRefreshTokenAsync();
-            if (refreshed)
-            {
-                _authState.ScheduleRefresh(_authState.GetRefreshDelay());
-            }
-            else
-            {
-                _authState.Logout();
-                _navigation.NavigateTo("/login");
-            }
+            var response = await http.GetAsync(endpoint);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
+            return result!;
         }
-        catch (Exception ex)
+        catch (HttpRequestException ex)
         {
-            Console.WriteLine($"AUTH: proactive refresh failed: {ex.Message}");
-            _authState.Logout();
-            _navigation.NavigateTo("/login");
+            throw new InvalidOperationException($"GET {endpoint} failed", ex);
         }
     }
-
-    public async Task<T> GetAsync<T>(string url)
+    public async Task<TResponse> PostAsync<TRequest, TResponse>(string endpoint, TRequest request)
     {
-        var request = CreateRequest(HttpMethod.Get, url);
-        return await SendAsync<T>(request);
-    }
-
-    public async Task<T> PostAsync<T>(string url, object body)
-    {
-        var request = CreateRequest(HttpMethod.Post, url, body);
-        return await SendAsync<T>(request);
-    }
-
-    public async Task<T> PutAsync<T>(string url, object body)
-    {
-        var request = CreateRequest(HttpMethod.Put, url, body);
-        return await SendAsync<T>(request);
-    }
-
-    public async Task DeleteAsync(string url)
-    {
-        var request = CreateRequest(HttpMethod.Delete, url);
-        await SendAsync(request);
-    }
-
-    public async Task<T> PublicGetAsync<T>(string url)
-    {
-        var request = CreateRequest(HttpMethod.Get, url, includeAuth: false);
-        return await SendAsync<T>(request, redirectOnUnauthorized: false);
-    }
-
-    public async Task<T> PublicPostAsync<T>(string url, object body)
-    {
-        var request = CreateRequest(HttpMethod.Post, url, body, includeAuth: false);
-        return await SendAsync<T>(request, redirectOnUnauthorized: false);
-    }
-
-    public async Task PublicDeleteAsync(string url)
-    {
-        var request = CreateRequest(HttpMethod.Delete, url, includeAuth: false);
-        await SendAsync(request, redirectOnUnauthorized: false);
-    }
-
-    public async Task<T> PublicGetWithHeadersAsync<T>(string url, Dictionary<string, string> headers)
-    {
-        var request = CreateRequest(HttpMethod.Get, url, includeAuth: false);
-        foreach (var header in headers)
+        try
         {
-            request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            var response = await http.PostAsJsonAsync(endpoint, request, jsonOptions);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<TResponse>(jsonOptions);
+            return result!;
         }
-        return await SendAsync<T>(request, redirectOnUnauthorized: false);
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException($"POST {endpoint} failed", ex);
+        }
+    }
+    public async Task<TResponse> PutAsync<TRequest, TResponse>(string endpoint, TRequest request)
+    {
+        try
+        {
+            var response = await http.PutAsJsonAsync(endpoint, request, jsonOptions);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<TResponse>(jsonOptions);
+            return result!;
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException($"PUT {endpoint} failed", ex);
+        }
+    }
+    public async Task DeleteAsync(string endpoint)
+    {
+        try
+        {
+            var response = await http.DeleteAsync(endpoint);
+            response.EnsureSuccessStatusCode();
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException($"DELETE {endpoint} failed", ex);
+        }
+    }
+    public async Task<T> SendWithRetryOnUnauthorizedAsync<T>(Func<Task<T>> sendRequest)
+    {
+        var result = await sendRequest();
+        return result;
     }
 
-    public async Task<T> PublicPostWithHeadersAsync<T>(string url, object body, Dictionary<string, string> headers)
+    public async Task<T> PostWithRefreshAsync<T>(string endpoint, object request)
     {
-        var request = CreateRequest(HttpMethod.Post, url, body, includeAuth: false);
-        foreach (var header in headers)
+        var response = await http.PostAsJsonAsync(endpoint, request, jsonOptions);
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
         {
-            request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            await RefreshTokenAsync();
+
+            response = await http.PostAsJsonAsync(endpoint, request, jsonOptions);
         }
-        return await SendAsync<T>(request, redirectOnUnauthorized: false);
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
+        return result!;
     }
+
+    public async Task PostWithRefreshAsync(string endpoint, object request)
+    {
+        var response = await http.PostAsJsonAsync(endpoint, request, jsonOptions);
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            await RefreshTokenAsync();
+
+            response = await http.PostAsJsonAsync(endpoint, request, jsonOptions);
+        }
+
+        response.EnsureSuccessStatusCode();
+    }
+
+    public async Task<T> GetWithRefreshAsync<T>(string endpoint)
+    {
+        var response = await http.GetAsync(endpoint);
+
+        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        {
+            await RefreshTokenAsync();
+
+            response = await http.GetAsync(endpoint);
+        }
+
+        response.EnsureSuccessStatusCode();
+        var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
+        return result!;
+    }
+
+    private async Task RefreshTokenAsync()
+    {
+        if (authStateProvider is IAuthState authState)
+        {
+            await authState.RefreshAsync();
+        }
+    }
+
+    public HttpClient HttpClient => http;
 }

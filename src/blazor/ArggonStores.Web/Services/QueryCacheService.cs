@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Caching.Memory;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
@@ -7,7 +8,7 @@ namespace ArggonStores.Web.Services;
 /// Provides stale-while-revalidate, automatic retry, and cache invalidation
 /// providing stale-while-revalidate caching.
 /// </summary>
-public class QueryCacheService
+public class QueryCacheService : IQueryCacheService
 {
     private readonly IMemoryCache _cache;
     private readonly Dictionary<string, CacheEntry> _metadata = new();
@@ -15,7 +16,7 @@ public class QueryCacheService
     // Default stale times by resource type
     private static readonly TimeSpan DefaultStaleTime = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan DefaultAbsoluteExpiration = TimeSpan.FromMinutes(5);
-    private static readonly int DefaultRetryCount = 3;
+    private const int DefaultRetryCount = 3;
     private static readonly TimeSpan DefaultRetryDelay = TimeSpan.FromSeconds(1);
 
     public QueryCacheService(IMemoryCache cache)

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
@@ -17,10 +18,10 @@ namespace ArggonStores.Web.Services;
 /// PosLayout already handles barcode scanning and fills the product-search input.
 /// That pattern is kept to avoid interfering with focus management there.
 /// </summary>
-public class BarcodeScanService : IAsyncDisposable
+public class BarcodeScanService : IBarcodeScanService
 {
     private readonly IJSRuntime _js;
-    private readonly AuthState _authState;
+    private readonly IAuthState _authState;
     private readonly NavigationManager _navigation;
     private IJSObjectReference? _module;
     private bool _isListening;
@@ -29,7 +30,7 @@ public class BarcodeScanService : IAsyncDisposable
     public event EventHandler<string>? BarcodeScanned;
     public event EventHandler? ScanSucceeded;
 
-    public BarcodeScanService(IJSRuntime js, AuthState authState, NavigationManager navigation)
+    public BarcodeScanService(IJSRuntime js, IAuthState authState, NavigationManager navigation)
     {
         _js = js;
         _authState = authState;
