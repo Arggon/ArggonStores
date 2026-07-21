@@ -4,14 +4,50 @@ Grocery POS + e-commerce monorepo: .NET 10 API (Clean Architecture + Aspire), Bl
 
 ## Prerequisites
 
-| Herramienta | Versión | Instalación |
-|---|---|---|
-| **.NET SDK** | 10.0+ | [dotnet.microsoft.com](https://dotnet.microsoft.com/en-us/download/dotnet/10.0) |
-| **Docker Desktop** | Última | [docker.com](https://www.docker.com/products/docker-desktop/) — habilitar integración WSL2 |
-| **Aspire CLI** | 13.4.6 | `dotnet tool install -g aspire.cli --version 13.4.6` |
-| **Node.js** (opcional) | 22+ | Solo si modificás Tailwind CSS |
+
+| Herramienta            | Versión | Instalación                                                                                |
+| ---------------------- | ------- | ------------------------------------------------------------------------------------------ |
+| **.NET SDK**           | 10.0+   | [dotnet.microsoft.com](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)            |
+| **Docker Desktop**     | Última  | [docker.com](https://www.docker.com/products/docker-desktop/) — habilitar integración WSL2 |
+| **Aspire CLI**         | 13.4.6  | `dotnet tool install -g aspire.cli --version 13.4.6`                                       |
+| **Node.js** (opcional) | 22+     | Solo si modificás Tailwind CSS                                                             |
+
 
 > **Importante:** Docker Desktop debe estar **abierto y funcionando** antes de ejecutar cualquier comando Aspire. Si ves contenedores como `unhealthy`, probablemente Docker no está corriendo.
+
+OpenSpec
+
+```bash
+npm install -g @fission-ai/openspec@latest
+```
+
+---
+
+[codebase-memory-mcp](https://deusdata.github.io/codebase-memory-mcp/)
+
+One-line install (macOS / Linux):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh | bash -s -- --ui
+```
+
+Windows (PowerShell):
+
+```powershell
+# 1. Download the installer
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.ps1 -OutFile install.ps1
+
+# 2. (Optional but recommended) Inspect the script
+notepad install.ps1
+
+# 3. Unblock the downloaded file (removes Mark-of-the-Web restriction added by browsers/Invoke-WebRequest)
+Unblock-File .\install.ps1
+
+# 4. Run it
+.\install.ps1
+```
+
+
 
 ---
 
@@ -54,12 +90,13 @@ cd ..\..\..
 ### 5. Ejecutar
 
 ```powershell
-aspire run
+aspire start
 ```
 
 La URL del **Aspire Dashboard** (ej. `http://localhost:16000`) se muestra en la consola al iniciar. Abrila en el navegador.
 
 En la primera ejecución, la API corre migraciones de EF Core y siembra datos demo:
+
 - **Usuario admin:** `admin`
 - **Password:** `admin123`
 
@@ -67,13 +104,15 @@ En la primera ejecución, la API corre migraciones de EF Core y siembra datos de
 
 ## Lo que se inicia
 
-| Recurso | Descripción | Puerto (aprox.) |
-|---|---|---|
-| Aspire Dashboard | UI de orquestación, logs, trazas | `http://localhost:16000` |
-| PostgreSQL 17 | Base de datos (contenedor Docker) | `5432` |
-| .NET API | Backend Clean Architecture | dinámico (vía Aspire) |
-| Blazor WASM | POS + e-commerce frontend | dinámico (vía Aspire) |
-| pgAdmin | Gestor visual de PostgreSQL | dinámico (vía Aspire) |
+
+| Recurso          | Descripción                       | Puerto (aprox.)          |
+| ---------------- | --------------------------------- | ------------------------ |
+| Aspire Dashboard | UI de orquestación, logs, trazas  | `http://localhost:16000` |
+| PostgreSQL 17    | Base de datos (contenedor Docker) | `5432`                   |
+| .NET API         | Backend Clean Architecture        | dinámico (vía Aspire)    |
+| Blazor WASM      | POS + e-commerce frontend         | dinámico (vía Aspire)    |
+| pgAdmin          | Gestor visual de PostgreSQL       | dinámico (vía Aspire)    |
+
 
 ---
 
@@ -100,28 +139,32 @@ cd ..\..\..
 
 ### Tarjetas de prueba (sandbox)
 
-| Marca | Número | CVV | Vencimiento |
-|---|---|---|---|
-| Mastercard | `5031 7557 3453 0604` | `123` | `11/30` |
-| Visa | `4509 9535 6623 3704` | `123` | `11/30` |
-| American Express | `3711 803032 57522` | `1234` | `11/30` |
-| Mastercard Débito | `5287 3383 1025 3304` | `123` | `11/30` |
-| Visa Débito | `4002 7686 9439 5619` | `123` | `11/30` |
+
+| Marca             | Número                | CVV    | Vencimiento |
+| ----------------- | --------------------- | ------ | ----------- |
+| Mastercard        | `5031 7557 3453 0604` | `123`  | `11/30`     |
+| Visa              | `4509 9535 6623 3704` | `123`  | `11/30`     |
+| American Express  | `3711 803032 57522`   | `1234` | `11/30`     |
+| Mastercard Débito | `5287 3383 1025 3304` | `123`  | `11/30`     |
+| Visa Débito       | `4002 7686 9439 5619` | `123`  | `11/30`     |
+
 
 ### Cómo probar resultados de pago
 
 En el campo **"Nombre del titular"** de la tarjeta, ingresar el código según el resultado deseado:
 
-| Titular | Resultado | Documento (DNI) |
-|---|---|---|
-| `APRO` | Pago aprobado | `12345678` |
-| `OTHE` | Rechazado por error general | `12345678` |
-| `CONT` | Pendiente de pago | — |
-| `CALL` | Rechazado (requiere autorización) | — |
-| `FUND` | Rechazado (importe insuficiente) | — |
-| `SECU` | Rechazado (código seguridad inválido) | — |
-| `EXPI` | Rechazado (vencimiento inválido) | — |
-| `FORM` | Rechazado (error de formulario) | — |
+
+| Titular | Resultado                             | Documento (DNI) |
+| ------- | ------------------------------------- | --------------- |
+| `APRO`  | Pago aprobado                         | `12345678`      |
+| `OTHE`  | Rechazado por error general           | `12345678`      |
+| `CONT`  | Pendiente de pago                     | —               |
+| `CALL`  | Rechazado (requiere autorización)     | —               |
+| `FUND`  | Rechazado (importe insuficiente)      | —               |
+| `SECU`  | Rechazado (código seguridad inválido) | —               |
+| `EXPI`  | Rechazado (vencimiento inválido)      | —               |
+| `FORM`  | Rechazado (error de formulario)       | —               |
+
 
 ---
 
@@ -149,6 +192,8 @@ src/
 ## Comandos útiles
 
 ```powershell
+# Levantar proyecto completo
+aspire start
 # Ejecutar tests
 dotnet test src\api
 
@@ -167,71 +212,6 @@ Remove-Item -Recurse -Force src\api\AppHost\bin,src\api\AppHost\obj -ErrorAction
 
 ---
 
-## Solución de problemas
-
-### Error: `No se pudo analizar la versión del paquete Aspire.Hosting`
-
-**Causa:** La versión de `Aspire.Hosting.AppHost` usa comodín (`13.4.*`) en lugar de una versión exacta.
-
-**Solución:** En `src/api/AppHost/AppHost.csproj`, usar versión fija:
-```xml
-<PackageReference Include="Aspire.Hosting.AppHost" Version="13.4.6" />
-<PackageReference Include="Aspire.Hosting.PostgreSQL" Version="13.4.6" />
-```
-
-### Error: `MSB3021: Unable to copy file "obj/Debug/net10.0/AppHost.dll" to "bin/Debug/net10.0/AppHost.dll". Access denied`
-
-**Causa:** Se compiló desde WSL (Linux) y los archivos en `bin/` quedaron con permisos de Windows. El SDK de Linux no puede sobrescribirlos.
-
-**Solución:** Limpiar los builds desde Windows (PowerShell):
-```powershell
-Remove-Item -Recurse -Force src\api\AppHost\bin,src\api\AppHost\obj -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force src\blazor\ArggonStores.Web\bin,src\blazor\ArggonStores.Web\obj -ErrorAction SilentlyContinue
-```
-Luego ejecutar `aspire run` desde **PowerShell/CMD**, no desde WSL.
-
-### Error: `Failed to connect to the docker API at npipe:////./pipe/dockerDesktopLinuxEngine`
-
-**Causa:** Docker Desktop no está abierto o no terminó de iniciar.
-
-**Solución:**
-1. Abrir Docker Desktop
-2. Esperar a que termine de cargar (el icono en la bandeja del sistema deja de animarse)
-3. Ejecutar `aspire run` nuevamente
-
-### Error: Recurso Postgres/pgAdmin muestra `Unhealthy` en el dashboard
-
-**Causa:** Docker no está disponible, puerto `5432` ocupado, o el contenedor no pudo crearse.
-
-**Solución:**
-1. Verificar que Docker Desktop esté corriendo
-2. Verificar que el puerto 5432 no esté ocupado: `netstat -ano | findstr :5432`
-3. Si tenés PostgreSQL instalado nativamente, detenerlo: `net stop postgresql-x64-...`
-
-### Error: Recurso de la API muestra `Finished` en el dashboard
-
-**Causa:** La API crasheó al iniciar (generalmente porque la base de datos no está disponible).
-
-**Solución:** Hacer clic en el resource en el dashboard de Aspire para ver los logs del error. Lo más común es:
-- La base de datos aún no está lista (esperar y recargar)
-- Falta configurar `JWT_SECRET` (ver sección Quick Start paso 4)
-- Error de conexión a PostgreSQL (verificar que el contenedor esté healthy)
-
-### Error en pagos: `Error al cargar pago — Error al conectar con el servidor de pagos`
-
-**Causa:** `MERCADOPAGO_ACCESS_TOKEN` no está configurado o es inválido.
-
-**Solución:**
-1. Configurar el token vía user-secrets (ver sección MercadoPago arriba)
-2. Verificar que las credenciales sean de prueba (prefijo `TEST-`)
-3. Asegurarse que la `PublicKey` en `wwwroot/appsettings.Development.json` coincida con el token (ambas TEST o ambas producción)
-
-### Error: `The project could not be built` después de compilar sin errores
-
-**Causa:** El CLI de Aspire no pudo analizar la versión de `Aspire.Hosting` desde el build output.
-
-**Solución:** Verificar que `AppHost.csproj` use una versión exacta (ej. `13.4.6`) y no un comodín (`13.4.*`).
-
 ---
 
 ## Notas para WSL2
@@ -244,31 +224,14 @@ Si querés ejecutar desde WSL (no recomendado para este proyecto):
 
 ---
 
-OpenSpec
+# Workflow
 
----
-
-codebase-memory-mcp
-
-One-line install (macOS / Linux):
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.sh | bash -s -- --ui
-```
-
-Windows (PowerShell):
-```powershell
-# 1. Download the installer
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/DeusData/codebase-memory-mcp/main/install.ps1 -OutFile install.ps1
-
-# 2. (Optional but recommended) Inspect the script
-notepad install.ps1
-
-# 3. Unblock the downloaded file (removes Mark-of-the-Web restriction added by browsers/Invoke-WebRequest)
-Unblock-File .\install.ps1
-
-# 4. Run it
-.\install.ps1
-```
-
-
+1. explore with `openspec-explore`
+2. create a new change proposal based on exploration with `openspec-new-change`
+3. create proposal artifacts.
+4. complete all tasks acording to `openspec-apply-change`
+5. verify that implemented code satisfy change proposal artifacts with `openspec-verify-change`
+6. sync deltas with main specs with `openspec-sync-specs`
+7. archive change with `openspec-archive-change`
+8. create atomics commits following conventional commits
+9. create a PR.
