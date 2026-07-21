@@ -2,7 +2,6 @@
 @implements IAsyncDisposable
 @inject IAuthState AuthState
 @inject NavigationManager Navigation
-@inject IJSRuntime JSRuntime
 @inject IBarcodeScanService BarcodeScanService
 @inject IKeyboardShortcutService KeyboardShortcutService
 @inject ICartState CartState
@@ -120,21 +119,6 @@
         mobileSidebarOpen = false;
     }
 
-    private void OnCtrlK(object? sender, EventArgs e)
-    {
-        _ = JSRuntime.InvokeVoidAsync("__shortcutFocus", "pos-product-search");
-    }
-
-    private void OnCtrlP(object? sender, EventArgs e)
-    {
-        _ = JSRuntime.InvokeVoidAsync("__shortcutClick", "pos-pay-now");
-    }
-
-    private void OnCtrlL(object? sender, EventArgs e)
-    {
-        _ = JSRuntime.InvokeVoidAsync("__shortcutClick", "pos-clear-cart");
-    }
-
     private async void OnCtrlNumber(object? sender, int number)
     {
         if (number < 1 || number > 9) return;
@@ -227,9 +211,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        KeyboardShortcutService.CtrlK += OnCtrlK;
-        KeyboardShortcutService.CtrlP += OnCtrlP;
-        KeyboardShortcutService.CtrlL += OnCtrlL;
         KeyboardShortcutService.CtrlNumber += OnCtrlNumber;
         KeyboardShortcutService.ArrowUp += OnArrowUp;
         KeyboardShortcutService.ArrowDown += OnArrowDown;
@@ -255,9 +236,6 @@
 
     public async ValueTask DisposeAsync()
     {
-        KeyboardShortcutService.CtrlK -= OnCtrlK;
-        KeyboardShortcutService.CtrlP -= OnCtrlP;
-        KeyboardShortcutService.CtrlL -= OnCtrlL;
         KeyboardShortcutService.CtrlNumber -= OnCtrlNumber;
         KeyboardShortcutService.ArrowUp -= OnArrowUp;
         KeyboardShortcutService.ArrowDown -= OnArrowDown;

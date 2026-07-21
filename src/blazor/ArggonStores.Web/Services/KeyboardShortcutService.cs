@@ -12,9 +12,6 @@ public class KeyboardShortcutService : IKeyboardShortcutService
     private bool _isListening;
     private bool _disposed;
 
-    public event EventHandler? CtrlK;
-    public event EventHandler? CtrlP;
-    public event EventHandler? CtrlL;
     public event EventHandler<int>? CtrlNumber;
     public event EventHandler? ArrowUp;
     public event EventHandler? ArrowDown;
@@ -55,15 +52,6 @@ public class KeyboardShortcutService : IKeyboardShortcutService
             _logger.LogWarning(ex, "Failed to stop keyboard shortcut listener");
         }
     }
-
-    [JSInvokable]
-    public void OnCtrlK() => CtrlK?.Invoke(this, EventArgs.Empty);
-
-    [JSInvokable]
-    public void OnCtrlP() => CtrlP?.Invoke(this, EventArgs.Empty);
-
-    [JSInvokable]
-    public void OnCtrlL() => CtrlL?.Invoke(this, EventArgs.Empty);
 
     [JSInvokable]
     public void OnCtrlNumber(int num) => CtrlNumber?.Invoke(this, num);
