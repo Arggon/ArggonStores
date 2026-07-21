@@ -1,6 +1,6 @@
 @layout Layouts.ManagerLayout
-@inject CategoryService CategoryService
-@inject AuthState AuthState
+@inject ICategoryService CategoryService
+@inject IAuthState AuthState
 
 <PageTitle>Categorías - ArggonStores Manager</PageTitle>
 
@@ -191,7 +191,7 @@
     {
         editingCategory = category;
         formName = category.Name;
-        formParentId = category.ParentCategoryId ?? "";
+        formParentId = category.ParentCategoryId?.ToString() ?? "";
         formError = "";
         showForm = true;
     }
@@ -218,10 +218,11 @@
         isSaving = true;
         try
         {
+            var parentId = string.IsNullOrEmpty(formParentId) ? (Guid?)null : Guid.Parse(formParentId);
             var payload = new CreateCategoryRequest
             {
                 Name = trimmedName,
-                ParentCategoryId = string.IsNullOrEmpty(formParentId) ? null : formParentId
+                ParentCategoryId = parentId
             };
 
             if (editingCategory != null)
@@ -229,7 +230,7 @@
                 var updatePayload = new UpdateCategoryRequest
                 {
                     Name = trimmedName,
-                    ParentCategoryId = string.IsNullOrEmpty(formParentId) ? null : formParentId
+                    ParentCategoryId = parentId
                 };
                 await CategoryService.UpdateCategoryAsync(editingCategory.Id, updatePayload);
             }
@@ -251,7 +252,7 @@
         }
     }
 
-    private async Task HandleDelete(string id)
+    private async Task HandleDelete(Guid id)
     {
         if (!await JSRuntime.InvokeAsync<bool>("confirm", "¿Estás seguro de que quieres eliminar esta categoría?"))
         {

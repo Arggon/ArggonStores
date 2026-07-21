@@ -2,6 +2,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\ArggonStores.Domain\ArggonStores.Domain.csproj" />
+    <ProjectReference Include="..\..\shared\ArggonStores.Shared\ArggonStores.Shared.csproj" />
   </ItemGroup>
 
   <ItemGroup>

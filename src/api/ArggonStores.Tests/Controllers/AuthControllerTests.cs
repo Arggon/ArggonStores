@@ -3,6 +3,7 @@ using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ArggonStores.Shared;
 using ArggonStores.Application.DTOs;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;

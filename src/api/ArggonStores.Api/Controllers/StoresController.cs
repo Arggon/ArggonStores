@@ -1,5 +1,6 @@
 using System.Security.Claims;
 using ArggonStores.Application.Abstractions;
+using ArggonStores.Shared;
 using ArggonStores.Application.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

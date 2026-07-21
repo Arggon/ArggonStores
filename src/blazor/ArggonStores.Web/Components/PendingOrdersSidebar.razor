@@ -1,6 +1,6 @@
-@inject OrderService OrderService
-@inject SaleService SaleService
-@inject AuthState AuthState
+@inject IOrderService OrderService
+@inject ISaleService SaleService
+@inject IAuthState AuthState
 @implements IDisposable
 
 <div id="pos-pending-orders-sidebar" class="flex flex-col h-full">
@@ -40,7 +40,7 @@
                                 {
                                     <p class="text-[11px] text-white/50 truncate" title="@order.CustomerName">Cliente: @order.CustomerName</p>
                                 }
-                                <p class="text-xs text-white/40 font-mono mt-0.5">#@order.Id[..Math.Min(8, order.Id.Length)]</p>
+                                <p class="text-xs text-white/40 font-mono mt-0.5">#@order.Id.ToString()[..Math.Min(8, order.Id.ToString().Length)]</p>
                             </div>
                             <div class="text-right shrink-0 ml-2">
                                 <p class="text-sm font-bold text-on-dark">@FormatMoney(order.Total)</p>
@@ -176,14 +176,14 @@
     private System.Timers.Timer? refreshTimer;
 
     private bool showReceiptModal = false;
-    private Sale? receiptSale = null;
+    private SaleResponse? receiptSale = null;
 
     private bool showDetailModal = false;
     private EcommerceOrderDto? detailOrder = null;
 
     private class ConfirmAction
     {
-        public string Id { get; set; } = string.Empty;
+        public Guid Id { get; set; }
         public string Status { get; set; } = string.Empty;
     }
 
@@ -212,7 +212,7 @@
             var pending = await pendingTask;
 
             orders = (pending.Data?.Items ?? new List<EcommerceOrderDto>())
-                .OrderByDescending(o => DateTime.TryParse(o.CreatedAt, out var dt) ? dt : DateTime.MinValue)
+                .OrderByDescending(o => o.CreatedAt)
                 .Take(10)
                 .ToList();
         }
@@ -228,7 +228,7 @@
         }
     }
 
-    private async Task ExecuteAction(string orderId, string status)
+    private async Task ExecuteAction(Guid orderId, string status)
     {
         try
         {
@@ -259,11 +259,11 @@
         detailOrder = null;
     }
 
-    private async Task PrintReceipt(string orderId)
+    private async Task PrintReceipt(Guid orderId)
     {
         try
         {
-var saleResult = await SaleService.GetSaleByExternalIdAsync(orderId);
+var saleResult = await SaleService.GetSaleByExternalIdAsync(orderId.ToString());
             if (saleResult.Data != null)
             {
                 receiptSale = saleResult.Data;
@@ -282,16 +282,16 @@ var saleResult = await SaleService.GetSaleByExternalIdAsync(orderId);
         receiptSale = null;
     }
 
-    private void SetConfirmAction(string id, string status)
+    private void SetConfirmAction(Guid id, string status)
     {
         confirmingAction = new ConfirmAction { Id = id, Status = status };
     }
 
-    private void ConfirmPay(string id) => SetConfirmAction(id, "Paid");
-    private void ConfirmFulfill(string id) => SetConfirmAction(id, "Fulfilled");
-    private void ConfirmCancel(string id) => SetConfirmAction(id, "Cancelled");
+    private void ConfirmPay(Guid id) => SetConfirmAction(id, "Paid");
+    private void ConfirmFulfill(Guid id) => SetConfirmAction(id, "Fulfilled");
+    private void ConfirmCancel(Guid id) => SetConfirmAction(id, "Cancelled");
 
-    private async Task DetailAndConfirm(string id, string status)
+    private async Task DetailAndConfirm(Guid id, string status)
     {
         CloseDetail();
         SetConfirmAction(id, status);
@@ -306,11 +306,9 @@ var saleResult = await SaleService.GetSaleByExternalIdAsync(orderId);
 
     private static string FormatMoney(decimal value) => $"${value:N2}";
 
-    private static string FormatTime(string dateString)
+    private static string FormatTime(DateTimeOffset dateTime)
     {
-        if (DateTime.TryParse(dateString, out var dt))
-            return dt.ToString("HH:mm");
-        return "";
+        return dateTime.ToString("HH:mm");
     }
 
     public void Dispose()

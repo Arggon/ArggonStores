@@ -1,9 +1,9 @@
 @inherits LayoutComponentBase
 @implements IAsyncDisposable
-@inject AuthState AuthState
+@inject IAuthState AuthState
 @inject NavigationManager Navigation
-@inject BarcodeScanService BarcodeScanService
-@inject StoreService StoreService
+@inject IBarcodeScanService BarcodeScanService
+@inject IStoreService StoreService
 
 <div id="layout-manager" class="flex flex-col h-screen bg-surface overflow-hidden">
     <header class="h-14 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
@@ -185,22 +185,15 @@
             Navigation.NavigateTo("/");
             return;
         }
-        var storeResult = await StoreService.GetStoreAsync(AuthState.StoreId!);
+        var storeResult = await StoreService.GetStoreAsync(Guid.Parse(AuthState.StoreId!));
         _storeSubdomain = storeResult?.Data?.Subdomain;
 
-        BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
         await BarcodeScanService.StartListeningAsync();
-    }
-
-    private void OnBarcodeScanned(object? sender, string barcode)
-    {
-        InvokeAsync(StateHasChanged).Wait();
     }
 
     public async ValueTask DisposeAsync()
     {
         AuthState.OnChange -= StateHasChanged;
-        BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
         await BarcodeScanService.StopListeningAsync();
     }
 

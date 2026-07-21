@@ -1,6 +1,6 @@
 @using ArggonStores.Web.Models
-@inject ProductService ProductService
-@inject StoreService StoreService
+@inject IProductService ProductService
+@inject IStoreService StoreService
 
 @if (IsOpen)
 {
@@ -73,7 +73,7 @@
                                         <span>@(product.Category?.Name ?? "Sin categoría")</span>
                                     </div>
                                     <div class="flex items-center justify-between mt-2 pt-2 border-t border-outline-variant/20">
-                                        <span class="font-medium text-primary">$@FormatMoney(product.Price ?? 0)</span>
+                                        <span class="font-medium text-primary">$@FormatMoney(product.Price)</span>
                                         <span class="text-xs px-2 py-1 rounded-md bg-surface-container text-on-surface-variant">
                                             @(product.UnitType == "Weight" ? "KG" : "Unidad")
                                         </span>
@@ -138,11 +138,11 @@
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback OnAddNew { get; set; }
     [Parameter] public EventCallback OnProductsAdded { get; set; }
-    [Parameter] public string? StoreId { get; set; }
+    [Parameter] public Guid? StoreId { get; set; }
 
     private string searchTerm = "";
     private List<ProductDto> catalog = new();
-    private HashSet<string> selectedIds = new();
+    private HashSet<Guid> selectedIds = new();
     private bool isLoading = false;
     private bool isSaving = false;
     private string? apiError;
@@ -181,7 +181,7 @@
         }
     }
 
-    private void ToggleSelection(string id)
+    private void ToggleSelection(Guid id)
     {
         if (selectedIds.Contains(id))
         {
@@ -203,13 +203,13 @@
 
     private async Task HandleSave()
     {
-        if (selectedIds.Count == 0 || string.IsNullOrEmpty(StoreId)) return;
+        if (selectedIds.Count == 0 || StoreId == null) return;
 
         apiError = null;
         isSaving = true;
         try
         {
-            await StoreService.AddStoreProductsAsync(StoreId, selectedIds.ToList());
+            await StoreService.AddStoreProductsAsync(StoreId.Value, selectedIds.ToList());
             selectedIds.Clear();
             searchTerm = "";
             await OnProductsAdded.InvokeAsync();

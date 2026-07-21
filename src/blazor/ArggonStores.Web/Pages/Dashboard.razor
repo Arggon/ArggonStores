@@ -1,6 +1,6 @@
 @page "/inventory"
 @layout Layouts.ManagerLayout
-@inject DashboardService DashboardService
+@inject IDashboardService DashboardService
 @inject NavigationManager Navigation
 
 <PageTitle>Panel - ArggonStores Manager</PageTitle>
@@ -192,7 +192,7 @@
                                         @(mov.Quantity > 0 ? "+" : "")@mov.Quantity
                                     </td>
                                     <td class="p-4 text-sm text-on-surface-variant">@mov.UserName</td>
-                                    <td class="p-4 text-sm text-on-surface-variant">@mov.CreatedAt</td>
+                                    <td class="p-4 text-sm text-on-surface-variant">@mov.CreatedAt.ToString("g")</td>
                                 </tr>
                             }
                             @if (!stats.RecentMovements.Any())
@@ -218,7 +218,7 @@
 </div>
 
 @code {
-    private DashboardStats? stats;
+    private DashboardStatsResponse? stats;
 
     protected override async Task OnInitializedAsync()
     {

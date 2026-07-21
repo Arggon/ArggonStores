@@ -1,5 +1,5 @@
 using ArggonStores.Application.Abstractions;
-using ArggonStores.Application.DTOs;
+using ArggonStores.Shared;
 using Microsoft.AspNetCore.Mvc;
 
 namespace ArggonStores.Api.Controllers;

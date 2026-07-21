@@ -24,10 +24,6 @@ export function clickElement(id) {
   document.getElementById(id)?.click();
 }
 
-// Also expose as window functions for direct IJSRuntime calls without eval
-window.__shortcutFocus = focusElement;
-window.__shortcutClick = clickElement;
-
 export function stopListening() {
   if (keydownHandler) {
     window.removeEventListener('keydown', keydownHandler, { capture: true });
@@ -62,17 +58,17 @@ function handleKeyDown(e) {
 
     if (key === 'k') {
       e.preventDefault();
-      if (dotNetRef) dotNetRef.invokeMethodAsync('OnCtrlK').catch(() => {});
+      focusElement('pos-product-search');
       return;
     }
     if (key === 'p') {
       e.preventDefault();
-      if (dotNetRef) dotNetRef.invokeMethodAsync('OnCtrlP').catch(() => {});
+      clickElement('pos-pay-now');
       return;
     }
     if (key === 'l') {
       e.preventDefault();
-      if (dotNetRef) dotNetRef.invokeMethodAsync('OnCtrlL').catch(() => {});
+      clickElement('pos-clear-cart');
       return;
     }
   }

@@ -1,12 +1,11 @@
 @inherits LayoutComponentBase
 @implements IAsyncDisposable
-@inject AuthState AuthState
+@inject IAuthState AuthState
 @inject NavigationManager Navigation
-@inject IJSRuntime JSRuntime
-@inject BarcodeScanService BarcodeScanService
-@inject KeyboardShortcutService KeyboardShortcutService
-@inject CartState CartState
-@inject ProductService ProductService
+@inject IBarcodeScanService BarcodeScanService
+@inject IKeyboardShortcutService KeyboardShortcutService
+@inject ICartState CartState
+@inject IProductService ProductService
 
 <div id="layout-pos" class="flex flex-col h-screen bg-surface overflow-hidden">
     @if (_showScanFlash)
@@ -120,21 +119,6 @@
         mobileSidebarOpen = false;
     }
 
-    private void OnCtrlK(object? sender, EventArgs e)
-    {
-        _ = JSRuntime.InvokeVoidAsync("__shortcutFocus", "pos-product-search");
-    }
-
-    private void OnCtrlP(object? sender, EventArgs e)
-    {
-        _ = JSRuntime.InvokeVoidAsync("__shortcutClick", "pos-pay-now");
-    }
-
-    private void OnCtrlL(object? sender, EventArgs e)
-    {
-        _ = JSRuntime.InvokeVoidAsync("__shortcutClick", "pos-clear-cart");
-    }
-
     private async void OnCtrlNumber(object? sender, int number)
     {
         if (number < 1 || number > 9) return;
@@ -156,6 +140,7 @@
                 }
             }
 
+            if (_topSellingProducts == null) return;
             var index = number - 1;
             if (index < _topSellingProducts.Count)
             {
@@ -177,12 +162,12 @@
 
     private void OnArrowUp(object? sender, EventArgs e)
     {
-        CartState.SelectPrevious();
+        _ = CartState.SelectPrevious();
     }
 
     private void OnArrowDown(object? sender, EventArgs e)
     {
-        CartState.SelectNext();
+        _ = CartState.SelectNext();
     }
 
     private void OnEscape(object? sender, EventArgs e)
@@ -226,9 +211,6 @@
 
     protected override async Task OnInitializedAsync()
     {
-        KeyboardShortcutService.CtrlK += OnCtrlK;
-        KeyboardShortcutService.CtrlP += OnCtrlP;
-        KeyboardShortcutService.CtrlL += OnCtrlL;
         KeyboardShortcutService.CtrlNumber += OnCtrlNumber;
         KeyboardShortcutService.ArrowUp += OnArrowUp;
         KeyboardShortcutService.ArrowDown += OnArrowDown;
@@ -254,9 +236,6 @@
 
     public async ValueTask DisposeAsync()
     {
-        KeyboardShortcutService.CtrlK -= OnCtrlK;
-        KeyboardShortcutService.CtrlP -= OnCtrlP;
-        KeyboardShortcutService.CtrlL -= OnCtrlL;
         KeyboardShortcutService.CtrlNumber -= OnCtrlNumber;
         KeyboardShortcutService.ArrowUp -= OnArrowUp;
         KeyboardShortcutService.ArrowDown -= OnArrowDown;
@@ -274,14 +253,12 @@
         Navigation.NavigateTo("/login");
     }
 
-    private void OnScanSucceeded(object? sender, EventArgs e)
+    private async void OnScanSucceeded(object? sender, EventArgs e)
     {
         _showScanFlash = true;
         StateHasChanged();
-        _ = Task.Delay(500).ContinueWith(_ => InvokeAsync(() =>
-        {
-            _showScanFlash = false;
-            StateHasChanged();
-        }));
+        await Task.Delay(500);
+        _showScanFlash = false;
+        StateHasChanged();
     }
 }

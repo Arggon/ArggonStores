@@ -9,7 +9,7 @@ public static class QueryKeys
     public static string Products(object? parameters = null)
         => parameters != null ? $"products:{SerializeParams(parameters)}" : "products";
 
-    public static string Product(string id) => $"product:{id}";
+    public static string Product(Guid id) => $"product:{id}";
 
     public static string ProductByBarcode(string barcode) => $"product:barcode:{barcode}";
 
@@ -19,31 +19,31 @@ public static class QueryKeys
 
     public static string Categories() => "categories";
 
-    public static string Category(string id) => $"category:{id}";
+    public static string Category(Guid id) => $"category:{id}";
 
     public static string Dashboard() => "dashboard:stats";
 
     public static string Orders(object? parameters = null)
         => parameters != null ? $"orders:{SerializeParams(parameters)}" : "orders";
 
-    public static string Order(string id) => $"order:{id}";
+    public static string Order(Guid id) => $"order:{id}";
 
     public static string Sales(object? parameters = null)
         => parameters != null ? $"sales:{SerializeParams(parameters)}" : "sales";
 
-    public static string Sale(string id) => $"sale:{id}";
+    public static string Sale(Guid id) => $"sale:{id}";
 
     public static string SalesStats() => "sales:stats";
 
     public static string Stores() => "stores";
 
-    public static string Store(string id) => $"store:{id}";
+    public static string Store(Guid id) => $"store:{id}";
 
     public static string StoreBySubdomain(string subdomain) => $"store:subdomain:{subdomain}";
 
-    public static string StoreProducts(string storeId) => $"store:{storeId}:products";
+    public static string StoreProducts(Guid storeId) => $"store:{storeId}:products";
 
-    public static string StoreInventory(string storeId) => $"store:{storeId}:inventory";
+    public static string StoreInventory(Guid storeId) => $"store:{storeId}:inventory";
 
     public static string PublicStores() => "stores:public";
 

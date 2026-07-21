@@ -70,22 +70,21 @@
     public EventCallback<ProductDto> OnWeightRequired { get; set; }
 
     [Inject]
-    private ProductService ProductService { get; set; } = default!;
+    private IProductService ProductService { get; set; } = default!;
 
     [Inject]
-    private CategoryService CategoryService { get; set; } = default!;
+    private ICategoryService CategoryService { get; set; } = default!;
 
     private string searchTerm = string.Empty;
     private bool isLoading;
     private List<ProductDto> products = new();
     private bool showNotFoundToast;
     private int _selectedResultIndex = -1;
+    private bool _categoriesLoading;
     private List<CategoryListDto> _categories = new();
     private string? _selectedCategoryId;
-    private bool _categoriesLoading;
     private int _searchVersion;
     private Timer? _debounceTimer;
-
     protected override async Task OnInitializedAsync()
     {
         _categoriesLoading = true;
@@ -100,6 +99,7 @@
         {
             _categoriesLoading = false;
         }
+        _ = _categoriesLoading;
     }
 
     private async Task OnSearchChanged(ChangeEventArgs e)
@@ -129,7 +129,7 @@
                 var result = await ProductService.GetProductsAsync(search: searchTerm, pageSize: 10, categoryId: _selectedCategoryId);
                 if (capturedVersion != _searchVersion) return;
                 if (result.Data != null)
-                    products = result.Data.Items;
+                    products = result.Data.Items.ToList();
             }
             catch
             {
@@ -193,7 +193,6 @@
 
     private string FormatPrice(ProductDto product)
     {
-        var price = product.UnitPrice ?? product.Price ?? 0;
-        return $"${price:N2}" + (product.UnitType == "Weight" ? "/kg" : " each");
+        return $"${product.Price:N2}" + (product.UnitType == "Weight" ? "/kg" : " each");
     }
 }

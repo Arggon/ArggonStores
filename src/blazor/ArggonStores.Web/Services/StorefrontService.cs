@@ -1,13 +1,14 @@
-using ArggonStores.Web.Models;
+using ArggonStores.Shared;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class StorefrontService
+public class StorefrontService : IStorefrontService
 {
-    private readonly ApiClient _apiClient;
-    private readonly QueryCacheService _cache;
+    private readonly IApiClient _apiClient;
+    private readonly IQueryCacheService _cache;
 
-    public StorefrontService(ApiClient apiClient, QueryCacheService cache)
+    public StorefrontService(IApiClient apiClient, IQueryCacheService cache)
     {
         _apiClient = apiClient;
         _cache = cache;
@@ -33,7 +34,7 @@ public class StorefrontService
         RetryCount = 3,
     };
 
-    public Task<QueryResult<PaginatedResponse<StorefrontProduct>>> GetStorefrontProductsAsync(
+    public Task<QueryResult<PaginatedResponse<StorefrontProductDto>>> GetStorefrontProductsAsync(
         string? subdomain = null, string? search = null, int page = 1, int pageSize = 24)
     {
         var query = $"?page={page}&pageSize={pageSize}";
@@ -41,31 +42,31 @@ public class StorefrontService
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
         var key = QueryKeys.StorefrontProducts(new { subdomain, search, page, pageSize });
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.PublicGetAsync<PaginatedResponse<StorefrontProduct>>("/api/storefront/products" + query),
+            () => _apiClient.PublicGetAsync<PaginatedResponse<StorefrontProductDto>>("/api/storefront/products" + query),
             ProductListOptions);
     }
 
-    public Task<QueryResult<StorefrontProduct>> GetStorefrontProductAsync(Guid id)
+    public Task<QueryResult<StorefrontProductDto>> GetStorefrontProductAsync(Guid id)
     {
         var key = QueryKeys.StorefrontProduct(id);
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.PublicGetAsync<StorefrontProduct>($"/api/storefront/products/{id}"),
+            () => _apiClient.PublicGetAsync<StorefrontProductDto>($"/api/storefront/products/{id}"),
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 });
     }
 
-    public Task<QueryResult<StorefrontCart>> GetCartAsync(Guid cartId)
+    public Task<QueryResult<PublicCartDto>> GetCartAsync(Guid cartId)
     {
         var key = QueryKeys.Cart(cartId);
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.PublicGetAsync<StorefrontCart>($"/api/storefront/carts/{cartId}"),
+            () => _apiClient.PublicGetAsync<PublicCartDto>($"/api/storefront/carts/{cartId}"),
             CartOptions);
     }
 
-    public Task<StorefrontCart> CreateOrUpdateCartAsync(CreateOrUpdateCartRequest request, string? subdomain = null)
+    public Task<PublicCartDto> CreateOrUpdateCartAsync(CreateOrUpdateCartRequest request, string? subdomain = null)
     {
         _cache.InvalidateByPrefix("cart");
         var query = !string.IsNullOrEmpty(subdomain) ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
-        return _apiClient.PublicPostAsync<StorefrontCart>("/api/storefront/carts" + query, request);
+        return _apiClient.PublicPostAsync<PublicCartDto>("/api/storefront/carts" + query, request);
     }
 
     public Task DeleteCartAsync(Guid cartId, string? subdomain = null)
@@ -75,27 +76,27 @@ public class StorefrontService
         return _apiClient.PublicDeleteAsync($"/api/storefront/carts/{cartId}" + query);
     }
 
-    public Task<StorefrontOrder> CreateOrderAsync(CreateStoreOrderRequest request, string? subdomain = null)
+    public Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, string? subdomain = null)
     {
         _cache.InvalidateByPrefix("storefront:orders");
         var query = !string.IsNullOrEmpty(subdomain) ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
-        return _apiClient.PublicPostAsync<StorefrontOrder>("/api/storefront/orders" + query, request);
+        return _apiClient.PublicPostAsync<EcommerceOrderDto>("/api/storefront/orders" + query, request);
     }
 
-    public Task<QueryResult<StorefrontOrder>> GetOrderAsync(Guid id)
+    public Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(Guid id)
     {
         var key = QueryKeys.StorefrontOrder(id);
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<StorefrontOrder>($"/api/storefront/orders/{id}"),
+            () => _apiClient.GetAsync<EcommerceOrderDto>($"/api/storefront/orders/{id}"),
             OrderStatusOptions);
     }
 
-    public Task<QueryResult<StorefrontOrder?>> GetOrderStatusAsync(string token)
+    public Task<QueryResult<EcommerceOrderDto?>> GetOrderStatusAsync(string token)
     {
         var key = $"storefront:order:status:{token}";
         var headers = new Dictionary<string, string> { ["X-Order-Token"] = token };
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.PublicGetWithHeadersAsync<StorefrontOrder?>("/api/storefront/orders/status", headers),
+            () => _apiClient.PublicGetWithHeadersAsync<EcommerceOrderDto?>("/api/storefront/orders/status", headers),
             OrderStatusOptions);
     }
 

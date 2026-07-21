@@ -2,8 +2,8 @@
 @page "/marketplace/stores/{subdomain}"
 @layout Layouts.PublicLayout
 @implements IDisposable
-@inject StoreService StoreService
-@inject StorefrontService StorefrontService
+@inject IStoreService StoreService
+@inject IStorefrontService StorefrontService
 @inject NavigationManager NavigationManager
 @inject IJSRuntime JSRuntime
 @using ArggonStores.Web.Models
@@ -245,19 +245,17 @@ else
     public string Subdomain { get; set; } = string.Empty;
 
     private PublicStoreDto? store;
-    private List<StorefrontProduct> products = new();
+    private List<StorefrontProductDto> products = new();
     private bool isLoadingProducts = true;
     
     private List<StoreCartLine> cartItems = new();
     private Guid? currentCartId;
     
-    private bool isSubmitting = false;
-    private bool isRegeneratingPayment = false;
     private bool isRedirecting = false;
     private bool returningFromPayment = false;
-    private CreateStoreOrderRequest checkoutModel = new() { FulfillmentMethod = "Delivery" };
+    private CreateOrderRequest checkoutModel = new() { FulfillmentMethod = "Delivery" };
     
-    private StorefrontOrder? orderConfirmation;
+    private EcommerceOrderDto? orderConfirmation;
     private string? paymentPreferenceUrl;
     private string? productsLoadError;
 
@@ -267,7 +265,6 @@ else
 
     private string? paymentReturnOrderId;
     private string? paymentReturnStatus;
-    private string? paymentReturnToken;
 
     protected override async Task OnInitializedAsync()
     {
@@ -336,7 +333,7 @@ else
             var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize);
             if (productResponse.Data != null)
             {
-                products = productResponse.Data.Items;
+                products = productResponse.Data.Items.ToList();
                 totalPages = productResponse.Data.TotalPages;
             }
         }
@@ -376,7 +373,7 @@ else
                         var currentPageProduct = products.FirstOrDefault(p => p.Id == productGuid);
                         cartItems.Add(new StoreCartLine
                         {
-                            Product = new StorefrontProduct
+                            Product = new StorefrontProductDto
                             {
                                 Id = productGuid,
                                 Name = item.ProductName ?? currentPageProduct?.Name ?? string.Empty,
@@ -453,7 +450,7 @@ else
         _ => "und"
     };
 
-    private static string GetProductEmoji(StorefrontProduct product)
+    private static string GetProductEmoji(StorefrontProductDto product)
     {
         var name = product.Name.ToLowerInvariant();
         var category = product.CategoryName?.ToLowerInvariant() ?? "";
@@ -538,7 +535,7 @@ else
     private int totalPages = 1;
     private System.Timers.Timer? searchTimer;
 
-    private async Task AddToCart(StorefrontProduct product)
+    private async Task AddToCart(StorefrontProductDto product)
     {
         var step = product.UnitType == "Weight" ? 0.5m : 1m;
         var existingItem = cartItems.FirstOrDefault(i => i.Product.Id == product.Id);
@@ -613,7 +610,7 @@ else
             var request = new CreateOrUpdateCartRequest
             {
                 CartId = currentCartId,
-                Items = cartItems.Select(i => new CartRequestItem 
+                Items = cartItems.Select(i => new CartLineRequest 
                 { 
                     ProductId = i.Product.Id, 
                     Quantity = i.Quantity 
@@ -669,7 +666,6 @@ else
             return;
         }
 
-        isSubmitting = true;
         try
         {
             await SyncCartWithServer();
@@ -678,8 +674,7 @@ else
                 return;
             }
 
-            checkoutModel.CartId = currentCartId.Value;
-            var order = await StorefrontService.CreateOrderAsync(checkoutModel, Subdomain);
+            var order = await StorefrontService.CreateOrderAsync(checkoutModel with { CartId = currentCartId.Value }, Subdomain);
             orderConfirmation = order;
             
             if (!string.IsNullOrEmpty(order.OrderToken))
@@ -689,17 +684,8 @@ else
             
             try
             {
-                var prefResponse = await StorefrontService.CreatePaymentPreferenceAsync(order.Id, order.OrderToken);
-                
-                var jsonElement = (JsonElement)prefResponse;
-                if (jsonElement.TryGetProperty("init_point", out var initPoint))
-                {
-                    paymentPreferenceUrl = initPoint.GetString();
-                }
-                else if (jsonElement.TryGetProperty("sandbox_init_point", out var sandboxInitPoint))
-                {
-                    paymentPreferenceUrl = sandboxInitPoint.GetString();
-                }
+                var prefResponse = (PaymentPreferenceResponse)await StorefrontService.CreatePaymentPreferenceAsync(order.Id, order.OrderToken);
+                paymentPreferenceUrl = prefResponse.InitPoint;
             }
             catch (Exception ex)
             {
@@ -716,10 +702,6 @@ else
             checkoutError = "Error al crear la orden. Intenta de nuevo más tarde.";
             Console.WriteLine($"Error creating order: {ex.Message}");
         }
-        finally
-        {
-            isSubmitting = false;
-        }
     }
 
     private async Task HandlePayNow()
@@ -731,16 +713,8 @@ else
         try
         {
             var token = orderConfirmation.OrderToken;
-            var response = await StorefrontService.CreatePaymentPreferenceAsync(orderConfirmation.Id, token);
-            var jsonElement = (JsonElement)response;
-            if (jsonElement.TryGetProperty("init_point", out var initPoint))
-            {
-                paymentPreferenceUrl = initPoint.GetString();
-            }
-            else if (jsonElement.TryGetProperty("sandbox_init_point", out var sandboxInitPoint))
-            {
-                paymentPreferenceUrl = sandboxInitPoint.GetString();
-            }
+            var response = (PaymentPreferenceResponse)await StorefrontService.CreatePaymentPreferenceAsync(orderConfirmation.Id, token);
+            paymentPreferenceUrl = response.InitPoint;
             
             if (!string.IsNullOrEmpty(paymentPreferenceUrl))
             {
@@ -766,12 +740,10 @@ else
         paymentPreferenceUrl = null;
         paymentReturnOrderId = null;
         paymentReturnStatus = null;
-        paymentReturnToken = null;
-        isRegeneratingPayment = false;
         returningFromPayment = false;
         cartItems.Clear();
         currentCartId = null;
-        checkoutModel = new CreateStoreOrderRequest { FulfillmentMethod = "Delivery" };
+        checkoutModel = new CreateOrderRequest { FulfillmentMethod = "Delivery" };
         PersistCartToStorage();
         NavigationManager.NavigateTo($"/marketplace/stores/{Subdomain}", forceLoad: false);
     }

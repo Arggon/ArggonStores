@@ -1,8 +1,9 @@
 using Microsoft.JSInterop;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class BroadcastChannelService : IAsyncDisposable
+public class BroadcastChannelService : IBroadcastChannelService
 {
     private readonly IJSRuntime _jsRuntime;
     private IJSObjectReference? _module;

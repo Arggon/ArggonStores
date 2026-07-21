@@ -88,7 +88,7 @@
 
 @code {
     [Parameter]
-    public Sale? Sale { get; set; }
+    public SaleResponse? Sale { get; set; }
 
     [Parameter]
     public EventCallback OnNewSale { get; set; }
@@ -103,12 +103,8 @@
 
     private static string FormatMoney(decimal value) => $"${value:N2}";
 
-    private static string FormatDate(string createdAt)
+    private static string FormatDate(DateTimeOffset createdAt)
     {
-        if (DateTime.TryParse(createdAt, out var date))
-        {
-            return date.ToString("yyyy-MM-dd HH:mm");
-        }
-        return createdAt;
+        return createdAt.ToString("yyyy-MM-dd HH:mm");
     }
 }

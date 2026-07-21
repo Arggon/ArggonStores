@@ -1,0 +1,227 @@
+namespace ArggonStores.Shared;
+
+/// <summary>Product information displayed on the public storefront.</summary>
+public record StorefrontProductDto
+{
+    /// <summary>Unique identifier for the product.</summary>
+    public Guid Id { get; init; }
+    /// <summary>Product barcode.</summary>
+    public string Barcode { get; init; } = string.Empty;
+    /// <summary>Product display name.</summary>
+    public string Name { get; init; } = string.Empty;
+    /// <summary>Optional product description.</summary>
+    public string? Description { get; init; }
+    /// <summary>Current selling price.</summary>
+    public decimal Price { get; init; }
+    /// <summary>Original or base price before discounts.</summary>
+    public decimal? BasePrice { get; init; }
+    /// <summary>Tax rate applied to the product.</summary>
+    public decimal TaxRate { get; init; }
+    /// <summary>Unit of measure for the product.</summary>
+    public string UnitType { get; init; } = string.Empty;
+    /// <summary>Display name of the assigned category.</summary>
+    public string? CategoryName { get; init; }
+    /// <summary>Current stock available for purchase.</summary>
+    public decimal AvailableStock { get; init; }
+    /// <summary>Whether the product is currently in stock.</summary>
+    public bool InStock { get; init; }
+}
+
+/// <summary>Product and quantity pair for a shopping cart line.</summary>
+public record CartLineRequest
+{
+    /// <summary>Identifier of the product to add.</summary>
+    public Guid ProductId { get; init; }
+    /// <summary>Quantity of the product.</summary>
+    public decimal Quantity { get; init; }
+}
+
+/// <summary>Request to create or update a shopping cart.</summary>
+public record CreateOrUpdateCartRequest
+{
+    /// <summary>Existing cart identifier for updates, or null for a new cart.</summary>
+    public Guid? CartId { get; init; }
+    /// <summary>Optional customer email for the cart.</summary>
+    public string? CustomerEmail { get; init; }
+    /// <summary>Cart line items.</summary>
+    public List<CartLineRequest> Items { get; init; } = [];
+}
+
+/// <summary>Individual item within an ecommerce order.</summary>
+public record EcommerceOrderItemDto
+{
+    /// <summary>Identifier of the ordered product.</summary>
+    public Guid ProductId { get; init; }
+    /// <summary>Display name of the product at the time of order.</summary>
+    public string ProductName { get; init; } = string.Empty;
+    /// <summary>Barcode of the product at the time of order.</summary>
+    public string Barcode { get; init; } = string.Empty;
+    /// <summary>Unit price at which the product was ordered.</summary>
+    public decimal UnitPrice { get; init; }
+    /// <summary>Quantity ordered.</summary>
+    public decimal Quantity { get; init; }
+    /// <summary>Tax rate applied to this line item.</summary>
+    public decimal TaxRate { get; init; }
+    /// <summary>Subtotal for this line before tax.</summary>
+    public decimal LineSubTotal { get; init; }
+    /// <summary>Tax amount for this line.</summary>
+    public decimal LineTaxTotal { get; init; }
+    /// <summary>Total amount for this line (subtotal + tax).</summary>
+    public decimal LineTotal { get; init; }
+}
+
+/// <summary>Complete ecommerce order details returned by the API.</summary>
+public record EcommerceOrderDto
+{
+    /// <summary>Unique identifier for the order.</summary>
+    public Guid Id { get; init; }
+    /// <summary>Identifier of the source shopping cart.</summary>
+    public Guid SourceCartId { get; init; }
+    /// <summary>Customer's full name.</summary>
+    public string CustomerName { get; init; } = string.Empty;
+    /// <summary>Customer's email address.</summary>
+    public string CustomerEmail { get; init; } = string.Empty;
+    /// <summary>Customer's phone number.</summary>
+    public string? CustomerPhone { get; init; }
+    /// <summary>Fulfillment method (e.g. Pickup, Delivery).</summary>
+    public string FulfillmentMethod { get; init; } = string.Empty;
+    /// <summary>First line of the shipping address.</summary>
+    public string? ShippingAddressLine1 { get; init; }
+    /// <summary>Second line of the shipping address.</summary>
+    public string? ShippingAddressLine2 { get; init; }
+    /// <summary>City for shipping.</summary>
+    public string? City { get; init; }
+    /// <summary>State or province for shipping.</summary>
+    public string? StateOrProvince { get; init; }
+    /// <summary>Postal code for shipping.</summary>
+    public string? PostalCode { get; init; }
+    /// <summary>Optional order notes or instructions.</summary>
+    public string? Notes { get; init; }
+    /// <summary>Token for anonymous order access without authentication.</summary>
+    public string? OrderToken { get; init; }
+    /// <summary>Order subtotal before taxes.</summary>
+    public decimal SubTotal { get; init; }
+    /// <summary>Total tax amount.</summary>
+    public decimal TaxTotal { get; init; }
+    /// <summary>Grand total including taxes.</summary>
+    public decimal Total { get; init; }
+    /// <summary>Order status (e.g. Pending, Confirmed, Shipped).</summary>
+    public string Status { get; init; } = string.Empty;
+    /// <summary>Payment status (e.g. Unpaid, Paid, Refunded).</summary>
+    public string PaymentStatus { get; init; } = string.Empty;
+    /// <summary>Date and time the order was created.</summary>
+    public DateTimeOffset CreatedAt { get; init; }
+    /// <summary>Date and time the order was last updated.</summary>
+    public DateTimeOffset UpdatedAt { get; init; }
+    /// <summary>Date and time the order was paid, if applicable.</summary>
+    public DateTimeOffset? PaidAt { get; init; }
+    /// <summary>Name of the staff member who processed the order.</summary>
+    public string? ProcessedBy { get; init; }
+    /// <summary>Items included in the order.</summary>
+    public List<EcommerceOrderItemDto> Items { get; init; } = [];
+}
+
+/// <summary>Request payload for creating a new ecommerce order from a cart.</summary>
+public record CreateOrderRequest
+{
+    /// <summary>Identifier of the cart to convert into an order.</summary>
+    public Guid CartId { get; init; }
+    /// <summary>Customer's full name.</summary>
+    public string CustomerName { get; init; } = string.Empty;
+    /// <summary>Customer's email address.</summary>
+    public string CustomerEmail { get; init; } = string.Empty;
+    /// <summary>Customer's phone number.</summary>
+    public string? CustomerPhone { get; init; }
+    /// <summary>Fulfillment method (e.g. Pickup, Delivery).</summary>
+    public string FulfillmentMethod { get; init; } = string.Empty;
+    /// <summary>First line of the shipping address, if applicable.</summary>
+    public string? ShippingAddressLine1 { get; init; }
+    /// <summary>Second line of the shipping address, if applicable.</summary>
+    public string? ShippingAddressLine2 { get; init; }
+    /// <summary>City for shipping, if applicable.</summary>
+    public string? City { get; init; }
+    /// <summary>State or province for shipping, if applicable.</summary>
+    public string? StateOrProvince { get; init; }
+    /// <summary>Postal code for shipping, if applicable.</summary>
+    public string? PostalCode { get; init; }
+    /// <summary>Optional order notes or instructions.</summary>
+    public string? Notes { get; init; }
+}
+
+/// <summary>Public-facing subset of order details for storefront display.</summary>
+public record PublicOrderDto
+{
+    /// <summary>Unique identifier for the order.</summary>
+    public Guid Id { get; init; }
+    /// <summary>Order status (e.g. Pending, Confirmed, Shipped).</summary>
+    public string Status { get; init; } = string.Empty;
+    /// <summary>Payment status (e.g. Unpaid, Paid, Refunded).</summary>
+    public string PaymentStatus { get; init; } = string.Empty;
+    /// <summary>Grand total including taxes.</summary>
+    public decimal Total { get; init; }
+    /// <summary>Date and time the order was created.</summary>
+    public DateTimeOffset CreatedAt { get; init; }
+    /// <summary>Date and time the order was paid, if applicable.</summary>
+    public DateTimeOffset? PaidAt { get; init; }
+    /// <summary>Items included in the order.</summary>
+    public List<EcommerceOrderItemDto> Items { get; init; } = [];
+}
+
+/// <summary>Public-facing shopping cart details returned by the storefront API.</summary>
+public record PublicCartDto
+{
+    /// <summary>Unique identifier for the cart.</summary>
+    public Guid Id { get; init; }
+    /// <summary>Cart subtotal before taxes.</summary>
+    public decimal SubTotal { get; init; }
+    /// <summary>Total tax amount.</summary>
+    public decimal TaxTotal { get; init; }
+    /// <summary>Grand total including taxes.</summary>
+    public decimal Total { get; init; }
+    /// <summary>Date and time the cart was created.</summary>
+    public DateTimeOffset CreatedAt { get; init; }
+    /// <summary>Date and time the cart was last updated.</summary>
+    public DateTimeOffset UpdatedAt { get; init; }
+    /// <summary>Items in the cart.</summary>
+    public List<EcommerceCartItemDto> Items { get; init; } = [];
+}
+
+/// <summary>Individual item within a shopping cart.</summary>
+public record EcommerceCartItemDto
+{
+    /// <summary>Identifier of the product.</summary>
+    public Guid ProductId { get; init; }
+    /// <summary>Display name of the product.</summary>
+    public string ProductName { get; init; } = string.Empty;
+    /// <summary>Barcode of the product.</summary>
+    public string Barcode { get; init; } = string.Empty;
+    /// <summary>Unit price of the product.</summary>
+    public decimal UnitPrice { get; init; }
+    /// <summary>Quantity of the product.</summary>
+    public decimal Quantity { get; init; }
+    /// <summary>Tax rate applied to this line item.</summary>
+    public decimal TaxRate { get; init; }
+    /// <summary>Subtotal for this line before tax.</summary>
+    public decimal LineSubTotal { get; init; }
+    /// <summary>Tax amount for this line.</summary>
+    public decimal LineTaxTotal { get; init; }
+    /// <summary>Total amount for this line (subtotal + tax).</summary>
+    public decimal LineTotal { get; init; }
+}
+
+/// <summary>Order response for anonymous customers, including access token.</summary>
+public record AnonymousOrderResponseDto
+{
+    /// <summary>Unique identifier for the order.</summary>
+    public Guid Id { get; init; }
+    /// <summary>Token for anonymous order access without authentication.</summary>
+    public string? OrderToken { get; init; }
+    /// <summary>Order status (e.g. Pending, Confirmed, Shipped).</summary>
+    public string Status { get; init; } = string.Empty;
+    /// <summary>Payment status (e.g. Unpaid, Paid, Refunded).</summary>
+    public string PaymentStatus { get; init; } = string.Empty;
+    /// <summary>Grand total including taxes.</summary>
+    public decimal Total { get; init; }
+    /// <summary>Date and time the order was created.</summary>
+    public DateTimeOffset CreatedAt { get; init; }
+}

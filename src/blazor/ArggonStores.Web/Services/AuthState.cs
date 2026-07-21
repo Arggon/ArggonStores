@@ -1,21 +1,22 @@
+using ArggonStores.Shared;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ArggonStores.Web.Models;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class AuthState : IDisposable, IAsyncDisposable
+public class AuthState : IAuthState
 {
     private readonly IJSInProcessRuntime _jsRuntime;
     private readonly HttpClient _httpClient;
-    private readonly BroadcastChannelService _broadcastChannel;
+    private readonly IBroadcastChannelService _broadcastChannel;
     private readonly NavigationManager _navigation;
     private Timer? _refreshTimer;
     private Action<string>? _onBroadcastMessage;
 
-    public User? User { get; private set; }
+    public UserDto? User { get; private set; }
     public string? AccessToken { get; set; }
     public string? RefreshToken { get; set; }
     public string? StoreId { get; private set; }
@@ -23,7 +24,7 @@ public class AuthState : IDisposable, IAsyncDisposable
     public event Action? OnChange;
     public event Action? OnRefreshNeeded;
 
-    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, BroadcastChannelService broadcastChannel, NavigationManager navigation)
+    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, IBroadcastChannelService broadcastChannel, NavigationManager navigation)
     {
         _jsRuntime = (IJSInProcessRuntime)jsRuntime;
         _httpClient = httpClient;
@@ -77,7 +78,7 @@ public class AuthState : IDisposable, IAsyncDisposable
                             AccessToken = refreshResponse.AccessToken;
                             RefreshToken = refreshResponse.RefreshToken;
                             User = refreshResponse.User;
-                            StoreId = refreshResponse.User?.StoreId;
+                            StoreId = User.StoreId?.ToString();
                             await PersistRefreshTokenAsync(refreshResponse.RefreshToken);
                             ScheduleRefresh(GetRefreshDelay());
                             NotifyStateChanged();
@@ -107,17 +108,12 @@ public class AuthState : IDisposable, IAsyncDisposable
         }
     }
 
-    public async Task LoginAsync(LoginRequest credentials)
-    {
-        throw new InvalidOperationException("Use LoginWithResponseAsync instead");
-    }
-
     public async Task LoginWithResponseAsync(LoginResponse response)
     {
         AccessToken = response.AccessToken;
         RefreshToken = response.RefreshToken;
         User = response.User;
-        StoreId = response.User.StoreId;
+        StoreId = response.User.StoreId?.ToString();
 
         await PersistRefreshTokenAsync(response.RefreshToken);
         ScheduleRefresh(GetRefreshDelay());
@@ -180,7 +176,7 @@ public class AuthState : IDisposable, IAsyncDisposable
         _refreshTimer = null;
     }
 
-    internal async Task PersistRefreshTokenAsync(string refreshToken)
+    public async Task PersistRefreshTokenAsync(string refreshToken)
     {
         await LocalStorage.SetItemAsync(_jsRuntime, "pos_refresh_token", refreshToken);
     }
@@ -216,7 +212,7 @@ public class AuthState : IDisposable, IAsyncDisposable
         NotifyStateChanged();
     }
 
-    internal TimeSpan GetRefreshDelay()
+    public TimeSpan GetRefreshDelay()
     {
         if (string.IsNullOrEmpty(AccessToken))
             return TimeSpan.FromHours(6);

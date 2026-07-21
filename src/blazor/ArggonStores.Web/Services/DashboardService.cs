@@ -1,13 +1,14 @@
-using ArggonStores.Web.Models;
+using ArggonStores.Shared;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class DashboardService
+public class DashboardService : IDashboardService
 {
-    private readonly ApiClient _apiClient;
-    private readonly QueryCacheService _cache;
+    private readonly IApiClient _apiClient;
+    private readonly IQueryCacheService _cache;
 
-    public DashboardService(ApiClient apiClient, QueryCacheService cache)
+    public DashboardService(IApiClient apiClient, IQueryCacheService cache)
     {
         _apiClient = apiClient;
         _cache = cache;
@@ -21,22 +22,22 @@ public class DashboardService
         RetryCount = 3,
     };
 
-    public Task<QueryResult<DashboardStats>> GetStatsAsync()
+    public Task<QueryResult<DashboardStatsResponse>> GetStatsAsync()
     {
         var key = QueryKeys.Dashboard();
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<DashboardStats>("/api/dashboard/stats"),
+            () => _apiClient.GetAsync<DashboardStatsResponse>("/api/dashboard/stats"),
             DashboardOptions);
     }
 
     /// <summary>
     /// Force refresh dashboard stats (ignores cache).
     /// </summary>
-    public Task<QueryResult<DashboardStats>> RefreshStatsAsync()
+    public Task<QueryResult<DashboardStatsResponse>> RefreshStatsAsync()
     {
         var key = QueryKeys.Dashboard();
         return _cache.InvalidateAndFetchAsync(key,
-            () => _apiClient.GetAsync<DashboardStats>("/api/dashboard/stats"),
+            () => _apiClient.GetAsync<DashboardStatsResponse>("/api/dashboard/stats"),
             DashboardOptions);
     }
 }

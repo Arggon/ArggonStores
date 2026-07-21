@@ -1,12 +1,13 @@
-using ArggonStores.Web.Models;
+using ArggonStores.Shared;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class PaymentPreferenceService
+public class PaymentPreferenceService : IPaymentPreferenceService
 {
-    private readonly ApiClient _apiClient;
+    private readonly IApiClient _apiClient;
 
-    public PaymentPreferenceService(ApiClient apiClient)
+    public PaymentPreferenceService(IApiClient apiClient)
     {
         _apiClient = apiClient;
     }
