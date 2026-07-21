@@ -1,7 +1,5 @@
 namespace ArggonStores.Web.Services.Abstractions;
 
-using ArggonStores.Web.Models;
-
 /// <summary>
 /// Contract for HTTP API communication with automatic Bearer token injection
 /// and 401 → /login redirect on unauthorized responses.

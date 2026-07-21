@@ -685,7 +685,7 @@ else
             try
             {
                 var prefResponse = (PaymentPreferenceResponse)await StorefrontService.CreatePaymentPreferenceAsync(order.Id, order.OrderToken);
-                paymentPreferenceUrl = prefResponse.InitPoint ?? prefResponse.SandboxInitPoint;
+                paymentPreferenceUrl = prefResponse.InitPoint;
             }
             catch (Exception ex)
             {
@@ -714,7 +714,7 @@ else
         {
             var token = orderConfirmation.OrderToken;
             var response = (PaymentPreferenceResponse)await StorefrontService.CreatePaymentPreferenceAsync(orderConfirmation.Id, token);
-            paymentPreferenceUrl = response.InitPoint ?? response.SandboxInitPoint;
+            paymentPreferenceUrl = response.InitPoint;
             
             if (!string.IsNullOrEmpty(paymentPreferenceUrl))
             {

@@ -1,4 +1,4 @@
-using ArggonStores.Web.Models;
+using ArggonStores.Shared;
 
 namespace ArggonStores.Web.Services.Abstractions;
 
@@ -14,7 +14,7 @@ public interface IProductService
     /// <summary>Looks up a product by its barcode.</summary>
     Task<QueryResult<ProductDto>> GetProductByBarcodeAsync(string barcode);
     /// <summary>Gets a single product by its ID.</summary>
-    Task<QueryResult<ProductDto>> GetProductAsync(string id);
+    Task<QueryResult<ProductDto>> GetProductAsync(Guid id);
     /// <summary>Gets the top-selling products for the current store.</summary>
     Task<QueryResult<List<ProductDto>>> GetTopSellingAsync();
     /// <summary>Gets the full product catalog for the current store.</summary>
@@ -22,9 +22,9 @@ public interface IProductService
     /// <summary>Creates a new product with the specified details.</summary>
     Task<ProductDetailDto> CreateProductAsync(CreateProductRequest request);
     /// <summary>Updates an existing product's details.</summary>
-    Task<ProductDetailDto> UpdateProductAsync(string id, UpdateProductRequest request);
+    Task<ProductDetailDto> UpdateProductAsync(Guid id, UpdateProductRequest request);
     /// <summary>Deletes a product by its ID.</summary>
-    Task DeleteProductAsync(string id);
+    Task DeleteProductAsync(Guid id);
 }
 
 /// <summary>
@@ -35,11 +35,11 @@ public interface ICategoryService
     /// <summary>Gets all product categories.</summary>
     Task<QueryResult<List<CategoryListDto>>> GetCategoriesAsync();
     /// <summary>Gets a single category by its ID.</summary>
-    Task<QueryResult<CategoryListDto>> GetCategoryAsync(string id);
+    Task<QueryResult<CategoryListDto>> GetCategoryAsync(Guid id);
     /// <summary>Creates a new product category.</summary>
     Task<CategoryListDto> CreateCategoryAsync(CreateCategoryRequest request);
     /// <summary>Updates an existing product category.</summary>
-    Task<CategoryListDto> UpdateCategoryAsync(string id, UpdateCategoryRequest request);
+    Task<CategoryListDto> UpdateCategoryAsync(Guid id, UpdateCategoryRequest request);
     /// <summary>Deletes a product category by its ID.</summary>
-    Task DeleteCategoryAsync(string id);
+    Task DeleteCategoryAsync(Guid id);
 }

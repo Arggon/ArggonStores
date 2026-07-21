@@ -1,4 +1,4 @@
-using ArggonStores.Web.Models;
+using ArggonStores.Shared;
 
 namespace ArggonStores.Web.Services.Abstractions;
 
@@ -15,7 +15,7 @@ public interface IOrderService
     Task<QueryResult<PaginatedResponse<EcommerceOrderDto>>> GetOrdersAsync(
         int page = 1, int pageSize = 20, string? status = null, string? fulfillmentMethod = null);
     /// <summary>Gets a single order by its ID.</summary>
-    Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(string id);
+    Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(Guid id);
     /// <summary>Updates the status of an order (e.g., "confirmed", "shipped", "cancelled").</summary>
-    Task UpdateOrderStatusAsync(string id, string status);
+    Task UpdateOrderStatusAsync(Guid id, string status);
 }

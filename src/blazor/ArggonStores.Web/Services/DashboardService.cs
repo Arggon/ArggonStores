@@ -3,12 +3,12 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class DashboardService
+public class DashboardService : IDashboardService
 {
-    private readonly ApiClient _apiClient;
-    private readonly QueryCacheService _cache;
+    private readonly IApiClient _apiClient;
+    private readonly IQueryCacheService _cache;
 
-    public DashboardService(ApiClient apiClient, QueryCacheService cache)
+    public DashboardService(IApiClient apiClient, IQueryCacheService cache)
     {
         _apiClient = apiClient;
         _cache = cache;

@@ -1,4 +1,4 @@
-using ArggonStores.Web.Models;
+using ArggonStores.Shared;
 
 namespace ArggonStores.Web.Services.Abstractions;
 

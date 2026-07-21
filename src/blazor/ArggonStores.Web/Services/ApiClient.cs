@@ -1,12 +1,11 @@
-namespace ArggonStores.Web.Services;
-
 using System.Net;
-using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Microsoft.AspNetCore.Components.Authorization;
+using ArggonStores.Web.Services.Abstractions;
 
-public class ApiClient(HttpClient http, AuthenticationStateProvider authStateProvider, JsonSerializerOptions jsonOptions) : IApiClient
+namespace ArggonStores.Web.Services;
+
+public class ApiClient(HttpClient http, JsonSerializerOptions jsonOptions) : IApiClient
 {
     public async Task<T> GetAsync<T>(string endpoint)
     {
@@ -22,13 +21,14 @@ public class ApiClient(HttpClient http, AuthenticationStateProvider authStatePro
             throw new InvalidOperationException($"GET {endpoint} failed", ex);
         }
     }
-    public async Task<TResponse> PostAsync<TRequest, TResponse>(string endpoint, TRequest request)
+
+    public async Task<T> PostAsync<T>(string endpoint, object body)
     {
         try
         {
-            var response = await http.PostAsJsonAsync(endpoint, request, jsonOptions);
+            var response = await http.PostAsJsonAsync(endpoint, body, jsonOptions);
             response.EnsureSuccessStatusCode();
-            var result = await response.Content.ReadFromJsonAsync<TResponse>(jsonOptions);
+            var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
             return result!;
         }
         catch (HttpRequestException ex)
@@ -36,13 +36,14 @@ public class ApiClient(HttpClient http, AuthenticationStateProvider authStatePro
             throw new InvalidOperationException($"POST {endpoint} failed", ex);
         }
     }
-    public async Task<TResponse> PutAsync<TRequest, TResponse>(string endpoint, TRequest request)
+
+    public async Task<T> PutAsync<T>(string endpoint, object body)
     {
         try
         {
-            var response = await http.PutAsJsonAsync(endpoint, request, jsonOptions);
+            var response = await http.PutAsJsonAsync(endpoint, body, jsonOptions);
             response.EnsureSuccessStatusCode();
-            var result = await response.Content.ReadFromJsonAsync<TResponse>(jsonOptions);
+            var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
             return result!;
         }
         catch (HttpRequestException ex)
@@ -50,6 +51,7 @@ public class ApiClient(HttpClient http, AuthenticationStateProvider authStatePro
             throw new InvalidOperationException($"PUT {endpoint} failed", ex);
         }
     }
+
     public async Task DeleteAsync(string endpoint)
     {
         try
@@ -62,65 +64,96 @@ public class ApiClient(HttpClient http, AuthenticationStateProvider authStatePro
             throw new InvalidOperationException($"DELETE {endpoint} failed", ex);
         }
     }
-    public async Task<T> SendWithRetryOnUnauthorizedAsync<T>(Func<Task<T>> sendRequest)
-    {
-        var result = await sendRequest();
-        return result;
-    }
 
-    public async Task<T> PostWithRefreshAsync<T>(string endpoint, object request)
+    public async Task<T> PublicGetAsync<T>(string endpoint)
     {
-        var response = await http.PostAsJsonAsync(endpoint, request, jsonOptions);
-
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        try
         {
-            await RefreshTokenAsync();
-
-            response = await http.PostAsJsonAsync(endpoint, request, jsonOptions);
+            var response = await http.GetAsync(endpoint);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
+            return result!;
         }
-
-        response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
-        return result!;
-    }
-
-    public async Task PostWithRefreshAsync(string endpoint, object request)
-    {
-        var response = await http.PostAsJsonAsync(endpoint, request, jsonOptions);
-
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        catch (HttpRequestException ex)
         {
-            await RefreshTokenAsync();
-
-            response = await http.PostAsJsonAsync(endpoint, request, jsonOptions);
+            throw new InvalidOperationException($"GET {endpoint} failed", ex);
         }
-
-        response.EnsureSuccessStatusCode();
     }
 
-    public async Task<T> GetWithRefreshAsync<T>(string endpoint)
+    public async Task<T> PublicPostAsync<T>(string endpoint, object body)
     {
-        var response = await http.GetAsync(endpoint);
-
-        if (response.StatusCode == HttpStatusCode.Unauthorized)
+        try
         {
-            await RefreshTokenAsync();
-
-            response = await http.GetAsync(endpoint);
+            var response = await http.PostAsJsonAsync(endpoint, body, jsonOptions);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
+            return result!;
         }
-
-        response.EnsureSuccessStatusCode();
-        var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
-        return result!;
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException($"POST {endpoint} failed", ex);
+        }
     }
 
-    private async Task RefreshTokenAsync()
+    public async Task PublicDeleteAsync(string endpoint)
     {
-        if (authStateProvider is IAuthState authState)
+        try
         {
-            await authState.RefreshAsync();
+            var response = await http.DeleteAsync(endpoint);
+            response.EnsureSuccessStatusCode();
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException($"DELETE {endpoint} failed", ex);
+        }
+    }
+
+    public async Task<T> PublicGetWithHeadersAsync<T>(string endpoint, Dictionary<string, string> headers)
+    {
+        try
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            foreach (var header in headers)
+            {
+                request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+            var response = await http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
+            return result!;
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException($"GET {endpoint} failed", ex);
+        }
+    }
+
+    public async Task<T> PublicPostWithHeadersAsync<T>(string endpoint, object body, Dictionary<string, string> headers)
+    {
+        try
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = JsonContent.Create(body, body?.GetType() ?? typeof(object), options: jsonOptions)
+            };
+            foreach (var header in headers)
+            {
+                request.Headers.TryAddWithoutValidation(header.Key, header.Value);
+            }
+            var response = await http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
+            return result!;
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException($"POST {endpoint} failed", ex);
         }
     }
 
     public HttpClient HttpClient => http;
+
+    public void Dispose()
+    {
+    }
 }

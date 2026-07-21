@@ -1,4 +1,4 @@
-using ArggonStores.Web.Models;
+using ArggonStores.Shared;
 
 namespace ArggonStores.Web.Services.Abstractions;
 
@@ -9,7 +9,7 @@ namespace ArggonStores.Web.Services.Abstractions;
 public interface IAuthState : IDisposable, IAsyncDisposable
 {
     /// <summary>Gets the currently authenticated user, or <c>null</c> if not authenticated.</summary>
-    User? User { get; }
+    UserDto? User { get; }
     /// <summary>Gets or sets the current JWT access token.</summary>
     string? AccessToken { get; set; }
     /// <summary>Gets or sets the current refresh token.</summary>

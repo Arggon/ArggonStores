@@ -1,4 +1,4 @@
-using ArggonStores.Web.Models;
+using ArggonStores.Shared;
 
 namespace ArggonStores.Web.Services.Abstractions;
 
@@ -8,7 +8,7 @@ namespace ArggonStores.Web.Services.Abstractions;
 public interface IDashboardService
 {
     /// <summary>Gets dashboard stats from the cache, or fetches from the API if not cached.</summary>
-    Task<QueryResult<DashboardStats>> GetStatsAsync();
+    Task<QueryResult<DashboardStatsResponse>> GetStatsAsync();
     /// <summary>Forces a fresh fetch of dashboard stats, bypassing the cache.</summary>
-    Task<QueryResult<DashboardStats>> RefreshStatsAsync();
+    Task<QueryResult<DashboardStatsResponse>> RefreshStatsAsync();
 }
