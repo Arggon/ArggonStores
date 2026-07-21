@@ -1,8 +1,9 @@
 using Microsoft.JSInterop;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class KeyboardShortcutService : IAsyncDisposable
+public class KeyboardShortcutService : IKeyboardShortcutService
 {
     private readonly IJSRuntime _js;
     private IJSObjectReference? _module;

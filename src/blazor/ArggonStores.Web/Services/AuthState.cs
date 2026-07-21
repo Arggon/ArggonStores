@@ -3,14 +3,15 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class AuthState : IDisposable, IAsyncDisposable
+public class AuthState : IAuthState
 {
     private readonly IJSInProcessRuntime _jsRuntime;
     private readonly HttpClient _httpClient;
-    private readonly BroadcastChannelService _broadcastChannel;
+    private readonly IBroadcastChannelService _broadcastChannel;
     private readonly NavigationManager _navigation;
     private Timer? _refreshTimer;
     private Action<string>? _onBroadcastMessage;
@@ -23,7 +24,7 @@ public class AuthState : IDisposable, IAsyncDisposable
     public event Action? OnChange;
     public event Action? OnRefreshNeeded;
 
-    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, BroadcastChannelService broadcastChannel, NavigationManager navigation)
+    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, IBroadcastChannelService broadcastChannel, NavigationManager navigation)
     {
         _jsRuntime = (IJSInProcessRuntime)jsRuntime;
         _httpClient = httpClient;
@@ -107,11 +108,6 @@ public class AuthState : IDisposable, IAsyncDisposable
         }
     }
 
-    public async Task LoginAsync(LoginRequest credentials)
-    {
-        throw new InvalidOperationException("Use LoginWithResponseAsync instead");
-    }
-
     public async Task LoginWithResponseAsync(LoginResponse response)
     {
         AccessToken = response.AccessToken;
@@ -180,7 +176,7 @@ public class AuthState : IDisposable, IAsyncDisposable
         _refreshTimer = null;
     }
 
-    internal async Task PersistRefreshTokenAsync(string refreshToken)
+    public async Task PersistRefreshTokenAsync(string refreshToken)
     {
         await LocalStorage.SetItemAsync(_jsRuntime, "pos_refresh_token", refreshToken);
     }
@@ -216,7 +212,7 @@ public class AuthState : IDisposable, IAsyncDisposable
         NotifyStateChanged();
     }
 
-    internal TimeSpan GetRefreshDelay()
+    public TimeSpan GetRefreshDelay()
     {
         if (string.IsNullOrEmpty(AccessToken))
             return TimeSpan.FromHours(6);

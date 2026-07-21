@@ -1,14 +1,15 @@
 using ArggonStores.Shared;
 using ArggonStores.Web.Models;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class OrderService
+public class OrderService : IOrderService
 {
-    private readonly ApiClient _apiClient;
-    private readonly QueryCacheService _cache;
+    private readonly IApiClient _apiClient;
+    private readonly IQueryCacheService _cache;
 
-    public OrderService(ApiClient apiClient, QueryCacheService cache)
+    public OrderService(IApiClient apiClient, IQueryCacheService cache)
     {
         _apiClient = apiClient;
         _cache = cache;

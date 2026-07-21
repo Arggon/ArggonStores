@@ -1,5 +1,5 @@
 using Microsoft.AspNetCore.Components;
-using ArggonStores.Web.Services;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Components;
 
@@ -15,7 +15,7 @@ public partial class RoleProtectedRoute : ComponentBase
     public string RedirectTo { get; set; } = "/";
 
     [Inject]
-    private AuthState AuthState { get; set; } = default!;
+    private IAuthState AuthState { get; set; } = default!;
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;

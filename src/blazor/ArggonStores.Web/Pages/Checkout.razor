@@ -1,15 +1,15 @@
 @page "/"
 @layout Layouts.PosLayout
 @implements IAsyncDisposable
-@inject CartState CartState
-@inject SaleService SaleService
-@inject AuthState AuthState
+@inject ICartState CartState
+@inject ISaleService SaleService
+@inject IAuthState AuthState
 @inject NavigationManager Navigation
-@inject PaymentPreferenceService PaymentPreferenceService
+@inject IPaymentPreferenceService PaymentPreferenceService
 @inject IJSRuntime JSRuntime
-@inject ProductService ProductService
-@inject BarcodeScanService BarcodeScanService
-@inject KeyboardShortcutService KeyboardShortcutService
+@inject IProductService ProductService
+@inject IBarcodeScanService BarcodeScanService
+@inject IKeyboardShortcutService KeyboardShortcutService
 
 <PageTitle>Checkout - ArggonStores POS</PageTitle>
 
@@ -254,7 +254,7 @@ else
                     PaymentMethod = response.PaymentMethod
                 };
                 statusMessage = $"Venta #{response.ReceiptNumber} completada (Tarjeta)";
-                CartState.ClearCart();
+                await CartState.ClearCart();
                 keypadValue = "";
                 showCardPayment = false;
                 await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", true);
@@ -334,7 +334,7 @@ else
             {
                 statusMessage = $"Error en venta: {saleResult.Error ?? "Error desconocido"}";
             }
-            CartState.ClearCart();
+            await CartState.ClearCart();
             keypadValue = "";
             showPayModal = false;
         }
