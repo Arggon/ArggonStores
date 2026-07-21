@@ -1,0 +1,228 @@
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ArggonStores.Web.Tests.Components;
+
+public class ProductSearchTest : TestContext
+{
+    private readonly Mock<IProductService> _productService;
+    private readonly Mock<ICategoryService> _categoryService;
+
+    public ProductSearchTest()
+    {
+        _productService = new Mock<IProductService>();
+        _categoryService = new Mock<ICategoryService>();
+
+        _categoryService
+            .Setup(s => s.GetCategoriesAsync())
+            .ReturnsAsync(new QueryResult<List<CategoryListDto>>(new List<CategoryListDto>(), false, false, null, false));
+
+        Services.AddSingleton(_productService.Object);
+        Services.AddSingleton(_categoryService.Object);
+    }
+
+    private static ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, int stock = 50, string unitType = "Unit", int minStock = 5)
+    {
+        return new ProductDto
+        {
+            Id = id ?? Guid.NewGuid(),
+            Name = name,
+            Barcode = "123456",
+            UnitType = unitType,
+            Price = price,
+            Stock = stock,
+            MinStock = minStock,
+        };
+    }
+
+    [Fact]
+    public void Renders_SearchInputAndCategoryDropdown()
+    {
+        var cut = RenderComponent<ProductSearch>();
+
+        Assert.NotNull(cut.Find("#pos-product-search"));
+        Assert.NotNull(cut.Find("select"));
+    }
+
+    [Fact]
+    public void LoadsCategories_OnInitialized()
+    {
+        RenderComponent<ProductSearch>();
+
+        _categoryService.Verify(s => s.GetCategoriesAsync(), Times.Once);
+    }
+
+    [Fact]
+    public void CategoryLoadFailure_ShowsEmptyDropdown()
+    {
+        _categoryService
+            .Setup(s => s.GetCategoriesAsync())
+            .ThrowsAsync(new Exception("DB error"));
+
+        var cut = RenderComponent<ProductSearch>();
+
+        var select = cut.Find("select");
+        Assert.Single(select.Children);
+    }
+
+    [Fact]
+    public async Task SearchInput_TriggersDebouncedSearch()
+    {
+        var products = new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() };
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+
+        var cut = RenderComponent<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(600));
+    }
+
+    [Fact]
+    public void SearchLoading_ShowsBuscando()
+    {
+        var tcs = new TaskCompletionSource<QueryResult<PaginatedResponse<ProductDto>>>();
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Returns(tcs.Task);
+
+        var cut = RenderComponent<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+
+        Assert.Contains("Buscando", cut.Markup);
+    }
+
+    [Fact]
+    public async Task SearchResults_ShowsProductList()
+    {
+        var products = new PaginatedResponse<ProductDto>
+        {
+            Items = new List<ProductDto>
+            {
+                MakeProduct(name: "Apple", price: 1.5m),
+                MakeProduct(name: "Banana", price: 2m),
+            }.AsReadOnly()
+        };
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+
+        var cut = RenderComponent<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("fruit");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Apple", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(600));
+    }
+
+    [Fact]
+    public async Task NoResults_ShowsNotFound()
+    {
+        var empty = new PaginatedResponse<ProductDto> { Items = new List<ProductDto>().AsReadOnly() };
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(empty, false, false, null, false));
+
+        var cut = RenderComponent<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("unknown");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("No se encontraron productos", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(600));
+    }
+
+    [Fact]
+    public async Task KeyboardNavigation_Escape_ClearsSearch()
+    {
+        var products = new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() };
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+
+        var cut = RenderComponent<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.DoesNotContain("Test Product", cut.Markup);
+    }
+
+    [Fact]
+    public async Task SelectUnitProduct_InvokesOnProductSelect()
+    {
+        ProductDto? selectedProduct = null;
+        var products = new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct(unitType: "Unit") }.AsReadOnly() };
+
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+
+        var cut = RenderComponent<ProductSearch>(p => p
+            .Add(c => c.OnProductSelect, EventCallback.Factory.Create<ProductDto>(this, (ProductDto p) => selectedProduct = p)));
+
+        var input = cut.Find("#pos-product-search");
+        input.Input("test");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(600));
+
+        cut.Find("button").Click();
+
+        Assert.NotNull(selectedProduct);
+    }
+
+    [Fact]
+    public async Task SelectWeightProduct_InvokesOnWeightRequired()
+    {
+        ProductDto? selectedProduct = null;
+        var products = new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct(unitType: "Weight") }.AsReadOnly() };
+
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+
+        var cut = RenderComponent<ProductSearch>(p => p
+            .Add(c => c.OnWeightRequired, EventCallback.Factory.Create<ProductDto>(this, (ProductDto p) => selectedProduct = p)));
+
+        var input = cut.Find("#pos-product-search");
+        input.Input("test");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(600));
+
+        cut.Find("button").Click();
+
+        Assert.NotNull(selectedProduct);
+    }
+
+    [Fact]
+    public async Task SearchError_HandlesGracefully()
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .ThrowsAsync(new Exception("API error"));
+
+        var cut = RenderComponent<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+
+        cut.WaitForAssertion(
+            () => Assert.DoesNotContain("Buscando", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(600));
+    }
+}
