@@ -1,6 +1,6 @@
 @if (Show && Product != null)
 {
-    <div id="pos-weight-entry-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onkeydown="HandleModalKeyDown" tabindex="0">
+    <div id="pos-weight-entry-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
         <div class="bg-surface-container-lowest w-full max-w-2xl rounded-xl overflow-hidden shadow-[0px_20px_40px_rgba(25,28,30,0.12)] border border-outline-variant/10 flex flex-col md:flex-row animate-modal-in">
             <!-- Left: Product Image -->
             <div class="w-full md:w-1/2 aspect-square relative bg-surface-container">
@@ -114,6 +114,8 @@
     </div>
 }
 
+@implements IAsyncDisposable
+
 @code {
     [Parameter]
     public bool Show { get; set; }
@@ -127,6 +129,9 @@
     [Parameter]
     public EventCallback OnCancel { get; set; }
 
+    [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
+
+    private IAsyncDisposable? _shortcutHandle;
     private string draftWeight = "";
     private string? error;
     private ElementReference inputRef;
@@ -211,14 +216,6 @@
         }
     }
 
-    private async Task HandleModalKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape")
-        {
-            await OnCancelInternal();
-        }
-    }
-
     private static string? ValidateWeight(decimal weight)
     {
         if (weight <= 0)
@@ -229,4 +226,19 @@
     }
 
     private static string FormatMoney(decimal value) => $"${value:N2}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _shortcutHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            async _ => await OnCancelInternal(),
+            priority: 100,
+            canExecute: () => Show);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_shortcutHandle != null)
+            await _shortcutHandle.DisposeAsync();
+    }
 }

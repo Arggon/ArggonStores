@@ -1,6 +1,6 @@
 @if (Show)
 {
-    <div id="pos-cash-payment-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in" @onkeydown="HandleKeyDown" tabindex="0">
+    <div id="pos-cash-payment-modal" class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
         <div class="w-full max-w-lg glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] p-8 animate-modal-in">
             @if (!string.IsNullOrEmpty(errorMsg))
             {
@@ -47,6 +47,8 @@
     </div>
 }
 
+@implements IAsyncDisposable
+
 @code {
     [Parameter]
     public bool Show { get; set; }
@@ -63,6 +65,9 @@
     [Parameter]
     public EventCallback OnCancel { get; set; }
 
+    [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
+
+    private IAsyncDisposable? _shortcutHandle;
     private string? errorMsg;
     private bool isSubmitting;
     private ElementReference completeButtonRef;
@@ -121,13 +126,20 @@
         await OnCancel.InvokeAsync();
     }
 
-    private async Task HandleKeyDown(KeyboardEventArgs e)
+    private static string FormatMoney(decimal value) => $"${value:N2}";
+
+    protected override async Task OnInitializedAsync()
     {
-        if (e.Key == "Escape")
-        {
-            await OnCancelInternal();
-        }
+        _shortcutHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            async _ => await OnCancelInternal(),
+            priority: 100,
+            canExecute: () => Show);
     }
 
-    private static string FormatMoney(decimal value) => $"${value:N2}";
+    public async ValueTask DisposeAsync()
+    {
+        if (_shortcutHandle != null)
+            await _shortcutHandle.DisposeAsync();
+    }
 }
