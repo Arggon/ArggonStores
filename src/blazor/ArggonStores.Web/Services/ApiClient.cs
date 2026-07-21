@@ -1,17 +1,20 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class ApiClient(HttpClient http, JsonSerializerOptions jsonOptions) : IApiClient
+public class ApiClient(HttpClient http, JsonSerializerOptions jsonOptions, IAuthState authState) : IApiClient
 {
     public async Task<T> GetAsync<T>(string endpoint)
     {
         try
         {
-            var response = await http.GetAsync(endpoint);
+            var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            AttachToken(request);
+            var response = await http.SendAsync(request);
             response.EnsureSuccessStatusCode();
             var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
             return result!;
@@ -26,7 +29,12 @@ public class ApiClient(HttpClient http, JsonSerializerOptions jsonOptions) : IAp
     {
         try
         {
-            var response = await http.PostAsJsonAsync(endpoint, body, jsonOptions);
+            var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = JsonContent.Create(body, body?.GetType() ?? typeof(object), options: jsonOptions)
+            };
+            AttachToken(request);
+            var response = await http.SendAsync(request);
             response.EnsureSuccessStatusCode();
             var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
             return result!;
@@ -41,7 +49,12 @@ public class ApiClient(HttpClient http, JsonSerializerOptions jsonOptions) : IAp
     {
         try
         {
-            var response = await http.PutAsJsonAsync(endpoint, body, jsonOptions);
+            var request = new HttpRequestMessage(HttpMethod.Put, endpoint)
+            {
+                Content = JsonContent.Create(body, body?.GetType() ?? typeof(object), options: jsonOptions)
+            };
+            AttachToken(request);
+            var response = await http.SendAsync(request);
             response.EnsureSuccessStatusCode();
             var result = await response.Content.ReadFromJsonAsync<T>(jsonOptions);
             return result!;
@@ -56,12 +69,22 @@ public class ApiClient(HttpClient http, JsonSerializerOptions jsonOptions) : IAp
     {
         try
         {
-            var response = await http.DeleteAsync(endpoint);
+            var request = new HttpRequestMessage(HttpMethod.Delete, endpoint);
+            AttachToken(request);
+            var response = await http.SendAsync(request);
             response.EnsureSuccessStatusCode();
         }
         catch (HttpRequestException ex)
         {
             throw new InvalidOperationException($"DELETE {endpoint} failed", ex);
+        }
+    }
+
+    private void AttachToken(HttpRequestMessage request)
+    {
+        if (!string.IsNullOrEmpty(authState.AccessToken))
+        {
+            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", authState.AccessToken);
         }
     }
 
