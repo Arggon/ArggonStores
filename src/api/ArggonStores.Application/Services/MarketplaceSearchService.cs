@@ -1,5 +1,5 @@
 using ArggonStores.Application.Abstractions;
-using ArggonStores.Application.DTOs;
+using ArggonStores.Shared;
 using ArggonStores.Domain.Abstractions;
 
 namespace ArggonStores.Application.Services;

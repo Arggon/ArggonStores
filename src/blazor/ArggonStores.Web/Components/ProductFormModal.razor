@@ -55,7 +55,7 @@
                 <div class="grid grid-cols-2 gap-3">
                     <div>
                         <label for="pfm-price" class="block text-sm font-medium text-on-surface-variant mb-1">
-                            @( !string.IsNullOrEmpty(StoreId) && Mode == FormMode.Edit ? "Precio Base (catálogo)" : "Precio") <span class="text-error">*</span>
+                            @( StoreId.HasValue && Mode == FormMode.Edit ? "Precio Base (catálogo)" : "Precio") <span class="text-error">*</span>
                         </label>
                         <input id="pfm-price"
                                type="number"
@@ -63,18 +63,18 @@
                                step="0.01"
                                @bind="Form.Price"
                                @bind:event="oninput"
-                               readonly="@( !string.IsNullOrEmpty(StoreId) && Mode == FormMode.Edit)"
-                               class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.Price)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30 @( !string.IsNullOrEmpty(StoreId) && Mode == FormMode.Edit ? "opacity-60 cursor-not-allowed" : "")"
+                                readonly="@( StoreId.HasValue && Mode == FormMode.Edit)"
+                               class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.Price)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30 @( StoreId.HasValue && Mode == FormMode.Edit ? "opacity-60 cursor-not-allowed" : "")"
                                placeholder="0.00" />
                         @if (HasError(nameof(Form.Price)))
                         {
                             <p class="text-error text-sm mt-1">@GetError(nameof(Form.Price))</p>
                         }
-                        @if ( !string.IsNullOrEmpty(StoreId) && Mode == FormMode.Edit)
+                        @if ( StoreId.HasValue && Mode == FormMode.Edit)
                         {
                             <p class="text-xs text-on-surface-variant mt-1">Usa el botón de precio en el inventario para editar el precio de esta tienda.</p>
                         }
-                        @if (string.IsNullOrEmpty(StoreId) && Mode == FormMode.Edit && EditingProduct?.BasePrice != null && EditingProduct.BasePrice != Form.Price)
+                        @if (!StoreId.HasValue && Mode == FormMode.Edit && EditingProduct?.BasePrice != null && EditingProduct.BasePrice != Form.Price)
                         {
                             <p class="text-xs text-on-surface-variant mt-1">Precio base: $@EditingProduct.BasePrice?.ToString("N2")</p>
                         }
@@ -137,7 +137,7 @@
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback OnSuccess { get; set; }
-    [Parameter] public string? StoreId { get; set; }
+    [Parameter] public Guid? StoreId { get; set; }
 
     private ProductFormData Form = new();
     private List<CategoryListDto> Categories = new();
@@ -163,10 +163,10 @@
                     Barcode = EditingProduct.Barcode ?? string.Empty,
                     Name = EditingProduct.Name,
                     Description = EditingProduct.Description ?? string.Empty,
-                    Price = EditingProduct.BasePrice ?? EditingProduct.Price ?? 0,
+                    Price = EditingProduct.BasePrice ?? EditingProduct.Price,
                     TaxRate = EditingProduct.TaxRate,
-                    UnitType = EditingProduct.UnitType ?? "Unit",
-                    CategoryId = EditingProduct.CategoryId
+                    UnitType = EditingProduct.UnitType,
+                    CategoryId = EditingProduct.CategoryId.ToString()
                 };
             }
             else if (Mode == FormMode.Add)
@@ -203,9 +203,9 @@
             if (Mode == FormMode.Add)
             {
                 var created = await ProductService.CreateProductAsync(Form.ToCreateRequest());
-                if (!string.IsNullOrEmpty(StoreId))
+                if (StoreId.HasValue)
                 {
-                    await StoreService.AddStoreProductAsync(StoreId, created.Id);
+                    await StoreService.AddStoreProductAsync(StoreId.Value, created.Id);
                 }
             }
             else
@@ -295,7 +295,7 @@
             Price = Price,
             UnitType = UnitType,
             TaxRate = TaxRate,
-            CategoryId = CategoryId
+            CategoryId = Guid.TryParse(CategoryId, out var catId) ? catId : Guid.Empty
         };
 
         public UpdateProductRequest ToUpdateRequest() => new()
@@ -306,7 +306,7 @@
             Price = Price,
             UnitType = UnitType,
             TaxRate = TaxRate,
-            CategoryId = CategoryId
+            CategoryId = Guid.TryParse(CategoryId, out var catId) ? catId : Guid.Empty
         };
     }
 }

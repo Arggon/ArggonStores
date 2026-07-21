@@ -1,4 +1,4 @@
-using ArggonStores.Application.DTOs;
+using ArggonStores.Shared;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 

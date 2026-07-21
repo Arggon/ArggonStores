@@ -185,7 +185,7 @@
             Navigation.NavigateTo("/");
             return;
         }
-        var storeResult = await StoreService.GetStoreAsync(AuthState.StoreId!);
+        var storeResult = await StoreService.GetStoreAsync(Guid.Parse(AuthState.StoreId!));
         _storeSubdomain = storeResult?.Data?.Subdomain;
 
         BarcodeScanService.BarcodeScanned += OnBarcodeScanned;

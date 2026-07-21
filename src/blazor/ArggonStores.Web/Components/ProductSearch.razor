@@ -129,7 +129,7 @@
                 var result = await ProductService.GetProductsAsync(search: searchTerm, pageSize: 10, categoryId: _selectedCategoryId);
                 if (capturedVersion != _searchVersion) return;
                 if (result.Data != null)
-                    products = result.Data.Items;
+                    products = result.Data.Items.ToList();
             }
             catch
             {
@@ -193,7 +193,6 @@
 
     private string FormatPrice(ProductDto product)
     {
-        var price = product.UnitPrice ?? product.Price ?? 0;
-        return $"${price:N2}" + (product.UnitType == "Weight" ? "/kg" : " each");
+        return $"${product.Price:N2}" + (product.UnitType == "Weight" ? "/kg" : " each");
     }
 }

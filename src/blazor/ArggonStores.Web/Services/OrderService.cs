@@ -1,3 +1,4 @@
+using ArggonStores.Shared;
 using ArggonStores.Web.Models;
 
 namespace ArggonStores.Web.Services;
@@ -32,7 +33,7 @@ public class OrderService
             OrderListOptions);
     }
 
-    public Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(string id)
+    public Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(Guid id)
     {
         var key = QueryKeys.Order(id);
         return _cache.GetOrFetchAsync(key,
@@ -40,7 +41,7 @@ public class OrderService
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(1), RetryCount = 2 });
     }
 
-    public Task UpdateOrderStatusAsync(string id, string status)
+    public Task UpdateOrderStatusAsync(Guid id, string status)
     {
         _cache.InvalidateByPrefix("orders");
         _cache.Remove(QueryKeys.Order(id));

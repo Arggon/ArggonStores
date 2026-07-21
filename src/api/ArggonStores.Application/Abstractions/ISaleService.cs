@@ -1,4 +1,4 @@
-using ArggonStores.Application.DTOs;
+using ArggonStores.Shared;
 using ArggonStores.Application.Services;
 using ArggonStores.Domain.Entities;
 

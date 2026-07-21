@@ -245,7 +245,7 @@ else
     public string Subdomain { get; set; } = string.Empty;
 
     private PublicStoreDto? store;
-    private List<StorefrontProduct> products = new();
+    private List<StorefrontProductDto> products = new();
     private bool isLoadingProducts = true;
     
     private List<StoreCartLine> cartItems = new();
@@ -255,9 +255,9 @@ else
     private bool isRegeneratingPayment = false;
     private bool isRedirecting = false;
     private bool returningFromPayment = false;
-    private CreateStoreOrderRequest checkoutModel = new() { FulfillmentMethod = "Delivery" };
+    private CreateOrderRequest checkoutModel = new() { FulfillmentMethod = "Delivery" };
     
-    private StorefrontOrder? orderConfirmation;
+    private EcommerceOrderDto? orderConfirmation;
     private string? paymentPreferenceUrl;
     private string? productsLoadError;
 
@@ -336,7 +336,7 @@ else
             var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize);
             if (productResponse.Data != null)
             {
-                products = productResponse.Data.Items;
+                products = productResponse.Data.Items.ToList();
                 totalPages = productResponse.Data.TotalPages;
             }
         }
@@ -376,7 +376,7 @@ else
                         var currentPageProduct = products.FirstOrDefault(p => p.Id == productGuid);
                         cartItems.Add(new StoreCartLine
                         {
-                            Product = new StorefrontProduct
+                            Product = new StorefrontProductDto
                             {
                                 Id = productGuid,
                                 Name = item.ProductName ?? currentPageProduct?.Name ?? string.Empty,
@@ -453,7 +453,7 @@ else
         _ => "und"
     };
 
-    private static string GetProductEmoji(StorefrontProduct product)
+    private static string GetProductEmoji(StorefrontProductDto product)
     {
         var name = product.Name.ToLowerInvariant();
         var category = product.CategoryName?.ToLowerInvariant() ?? "";
@@ -538,7 +538,7 @@ else
     private int totalPages = 1;
     private System.Timers.Timer? searchTimer;
 
-    private async Task AddToCart(StorefrontProduct product)
+    private async Task AddToCart(StorefrontProductDto product)
     {
         var step = product.UnitType == "Weight" ? 0.5m : 1m;
         var existingItem = cartItems.FirstOrDefault(i => i.Product.Id == product.Id);
@@ -613,7 +613,7 @@ else
             var request = new CreateOrUpdateCartRequest
             {
                 CartId = currentCartId,
-                Items = cartItems.Select(i => new CartRequestItem 
+                Items = cartItems.Select(i => new CartLineRequest 
                 { 
                     ProductId = i.Product.Id, 
                     Quantity = i.Quantity 
@@ -678,8 +678,7 @@ else
                 return;
             }
 
-            checkoutModel.CartId = currentCartId.Value;
-            var order = await StorefrontService.CreateOrderAsync(checkoutModel, Subdomain);
+            var order = await StorefrontService.CreateOrderAsync(checkoutModel with { CartId = currentCartId.Value }, Subdomain);
             orderConfirmation = order;
             
             if (!string.IsNullOrEmpty(order.OrderToken))
@@ -771,7 +770,7 @@ else
         returningFromPayment = false;
         cartItems.Clear();
         currentCartId = null;
-        checkoutModel = new CreateStoreOrderRequest { FulfillmentMethod = "Delivery" };
+        checkoutModel = new CreateOrderRequest { FulfillmentMethod = "Delivery" };
         PersistCartToStorage();
         NavigationManager.NavigateTo($"/marketplace/stores/{Subdomain}", forceLoad: false);
     }

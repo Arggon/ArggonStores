@@ -121,7 +121,7 @@ else
     private bool showCardPayment;
     private bool cardPaymentInProgress;
     private ProductDto? selectedProduct;
-    private Sale? completedSale;
+    private SaleResponse? completedSale;
 
     private decimal cashTendered => decimal.TryParse(keypadValue, out var val) ? val : 0;
 
@@ -194,7 +194,7 @@ else
         cardPaymentInProgress = true;
         try
         {
-            var formData = result.FormData as System.Text.Json.JsonElement?;
+            var formData = result.FormData;
             var token = formData?.TryGetProperty("token", out var t) == true ? t.GetString() : null;
             var paymentMethodId = formData?.TryGetProperty("payment_method_id", out var pm) == true ? pm.GetString() : null;
             var installments = formData?.TryGetProperty("installments", out var inst) == true ? inst.GetInt32() : 1;
@@ -205,7 +205,7 @@ else
                 payerEmail = email.GetString();
             }
 
-            var externalId = Guid.NewGuid().ToString();
+            var externalId = Guid.NewGuid();
             var cardRequest = new CardPaymentRequest
             {
                 Token = token ?? string.Empty,
@@ -215,7 +215,7 @@ else
                 PayerEmail = payerEmail,
                 Amount = CartState.GetTotal(),
                 ExternalId = externalId,
-                Items = CartState.Items.Select(i => new CreateSaleItemRequest
+                Items = CartState.Items.Select(i => new SaleItemRequest
                 {
                     ProductId = i.ProductId,
                     Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity
@@ -227,7 +227,7 @@ else
             if (resultData.Data is { Success: true, Sale: not null } cardResult)
             {
                 var response = cardResult.Sale;
-                completedSale = new Sale
+                completedSale = new SaleResponse
                 {
                     Id = response.Id,
                     ExternalId = response.ExternalId,
@@ -239,7 +239,17 @@ else
                     CashTendered = response.CashTendered,
                     ChangeGiven = response.ChangeGiven,
                     CreatedAt = response.CreatedAt,
-                    Items = response.Items,
+                    Items = response.Items.Select(i => new SaleItemResponse
+                    {
+                        ProductId = i.ProductId,
+                        ProductName = i.ProductName,
+                        Barcode = i.Barcode,
+                        UnitPrice = i.UnitPrice,
+                        Quantity = i.Quantity,
+                        Weight = i.Weight,
+                        TaxRate = i.TaxRate,
+                        LineTotal = i.LineTotal
+                    }).ToList(),
                     Status = "Completed",
                     PaymentMethod = response.PaymentMethod
                 };
@@ -279,10 +289,10 @@ else
         {
             var request = new CreateSaleRequest
             {
-                ExternalId = Guid.NewGuid().ToString(),
+                ExternalId = Guid.NewGuid(),
                 CashTendered = cashTendered,
                 PaymentMethod = "cash",
-                Items = CartState.Items.Select(i => new CreateSaleItemRequest
+                Items = CartState.Items.Select(i => new SaleItemRequest
                 {
                     ProductId = i.ProductId,
                     Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity
@@ -293,7 +303,7 @@ else
             if (saleResult.Data != null)
             {
                 var response = saleResult.Data;
-                completedSale = new Sale
+                completedSale = new SaleResponse
                 {
                     Id = response.Id,
                     ExternalId = response.ExternalId,
@@ -305,7 +315,17 @@ else
                     CashTendered = response.CashTendered,
                     ChangeGiven = response.ChangeGiven,
                     CreatedAt = response.CreatedAt,
-                    Items = response.Items,
+                    Items = response.Items.Select(i => new SaleItemResponse
+                    {
+                        ProductId = i.ProductId,
+                        ProductName = i.ProductName,
+                        Barcode = i.Barcode,
+                        UnitPrice = i.UnitPrice,
+                        Quantity = i.Quantity,
+                        Weight = i.Weight,
+                        TaxRate = i.TaxRate,
+                        LineTotal = i.LineTotal
+                    }).ToList(),
                     Status = "Completed"
                 };
                 statusMessage = $"Venta #{response.ReceiptNumber} completada";

@@ -142,7 +142,7 @@
                             <td class="px-4 py-4 text-sm text-right" @onclick:stopPropagation="true">
                                 @if (sale.Status != "Voided")
                                 {
-                                    <button @onclick="() => VoidSale(sale.Id.ToString())" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
+                                    <button @onclick="() => VoidSale(sale.Id)" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
                                 }
                             </td>
                         </tr>
@@ -259,16 +259,16 @@
 }
 
 @code {
-    private List<Sale> sales = new();
-    private List<Sale> filteredSales = new();
-    private SalesStats? stats;
+    private List<SaleResponse> sales = new();
+    private List<SaleResponse> filteredSales = new();
+    private SalesStatsResponse? stats;
     private DateTime? fromDate = DateTime.Today.AddDays(-30);
     private DateTime? toDate = DateTime.Today;
     private string searchTerm = "";
     private int currentPage = 1;
     private int pageSize = 10;
     private int totalPages = 1;
-    private Sale? selectedSale;
+    private SaleResponse? selectedSale;
     private System.Timers.Timer? searchTimer;
 
     protected override async Task OnInitializedAsync()
@@ -288,7 +288,7 @@
             var result = await SaleService.GetSalesAsync(currentPage, pageSize, searchTerm, fromDate, toDate);
             if (result.Data != null)
             {
-                sales = result.Data.Items;
+                sales = result.Data.Items.ToList();
                 totalPages = result.Data.TotalPages;
             }
             ApplyFilter();
@@ -331,7 +331,7 @@ searchTimer?.Start();
         StateHasChanged();
     }
 
-    private async Task VoidSale(string id)
+    private async Task VoidSale(Guid id)
     {
         bool confirmed = await JS.InvokeAsync<bool>("confirm", "¿Estás seguro de que deseas anular esta venta?");
         if (confirmed)
@@ -353,7 +353,7 @@ searchTimer?.Start();
         }
     }
 
-    private void ShowSaleDetails(Sale sale)
+    private void ShowSaleDetails(SaleResponse sale)
     {
         selectedSale = sale;
     }

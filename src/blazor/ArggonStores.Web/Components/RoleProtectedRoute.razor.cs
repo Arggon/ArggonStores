@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using ArggonStores.Web.Models;
 using ArggonStores.Web.Services;
 
 namespace ArggonStores.Web.Components;

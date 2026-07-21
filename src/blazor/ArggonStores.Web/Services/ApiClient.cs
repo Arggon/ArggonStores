@@ -1,3 +1,5 @@
+using System.Text.Json;
+using ArggonStores.Shared;
 using System.Net.Http.Json;
 using Microsoft.AspNetCore.Components;
 using ArggonStores.Web.Models;
@@ -9,14 +11,16 @@ public class ApiClient : IDisposable
     private readonly HttpClient _httpClient;
     private readonly AuthState _authState;
     private readonly NavigationManager _navigation;
+    private readonly JsonSerializerOptions _jsonOptions;
     private Task<bool>? _pendingRefresh;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
 
-    public ApiClient(HttpClient httpClient, AuthState authState, NavigationManager navigation)
+    public ApiClient(HttpClient httpClient, AuthState authState, NavigationManager navigation, JsonSerializerOptions jsonOptions)
     {
         _httpClient = httpClient;
         _authState = authState;
         _navigation = navigation;
+        _jsonOptions = jsonOptions;
         _authState.OnRefreshNeeded += OnProactiveRefreshNeeded;
     }
 
@@ -36,13 +40,13 @@ public class ApiClient : IDisposable
 
         if (body != null)
         {
-            request.Content = JsonContent.Create(body);
+            request.Content = JsonContent.Create(body, body.GetType(), options: _jsonOptions);
         }
 
         return request;
     }
 
-    private async Task<T> SendAsync<T>(HttpRequestMessage request, bool redirectOnUnauthorized = true)
+    private async Task<HttpResponseMessage?> SendWithRetryOnUnauthorizedAsync(HttpRequestMessage request, bool redirectOnUnauthorized = true)
     {
         var response = await _httpClient.SendAsync(request);
 
@@ -56,21 +60,26 @@ public class ApiClient : IDisposable
                 response = await _httpClient.SendAsync(request);
 
                 if (response.IsSuccessStatusCode)
-                {
-                    return await response.Content.ReadFromJsonAsync<T>() ?? throw new ApiError(500, "Failed to parse response");
-                }
+                    return response;
 
                 if (response.StatusCode != System.Net.HttpStatusCode.Unauthorized)
-                {
-                    var errorText = await response.Content.ReadAsStringAsync();
-                    throw new ApiError((int)response.StatusCode, errorText);
-                }
+                    return response;
             }
 
             _authState.Logout();
             _navigation.NavigateTo("/login");
-            throw new ApiError(401, "Unauthorized");
+            return null;
         }
+
+        return response;
+    }
+
+    private async Task<T> SendAsync<T>(HttpRequestMessage request, bool redirectOnUnauthorized = true)
+    {
+        var response = await SendWithRetryOnUnauthorizedAsync(request, redirectOnUnauthorized);
+
+        if (response == null)
+            throw new ApiError(401, "Unauthorized");
 
         if (!response.IsSuccessStatusCode)
         {
@@ -78,38 +87,15 @@ public class ApiClient : IDisposable
             throw new ApiError((int)response.StatusCode, errorText);
         }
 
-        return await response.Content.ReadFromJsonAsync<T>() ?? throw new ApiError(500, "Failed to parse response");
+        return await response.Content.ReadFromJsonAsync<T>(_jsonOptions) ?? throw new ApiError(500, "Failed to parse response");
     }
 
     private async Task SendAsync(HttpRequestMessage request, bool redirectOnUnauthorized = true)
     {
-        var response = await _httpClient.SendAsync(request);
+        var response = await SendWithRetryOnUnauthorizedAsync(request, redirectOnUnauthorized);
 
-        if (redirectOnUnauthorized && response.StatusCode == System.Net.HttpStatusCode.Unauthorized)
-        {
-            var refreshed = await TryRefreshTokenAsync();
-            if (refreshed)
-            {
-                _authState.ScheduleRefresh(_authState.GetRefreshDelay());
-                request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", _authState.AccessToken);
-                response = await _httpClient.SendAsync(request);
-
-                if (response.IsSuccessStatusCode)
-                {
-                    return;
-                }
-
-                if (response.StatusCode != System.Net.HttpStatusCode.Unauthorized)
-                {
-                    var errorText = await response.Content.ReadAsStringAsync();
-                    throw new ApiError((int)response.StatusCode, errorText);
-                }
-            }
-
-            _authState.Logout();
-            _navigation.NavigateTo("/login");
+        if (response == null)
             throw new ApiError(401, "Unauthorized");
-        }
 
         if (!response.IsSuccessStatusCode)
         {
@@ -149,11 +135,11 @@ public class ApiClient : IDisposable
                     return false;
 
                 var refreshRequest = new { refreshToken = _authState.RefreshToken };
-                var response = await _httpClient.PostAsJsonAsync("/api/auth/refresh", refreshRequest);
+                var response = await _httpClient.PostAsJsonAsync("/api/auth/refresh", refreshRequest, _jsonOptions);
 
                 if (response.IsSuccessStatusCode)
                 {
-                    var result = await response.Content.ReadFromJsonAsync<RefreshResponse>();
+                    var result = await response.Content.ReadFromJsonAsync<RefreshResponse>(_jsonOptions);
                     if (result != null)
                     {
                         _authState.AccessToken = result.AccessToken;

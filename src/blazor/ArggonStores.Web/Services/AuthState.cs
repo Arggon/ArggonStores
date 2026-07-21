@@ -1,6 +1,6 @@
+using ArggonStores.Shared;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ArggonStores.Web.Models;
 using System.Net.Http.Json;
 using System.Text.Json;
 
@@ -15,7 +15,7 @@ public class AuthState : IDisposable, IAsyncDisposable
     private Timer? _refreshTimer;
     private Action<string>? _onBroadcastMessage;
 
-    public User? User { get; private set; }
+    public UserDto? User { get; private set; }
     public string? AccessToken { get; set; }
     public string? RefreshToken { get; set; }
     public string? StoreId { get; private set; }
@@ -77,7 +77,7 @@ public class AuthState : IDisposable, IAsyncDisposable
                             AccessToken = refreshResponse.AccessToken;
                             RefreshToken = refreshResponse.RefreshToken;
                             User = refreshResponse.User;
-                            StoreId = refreshResponse.User?.StoreId;
+                            StoreId = User.StoreId?.ToString();
                             await PersistRefreshTokenAsync(refreshResponse.RefreshToken);
                             ScheduleRefresh(GetRefreshDelay());
                             NotifyStateChanged();
@@ -117,7 +117,7 @@ public class AuthState : IDisposable, IAsyncDisposable
         AccessToken = response.AccessToken;
         RefreshToken = response.RefreshToken;
         User = response.User;
-        StoreId = response.User.StoreId;
+        StoreId = response.User.StoreId?.ToString();
 
         await PersistRefreshTokenAsync(response.RefreshToken);
         ScheduleRefresh(GetRefreshDelay());

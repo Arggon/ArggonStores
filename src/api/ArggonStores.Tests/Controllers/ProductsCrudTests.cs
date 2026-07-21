@@ -5,6 +5,7 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
+using ArggonStores.Shared;
 using ArggonStores.Application.DTOs;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -122,7 +123,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Name = "New Product",
             Description = "A fresh product",
             Price = 5.99m,
-            UnitType = UnitType.Unit,
+            UnitType = "Unit",
             TaxRate = 0.10m,
             CategoryId = _seededCategoryId
         };
@@ -149,7 +150,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Barcode = "CASHIER-BARCODE-001",
             Name = "Cashier Attempt",
             Price = 2.99m,
-            UnitType = UnitType.Unit,
+            UnitType = "Unit",
             TaxRate = 0.10m,
             CategoryId = _seededCategoryId
         };
@@ -167,7 +168,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Barcode = "NO-NAME-BARCODE",
             Name = "",  // empty name
             Price = 3.99m,
-            UnitType = UnitType.Unit,
+            UnitType = "Unit",
             TaxRate = 0.10m,
             CategoryId = _seededCategoryId
         };
@@ -188,7 +189,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Barcode = "BOGUS-CAT-BARCODE",
             Name = "Product With Bad Category",
             Price = 4.99m,
-            UnitType = UnitType.Unit,
+            UnitType = "Unit",
             TaxRate = 0.10m,
             CategoryId = Guid.NewGuid() // guaranteed not seeded
         };
@@ -209,7 +210,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Barcode = "ZERO-PRICE-BARCODE",
             Name = "Zero Price Product",
             Price = 0m, // invalid price
-            UnitType = UnitType.Unit,
+            UnitType = "Unit",
             TaxRate = 0.10m,
             CategoryId = _seededCategoryId
         };
@@ -258,7 +259,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Name = "Updated Product Name",
             Description = "Updated description",
             Price = 9.99m,
-            UnitType = UnitType.Unit,
+            UnitType = "Unit",
             TaxRate = 0.18m,
             CategoryId = _seededCategoryId
         };
@@ -283,7 +284,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Barcode = KnownBarcode,
             Name = "Cashier Update Attempt",
             Price = 1.00m,
-            UnitType = UnitType.Unit,
+            UnitType = "Unit",
             TaxRate = 0.10m,
             CategoryId = _seededCategoryId
         };
@@ -301,7 +302,7 @@ public class ProductsCrudTests : IAsyncLifetime
             Barcode = "GHOST-BARCODE",
             Name = "Ghost Product",
             Price = 2.00m,
-            UnitType = UnitType.Unit,
+            UnitType = "Unit",
             TaxRate = 0.10m,
             CategoryId = _seededCategoryId
         };

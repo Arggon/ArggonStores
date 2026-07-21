@@ -108,9 +108,9 @@
     private ElementReference inputRef;
     private bool shouldFocus;
     private bool wasShowing;
-    private string? lastProductId;
+    private Guid? lastProductId;
 
-    private decimal unitPrice => Product?.UnitPrice ?? Product?.Price ?? 0;
+    private decimal unitPrice => Product?.Price ?? 0;
     private decimal subtotal => unitPrice * quantity;
     private bool inStock => Product?.Stock > 0;
 

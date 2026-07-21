@@ -1,5 +1,6 @@
 using System.Text.Json;
 using ArggonStores.Application.Abstractions;
+using ArggonStores.Shared;
 using ArggonStores.Application.DTOs;
 using ArggonStores.Application.Services;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -28,7 +29,7 @@ public class PaymentServiceTests
         await context.EcommerceOrders.AddAsync(order);
         await context.SaveChangesAsync();
 
-        MercadoPagoConfig.AccessToken = "test-token";
+        MercadoPago.Config.MercadoPagoConfig.AccessToken = "test-token";
 
         var preferenceClient = CreatePreferenceClient(new Preference
         {
@@ -134,7 +135,7 @@ public class PaymentServiceTests
         });
         await context.SaveChangesAsync();
 
-        MercadoPagoConfig.AccessToken = "test-token";
+        MercadoPago.Config.MercadoPagoConfig.AccessToken = "test-token";
 
         var preferenceClient = CreatePreferenceClient(new Preference
         {
@@ -249,7 +250,7 @@ public class PaymentServiceTests
         });
         await context.SaveChangesAsync();
 
-        MercadoPagoConfig.AccessToken = "test-token";
+        MercadoPago.Config.MercadoPagoConfig.AccessToken = "test-token";
 
         var preferenceClient = CreatePreferenceClient(new Preference
         {
@@ -347,7 +348,7 @@ public class PaymentServiceTests
             },
             NullLogger<PaymentService>.Instance);
 
-        MercadoPagoConfig.AccessToken = "test-token";
+        MercadoPago.Config.MercadoPagoConfig.AccessToken = "test-token";
 
         var (success, paymentId, statusDetail, errorMessage) = await service.ProcessCardPaymentAsync(
             "valid_token", "visa", 3, "issuer_123", "cliente@test.com", 150.75m, "ext-ref-card");
@@ -390,7 +391,7 @@ public class PaymentServiceTests
             },
             NullLogger<PaymentService>.Instance);
 
-        MercadoPagoConfig.AccessToken = "test-token";
+        MercadoPago.Config.MercadoPagoConfig.AccessToken = "test-token";
 
         var (success, paymentId, statusDetail, errorMessage) = await service.ProcessCardPaymentAsync(
             "rejected_token", "master", 1, null, "cliente@test.com", 50m, "ext-ref-rejected");

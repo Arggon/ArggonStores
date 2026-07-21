@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ArggonStores.Shared;
 using ArggonStores.Application.DTOs;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -109,7 +110,7 @@ public class OrderServiceTests : IAsyncLifetime
             CustomerName = "John Doe",
             CustomerEmail = "john@example.com",
             CustomerPhone = "555-1234",
-            FulfillmentMethod = FulfillmentMethod.Pickup
+            FulfillmentMethod = "Pickup"
         };
 
         var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
@@ -148,7 +149,7 @@ public class OrderServiceTests : IAsyncLifetime
             CartId = Guid.NewGuid(),
             CustomerName = "John Doe",
             CustomerEmail = "john@example.com",
-            FulfillmentMethod = FulfillmentMethod.Pickup
+            FulfillmentMethod = "Pickup"
         };
 
         var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
@@ -164,7 +165,7 @@ public class OrderServiceTests : IAsyncLifetime
             CartId = CartEmptyId,
             CustomerName = "John Doe",
             CustomerEmail = "john@example.com",
-            FulfillmentMethod = FulfillmentMethod.Pickup
+            FulfillmentMethod = "Pickup"
         };
 
         var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
@@ -180,7 +181,7 @@ public class OrderServiceTests : IAsyncLifetime
             CartId = CartWithItemsId,
             CustomerName = "",
             CustomerEmail = "john@example.com",
-            FulfillmentMethod = FulfillmentMethod.Pickup
+            FulfillmentMethod = "Pickup"
         };
 
         var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
@@ -196,7 +197,7 @@ public class OrderServiceTests : IAsyncLifetime
             CartId = CartWithItemsId,
             CustomerName = "John Doe",
             CustomerEmail = "",
-            FulfillmentMethod = FulfillmentMethod.Pickup
+            FulfillmentMethod = "Pickup"
         };
 
         var response = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", request);
@@ -350,7 +351,7 @@ public class OrderServiceTests : IAsyncLifetime
             CartId = CartWithItemsId,
             CustomerName = "Stock Test",
             CustomerEmail = "stock@test.com",
-            FulfillmentMethod = FulfillmentMethod.Pickup
+            FulfillmentMethod = "Pickup"
         };
         var createResponse = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", createRequest);
         Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
@@ -495,7 +496,7 @@ public class OrderServiceTests : IAsyncLifetime
             CartId = CartWithItemsId,
             CustomerName = "Refund Test",
             CustomerEmail = "refund@test.com",
-            FulfillmentMethod = FulfillmentMethod.Pickup
+            FulfillmentMethod = "Pickup"
         };
         var createResponse = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", createRequest);
         var createdOrder = await createResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);

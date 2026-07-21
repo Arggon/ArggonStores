@@ -89,7 +89,7 @@
                             }
                             else
                             {
-                                <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@FormatMoney(product.UnitPrice ?? product.Price ?? 0)</span>
+                                <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@FormatMoney(product.Price)</span>
                             }
                         </td>
                         <td class="px-4 py-4 text-sm text-right font-medium @(product.Stock < 10 ? "text-error" : "text-on-surface")" @onclick="() => StartEditStock(product)">
@@ -248,7 +248,7 @@
     OnClose="CloseProductPicker"
     OnAddNew="OpenCreateProductModalFromPicker"
     OnProductsAdded="HandleProductsAdded"
-    StoreId="@AuthState.StoreId" />
+    StoreId="@(AuthState.StoreId != null ? Guid.Parse(AuthState.StoreId) : null)" />
 
 @if (showStockModal && editingStockProduct != null)
 {
@@ -306,21 +306,21 @@
     private System.Timers.Timer? searchTimer;
 
     // Inline editing state
-    private string? editingStockId;
+    private Guid? editingStockId;
     private decimal editStockValue;
-    private string? editingPriceId;
+    private Guid? editingPriceId;
     private decimal editPriceValue;
 
     // Product Modal state
     private bool showProductModal = false;
     private bool isEditingProduct = false;
-    private string? editingProductId;
-    private CreateProductRequest productForm = new() { UnitType = "Unit" };
+    private Guid? editingProductId;
+    private ProductFormData productForm = new();
 
     // Category Modal state
     private bool showCategoryModal = false;
     private string newCategoryName = "";
-    private string? editingCategoryId;
+    private Guid? editingCategoryId;
     private string editCategoryName = "";
 
     // Toast state
@@ -379,17 +379,17 @@ protected override async Task OnInitializedAsync()
                 // Load inventory data and merge with products
                 try
                 {
-                    var inventoryResult = await StoreService.GetStoreInventoryAsync(AuthState.StoreId);
+                    var inventoryResult = await StoreService.GetStoreInventoryAsync(Guid.Parse(AuthState.StoreId!));
                     if (inventoryResult.Data != null)
                     {
                         var inventory = inventoryResult.Data;
-                        foreach (var product in products)
+                        for (var i = 0; i < products.Count; i++)
                         {
-                            var inv = inventory.FirstOrDefault(i => i.ProductId == product.Id);
+                            var product = products[i];
+                            var inv = inventory.FirstOrDefault(inv => inv.ProductId == product.Id);
                             if (inv != null)
                             {
-                                product.Stock = inv.Stock;
-                                product.MinStock = inv.MinStock;
+                                products[i] = product with { Stock = inv.Stock, MinStock = inv.MinStock };
                             }
                         }
                     }
@@ -465,8 +465,9 @@ protected override async Task OnInitializedAsync()
                 if (editStockValue != product.Stock)
                 {
                     var existingMinStock = product.MinStock;
-                    await StoreService.UpdateInventoryAsync(AuthState.StoreId!, product.Id, new UpdateInventoryDto { Stock = editStockValue, MinStock = existingMinStock });
-                    product.Stock = editStockValue;
+                    var idx = products.IndexOf(product);
+                    await StoreService.UpdateInventoryAsync(Guid.Parse(AuthState.StoreId!), product.Id, new UpdateInventoryDto { Stock = editStockValue, MinStock = existingMinStock });
+                    if (idx >= 0) products[idx] = product with { Stock = editStockValue };
                     ShowToast("Stock actualizado");
                 }
             }
@@ -497,7 +498,7 @@ protected override async Task OnInitializedAsync()
     private void StartEditPrice(ProductDto product)
     {
         editingPriceId = product.Id;
-        editPriceValue = product.UnitPrice ?? product.Price ?? 0;
+        editPriceValue = product.Price;
     }
 
     private async Task SavePrice(ProductDto product)
@@ -506,11 +507,12 @@ protected override async Task OnInitializedAsync()
         {
             try
             {
-                var currentPrice = product.UnitPrice ?? product.Price ?? 0;
+                var currentPrice = product.Price;
                 if (editPriceValue != currentPrice)
                 {
-                    await StoreService.UpdateStoreProductPriceAsync(AuthState.StoreId!, product.Id, new UpdateStoreProductPriceRequest { Price = editPriceValue });
-                    product.UnitPrice = editPriceValue;
+                    var idx = products.IndexOf(product);
+                    await StoreService.UpdateStoreProductPriceAsync(Guid.Parse(AuthState.StoreId!), product.Id, new UpdateStoreProductPriceRequest { Price = editPriceValue });
+                    if (idx >= 0) products[idx] = product with { Price = editPriceValue };
                     ShowToast("Precio actualizado");
                 }
             }
@@ -542,7 +544,7 @@ protected override async Task OnInitializedAsync()
     {
         isEditingProduct = false;
         editingProductId = null;
-        productForm = new CreateProductRequest { UnitType = "Unit" };
+        productForm = new ProductFormData { UnitType = "Unit" };
         showProductModal = true;
     }
 
@@ -550,15 +552,15 @@ protected override async Task OnInitializedAsync()
     {
         isEditingProduct = true;
         editingProductId = product.Id;
-        productForm = new CreateProductRequest
+        productForm = new ProductFormData
         {
             Name = product.Name,
             Barcode = product.Barcode ?? string.Empty,
             Description = product.Description ?? string.Empty,
-            Price = product.BasePrice ?? product.Price ?? 0,
+            Price = product.BasePrice ?? product.Price,
             TaxRate = product.TaxRate,
-            UnitType = product.UnitType ?? "Unit",
-            CategoryId = product.CategoryId
+            UnitType = product.UnitType,
+            CategoryId = product.CategoryId.ToString()
         };
         showProductModal = true;
     }
@@ -574,23 +576,15 @@ protected override async Task OnInitializedAsync()
         {
             if (isEditingProduct && editingProductId != null)
             {
-                var updateReq = new UpdateProductRequest
-                {
-                    Name = productForm.Name,
-                    Barcode = productForm.Barcode,
-                    Description = productForm.Description,
-                    Price = productForm.Price,
-                    TaxRate = productForm.TaxRate,
-                    UnitType = productForm.UnitType,
-                    CategoryId = productForm.CategoryId
-                };
-                await ProductService.UpdateProductAsync(editingProductId, updateReq);
+                var updateReq = productForm.ToUpdateRequest();
+                await ProductService.UpdateProductAsync(editingProductId.Value, updateReq);
                 ShowToast("Producto actualizado");
             }
             else
             {
-                var created = await ProductService.CreateProductAsync(productForm);
-                await StoreService.AddStoreProductAsync(AuthState.StoreId!, created.Id);
+                var request = productForm.ToCreateRequest();
+                var created = await ProductService.CreateProductAsync(request);
+                await StoreService.AddStoreProductAsync(Guid.Parse(AuthState.StoreId!), created.Id);
                 ShowToast("Producto creado");
             }
             
@@ -648,8 +642,8 @@ protected override async Task OnInitializedAsync()
         {
             if (modalStockValue != editingStockProduct.Stock)
             {
-                await StoreService.UpdateInventoryAsync(AuthState.StoreId!, editingStockProduct.Id, new UpdateInventoryDto { Stock = modalStockValue, MinStock = editingStockProduct.MinStock });
-                editingStockProduct.Stock = modalStockValue;
+                await StoreService.UpdateInventoryAsync(Guid.Parse(AuthState.StoreId!), editingStockProduct.Id, new UpdateInventoryDto { Stock = modalStockValue, MinStock = editingStockProduct.MinStock });
+                editingStockProduct = editingStockProduct with { Stock = modalStockValue };
                 ShowToast("Stock actualizado");
             }
             CloseStockModal();
@@ -669,7 +663,7 @@ protected override async Task OnInitializedAsync()
     private void OpenPriceModal(ProductDto product)
     {
         editingPriceProduct = product;
-        modalPriceValue = product.UnitPrice ?? product.Price ?? 0;
+        modalPriceValue = product.Price;
         showPriceModal = true;
     }
 
@@ -686,11 +680,11 @@ protected override async Task OnInitializedAsync()
         isSavingPrice = true;
         try
         {
-            var currentPrice = editingPriceProduct.UnitPrice ?? editingPriceProduct.Price ?? 0;
+            var currentPrice = editingPriceProduct.Price;
             if (modalPriceValue != currentPrice)
             {
-                await StoreService.UpdateStoreProductPriceAsync(AuthState.StoreId!, editingPriceProduct.Id, new UpdateStoreProductPriceRequest { Price = modalPriceValue });
-                editingPriceProduct.UnitPrice = modalPriceValue;
+                await StoreService.UpdateStoreProductPriceAsync(Guid.Parse(AuthState.StoreId!), editingPriceProduct.Id, new UpdateStoreProductPriceRequest { Price = modalPriceValue });
+                editingPriceProduct = editingPriceProduct with { Price = modalPriceValue };
                 ShowToast("Precio actualizado");
             }
             ClosePriceModal();
@@ -778,7 +772,7 @@ protected override async Task OnInitializedAsync()
         }
     }
 
-    private async Task DeleteCategory(string id)
+    private async Task DeleteCategory(Guid id)
     {
         try
         {
@@ -792,7 +786,7 @@ protected override async Task OnInitializedAsync()
         }
     }
 
-    private async Task DeleteProduct(string id)
+    private async Task DeleteProduct(Guid id)
     {
         try
         {
@@ -804,6 +798,39 @@ protected override async Task OnInitializedAsync()
         {
             ShowToast("Error al eliminar producto", true);
         }
+    }
+
+    private class ProductFormData
+    {
+        public string Name { get; set; } = string.Empty;
+        public string Barcode { get; set; } = string.Empty;
+        public string? Description { get; set; }
+        public decimal Price { get; set; }
+        public decimal TaxRate { get; set; }
+        public string UnitType { get; set; } = "Unit";
+        public string CategoryId { get; set; } = string.Empty;
+
+        public CreateProductRequest ToCreateRequest() => new()
+        {
+            Name = Name.Trim(),
+            Barcode = Barcode,
+            Description = string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
+            Price = Price,
+            UnitType = UnitType,
+            TaxRate = TaxRate,
+            CategoryId = Guid.Parse(CategoryId)
+        };
+
+        public UpdateProductRequest ToUpdateRequest() => new()
+        {
+            Name = Name.Trim(),
+            Barcode = Barcode,
+            Description = string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
+            Price = Price,
+            UnitType = UnitType,
+            TaxRate = TaxRate,
+            CategoryId = Guid.Parse(CategoryId)
+        };
     }
 
     // --- Toast ---

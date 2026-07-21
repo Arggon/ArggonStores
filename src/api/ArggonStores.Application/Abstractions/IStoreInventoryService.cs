@@ -1,4 +1,4 @@
-using ArggonStores.Application.DTOs;
+using ArggonStores.Shared;
 
 namespace ArggonStores.Application.Abstractions;
 
