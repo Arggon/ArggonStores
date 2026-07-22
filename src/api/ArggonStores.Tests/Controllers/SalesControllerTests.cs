@@ -1481,6 +1481,66 @@ public class SalesControllerTests : IAsyncLifetime
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
     }
 
+    [Fact]
+    public async Task GetSales_WithDateRange_IncludesSalesCreatedThatDay()
+    {
+        var createRequest = new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 10m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 1m
+                }
+            ]
+        };
+
+        var createResponse = await _client.PostAsJsonAsync("/api/sales", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var createdSale = await createResponse.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(createdSale);
+
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var saleDate = createdSale.CreatedAt.Date;
+        var fromDate = saleDate.AddDays(-30).ToString("yyyy-MM-dd");
+        var toDate = saleDate.ToString("yyyy-MM-dd");
+
+        var response = await _client.GetAsync($"/api/sales?fromDate={fromDate}&toDate={toDate}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var filteredReceipts = string.Join(", ",
+            result.GetProperty("items").EnumerateArray()
+                .Select(i => i.GetProperty("receiptNumber").GetString()));
+
+        Assert.Contains(createdSale.ReceiptNumber, filteredReceipts);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSales_WithUnspecifiedKindDates_DoesNotThrow()
+    {
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var fromDate = DateTime.UtcNow.AddDays(-30).ToString("yyyy-MM-ddTHH:mm:ss.fffffff");
+        var toDate = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffffff");
+
+        var response = await _client.GetAsync($"/api/sales?fromDate={fromDate}&toDate={toDate}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(result.GetProperty("totalCount").GetInt32() >= 0);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
     private static async Task SeedTestDataAsync(PosDbContext context)
     {
         var now = DateTime.UtcNow;

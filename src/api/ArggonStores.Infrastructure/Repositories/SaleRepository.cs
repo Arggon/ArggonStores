@@ -23,10 +23,16 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
             query = query.Where(s => s.StoreId == storeId.Value);
 
         if (fromDate.HasValue)
-            query = query.Where(s => s.CreatedAt >= fromDate.Value);
+        {
+            var utcFrom = EnsureUtc(fromDate.Value);
+            query = query.Where(s => s.CreatedAt >= utcFrom);
+        }
 
         if (toDate.HasValue)
-            query = query.Where(s => s.CreatedAt <= toDate.Value);
+        {
+            var utcTo = EnsureUtc(toDate.Value).Date.AddDays(1);
+            query = query.Where(s => s.CreatedAt < utcTo);
+        }
 
         query = query.Where(s => s.Status != SaleStatus.PendingSync);
 
@@ -99,5 +105,14 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
         return await _context.Sales
             .Where(s => s.StoreId == storeId)
             .CountAsync(cancellationToken) + 1;
+    }
+
+    private static DateTime EnsureUtc(DateTime value)
+    {
+        if (value.Kind == DateTimeKind.Utc)
+            return value;
+        if (value.Kind == DateTimeKind.Local)
+            return value.ToUniversalTime();
+        return DateTime.SpecifyKind(value, DateTimeKind.Utc);
     }
 }
