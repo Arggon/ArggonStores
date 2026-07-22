@@ -9,6 +9,7 @@ public class Store
     public string? Email { get; set; }
     public string? Hours { get; set; }
     public string? LogoUrl { get; set; }
+    public string? FooterMessage { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
     public string Subdomain { get; set; } = string.Empty;

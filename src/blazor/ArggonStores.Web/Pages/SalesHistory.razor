@@ -4,6 +4,7 @@
 @inject ISaleService SaleService
 @inject IAuthState AuthState
 @inject IJSRuntime JS
+@inject IReceiptPrintService ReceiptPrintService
 
 <PageTitle>Historial de Ventas - ArggonStores Manager</PageTitle>
 
@@ -140,10 +141,15 @@
                             <td class="px-4 py-4 text-sm text-right font-medium @(sale.Status == "Voided" ? "line-through" : "")">@FormatMoney(sale.Total)</td>
                             <td class="px-4 py-4 text-sm text-on-surface-variant">@sale.CreatedAt</td>
                             <td class="px-4 py-4 text-sm text-right" @onclick:stopPropagation="true">
-                                @if (sale.Status != "Voided")
-                                {
-                                    <button @onclick="() => VoidSale(sale.Id)" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
-                                }
+                                <div class="flex gap-1 justify-end">
+                                    @if (sale.Status != "Voided")
+                                    {
+                                        <button @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
+                                            <span class="material-symbols-outlined text-sm align-middle">print</span>
+                                        </button>
+                                        <button @onclick="() => VoidSale(sale.Id)" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
+                                    }
+                                </div>
                             </td>
                         </tr>
                     }
@@ -258,6 +264,11 @@
     </div>
 }
 
+@if (reprintSale != null)
+{
+    <Receipt Sale="reprintSale" OnNewSale="CloseReceiptPreview" />
+}
+
 @code {
     private List<SaleResponse> sales = new();
     private List<SaleResponse> filteredSales = new();
@@ -269,6 +280,7 @@
     private int pageSize = 10;
     private int totalPages = 1;
     private SaleResponse? selectedSale;
+    private SaleResponse? reprintSale;
     private System.Timers.Timer? searchTimer;
 
     protected override async Task OnInitializedAsync()
@@ -361,6 +373,16 @@ searchTimer?.Start();
     private void CloseSaleDetails()
     {
         selectedSale = null;
+    }
+
+    private void ReprintReceipt(SaleResponse sale)
+    {
+        reprintSale = sale;
+    }
+
+    private void CloseReceiptPreview()
+    {
+        reprintSale = null;
     }
 
     private async Task PreviousPage()
