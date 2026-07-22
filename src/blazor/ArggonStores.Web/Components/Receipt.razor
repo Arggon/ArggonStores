@@ -1,11 +1,12 @@
 @inject IJSRuntime JSRuntime
 @inject IReceiptPrintService ReceiptPrintService
 @inject IStoreService StoreService
+@inject IApiClient ApiClient
 
 @if (Sale != null)
 {
     <div id="pos-receipt" class="fixed inset-0 z-50 bg-surface-container flex flex-col items-center justify-center p-4">
-        <div class="bg-surface-container-lowest p-6 shadow-xl rounded-md w-full max-w-[400px] flex flex-col items-stretch">
+        <div class="bg-surface-container-lowest p-6 shadow-xl rounded-md w-full max-w-5xl max-h-[90vh] flex flex-col items-stretch overflow-hidden">
             @if (pdfLoading)
             {
                 <div class="flex flex-col items-center justify-center py-12">
@@ -23,12 +24,7 @@
                     </button>
                 </div>
             }
-            else if (pdfUrl != null)
-            {
-                <object data="@pdfUrl" type="application/pdf" class="w-full h-[60vh] rounded-md bg-white">
-                    <p class="text-on-surface-variant text-sm p-4 text-center">El navegador no puede mostrar el PDF.</p>
-                </object>
-            }
+            <div class="@(pdfUrl != null ? "" : "hidden") flex-1 min-h-0 overflow-y-auto bg-white rounded-md" @ref="_pdfContainer"></div>
 
             <div class="mt-4 flex flex-col gap-3">
                 <button type="button" class="w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high gap-2" @onclick="PrintThermalAsync" disabled="@pdfLoading">
@@ -59,6 +55,10 @@
     private string? pdfUrl;
     private bool pdfLoading;
     private string? pdfError;
+    private ElementReference _pdfContainer;
+    private IJSObjectReference? _pdfModule;
+    private byte[]? _pdfBytes;
+    private bool _renderPending;
 
     protected override async Task OnParametersSetAsync()
     {
@@ -66,25 +66,54 @@
             await LoadPdfAsync();
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_renderPending && _pdfBytes != null)
+        {
+            _renderPending = false;
+            try
+            {
+                var bytes = _pdfBytes;
+                _pdfBytes = null;
+                var module = await GetPdfModuleAsync();
+                await module.InvokeVoidAsync("renderPdfOnCanvas", bytes, _pdfContainer);
+            }
+            catch
+            {
+                pdfError = "Error de red al cargar el recibo.";
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task<IJSObjectReference> GetPdfModuleAsync()
+    {
+        if (_pdfModule is null)
+            _pdfModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/receipt-pdf.js");
+        return _pdfModule;
+    }
+
     private async Task LoadPdfAsync()
     {
         if (Sale is null) return;
         pdfLoading = true;
         pdfError = null;
+        _pdfBytes = null;
+        _renderPending = false;
         StateHasChanged();
 
         try
         {
-            var httpClient = new HttpClient { BaseAddress = new Uri(await GetApiBaseUrl()) };
-            var response = await httpClient.GetAsync($"/api/sales/{Sale.Id}/receipt");
-            if (!response.IsSuccessStatusCode)
+            var bytes = await ApiClient.GetRawAsync($"/api/sales/{Sale.Id}/receipt");
+            if (bytes.Length == 0)
             {
                 pdfError = "Error al cargar el recibo.";
                 return;
             }
-            var bytes = await response.Content.ReadAsByteArrayAsync();
-            var blob = await JSRuntime.InvokeAsync<IJSObjectReference>("new Blob", new object[] { new object[] { bytes }, new { type = "application/pdf" } });
-            pdfUrl = await JSRuntime.InvokeAsync<string>("URL.createObjectURL", blob);
+            var module = await GetPdfModuleAsync();
+            pdfUrl = await module.InvokeAsync<string>("createPdfBlobUrl", bytes);
+            _pdfBytes = bytes;
+            _renderPending = true;
         }
         catch
         {
@@ -97,18 +126,6 @@
         }
     }
 
-    private async Task<string> GetApiBaseUrl()
-    {
-        try
-        {
-            return await JSRuntime.InvokeAsync<string>("eval", "window.__apiBaseUrl || window.location.origin");
-        }
-        catch
-        {
-            return "/";
-        }
-    }
-
     private async Task PrintThermalAsync()
     {
         if (Sale is null) return;
@@ -116,7 +133,7 @@
         {
             await ReceiptPrintService.PrintThermalAsync(Sale, await GetCurrentStore());
         }
-        catch (InvalidOperationException ex)
+        catch (Exception ex)
         {
             pdfError = ex.Message;
             StateHasChanged();
@@ -146,14 +163,24 @@
     private async Task DownloadPdfAsync()
     {
         if (pdfUrl is null) return;
-        await JSRuntime.InvokeVoidAsync("eval", $"const a=document.createElement('a');a.href='{pdfUrl}';a.download='recibo-{Sale?.ReceiptNumber}.pdf';a.click();");
+        try
+        {
+            var module = await GetPdfModuleAsync();
+            await module.InvokeVoidAsync("downloadFromBlobUrl", pdfUrl, $"recibo-{Sale?.ReceiptNumber}.pdf");
+        }
+        catch { }
     }
 
     public async ValueTask DisposeAsync()
     {
         if (pdfUrl is not null)
         {
-            try { await JSRuntime.InvokeVoidAsync("URL.revokeObjectURL", pdfUrl); } catch { }
+            try
+            {
+                var module = await GetPdfModuleAsync();
+                await module.InvokeVoidAsync("revokeObjectUrl", pdfUrl);
+            }
+            catch { }
         }
     }
 }

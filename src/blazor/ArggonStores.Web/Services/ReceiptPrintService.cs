@@ -30,9 +30,18 @@ public class ReceiptPrintService : IReceiptPrintService
             if (!_webUsbSupported)
                 throw new InvalidOperationException("WebUSB no está disponible en este navegador. Usa Chrome o Edge.");
 
-            var device = await _module.InvokeAsync<object>("discoverPrinter");
+            object? device = null;
+            try
+            {
+                device = await _module.InvokeAsync<object>("discoverPrinter");
+            }
+            catch
+            {
+                throw new InvalidOperationException("No se seleccionó ninguna impresora. Conecta una impresora térmica por USB e intenta de nuevo.");
+            }
+
             if (device is null)
-                throw new InvalidOperationException("No se seleccionó ninguna impresora.");
+                throw new InvalidOperationException("No se encontró ninguna impresora térmica compatible.");
 
             var receiptData = new
             {
@@ -59,7 +68,14 @@ public class ReceiptPrintService : IReceiptPrintService
                 }).ToList()
             };
 
-            await _module.InvokeVoidAsync("printReceipt", device, receiptData);
+            try
+            {
+                await _module.InvokeVoidAsync("printReceipt", device, receiptData);
+            }
+            catch
+            {
+                throw new InvalidOperationException("Error al imprimir. Verifica que la impresora esté conectada y encendida.");
+            }
         }
         finally
         {

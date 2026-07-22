@@ -39,7 +39,7 @@ public class ReceiptService : IReceiptService
         if (_cache.TryGetValue<byte[]>(cacheKey, out var cached))
             return cached!;
 
-        var sale = await _saleRepository.GetByIdAsync(saleId);
+        var sale = await _saleRepository.GetWithItemsAsync(saleId);
         if (sale is null || sale.StoreId != storeId)
             return [];
 
@@ -66,18 +66,18 @@ public class ReceiptService : IReceiptService
             container.Page(page =>
             {
                 page.Size(PageSizes.A6);
-                page.Margin(8, Unit.Millimetre);
-                page.DefaultTextStyle(x => x.FontSize(9).FontFamily("Arial"));
+                page.Margin(5, Unit.Millimetre);
+                page.DefaultTextStyle(x => x.FontSize(8).FontFamily("Arial"));
 
                 page.Content().Column(col =>
                 {
-                    col.Spacing(4);
+                    col.Spacing(2);
 
-                    col.Item().AlignCenter().Text(store.Name).Bold().FontSize(14);
-                    col.Item().AlignCenter().Text(store.Address).FontSize(8);
+                    col.Item().AlignCenter().Text(store.Name).Bold().FontSize(12);
+                    col.Item().AlignCenter().Text(store.Address).FontSize(7);
                     if (!string.IsNullOrWhiteSpace(store.Phone))
-                        col.Item().AlignCenter().Text($"Tel: {store.Phone}").FontSize(8);
-                    col.Item().AlignCenter().Text($"RNC: {store.Subdomain}").FontSize(8);
+                        col.Item().AlignCenter().Text($"Tel: {store.Phone}").FontSize(7);
+                    col.Item().AlignCenter().Text($"RNC: {store.Subdomain}").FontSize(7);
                     col.Item().LineHorizontal(0.5f);
 
                     col.Item().Text(text =>
@@ -110,10 +110,10 @@ public class ReceiptService : IReceiptService
 
                         table.Header(header =>
                         {
-                            header.Cell().Text("Cant").Bold().FontSize(8);
-                            header.Cell().AlignLeft().Text("Producto").Bold().FontSize(8);
-                            header.Cell().AlignRight().Text("Precio").Bold().FontSize(8);
-                            header.Cell().AlignRight().Text("Total").Bold().FontSize(8);
+                            header.Cell().Text("Cant").Bold().FontSize(7);
+                            header.Cell().AlignLeft().Text("Producto").Bold().FontSize(7);
+                            header.Cell().AlignRight().Text("Precio").Bold().FontSize(7);
+                            header.Cell().AlignRight().Text("Total").Bold().FontSize(7);
                         });
 
                         foreach (var item in sale.Items)
@@ -122,10 +122,10 @@ public class ReceiptService : IReceiptService
                             if (item.Weight.HasValue)
                                 desc += $" {item.Weight.Value}kg";
 
-                            table.Cell().Text(item.Quantity.ToString("0.##")).FontSize(8);
-                            table.Cell().AlignLeft().Text(desc).FontSize(8);
-                            table.Cell().AlignRight().Text($"${item.UnitPrice:N2}").FontSize(8);
-                            table.Cell().AlignRight().Text($"${item.LineTotal:N2}").FontSize(8);
+                            table.Cell().Text(item.Quantity.ToString("0.##")).FontSize(7);
+                            table.Cell().AlignLeft().Text(desc).FontSize(7);
+                            table.Cell().AlignRight().Text($"${item.UnitPrice:N2}").FontSize(7);
+                            table.Cell().AlignRight().Text($"${item.LineTotal:N2}").FontSize(7);
                         }
                     });
 
@@ -133,51 +133,56 @@ public class ReceiptService : IReceiptService
 
                     col.Item().AlignRight().Text(text =>
                     {
-                        text.Span("Subtotal:     ").FontSize(9);
-                        text.Span($"${sale.SubTotal:N2}").FontSize(9);
+                        text.Span("Subtotal:     ").FontSize(8);
+                        text.Span($"${sale.SubTotal:N2}").FontSize(8);
                     });
                     col.Item().AlignRight().Text(text =>
                     {
-                        text.Span("Impuesto:     ").FontSize(9);
-                        text.Span($"${sale.TaxTotal:N2}").FontSize(9);
+                        text.Span("Impuesto:     ").FontSize(8);
+                        text.Span($"${sale.TaxTotal:N2}").FontSize(8);
                     });
                     col.Item().AlignRight().Text(text =>
                     {
-                        text.Span("TOTAL:        ").Bold().FontSize(11);
-                        text.Span($"${sale.Total:N2}").Bold().FontSize(11);
+                        text.Span("TOTAL:        ").Bold().FontSize(10);
+                        text.Span($"${sale.Total:N2}").Bold().FontSize(10);
                     });
 
                     col.Item().LineHorizontal(0.5f);
 
                     col.Item().Text(text =>
                     {
-                        text.Span("Método de pago: ").Bold().FontSize(8);
-                        text.Span(sale.PaymentMethod ?? "Efectivo").FontSize(8);
+                        text.Span("Método de pago: ").Bold().FontSize(7);
+                        text.Span(sale.PaymentMethod ?? "Efectivo").FontSize(7);
                     });
 
                     if (sale.PaymentMethod is null or "Cash" or "Efectivo" or "cash")
                     {
                         col.Item().Text(text =>
                         {
-                            text.Span("Efectivo:     ").FontSize(8);
-                            text.Span($"${sale.CashTendered:N2}").FontSize(8);
+                            text.Span("Efectivo:     ").FontSize(7);
+                            text.Span($"${sale.CashTendered:N2}").FontSize(7);
                         });
                         col.Item().Text(text =>
                         {
-                            text.Span("Cambio:       ").FontSize(8);
-                            text.Span($"${sale.ChangeGiven:N2}").FontSize(8);
+                            text.Span("Cambio:       ").FontSize(7);
+                            text.Span($"${sale.ChangeGiven:N2}").FontSize(7);
                         });
                     }
 
                     col.Item().LineHorizontal(0.5f);
 
-                    var qrBytes = GenerateQrCode($"{store.Id}/{sale.ReceiptNumber}");
-                    if (qrBytes is not null)
+                    col.Item().Column(qrSection =>
                     {
-                        col.Item().AlignCenter().Image(qrBytes).FitArea();
-                    }
+                        qrSection.Spacing(2);
 
-                    col.Item().PaddingTop(4).AlignCenter().Text(store.FooterMessage ?? "Gracias por su compra").FontSize(8).Italic();
+                        var qrBytes = GenerateQrCode($"{store.Id}/{sale.ReceiptNumber}");
+                        if (qrBytes is not null)
+                        {
+                            qrSection.Item().AlignCenter().Width(35, Unit.Millimetre).Image(qrBytes);
+                        }
+
+                        qrSection.Item().PaddingTop(1).AlignCenter().Text(store.FooterMessage ?? "Gracias por su compra").FontSize(7).Italic();
+                    });
                 });
             });
         }).GeneratePdf();

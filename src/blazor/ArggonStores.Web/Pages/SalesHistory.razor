@@ -274,7 +274,7 @@
     private List<SaleResponse> filteredSales = new();
     private SalesStatsResponse? stats;
     private DateTime? fromDate = DateTime.Today.AddDays(-30);
-    private DateTime? toDate = DateTime.Today;
+    private DateTime? toDate = DateTime.Today.AddDays(1);
     private string searchTerm = "";
     private int currentPage = 1;
     private int pageSize = 10;

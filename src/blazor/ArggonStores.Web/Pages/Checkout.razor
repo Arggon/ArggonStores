@@ -251,7 +251,8 @@ else
                         LineTotal = i.LineTotal
                     }).ToList(),
                     Status = "Completed",
-                    PaymentMethod = response.PaymentMethod
+                    PaymentMethod = response.PaymentMethod,
+                    StoreId = response.StoreId
                 };
                 statusMessage = $"Venta #{response.ReceiptNumber} completada (Tarjeta)";
                 await CartState.ClearCart();
@@ -326,7 +327,9 @@ else
                         TaxRate = i.TaxRate,
                         LineTotal = i.LineTotal
                     }).ToList(),
-                    Status = "Completed"
+                    Status = "Completed",
+                    PaymentMethod = response.PaymentMethod,
+                    StoreId = response.StoreId
                 };
                 statusMessage = $"Venta #{response.ReceiptNumber} completada";
             }

@@ -107,6 +107,8 @@ public record CreateSaleResponse
     public DateTimeOffset CreatedAt { get; init; }
     /// <summary>Payment method used (e.g. Cash, Card, MercadoPago).</summary>
     public string? PaymentMethod { get; init; }
+    /// <summary>Identifier of the store where the sale occurred.</summary>
+    public Guid? StoreId { get; init; }
 }
 
 /// <summary>Aggregated sales statistics for reporting.</summary>
