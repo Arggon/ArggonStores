@@ -7,8 +7,17 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Controllers;
+
+public static class TestCache
+{
+    public static readonly IDistributedCache Instance = new MemoryDistributedCache(
+        Options.Create(new MemoryDistributedCacheOptions()));
+}
 
 public class StoreProductPriceServiceTests
 {
@@ -57,7 +66,7 @@ public class StoreProductPriceServiceTests
         });
         await context.SaveChangesAsync();
 
-        var resolver = new StoreProductPriceResolver(context);
+        var resolver = new StoreProductPriceResolver(context, TestCache.Instance);
         var price = await resolver.GetPriceAsync(product.Id, store.Id);
 
         Assert.Equal(15.00m, price);
@@ -89,7 +98,7 @@ public class StoreProductPriceServiceTests
         context.Products.Add(product);
         await context.SaveChangesAsync();
 
-        var resolver = new StoreProductPriceResolver(context);
+        var resolver = new StoreProductPriceResolver(context, TestCache.Instance);
         var price = await resolver.GetPriceAsync(product.Id, store.Id);
 
         Assert.Equal(10.00m, price);
@@ -131,7 +140,7 @@ public class StoreProductPriceServiceTests
 
         var storeProductPriceRepo = new StoreProductPriceRepository(context);
         var storeRepo = new StoreRepository(context);
-        var productRepo = new ProductRepository(context);
+        var productRepo = new ProductRepository(context, TestCache.Instance);
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
@@ -194,7 +203,7 @@ public class StoreProductPriceServiceTests
 
         var storeProductPriceRepo = new StoreProductPriceRepository(context);
         var storeRepo = new StoreRepository(context);
-        var productRepo = new ProductRepository(context);
+        var productRepo = new ProductRepository(context, TestCache.Instance);
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
@@ -241,7 +250,7 @@ public class StoreProductPriceServiceTests
 
         var storeProductPriceRepo = new StoreProductPriceRepository(context);
         var storeRepo = new StoreRepository(context);
-        var productRepo = new ProductRepository(context);
+        var productRepo = new ProductRepository(context, TestCache.Instance);
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
@@ -313,7 +322,7 @@ public class StoreProductPriceServiceTests
 
         var storeProductPriceRepo = new StoreProductPriceRepository(context);
         var storeRepo = new StoreRepository(context);
-        var productRepo = new ProductRepository(context);
+        var productRepo = new ProductRepository(context, TestCache.Instance);
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
@@ -361,7 +370,7 @@ public class StoreProductPriceServiceTests
 
         var storeProductPriceRepo = new StoreProductPriceRepository(context);
         var storeRepo = new StoreRepository(context);
-        var productRepo = new ProductRepository(context);
+        var productRepo = new ProductRepository(context, TestCache.Instance);
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
@@ -390,8 +399,8 @@ public class StoreProductPriceServiceTests
         context.Products.Add(product);
         await context.SaveChangesAsync();
 
-        var resolver = new StoreProductPriceResolver(context);
-        var productRepo2 = new ProductRepository(context);
+        var resolver = new StoreProductPriceResolver(context, TestCache.Instance);
+        var productRepo2 = new ProductRepository(context, TestCache.Instance);
         var storeProductRepo2 = new StoreProductRepository(context);
         var inventoryRepo2 = new StoreInventoryRepository(context);
         var priceRepo2 = new StoreProductPriceRepository(context);
@@ -442,8 +451,8 @@ public class StoreProductPriceServiceTests
         context.Products.Add(product);
         await context.SaveChangesAsync();
 
-        var resolver = new StoreProductPriceResolver(context);
-        var productRepo2 = new ProductRepository(context);
+        var resolver = new StoreProductPriceResolver(context, TestCache.Instance);
+        var productRepo2 = new ProductRepository(context, TestCache.Instance);
         var storeProductRepo2 = new StoreProductRepository(context);
         var inventoryRepo2 = new StoreInventoryRepository(context);
         var priceRepo2 = new StoreProductPriceRepository(context);
@@ -508,12 +517,12 @@ public class StoreProductPriceServiceTests
         });
         await context.SaveChangesAsync();
 
-        var resolver = new StoreProductPriceResolver(context);
+        var resolver = new StoreProductPriceResolver(context, TestCache.Instance);
         var spRepo = new StoreProductRepository(context);
         var invRepo = new StoreInventoryRepository(context);
         var priceRepo = new StoreProductPriceRepository(context);
         var storeRepo = new StoreRepository(context);
-        var prodRepo = new ProductRepository(context);
+        var prodRepo = new ProductRepository(context, TestCache.Instance);
         var uow = new UnitOfWork(context);
         var service = new StoreProductService(spRepo, invRepo, priceRepo, storeRepo, prodRepo, uow);
 
