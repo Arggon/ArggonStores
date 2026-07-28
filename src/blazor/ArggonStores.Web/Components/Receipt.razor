@@ -7,6 +7,13 @@
 {
     <div id="pos-receipt" class="fixed inset-0 z-50 bg-surface-container flex flex-col items-center justify-center p-4">
         <div class="bg-surface-container-lowest p-6 shadow-xl rounded-md w-full max-w-5xl max-h-[90vh] flex flex-col items-stretch overflow-hidden">
+            @if (IsPreview)
+            {
+                <div class="mb-4 px-4 py-3 bg-warn/10 border-2 border-warn rounded-lg text-center">
+                    <span class="material-symbols-outlined text-warn text-lg align-middle mr-1">preview</span>
+                    <span class="text-sm font-bold text-warn">SOLO VISTA PREVIA — VENTA NO REGISTRADA</span>
+                </div>
+            }
             @if (pdfLoading)
             {
                 <div class="flex flex-col items-center justify-center py-12">
@@ -37,7 +44,7 @@
                         Descargar PDF
                     </button>
                     <button type="button" class="flex-1 inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-primary text-on-primary hover:bg-primary-container" @onclick="OnNewSale">
-                        Nueva Venta
+                        @(IsPreview ? "Cerrar Vista Previa" : "Nueva Venta")
                     </button>
                 </div>
             </div>
@@ -51,6 +58,12 @@
 
     [Parameter]
     public EventCallback OnNewSale { get; set; }
+
+    [Parameter]
+    public bool IsPreview { get; set; }
+
+    [Parameter]
+    public byte[]? PreviewPdfBytes { get; set; }
 
     private string? pdfUrl;
     private bool pdfLoading;
@@ -104,7 +117,15 @@
 
         try
         {
-            var bytes = await ApiClient.GetRawAsync($"/api/sales/{Sale.Id}/receipt");
+            byte[] bytes;
+            if (PreviewPdfBytes is not null)
+            {
+                bytes = PreviewPdfBytes;
+            }
+            else
+            {
+                bytes = await ApiClient.GetRawAsync($"/api/sales/{Sale.Id}/receipt");
+            }
             if (bytes.Length == 0)
             {
                 pdfError = "Error al cargar el recibo.";
@@ -166,7 +187,8 @@
         try
         {
             var module = await GetPdfModuleAsync();
-            await module.InvokeVoidAsync("downloadFromBlobUrl", pdfUrl, $"recibo-{Sale?.ReceiptNumber}.pdf");
+            var filename = IsPreview ? "recibo-preview.pdf" : $"recibo-{Sale?.ReceiptNumber}.pdf";
+            await module.InvokeVoidAsync("downloadFromBlobUrl", pdfUrl, filename);
         }
         catch { }
     }

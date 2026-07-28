@@ -28,4 +28,6 @@ public interface IApiClient : IDisposable
 
     /// <summary>Sends an authenticated GET request and returns raw bytes (for file downloads like PDFs).</summary>
     Task<byte[]> GetRawAsync(string url);
+    /// <summary>Sends an authenticated POST request with a JSON body and returns raw bytes.</summary>
+    Task<byte[]> PostRawAsync(string url, object body);
 }

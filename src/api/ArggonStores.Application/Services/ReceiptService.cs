@@ -61,6 +61,8 @@ public class ReceiptService : IReceiptService
 
     private static byte[] BuildReceiptPdf(Domain.Entities.Sale sale, Domain.Entities.Store store)
     {
+        var isPreview = sale.ReceiptNumber == "PREVIEW";
+
         return Document.Create(container =>
         {
             container.Page(page =>
@@ -72,6 +74,14 @@ public class ReceiptService : IReceiptService
                 page.Content().Column(col =>
                 {
                     col.Spacing(2);
+
+                    if (isPreview)
+                    {
+                        col.Item().Background(Colors.Yellow.Lighten4).Padding(3).AlignCenter().Text(text =>
+                        {
+                            text.Span("SOLO VISTA PREVIA — VENTA NO REGISTRADA").FontSize(7).Bold().FontColor(Colors.Red.Medium);
+                        });
+                    }
 
                     col.Item().AlignCenter().Text(store.Name).Bold().FontSize(12);
                     col.Item().AlignCenter().Text(store.Address).FontSize(7);
