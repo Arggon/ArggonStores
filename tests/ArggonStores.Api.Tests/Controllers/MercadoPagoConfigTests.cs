@@ -1,7 +1,6 @@
 using System.Net;
 using System.Net.Http.Json;
 using ArggonStores.Shared;
-using ArggonStores.Application.DTOs;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;

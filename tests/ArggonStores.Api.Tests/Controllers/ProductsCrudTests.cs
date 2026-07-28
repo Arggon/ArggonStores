@@ -1,4 +1,6 @@
 using System.IdentityModel.Tokens.Jwt;
+using ArggonStores.Shared.Products;
+using ArggonStores.Application.Products;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
@@ -6,7 +8,6 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Shared;
-using ArggonStores.Application.DTOs;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;

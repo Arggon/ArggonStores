@@ -1,4 +1,5 @@
 using Microsoft.JSInterop.Infrastructure;
+using ArggonStores.Shared.Products;
 using System.Reflection;
 using System.Text.Json;
 

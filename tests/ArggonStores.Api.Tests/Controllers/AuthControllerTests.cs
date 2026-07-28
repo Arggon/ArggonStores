@@ -1,10 +1,11 @@
 using System.Net;
+using ArggonStores.Shared.Auth;
+using ArggonStores.Application.Auth;
 using System.Net.Http.Json;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Shared;
-using ArggonStores.Application.DTOs;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;

@@ -6,7 +6,7 @@ namespace ArggonStores.Tests.Build;
 public class SharedProjectTests
 {
     private static readonly string SharedProjectPath = Path.GetFullPath(
-        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "shared", "ArggonStores.Shared", "ArggonStores.Shared.csproj"));
+        Path.Combine(AppContext.BaseDirectory, "..", "..", "..", "..", "..", "src", "shared", "ArggonStores.Shared", "ArggonStores.Shared.csproj"));
 
     [Fact]
     public void SharedProject_HasNoNuGetPackageReferences()

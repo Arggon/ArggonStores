@@ -1,6 +1,5 @@
-using ArggonStores.Shared;
-using ArggonStores.Application.DTOs;
-using ArggonStores.Application.Services;
+using ArggonStores.Application.Products;
+using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;

@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using ArggonStores.Shared.Products;
 
 namespace ArggonStores.Web.Tests.Components;
 
