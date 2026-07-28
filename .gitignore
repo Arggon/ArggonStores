@@ -5,6 +5,7 @@ obj/
 *.user
 *.suo
 .vs/
+*.lscache
 
 # Node.js
 node_modules/
