@@ -1,5 +1,5 @@
-using ArggonStores.Shared;
 using ArggonStores.Web.Services.Abstractions;
+using ArggonStores.Shared.Products;
 
 namespace ArggonStores.Web.Services;
 

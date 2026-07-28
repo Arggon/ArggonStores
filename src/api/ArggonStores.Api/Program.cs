@@ -1,4 +1,15 @@
 using System.Net;
+using ArggonStores.Application.Auth;
+using ArggonStores.Application.Cart;
+using ArggonStores.Application.Categories;
+using ArggonStores.Application.Dashboard;
+using ArggonStores.Application.Inventory;
+using ArggonStores.Application.Marketplace;
+using ArggonStores.Application.Orders;
+using ArggonStores.Application.Payments;
+using ArggonStores.Application.Products;
+using ArggonStores.Application.Sales;
+using ArggonStores.Application.Stores;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -7,8 +18,6 @@ using Microsoft.AspNetCore.RateLimiting;
 using ArggonStores.Api.HealthChecks;
 using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Services;
-using ArggonStores.Application.Abstractions;
-using ArggonStores.Application.Services;
 using Npgsql;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Data;
@@ -22,32 +31,11 @@ using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
-using OpenTelemetry.Logs;
-using OpenTelemetry.Resources;
-using OpenTelemetry.Trace;
-
 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls13;
 
 var builder = WebApplication.CreateBuilder(args);
 
-// ── OpenTelemetry ──
-var serviceName = "arggonstores-api";
-var serviceVersion = typeof(Program).Assembly.GetName().Version?.ToString() ?? "unknown";
-
-builder.Logging.AddOpenTelemetry(options => options.AddOtlpExporter());
-builder.Services.AddOpenTelemetry()
-    .ConfigureResource(resource => resource
-        .AddService(serviceName: serviceName, serviceVersion: serviceVersion)
-        .AddAttributes(new Dictionary<string, object>
-        {
-            ["deployment.environment"] = builder.Environment.EnvironmentName
-        }))
-    .WithTracing(t => t
-        .AddAspNetCoreInstrumentation()
-        .AddHttpClientInstrumentation()
-        .AddEntityFrameworkCoreInstrumentation()
-        .AddOtlpExporter())
-    .WithLogging(l => l.AddOtlpExporter());
+builder.AddServiceDefaults();
 
 builder.WebHost.ConfigureKestrel(options =>
 {
@@ -283,7 +271,7 @@ builder.Services.AddHostedService<RefreshTokenCleanupService>();
 
 // Application services
 builder.Services.AddScoped<RefreshTokenService>();
-builder.Services.AddScoped<IAuthService, ArggonStores.Application.Services.AuthService>();
+builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IStorefrontProductService, StorefrontProductService>();
 builder.Services.AddScoped<ICartService, CartService>();
@@ -323,7 +311,7 @@ if (!string.IsNullOrWhiteSpace(mercadoPagoAccessToken))
         throw new InvalidOperationException(
             "MercadoPago AccessToken has placeholder value. Set MERCADOPAGO_ACCESS_TOKEN to a valid token.");
     }
-    MercadoPagoConfig.AccessToken = mercadoPagoAccessToken;
+    MercadoPago.Config.MercadoPagoConfig.AccessToken = mercadoPagoAccessToken;
 }
 else if (isProduction)
 {

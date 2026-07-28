@@ -1,7 +1,9 @@
 using System.Security.Claims;
-using ArggonStores.Application.Abstractions;
+using ArggonStores.Shared.Payment;
+using ArggonStores.Shared.Products;
+using ArggonStores.Application.Payments;
+using ArggonStores.Application.Sales;
 using ArggonStores.Shared;
-using ArggonStores.Application.DTOs;
 using ArggonStores.Domain.Abstractions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;

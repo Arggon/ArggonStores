@@ -1,8 +1,9 @@
 using System.Collections.Concurrent;
+using ArggonStores.Application.Orders;
+using ArggonStores.Application.Payments;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ArggonStores.Application.Abstractions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Enums;
 using DomainPaymentStatus = ArggonStores.Domain.Enums.PaymentStatus;
@@ -135,7 +136,7 @@ public class MercadoPagoWebhookController : ControllerBase
     {
         try
         {
-            MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
+            MercadoPago.Config.MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
             var client = new PaymentClient();
             return await client.GetAsync(Convert.ToInt64(paymentId));
         }

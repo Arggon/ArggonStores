@@ -1,7 +1,11 @@
-using ArggonStores.Application.Abstractions;
-using ArggonStores.Shared;
-using ArggonStores.Application.DTOs;
-using ArggonStores.Application.Services;
+using ArggonStores.Application.Cart;
+using ArggonStores.Shared.Products;
+using ArggonStores.Shared.Sales;
+using ArggonStores.Shared.Store;
+using ArggonStores.Application.Orders;
+using ArggonStores.Application.Payments;
+using ArggonStores.Application.Products;
+using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Enums;
