@@ -69,7 +69,7 @@
                                     @ref="inputRef"
                                     class="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0"
                                     type="number"
-                                    value="@draftWeight"
+                                    value="@(draftWeight > 0 ? draftWeight.ToString("0.0") : "")"
                                     @oninput="HandleInputChange"
                                     @onkeydown="HandleInputKeyDown"
                                     placeholder="0"
@@ -133,6 +133,7 @@
 
     private IAsyncDisposable? _shortcutHandle;
     private string draftWeight = "";
+    private decimal draftWeight;
     private string? error;
     private ElementReference inputRef;
     private bool shouldFocus;
@@ -140,8 +141,7 @@
     private Guid? lastProductId;
 
     private decimal unitPrice => Product?.Price ?? 0;
-    private decimal numericWeight => decimal.TryParse(draftWeight, out var w) ? w : 0;
-    private decimal estimatedSubtotal => numericWeight > 0 ? numericWeight * unitPrice : 0;
+    private decimal estimatedSubtotal => draftWeight > 0 ? draftWeight * unitPrice : 0;
     private bool inStock => Product?.Stock > 0;
 
     protected override void OnParametersSet()
@@ -151,7 +151,7 @@
 
         if (opening || (Show && productChanged))
         {
-            draftWeight = "";
+            draftWeight = 0;
             error = null;
             shouldFocus = true;
             lastProductId = Product?.Id;
@@ -171,28 +171,26 @@
 
     private void HandleIncrement()
     {
-        var current = decimal.TryParse(draftWeight, out var d) ? d : 0;
-        draftWeight = (current + 0.1m).ToString("0.0");
+        draftWeight = Math.Round(draftWeight + 0.1m, 1);
         error = null;
     }
 
     private void HandleDecrement()
     {
-        var current = decimal.TryParse(draftWeight, out var d) ? d : 0;
-        var next = Math.Max(0, current - 0.1m);
-        draftWeight = next > 0 ? next.ToString("0.0") : "";
+        draftWeight = Math.Max(0, Math.Round(draftWeight - 0.1m, 1));
         error = null;
     }
 
     private void HandleInputChange(ChangeEventArgs e)
     {
-        draftWeight = e.Value?.ToString() ?? "";
+        var value = e.Value?.ToString() ?? "";
+        decimal.TryParse(value, out draftWeight);
         error = null;
     }
 
     private async Task HandleAddToCart()
     {
-        var validationMessage = ValidateWeight(numericWeight);
+        var validationMessage = ValidateWeight(draftWeight);
         if (!string.IsNullOrEmpty(validationMessage))
         {
             error = validationMessage;
@@ -200,7 +198,7 @@
         }
 
         error = null;
-        await OnConfirm.InvokeAsync(numericWeight);
+        await OnConfirm.InvokeAsync(draftWeight);
     }
 
     private async Task OnCancelInternal()

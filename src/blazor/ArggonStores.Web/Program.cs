@@ -39,6 +39,7 @@ builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IPaymentPreferenceService, PaymentPreferenceService>();
 builder.Services.AddScoped<IBarcodeScanService, BarcodeScanService>();
 builder.Services.AddScoped<IKeyboardShortcutService, KeyboardShortcutService>();
+builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();
 
 var host = builder.Build();
 
