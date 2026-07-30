@@ -170,15 +170,6 @@
         _ = CartState.SelectNext();
     }
 
-    private void OnEscape(object? sender, EventArgs e)
-    {
-        if (mobileSidebarOpen)
-        {
-            mobileSidebarOpen = false;
-            StateHasChanged();
-        }
-    }
-
     private async void OnDelete(object? sender, EventArgs e)
     {
         await CartState.RemoveSelected();
@@ -209,13 +200,27 @@
         Navigation.NavigateTo("/inventory");
     }
 
+    private IAsyncDisposable? _escapeHandle;
+
     protected override async Task OnInitializedAsync()
     {
         KeyboardShortcutService.CtrlNumber += OnCtrlNumber;
         KeyboardShortcutService.ArrowUp += OnArrowUp;
         KeyboardShortcutService.ArrowDown += OnArrowDown;
         KeyboardShortcutService.Delete += OnDelete;
-        KeyboardShortcutService.Escape += OnEscape;
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ =>
+            {
+                if (mobileSidebarOpen)
+                {
+                    mobileSidebarOpen = false;
+                    StateHasChanged();
+                }
+                return Task.CompletedTask;
+            },
+            priority: 10,
+            canExecute: () => mobileSidebarOpen);
         BarcodeScanService.ScanSucceeded += OnScanSucceeded;
         AuthState.OnChange += StateHasChanged;
         await AuthState.InitializeAsync();
@@ -240,7 +245,8 @@
         KeyboardShortcutService.ArrowUp -= OnArrowUp;
         KeyboardShortcutService.ArrowDown -= OnArrowDown;
         KeyboardShortcutService.Delete -= OnDelete;
-        KeyboardShortcutService.Escape -= OnEscape;
+        if (_escapeHandle != null)
+            await _escapeHandle.DisposeAsync();
         BarcodeScanService.ScanSucceeded -= OnScanSucceeded;
         AuthState.OnChange -= StateHasChanged;
         await BarcodeScanService.StopListeningAsync();

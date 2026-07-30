@@ -428,22 +428,20 @@ else
 
     private static string FormatMoney(decimal value) => $"${value:N2}";
 
-    private void OnEscapeKey(object? sender, EventArgs e)
-    {
-        _ = InvokeAsync(() =>
-        {
-            if (showCardPayment) { showCardPayment = false; StateHasChanged(); }
-            else if (showPaymentMethodModal) { showPaymentMethodModal = false; StateHasChanged(); }
-            else if (showPayModal) { showPayModal = false; StateHasChanged(); }
-            else if (showWeightModal) { showWeightModal = false; StateHasChanged(); }
-            else if (showUnitModal) { showUnitModal = false; StateHasChanged(); }
-        });
-    }
+    private IAsyncDisposable? _escapeHandle;
 
     protected override async Task OnInitializedAsync()
     {
         BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
-        KeyboardShortcutService.Escape += OnEscapeKey;
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            async _ => await InvokeAsync(() =>
+            {
+                if (showCardPayment) { showCardPayment = false; StateHasChanged(); }
+                else if (showPaymentMethodModal) { showPaymentMethodModal = false; StateHasChanged(); }
+                else if (showPayModal) { showPayModal = false; StateHasChanged(); }
+            }),
+            priority: 50);
     }
 
     private async void OnBarcodeScanned(object? sender, string barcode)
@@ -481,6 +479,7 @@ else
     public async ValueTask DisposeAsync()
     {
         BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
-        KeyboardShortcutService.Escape -= OnEscapeKey;
+        if (_escapeHandle != null)
+            await _escapeHandle.DisposeAsync();
     }
 }

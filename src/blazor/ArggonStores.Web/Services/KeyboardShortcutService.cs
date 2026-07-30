@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.AspNetCore.Components.Web;
 
 namespace ArggonStores.Web.Services;
 
@@ -8,6 +9,8 @@ public class KeyboardShortcutService : IKeyboardShortcutService
 {
     private readonly IJSRuntime _js;
     private readonly ILogger<KeyboardShortcutService> _logger;
+    private readonly CommandRegistry _registry = new();
+    private int _commandCounter;
     private IJSObjectReference? _module;
     private bool _isListening;
     private bool _disposed;
@@ -22,6 +25,19 @@ public class KeyboardShortcutService : IKeyboardShortcutService
     {
         _js = js;
         _logger = logger;
+    }
+
+    public async Task<IAsyncDisposable> RegisterAsync(
+        KeyBinding binding,
+        Func<KeyboardEventArgs, Task> handler,
+        int priority = 0,
+        Func<bool>? canExecute = null)
+    {
+        var id = $"cmd_{Interlocked.Increment(ref _commandCounter)}";
+        var command = new DelegatedCommand(id, binding, priority, handler, canExecute ?? (() => true));
+        _registry.Register(command);
+
+        return new UnregisterDisposable(_registry, id);
     }
 
     public async Task StartListeningAsync()
@@ -66,7 +82,13 @@ public class KeyboardShortcutService : IKeyboardShortcutService
     public void OnDelete() => Delete?.Invoke(this, EventArgs.Empty);
 
     [JSInvokable]
-    public void OnEscape() => Escape?.Invoke(this, EventArgs.Empty);
+    public async Task OnEscape()
+    {
+        var args = new KeyboardEventArgs { Key = "Escape" };
+        var consumed = await _registry.DispatchAsync(args);
+        if (!consumed)
+            Escape?.Invoke(this, EventArgs.Empty);
+    }
 
     public async ValueTask DisposeAsync()
     {
@@ -81,6 +103,49 @@ public class KeyboardShortcutService : IKeyboardShortcutService
         {
             try { await _module.DisposeAsync(); }
             catch (Exception ex) { _logger.LogWarning(ex, "Failed to dispose keyboard shortcut module"); }
+        }
+    }
+
+    private class DelegatedCommand : IKeyboardCommand
+    {
+        public string Id { get; }
+        public KeyBinding KeyBinding { get; }
+        public int Priority { get; }
+        private readonly Func<KeyboardEventArgs, Task> _handler;
+        private readonly Func<bool> _canExecute;
+
+        public DelegatedCommand(string id, KeyBinding binding, int priority,
+            Func<KeyboardEventArgs, Task> handler, Func<bool> canExecute)
+        {
+            Id = id;
+            KeyBinding = binding;
+            Priority = priority;
+            _handler = handler;
+            _canExecute = canExecute;
+        }
+
+        public bool CanExecute() => _canExecute();
+        public Task ExecuteAsync(KeyboardEventArgs args) => _handler(args);
+    }
+
+    private class UnregisterDisposable : IAsyncDisposable
+    {
+        private readonly CommandRegistry _registry;
+        private readonly string _commandId;
+        private bool _disposed;
+
+        public UnregisterDisposable(CommandRegistry registry, string commandId)
+        {
+            _registry = registry;
+            _commandId = commandId;
+        }
+
+        public ValueTask DisposeAsync()
+        {
+            if (_disposed) return ValueTask.CompletedTask;
+            _disposed = true;
+            _registry.Unregister(_commandId);
+            return ValueTask.CompletedTask;
         }
     }
 }
