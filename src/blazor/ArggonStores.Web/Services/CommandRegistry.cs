@@ -6,17 +6,17 @@ namespace ArggonStores.Web.Services;
 
 public class CommandRegistry
 {
-    private readonly ConcurrentDictionary<string, SortedList<int, IKeyboardCommand>> _bindings = new();
+    private readonly ConcurrentDictionary<string, List<IKeyboardCommand>> _bindings = new();
 
     public void Register(IKeyboardCommand command)
     {
         var list = _bindings.GetOrAdd(
             command.KeyBinding.ToString(),
-            _ => new SortedList<int, IKeyboardCommand>(new DescendingComparer()));
+            _ => new List<IKeyboardCommand>());
 
         lock (list)
         {
-            list[command.Priority] = command;
+            list.Add(command);
         }
     }
 
@@ -27,9 +27,7 @@ public class CommandRegistry
             var list = kvp.Value;
             lock (list)
             {
-                var toRemove = list.Where(x => x.Value.Id == commandId).Select(x => x.Key).ToList();
-                foreach (var key in toRemove)
-                    list.Remove(key);
+                list.RemoveAll(x => x.Id == commandId);
 
                 if (list.Count == 0)
                     _bindings.TryRemove(kvp.Key, out _);
@@ -44,11 +42,10 @@ public class CommandRegistry
 
         lock (list)
         {
-            foreach (var kvp in list)
+            foreach (var command in list.OrderByDescending(c => c.Priority))
             {
-                if (kvp.Value.CanExecute())
+                if (command.CanExecute())
                 {
-                    var command = kvp.Value;
                     _ = command.ExecuteAsync(args);
                     return true;
                 }
@@ -58,8 +55,4 @@ public class CommandRegistry
         return false;
     }
 
-    private class DescendingComparer : IComparer<int>
-    {
-        public int Compare(int x, int y) => y.CompareTo(x);
-    }
 }
