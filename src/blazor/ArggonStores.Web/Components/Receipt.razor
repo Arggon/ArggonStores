@@ -1,7 +1,9 @@
+@implements IAsyncDisposable
 @inject IJSRuntime JSRuntime
 @inject IReceiptPrintService ReceiptPrintService
 @inject IStoreService StoreService
 @inject IApiClient ApiClient
+@inject IKeyboardShortcutService KeyboardShortcutService
 
 @if (Sale != null)
 {
@@ -72,6 +74,17 @@
     private IJSObjectReference? _pdfModule;
     private byte[]? _pdfBytes;
     private bool _renderPending;
+
+    private IAsyncDisposable? _escapeHandle;
+
+    protected override async Task OnInitializedAsync()
+    {
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            async _ => await InvokeAsync(OnNewSale.InvokeAsync),
+            priority: 90,
+            canExecute: () => Sale != null);
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -195,6 +208,9 @@
 
     public async ValueTask DisposeAsync()
     {
+        if (_escapeHandle is not null)
+            await _escapeHandle.DisposeAsync();
+
         if (pdfUrl is not null)
         {
             try
