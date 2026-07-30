@@ -440,7 +440,8 @@ else
                 if (showCardPayment) { showCardPayment = false; StateHasChanged(); }
                 else if (showPaymentMethodModal) { showPaymentMethodModal = false; StateHasChanged(); }
                 else if (showPayModal) { showPayModal = false; StateHasChanged(); }
-            }));
+            }),
+            priority: 50);
     }
 
     private async void OnBarcodeScanned(object? sender, string barcode)
