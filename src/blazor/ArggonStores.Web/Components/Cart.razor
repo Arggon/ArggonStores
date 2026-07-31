@@ -38,8 +38,8 @@
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" @onclick="() => Decrement(index)">
                                         <span class="text-lg font-bold">−</span>
                                     </button>
-                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@(item.UnitType == "Weight" ? 0.1m : 1m)" min="0" />
-                                    <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" @onclick="() => Increment(index)">
+                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@(item.UnitType == "Weight" ? 0.1m : 1m)" min="0" max="@GetInputMax(item)" />
+                                    <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" @onclick="() => Increment(index)" disabled="@(GetStockCap(item) <= item.Quantity)">
                                         <span class="text-lg font-bold">+</span>
                                     </button>
                                 </div>
@@ -87,6 +87,14 @@
 
     private string GetDisplayValue(CartItem item) => item.UnitType == "Weight" ? (item.Weight?.ToString() ?? "0") : item.Quantity.ToString();
 
+    private int GetStockCap(CartItem item)
+    {
+        if (item.UnitType == "Weight") return int.MaxValue;
+        return Math.Max(item.Quantity, (int)Math.Floor(item.Stock));
+    }
+
+    private int? GetInputMax(CartItem item) => item.UnitType == "Weight" ? null : GetStockCap(item);
+
     private void Increment(int index)
     {
         var item = CartState.Items[index];
@@ -94,7 +102,7 @@
         {
             CartState.UpdateQuantity(index, (item.Weight ?? 0) + 0.5m);
         }
-        else
+        else if (item.Quantity < GetStockCap(item))
         {
             CartState.UpdateQuantity(index, item.Quantity + 1);
         }

@@ -37,7 +37,7 @@ public class CartStateTest
         field?.SetValue(null, null);
     }
 
-    private static ProductDto MakeProduct(Guid? id = null, string unitType = "Unit", decimal price = 10m, decimal taxRate = 0.21m)
+    private static ProductDto MakeProduct(Guid? id = null, string unitType = "Unit", decimal price = 10m, decimal taxRate = 0.21m, decimal stock = 100m)
     {
         return new ProductDto
         {
@@ -47,7 +47,7 @@ public class CartStateTest
             UnitType = unitType,
             Price = price,
             TaxRate = taxRate,
-            Stock = 100,
+            Stock = stock,
             MinStock = 5,
         };
     }
@@ -207,6 +207,70 @@ public class CartStateTest
         await _cartState.UpdateQuantity(0, 0);
 
         Assert.Empty(_cartState.Items);
+    }
+
+    [Fact]
+    public async Task AddItem_SetsStockSnapshot()
+    {
+        var product = MakeProduct(stock: 5m);
+
+        await _cartState.AddItem(product);
+
+        Assert.Equal(5m, _cartState.Items[0].Stock);
+    }
+
+    [Fact]
+    public async Task AddItem_Merge_RefreshesStockSnapshot()
+    {
+        var productId = Guid.NewGuid();
+        var first = MakeProduct(id: productId, stock: 5m);
+        var restocked = MakeProduct(id: productId, stock: 8m);
+        await _cartState.AddItem(first);
+
+        await _cartState.AddItem(restocked);
+
+        Assert.Single(_cartState.Items);
+        Assert.Equal(2, _cartState.Items[0].Quantity);
+        Assert.Equal(8m, _cartState.Items[0].Stock);
+    }
+
+    [Fact]
+    public async Task AddItem_Merge_ClampsQuantityToStock()
+    {
+        var product = MakeProduct(stock: 5m);
+        await _cartState.AddItem(product, quantity: 3);
+
+        await _cartState.AddItem(product, quantity: 5);
+
+        Assert.Single(_cartState.Items);
+        Assert.Equal(5, _cartState.Items[0].Quantity);
+    }
+
+    [Fact]
+    public async Task UpdateQuantity_UnitItem_ClampsToStock()
+    {
+        var product = MakeProduct(stock: 5m);
+        await _cartState.AddItem(product);
+
+        await _cartState.UpdateQuantity(0, 10);
+
+        Assert.Equal(5, _cartState.Items[0].Quantity);
+        Assert.Equal(50m, _cartState.Items[0].LineTotal);
+    }
+
+    [Fact]
+    public async Task UpdateQuantity_LegacyZeroStock_BlocksIncreaseOnly()
+    {
+        var product = MakeProduct(stock: 5m);
+        await _cartState.AddItem(product);
+        await _cartState.UpdateQuantity(0, 3);
+        _cartState.Items[0].Stock = 0;
+
+        await _cartState.UpdateQuantity(0, 5);
+        Assert.Equal(3, _cartState.Items[0].Quantity);
+
+        await _cartState.UpdateQuantity(0, 1);
+        Assert.Equal(1, _cartState.Items[0].Quantity);
     }
 
     [Fact]

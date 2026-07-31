@@ -52,7 +52,9 @@ public class CartState : ICartState
             if (existingIndex >= 0)
             {
                 var item = _items[existingIndex];
-                var newQuantity = item.Quantity + quantity;
+                item.Stock = product.Stock;
+                var maxQuantity = Math.Max(item.Quantity, (int)Math.Floor(product.Stock));
+                var newQuantity = Math.Min(item.Quantity + quantity, maxQuantity);
                 item.Quantity = newQuantity;
                 item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
                 await PersistAsync();
@@ -71,6 +73,7 @@ public class CartState : ICartState
             TaxRate = product.TaxRate,
             Quantity = product.UnitType == "Weight" ? 1 : quantity,
             Weight = product.UnitType == "Weight" ? weight : null,
+            Stock = product.Stock,
             LineTotal = CalculateLineTotal(unitPrice, measuredQuantity)
         });
 
@@ -143,8 +146,15 @@ public class CartState : ICartState
         }
         else
         {
-            item.Quantity = (int)qty;
-            item.LineTotal = CalculateLineTotal(item.UnitPrice, (int)qty);
+            var maxQuantity = Math.Max(item.Quantity, (int)Math.Floor(item.Stock));
+            var newQuantity = Math.Min((int)qty, maxQuantity);
+            if (newQuantity <= 0)
+            {
+                await RemoveItem(index);
+                return;
+            }
+            item.Quantity = newQuantity;
+            item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
         }
 
         await PersistAsync();

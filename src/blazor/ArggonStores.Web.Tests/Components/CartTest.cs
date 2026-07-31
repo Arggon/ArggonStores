@@ -2,7 +2,7 @@ namespace ArggonStores.Web.Tests.Components;
 
 public class CartTest : TestContext
 {
-    private static CartItem MakeItem(Guid? id = null, string unitType = "Unit", decimal price = 10m, int qty = 1, decimal? weight = null)
+    private static CartItem MakeItem(Guid? id = null, string unitType = "Unit", decimal price = 10m, int qty = 1, decimal? weight = null, decimal stock = 100m)
     {
         var item = new CartItem
         {
@@ -15,6 +15,7 @@ public class CartTest : TestContext
             LineTotal = price * (unitType == "Weight" ? (weight ?? 1m) : qty),
             Barcode = "123456",
             TaxRate = 0.21m,
+            Stock = stock,
         };
         return item;
     }
@@ -98,6 +99,84 @@ public class CartTest : TestContext
         incrementBtn.Click();
 
         cartState.Verify(x => x.UpdateQuantity(0, 2m), Times.Once);
+    }
+
+    [Fact]
+    public void IncrementButton_UnitItemAtStockCap_IsDisabledAndDoesNotIncrease()
+    {
+        var items = new List<CartItem> { MakeItem(qty: 5, stock: 5m) }.AsReadOnly();
+        var cartState = new Mock<ICartState>();
+        cartState.SetupGet(x => x.Items).Returns(items);
+        cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+
+        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+
+        var incrementBtn = cut.FindAll("button").First(b => b.TextContent.Trim() == "+");
+        Assert.NotNull(incrementBtn.GetAttribute("disabled"));
+        incrementBtn.Click();
+
+        cartState.Verify(x => x.UpdateQuantity(It.IsAny<int>(), It.IsAny<decimal>()), Times.Never);
+    }
+
+    [Fact]
+    public void IncrementButton_UnitItemBelowStockCap_Increments()
+    {
+        var items = new List<CartItem> { MakeItem(qty: 3, stock: 5m) }.AsReadOnly();
+        var cartState = new Mock<ICartState>();
+        cartState.SetupGet(x => x.Items).Returns(items);
+        cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+
+        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+
+        var incrementBtn = cut.FindAll("button").First(b => b.TextContent.Trim() == "+");
+        Assert.Null(incrementBtn.GetAttribute("disabled"));
+        incrementBtn.Click();
+
+        cartState.Verify(x => x.UpdateQuantity(0, 4m), Times.Once);
+    }
+
+    [Fact]
+    public void QuantityInput_AboveStockCap_ForwardsValueToCartState()
+    {
+        var items = new List<CartItem> { MakeItem(qty: 1, stock: 5m) }.AsReadOnly();
+        var cartState = new Mock<ICartState>();
+        cartState.SetupGet(x => x.Items).Returns(items);
+        cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+
+        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+
+        var input = cut.Find("input[type='number']");
+        input.Change("10");
+
+        cartState.Verify(x => x.UpdateQuantity(0, 10m), Times.Once);
+    }
+
+    [Fact]
+    public void QuantityInput_HasMaxAttributeSetToStockCap()
+    {
+        var items = new List<CartItem> { MakeItem(qty: 1, stock: 5m) }.AsReadOnly();
+        var cartState = new Mock<ICartState>();
+        cartState.SetupGet(x => x.Items).Returns(items);
+        cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+
+        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+
+        var input = cut.Find("input[type='number']");
+        Assert.Equal("5", input.GetAttribute("max"));
+    }
+
+    [Fact]
+    public void QuantityInput_WeightItem_HasNoMaxAttribute()
+    {
+        var items = new List<CartItem> { MakeItem(unitType: "Weight", price: 5m, weight: 1m, stock: 5m) }.AsReadOnly();
+        var cartState = new Mock<ICartState>();
+        cartState.SetupGet(x => x.Items).Returns(items);
+        cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+
+        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+
+        var input = cut.Find("input[type='number']");
+        Assert.Null(input.GetAttribute("max"));
     }
 
     [Fact]
