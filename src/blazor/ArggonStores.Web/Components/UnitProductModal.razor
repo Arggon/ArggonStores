@@ -60,6 +60,7 @@
                                 value="@quantity"
                                 @oninput="HandleQuantityChange"
                                 @onkeydown="HandleInputKeyDown"
+                                onfocus="this.select()"
                                 min="1"
                                 max="@maxQuantity"
                                 step="1" />
