@@ -1,20 +1,37 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 
 namespace ArggonStores.Infrastructure.Repositories;
 
 public class StoreProductPriceResolver : IStoreProductPriceResolver
 {
     private readonly PosDbContext _context;
+    private readonly IDistributedCache _cache;
+    private static readonly DistributedCacheEntryOptions CacheOptions = new()
+    {
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(30)
+    };
 
-    public StoreProductPriceResolver(PosDbContext context)
+    public StoreProductPriceResolver(PosDbContext context, IDistributedCache cache)
     {
         _context = context;
+        _cache = cache;
     }
 
     public async Task<decimal> GetPriceAsync(Guid productId, Guid? storeId)
     {
+        var cacheKey = $"cache:price:{productId}:{storeId?.ToString() ?? "default"}";
+
+        var cached = await _cache.GetStringAsync(cacheKey);
+        if (cached is not null && decimal.TryParse(cached, out var cachedPrice))
+            return cachedPrice;
+
+        decimal price;
         if (storeId.HasValue)
         {
             var storePrice = await _context.StoreProductPrices
@@ -24,16 +41,17 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
                 .FirstOrDefaultAsync();
 
             if (storePrice.HasValue)
-                return storePrice.Value;
+                price = storePrice.Value;
+            else
+                price = await GetBasePriceAsync(productId);
+        }
+        else
+        {
+            price = await GetBasePriceAsync(productId);
         }
 
-        var basePrice = await _context.Products
-            .AsNoTracking()
-            .Where(p => p.Id == productId)
-            .Select(p => (decimal?)p.Price)
-            .FirstOrDefaultAsync();
-
-        return basePrice ?? 0m;
+        await _cache.SetStringAsync(cacheKey, price.ToString(), CacheOptions);
+        return price;
     }
 
     public async Task<Dictionary<Guid, decimal>> GetPricesAsync(IEnumerable<Guid> productIds, Guid? storeId)
@@ -41,6 +59,15 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         var ids = productIds.Distinct().ToList();
         if (ids.Count == 0)
             return new Dictionary<Guid, decimal>();
+
+        var cacheKey = BuildPricesCacheKey(ids, storeId);
+        var cached = await _cache.GetStringAsync(cacheKey);
+        if (cached is not null)
+        {
+            var deserialized = JsonSerializer.Deserialize<Dictionary<Guid, decimal>>(cached);
+            if (deserialized is not null)
+                return deserialized;
+        }
 
         var result = new Dictionary<Guid, decimal>();
 
@@ -69,6 +96,36 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
             }
         }
 
+        var serialized = JsonSerializer.Serialize(result);
+        await _cache.SetStringAsync(cacheKey, serialized, CacheOptions);
         return result;
+    }
+
+    public async Task InvalidatePriceCacheAsync(Guid productId, Guid? storeId)
+    {
+        await _cache.RemoveAsync($"cache:price:{productId}:{storeId?.ToString() ?? "default"}");
+    }
+
+    public async Task InvalidateAllPriceCachesAsync()
+    {
+    }
+
+    private async Task<decimal> GetBasePriceAsync(Guid productId)
+    {
+        var basePrice = await _context.Products
+            .AsNoTracking()
+            .Where(p => p.Id == productId)
+            .Select(p => (decimal?)p.Price)
+            .FirstOrDefaultAsync();
+
+        return basePrice ?? 0m;
+    }
+
+    private static string BuildPricesCacheKey(List<Guid> ids, Guid? storeId)
+    {
+        var sorted = ids.OrderBy(id => id).ToList();
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(",", sorted)));
+        var hashStr = Convert.ToHexString(hash)[..16];
+        return $"cache:prices:{storeId?.ToString() ?? "default"}:{hashStr}";
     }
 }

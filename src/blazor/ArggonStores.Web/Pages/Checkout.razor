@@ -10,12 +10,17 @@
 @inject IProductService ProductService
 @inject IBarcodeScanService BarcodeScanService
 @inject IKeyboardShortcutService KeyboardShortcutService
+@inject IApiClient ApiClient
 
 <PageTitle>Checkout - ArggonStores POS</PageTitle>
 
 @if (completedSale != null)
 {
     <Receipt Sale="completedSale" OnNewSale="ResetSale" />
+}
+else if (receiptPreviewSale != null)
+{
+    <Receipt Sale="receiptPreviewSale" PreviewPdfBytes="receiptPreviewPdf" IsPreview="true" OnNewSale="CloseReceiptPreview" />
 }
 else
 {
@@ -36,7 +41,7 @@ else
             <div class="flex-1 min-h-0 overflow-hidden">
                 <NumericKeypad Id="pos-numeric-keypad" InitialValue="@keypadValue" OnChange="(v) => keypadValue = v" OnValue="(v) => keypadValue = v" OnCancel="() => keypadValue = string.Empty" />
             </div>
-            <CheckoutPanel CartState="CartState" OnPayClick="ShowPaymentOptions" CashTendered="@cashTendered" />
+            <CheckoutPanel CartState="CartState" OnPayClick="ShowPaymentOptions" OnPreviewClick="ShowReceiptPreviewAsync" CashTendered="@cashTendered" />
         </div>
     </div>
 }
@@ -122,6 +127,9 @@ else
     private bool cardPaymentInProgress;
     private ProductDto? selectedProduct;
     private SaleResponse? completedSale;
+
+    private SaleResponse? receiptPreviewSale;
+    private byte[]? receiptPreviewPdf;
 
     private decimal cashTendered => decimal.TryParse(keypadValue, out var val) ? val : 0;
 
@@ -251,7 +259,8 @@ else
                         LineTotal = i.LineTotal
                     }).ToList(),
                     Status = "Completed",
-                    PaymentMethod = response.PaymentMethod
+                    PaymentMethod = response.PaymentMethod,
+                    StoreId = response.StoreId
                 };
                 statusMessage = $"Venta #{response.ReceiptNumber} completada (Tarjeta)";
                 await CartState.ClearCart();
@@ -326,7 +335,9 @@ else
                         TaxRate = i.TaxRate,
                         LineTotal = i.LineTotal
                     }).ToList(),
-                    Status = "Completed"
+                    Status = "Completed",
+                    PaymentMethod = response.PaymentMethod,
+                    StoreId = response.StoreId
                 };
                 statusMessage = $"Venta #{response.ReceiptNumber} completada";
             }
@@ -344,6 +355,71 @@ else
         }
     }
 
+    private async Task ShowReceiptPreviewAsync()
+    {
+        if (CartState.Items.Count == 0) return;
+        try
+        {
+            var request = new CreateSaleRequest
+            {
+                ExternalId = Guid.NewGuid(),
+                CashTendered = 0,
+                PaymentMethod = "preview",
+                Items = CartState.Items.Select(i => new SaleItemRequest
+                {
+                    ProductId = i.ProductId,
+                    Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity
+                }).ToList()
+            };
+
+            var pdfBytes = await ApiClient.PostRawAsync("/api/sales/receipt-preview", request);
+            if (pdfBytes.Length == 0)
+            {
+                statusMessage = "Error al generar la vista previa.";
+                return;
+            }
+
+            Guid? storeId = AuthState.StoreId is not null ? Guid.Parse(AuthState.StoreId) : null;
+            receiptPreviewSale = new SaleResponse
+            {
+                Id = Guid.Empty,
+                StoreId = storeId,
+                ReceiptNumber = "PREVIEW",
+                CashierName = AuthState.User?.FullName ?? "Cajero",
+                SubTotal = CartState.GetSubTotal(),
+                TaxTotal = CartState.GetTaxTotal(),
+                Total = CartState.GetTotal(),
+                CashTendered = 0,
+                ChangeGiven = 0,
+                CreatedAt = DateTime.UtcNow,
+                Status = "Preview",
+                PaymentMethod = "preview",
+                Items = CartState.Items.Select(i => new SaleItemResponse
+                {
+                    ProductId = i.ProductId,
+                    ProductName = i.ProductName,
+                    Barcode = i.Barcode,
+                    UnitPrice = i.UnitPrice,
+                    Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity,
+                    Weight = i.Weight,
+                    TaxRate = i.TaxRate,
+                    LineTotal = i.LineTotal
+                }).ToList()
+            };
+            receiptPreviewPdf = pdfBytes;
+        }
+        catch (Exception ex)
+        {
+            statusMessage = $"Error: {ex.Message}";
+        }
+    }
+
+    private void CloseReceiptPreview()
+    {
+        receiptPreviewSale = null;
+        receiptPreviewPdf = null;
+    }
+
     private void ResetSale()
     {
         completedSale = null;
@@ -352,22 +428,20 @@ else
 
     private static string FormatMoney(decimal value) => $"${value:N2}";
 
-    private void OnEscapeKey(object? sender, EventArgs e)
-    {
-        _ = InvokeAsync(() =>
-        {
-            if (showCardPayment) { showCardPayment = false; StateHasChanged(); }
-            else if (showPaymentMethodModal) { showPaymentMethodModal = false; StateHasChanged(); }
-            else if (showPayModal) { showPayModal = false; StateHasChanged(); }
-            else if (showWeightModal) { showWeightModal = false; StateHasChanged(); }
-            else if (showUnitModal) { showUnitModal = false; StateHasChanged(); }
-        });
-    }
+    private IAsyncDisposable? _escapeHandle;
 
     protected override async Task OnInitializedAsync()
     {
         BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
-        KeyboardShortcutService.Escape += OnEscapeKey;
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            async _ => await InvokeAsync(() =>
+            {
+                if (showCardPayment) { showCardPayment = false; StateHasChanged(); }
+                else if (showPaymentMethodModal) { showPaymentMethodModal = false; StateHasChanged(); }
+                else if (showPayModal) { showPayModal = false; StateHasChanged(); }
+            }),
+            priority: 50);
     }
 
     private async void OnBarcodeScanned(object? sender, string barcode)
@@ -405,6 +479,7 @@ else
     public async ValueTask DisposeAsync()
     {
         BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
-        KeyboardShortcutService.Escape -= OnEscapeKey;
+        if (_escapeHandle != null)
+            await _escapeHandle.DisposeAsync();
     }
 }

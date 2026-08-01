@@ -2,6 +2,7 @@
 // Handles navigation and quick actions via keyboard.
 // Physical barcode scanners are handled in barcode.js — this module
 // only deals with explicit keyboard shortcuts (Ctrl, Arrow, Delete, Escape).
+// Uses non-capture phase so Blazor @onkeydown fires first.
 
 let dotNetRef = null;
 let keydownHandler = null;
@@ -10,7 +11,7 @@ export function startListening(dotNetObjectRef) {
   dotNetRef = dotNetObjectRef;
   if (dotNetRef) {
     keydownHandler = (e) => handleKeyDown(e);
-    window.addEventListener('keydown', keydownHandler, { capture: true });
+    window.addEventListener('keydown', keydownHandler, { capture: false });
   }
 }
 
@@ -26,7 +27,7 @@ export function clickElement(id) {
 
 export function stopListening() {
   if (keydownHandler) {
-    window.removeEventListener('keydown', keydownHandler, { capture: true });
+    window.removeEventListener('keydown', keydownHandler, { capture: false });
     keydownHandler = null;
   }
   dotNetRef = null;
@@ -73,6 +74,13 @@ function handleKeyDown(e) {
     }
   }
 
+  // Escape always fires — even in editable fields, modals depend on this
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (dotNetRef) dotNetRef.invokeMethodAsync('OnEscape').catch(() => {});
+    return;
+  }
+
   // Navigation keys (non-editable only — barcode.js handles non-editable keydown for buffering)
   if (isEditable) return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
@@ -90,11 +98,6 @@ function handleKeyDown(e) {
   if (e.key === 'Delete' || e.key === 'Backspace') {
     e.preventDefault();
     if (dotNetRef) dotNetRef.invokeMethodAsync('OnDelete').catch(() => {});
-    return;
-  }
-  if (e.key === 'Escape') {
-    e.preventDefault();
-    if (dotNetRef) dotNetRef.invokeMethodAsync('OnEscape').catch(() => {});
     return;
   }
 }

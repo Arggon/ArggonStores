@@ -1,8 +1,7 @@
 using System.Security.Claims;
-using ArggonStores.Shared.Payment;
-using ArggonStores.Shared.Products;
 using ArggonStores.Application.Payments;
 using ArggonStores.Application.Sales;
+using ArggonStores.Application.Stores;
 using ArggonStores.Shared;
 using ArggonStores.Domain.Abstractions;
 using Microsoft.AspNetCore.Authorization;
@@ -18,13 +17,15 @@ public class SalesController : ControllerBase
     private readonly ISaleService _saleService;
     private readonly IPaymentService _paymentService;
     private readonly IUserRepository _userRepository;
+    private readonly IReceiptService _receiptService;
     private readonly ILogger<SalesController> _logger;
 
-    public SalesController(ISaleService saleService, IPaymentService paymentService, IUserRepository userRepository, ILogger<SalesController> logger)
+    public SalesController(ISaleService saleService, IPaymentService paymentService, IUserRepository userRepository, IReceiptService receiptService, ILogger<SalesController> logger)
     {
         _saleService = saleService;
         _paymentService = paymentService;
         _userRepository = userRepository;
+        _receiptService = receiptService;
         _logger = logger;
     }
 
@@ -121,6 +122,56 @@ public class SalesController : ControllerBase
             return NotFound();
 
         return Ok(sale);
+    }
+
+    [HttpGet("{id:guid}/receipt")]
+    public async Task<ActionResult> GetReceiptPdf(Guid id)
+    {
+        var storeId = await GetCurrentUserStoreIdAsync();
+        if (storeId is null)
+            return Forbid();
+
+        var sale = await _saleService.GetSaleByIdAsync(id);
+        if (sale is null)
+            return NotFound();
+
+        if (sale.StoreId != storeId)
+            return NotFound();
+
+        var pdf = await _receiptService.GenerateReceiptPdfAsync(id, storeId.Value);
+        if (pdf.Length == 0)
+            return NotFound();
+
+        return File(pdf, "application/pdf", $"recibo-{sale.ReceiptNumber}.pdf");
+    }
+
+    [HttpPost("receipt-preview")]
+    public async Task<ActionResult> PreviewReceiptPdf([FromBody] CreateSaleRequest request)
+    {
+        if (request.Items.Count == 0)
+            return BadRequest("At least one item is required.");
+
+        var storeId = await GetCurrentUserStoreIdAsync();
+        if (storeId is null)
+            return Forbid();
+
+        var userIdValue = User.FindFirstValue("UserId");
+        if (!Guid.TryParse(userIdValue, out var _))
+            return Unauthorized();
+
+        try
+        {
+            var cashierName = User.FindFirstValue("FullName") ?? "Unknown";
+            var pdf = await _receiptService.GenerateReceiptPreviewPdfAsync(storeId.Value, request, cashierName);
+            if (pdf.Length == 0)
+                return BadRequest("Could not generate receipt preview.");
+
+            return File(pdf, "application/pdf", "recibo-preview.pdf");
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
     }
 
     [HttpGet("by-external-id/{externalId:guid}")]

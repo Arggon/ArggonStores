@@ -131,6 +131,41 @@ public class ApiClient(HttpClient http, JsonSerializerOptions jsonOptions, IAuth
         }
     }
 
+    public async Task<byte[]> GetRawAsync(string endpoint)
+    {
+        try
+        {
+            var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
+            AttachToken(request);
+            var response = await http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadAsByteArrayAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException($"GET {endpoint} failed", ex);
+        }
+    }
+
+    public async Task<byte[]> PostRawAsync(string endpoint, object body)
+    {
+        try
+        {
+            var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
+            {
+                Content = JsonContent.Create(body, body?.GetType() ?? typeof(object), options: jsonOptions)
+            };
+            AttachToken(request);
+            var response = await http.SendAsync(request);
+            response.EnsureSuccessStatusCode();
+            return await response.Content.ReadAsByteArrayAsync();
+        }
+        catch (HttpRequestException ex)
+        {
+            throw new InvalidOperationException($"POST {endpoint} failed", ex);
+        }
+    }
+
     public async Task<T> PublicGetWithHeadersAsync<T>(string endpoint, Dictionary<string, string> headers)
     {
         try

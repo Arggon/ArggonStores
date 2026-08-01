@@ -1,10 +1,9 @@
 @using Microsoft.AspNetCore.Components.Web
-@using Microsoft.JSInterop
-
 @inject IProductService ProductService
 @inject ICategoryService CategoryService
 @inject IStoreService StoreService
-@inject IJSRuntime JSRuntime
+@implements IAsyncDisposable
+@inject IKeyboardShortcutService KeyboardShortcutService
 
 @if (IsOpen)
 {
@@ -144,11 +143,15 @@
     private Dictionary<string, string> Errors = new();
     private string? ApiError;
     private bool IsSubmitting;
-    private DotNetObjectReference<ProductFormModal>? _dotNetRef;
+    private IAsyncDisposable? _shortcutHandle;
 
     protected override async Task OnInitializedAsync()
     {
-        _dotNetRef = DotNetObjectReference.Create(this);
+        _shortcutHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            async _ => await HandleClose(),
+            priority: 100,
+            canExecute: () => IsOpen);
         await LoadCategories();
     }
 
@@ -175,7 +178,6 @@
             }
             Errors.Clear();
             ApiError = null;
-            await JSRuntime.InvokeVoidAsync("window.hermesKanbanPfm?.attachEscape", _dotNetRef);
         }
     }
 
@@ -231,7 +233,6 @@
 
     private async Task HandleClose()
     {
-        await JSRuntime.InvokeVoidAsync("window.hermesKanbanPfm?.detachEscape");
         if (OnClose.HasDelegate)
             await OnClose.InvokeAsync();
     }
@@ -239,12 +240,6 @@
     private void HandleBackdropClick()
     {
         _ = HandleClose();
-    }
-
-    [JSInvokable]
-    public async Task OnEscapePressed()
-    {
-        await HandleClose();
     }
 
     private bool Validate()
@@ -272,9 +267,10 @@
         return "Error al guardar el producto. Intenta de nuevo.";
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _dotNetRef?.Dispose();
+        if (_shortcutHandle != null)
+            await _shortcutHandle.DisposeAsync();
     }
 
     private class ProductFormData

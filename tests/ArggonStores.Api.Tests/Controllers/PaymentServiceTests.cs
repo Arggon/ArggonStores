@@ -529,6 +529,11 @@ public class PaymentServiceTests
         {
             return Task.FromResult(new Dictionary<Guid, decimal>());
         }
+
+        public Task InvalidatePriceCacheAsync(Guid productId, Guid? storeId)
+        {
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeSaleService : ISaleService

@@ -81,8 +81,7 @@ public class SaleService : ISaleService
                 inventories = allInventories.Where(si => productIds.Contains(si.ProductId)).ToList();
             }
 
-            var allSales = await _saleRepository.GetAllAsync();
-            var receiptSequence = allSales.Count(s => s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay) + 1;
+            var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(storeId, now) + 1;
             var receiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}";
 
             var saleItems = new List<SaleItem>();
@@ -295,22 +294,15 @@ public class SaleService : ISaleService
         var prevMonthStart = currentStart.AddMonths(-1);
         var prevMonthEnd = prevMonthStart.AddDays(now.Day);
 
-        var allSales = await _saleRepository.GetAllAsync();
-        var currentSales = allSales
-            .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= currentStart && s.CreatedAt < now)
-            .Where(s => storeId == null || s.StoreId == storeId)
-            .ToList();
-        var currentRevenue = currentSales.Sum(s => s.Total);
-        var currentCount = currentSales.Count;
-        var currentAvg = currentCount > 0 ? currentRevenue / currentCount : 0m;
+        var currentStats = await _saleRepository.GetStatsForPeriodAsync(storeId, currentStart, now);
+        var currentRevenue = currentStats.TotalRevenue;
+        var currentCount = currentStats.TotalSales;
+        var currentAvg = currentStats.AverageTicket;
 
-        var prevSales = allSales
-            .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= prevMonthStart && s.CreatedAt < prevMonthEnd)
-            .Where(s => storeId == null || s.StoreId == storeId)
-            .ToList();
-        var prevRevenue = prevSales.Sum(s => s.Total);
-        var prevCount = prevSales.Count;
-        var prevAvg = prevCount > 0 ? prevRevenue / prevCount : 0m;
+        var prevStats = await _saleRepository.GetStatsForPeriodAsync(storeId, prevMonthStart, prevMonthEnd);
+        var prevRevenue = prevStats.TotalRevenue;
+        var prevCount = prevStats.TotalSales;
+        var prevAvg = prevStats.AverageTicket;
 
         decimal? revenueChange = prevRevenue > 0 ? ((currentRevenue - prevRevenue) / prevRevenue) * 100 : null;
         decimal? transactionChange = prevCount > 0 ? ((decimal)(currentCount - prevCount) / prevCount) * 100 : null;
@@ -353,8 +345,7 @@ public class SaleService : ISaleService
             var startOfDay = now.Date;
             var endOfDay = startOfDay.AddDays(1);
 
-            var allSales = await _saleRepository.GetAllAsync();
-            var receiptSequence = allSales.Count(s => s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay) + 1;
+            var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(order.StoreId ?? Guid.Empty, now) + 1;
 
             var saleItems = order.Items.Select(item => new SaleItem
             {

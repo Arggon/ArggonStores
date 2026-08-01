@@ -50,6 +50,7 @@ public static class ServiceCollectionExtensions
             });
         }
 
+        services.AddDistributedMemoryCache();
         services.AddRepositories();
 
         return services;

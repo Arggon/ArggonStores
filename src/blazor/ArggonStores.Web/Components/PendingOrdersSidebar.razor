@@ -104,7 +104,7 @@
 {
     <div class="fixed inset-0 z-50 bg-on-dark/40 flex items-center justify-center" @onclick="CloseReceipt">
         <div @onclick:stopPropagation="true">
-            <Receipt Sale="receiptSale" />
+            <Receipt Sale="receiptSale" OnNewSale="CloseReceipt" />
         </div>
     </div>
 }

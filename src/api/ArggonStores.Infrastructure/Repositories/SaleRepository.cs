@@ -107,6 +107,42 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
             .CountAsync(cancellationToken) + 1;
     }
 
+    public async Task<int> GetDailyReceiptCountAsync(Guid storeId, DateTime date, CancellationToken cancellationToken = default)
+    {
+        var startOfDay = date.Date;
+        var endOfDay = startOfDay.AddDays(1);
+        return await _context.Sales
+            .AsNoTracking()
+            .Where(s => s.StoreId == storeId && s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay)
+            .CountAsync(cancellationToken);
+    }
+
+    public async Task<(int TotalSales, decimal TotalRevenue, decimal AverageTicket)> GetStatsForPeriodAsync(
+        Guid? storeId, DateTime from, DateTime to, CancellationToken cancellationToken = default)
+    {
+        var query = _context.Sales
+            .AsNoTracking()
+            .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= from && s.CreatedAt < to);
+
+        if (storeId.HasValue)
+            query = query.Where(s => s.StoreId == storeId.Value);
+
+        var stats = await query
+            .GroupBy(_ => 1)
+            .Select(g => new
+            {
+                TotalSales = g.Count(),
+                TotalRevenue = g.Sum(s => s.Total),
+                AverageTicket = g.Average(s => s.Total)
+            })
+            .FirstOrDefaultAsync(cancellationToken);
+
+        if (stats == null)
+            return (0, 0m, 0m);
+
+        return (stats.TotalSales, stats.TotalRevenue, stats.AverageTicket);
+    }
+
     private static DateTime EnsureUtc(DateTime value)
     {
         if (value.Kind == DateTimeKind.Utc)

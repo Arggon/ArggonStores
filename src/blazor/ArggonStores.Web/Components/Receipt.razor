@@ -1,87 +1,55 @@
+@implements IAsyncDisposable
+@inject IJSRuntime JSRuntime
+@inject IReceiptPrintService ReceiptPrintService
+@inject IStoreService StoreService
+@inject IApiClient ApiClient
+@inject IKeyboardShortcutService KeyboardShortcutService
+
 @if (Sale != null)
 {
     <div id="pos-receipt" class="fixed inset-0 z-50 bg-surface-container flex flex-col items-center justify-center p-4">
-        <!-- Receipt Container -->
-        <div id="receipt-content" class="bg-surface-container-lowest p-6 shadow-xl rounded-md w-full max-w-[350px] font-mono text-sm leading-tight text-on-surface overflow-y-auto max-h-[70vh] flex flex-col items-stretch">
-            <div class="text-center mb-4">
-                <div>=============================</div>
-                <div class="font-bold text-lg">ARGGON STORES</div>
-                <div>123 Main St, City</div>
-                <div>=============================</div>
-            </div>
+        <div class="bg-surface-container-lowest p-6 shadow-xl rounded-md w-full max-w-5xl max-h-[90vh] flex flex-col items-stretch overflow-hidden">
+            @if (IsPreview)
+            {
+                <div class="mb-4 px-4 py-3 bg-warn/10 border-2 border-warn rounded-lg text-center">
+                    <span class="material-symbols-outlined text-warn text-lg align-middle mr-1">preview</span>
+                    <span class="text-sm font-bold text-warn">SOLO VISTA PREVIA — VENTA NO REGISTRADA</span>
+                </div>
+            }
+            @if (pdfLoading)
+            {
+                <div class="flex flex-col items-center justify-center py-12">
+                    <div class="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin mb-4"></div>
+                    <p class="text-on-surface-variant text-sm">Cargando recibo...</p>
+                </div>
+            }
+            else if (!string.IsNullOrEmpty(pdfError))
+            {
+                <div class="flex flex-col items-center justify-center py-12 text-center">
+                    <span class="material-symbols-outlined text-4xl text-error mb-2">error</span>
+                    <p class="text-error text-sm mb-4">@pdfError</p>
+                    <button type="button" class="inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] px-6 bg-primary text-on-primary hover:bg-primary-container" @onclick="LoadPdfAsync">
+                        Reintentar
+                    </button>
+                </div>
+            }
+            <div class="@(pdfUrl != null ? "" : "hidden") flex-1 min-h-0 overflow-y-auto bg-white rounded-md" @ref="_pdfContainer"></div>
 
-            <div class="mb-4">
-                <div>Fecha: @FormatDate(Sale.CreatedAt)</div>
-                <div>Recibo: @Sale.ReceiptNumber</div>
-                <div>Cajero: @Sale.CashierName</div>
-                <div>-----------------------------</div>
-            </div>
-
-            <div class="mb-4 flex-grow">
-                @foreach (var item in Sale.Items)
-                {
-                    var isWeight = item.Weight.HasValue;
-                    <div class="mb-2">
-                        <div class="flex justify-between">
-                            <span>
-                                @item.ProductName
-                                @(isWeight ? $" {item.Quantity}kg" : "")
-                            </span>
-                            @if (!isWeight)
-                            {
-                                <span>x@(item.Quantity.ToString("0.##"))</span>
-                            }
-                            <span>@FormatMoney(item.LineTotal)</span>
-                        </div>
-                        @if (isWeight)
-                        {
-                            <div class="pl-4 text-xs text-on-surface-variant">
-                                @($"@ {FormatMoney(item.UnitPrice)}/kg")
-                            </div>
-                        }
-                    </div>
-                }
-            </div>
-
-            <div class="mb-4">
-                <div>-----------------------------</div>
-                <div class="flex justify-between">
-                    <span>Subtotal:</span>
-                    <span>@FormatMoney(Sale.SubTotal)</span>
-                </div>
-                <div class="flex justify-between">
-                    <span>Impuesto:</span>
-                    <span>@FormatMoney(Sale.TaxTotal)</span>
-                </div>
-                <div class="flex justify-between font-bold text-base mt-1">
-                    <span>TOTAL:</span>
-                    <span>@FormatMoney(Sale.Total)</span>
-                </div>
-                <div class="flex justify-between mt-2">
-                    <span>Efectivo:</span>
-                    <span>@FormatMoney(Sale.CashTendered)</span>
-                </div>
-                <div class="flex justify-between">
-                    <span>Cambio:</span>
-                    <span>@FormatMoney(Sale.ChangeGiven)</span>
+            <div class="mt-4 flex flex-col gap-3">
+                <button type="button" class="w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high gap-2" @onclick="PrintThermalAsync" disabled="@pdfLoading">
+                    <span class="material-symbols-outlined text-lg">print</span>
+                    Imprimir Recibo Térmico
+                </button>
+                <div class="flex gap-3">
+                    <button type="button" class="flex-1 inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high gap-1" @onclick="DownloadPdfAsync" disabled="@pdfLoading">
+                        <span class="material-symbols-outlined text-lg">download</span>
+                        Descargar PDF
+                    </button>
+                    <button type="button" class="flex-1 inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-primary text-on-primary hover:bg-primary-container" @onclick="OnNewSale">
+                        @(IsPreview ? "Cerrar Vista Previa" : "Nueva Venta")
+                    </button>
                 </div>
             </div>
-
-            <div class="text-center mt-2">
-                <div>=============================</div>
-                <div class="font-bold">¡Gracias por tu compra!</div>
-                <div>=============================</div>
-            </div>
-        </div>
-
-        <!-- Action Buttons (Hidden on print via print.css) -->
-        <div class="no-print mt-6 flex gap-4 w-full max-w-[350px]">
-            <button type="button" class="flex-1 inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high" @onclick="PrintReceipt">
-                Imprimir Recibo
-            </button>
-            <button type="button" class="flex-1 inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-primary text-on-primary hover:bg-primary-container" @onclick="OnNewSale">
-                Nueva Venta
-            </button>
         </div>
     </div>
 }
@@ -93,18 +61,164 @@
     [Parameter]
     public EventCallback OnNewSale { get; set; }
 
-    [Inject]
-    private IJSRuntime JSRuntime { get; set; } = default!;
+    [Parameter]
+    public bool IsPreview { get; set; }
 
-    private async Task PrintReceipt()
+    [Parameter]
+    public byte[]? PreviewPdfBytes { get; set; }
+
+    private string? pdfUrl;
+    private bool pdfLoading;
+    private string? pdfError;
+    private ElementReference _pdfContainer;
+    private IJSObjectReference? _pdfModule;
+    private byte[]? _pdfBytes;
+    private bool _renderPending;
+
+    private IAsyncDisposable? _escapeHandle;
+
+    protected override async Task OnInitializedAsync()
     {
-        await JSRuntime.InvokeVoidAsync("print");
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            async _ => await InvokeAsync(OnNewSale.InvokeAsync),
+            priority: 90,
+            canExecute: () => Sale != null);
     }
 
-    private static string FormatMoney(decimal value) => $"${value:N2}";
-
-    private static string FormatDate(DateTimeOffset createdAt)
+    protected override async Task OnParametersSetAsync()
     {
-        return createdAt.ToString("yyyy-MM-dd HH:mm");
+        if (Sale != null)
+            await LoadPdfAsync();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_renderPending && _pdfBytes != null)
+        {
+            _renderPending = false;
+            try
+            {
+                var bytes = _pdfBytes;
+                _pdfBytes = null;
+                var module = await GetPdfModuleAsync();
+                await module.InvokeVoidAsync("renderPdfOnCanvas", bytes, _pdfContainer);
+            }
+            catch
+            {
+                pdfError = "Error de red al cargar el recibo.";
+                StateHasChanged();
+            }
+        }
+    }
+
+    private async Task<IJSObjectReference> GetPdfModuleAsync()
+    {
+        if (_pdfModule is null)
+            _pdfModule = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/receipt-pdf.js");
+        return _pdfModule;
+    }
+
+    private async Task LoadPdfAsync()
+    {
+        if (Sale is null) return;
+        pdfLoading = true;
+        pdfError = null;
+        _pdfBytes = null;
+        _renderPending = false;
+        StateHasChanged();
+
+        try
+        {
+            byte[] bytes;
+            if (PreviewPdfBytes is not null)
+            {
+                bytes = PreviewPdfBytes;
+            }
+            else
+            {
+                bytes = await ApiClient.GetRawAsync($"/api/sales/{Sale.Id}/receipt");
+            }
+            if (bytes.Length == 0)
+            {
+                pdfError = "Error al cargar el recibo.";
+                return;
+            }
+            var module = await GetPdfModuleAsync();
+            pdfUrl = await module.InvokeAsync<string>("createPdfBlobUrl", bytes);
+            _pdfBytes = bytes;
+            _renderPending = true;
+        }
+        catch
+        {
+            pdfError = "Error de red al cargar el recibo.";
+        }
+        finally
+        {
+            pdfLoading = false;
+            StateHasChanged();
+        }
+    }
+
+    private async Task PrintThermalAsync()
+    {
+        if (Sale is null) return;
+        try
+        {
+            await ReceiptPrintService.PrintThermalAsync(Sale, await GetCurrentStore());
+        }
+        catch (Exception ex)
+        {
+            pdfError = ex.Message;
+            StateHasChanged();
+        }
+    }
+
+    private async Task<StoreDto> GetCurrentStore()
+    {
+        if (Sale?.StoreId is null) return DefaultStore();
+        try
+        {
+            var storeResult = await StoreService.GetStoreAsync(Sale.StoreId.Value);
+            if (storeResult is not null && storeResult.Data is not null)
+                return storeResult.Data;
+        }
+        catch { }
+        return DefaultStore();
+    }
+
+    private static StoreDto DefaultStore() => new()
+    {
+        Name = "ARGGON STORES",
+        Address = "",
+        FooterMessage = "Gracias por su compra!"
+    };
+
+    private async Task DownloadPdfAsync()
+    {
+        if (pdfUrl is null) return;
+        try
+        {
+            var module = await GetPdfModuleAsync();
+            var filename = IsPreview ? "recibo-preview.pdf" : $"recibo-{Sale?.ReceiptNumber}.pdf";
+            await module.InvokeVoidAsync("downloadFromBlobUrl", pdfUrl, filename);
+        }
+        catch { }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_escapeHandle is not null)
+            await _escapeHandle.DisposeAsync();
+
+        if (pdfUrl is not null)
+        {
+            try
+            {
+                var module = await GetPdfModuleAsync();
+                await module.InvokeVoidAsync("revokeObjectUrl", pdfUrl);
+            }
+            catch { }
+        }
     }
 }

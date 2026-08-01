@@ -18,7 +18,7 @@ public class Repository<T> : IRepository<T> where T : class
         return await _context.Set<T>().FindAsync([id], cancellationToken);
     }
 
-    public async Task<List<T>> GetAllAsync(CancellationToken cancellationToken = default)
+    public virtual async Task<List<T>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         return await _context.Set<T>().ToListAsync(cancellationToken);
     }

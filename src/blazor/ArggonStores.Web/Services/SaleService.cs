@@ -30,12 +30,18 @@ public class SaleService : ISaleService
         RetryCount = 3,
     };
 
-    public Task<QueryResult<CreateSaleResponse>> CreateSaleAsync(CreateSaleRequest request)
+    public async Task<QueryResult<CreateSaleResponse>> CreateSaleAsync(CreateSaleRequest request)
     {
         _cache.InvalidateByPrefix("sales");
-        return _cache.GetOrFetchAsync("sale:pending",
-            () => _apiClient.PostAsync<CreateSaleResponse>("/api/sales", request),
-            new QueryOptions { StaleTime = TimeSpan.Zero, RetryCount = 0 });
+        try
+        {
+            var data = await _apiClient.PostAsync<CreateSaleResponse>("/api/sales", request);
+            return QueryResult<CreateSaleResponse>.FromCache(data, isStale: false);
+        }
+        catch (Exception ex)
+        {
+            return QueryResult<CreateSaleResponse>.FromError(ex.Message);
+        }
     }
 
     public Task<QueryResult<PaginatedResponse<SaleResponse>>> GetSalesAsync(
@@ -76,11 +82,17 @@ public class SaleService : ISaleService
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
     }
 
-    public Task<QueryResult<CardPaymentResponse>> ProcessCardPaymentAsync(CardPaymentRequest request)
+    public async Task<QueryResult<CardPaymentResponse>> ProcessCardPaymentAsync(CardPaymentRequest request)
     {
-        return _cache.GetOrFetchAsync("sale:card-payment",
-            () => _apiClient.PostAsync<CardPaymentResponse>("/api/sales/card-payment", request),
-            new QueryOptions { StaleTime = TimeSpan.Zero, RetryCount = 0 });
+        try
+        {
+            var data = await _apiClient.PostAsync<CardPaymentResponse>("/api/sales/card-payment", request);
+            return QueryResult<CardPaymentResponse>.FromCache(data, isStale: false);
+        }
+        catch (Exception ex)
+        {
+            return QueryResult<CardPaymentResponse>.FromError(ex.Message);
+        }
     }
 
     public Task VoidSaleAsync(Guid id)
