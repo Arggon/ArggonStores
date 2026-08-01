@@ -1,0 +1,102 @@
+namespace ArggonStores.Shared.Store;
+
+public record StoreDto
+{
+    public Guid Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string Address { get; init; } = string.Empty;
+    public string? Phone { get; init; }
+    public string? Email { get; init; }
+    public string? Hours { get; init; }
+    public string? LogoUrl { get; init; }
+    public string? FooterMessage { get; init; }
+    public double? Latitude { get; init; }
+    public double? Longitude { get; init; }
+    public string Subdomain { get; init; } = string.Empty;
+    public bool IsActive { get; init; }
+    public DateTime CreatedAt { get; init; }
+    public DateTime UpdatedAt { get; init; }
+}
+
+public record StoreSummaryDto
+{
+    public Guid Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string? LogoUrl { get; init; }
+    public string? FooterMessage { get; init; }
+    public string? Address { get; init; }
+    public string Subdomain { get; init; } = string.Empty;
+    public bool IsActive { get; init; }
+}
+
+public record PublicStoreDto
+{
+    public Guid Id { get; init; }
+    public string Name { get; init; } = string.Empty;
+    public string Address { get; init; } = string.Empty;
+    public string? Phone { get; init; }
+    public string? Email { get; init; }
+    public string? Hours { get; init; }
+    public string? LogoUrl { get; init; }
+    public string? FooterMessage { get; init; }
+    public double? Latitude { get; init; }
+    public double? Longitude { get; init; }
+    public string Subdomain { get; init; } = string.Empty;
+}
+
+public record CreateStoreDto
+{
+    public string Name { get; set; } = string.Empty;
+    public string Address { get; set; } = string.Empty;
+    public string? Phone { get; set; }
+    public string? Email { get; set; }
+    public string? Hours { get; set; }
+    public string? LogoUrl { get; set; }
+    public string? FooterMessage { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string Subdomain { get; set; } = string.Empty;
+    public string? OwnerUsername { get; set; }
+    public string? OwnerPassword { get; set; }
+}
+
+public record UpdateStoreDto
+{
+    public string? Name { get; set; }
+    public string? Address { get; set; }
+    public string? Phone { get; set; }
+    public string? Email { get; set; }
+    public string? Hours { get; set; }
+    public string? LogoUrl { get; set; }
+    public string? FooterMessage { get; set; }
+    public double? Latitude { get; set; }
+    public double? Longitude { get; set; }
+    public string? Subdomain { get; set; }
+    public bool? IsActive { get; set; }
+}
+
+public record RegisterStoreResponseDto
+{
+    public Guid StoreId { get; init; }
+    public Guid UserId { get; init; }
+}
+
+public record SearchResult
+{
+    public Guid ProductId { get; init; }
+    public string ProductName { get; init; } = string.Empty;
+    public string? Barcode { get; init; }
+    public decimal Price { get; init; }
+    public string UnitType { get; init; } = string.Empty;
+    public List<StoreProductResult> Stores { get; init; } = [];
+}
+
+public record StoreProductResult
+{
+    public Guid StoreId { get; init; }
+    public string StoreName { get; init; } = string.Empty;
+    public string Subdomain { get; init; } = string.Empty;
+    public decimal Stock { get; init; }
+    public decimal Price { get; init; }
+    public double? Distance { get; init; }
+}

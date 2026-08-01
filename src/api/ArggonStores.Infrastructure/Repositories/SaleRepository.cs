@@ -141,6 +141,8 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
             return (0, 0m, 0m);
 
         return (stats.TotalSales, stats.TotalRevenue, stats.AverageTicket);
+    }
+
     private static DateTime EnsureUtc(DateTime value)
     {
         if (value.Kind == DateTimeKind.Utc)

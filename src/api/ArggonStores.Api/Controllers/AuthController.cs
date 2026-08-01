@@ -1,8 +1,6 @@
-using ArggonStores.Application.Abstractions;
-using ArggonStores.Shared;
-using ArggonStores.Application.DTOs;
+using ArggonStores.Application.Auth;
+using ArggonStores.Shared.Auth;
 using System.Threading.RateLimiting;
-using ArggonStores.Application.Services;
 using ArggonStores.Domain.Abstractions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;

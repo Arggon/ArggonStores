@@ -1,5 +1,5 @@
-using ArggonStores.Shared;
 using System.Text.Json;
+using ArggonStores.Shared.Products;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Models;
 using ArggonStores.Web.Services.Abstractions;

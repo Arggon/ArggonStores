@@ -1,5 +1,0 @@
-<Solution>
-  <Project Path="../shared/ArggonStores.Shared/ArggonStores.Shared.csproj" />
-  <Project Path="ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj" />
-  <Project Path="ArggonStores.Web/ArggonStores.Web.csproj" />
-</Solution>

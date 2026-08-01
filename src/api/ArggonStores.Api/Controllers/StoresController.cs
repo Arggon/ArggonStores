@@ -1,7 +1,11 @@
 using System.Security.Claims;
-using ArggonStores.Application.Abstractions;
+using ArggonStores.Shared.Inventory;
+using ArggonStores.Shared.Products;
+using ArggonStores.Shared.Store;
+using ArggonStores.Application.Inventory;
+using ArggonStores.Application.Products;
+using ArggonStores.Application.Stores;
 using ArggonStores.Shared;
-using ArggonStores.Application.DTOs;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
