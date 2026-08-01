@@ -1,14 +1,30 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
 
 namespace ArggonStores.Infrastructure.Repositories;
 
 public class ProductRepository : Repository<Product>, IProductRepository
 {
-    public ProductRepository(PosDbContext context) : base(context)
+    private readonly IDistributedCache _cache;
+    private static readonly DistributedCacheEntryOptions CacheOptions = new()
     {
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(60)
+    };
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        ReferenceHandler = ReferenceHandler.IgnoreCycles
+    };
+    private const string CatalogCacheKey = "cache:products:catalog";
+    private const string AllCacheKey = "cache:products:all";
+
+    public ProductRepository(PosDbContext context, IDistributedCache cache) : base(context)
+    {
+        _cache = cache;
     }
 
     public async Task<List<Product>> GetTopSellingAsync(Guid storeId, int count = 9, CancellationToken cancellationToken = default)
@@ -68,13 +84,47 @@ public class ProductRepository : Repository<Product>, IProductRepository
         return await query.FirstOrDefaultAsync(p => p.Barcode == barcode, cancellationToken);
     }
 
+    public override async Task<List<Product>> GetAllAsync(CancellationToken cancellationToken = default)
+    {
+        var cached = await _cache.GetStringAsync(AllCacheKey, cancellationToken);
+        if (cached is not null)
+        {
+            var products = JsonSerializer.Deserialize<List<Product>>(cached);
+            if (products is not null)
+                return products;
+        }
+
+        var result = await base.GetAllAsync(cancellationToken);
+        var serialized = JsonSerializer.Serialize(result, JsonOptions);
+        await _cache.SetStringAsync(AllCacheKey, serialized, CacheOptions, cancellationToken);
+        return result;
+    }
+
     public async Task<List<Product>> GetCatalogAsync(CancellationToken cancellationToken = default)
     {
-        return await _context.Products
+        var cached = await _cache.GetStringAsync(CatalogCacheKey, cancellationToken);
+        if (cached is not null)
+        {
+            var products = JsonSerializer.Deserialize<List<Product>>(cached);
+            if (products is not null)
+                return products;
+        }
+
+        var result = await _context.Products
             .AsNoTracking()
             .Include(p => p.Category)
             .Where(p => p.IsActive)
             .ToListAsync(cancellationToken);
+
+        var serialized = JsonSerializer.Serialize(result, JsonOptions);
+        await _cache.SetStringAsync(CatalogCacheKey, serialized, CacheOptions, cancellationToken);
+        return result;
+    }
+
+    public async Task InvalidateProductCacheAsync(CancellationToken cancellationToken = default)
+    {
+        await _cache.RemoveAsync(CatalogCacheKey, cancellationToken);
+        await _cache.RemoveAsync(AllCacheKey, cancellationToken);
     }
 
     public async Task<(List<Product> Items, int TotalCount)> SearchPaginatedAsync(

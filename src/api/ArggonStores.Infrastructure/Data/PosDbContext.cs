@@ -216,6 +216,9 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(50);
 
+            entity.HasIndex(s => new { s.StoreId, s.ReceiptNumber })
+                .IsUnique();
+
             entity.Property(s => s.SubTotal)
                 .HasColumnType("decimal(18,2)");
 

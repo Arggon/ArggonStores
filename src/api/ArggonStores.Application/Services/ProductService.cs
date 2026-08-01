@@ -244,6 +244,8 @@ public class ProductService : IProductService
 
         await _unitOfWork.SaveChangesAsync();
 
+        await _productRepository.InvalidateProductCacheAsync();
+
         return (await GetByIdAsync(product.Id, storeId))!;
     }
 
@@ -285,6 +287,8 @@ public class ProductService : IProductService
             await _unitOfWork.SaveChangesAsync();
         }
 
+        await _productRepository.InvalidateProductCacheAsync();
+
         return await GetByIdAsync(id, storeId);
     }
 
@@ -298,6 +302,7 @@ public class ProductService : IProductService
         product.UpdatedAt = DateTime.UtcNow;
 
         await _unitOfWork.SaveChangesAsync();
+        await _productRepository.InvalidateProductCacheAsync();
         return true;
     }
 
