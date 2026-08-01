@@ -54,9 +54,12 @@
                     </div>
 
                     <div class="flex flex-col gap-3 mb-8">
-                        <label for="weight-entry-input" class="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">
-                            Seleccionar Peso (kg)
-                        </label>
+                        <div class="flex items-center justify-between">
+                            <label for="weight-entry-input" class="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">
+                                Seleccionar Peso (kg)
+                            </label>
+                            <span class="text-xs font-semibold text-on-surface-variant">Stock disponible: @availableStock kg</span>
+                        </div>
                         <div class="flex items-center bg-surface-container rounded-xl p-1 w-full max-w-[240px] relative">
                             <button type="button"
                                 @onclick="HandleDecrement"
@@ -74,6 +77,7 @@
                                     @onkeydown="HandleInputKeyDown"
                                     placeholder="0"
                                     min="0.1"
+                                    max="@maxWeight"
                                     step="0.1" />
                                 <span class="text-on-surface-variant font-headline font-bold text-lg pr-4">kg</span>
                             </div>
@@ -83,9 +87,9 @@
                                 <span class="material-symbols-outlined">add</span>
                             </button>
                         </div>
-                        @if (!string.IsNullOrEmpty(error))
+                        @if (!string.IsNullOrEmpty(errorMessage))
                         {
-                            <p class="text-sm font-semibold text-error">@error</p>
+                            <p class="text-sm font-semibold text-error">@errorMessage</p>
                         }
                     </div>
                 </div>
@@ -99,7 +103,8 @@
                     </div>
                     <button type="button"
                         @onclick="HandleAddToCart"
-                        class="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform">
+                        disabled="@(!canAdd)"
+                        class="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform disabled:opacity-50 disabled:cursor-not-allowed">
                         <span class="material-symbols-outlined">shopping_cart</span>
                         Agregar al Carrito
                     </button>
@@ -130,10 +135,10 @@
     public EventCallback OnCancel { get; set; }
 
     [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
+    [Inject] private ICartState CartState { get; set; } = default!;
 
     private IAsyncDisposable? _shortcutHandle;
     private decimal draftWeight;
-    private string? error;
     private ElementReference inputRef;
     private bool shouldFocus;
     private bool wasShowing;
@@ -141,7 +146,14 @@
 
     private decimal unitPrice => Product?.Price ?? 0;
     private decimal estimatedSubtotal => draftWeight > 0 ? draftWeight * unitPrice : 0;
-    private bool inStock => Product?.Stock > 0;
+    private decimal inCartWeight => Product == null ? 0
+        : CartState.Items.Where(i => i.ProductId == Product.Id && i.UnitType == "Weight").Sum(i => i.Weight ?? 0m);
+    private decimal availableStock => Product == null ? 0
+        : Math.Max(0, Product.Stock - inCartWeight);
+    private decimal maxWeight => availableStock;
+    private bool inStock => availableStock > 0;
+    private bool canAdd => draftWeight > 0 && draftWeight <= maxWeight;
+    private string? errorMessage => draftWeight <= 0 ? null : ValidateWeight(draftWeight);
 
     protected override void OnParametersSet()
     {
@@ -151,7 +163,6 @@
         if (opening || (Show && productChanged))
         {
             draftWeight = 0;
-            error = null;
             shouldFocus = true;
             lastProductId = Product?.Id;
         }
@@ -170,33 +181,27 @@
 
     private void HandleIncrement()
     {
-        draftWeight = Math.Round(draftWeight + 0.1m, 1);
-        error = null;
+        draftWeight = Math.Min(Math.Round(draftWeight + 0.1m, 1), maxWeight);
     }
 
     private void HandleDecrement()
     {
         draftWeight = Math.Max(0, Math.Round(draftWeight - 0.1m, 1));
-        error = null;
     }
 
     private void HandleInputChange(ChangeEventArgs e)
     {
         var value = e.Value?.ToString() ?? "";
         decimal.TryParse(value, out draftWeight);
-        error = null;
     }
 
     private async Task HandleAddToCart()
     {
-        var validationMessage = ValidateWeight(draftWeight);
-        if (!string.IsNullOrEmpty(validationMessage))
+        if (!canAdd)
         {
-            error = validationMessage;
             return;
         }
 
-        error = null;
         await OnConfirm.InvokeAsync(draftWeight);
     }
 
@@ -213,12 +218,14 @@
         }
     }
 
-    private static string? ValidateWeight(decimal weight)
+    private string? ValidateWeight(decimal weight)
     {
         if (weight <= 0)
             return "Ingresa un peso mayor a 0.";
         if (weight > 100)
             return "El peso no puede exceder 100.";
+        if (weight > availableStock)
+            return $"Stock insuficiente. Disponible: {availableStock} kg";
         return null;
     }
 

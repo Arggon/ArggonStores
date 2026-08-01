@@ -166,7 +166,7 @@ public class CartTest : TestContext
     }
 
     [Fact]
-    public void QuantityInput_WeightItem_HasNoMaxAttribute()
+    public void QuantityInput_WeightItem_HasMaxAttributeSetToStockCap()
     {
         var items = new List<CartItem> { MakeItem(unitType: "Weight", price: 5m, weight: 1m, stock: 5m) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
@@ -176,7 +176,41 @@ public class CartTest : TestContext
         var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
 
         var input = cut.Find("input[type='number']");
-        Assert.Null(input.GetAttribute("max"));
+        Assert.Equal("5", input.GetAttribute("max"));
+    }
+
+    [Fact]
+    public void IncrementButton_WeightItemAtStockCap_IsDisabledAndDoesNotIncrease()
+    {
+        var items = new List<CartItem> { MakeItem(unitType: "Weight", price: 5m, weight: 5m, stock: 5m) }.AsReadOnly();
+        var cartState = new Mock<ICartState>();
+        cartState.SetupGet(x => x.Items).Returns(items);
+        cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+
+        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+
+        var incrementBtn = cut.FindAll("button").First(b => b.TextContent.Trim() == "+");
+        Assert.NotNull(incrementBtn.GetAttribute("disabled"));
+        incrementBtn.Click();
+
+        cartState.Verify(x => x.UpdateQuantity(It.IsAny<int>(), It.IsAny<decimal>()), Times.Never);
+    }
+
+    [Fact]
+    public void IncrementButton_WeightItemBelowStockCap_Increments()
+    {
+        var items = new List<CartItem> { MakeItem(unitType: "Weight", price: 5m, weight: 3m, stock: 5m) }.AsReadOnly();
+        var cartState = new Mock<ICartState>();
+        cartState.SetupGet(x => x.Items).Returns(items);
+        cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+
+        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+
+        var incrementBtn = cut.FindAll("button").First(b => b.TextContent.Trim() == "+");
+        Assert.Null(incrementBtn.GetAttribute("disabled"));
+        incrementBtn.Click();
+
+        cartState.Verify(x => x.UpdateQuantity(0, 3.5m), Times.Once);
     }
 
     [Fact]

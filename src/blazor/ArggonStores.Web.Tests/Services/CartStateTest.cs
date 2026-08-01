@@ -138,6 +138,83 @@ public class CartStateTest
     }
 
     [Fact]
+    public async Task AddItem_WeightProduct_MergesIntoOneLine()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 5m, stock: 10m);
+
+        await _cartState.AddItem(product, weight: 1m);
+        await _cartState.AddItem(product, weight: 2m);
+
+        Assert.Single(_cartState.Items);
+        Assert.Equal(3m, _cartState.Items[0].Weight);
+    }
+
+    [Fact]
+    public async Task AddItem_WeightMerge_ClampsToStock()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 5m, stock: 5m);
+
+        await _cartState.AddItem(product, weight: 3m);
+        await _cartState.AddItem(product, weight: 5m);
+
+        Assert.Single(_cartState.Items);
+        Assert.Equal(5m, _cartState.Items[0].Weight);
+    }
+
+    [Fact]
+    public async Task AddItem_WeightNewLine_ClampsToStock()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 5m, stock: 0.5m);
+
+        await _cartState.AddItem(product, weight: 1m);
+
+        Assert.Single(_cartState.Items);
+        Assert.Equal(0.5m, _cartState.Items[0].Weight);
+        Assert.Equal(2.50m, _cartState.Items[0].LineTotal);
+    }
+
+    [Fact]
+    public async Task AddItem_WeightMerge_RefreshesStockSnapshot()
+    {
+        var productId = Guid.NewGuid();
+        var first = MakeProduct(id: productId, unitType: "Weight", price: 5m, stock: 3m);
+        var restocked = MakeProduct(id: productId, unitType: "Weight", price: 5m, stock: 8m);
+        await _cartState.AddItem(first, weight: 1m);
+
+        await _cartState.AddItem(restocked, weight: 1m);
+
+        Assert.Single(_cartState.Items);
+        Assert.Equal(2m, _cartState.Items[0].Weight);
+        Assert.Equal(8m, _cartState.Items[0].Stock);
+    }
+
+    [Fact]
+    public async Task UpdateQuantity_WeightItem_ClampsToStock()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 10m, stock: 5m);
+        await _cartState.AddItem(product, weight: 1m);
+
+        await _cartState.UpdateQuantity(0, 10);
+
+        Assert.Equal(5m, _cartState.Items[0].Weight);
+        Assert.Equal(50m, _cartState.Items[0].LineTotal);
+    }
+
+    [Fact]
+    public async Task UpdateQuantity_LegacyZeroStockWeight_BlocksIncreaseOnly()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 10m, stock: 5m);
+        await _cartState.AddItem(product, weight: 3m);
+        _cartState.Items[0].Stock = 0;
+
+        await _cartState.UpdateQuantity(0, 5);
+        Assert.Equal(3m, _cartState.Items[0].Weight);
+
+        await _cartState.UpdateQuantity(0, 1);
+        Assert.Equal(1m, _cartState.Items[0].Weight);
+    }
+
+    [Fact]
     public async Task RemoveItem_ValidIndex_RemovesAndPersists()
     {
         var product = MakeProduct();
