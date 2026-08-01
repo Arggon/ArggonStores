@@ -8,7 +8,7 @@
                     @(string.IsNullOrEmpty(Product.Name) ? "?" : Product.Name.Substring(0, 1))
                 </div>
                 <div class="absolute top-4 left-4">
-                    @if (inStock)
+                    @if (hasStock)
                     {
                         <span class="bg-primary-fixed text-primary text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">En Stock</span>
                     }
@@ -42,7 +42,10 @@
                     </div>
 
                     <div class="flex flex-col gap-3 mb-8">
-                        <label for="unit-product-quantity" class="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">Ajustar Cantidad</label>
+                        <div class="flex items-center justify-between">
+                            <label for="unit-product-quantity" class="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">Ajustar Cantidad</label>
+                            <span class="text-xs font-semibold text-on-surface-variant">Stock disponible: @availableStock</span>
+                        </div>
                         <div class="flex items-center bg-surface-container rounded-xl p-1 w-fit">
                             <button type="button"
                                 @onclick="HandleDecrement"
@@ -57,8 +60,9 @@
                                 value="@quantity"
                                 @oninput="HandleQuantityChange"
                                 @onkeydown="HandleInputKeyDown"
+                                onfocus="this.select()"
                                 min="1"
-                                max="99"
+                                max="@maxQuantity"
                                 step="1" />
                             <button type="button"
                                 @onclick="HandleIncrement"
@@ -66,6 +70,10 @@
                                 <span class="material-symbols-outlined">add</span>
                             </button>
                         </div>
+                        @if (!string.IsNullOrEmpty(quantityError))
+                        {
+                            <p class="text-sm font-semibold text-error">@quantityError</p>
+                        }
                     </div>
                 </div>
 
@@ -76,7 +84,8 @@
                     </div>
                     <button type="button"
                         @onclick="HandleAdd"
-                        class="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform">
+                        disabled="@(!canAdd)"
+                        class="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform disabled:opacity-50 disabled:cursor-not-allowed">
                         <span class="material-symbols-outlined">shopping_cart</span>
                         Agregar al Carrito
                     </button>
@@ -107,6 +116,7 @@
     public EventCallback OnCancel { get; set; }
 
     [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
+    [Inject] private ICartState CartState { get; set; } = default!;
 
     private IAsyncDisposable? _shortcutHandle;
     private int quantity = 1;
@@ -117,7 +127,16 @@
 
     private decimal unitPrice => Product?.Price ?? 0;
     private decimal subtotal => unitPrice * quantity;
-    private bool inStock => Product?.Stock > 0;
+    private int inCartQty => Product == null ? 0
+        : CartState.Items.Where(i => i.ProductId == Product.Id).Sum(i => i.Quantity);
+    private int availableStock => Product == null ? 0
+        : Math.Max(0, (int)Math.Floor(Product.Stock) - inCartQty);
+    private int maxQuantity => availableStock;
+    private bool hasStock => availableStock >= 1;
+    private string? quantityError => quantity > maxQuantity
+        ? $"Stock insuficiente. Disponible: {availableStock}"
+        : null;
+    private bool canAdd => quantity >= 1 && quantity <= maxQuantity;
 
     protected override void OnParametersSet()
     {
@@ -153,7 +172,7 @@
 
     private void HandleIncrement()
     {
-        if (quantity < 99)
+        if (quantity < maxQuantity)
         {
             quantity++;
         }
@@ -161,17 +180,19 @@
 
     private void HandleQuantityChange(ChangeEventArgs e)
     {
-        if (int.TryParse(e.Value?.ToString(), out var val))
+        if (int.TryParse(e.Value?.ToString(), out var val) && val >= 1)
         {
-            if (val >= 1 && val <= 99)
-            {
-                quantity = val;
-            }
+            quantity = val;
         }
     }
 
     private async Task HandleAdd()
     {
+        if (!canAdd)
+        {
+            return;
+        }
+
         await OnConfirm.InvokeAsync(quantity);
     }
 

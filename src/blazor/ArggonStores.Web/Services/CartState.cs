@@ -44,7 +44,6 @@ public class CartState : ICartState
     public async Task AddItem(ProductDto product, decimal? weight = null, int quantity = 1)
     {
         var unitPrice = product.Price;
-        var measuredQuantity = product.UnitType == "Weight" ? weight ?? 0 : quantity;
 
         if (product.UnitType == CartItem.UnitTypeUnit)
         {
@@ -52,7 +51,9 @@ public class CartState : ICartState
             if (existingIndex >= 0)
             {
                 var item = _items[existingIndex];
-                var newQuantity = item.Quantity + quantity;
+                item.Stock = product.Stock;
+                var maxQuantity = Math.Max(item.Quantity, (int)Math.Floor(product.Stock));
+                var newQuantity = Math.Min(item.Quantity + quantity, maxQuantity);
                 item.Quantity = newQuantity;
                 item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
                 await PersistAsync();
@@ -60,6 +61,24 @@ public class CartState : ICartState
                 return;
             }
         }
+        else if (product.UnitType == "Weight")
+        {
+            var existingIndex = _items.FindIndex(i => i.ProductId == product.Id && i.UnitType == "Weight");
+            if (existingIndex >= 0)
+            {
+                var item = _items[existingIndex];
+                item.Stock = product.Stock;
+                var newWeight = Math.Min((item.Weight ?? 0m) + (weight ?? 0m), product.Stock);
+                item.Weight = newWeight;
+                item.LineTotal = CalculateLineTotal(item.UnitPrice, newWeight);
+                await PersistAsync();
+                NotifyStateChanged();
+                return;
+            }
+        }
+
+        var clampedWeight = product.UnitType == "Weight" ? Math.Min(weight ?? 0m, product.Stock) : (decimal?)null;
+        var lineQuantity = product.UnitType == "Weight" ? clampedWeight ?? 0m : quantity;
 
         _items.Add(new CartItem
         {
@@ -70,8 +89,9 @@ public class CartState : ICartState
             UnitPrice = unitPrice,
             TaxRate = product.TaxRate,
             Quantity = product.UnitType == "Weight" ? 1 : quantity,
-            Weight = product.UnitType == "Weight" ? weight : null,
-            LineTotal = CalculateLineTotal(unitPrice, measuredQuantity)
+            Weight = clampedWeight,
+            Stock = product.Stock,
+            LineTotal = CalculateLineTotal(unitPrice, lineQuantity)
         });
 
         await PersistAsync();
@@ -138,13 +158,27 @@ public class CartState : ICartState
         var item = _items[index];
         if (item.UnitType == "Weight")
         {
-            item.Weight = qty;
-            item.LineTotal = CalculateLineTotal(item.UnitPrice, qty);
+            var maxWeight = Math.Max(item.Weight ?? 0m, item.Stock);
+            var newWeight = Math.Min(qty, maxWeight);
+            if (newWeight <= 0)
+            {
+                await RemoveItem(index);
+                return;
+            }
+            item.Weight = newWeight;
+            item.LineTotal = CalculateLineTotal(item.UnitPrice, newWeight);
         }
         else
         {
-            item.Quantity = (int)qty;
-            item.LineTotal = CalculateLineTotal(item.UnitPrice, (int)qty);
+            var maxQuantity = Math.Max(item.Quantity, (int)Math.Floor(item.Stock));
+            var newQuantity = Math.Min((int)qty, maxQuantity);
+            if (newQuantity <= 0)
+            {
+                await RemoveItem(index);
+                return;
+            }
+            item.Quantity = newQuantity;
+            item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
         }
 
         await PersistAsync();
