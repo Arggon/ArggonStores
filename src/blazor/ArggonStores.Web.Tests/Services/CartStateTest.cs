@@ -244,7 +244,7 @@ public class CartStateTest
         var p2 = MakeProduct(id: Guid.NewGuid());
         await _cartState.AddItem(p1);
         await _cartState.AddItem(p2);
-        _cartState.SelectNext();
+        await _cartState.SelectNext();
 
         await _cartState.RemoveItem(1);
 
