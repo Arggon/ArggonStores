@@ -9,6 +9,7 @@ using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Services;
 using ArggonStores.Application.Abstractions;
 using ArggonStores.Application.Services;
+using QuestPDF.Infrastructure;
 using Npgsql;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Data;
@@ -27,6 +28,7 @@ using OpenTelemetry.Resources;
 using OpenTelemetry.Trace;
 
 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls13;
+QuestPDF.Settings.License = LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -277,6 +279,7 @@ else
         });
 }
 
+builder.Services.AddMemoryCache();
 builder.Services.AddAuthorization();
 
 builder.Services.AddHostedService<RefreshTokenCleanupService>();
@@ -297,6 +300,7 @@ builder.Services.AddScoped<IStoreProductService, StoreProductService>();
 builder.Services.AddScoped<IStoreInventoryService, StoreInventoryService>();
 builder.Services.AddScoped<IMarketplaceSearchService, MarketplaceSearchService>();
 builder.Services.AddScoped<IStoreProductPriceService, StoreProductPriceService>();
+builder.Services.AddScoped<IReceiptService, ReceiptService>();
 
 var mercadoPagoSettings = builder.Configuration.GetSection("PosSettings:MercadoPago");
 var envAccessToken = Environment.GetEnvironmentVariable("MERCADOPAGO_ACCESS_TOKEN")

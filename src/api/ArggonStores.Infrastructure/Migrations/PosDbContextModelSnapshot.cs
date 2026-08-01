@@ -599,6 +599,10 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<string>("FooterMessage")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
                     b.Property<string>("Hours")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");

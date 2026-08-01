@@ -13,4 +13,5 @@ public class CartItem
     public int Quantity { get; set; }
     public decimal? Weight { get; set; }
     public decimal LineTotal { get; set; }
+    public decimal Stock { get; set; }
 }

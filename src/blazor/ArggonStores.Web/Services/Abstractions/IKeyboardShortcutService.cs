@@ -1,3 +1,5 @@
+using Microsoft.AspNetCore.Components.Web;
+
 namespace ArggonStores.Web.Services.Abstractions;
 
 /// <summary>
@@ -14,7 +16,18 @@ public interface IKeyboardShortcutService : IAsyncDisposable
     /// <summary>Fires when the Delete key is pressed.</summary>
     event EventHandler? Delete;
     /// <summary>Fires when the Escape key is pressed.</summary>
+    [Obsolete("Use RegisterAsync with KeyBinding(\"Escape\") instead")]
     event EventHandler? Escape;
+
+    /// <summary>
+    /// Registers a keyboard shortcut handler. Returns an IAsyncDisposable
+    /// that unregisters the handler when disposed.
+    /// </summary>
+    Task<IAsyncDisposable> RegisterAsync(
+        KeyBinding binding,
+        Func<KeyboardEventArgs, Task> handler,
+        int priority = 0,
+        Func<bool>? canExecute = null);
 
     /// <summary>Starts listening for keyboard events via JS interop.</summary>
     Task StartListeningAsync();

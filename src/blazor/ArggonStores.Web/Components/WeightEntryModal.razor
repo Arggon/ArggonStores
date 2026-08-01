@@ -1,6 +1,6 @@
 @if (Show && Product != null)
 {
-    <div id="pos-weight-entry-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onkeydown="HandleModalKeyDown" tabindex="0">
+    <div id="pos-weight-entry-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
         <div class="bg-surface-container-lowest w-full max-w-2xl rounded-xl overflow-hidden shadow-[0px_20px_40px_rgba(25,28,30,0.12)] border border-outline-variant/10 flex flex-col md:flex-row animate-modal-in">
             <!-- Left: Product Image -->
             <div class="w-full md:w-1/2 aspect-square relative bg-surface-container">
@@ -54,9 +54,12 @@
                     </div>
 
                     <div class="flex flex-col gap-3 mb-8">
-                        <label for="weight-entry-input" class="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">
-                            Seleccionar Peso (kg)
-                        </label>
+                        <div class="flex items-center justify-between">
+                            <label for="weight-entry-input" class="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">
+                                Seleccionar Peso (kg)
+                            </label>
+                            <span class="text-xs font-semibold text-on-surface-variant">Stock disponible: @availableStock kg</span>
+                        </div>
                         <div class="flex items-center bg-surface-container rounded-xl p-1 w-full max-w-[240px] relative">
                             <button type="button"
                                 @onclick="HandleDecrement"
@@ -69,11 +72,12 @@
                                     @ref="inputRef"
                                     class="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0"
                                     type="number"
-                                    value="@draftWeight"
+                                    value="@(draftWeight > 0 ? draftWeight.ToString("0.0") : "")"
                                     @oninput="HandleInputChange"
                                     @onkeydown="HandleInputKeyDown"
                                     placeholder="0"
                                     min="0.1"
+                                    max="@maxWeight"
                                     step="0.1" />
                                 <span class="text-on-surface-variant font-headline font-bold text-lg pr-4">kg</span>
                             </div>
@@ -83,9 +87,9 @@
                                 <span class="material-symbols-outlined">add</span>
                             </button>
                         </div>
-                        @if (!string.IsNullOrEmpty(error))
+                        @if (!string.IsNullOrEmpty(errorMessage))
                         {
-                            <p class="text-sm font-semibold text-error">@error</p>
+                            <p class="text-sm font-semibold text-error">@errorMessage</p>
                         }
                     </div>
                 </div>
@@ -99,7 +103,8 @@
                     </div>
                     <button type="button"
                         @onclick="HandleAddToCart"
-                        class="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform">
+                        disabled="@(!canAdd)"
+                        class="w-full h-14 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-lg flex items-center justify-center gap-3 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform disabled:opacity-50 disabled:cursor-not-allowed">
                         <span class="material-symbols-outlined">shopping_cart</span>
                         Agregar al Carrito
                     </button>
@@ -114,6 +119,8 @@
     </div>
 }
 
+@implements IAsyncDisposable
+
 @code {
     [Parameter]
     public bool Show { get; set; }
@@ -127,17 +134,26 @@
     [Parameter]
     public EventCallback OnCancel { get; set; }
 
-    private string draftWeight = "";
-    private string? error;
+    [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
+    [Inject] private ICartState CartState { get; set; } = default!;
+
+    private IAsyncDisposable? _shortcutHandle;
+    private decimal draftWeight;
     private ElementReference inputRef;
     private bool shouldFocus;
     private bool wasShowing;
     private Guid? lastProductId;
 
     private decimal unitPrice => Product?.Price ?? 0;
-    private decimal numericWeight => decimal.TryParse(draftWeight, out var w) ? w : 0;
-    private decimal estimatedSubtotal => numericWeight > 0 ? numericWeight * unitPrice : 0;
-    private bool inStock => Product?.Stock > 0;
+    private decimal estimatedSubtotal => draftWeight > 0 ? draftWeight * unitPrice : 0;
+    private decimal inCartWeight => Product == null ? 0
+        : CartState.Items.Where(i => i.ProductId == Product.Id && i.UnitType == "Weight").Sum(i => i.Weight ?? 0m);
+    private decimal availableStock => Product == null ? 0
+        : Math.Max(0, Product.Stock - inCartWeight);
+    private decimal maxWeight => availableStock;
+    private bool inStock => availableStock > 0;
+    private bool canAdd => draftWeight > 0 && draftWeight <= maxWeight;
+    private string? errorMessage => draftWeight <= 0 ? null : ValidateWeight(draftWeight);
 
     protected override void OnParametersSet()
     {
@@ -146,8 +162,7 @@
 
         if (opening || (Show && productChanged))
         {
-            draftWeight = "";
-            error = null;
+            draftWeight = 0;
             shouldFocus = true;
             lastProductId = Product?.Id;
         }
@@ -166,36 +181,28 @@
 
     private void HandleIncrement()
     {
-        var current = decimal.TryParse(draftWeight, out var d) ? d : 0;
-        draftWeight = (current + 0.1m).ToString("0.0");
-        error = null;
+        draftWeight = Math.Min(Math.Round(draftWeight + 0.1m, 1), maxWeight);
     }
 
     private void HandleDecrement()
     {
-        var current = decimal.TryParse(draftWeight, out var d) ? d : 0;
-        var next = Math.Max(0, current - 0.1m);
-        draftWeight = next > 0 ? next.ToString("0.0") : "";
-        error = null;
+        draftWeight = Math.Max(0, Math.Round(draftWeight - 0.1m, 1));
     }
 
     private void HandleInputChange(ChangeEventArgs e)
     {
-        draftWeight = e.Value?.ToString() ?? "";
-        error = null;
+        var value = e.Value?.ToString() ?? "";
+        decimal.TryParse(value, out draftWeight);
     }
 
     private async Task HandleAddToCart()
     {
-        var validationMessage = ValidateWeight(numericWeight);
-        if (!string.IsNullOrEmpty(validationMessage))
+        if (!canAdd)
         {
-            error = validationMessage;
             return;
         }
 
-        error = null;
-        await OnConfirm.InvokeAsync(numericWeight);
+        await OnConfirm.InvokeAsync(draftWeight);
     }
 
     private async Task OnCancelInternal()
@@ -211,22 +218,31 @@
         }
     }
 
-    private async Task HandleModalKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape")
-        {
-            await OnCancelInternal();
-        }
-    }
-
-    private static string? ValidateWeight(decimal weight)
+    private string? ValidateWeight(decimal weight)
     {
         if (weight <= 0)
             return "Ingresa un peso mayor a 0.";
         if (weight > 100)
             return "El peso no puede exceder 100.";
+        if (weight > availableStock)
+            return $"Stock insuficiente. Disponible: {availableStock} kg";
         return null;
     }
 
     private static string FormatMoney(decimal value) => $"${value:N2}";
+
+    protected override async Task OnInitializedAsync()
+    {
+        _shortcutHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            async _ => await OnCancelInternal(),
+            priority: 100,
+            canExecute: () => Show);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_shortcutHandle != null)
+            await _shortcutHandle.DisposeAsync();
+    }
 }

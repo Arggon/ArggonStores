@@ -509,6 +509,9 @@ public class PosDbContext : DbContext
             entity.Property(s => s.LogoUrl)
                 .HasMaxLength(500);
 
+            entity.Property(s => s.FooterMessage)
+                .HasMaxLength(500);
+
             entity.Property(s => s.Subdomain)
                 .IsRequired()
                 .HasMaxLength(100);

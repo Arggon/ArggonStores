@@ -1481,6 +1481,173 @@ public class SalesControllerTests : IAsyncLifetime
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
     }
 
+    [Fact]
+    public async Task GetSales_WithDateRange_IncludesSalesCreatedThatDay()
+    {
+        var createRequest = new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 10m,
+            Items =
+            [
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 1m
+                }
+            ]
+        };
+
+        var createResponse = await _client.PostAsJsonAsync("/api/sales", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var createdSale = await createResponse.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(createdSale);
+
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var saleDate = createdSale.CreatedAt.Date;
+        var fromDate = saleDate.AddDays(-30).ToString("yyyy-MM-dd");
+        var toDate = saleDate.ToString("yyyy-MM-dd");
+
+        var response = await _client.GetAsync($"/api/sales?fromDate={fromDate}&toDate={toDate}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var filteredReceipts = string.Join(", ",
+            result.GetProperty("items").EnumerateArray()
+                .Select(i => i.GetProperty("receiptNumber").GetString()));
+
+        Assert.Contains(createdSale.ReceiptNumber, filteredReceipts);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
+    public async Task GetSales_WithUnspecifiedKindDates_DoesNotThrow()
+    {
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var fromDate = DateTime.UtcNow.AddDays(-30).ToString("yyyy-MM-ddTHH:mm:ss.fffffff");
+        var toDate = DateTime.UtcNow.ToString("yyyy-MM-ddTHH:mm:ss.fffffff");
+
+        var response = await _client.GetAsync($"/api/sales?fromDate={fromDate}&toDate={toDate}");
+
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        Assert.True(result.GetProperty("totalCount").GetInt32() >= 0);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+        });
+
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        var createdSale = await createResponse.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(createdSale);
+
+        var response = await _client.GetAsync($"/api/sales/{createdSale.Id}/receipt");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal("application/pdf", response.Content.Headers.ContentType?.MediaType);
+        var pdfBytes = await response.Content.ReadAsByteArrayAsync();
+        Assert.True(pdfBytes.Length > 0);
+        Assert.StartsWith("%PDF", System.Text.Encoding.ASCII.GetString(pdfBytes[..5]));
+    }
+
+    [Fact]
+    public async Task GetReceiptPdf_WhenSaleNotFound_Returns404()
+    {
+        var response = await _client.GetAsync($"/api/sales/{Guid.NewGuid()}/receipt");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetReceiptPdf_WithoutAuth_Returns401()
+    {
+        using var anonymousClient = _factory.CreateClient();
+        var response = await anonymousClient.GetAsync($"/api/sales/{Guid.NewGuid()}/receipt");
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetReceiptPdf_WhenSaleBelongsToDifferentStore_Returns404()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var now = DateTime.UtcNow;
+        var otherStoreId = Guid.NewGuid();
+
+        if (!await context.Stores.AnyAsync(s => s.Id == otherStoreId))
+        {
+            await context.Stores.AddAsync(new Store
+            {
+                Id = otherStoreId,
+                Name = "Receipt Other Store",
+                Address = "321 Other Blvd",
+                IsActive = true,
+                CreatedAt = now,
+                UpdatedAt = now
+            });
+        }
+
+        var otherSale = new Sale
+        {
+            Id = Guid.NewGuid(),
+            ExternalId = Guid.NewGuid(),
+            ReceiptNumber = "T997-2026",
+            CashierId = CashierUserId,
+            StoreId = otherStoreId,
+            SubTotal = 3.99m,
+            TaxTotal = 0.40m,
+            Total = 4.39m,
+            CashTendered = 5m,
+            ChangeGiven = 0.61m,
+            Status = SaleStatus.Completed,
+            CreatedAt = now,
+            Items = []
+        };
+
+        await context.Sales.AddAsync(otherSale);
+        await context.SaveChangesAsync();
+
+        var response = await _client.GetAsync($"/api/sales/{otherSale.Id}/receipt");
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetReceiptPdf_WithUserWithoutStore_Returns403()
+    {
+        var username = $"cashier-no-store-{Guid.NewGuid():N}";
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+            await context.Users.AddAsync(new User
+            {
+                Id = Guid.NewGuid(),
+                Username = username,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
+                FullName = "Cashier Without Store",
+                Role = UserRole.Cashier,
+                StoreId = null,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            });
+            await context.SaveChangesAsync();
+        }
+
+        using var noStoreClient = _factory.CreateClient();
+        var loginResponse = await noStoreClient.PostAsJsonAsync("/api/auth/login", new LoginRequest
+        {
+            Username = username,
+            Password = "Test123!"
+        });
+        loginResponse.EnsureSuccessStatusCode();
+        Assert.NotNull(login);
+        noStoreClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
+
+        var response = await noStoreClient.GetAsync($"/api/sales/{Guid.NewGuid()}/receipt");
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
     private static async Task SeedTestDataAsync(PosDbContext context)
     {
         var now = DateTime.UtcNow;
