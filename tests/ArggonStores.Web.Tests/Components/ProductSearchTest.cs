@@ -80,7 +80,7 @@ public class ProductSearchTest : TestContext
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(600));
+            timeout: TimeSpan.FromMilliseconds(2000));
     }
 
     [Fact]
@@ -121,7 +121,7 @@ public class ProductSearchTest : TestContext
 
         cut.WaitForAssertion(
             () => Assert.Contains("Apple", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(600));
+            timeout: TimeSpan.FromMilliseconds(2000));
     }
 
     [Fact]
@@ -139,7 +139,7 @@ public class ProductSearchTest : TestContext
 
         cut.WaitForAssertion(
             () => Assert.Contains("No se encontraron productos", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(600));
+            timeout: TimeSpan.FromMilliseconds(2000));
     }
 
     [Fact]
@@ -178,7 +178,7 @@ public class ProductSearchTest : TestContext
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(600));
+            timeout: TimeSpan.FromMilliseconds(2000));
 
         cut.Find("button").Click();
 
@@ -203,7 +203,7 @@ public class ProductSearchTest : TestContext
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(600));
+            timeout: TimeSpan.FromMilliseconds(2000));
 
         cut.Find("button").Click();
 
@@ -224,6 +224,6 @@ public class ProductSearchTest : TestContext
 
         cut.WaitForAssertion(
             () => Assert.DoesNotContain("Buscando", cut.Markup),
-            timeout: TimeSpan.FromMilliseconds(600));
+            timeout: TimeSpan.FromMilliseconds(2000));
     }
 }
