@@ -1,0 +1,36 @@
+name: Feature request
+description: Suggest a new feature or improvement for ArggonStores
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem-statement
+    attributes:
+      label: Problem statement
+      description: What problem does this feature solve? Describe the pain point and its context.
+      placeholder: A clear and concise description of the problem this feature addresses.
+    validations:
+      required: true
+  - type: textarea
+    id: proposed-solution
+    attributes:
+      label: Proposed solution
+      description: What should the feature do?
+      placeholder: A clear and concise description of what you want to happen.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives-considered
+    attributes:
+      label: Alternatives considered
+      description: What other approaches have you tried or considered, and why do they fall short?
+      placeholder: A clear and concise description of alternative approaches and their limitations.
+    validations:
+      required: true
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Existing issues
+      description: Have you searched for existing issues or feature requests about this?
+      options:
+        - label: I have searched for existing issues/features about this
