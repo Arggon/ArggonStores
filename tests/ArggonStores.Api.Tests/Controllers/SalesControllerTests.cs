@@ -154,7 +154,7 @@ public class SalesControllerTests : IAsyncLifetime
 
         var sale = await response.Content.ReadFromJsonAsync<SaleResponse>();
         Assert.NotNull(sale);
-        
+
         // The cashier name should match the authenticated user's FullName ("Cashier One")
         Assert.Equal("Cashier One", sale.CashierName);
     }
@@ -182,7 +182,7 @@ public class SalesControllerTests : IAsyncLifetime
 
         var sale = await response.Content.ReadFromJsonAsync<SaleResponse>();
         Assert.NotNull(sale);
-        
+
         // Should NOT be Unknown - should be the actual cashier name
         Assert.NotEqual("Unknown", sale.CashierName);
         Assert.False(string.IsNullOrWhiteSpace(sale.CashierName));
@@ -227,7 +227,7 @@ public class SalesControllerTests : IAsyncLifetime
             .FirstOrDefault(s => s.GetProperty("receiptNumber").GetString() == createdSale.ReceiptNumber);
 
         Assert.True(foundSale.ValueKind == JsonValueKind.Object, "Sale should be found in list");
-        
+
         // Verify cashier name is present and not Unknown
         var cashierName = foundSale.GetProperty("cashierName").GetString();
         Assert.Equal("Cashier One", cashierName);

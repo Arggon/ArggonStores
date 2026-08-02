@@ -84,7 +84,7 @@ public class ProductService : IProductService
             Stock = resolvedStock.GetValueOrDefault(p.Id).Stock,
             MinStock = resolvedStock.GetValueOrDefault(p.Id).MinStock
         }).ToList();
-        
+
         return new PaginatedResponse<ProductDto>
         {
             Items = items,

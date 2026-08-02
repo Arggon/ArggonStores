@@ -21,8 +21,6 @@ dist/
 
 *.Identifier
 .playwright-cli/
-!*.md
-*.yml
 
 # Git worktrees
 .worktrees/

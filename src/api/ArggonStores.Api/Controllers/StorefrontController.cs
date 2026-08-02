@@ -108,7 +108,7 @@ public class StorefrontController : ControllerBase
         return product is null ? NotFound() : Ok(product);
     }
 
-[HttpGet("carts/{id:guid}")]
+    [HttpGet("carts/{id:guid}")]
     [AllowAnonymous]
     public async Task<ActionResult<PublicCartDto>> GetCartById(Guid id, [FromQuery] string subdomain)
     {
@@ -138,11 +138,11 @@ public class StorefrontController : ControllerBase
         return Ok(publicCart);
     }
 
-[HttpPost("carts")]
+    [HttpPost("carts")]
     [AllowAnonymous]
     public async Task<ActionResult<PublicCartDto>> UpsertCart(
-        [FromBody] CreateOrUpdateCartRequest request,
-        [FromQuery] string subdomain)
+            [FromBody] CreateOrUpdateCartRequest request,
+            [FromQuery] string subdomain)
     {
         try
         {
@@ -229,7 +229,7 @@ public class StorefrontController : ControllerBase
         return (store.Id, normalizedSubdomain, null);
     }
 
-[HttpPost("orders")]
+    [HttpPost("orders")]
     [AllowAnonymous]
     public async Task<ActionResult<AnonymousOrderResponseDto>> CreateOrder([FromBody] CreateOrderRequest request, [FromQuery] string subdomain)
     {
