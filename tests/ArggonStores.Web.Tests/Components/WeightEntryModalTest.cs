@@ -28,7 +28,7 @@ public class WeightEntryModalTest : TestContext
         Services.AddSingleton(_keyboardShortcutService.Object);
     }
 
-    private static ProductDto MakeWeightProduct(decimal stock = 5m)
+    private static ProductDto MakeWeightProduct(decimal stock = 5m, decimal price = 5m)
     {
         return new ProductDto
         {
@@ -36,7 +36,7 @@ public class WeightEntryModalTest : TestContext
             Name = "Manzanas",
             Barcode = "123456",
             UnitType = "Weight",
-            Price = 5m,
+            Price = price,
             Stock = stock,
             MinStock = 5,
         };
@@ -60,6 +60,16 @@ public class WeightEntryModalTest : TestContext
 
     private static IElement AddButton(IRenderedComponent<WeightEntryModal> cut) =>
         cut.FindAll("button").First(b => b.TextContent.Contains("Agregar al Carrito"));
+
+    private static void ClickAddToCart(IRenderedComponent<WeightEntryModal> cut) => AddButton(cut).Click();
+
+    private IRenderedComponent<WeightEntryModal> RenderModal(decimal stock = 5m, decimal price = 5m, Action<decimal>? onConfirm = null)
+    {
+        return RenderComponent<WeightEntryModal>(p => p
+            .Add(c => c.Show, true)
+            .Add(c => c.Product, MakeWeightProduct(stock, price))
+            .Add(c => c.OnConfirm, EventCallback.Factory.Create<decimal>(this, d => onConfirm?.Invoke(d))));
+    }
 
     [Fact]
     public void AvailableStock_IsDisplayed()
@@ -139,5 +149,78 @@ public class WeightEntryModalTest : TestContext
         var input = cut.Find("#weight-entry-input");
         Assert.Equal("5.0", input.GetAttribute("value"));
         Assert.Equal("5", input.GetAttribute("max"));
+    }
+
+    [Fact]
+    public void TypingMultiDigitWeight_PreservesRawText_AndConfirmsWeight()
+    {
+        decimal? confirmed = null;
+        var cut = RenderModal(stock: 100m, price: 10m, onConfirm: d => confirmed = d);
+
+        cut.Find("#weight-entry-input").Input("15");
+
+        Assert.Contains("value=\"15\"", cut.Markup);
+        Assert.Contains("$150.00", cut.Markup);
+
+        ClickAddToCart(cut);
+
+        Assert.Equal(15m, confirmed);
+    }
+
+    [Fact]
+    public void AppendingDigit_KeepsFullNumber()
+    {
+        decimal? confirmed = null;
+        var cut = RenderModal(stock: 100m, price: 10m, onConfirm: d => confirmed = d);
+
+        var input = cut.Find("#weight-entry-input");
+        input.Input("8");
+        input.Input("81");
+
+        Assert.Contains("value=\"81\"", cut.Markup);
+        Assert.Contains("$810.00", cut.Markup);
+
+        ClickAddToCart(cut);
+
+        Assert.Equal(81m, confirmed);
+    }
+
+    [Fact]
+    public void DecimalWeight_ParsesWithInvariantCulture()
+    {
+        decimal? confirmed = null;
+        var cut = RenderModal(stock: 5m, price: 10m, onConfirm: d => confirmed = d);
+
+        cut.Find("#weight-entry-input").Input("1.5");
+
+        Assert.Contains("value=\"1.5\"", cut.Markup);
+        Assert.Contains("$15.00", cut.Markup);
+
+        ClickAddToCart(cut);
+
+        Assert.Equal(1.5m, confirmed);
+    }
+
+    [Fact]
+    public void IncrementButton_UpdatesInputText()
+    {
+        var cut = RenderModal(stock: 5m, price: 10m);
+
+        cut.FindAll("button").First(b => b.TextContent.Contains("add")).Click();
+
+        Assert.Contains("value=\"0.1\"", cut.Markup);
+        Assert.Contains("$1.00", cut.Markup);
+    }
+
+    [Fact]
+    public void IncrementAfterTyping_SyncsInputText()
+    {
+        var cut = RenderModal(stock: 5m, price: 10m);
+
+        cut.Find("#weight-entry-input").Input("1");
+        cut.FindAll("button").First(b => b.TextContent.Contains("add")).Click();
+
+        Assert.Contains("value=\"1.1\"", cut.Markup);
+        Assert.Contains("$11.00", cut.Markup);
     }
 }

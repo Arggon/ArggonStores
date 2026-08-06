@@ -1,3 +1,5 @@
+@using System.Globalization
+
 @if (Show && Product != null)
 {
     <div id="pos-weight-entry-modal" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
@@ -72,7 +74,7 @@
                                     @ref="inputRef"
                                     class="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0"
                                     type="number"
-                                    value="@(draftWeight > 0 ? draftWeight.ToString("0.0") : "")"
+                                    value="@weightInput"
                                     @oninput="HandleInputChange"
                                     @onkeydown="HandleInputKeyDown"
                                     placeholder="0"
@@ -139,6 +141,7 @@
 
     private IAsyncDisposable? _shortcutHandle;
     private decimal draftWeight;
+    private string weightInput = "";
     private ElementReference inputRef;
     private bool shouldFocus;
     private bool wasShowing;
@@ -163,6 +166,7 @@
         if (opening || (Show && productChanged))
         {
             draftWeight = 0;
+            weightInput = "";
             shouldFocus = true;
             lastProductId = Product?.Id;
         }
@@ -182,17 +186,19 @@
     private void HandleIncrement()
     {
         draftWeight = Math.Min(Math.Round(draftWeight + 0.1m, 1), maxWeight);
+        weightInput = draftWeight.ToString("0.0");
     }
 
     private void HandleDecrement()
     {
         draftWeight = Math.Max(0, Math.Round(draftWeight - 0.1m, 1));
+        weightInput = draftWeight.ToString("0.0");
     }
 
     private void HandleInputChange(ChangeEventArgs e)
     {
-        var value = e.Value?.ToString() ?? "";
-        decimal.TryParse(value, out draftWeight);
+        weightInput = e.Value?.ToString() ?? "";
+        decimal.TryParse(weightInput, NumberStyles.Number, CultureInfo.InvariantCulture, out draftWeight);
     }
 
     private async Task HandleAddToCart()

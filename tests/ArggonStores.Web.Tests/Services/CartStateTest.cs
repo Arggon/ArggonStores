@@ -151,6 +151,34 @@ public class CartStateTest
     }
 
     [Fact]
+    public async Task AddItem_WeightProducts_DifferentProducts_DoNotMerge()
+    {
+        var p1 = MakeProduct(id: Guid.NewGuid(), unitType: "Weight", price: 5m);
+        var p2 = MakeProduct(id: Guid.NewGuid(), unitType: "Weight", price: 5m);
+        await _cartState.AddItem(p1, weight: 1.5m);
+        await _cartState.AddItem(p2, weight: 2m);
+
+        Assert.Equal(2, _cartState.Items.Count);
+        Assert.Equal(1.5m, _cartState.Items[0].Weight);
+        Assert.Equal(2m, _cartState.Items[1].Weight);
+    }
+
+    [Fact]
+    public async Task AddItem_ExistingWeightProduct_MergeFiresOnChange()
+    {
+        var changed = 0;
+        _cartState.OnChange += () => changed++;
+        var product = MakeProduct(unitType: "Weight", price: 5m);
+        await _cartState.AddItem(product, weight: 1.5m);
+        changed = 0;
+
+        await _cartState.AddItem(product, weight: 0.5m);
+
+        Assert.Equal(2.0m, _cartState.Items[0].Weight);
+        Assert.Equal(1, changed);
+    }
+
+    [Fact]
     public async Task AddItem_WeightMerge_ClampsToStock()
     {
         var product = MakeProduct(unitType: "Weight", price: 5m, stock: 5m);
