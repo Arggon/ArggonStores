@@ -9,7 +9,6 @@
 @inject IJSRuntime JSRuntime
 @inject IProductService ProductService
 @inject IBarcodeScanService BarcodeScanService
-@inject IKeyboardShortcutService KeyboardShortcutService
 @inject IApiClient ApiClient
 
 <PageTitle>Checkout - ArggonStores POS</PageTitle>
@@ -38,10 +37,7 @@ else
         </section>
 
         <div class="col-span-4 flex flex-col gap-4 h-full overflow-hidden">
-            <div class="flex-1 min-h-0 overflow-hidden">
-                <NumericKeypad Id="pos-numeric-keypad" InitialValue="@keypadValue" OnChange="(v) => keypadValue = v" OnValue="(v) => keypadValue = v" OnCancel="() => keypadValue = string.Empty" />
-            </div>
-            <CheckoutPanel CartState="CartState" OnPayClick="ShowPaymentOptions" OnPreviewClick="ShowReceiptPreviewAsync" CashTendered="@cashTendered" />
+            <CheckoutPanel CartState="CartState" OnPayClick="ShowPaymentOptions" OnPreviewClick="ShowReceiptPreviewAsync" />
         </div>
     </div>
 }
@@ -49,89 +45,19 @@ else
 <WeightEntryModal Show="showWeightModal" Product="selectedProduct" OnConfirm="ConfirmWeight" OnCancel="() => showWeightModal = false" />
 <UnitProductModal Show="showUnitModal" Product="selectedProduct" OnConfirm="ConfirmUnit" OnCancel="() => showUnitModal = false" />
 
-@if (showPaymentMethodModal)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
-        <div class="w-full max-w-lg glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] p-8 animate-modal-in">
-            <div class="text-center mb-6">
-                <p class="text-4xl font-headline font-black text-primary">@FormatMoney(CartState.GetTotal())</p>
-                <p class="text-sm text-on-surface-variant mt-1">Selecciona el método de pago</p>
-            </div>
-
-            <div class="space-y-3">
-                <button type="button"
-                    class="w-full py-4 px-6 text-lg font-extrabold inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[64px] bg-gradient-to-br from-primary to-primary-container text-on-primary shadow-lg hover:shadow-xl active:scale-[0.98]"
-                    @onclick="SelectCashPayment">
-                    <span class="material-symbols-outlined text-[24px] mr-3">payments</span>
-                    Efectivo
-                </button>
-
-                <button type="button"
-                    class="w-full py-4 px-6 text-lg font-extrabold inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[64px] bg-gradient-to-br from-primary-fixed-dim to-primary text-on-primary shadow-lg hover:shadow-xl active:scale-[0.98]"
-                    @onclick="SelectCardPayment"
-                    disabled="@(CartState.Items.Count == 0)">
-                    <svg class="w-6 h-6 mr-3" viewBox="0 0 24 24" fill="currentColor">
-                        <path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/>
-                    </svg>
-                    Tarjeta (MercadoPago)
-                </button>
-            </div>
-
-            <button type="button"
-                class="w-full mt-4 text-on-surface-variant inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-transparent hover:bg-surface-container-high"
-                @onclick="() => showPaymentMethodModal = false">
-                Cancelar
-            </button>
-        </div>
-    </div>
-}
-
-@if (showCardPayment)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
-        <div class="w-full max-w-2xl glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] p-6 animate-modal-in max-h-[90vh] overflow-y-auto">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-headline font-bold text-on-surface">Pago con Tarjeta</h2>
-                <button type="button"
-                    class="p-2 rounded-full hover:bg-surface-container-high transition-colors"
-                    @onclick="CancelCardPayment">
-                    <span class="material-symbols-outlined text-on-surface-variant">close</span>
-                </button>
-            </div>
-
-            <div class="text-center mb-4">
-                <p class="text-sm text-on-surface-variant">Total a pagar</p>
-                <p class="text-3xl font-headline font-black text-primary">@FormatMoney(CartState.GetTotal())</p>
-            </div>
-
-            <MercadoPagoPaymentBrick 
-                Amount="CartState.GetTotal()"
-                MaxInstallments="12"
-                OnPaymentSubmit="HandleCardPaymentSubmit"
-                OnError="HandleCardPaymentError"
-                OnBrickReady="HandleBrickReady" />
-        </div>
-    </div>
-}
-
-<CashPaymentModal Show="showPayModal" Total="CartState.GetTotal()" CashTendered="cashTendered" OnComplete="CompleteSale" OnCancel="() => showPayModal = false" />
+<CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnCardPaymentSubmit="HandleCardPaymentSubmit" OnCardPaymentError="HandleCardPaymentError" OnBrickReady="HandleBrickReady" />
 
 @code {
-    private string keypadValue = "";
     private string? statusMessage;
     private bool showWeightModal;
     private bool showUnitModal;
-    private bool showPayModal;
-    private bool showPaymentMethodModal;
-    private bool showCardPayment;
+    private bool showPaymentModal;
     private bool cardPaymentInProgress;
     private ProductDto? selectedProduct;
     private SaleResponse? completedSale;
 
     private SaleResponse? receiptPreviewSale;
     private byte[]? receiptPreviewPdf;
-
-    private decimal cashTendered => decimal.TryParse(keypadValue, out var val) ? val : 0;
 
     private void HandleUnitProduct(ProductDto product)
     {
@@ -169,25 +95,8 @@ else
     {
         if (CartState.Items.Count > 0)
         {
-            showPaymentMethodModal = true;
+            showPaymentModal = true;
         }
-    }
-
-    private void SelectCashPayment()
-    {
-        showPaymentMethodModal = false;
-        showPayModal = true;
-    }
-
-    private void SelectCardPayment()
-    {
-        showPaymentMethodModal = false;
-        showCardPayment = true;
-    }
-
-    private void CancelCardPayment()
-    {
-        showCardPayment = false;
     }
 
     private void HandleBrickReady()
@@ -264,15 +173,14 @@ else
                 };
                 statusMessage = $"Venta #{response.ReceiptNumber} completada (Tarjeta)";
                 await CartState.ClearCart();
-                keypadValue = "";
-                showCardPayment = false;
+                showPaymentModal = false;
                 await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", true);
             }
             else
             {
                 var errorMsg = resultData.Data?.ErrorMessage ?? resultData.Error ?? "Error desconocido";
                 statusMessage = $"Error en pago con tarjeta: {errorMsg}";
-                showCardPayment = false;
+                showPaymentModal = false;
                 await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", false);
             }
         }
@@ -292,7 +200,7 @@ else
         statusMessage = $"Error: {error}";
     }
 
-    private async Task CompleteSale()
+    private async Task CompleteSale(decimal cashTendered)
     {
         try
         {
@@ -346,8 +254,7 @@ else
                 statusMessage = $"Error en venta: {saleResult.Error ?? "Error desconocido"}";
             }
             await CartState.ClearCart();
-            keypadValue = "";
-            showPayModal = false;
+            showPaymentModal = false;
         }
         catch
         {
@@ -428,20 +335,9 @@ else
 
     private static string FormatMoney(decimal value) => $"${value:N2}";
 
-    private IAsyncDisposable? _escapeHandle;
-
-    protected override async Task OnInitializedAsync()
+    protected override void OnInitialized()
     {
         BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
-        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
-            new KeyBinding("Escape"),
-            async _ => await InvokeAsync(() =>
-            {
-                if (showCardPayment) { showCardPayment = false; StateHasChanged(); }
-                else if (showPaymentMethodModal) { showPaymentMethodModal = false; StateHasChanged(); }
-                else if (showPayModal) { showPayModal = false; StateHasChanged(); }
-            }),
-            priority: 50);
     }
 
     private async void OnBarcodeScanned(object? sender, string barcode)
@@ -479,7 +375,5 @@ else
     public async ValueTask DisposeAsync()
     {
         BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
-        if (_escapeHandle != null)
-            await _escapeHandle.DisposeAsync();
     }
 }

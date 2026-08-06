@@ -53,45 +53,6 @@ public class CheckoutPanelTest : TestContext
     }
 
     [Fact]
-    public void CashTenderedSection_Hidden_WhenZero()
-    {
-        var items = new List<CartItem> { MakeItem() };
-        var cartState = SetupCart(items);
-
-        var cut = RenderComponent<CheckoutPanel>(p => p
-            .Add(c => c.CartState, cartState.Object)
-            .Add(c => c.CashTendered, 0m));
-
-        Assert.DoesNotContain("Recibido", cut.Markup);
-    }
-
-    [Fact]
-    public void SufficientCash_ShowsChange()
-    {
-        var items = new List<CartItem> { MakeItem(price: 10m) };
-        var cartState = SetupCart(items);
-
-        var cut = RenderComponent<CheckoutPanel>(p => p
-            .Add(c => c.CartState, cartState.Object)
-            .Add(c => c.CashTendered, 20m));
-
-        Assert.Contains("$7.90", cut.Markup);
-    }
-
-    [Fact]
-    public void InsufficientCash_ShowsInsuficiente()
-    {
-        var items = new List<CartItem> { MakeItem(price: 10m) };
-        var cartState = SetupCart(items);
-
-        var cut = RenderComponent<CheckoutPanel>(p => p
-            .Add(c => c.CartState, cartState.Object)
-            .Add(c => c.CashTendered, 5m));
-
-        Assert.Contains("Insuficiente", cut.Markup);
-    }
-
-    [Fact]
     public void PayButton_Disabled_WhenCartEmpty()
     {
         var items = new List<CartItem>();
