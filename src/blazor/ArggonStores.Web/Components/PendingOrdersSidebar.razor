@@ -1,6 +1,6 @@
 @inject IOrderService OrderService
 @inject ISaleService SaleService
-@inject IAuthState AuthState
+@inject IPendingOrdersPoller Poller
 @implements IDisposable
 
 <div id="pos-pending-orders-sidebar" class="flex flex-col h-full">
@@ -168,12 +168,11 @@
 }
 
 @code {
-    private List<EcommerceOrderDto> orders = new();
+    private IReadOnlyList<EcommerceOrderDto> orders = [];
     private bool isLoading = true;
     private bool loadError = false;
     private ConfirmAction? confirmingAction;
     private bool isUpdating = false;
-    private System.Timers.Timer? refreshTimer;
 
     private bool showReceiptModal = false;
     private SaleResponse? receiptSale = null;
@@ -189,43 +188,19 @@
 
     protected override async Task OnInitializedAsync()
     {
-        await LoadOrders();
+        loadError = !await Poller.RefreshAsync();
+        isLoading = false;
+        orders = await Poller.GetPendingAsync();
 
-        // Auto-refresh every 30 seconds
-        refreshTimer = new System.Timers.Timer(30000);
-        refreshTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadOrders);
-        refreshTimer.AutoReset = true;
-        refreshTimer.Start();
+        Poller.OrdersChanged += OnOrdersChanged;
+        Poller.Start();
     }
 
-    private async Task LoadOrders()
+    private async void OnOrdersChanged()
     {
-        try
-        {
-            isLoading = orders.Count == 0;
-            loadError = false;
-
-// Only fetch PendingPayment pickup orders - paid orders should NOT appear on POS
-            // This fixes the bug where paid pickup orders incorrectly show on POS
-            var pendingTask = OrderService.GetOrdersAsync(1, 10, "PendingPayment", "Pickup");
-
-            var pending = await pendingTask;
-
-            orders = (pending.Data?.Items ?? new List<EcommerceOrderDto>())
-                .OrderByDescending(o => o.CreatedAt)
-                .Take(10)
-                .ToList();
-        }
-        catch (Exception ex)
-        {
-            loadError = true;
-            Console.WriteLine($"Error loading orders: {ex.Message}");
-        }
-        finally
-        {
-            isLoading = false;
-            StateHasChanged();
-        }
+        orders = await Poller.GetPendingAsync();
+        loadError = false;
+        StateHasChanged();
     }
 
     private async Task ExecuteAction(Guid orderId, string status)
@@ -235,7 +210,7 @@
             isUpdating = true;
             await OrderService.UpdateOrderStatusAsync(orderId, status);
             confirmingAction = null;
-            await LoadOrders();
+            loadError = !await Poller.RefreshAsync();
         }
         catch (Exception ex)
         {
@@ -313,7 +288,7 @@ var saleResult = await SaleService.GetSaleByExternalIdAsync(orderId.ToString());
 
     public void Dispose()
     {
-        refreshTimer?.Stop();
-        refreshTimer?.Dispose();
+        Poller.OrdersChanged -= OnOrdersChanged;
+        Poller.Stop();
     }
 }

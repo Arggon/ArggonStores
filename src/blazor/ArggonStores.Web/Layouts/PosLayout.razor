@@ -67,7 +67,10 @@
             </div>
 
             <div class="flex-1 overflow-y-auto">
-                <PendingOrdersSidebar />
+                @if (AuthState.IsAuthenticated)
+                {
+                    <PendingOrdersSidebar />
+                }
             </div>
 
             <div class="p-3 border-t border-white/10">

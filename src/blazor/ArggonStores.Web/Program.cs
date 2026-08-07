@@ -40,6 +40,8 @@ builder.Services.AddScoped<IPaymentPreferenceService, PaymentPreferenceService>(
 builder.Services.AddScoped<IBarcodeScanService, BarcodeScanService>();
 builder.Services.AddScoped<IKeyboardShortcutService, KeyboardShortcutService>();
 builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddScoped<IPendingOrdersPoller, PendingOrdersPoller>();
 
 var host = builder.Build();
 
