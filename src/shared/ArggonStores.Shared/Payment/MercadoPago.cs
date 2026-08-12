@@ -3,6 +3,8 @@ namespace ArggonStores.Shared.Payment;
 /// <summary>Mercado Pago configuration values exposed to the frontend.</summary>
 public record MercadoPagoConfig
 {
+    /// <summary>Whether the Mercado Pago payment provider is enabled.</summary>
+    public bool Enabled { get; init; }
     /// <summary>Public key for initializing the Mercado Pago checkout.</summary>
     public string PublicKey { get; init; } = string.Empty;
 }

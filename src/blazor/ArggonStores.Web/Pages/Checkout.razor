@@ -45,7 +45,7 @@ else
 <WeightEntryModal Show="showWeightModal" Product="selectedProduct" OnConfirm="ConfirmWeight" OnCancel="() => showWeightModal = false" />
 <UnitProductModal Show="showUnitModal" Product="selectedProduct" OnConfirm="ConfirmUnit" OnCancel="() => showUnitModal = false" />
 
-<CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnCardPaymentSubmit="HandleCardPaymentSubmit" OnCardPaymentError="HandleCardPaymentError" OnBrickReady="HandleBrickReady" />
+<CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" CardPaymentEnabled="cardPaymentEnabled" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnCardPaymentSubmit="HandleCardPaymentSubmit" OnCardPaymentError="HandleCardPaymentError" OnBrickReady="HandleBrickReady" />
 
 @code {
     private string? statusMessage;
@@ -91,12 +91,21 @@ else
         selectedProduct = null;
     }
 
-    private void ShowPaymentOptions()
+    private bool cardPaymentEnabled;
+
+    private async Task ShowPaymentOptions()
     {
-        if (CartState.Items.Count > 0)
+        if (CartState.Items.Count == 0) return;
+        try
         {
-            showPaymentModal = true;
+            var config = await PaymentPreferenceService.GetMercadoPagoConfigAsync();
+            cardPaymentEnabled = config.Enabled;
         }
+        catch
+        {
+            cardPaymentEnabled = false;
+        }
+        showPaymentModal = true;
     }
 
     private void HandleBrickReady()

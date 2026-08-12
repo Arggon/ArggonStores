@@ -81,6 +81,14 @@
             ErrorMessage = null;
 
             var config = await PaymentPreferenceService.GetMercadoPagoConfigAsync();
+
+            if (!config.Enabled)
+            {
+                ErrorMessage = "Configuración de MercadoPago no disponible";
+                IsLoading = false;
+                return;
+            }
+
             PublicKey = config.PublicKey;
 
             if (string.IsNullOrEmpty(PublicKey))

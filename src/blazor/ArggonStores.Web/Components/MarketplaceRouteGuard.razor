@@ -1,0 +1,35 @@
+@inject IFeatureFlags FeatureFlags
+@inject NavigationManager NavigationManager
+
+@if (!_isBlocked)
+{
+    @ChildContent
+}
+
+@code {
+    [Parameter]
+    public RouteData? RouteData { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private bool _isBlocked;
+    private bool _hasNavigated;
+
+    protected override void OnParametersSet()
+    {
+        _isBlocked = !FeatureFlags.IsMarketplaceEnabled &&
+                     RouteData is not null &&
+                     RouteData.PageType.IsDefined(typeof(MarketplaceRouteAttribute), false);
+
+        if (_isBlocked && !_hasNavigated)
+        {
+            _hasNavigated = true;
+            NavigationManager.NavigateTo("/", forceLoad: false, replace: true);
+        }
+        else if (!_isBlocked)
+        {
+            _hasNavigated = false;
+        }
+    }
+}

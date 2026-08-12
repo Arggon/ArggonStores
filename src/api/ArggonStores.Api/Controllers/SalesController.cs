@@ -4,6 +4,7 @@ using ArggonStores.Application.Sales;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -18,14 +19,22 @@ public class SalesController : ControllerBase
     private readonly IPaymentService _paymentService;
     private readonly IUserRepository _userRepository;
     private readonly IReceiptService _receiptService;
+    private readonly PosSettings _posSettings;
     private readonly ILogger<SalesController> _logger;
 
-    public SalesController(ISaleService saleService, IPaymentService paymentService, IUserRepository userRepository, IReceiptService receiptService, ILogger<SalesController> logger)
+    public SalesController(
+        ISaleService saleService,
+        IPaymentService paymentService,
+        IUserRepository userRepository,
+        IReceiptService receiptService,
+        PosSettings posSettings,
+        ILogger<SalesController> logger)
     {
         _saleService = saleService;
         _paymentService = paymentService;
         _userRepository = userRepository;
         _receiptService = receiptService;
+        _posSettings = posSettings;
         _logger = logger;
     }
 
@@ -230,6 +239,11 @@ public class SalesController : ControllerBase
     [HttpPost("card-payment")]
     public async Task<ActionResult<CardPaymentResponse>> ProcessCardPayment([FromBody] CardPaymentRequest request)
     {
+        if (!_posSettings.MercadoPago.Enabled)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
+        }
+
         if (request.Items.Count == 0)
         {
             return BadRequest(new CardPaymentResponse { Success = false, ErrorMessage = "At least one item is required." });
@@ -302,6 +316,11 @@ public class SalesController : ControllerBase
     [Authorize]
     public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference([FromBody] PaymentPreferenceRequest request)
     {
+        if (!_posSettings.MercadoPago.Enabled)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
+        }
+
         var userIdValue = User.FindFirstValue("UserId");
         if (!Guid.TryParse(userIdValue, out var cashierId))
         {
@@ -336,7 +355,8 @@ public class SalesController : ControllerBase
     {
         return Ok(new MercadoPagoConfig
         {
-            PublicKey = _paymentService.GetPublicKey()
+            Enabled = _posSettings.MercadoPago.Enabled,
+            PublicKey = _posSettings.MercadoPago.Enabled ? _paymentService.GetPublicKey() : string.Empty
         });
     }
 }

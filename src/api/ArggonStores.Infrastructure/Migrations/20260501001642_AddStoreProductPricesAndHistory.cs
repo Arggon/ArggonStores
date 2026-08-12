@@ -113,13 +113,7 @@ namespace ArggonStores.Infrastructure.Migrations
                 unique: true);
 
             // Backfill: create StoreProductPrice rows for all existing StoreProduct links using Product.Price as initial store price
-            migrationBuilder.Sql(@"
-                DO $$
-                BEGIN
-                    CREATE EXTENSION IF NOT EXISTS pgcrypto;
-                END $$;
-            ");
-
+            // gen_random_uuid() is core in PostgreSQL 13+; pgcrypto is not allow-listed on Azure Flexible Server
             migrationBuilder.Sql(@"
                 INSERT INTO ""StoreProductPrices"" (""Id"", ""StoreId"", ""ProductId"", ""Price"", ""UpdatedAt"")
                 SELECT gen_random_uuid(), sp.""StoreId"", sp.""ProductId"", p.""Price"", NOW()

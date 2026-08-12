@@ -43,6 +43,12 @@ public class MercadoPagoWebhookController : ControllerBase
     [HttpPost]
     public async Task<IActionResult> Receive()
     {
+        if (!_posSettings.MercadoPago.Enabled)
+        {
+            _logger.LogWarning("MercadoPago webhook ignored: provider disabled by configuration.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
         var webhookSecret = _posSettings.MercadoPago.WebhookSecret?.Trim();
         if (string.IsNullOrWhiteSpace(webhookSecret))
         {

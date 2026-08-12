@@ -4,6 +4,7 @@
 @inject NavigationManager Navigation
 @inject IBarcodeScanService BarcodeScanService
 @inject IStoreService StoreService
+@inject IFeatureFlags FeatureFlags
 
 <div id="layout-manager" class="flex flex-col h-screen bg-surface overflow-hidden">
     <header class="h-14 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
@@ -21,7 +22,7 @@
             </span>
         </div>
         <div class="flex items-center gap-2">
-            @if (_storeSubdomain is not null)
+            @if (_storeSubdomain is not null && FeatureFlags.IsMarketplaceEnabled)
             {
                 <a href="/marketplace/stores/@_storeSubdomain" class="hidden rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80 transition-colors hover:bg-white/10 sm:inline-flex">
                     Ver Ecommerce

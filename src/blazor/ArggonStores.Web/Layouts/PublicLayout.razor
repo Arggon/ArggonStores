@@ -2,17 +2,24 @@
 @implements IAsyncDisposable
 @inject IJSRuntime JSRuntime
 @inject NavigationManager Navigation
+@inject IFeatureFlags FeatureFlags
 
 <div class="flex flex-col min-h-screen bg-surface">
     <header @ref="_headerRef"
             class="sticky top-0 z-40 h-16 bg-chrome-dark flex items-center justify-between px-6 shrink-0 transition-all duration-300">
-        <a href="/marketplace" class="flex items-center gap-2.5 group">
-            <img src="logo.svg" alt="" class="w-7 h-7 text-white" />
-            <span class="text-xl font-extrabold text-white tracking-tight font-headline">ArggonStores</span>
-        </a>
+        @if (FeatureFlags.IsMarketplaceEnabled)
+        {
+            <a href="/marketplace" class="flex items-center gap-2.5 group">
+                <img src="logo.svg" alt="" class="w-7 h-7 text-white" />
+                <span class="text-xl font-extrabold text-white tracking-tight font-headline">ArggonStores</span>
+            </a>
+        }
 
         <nav class="hidden md:flex items-center gap-2">
-            <a href="/marketplace/stores" class="text-sm text-white/60 hover:text-white transition-colors px-3 py-2">Tiendas</a>
+            @if (FeatureFlags.IsMarketplaceEnabled)
+            {
+                <a href="/marketplace/stores" class="text-sm text-white/60 hover:text-white transition-colors px-3 py-2">Tiendas</a>
+            }
             @if (!_isLoginPage)
             {
                 <a href="/login" class="text-sm text-white/80 hover:text-white border border-white/20 hover:border-white/40 rounded-xl px-4 py-2 transition-all">Iniciar Sesión</a>
@@ -36,8 +43,11 @@
                     </button>
                 </div>
                 <nav class="flex flex-col gap-1 px-4 py-4">
-                    <a href="/marketplace" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Inicio</a>
-                    <a href="/marketplace/stores" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Tiendas</a>
+                    @if (FeatureFlags.IsMarketplaceEnabled)
+                    {
+                        <a href="/marketplace" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Inicio</a>
+                        <a href="/marketplace/stores" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Tiendas</a>
+                    }
                     <div class="my-2 border-t border-white/8"></div>
                     @if (!_isLoginPage)
                     {
@@ -56,18 +66,24 @@
         <div class="max-w-6xl mx-auto px-6 pt-16 pb-8">
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-10 lg:gap-8">
                 <div class="sm:col-span-2 lg:col-span-1">
-                    <a href="/marketplace" class="flex items-center gap-2.5 mb-4">
-                        <img src="logo.svg" alt="" class="w-7 h-7 text-white" />
-                        <span class="text-lg font-extrabold text-white tracking-tight font-headline">ArggonStores</span>
-                    </a>
+                    @if (FeatureFlags.IsMarketplaceEnabled)
+                    {
+                        <a href="/marketplace" class="flex items-center gap-2.5 mb-4">
+                            <img src="logo.svg" alt="" class="w-7 h-7 text-white" />
+                            <span class="text-lg font-extrabold text-white tracking-tight font-headline">ArggonStores</span>
+                        </a>
+                    }
                     <p class="text-sm text-white/40 leading-relaxed max-w-xs">Tu mercado, en un solo lugar.</p>
                 </div>
 
                 <div>
                     <h4 class="text-xs font-semibold text-white/60 uppercase tracking-widest mb-4">Plataforma</h4>
                     <ul class="space-y-2.5">
-                        <li><a href="/marketplace" class="text-sm text-white/40 hover:text-white/80 transition-colors">Marketplace</a></li>
-                        <li><a href="/marketplace/stores" class="text-sm text-white/40 hover:text-white/80 transition-colors">Tiendas</a></li>
+                        @if (FeatureFlags.IsMarketplaceEnabled)
+                        {
+                            <li><a href="/marketplace" class="text-sm text-white/40 hover:text-white/80 transition-colors">Marketplace</a></li>
+                            <li><a href="/marketplace/stores" class="text-sm text-white/40 hover:text-white/80 transition-colors">Tiendas</a></li>
+                        }
                         <li><a href="/login" class="text-sm text-white/40 hover:text-white/80 transition-colors">Iniciar Sesión</a></li>
                     </ul>
                 </div>

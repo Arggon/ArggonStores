@@ -3,13 +3,16 @@ name: ci
 on:
   pull_request:
     branches: [master]
+  push:
+    branches: [master]
+  workflow_dispatch:
 
 permissions:
   contents: read
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   ci:
@@ -29,3 +32,150 @@ jobs:
 
       - name: Format
         run: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
+
+  deploy:
+    if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: production
+    permissions:
+      contents: read
+      id-token: write
+    concurrency:
+      group: deploy-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Install Aspire CLI
+        run: dotnet tool install -g Aspire.Cli --version 13.4.6
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Confirm Azure identity
+        run: az account show
+
+      - name: Resolve SWA origin
+        run: |
+          host="$(az staticwebapp show -n arggonstores-pos -g "${{ vars.AZURE_RESOURCE_GROUP }}" --query defaultHostname -o tsv)"
+          if [ -z "$host" ]; then
+            echo "SWA origin not found" >&2
+            exit 1
+          fi
+          echo "POS_ORIGIN=https://${host}/" >> "$GITHUB_ENV"
+
+      - name: Deploy to Azure
+        working-directory: aspire/ArggonStores.AppHost
+        run: aspire deploy --environment production --non-interactive
+        env:
+          Azure__SubscriptionId: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          Azure__Location: ${{ vars.AZURE_LOCATION }}
+          Azure__ResourceGroup: ${{ vars.AZURE_RESOURCE_GROUP }}
+          Parameters__jwt_secret: ${{ secrets.JWT_SECRET }}
+          # MercadoPago is disabled in production until valid credentials exist;
+          # flip Parameters__mercadopago_enabled to "true" to re-enable it.
+          Parameters__mercadopago_access_token: ${{ secrets.MERCADOPAGO_ACCESS_TOKEN }}
+          Parameters__mercadopago_public_key: ${{ secrets.MERCADOPAGO_PUBLIC_KEY }}
+          Parameters__mercadopago_webhook_secret: ${{ secrets.MERCADOPAGO_WEBHOOK_SECRET }}
+          Parameters__mercadopago_enabled: "false"
+          Parameters__seed_default_username: ${{ secrets.ADMIN_USERNAME }}
+          Parameters__seed_default_password: ${{ secrets.ADMIN_PASSWORD }}
+          Parameters__seed_default_role: ${{ vars.ADMIN_ROLE }}
+          Parameters__pos_origin: ${{ env.POS_ORIGIN }}
+          Parameters__db_automigrate: "true"
+          Parameters__db_seeddata: "false"
+
+      - name: Resolve API FQDN
+        run: |
+          fqdn="$(az containerapp show -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n api --query properties.configuration.ingress.fqdn -o tsv)"
+          if [ -z "$fqdn" ]; then
+            echo "API FQDN not found" >&2
+            exit 1
+          fi
+          echo "API_FQDN=$fqdn" >> "$GITHUB_ENV"
+
+      - name: Verify API health
+        run: curl -sf "https://${API_FQDN}/health/ready"
+
+      - name: Verify database readiness
+        run: curl -sf "https://${API_FQDN}/health/live"
+
+      - name: Verify CORS preflight
+        env:
+          POS_ORIGIN: ${{ env.POS_ORIGIN }}
+        run: |
+          headers="$(curl -sS -i -X OPTIONS -H "Origin: ${POS_ORIGIN}" -H "Access-Control-Request-Method: GET" "https://${API_FQDN}/")"
+          printf '%s\n' "$headers" | grep -qi "^HTTP.* 204" || { printf '%s\n' "$headers"; exit 1; }
+          printf '%s\n' "$headers" | grep -qi "^access-control-allow-origin:" || { printf '%s\n' "$headers"; exit 1; }
+
+      - name: Provision admin account
+        env:
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          body="$(printf '{"name":"Tienda Principal","address":"Av. Principal 1","subdomain":"principal","ownerUsername":"%s","ownerPassword":"%s"}' "$ADMIN_USERNAME" "$ADMIN_PASSWORD")"
+          code="$(curl -sS -o /tmp/register.json -w '%{http_code}' -X POST -H "Content-Type: application/json" -d "$body" "https://${API_FQDN}/api/stores/register")"
+          if [ "$code" = "201" ]; then
+            echo "Admin account created"
+          elif [ "$code" = "400" ] && grep -qi "already exists" /tmp/register.json; then
+            echo "Admin account already exists (idempotent)"
+          else
+            echo "Register failed (HTTP $code):" >&2
+            cat /tmp/register.json >&2
+            exit 1
+          fi
+
+      - name: Login smoke test
+        env:
+          ADMIN_USERNAME: ${{ secrets.ADMIN_USERNAME }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+        run: |
+          body="$(printf '{"username":"%s","password":"%s"}' "$ADMIN_USERNAME" "$ADMIN_PASSWORD")"
+          response="$(curl -sf -X POST -H "Content-Type: application/json" -d "$body" "https://${API_FQDN}/api/auth/login")"
+          echo "$response" | grep -q '"accessToken"' || { echo "Login failed: $response" >&2; exit 1; }
+          echo "Login smoke test passed"
+
+      - name: Publish WASM POS
+        run: dotnet publish src/blazor/ArggonStores.Web -c Release -o bin/publish/pos
+
+      - name: Generate production appsettings
+        run: |
+          jq -n --arg url "https://${API_FQDN}/" \
+            '{ApiBaseUrl: $url, Features: {Marketplace: {Enabled: false}}}' \
+            > bin/publish/pos/wwwroot/appsettings.Production.json
+
+      - name: Deploy WASM to Static Web Apps
+        run: |
+          npm install -g @azure/static-web-apps-cli@2.0.10
+          token="$(az staticwebapp secrets list -n arggonstores-pos -g "${{ vars.AZURE_RESOURCE_GROUP }}" --query "properties.apiKey" -o tsv)"
+          if [ -z "$token" ]; then
+            echo "SWA deployment token not found" >&2
+            exit 1
+          fi
+          swa deploy bin/publish/pos/wwwroot --env production --deployment-token "$token"
+
+      - name: Smoke test storefront over HTTPS
+        env:
+          POS_ORIGIN: ${{ env.POS_ORIGIN }}
+        run: |
+          swa_host="${POS_ORIGIN%/}"
+          curl -sf "$swa_host/" | grep -q '<div id="app">' || { echo "Storefront root check failed" >&2; exit 1; }
+          curl -sf "$swa_host/_framework/blazor.webassembly.js" -o /dev/null || exit 1
+          served="$(curl -sf "$swa_host/appsettings.Production.json")"
+          expected="https://${API_FQDN}/"
+          actual="$(printf '%s' "$served" | jq -r .ApiBaseUrl)"
+          if [ "$actual" != "$expected" ]; then
+            echo "appsettings.ApiBaseUrl mismatch: expected $expected, got $actual" >&2
+            exit 1
+          fi
+          curl -sf -o /dev/null "$swa_host/login" || exit 1
+          echo "Storefront smoke test passed"

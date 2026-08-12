@@ -1,13 +1,26 @@
+using ArggonStores.Domain.Configuration;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace ArggonStores.Api.HealthChecks;
 
 public class MercadoPagoHealthCheck : IHealthCheck
 {
+    private readonly PosSettings _posSettings;
+
+    public MercadoPagoHealthCheck(PosSettings posSettings)
+    {
+        _posSettings = posSettings;
+    }
+
     public Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context,
         CancellationToken cancellationToken = default)
     {
+        if (!_posSettings.MercadoPago.Enabled)
+        {
+            return Task.FromResult(HealthCheckResult.Healthy("MercadoPago disabled by configuration."));
+        }
+
         var token = MercadoPago.Config.MercadoPagoConfig.AccessToken;
 
         if (string.IsNullOrWhiteSpace(token))

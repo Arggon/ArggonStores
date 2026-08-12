@@ -18,14 +18,17 @@
                         Efectivo
                     </button>
 
-                    <button type="button"
-                        class="w-full py-4 px-6 text-lg font-extrabold inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[64px] bg-gradient-to-br from-primary-fixed-dim to-primary text-on-primary shadow-lg hover:shadow-xl active:scale-[0.98]"
-                        @onclick="SelectCard">
-                        <svg class="w-6 h-6 mr-3" viewBox="0 0 24 24" fill="currentColor">
-                            <path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/>
-                        </svg>
-                        Tarjeta (MercadoPago)
-                    </button>
+                    @if (CardPaymentEnabled)
+                    {
+                        <button type="button"
+                            class="w-full py-4 px-6 text-lg font-extrabold inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[64px] bg-gradient-to-br from-primary-fixed-dim to-primary text-on-primary shadow-lg hover:shadow-xl active:scale-[0.98]"
+                            @onclick="SelectCard">
+                            <svg class="w-6 h-6 mr-3" viewBox="0 0 24 24" fill="currentColor">
+                                <path d="M20 4H4c-1.11 0-1.99.89-1.99 2L2 18c0 1.11.89 2 2 2h16c1.11 0 2-.89 2-2V6c0-1.11-.89-2-2-2zm0 14H4v-6h16v6zm0-10H4V6h16v2z"/>
+                            </svg>
+                            Tarjeta (MercadoPago)
+                        </button>
+                    }
                 </div>
 
                 <button type="button"
@@ -126,6 +129,9 @@
 
     [Parameter]
     public decimal Total { get; set; }
+
+    [Parameter]
+    public bool CardPaymentEnabled { get; set; }
 
     [Parameter]
     public EventCallback<decimal> OnComplete { get; set; }

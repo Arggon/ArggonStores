@@ -11,6 +11,30 @@ var builder = WebAssemblyHostBuilder.CreateDefault(args);
 builder.RootComponents.Add<App>("#app");
 builder.RootComponents.Add<HeadOutlet>("head::after");
 
+// CreateDefault loads appsettings files asynchronously; the first read of
+// builder.Configuration would race the fetch and miss ApiBaseUrl on static
+// hosts (SWA, nginx...). Load them explicitly so ApiBaseUrl resolves before
+// the first API call. Production value lives in appsettings.Production.json.
+// The stream must be fully buffered: AddJsonStream reads synchronously, which
+// the browser HTTP stream does not support.
+var bootstrapHttpClient = new HttpClient { BaseAddress = new Uri(builder.HostEnvironment.BaseAddress) };
+await LoadConfigurationFileAsync(builder, bootstrapHttpClient, "appsettings.json");
+await LoadConfigurationFileAsync(builder, bootstrapHttpClient, $"appsettings.{builder.HostEnvironment.Environment}.json");
+
+static async Task LoadConfigurationFileAsync(WebAssemblyHostBuilder builder, HttpClient httpClient, string path)
+{
+    try
+    {
+        var bytes = await httpClient.GetByteArrayAsync(path);
+        using var stream = new MemoryStream(bytes);
+        builder.Configuration.AddJsonStream(stream);
+    }
+    catch (HttpRequestException)
+    {
+        // Optional file: fall back to the environment-variable chain below.
+    }
+}
+
 var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl")
     ?? Environment.GetEnvironmentVariable("services__api__http__0")
     ?? builder.HostEnvironment.BaseAddress;
@@ -27,6 +51,7 @@ builder.Services.AddScoped<IBroadcastChannelService, BroadcastChannelService>();
 builder.Services.AddScoped<IAuthState, AuthState>();
 builder.Services.AddScoped<IApiClient, ApiClient>();
 builder.Services.AddMemoryCache();
+builder.Services.AddSingleton<IFeatureFlags, FeatureFlags>();
 builder.Services.AddScoped<IQueryCacheService, QueryCacheService>();
 builder.Services.AddScoped<ICartState, CartState>();
 builder.Services.AddScoped<IProductService, ProductService>();

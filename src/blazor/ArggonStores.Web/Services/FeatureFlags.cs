@@ -1,0 +1,17 @@
+using ArggonStores.Web.Services.Abstractions;
+using Microsoft.Extensions.Configuration;
+
+namespace ArggonStores.Web.Services;
+
+public class FeatureFlags : IFeatureFlags
+{
+    private readonly IConfiguration _configuration;
+
+    public FeatureFlags(IConfiguration configuration)
+    {
+        _configuration = configuration;
+    }
+
+    public bool IsMarketplaceEnabled =>
+        _configuration.GetValue<bool?>("Features:Marketplace:Enabled") ?? true;
+}
