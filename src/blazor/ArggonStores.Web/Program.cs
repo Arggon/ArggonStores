@@ -33,6 +33,11 @@ static async Task LoadConfigurationFileAsync(WebAssemblyHostBuilder builder, Htt
     {
         // Optional file: fall back to the environment-variable chain below.
     }
+    catch (JsonException)
+    {
+        // Static hosts may serve a navigation-fallback page (200 + HTML) for
+        // a missing file instead of 404; never fail boot over that.
+    }
 }
 
 var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl")

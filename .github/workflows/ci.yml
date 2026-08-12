@@ -170,6 +170,7 @@ jobs:
           swa_host="${POS_ORIGIN%/}"
           curl -sf "$swa_host/" | grep -q '<div id="app">' || { echo "Storefront root check failed" >&2; exit 1; }
           curl -sf "$swa_host/_framework/blazor.webassembly.js" -o /dev/null || exit 1
+          curl -sf "$swa_host/appsettings.json" | jq -e . >/dev/null || { echo "base appsettings.json is not valid JSON (navigation fallback?)" >&2; exit 1; }
           served="$(curl -sf "$swa_host/appsettings.Production.json")"
           expected="https://${API_FQDN}/"
           actual="$(printf '%s' "$served" | jq -r .ApiBaseUrl)"
