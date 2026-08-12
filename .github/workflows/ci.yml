@@ -152,6 +152,11 @@ jobs:
           jq -n --arg url "https://${API_FQDN}/" \
             '{ApiBaseUrl: $url, Features: {Marketplace: {Enabled: false}}}' \
             > bin/publish/pos/wwwroot/appsettings.Production.json
+          # dotnet publish pre-compresses wwwroot files from the committed
+          # placeholder; SWA serves those .br/.gz variants to browsers
+          # (Accept-Encoding) and would hand out the stale content.
+          rm -f bin/publish/pos/wwwroot/appsettings.Production.json.br \
+                bin/publish/pos/wwwroot/appsettings.Production.json.gz
 
       - name: Deploy WASM to Static Web Apps
         run: |
@@ -168,15 +173,28 @@ jobs:
           POS_ORIGIN: ${{ env.POS_ORIGIN }}
         run: |
           swa_host="${POS_ORIGIN%/}"
-          curl -sf "$swa_host/" | grep -q '<div id="app">' || { echo "Storefront root check failed" >&2; exit 1; }
-          curl -sf "$swa_host/_framework/blazor.webassembly.js" -o /dev/null || exit 1
-          curl -sf "$swa_host/appsettings.json" | jq -e . >/dev/null || { echo "base appsettings.json is not valid JSON (navigation fallback?)" >&2; exit 1; }
-          served="$(curl -sf "$swa_host/appsettings.Production.json")"
           expected="https://${API_FQDN}/"
+          # The SWA CDN propagates a new deployment asynchronously; right after
+          # `swa deploy` an edge may still serve the previous content (or the
+          # navigation-fallback page for files that did not exist before). Poll
+          # until the fresh content is served (up to ~90s) before asserting.
+          # Requests use a browser-like Accept-Encoding so pre-compressed
+          # variants are exercised too.
+          for attempt in $(seq 1 18); do
+            if [ "$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.json" 2>/dev/null | jq -r . 2>/dev/null)" = "{}" ] \
+               && [ "$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.Production.json" 2>/dev/null | jq -r .ApiBaseUrl 2>/dev/null)" = "$expected" ]; then
+              break
+            fi
+            sleep 5
+          done
+          curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.json" | jq -e . >/dev/null || { echo "base appsettings.json is not valid JSON (navigation fallback?)" >&2; exit 1; }
+          served="$(curl -sf --compressed -H "Accept-Encoding: gzip" "$swa_host/appsettings.Production.json")"
           actual="$(printf '%s' "$served" | jq -r .ApiBaseUrl)"
           if [ "$actual" != "$expected" ]; then
             echo "appsettings.ApiBaseUrl mismatch: expected $expected, got $actual" >&2
             exit 1
           fi
+          curl -sf "$swa_host/" | grep -q '<div id="app">' || { echo "Storefront root check failed" >&2; exit 1; }
+          curl -sf "$swa_host/_framework/blazor.webassembly.js" -o /dev/null || exit 1
           curl -sf -o /dev/null "$swa_host/login" || exit 1
           echo "Storefront smoke test passed"
