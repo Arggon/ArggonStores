@@ -71,7 +71,9 @@ jobs:
             echo "SWA origin not found" >&2
             exit 1
           fi
-          echo "POS_ORIGIN=https://${host}/" >> "$GITHUB_ENV"
+          # No trailing slash: browsers send Origin without one, and ASP.NET
+          # Core CORS compares origins exactly (a slash breaks every request).
+          echo "POS_ORIGIN=https://${host}" >> "$GITHUB_ENV"
 
       - name: Deploy to Azure
         working-directory: aspire/ArggonStores.AppHost
