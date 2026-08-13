@@ -110,6 +110,9 @@ public class CartService : ICartService
             if (product.AvailableStock < requestItem.Quantity)
                 throw new DomainValidationException($"Insufficient stock for {product.Name}.");
 
+            if (product.Price <= 0)
+                throw new DomainValidationException($"Product {product.Name} has no price configured for this store.");
+
             var lineSubtotal = Money.Round(product.Price * requestItem.Quantity);
             var lineTaxTotal = Money.Round(lineSubtotal * product.TaxRate);
             var lineTotal = Money.Round(lineSubtotal + lineTaxTotal);
@@ -166,12 +169,11 @@ public class CartService : ICartService
                 g =>
                 {
                     var p = productDict.GetValueOrDefault(g.Key);
-                    var basePrice = p?.Price ?? 0m;
                     return new ProductAvailability(
                         g.Key,
                         p?.Name ?? "",
                         p?.Barcode ?? "",
-                        priceDict.GetValueOrDefault(g.Key, basePrice),
+                        priceDict.GetValueOrDefault(g.Key),
                         p?.TaxRate ?? 0m,
                         g.Sum(i => i.Stock));
                 });

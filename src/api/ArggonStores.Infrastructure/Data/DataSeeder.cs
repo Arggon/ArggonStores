@@ -170,6 +170,36 @@ public static class DataSeeder
         await context.Categories.AddRangeAsync(milk, cheese, yogurt, fruits, vegetables, juices, water, soda);
 
         // ── Products ──────────────────────────────────────────────────────────
+        var priceByProductName = new Dictionary<string, decimal>();
+
+        Product NewUnit(string barcode, string name, Guid categoryId, decimal price, decimal taxRate = 0.08m)
+        {
+            priceByProductName[name] = price;
+            return new Product(
+                Guid.NewGuid(),
+                barcode,
+                name,
+                null,
+                UnitType.Unit,
+                taxRate,
+                categoryId,
+                DateTime.UtcNow);
+        }
+
+        Product NewWeight(string barcode, string name, Guid categoryId, decimal pricePerKg, decimal taxRate = 0.08m)
+        {
+            priceByProductName[name] = pricePerKg;
+            return new Product(
+                Guid.NewGuid(),
+                barcode,
+                name,
+                null,
+                UnitType.Weight,
+                taxRate,
+                categoryId,
+                DateTime.UtcNow);
+        }
+
         var products = new List<Product>();
 
         // ── Dairy / Milk ──────────────────────────────────────────────────────
@@ -272,7 +302,7 @@ public static class DataSeeder
                 Id = Guid.NewGuid(),
                 StoreId = storeId,
                 ProductId = product.Id,
-                Price = product.Price,
+                Price = priceByProductName[product.Name],
                 UpdatedAt = now
             });
         }
@@ -287,30 +317,4 @@ public static class DataSeeder
             Name = name,
             ParentCategoryId = parentId
         };
-
-    private static Product NewUnit(string barcode, string name, Guid categoryId,
-        decimal price, decimal taxRate = 0.08m) =>
-        new Product(
-            Guid.NewGuid(),
-            barcode,
-            name,
-            null,
-            price,
-            UnitType.Unit,
-            taxRate,
-            categoryId,
-            DateTime.UtcNow);
-
-    private static Product NewWeight(string barcode, string name, Guid categoryId,
-        decimal pricePerKg, decimal taxRate = 0.08m) =>
-        new Product(
-            Guid.NewGuid(),
-            barcode,
-            name,
-            null,
-            pricePerKg,
-            UnitType.Weight,
-            taxRate,
-            categoryId,
-            DateTime.UtcNow);
 }

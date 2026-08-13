@@ -91,10 +91,15 @@ public class MarketplaceSearchService : IMarketplaceSearchService
                     StoreName = sp.Name,
                     Subdomain = sp.Subdomain,
                     Stock = sp.Stock,
-                    Price = storePrices.TryGetValue(sp.Id, out var spPrice) ? spPrice : product.Price,
+                    Price = storePrices.GetValueOrDefault(sp.Id),
                     Distance = distance
                 };
-            }).ToList();
+            })
+                .Where(r => r.Price > 0)
+                .ToList();
+
+            if (storeResults.Count == 0)
+                continue;
 
             if (lat.HasValue && lng.HasValue)
             {
@@ -106,7 +111,7 @@ public class MarketplaceSearchService : IMarketplaceSearchService
                 ProductId = product.Id,
                 ProductName = product.Name,
                 Barcode = product.Barcode,
-                Price = product.Price,
+                Price = storeResults.Min(r => r.Price),
                 UnitType = product.UnitType.ToString(),
                 Stores = storeResults
             });
@@ -120,7 +125,7 @@ public class MarketplaceSearchService : IMarketplaceSearchService
         var allProducts = await _storefrontProductRepository.GetAllAsync();
         var product = allProducts
             .Where(p => p.Id == productId && p.IsActive)
-            .Select(p => new { p.Id, p.Price })
+            .Select(p => new { p.Id })
             .FirstOrDefault();
 
         if (product is null)
@@ -157,8 +162,10 @@ public class MarketplaceSearchService : IMarketplaceSearchService
             StoreName = sp.Name,
             Subdomain = sp.Subdomain,
             Stock = sp.Stock,
-            Price = storePrices.TryGetValue(sp.Id, out var spPrice) ? spPrice : product.Price
-        }).ToList();
+            Price = storePrices.GetValueOrDefault(sp.Id)
+        })
+            .Where(r => r.Price > 0)
+            .ToList();
     }
 
     private double CalculateDistance(double lat1, double lng1, double lat2, double lng2)

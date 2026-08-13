@@ -165,7 +165,7 @@ public class DisabledMercadoPagoTests : IAsyncLifetime
         var milkCategory = new Category { Id = Guid.NewGuid(), Name = "Milk", ParentCategoryId = dairy.Id };
         await context.Categories.AddRangeAsync(dairy, milkCategory);
 
-        var product = new Product(ProductId, "7891234567890", "Test Product Card", null, 3.99m, UnitType.Unit, 0.10m, milkCategory.Id, now, true);
+        var product = new Product(ProductId, "7891234567890", "Test Product Card", null, UnitType.Unit, 0.10m, milkCategory.Id, now, true);
         await context.Products.AddAsync(product);
 
         var inventory = new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 150m, 10, now);

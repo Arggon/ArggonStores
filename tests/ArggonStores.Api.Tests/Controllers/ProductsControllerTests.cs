@@ -94,7 +94,7 @@ public class ProductsControllerTests : IAsyncLifetime
         await SeedTestDataAsync(context);
 
         // Add JWT auth header using test token
-        var token = GenerateTestToken();
+        var token = GenerateTestToken(TestStoreId, "Test Cashier");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
 
@@ -203,7 +203,7 @@ public class ProductsControllerTests : IAsyncLifetime
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private static string GenerateTestToken()
+    private static string GenerateTestToken(Guid? storeId = null, string? fullName = null)
     {
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_Minimum";
         var issuer = "ArggonStores";
@@ -212,14 +212,20 @@ public class ProductsControllerTests : IAsyncLifetime
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
-            new Claim("UserId", TestUserId.ToString()),
-            new Claim("Username", "testcashier"),
-            new Claim(ClaimTypes.Role, "Cashier"),
-            new Claim(JwtRegisteredClaimNames.Sub, "testcashier"),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new("UserId", TestUserId.ToString()),
+            new("Username", "testcashier"),
+            new(ClaimTypes.Role, "Cashier"),
+            new(JwtRegisteredClaimNames.Sub, "testcashier"),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+
+        if (storeId.HasValue)
+            claims.Add(new Claim("StoreId", storeId.Value.ToString()));
+
+        if (fullName is not null)
+            claims.Add(new Claim("FullName", fullName));
 
         var token = new JwtSecurityToken(
             issuer: issuer,
@@ -267,12 +273,12 @@ public class ProductsControllerTests : IAsyncLifetime
         // Products
         var products = new[]
         {
-            new Product(Guid.NewGuid(), KnownBarcode, "Whole Milk 1L", null, 3.99m, UnitType.Unit, 0.10m, milk.Id, now, true),
-            new Product(Guid.NewGuid(), "4001234567890", "Skimmed Milk 1L", null, 3.49m, UnitType.Unit, 0.10m, milk.Id, now, true),
-            new Product(Guid.NewGuid(), "4001234567891", "Semi-Skimmed Milk 2L", null, 5.99m, UnitType.Unit, 0.10m, milk.Id, now, true),
-            new Product(Guid.NewGuid(), "2001234567890", "Bananas", null, 1.29m, UnitType.Weight, 0.10m, fruits.Id, now, true),
-            new Product(Guid.NewGuid(), "2001234567891", "Red Apples", null, 2.49m, UnitType.Weight, 0.10m, fruits.Id, now, true),
-            new Product(Guid.NewGuid(), "2001234567892", "Green Grapes", null, 3.99m, UnitType.Weight, 0.10m, fruits.Id, now, true)
+            new Product(Guid.NewGuid(), KnownBarcode, "Whole Milk 1L", null, UnitType.Unit, 0.10m, milk.Id, now, true),
+            new Product(Guid.NewGuid(), "4001234567890", "Skimmed Milk 1L", null, UnitType.Unit, 0.10m, milk.Id, now, true),
+            new Product(Guid.NewGuid(), "4001234567891", "Semi-Skimmed Milk 2L", null, UnitType.Unit, 0.10m, milk.Id, now, true),
+            new Product(Guid.NewGuid(), "2001234567890", "Bananas", null, UnitType.Weight, 0.10m, fruits.Id, now, true),
+            new Product(Guid.NewGuid(), "2001234567891", "Red Apples", null, UnitType.Weight, 0.10m, fruits.Id, now, true),
+            new Product(Guid.NewGuid(), "2001234567892", "Green Grapes", null, UnitType.Weight, 0.10m, fruits.Id, now, true)
         };
 
         await context.Products.AddRangeAsync(products);

@@ -193,7 +193,7 @@ public class CategoriesControllerTests : IAsyncLifetime
         Assert.Contains("subcategor", content, StringComparison.OrdinalIgnoreCase);
     }
 
-    private static string GenerateTestToken(string role = "Cashier")
+    private static string GenerateTestToken(string role = "Cashier", Guid? storeId = null, string? fullName = null)
     {
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
         var issuer = "ArggonStores";
@@ -202,14 +202,20 @@ public class CategoriesControllerTests : IAsyncLifetime
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
-            new Claim("UserId", Guid.NewGuid().ToString()),
-            new Claim("Username", $"test{role.ToLower()}"),
-            new Claim(ClaimTypes.Role, role),
-            new Claim(JwtRegisteredClaimNames.Sub, $"test{role.ToLower()}"),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new("UserId", Guid.NewGuid().ToString()),
+            new("Username", $"test{role.ToLower()}"),
+            new(ClaimTypes.Role, role),
+            new(JwtRegisteredClaimNames.Sub, $"test{role.ToLower()}"),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+
+        if (storeId.HasValue)
+            claims.Add(new Claim("StoreId", storeId.Value.ToString()));
+
+        if (fullName is not null)
+            claims.Add(new Claim("FullName", fullName));
 
         var token = new JwtSecurityToken(
             issuer: issuer,
@@ -241,7 +247,7 @@ public class CategoriesControllerTests : IAsyncLifetime
         await context.Categories.AddAsync(sub);
         await context.SaveChangesAsync();
 
-        var product = new Product(Guid.NewGuid(), "CAT_TEST_001", "Whole Milk", null, 2.99m, UnitType.Unit, 0.10m, sub.Id, now, true);
+        var product = new Product(Guid.NewGuid(), "CAT_TEST_001", "Whole Milk", null, UnitType.Unit, 0.10m, sub.Id, now, true);
 
         await context.Products.AddAsync(product);
         await context.SaveChangesAsync();

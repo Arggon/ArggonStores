@@ -48,16 +48,14 @@ public class StoreProductService : IStoreProductService
         var products = allProducts.Where(p => productIds.Contains(p.Id)).ToList();
 
         var storePricesList = await _storeProductPriceRepository.GetPricesForProductsAsync(storeId, productIds);
-        var storePriceDict = storePricesList.ToDictionary(sp => sp.ProductId, sp => sp.Price);
-        var resolvedPrices = products.ToDictionary(p => p.Id, p => storePriceDict.GetValueOrDefault(p.Id, p.Price));
+        var resolvedPrices = storePricesList.ToDictionary(sp => sp.ProductId, sp => sp.Price);
 
         return products.Select(p => new ProductDto
         {
             Id = p.Id,
             Barcode = p.Barcode,
             Name = p.Name,
-            Price = resolvedPrices.GetValueOrDefault(p.Id, p.Price),
-            BasePrice = p.Price,
+            Price = resolvedPrices.GetValueOrDefault(p.Id),
             UnitType = p.UnitType.ToString(),
             TaxRate = p.TaxRate,
             CategoryId = p.CategoryId,
@@ -129,14 +127,12 @@ public class StoreProductService : IStoreProductService
 
                 if (!priceExists)
                 {
-                    var product = await _productRepository.GetByIdAsync(productId);
-
                     await _storeProductPriceRepository.AddAsync(new StoreProductPrice
                     {
                         Id = Guid.NewGuid(),
                         StoreId = storeId,
                         ProductId = productId,
-                        Price = product!.Price,
+                        Price = 0m,
                         UpdatedAt = DateTime.UtcNow
                     });
                 }
@@ -152,14 +148,12 @@ public class StoreProductService : IStoreProductService
 
                 if (!priceExists)
                 {
-                    var product = await _productRepository.GetByIdAsync(productId);
-
                     await _storeProductPriceRepository.AddAsync(new StoreProductPrice
                     {
                         Id = Guid.NewGuid(),
                         StoreId = storeId,
                         ProductId = productId,
-                        Price = product!.Price,
+                        Price = 0m,
                         UpdatedAt = DateTime.UtcNow
                     });
                 }

@@ -51,6 +51,7 @@ public class DashboardService : IDashboardService
         var allSales = await _saleRepository.GetAllAsync();
         var allSaleItems = await _saleItemRepository.GetAllAsync();
         var allUsers = await _userRepository.GetAllAsync();
+        var allStorePrices = await _storeProductPriceRepository.GetAllAsync();
 
         var activeProducts = allProducts.Where(p => p.IsActive).ToList();
         var categoryLookup = allCategories.ToDictionary(c => c.Id, c => c.Name);
@@ -71,7 +72,6 @@ public class DashboardService : IDashboardService
 
             var inventoryProductIds = inventoryItems.Select(i => i.ProductId).ToList();
 
-            var allStorePrices = await _storeProductPriceRepository.GetAllAsync();
             var storePrices = allStorePrices
                 .Where(sp => sp.StoreId == currentStoreId && inventoryProductIds.Contains(sp.ProductId))
                 .ToDictionary(sp => sp.ProductId, sp => sp.Price);
@@ -79,8 +79,7 @@ public class DashboardService : IDashboardService
             var inventoryValue = inventoryItems
                 .Sum(item =>
                 {
-                    var basePrice = activeProducts.FirstOrDefault(p => p.Id == item.ProductId)?.Price ?? 0m;
-                    var price = storePrices.TryGetValue(item.ProductId, out var sp) ? sp : basePrice;
+                    var price = storePrices.GetValueOrDefault(item.ProductId);
                     return item.Stock * price;
                 });
 
@@ -252,12 +251,11 @@ public class DashboardService : IDashboardService
         {
             var totalSkuCount = activeProducts.Count;
 
+            var priceByStoreAndProduct = allStorePrices.ToDictionary(sp => (sp.StoreId, sp.ProductId), sp => sp.Price);
+
             var inventoryValue = allInventories
                 .Select(inventory =>
-                {
-                    var product = activeProducts.FirstOrDefault(p => p.Id == inventory.ProductId);
-                    return inventory.Stock * (product?.Price ?? 0m);
-                })
+                    inventory.Stock * priceByStoreAndProduct.GetValueOrDefault((inventory.StoreId, inventory.ProductId)))
                 .Sum();
 
             var lowStockCount = allInventories

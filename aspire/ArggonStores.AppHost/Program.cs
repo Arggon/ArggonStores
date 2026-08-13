@@ -1,3 +1,6 @@
+using Aspire.Hosting.Azure.AppContainers;
+using Azure.Provisioning.AppContainers;
+
 var builder = DistributedApplication.CreateBuilder(args);
 
 // ═══════════════════════════════════════════
@@ -74,6 +77,20 @@ var pos = builder.AddProject<Projects.ArggonStores_Web>("pos")
 
 // API base URL comes from the AppHost-managed endpoint
 api.WithEnvironment("ARGGONSTORES_API_BASE_URL", api.GetEndpoint("http"));
+
+// ═══════════════════════════════════════════
+// DbScripts — one-time database operations (ACA manual job)
+// Runs on demand: az containerapp job start --name db-scripts ...
+// One command per one-time operation (see scripts/ArggonStores.DbScripts).
+// ═══════════════════════════════════════════
+var dbScripts = builder.AddProject<Projects.ArggonStores_DbScripts>("db-scripts")
+    .WithReference(storesDb)
+    .WaitFor(storesDb)
+    .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
+    .PublishAsAzureContainerAppJob((_, job) =>
+    {
+        job.Configuration.TriggerType = ContainerAppJobTriggerType.Manual;
+    });
 // CORS: the storefront origin is required in non-development environments;
 // in production it is the SWA origin (Parameters__pos_origin=...)
 api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin);

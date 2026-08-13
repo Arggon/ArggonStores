@@ -283,7 +283,7 @@ public class CardPaymentTests : IAsyncLifetime
             var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
             var category = await context.Categories.SingleAsync(c => c.Name == "Milk");
             inactiveProductId = Guid.NewGuid();
-            await context.Products.AddAsync(new Product(inactiveProductId, $"9{inactiveProductId:N}"[..13], $"Inactive Card Product {inactiveProductId:N}"[..24], null, 1.00m, UnitType.Unit, 0.10m, category.Id, DateTime.UtcNow, false));
+            await context.Products.AddAsync(new Product(inactiveProductId, $"9{inactiveProductId:N}"[..13], $"Inactive Card Product {inactiveProductId:N}"[..24], null, UnitType.Unit, 0.10m, category.Id, DateTime.UtcNow, false));
             await context.SaveChangesAsync();
         }
 
@@ -321,7 +321,7 @@ public class CardPaymentTests : IAsyncLifetime
             var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
             var category = await context.Categories.SingleAsync(c => c.Name == "Milk");
             lowStockProductId = Guid.NewGuid();
-            await context.Products.AddAsync(new Product(lowStockProductId, $"8{lowStockProductId:N}"[..13], $"Low Stock Card Product {lowStockProductId:N}"[..24], null, 1.00m, UnitType.Unit, 0.10m, category.Id, DateTime.UtcNow, true));
+            await context.Products.AddAsync(new Product(lowStockProductId, $"8{lowStockProductId:N}"[..13], $"Low Stock Card Product {lowStockProductId:N}"[..24], null, UnitType.Unit, 0.10m, category.Id, DateTime.UtcNow, true));
             await context.StoreInventories.AddAsync(new StoreInventory(Guid.NewGuid(), StoreId, lowStockProductId, 3m, 1, DateTime.UtcNow));
             await context.SaveChangesAsync();
         }
@@ -364,11 +364,20 @@ public class CardPaymentTests : IAsyncLifetime
         var milkCategory = new Category { Id = Guid.NewGuid(), Name = "Milk", ParentCategoryId = dairy.Id };
         await context.Categories.AddRangeAsync(dairy, milkCategory);
 
-        var product = new Product(ProductId, "7891234567890", "Test Product Card", null, 3.99m, UnitType.Unit, 0.10m, milkCategory.Id, now, true);
+        var product = new Product(ProductId, "7891234567890", "Test Product Card", null, UnitType.Unit, 0.10m, milkCategory.Id, now, true);
         await context.Products.AddAsync(product);
 
         var inventory = new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 150m, 10, now);
         await context.StoreInventories.AddAsync(inventory);
+
+        await context.StoreProductPrices.AddAsync(new StoreProductPrice
+        {
+            Id = Guid.NewGuid(),
+            StoreId = StoreId,
+            ProductId = ProductId,
+            Price = 3.99m,
+            UpdatedAt = now
+        });
 
         var cashier = new User
         {

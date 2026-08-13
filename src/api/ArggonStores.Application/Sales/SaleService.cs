@@ -60,18 +60,7 @@ public class SaleService : ISaleService
             var allProducts = await _productRepository.GetAllAsync();
             var products = allProducts.Where(p => productIds.Contains(p.Id)).ToDictionary(p => p.Id);
 
-            var resolvedPrices = storeId != Guid.Empty
-                ? await _priceResolver.GetPricesAsync(productIds, storeId)
-                : new Dictionary<Guid, decimal>();
-
-            decimal GetProductPrice(Guid productId)
-            {
-                if (resolvedPrices.TryGetValue(productId, out var resolvedPrice))
-                    return resolvedPrice;
-                if (products.TryGetValue(productId, out var product))
-                    return product.Price;
-                return 0m;
-            }
+            var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId);
 
             List<StoreInventory> inventories;
             if (storeId != Guid.Empty)
@@ -124,7 +113,11 @@ public class SaleService : ISaleService
                     }
                 }
 
-                var unitPrice = GetProductPrice(product.Id);
+                var unitPrice = resolvedPrices.GetValueOrDefault(product.Id);
+                if (unitPrice <= 0)
+                {
+                    throw new DomainValidationException($"Product {product.Name} has no price configured for this store.");
+                }
 
                 saleItems.Add(new SaleItem(
                     Guid.NewGuid(),
@@ -322,15 +315,28 @@ public class SaleService : ISaleService
 
         var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(order.StoreId ?? Guid.Empty, now) + 1;
 
-        var saleItems = order.Items.Select(item => new SaleItem(
-            Guid.NewGuid(),
-            item.ProductId,
-            item.ProductName,
-            item.Barcode,
-            item.UnitPrice,
-            item.Quantity,
-            item.TaxRate,
-            lineTotal: item.LineTotal)).ToList();
+        var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
+        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, order.StoreId);
+
+        var saleItems = new List<SaleItem>();
+        foreach (var item in order.Items)
+        {
+            var unitPrice = resolvedPrices.GetValueOrDefault(item.ProductId);
+            if (unitPrice <= 0)
+            {
+                throw new DomainValidationException($"Product {item.ProductName} has no price configured for this store.");
+            }
+
+            saleItems.Add(new SaleItem(
+                Guid.NewGuid(),
+                item.ProductId,
+                item.ProductName,
+                item.Barcode,
+                item.UnitPrice,
+                item.Quantity,
+                item.TaxRate,
+                lineTotal: item.LineTotal));
+        }
 
         Guid? cashierId = null;
         string? cashierName = null;

@@ -72,9 +72,6 @@ public class PosDbContext : DbContext
             entity.Property(p => p.Description)
                 .HasMaxLength(1000);
 
-            entity.Property(p => p.Price)
-                .HasColumnType("decimal(18,2)");
-
             entity.Property(p => p.TaxRate)
                 .HasColumnType("decimal(18,2)");
 

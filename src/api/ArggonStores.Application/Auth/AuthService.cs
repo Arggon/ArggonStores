@@ -31,7 +31,7 @@ public class AuthService : IAuthService
         if (!_passwordHasher.Verify(request.Password, user.PasswordHash))
             return null;
 
-        var accessToken = _tokenGenerator.GenerateAccessToken(user.Id, user.Username, user.Role.ToString());
+        var accessToken = _tokenGenerator.GenerateAccessToken(user.Id, user.Username, user.Role.ToString(), user.StoreId, user.FullName);
 
         var issuedRefreshToken = await _refreshTokenService.IssueRefreshTokenAsync(user.Id, null);
 
@@ -50,8 +50,8 @@ public class AuthService : IAuthService
         };
     }
 
-    public string GenerateAccessToken(Guid userId, string username, string role)
+    public string GenerateAccessToken(Guid userId, string username, string role, Guid? storeId, string? fullName)
     {
-        return _tokenGenerator.GenerateAccessToken(userId, username, role);
+        return _tokenGenerator.GenerateAccessToken(userId, username, role, storeId, fullName);
     }
 }

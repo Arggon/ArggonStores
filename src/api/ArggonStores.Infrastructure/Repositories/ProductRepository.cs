@@ -75,13 +75,12 @@ public class ProductRepository : Repository<Product>, IProductRepository
         return result;
     }
 
-    public async Task<Product?> GetByBarcodeAsync(string barcode, Guid? storeId, CancellationToken cancellationToken = default)
+    public async Task<Product?> GetByBarcodeAsync(string barcode, CancellationToken cancellationToken = default)
     {
-        var query = _context.Products
+        return await _context.Products
             .AsNoTracking()
-            .Include(p => p.Category);
-
-        return await query.FirstOrDefaultAsync(p => p.Barcode == barcode, cancellationToken);
+            .Include(p => p.Category)
+            .FirstOrDefaultAsync(p => p.Barcode == barcode, cancellationToken);
     }
 
     public override async Task<List<Product>> GetAllAsync(CancellationToken cancellationToken = default)
@@ -158,7 +157,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
         }
 
         if (storeId.HasValue)
-            query = query.Where(p => p.StoreProducts.Any(sp => sp.StoreId == storeId.Value));
+            query = query.Where(p => p.StoreProducts.Any(sp => sp.StoreId == storeId.Value && sp.IsActive));
 
         var totalCount = await query.CountAsync(cancellationToken);
 

@@ -269,10 +269,6 @@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="ClosePriceModal">
         <div class="glass-modal rounded-2xl border border-outline-variant/20 w-full max-w-sm p-6" @onclick:stopPropagation="true">
             <h3 class="text-lg font-bold mb-4">Editar Precio: @editingPriceProduct.Name</h3>
-            @if (editingPriceProduct.BasePrice.HasValue && editingPriceProduct.BasePrice != editingPriceProduct.Price)
-            {
-                <p class="text-sm text-on-surface-variant mb-3">Precio base: @FormatMoney(editingPriceProduct.BasePrice.Value)</p>
-            }
             <input type="number" min="0" step="0.01" @bind="modalPriceValue" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface mb-4 focus:outline-none focus:border-primary/50" />
             <div class="flex gap-3 justify-end">
                 <button type="button" @onclick="ClosePriceModal" class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container">Cancelar</button>
@@ -557,7 +553,7 @@ protected override async Task OnInitializedAsync()
             Name = product.Name,
             Barcode = product.Barcode ?? string.Empty,
             Description = product.Description ?? string.Empty,
-            Price = product.BasePrice ?? product.Price,
+            Price = product.Price,
             TaxRate = product.TaxRate,
             UnitType = product.UnitType,
             CategoryId = product.CategoryId.ToString()

@@ -499,7 +499,7 @@ public class SalesControllerTests : IAsyncLifetime
             var category = await context.Categories.SingleAsync(c => c.Name == "Milk");
             productId = Guid.NewGuid();
 
-            await context.Products.AddAsync(new Product(productId, $"8{productId:N}"[..13], $"Inactive Product {productId:N}"[..24], null, 1.00m, UnitType.Unit, 0.10m, category.Id, DateTime.UtcNow, false));
+            await context.Products.AddAsync(new Product(productId, $"8{productId:N}"[..13], $"Inactive Product {productId:N}"[..24], null, UnitType.Unit, 0.10m, category.Id, DateTime.UtcNow, false));
 
             await context.SaveChangesAsync();
         }
@@ -634,7 +634,7 @@ public class SalesControllerTests : IAsyncLifetime
         var category = await context.Categories.SingleAsync(c => c.Name == "Milk");
         var productId = Guid.NewGuid();
 
-        await context.Products.AddAsync(new Product(productId, $"9{productId:N}"[..13], $"Test Product {productId:N}"[..24], null, 1.00m, UnitType.Unit, 0.10m, category.Id, DateTime.UtcNow, true));
+        await context.Products.AddAsync(new Product(productId, $"9{productId:N}"[..13], $"Test Product {productId:N}"[..24], null, UnitType.Unit, 0.10m, category.Id, DateTime.UtcNow, true));
 
         await context.StoreInventories.AddAsync(new StoreInventory(Guid.NewGuid(), StoreId, productId, stock, 1, DateTime.UtcNow));
 
@@ -903,9 +903,12 @@ public class SalesControllerTests : IAsyncLifetime
         var manager = await context.Users.SingleAsync(u => u.Username == "manager1");
         manager.StoreId = altStoreId;
 
-        var sale = new Sale(Guid.NewGuid(), Guid.NewGuid(), StoreId, "TALT-2026", null, null, 3.99m, 0.40m, 4.39m, 10m, 5.61m, SaleStatus.Completed, now, null, null) { Items = [
+        var sale = new Sale(Guid.NewGuid(), Guid.NewGuid(), StoreId, "TALT-2026", null, null, 3.99m, 0.40m, 4.39m, 10m, 5.61m, SaleStatus.Completed, now, null, null)
+        {
+            Items = [
                 new SaleItem(Guid.NewGuid(), UnitProductId, "Whole Milk 1L", "7891234567890", 3.99m, 1m, 0.10m, null, 4.39m)
-            ] };
+            ]
+        };
         context.Sales.Add(sale);
         await context.SaveChangesAsync();
 
@@ -1557,7 +1560,7 @@ public class SalesControllerTests : IAsyncLifetime
         var unitProduct = await context.Products.SingleOrDefaultAsync(p => p.Id == UnitProductId || p.Barcode == "7891234567890");
         if (unitProduct is null)
         {
-            await context.Products.AddAsync(new Product(UnitProductId, "7891234567890", "Whole Milk 1L", null, 3.99m, UnitType.Unit, 0.10m, milkCategory!.Id, now, true));
+            await context.Products.AddAsync(new Product(UnitProductId, "7891234567890", "Whole Milk 1L", null, UnitType.Unit, 0.10m, milkCategory!.Id, now, true));
         }
         else
         {
@@ -1567,7 +1570,7 @@ public class SalesControllerTests : IAsyncLifetime
         var weighableProduct = await context.Products.SingleOrDefaultAsync(p => p.Id == WeighableProductId || p.Barcode == "2001234567890");
         if (weighableProduct is null)
         {
-            await context.Products.AddAsync(new Product(WeighableProductId, "2001234567890", "Bananas", null, 1.29m, UnitType.Weight, 0.10m, milkCategory!.Id, now, true));
+            await context.Products.AddAsync(new Product(WeighableProductId, "2001234567890", "Bananas", null, UnitType.Weight, 0.10m, milkCategory!.Id, now, true));
         }
         else
         {
@@ -1584,6 +1587,54 @@ public class SalesControllerTests : IAsyncLifetime
         if (weighableInventory is null)
         {
             await context.StoreInventories.AddAsync(new StoreInventory(Guid.NewGuid(), StoreId, WeighableProductId, 100m, 10, now));
+        }
+
+        if (!await context.StoreProducts.AnyAsync(sp => sp.StoreId == StoreId && sp.ProductId == UnitProductId))
+        {
+            await context.StoreProducts.AddAsync(new StoreProduct
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = UnitProductId,
+                AddedAt = now,
+                IsActive = true
+            });
+        }
+
+        if (!await context.StoreProducts.AnyAsync(sp => sp.StoreId == StoreId && sp.ProductId == WeighableProductId))
+        {
+            await context.StoreProducts.AddAsync(new StoreProduct
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = WeighableProductId,
+                AddedAt = now,
+                IsActive = true
+            });
+        }
+
+        if (!await context.StoreProductPrices.AnyAsync(sp => sp.StoreId == StoreId && sp.ProductId == UnitProductId))
+        {
+            await context.StoreProductPrices.AddAsync(new StoreProductPrice
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = UnitProductId,
+                Price = 3.99m,
+                UpdatedAt = now
+            });
+        }
+
+        if (!await context.StoreProductPrices.AnyAsync(sp => sp.StoreId == StoreId && sp.ProductId == WeighableProductId))
+        {
+            await context.StoreProductPrices.AddAsync(new StoreProductPrice
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = WeighableProductId,
+                Price = 1.29m,
+                UpdatedAt = now
+            });
         }
 
         var cashier = await context.Users.SingleOrDefaultAsync(u => u.Username == "cashier1");

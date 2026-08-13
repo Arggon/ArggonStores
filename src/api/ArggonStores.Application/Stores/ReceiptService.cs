@@ -3,6 +3,7 @@ using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
 using Microsoft.Extensions.Caching.Memory;
 using QRCoder;
@@ -220,7 +221,12 @@ public class ReceiptService : IReceiptService
             if (!products.TryGetValue(reqItem.ProductId, out var product))
                 continue;
 
-            var unitPrice = resolvedPrices.GetValueOrDefault(reqItem.ProductId, product.Price);
+            var unitPrice = resolvedPrices.GetValueOrDefault(reqItem.ProductId);
+            if (unitPrice <= 0)
+            {
+                throw new DomainValidationException($"Product {product.Name} has no price configured for this store.");
+            }
+
             var qty = product.UnitType == UnitType.Weight && reqItem.Weight.HasValue
                 ? reqItem.Weight.Value
                 : reqItem.Quantity;

@@ -54,7 +54,7 @@ public class AuthController : ControllerBase
         if (user == null || !user.IsActive)
             return Unauthorized();
 
-        var accessToken = _authService.GenerateAccessToken(user.Id, user.Username, user.Role.ToString());
+        var accessToken = _authService.GenerateAccessToken(user.Id, user.Username, user.Role.ToString(), user.StoreId, user.FullName);
 
         return Ok(new RefreshResponse
         {

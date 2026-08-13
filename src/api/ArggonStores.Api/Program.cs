@@ -110,9 +110,34 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
+    options.AddPolicy("RegisterPolicy", context =>
+    {
+        var section = context.RequestServices.GetRequiredService<IConfiguration>().GetSection("RateLimiting:Register");
+        var ws = section.GetValue<int>("WindowSeconds");
+        var wm = section.GetValue<int>("WindowMinutes", 15);
+        var pl = section.GetValue<int>("PermitLimit", 10);
+        var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = pl,
+                Window = window,
+                QueueLimit = 0
+            });
+    });
+
     options.OnRejected = async (context, cancellationToken) =>
     {
-        var section = context.HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetSection("RateLimiting:Login");
+        var policyName = context.HttpContext.GetEndpoint()?.Metadata
+            .GetMetadata<EnableRateLimitingAttribute>()?.PolicyName ?? "LoginPolicy";
+
+        var sectionName = policyName.EndsWith("Policy", StringComparison.Ordinal)
+            ? policyName[..^"Policy".Length]
+            : policyName;
+
+        var section = context.HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetSection($"RateLimiting:{sectionName}");
         var ws = section.GetValue<int>("WindowSeconds");
         var wm = section.GetValue<int>("WindowMinutes", 15);
 

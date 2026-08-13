@@ -73,10 +73,6 @@
                         {
                             <p class="text-xs text-on-surface-variant mt-1">Usa el botón de precio en el inventario para editar el precio de esta tienda.</p>
                         }
-                        @if (!StoreId.HasValue && Mode == FormMode.Edit && EditingProduct?.BasePrice != null && EditingProduct.BasePrice != Form.Price)
-                        {
-                            <p class="text-xs text-on-surface-variant mt-1">Precio base: $@EditingProduct.BasePrice?.ToString("N2")</p>
-                        }
                     </div>
                     <div>
                         <label for="pfm-tax-rate" class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de Impuesto</label>
@@ -166,7 +162,7 @@
                     Barcode = EditingProduct.Barcode ?? string.Empty,
                     Name = EditingProduct.Name,
                     Description = EditingProduct.Description ?? string.Empty,
-                    Price = EditingProduct.BasePrice ?? EditingProduct.Price,
+                    Price = EditingProduct.Price,
                     TaxRate = EditingProduct.TaxRate,
                     UnitType = EditingProduct.UnitType,
                     CategoryId = EditingProduct.CategoryId.ToString()

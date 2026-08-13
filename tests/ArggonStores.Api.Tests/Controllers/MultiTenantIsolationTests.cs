@@ -7,9 +7,13 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Shared;
+using ArggonStores.Application.Products;
+using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Shared.Inventory;
+using ArggonStores.Shared.Store;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -28,6 +32,7 @@ public class MultiTenantIsolationTests : IAsyncLifetime
     private static readonly Guid UserWithoutStoreId = Guid.Parse("33333333-cccc-cccc-cccc-333333333333");
     private static readonly Guid ProductAId = Guid.Parse("44444444-aaaa-aaaa-aaaa-444444444444");
     private static readonly Guid ProductBId = Guid.Parse("55555555-bbbb-bbbb-bbbb-555555555555");
+    private static readonly Guid TestCategoryId = Guid.Parse("66666666-6666-6666-6666-666666666666");
 
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
@@ -128,6 +133,109 @@ public class MultiTenantIsolationTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetCatalog_StoreAUser_ReturnsAllActiveProducts()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync("/api/products/catalog");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<List<ProductCatalogDto>>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(2, result!.Count);
+        Assert.Contains(result, p => p.Id == ProductAId);
+        Assert.Contains(result, p => p.Id == ProductBId);
+    }
+
+    [Fact]
+    public async Task GetCatalog_StoreBUser_ReturnsAllActiveProducts()
+    {
+        SetAuthorization(StoreBUserId);
+
+        var response = await _client.GetAsync("/api/products/catalog");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<List<ProductCatalogDto>>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(2, result!.Count);
+        Assert.Contains(result, p => p.Id == ProductAId);
+        Assert.Contains(result, p => p.Id == ProductBId);
+    }
+
+    [Fact]
+    public async Task GetCatalog_UserWithoutStore_ReturnsForbid()
+    {
+        SetAuthorization(UserWithoutStoreId);
+
+        var response = await _client.GetAsync("/api/products/catalog");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetByBarcode_ForeignStoreProduct_Returns200()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync("/api/products/barcode/9000000000002");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var product = await response.Content.ReadFromJsonAsync<ProductDto>(JsonOptions);
+        Assert.NotNull(product);
+        Assert.Equal(ProductBId, product!.Id);
+        Assert.Equal("Product B1", product.Name);
+        Assert.Equal(0m, product.Price);
+    }
+
+    [Fact]
+    public async Task GetByBarcode_OwnStoreProduct_Returns200()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync("/api/products/barcode/9000000000001");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var product = await response.Content.ReadFromJsonAsync<ProductDto>(JsonOptions);
+        Assert.NotNull(product);
+        Assert.Equal(ProductAId, product!.Id);
+        Assert.Equal("Product A1", product.Name);
+        Assert.Equal(10.00m, product.Price);
+    }
+
+    [Fact]
+    public async Task GetStorefrontProduct_WithoutSubdomain_Returns404()
+    {
+        var response = await _client.GetAsync($"/api/storefront/products/{ProductAId}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetStorefrontProduct_ForeignStoreSubdomain_Returns404()
+    {
+        var response = await _client.GetAsync($"/api/storefront/products/{ProductBId}?subdomain=store-a");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetStorefrontProduct_OwnStoreSubdomain_Returns200()
+    {
+        var response = await _client.GetAsync($"/api/storefront/products/{ProductAId}?subdomain=store-a");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var product = await response.Content.ReadFromJsonAsync<StorefrontProductDto>(JsonOptions);
+        Assert.NotNull(product);
+        Assert.Equal(ProductAId, product!.Id);
+        Assert.Equal("Product A1", product.Name);
+    }
+
+    [Fact]
     public async Task GetSales_StoreAUser_SeesOnlyStoreASales()
     {
         SetAuthorization(StoreAUserId);
@@ -192,13 +300,337 @@ public class MultiTenantIsolationTests : IAsyncLifetime
         Assert.DoesNotContain(result.Items, item => item.CustomerName == "Bob Store B");
     }
 
+    [Fact]
+    public async Task GetStoreProducts_StoreAUser_StoreB_ReturnsForbid()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync($"/api/stores/{StoreBId}/products");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetStoreInventory_StoreAUser_StoreB_ReturnsForbid()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync($"/api/stores/{StoreBId}/inventory");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateInventory_StoreAUser_StoreB_ReturnsForbid()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/stores/{StoreBId}/inventory/{ProductBId}",
+            new UpdateInventoryDto { Stock = 5, MinStock = 1 });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateStoreProductPrice_StoreAUser_StoreB_ReturnsForbid()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/stores/{StoreBId}/products/{ProductBId}/price",
+            new UpdateStoreProductPriceRequest { Price = 12.00m });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task SelectProducts_StoreAUser_StoreB_ReturnsForbid()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PostAsJsonAsync(
+            $"/api/stores/{StoreBId}/products",
+            new SelectProductsRequest { ProductIds = [ProductBId] });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetStoreById_StoreAUser_StoreB_ReturnsForbid()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync($"/api/stores/{StoreBId}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateStore_StoreAUser_StoreB_ReturnsForbid()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/stores/{StoreBId}",
+            new UpdateStoreDto { Name = "Renamed" });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteStore_StoreAUser_StoreB_ReturnsForbid()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.DeleteAsync($"/api/stores/{StoreBId}");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetStoreProducts_StoreAUser_OwnStore_ReturnsOk()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync($"/api/stores/{StoreAId}/products");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<List<ProductDto>>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Single(result!);
+        Assert.Equal(ProductAId, result![0].Id);
+    }
+
+    [Fact]
+    public async Task GetStoreInventory_StoreAUser_OwnStore_ReturnsOk()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync($"/api/stores/{StoreAId}/inventory");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<List<InventoryDto>>(JsonOptions);
+        Assert.NotNull(result);
+    }
+
+    [Fact]
+    public async Task GetStoreById_StoreAUser_OwnStore_ReturnsOk()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync($"/api/stores/{StoreAId}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<StoreDto>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(StoreAId, result!.Id);
+    }
+
+    [Fact]
+    public async Task UpdateStore_StoreAUser_OwnStore_ReturnsOk()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/stores/{StoreAId}",
+            new UpdateStoreDto { Name = "Store A Updated" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<StoreDto>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal("Store A Updated", result!.Name);
+    }
+
+    [Fact]
+    public async Task DeleteStore_StoreAUser_OwnStore_ReturnsNoContent()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.DeleteAsync($"/api/stores/{StoreAId}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdateProduct_StoreAManager_ForeignStoreProduct_Returns404AndUnchanged()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/products/{ProductBId}",
+            new UpdateProductRequest
+            {
+                Barcode = "9000000000002",
+                Name = "Hijacked",
+                Price = 99.00m,
+                UnitType = "Unit",
+                TaxRate = 0.10m,
+                CategoryId = TestCategoryId
+            });
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var product = await context.Products.SingleAsync(p => p.Id == ProductBId);
+        Assert.Equal("Product B1", product.Name);
+    }
+
+    [Fact]
+    public async Task UpdateProduct_StoreAManager_OwnProduct_Returns200()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/products/{ProductAId}",
+            new UpdateProductRequest
+            {
+                Barcode = "9000000000001",
+                Name = "Product A1 Updated",
+                Price = 12.00m,
+                UnitType = "Unit",
+                TaxRate = 0.10m,
+                CategoryId = TestCategoryId
+            });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var product = await response.Content.ReadFromJsonAsync<ProductDetailDto>(JsonOptions);
+        Assert.NotNull(product);
+        Assert.Equal("Product A1 Updated", product!.Name);
+        Assert.Equal(12.00m, product.Price);
+    }
+
+    [Fact]
+    public async Task DeleteProduct_StoreAManager_ForeignStoreProduct_Returns404AndStillActive()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.DeleteAsync($"/api/products/{ProductBId}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var product = await context.Products.SingleAsync(p => p.Id == ProductBId);
+        Assert.True(product.IsActive);
+
+        SetAuthorization(StoreBUserId);
+        var storeBResponse = await _client.GetAsync($"/api/products/{ProductBId}");
+        Assert.Equal(HttpStatusCode.OK, storeBResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteProduct_StoreAManager_OwnProduct_ReturnsNoContent()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.DeleteAsync($"/api/products/{ProductAId}");
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task StorefrontProducts_StoreASubdomain_ReturnsOnlyStoreAProducts()
+    {
+        var response = await _client.GetAsync("/api/storefront/products?subdomain=store-a");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<StorefrontProductDto>>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Single(result.Items);
+        Assert.Equal(1, result.TotalCount);
+        Assert.Equal(ProductAId, result.Items[0].Id);
+        Assert.Equal("Product A1", result.Items[0].Name);
+        Assert.Equal(50m, result.Items[0].AvailableStock);
+        Assert.DoesNotContain(result.Items, item => item.Id == ProductBId || item.Name == "Product B1");
+    }
+
+    [Fact]
+    public async Task StorefrontProducts_StoreBSubdomain_ReturnsOnlyStoreBProducts()
+    {
+        var response = await _client.GetAsync("/api/storefront/products?subdomain=store-b");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<StorefrontProductDto>>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Single(result.Items);
+        Assert.Equal(1, result.TotalCount);
+        Assert.Equal(ProductBId, result.Items[0].Id);
+        Assert.Equal("Product B1", result.Items[0].Name);
+        Assert.DoesNotContain(result.Items, item => item.Id == ProductAId || item.Name == "Product A1");
+    }
+
+    [Fact]
+    public async Task RemoveProduct_StoreAManager_AffectsStorefrontOnly_GlobalCatalogUnchanged()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var removeResponse = await _client.DeleteAsync($"/api/stores/{StoreAId}/products/{ProductAId}");
+        Assert.Equal(HttpStatusCode.NoContent, removeResponse.StatusCode);
+
+        var catalog = await _client.GetAsync("/api/products/catalog");
+        Assert.Equal(HttpStatusCode.OK, catalog.StatusCode);
+        var catalogProducts = await catalog.Content.ReadFromJsonAsync<List<ProductCatalogDto>>(JsonOptions);
+        Assert.NotNull(catalogProducts);
+        Assert.Equal(2, catalogProducts!.Count);
+        Assert.Contains(catalogProducts, p => p.Id == ProductAId);
+
+        var barcodeResponse = await _client.GetAsync("/api/products/barcode/9000000000001");
+        Assert.Equal(HttpStatusCode.OK, barcodeResponse.StatusCode);
+        var product = await barcodeResponse.Content.ReadFromJsonAsync<ProductDto>(JsonOptions);
+        Assert.NotNull(product);
+        Assert.Equal(ProductAId, product!.Id);
+
+        var storefrontResponse = await _client.GetAsync("/api/storefront/products?subdomain=store-a");
+        Assert.Equal(HttpStatusCode.OK, storefrontResponse.StatusCode);
+        var storefront = await storefrontResponse.Content.ReadFromJsonAsync<PaginatedResponse<StorefrontProductDto>>(JsonOptions);
+        Assert.NotNull(storefront);
+        Assert.Empty(storefront.Items);
+
+        var storefrontDetail = await _client.GetAsync($"/api/storefront/products/{ProductAId}?subdomain=store-a");
+        Assert.Equal(HttpStatusCode.NotFound, storefrontDetail.StatusCode);
+
+        var storeBStorefront = await _client.GetAsync("/api/storefront/products?subdomain=store-b");
+        Assert.Equal(HttpStatusCode.OK, storeBStorefront.StatusCode);
+        var storeBProducts = await storeBStorefront.Content.ReadFromJsonAsync<PaginatedResponse<StorefrontProductDto>>(JsonOptions);
+        Assert.NotNull(storeBProducts);
+        Assert.Single(storeBProducts.Items);
+        Assert.Equal(ProductBId, storeBProducts.Items[0].Id);
+
+        SetAuthorization(StoreBUserId);
+        var storeBBarcode = await _client.GetAsync("/api/products/barcode/9000000000002");
+        Assert.Equal(HttpStatusCode.OK, storeBBarcode.StatusCode);
+    }
+
     private void SetAuthorization(Guid userId, string role = "Manager")
     {
-        var token = GenerateTestToken(userId, role);
+        Guid? storeId = null;
+        string? fullName = null;
+
+        if (userId == StoreAUserId)
+        {
+            storeId = StoreAId;
+            fullName = "Manager A";
+        }
+        else if (userId == StoreBUserId)
+        {
+            storeId = StoreBId;
+            fullName = "Manager B";
+        }
+
+        var token = GenerateTestToken(userId, role, storeId, fullName);
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
 
-    private static string GenerateTestToken(Guid userId, string role)
+    private static string GenerateTestToken(Guid userId, string role, Guid? storeId = null, string? fullName = null)
     {
         const string secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
         const string issuer = "ArggonStores";
@@ -207,14 +639,20 @@ public class MultiTenantIsolationTests : IAsyncLifetime
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
-            new Claim("UserId", userId.ToString()),
-            new Claim("Username", $"test-{userId:N}"),
-            new Claim(ClaimTypes.Role, role),
-            new Claim(JwtRegisteredClaimNames.Sub, userId.ToString()),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new("UserId", userId.ToString()),
+            new("Username", $"test-{userId:N}"),
+            new(ClaimTypes.Role, role),
+            new(JwtRegisteredClaimNames.Sub, userId.ToString()),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+
+        if (storeId.HasValue)
+            claims.Add(new Claim("StoreId", storeId.Value.ToString()));
+
+        if (fullName is not null)
+            claims.Add(new Claim("FullName", fullName));
 
         var token = new JwtSecurityToken(
             issuer: issuer,
@@ -281,9 +719,9 @@ public class MultiTenantIsolationTests : IAsyncLifetime
             CreatedAt = now
         };
 
-        var productA = new Product(ProductAId, "9000000000001", "Product A1", null, 10.00m, UnitType.Unit, 0.10m, category.Id, now, true);
+        var productA = new Product(ProductAId, "9000000000001", "Product A1", null, UnitType.Unit, 0.10m, category.Id, now, true);
 
-        var productB = new Product(ProductBId, "9000000000002", "Product B1", null, 15.00m, UnitType.Unit, 0.10m, category.Id, now, true);
+        var productB = new Product(ProductBId, "9000000000002", "Product B1", null, UnitType.Unit, 0.10m, category.Id, now, true);
 
         var storeProductA = new StoreProduct
         {
@@ -303,31 +741,69 @@ public class MultiTenantIsolationTests : IAsyncLifetime
             IsActive = true
         };
 
-        var saleA = new Sale(Guid.Parse("99999999-aaaa-aaaa-aaaa-999999999999"), Guid.Parse("aaaaaaaa-1111-1111-1111-aaaaaaaa1111"), StoreAId, "SALE-A-001", StoreAUserId, "Manager A", 10.00m, 1.00m, 11.00m, 20.00m, 9.00m, SaleStatus.Completed, now.AddMinutes(-10), null, null) { Items = [
+        var inventoryA = new StoreInventory(Guid.Parse("79797979-aaaa-aaaa-aaaa-797979797979"), StoreAId, ProductAId, 50m, 5, now);
+
+        var inventoryB = new StoreInventory(Guid.Parse("89898989-bbbb-bbbb-bbbb-898989898989"), StoreBId, ProductBId, 50m, 5, now);
+
+        var priceA = new StoreProductPrice
+        {
+            Id = Guid.Parse("79797979-cccc-cccc-cccc-797979797979"),
+            StoreId = StoreAId,
+            ProductId = ProductAId,
+            Price = 10.00m,
+            UpdatedAt = now
+        };
+
+        var priceB = new StoreProductPrice
+        {
+            Id = Guid.Parse("89898989-cccc-cccc-cccc-898989898989"),
+            StoreId = StoreBId,
+            ProductId = ProductBId,
+            Price = 15.00m,
+            UpdatedAt = now
+        };
+
+        var saleA = new Sale(Guid.Parse("99999999-aaaa-aaaa-aaaa-999999999999"), Guid.Parse("aaaaaaaa-1111-1111-1111-aaaaaaaa1111"), StoreAId, "SALE-A-001", StoreAUserId, "Manager A", 10.00m, 1.00m, 11.00m, 20.00m, 9.00m, SaleStatus.Completed, now.AddMinutes(-10), null, null)
+        {
+            Items = [
                 new SaleItem(Guid.Parse("10101010-aaaa-aaaa-aaaa-101010101010"), ProductAId, "Product A1", "9000000000001", 10.00m, 1m, 0.10m, null, 10.00m)
-            ] };
+            ]
+        };
 
-        var saleB = new Sale(Guid.Parse("99999999-bbbb-bbbb-bbbb-999999999999"), Guid.Parse("bbbbbbbb-2222-2222-2222-bbbbbbbb2222"), StoreBId, "SALE-B-001", StoreBUserId, "Manager B", 15.00m, 1.50m, 16.50m, 20.00m, 3.50m, SaleStatus.Completed, now.AddMinutes(-5), null, null) { Items = [
+        var saleB = new Sale(Guid.Parse("99999999-bbbb-bbbb-bbbb-999999999999"), Guid.Parse("bbbbbbbb-2222-2222-2222-bbbbbbbb2222"), StoreBId, "SALE-B-001", StoreBUserId, "Manager B", 15.00m, 1.50m, 16.50m, 20.00m, 3.50m, SaleStatus.Completed, now.AddMinutes(-5), null, null)
+        {
+            Items = [
                 new SaleItem(Guid.Parse("20202020-bbbb-bbbb-bbbb-202020202020"), ProductBId, "Product B1", "9000000000002", 15.00m, 1m, 0.10m, null, 15.00m)
-            ] };
+            ]
+        };
 
-        var orderA = new EcommerceOrder(Guid.Parse("abababab-aaaa-aaaa-aaaa-abababababab"), StoreAId, Guid.Parse("cdcdcdcd-aaaa-aaaa-aaaa-cdcdcdcdcdcd"), "store-a-order-token", "Alice Store A", "alice@store-a.test", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 10.00m, 1.00m, 11.00m, now.AddMinutes(-20), EcommerceOrderStatus.Paid, PaymentStatus.Paid, now.AddMinutes(-15), now.AddMinutes(-15)) { Items = [
+        var orderA = new EcommerceOrder(Guid.Parse("abababab-aaaa-aaaa-aaaa-abababababab"), StoreAId, Guid.Parse("cdcdcdcd-aaaa-aaaa-aaaa-cdcdcdcdcdcd"), "store-a-order-token", "Alice Store A", "alice@store-a.test", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 10.00m, 1.00m, 11.00m, now.AddMinutes(-20), EcommerceOrderStatus.Paid, PaymentStatus.Paid, now.AddMinutes(-15), now.AddMinutes(-15))
+        {
+            Items = [
                 new EcommerceOrderItem(Guid.Parse("30303030-aaaa-aaaa-aaaa-303030303030"), ProductAId, "Product A1", "9000000000001", 10.00m, 1m, 0.10m, 10.00m, 1.00m, 11.00m)
-            ], PaymentTransactions = [
+            ],
+            PaymentTransactions = [
                 new PaymentTransaction(Guid.Parse("40404040-aaaa-aaaa-aaaa-404040404040"), "MercadoPago", 11.00m, PaymentStatus.Paid, now.AddMinutes(-20), null, null, now.AddMinutes(-15))
-            ] };
+            ]
+        };
 
-        var orderB = new EcommerceOrder(Guid.Parse("abababab-bbbb-bbbb-bbbb-abababababab"), StoreBId, Guid.Parse("cdcdcdcd-bbbb-bbbb-bbbb-cdcdcdcdcdcd"), "store-b-order-token", "Bob Store B", "bob@store-b.test", null, FulfillmentMethod.Delivery, "456 Store B Blvd", null, "Test City", null, "12345", null, 15.00m, 1.50m, 16.50m, now.AddMinutes(-12), EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now.AddMinutes(-12)) { Items = [
+        var orderB = new EcommerceOrder(Guid.Parse("abababab-bbbb-bbbb-bbbb-abababababab"), StoreBId, Guid.Parse("cdcdcdcd-bbbb-bbbb-bbbb-cdcdcdcdcdcd"), "store-b-order-token", "Bob Store B", "bob@store-b.test", null, FulfillmentMethod.Delivery, "456 Store B Blvd", null, "Test City", null, "12345", null, 15.00m, 1.50m, 16.50m, now.AddMinutes(-12), EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now.AddMinutes(-12))
+        {
+            Items = [
                 new EcommerceOrderItem(Guid.Parse("50505050-bbbb-bbbb-bbbb-505050505050"), ProductBId, "Product B1", "9000000000002", 15.00m, 1m, 0.10m, 15.00m, 1.50m, 16.50m)
-            ], PaymentTransactions = [
+            ],
+            PaymentTransactions = [
                 new PaymentTransaction(Guid.Parse("60606060-bbbb-bbbb-bbbb-606060606060"), "MercadoPago", 16.50m, PaymentStatus.Pending, now.AddMinutes(-12), null, null, null)
-            ] };
+            ]
+        };
 
         await context.Categories.AddAsync(category);
         await context.Stores.AddRangeAsync(storeA, storeB);
         await context.Users.AddRangeAsync(userA, userB, userWithoutStore);
         await context.Products.AddRangeAsync(productA, productB);
         await context.StoreProducts.AddRangeAsync(storeProductA, storeProductB);
+        await context.StoreInventories.AddRangeAsync(inventoryA, inventoryB);
+        await context.StoreProductPrices.AddRangeAsync(priceA, priceB);
         await context.Sales.AddRangeAsync(saleA, saleB);
         await context.EcommerceOrders.AddRangeAsync(orderA, orderB);
         await context.SaveChangesAsync();

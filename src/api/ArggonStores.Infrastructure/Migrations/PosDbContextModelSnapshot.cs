@@ -337,9 +337,6 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
-                    b.Property<decimal>("Price")
-                        .HasColumnType("decimal(18,2)");
-
                     b.Property<decimal>("TaxRate")
                         .HasColumnType("decimal(18,2)");
 

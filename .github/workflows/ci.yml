@@ -96,6 +96,15 @@ jobs:
           Parameters__db_automigrate: "true"
           Parameters__db_seeddata: "false"
 
+      - name: Run post-deploy database scripts
+        run: |
+          # One-time database operations, run as a manual ACA job. Each command
+          # is a separate execution; add future one-time scripts here.
+          az containerapp job start \
+            --name db-scripts \
+            --resource-group "${{ vars.AZURE_RESOURCE_GROUP }}" \
+            --output json
+
       - name: Resolve API FQDN
         run: |
           fqdn="$(az containerapp show -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n api --query properties.configuration.ingress.fqdn -o tsv)"

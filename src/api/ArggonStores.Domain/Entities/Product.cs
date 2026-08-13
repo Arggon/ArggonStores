@@ -1,6 +1,5 @@
 using System.Text.Json.Serialization;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
@@ -15,7 +14,6 @@ public class Product
         string barcode,
         string name,
         string? description,
-        decimal price,
         UnitType unitType,
         decimal taxRate,
         Guid categoryId,
@@ -32,7 +30,6 @@ public class Product
         CreatedAt = createdAt;
         UpdatedAt = createdAt;
         IsActive = isActive;
-        ChangePrice(price);
     }
 
     [JsonInclude]
@@ -46,9 +43,6 @@ public class Product
 
     [JsonInclude]
     public string? Description { get; private set; }
-
-    [JsonInclude]
-    public decimal Price { get; private set; }
 
     [JsonInclude]
     public UnitType UnitType { get; private set; }
@@ -71,16 +65,6 @@ public class Product
     public Category? Category { get; set; }
     public ICollection<StockMovement> StockMovements { get; set; } = [];
     public ICollection<StoreProduct> StoreProducts { get; set; } = [];
-
-    public void ChangePrice(decimal newPrice)
-    {
-        if (newPrice <= 0)
-        {
-            throw new DomainValidationException("Price must be greater than zero.");
-        }
-
-        Price = newPrice;
-    }
 
     public void Update(string barcode, string name, string? description, UnitType unitType, decimal taxRate, Guid categoryId)
     {

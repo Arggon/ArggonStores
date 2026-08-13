@@ -511,8 +511,8 @@ public class OrderServiceTests : IAsyncLifetime
         await context.Stores.AddAsync(new Store(StoreId, "Order Test Store", "456 Checkout Rd", null, null, null, null, null, null, StoreSubdomain, now));
 
         await context.Products.AddRangeAsync(
-            new Product(ProductMilkId, "7891234567890", "Whole Milk 1L", null, 3.99m, UnitType.Unit, 0.10m, DairyCategoryId, now, true),
-            new Product(ProductBananasId, "2001234567890", "Bananas", null, 1.29m, UnitType.Weight, 0.10m, ProduceCategoryId, now, true));
+            new Product(ProductMilkId, "7891234567890", "Whole Milk 1L", null, UnitType.Unit, 0.10m, DairyCategoryId, now, true),
+            new Product(ProductBananasId, "2001234567890", "Bananas", null, UnitType.Weight, 0.10m, ProduceCategoryId, now, true));
 
         await context.Users.AddRangeAsync(
             new User
@@ -549,17 +549,32 @@ public class OrderServiceTests : IAsyncLifetime
 
         await context.StoreInventories.AddAsync(new StoreInventory(Guid.NewGuid(), StoreId, ProductMilkId, 100m, 10, now));
 
-        var cartWithItems = new EcommerceCart(CartWithItemsId, StoreId, now, "john@example.com", 3.99m, 0.40m, 4.39m, now) { Items = [
+        await context.StoreProductPrices.AddAsync(new StoreProductPrice
+        {
+            Id = Guid.NewGuid(),
+            StoreId = StoreId,
+            ProductId = ProductMilkId,
+            Price = 3.99m,
+            UpdatedAt = now
+        });
+
+        var cartWithItems = new EcommerceCart(CartWithItemsId, StoreId, now, "john@example.com", 3.99m, 0.40m, 4.39m, now)
+        {
+            Items = [
                 new EcommerceCartItem(Guid.NewGuid(), ProductMilkId, "Whole Milk 1L", "7891234567890", 3.99m, 1m, 0.10m, 3.99m, 0.40m, 4.39m)
-            ] };
+            ]
+        };
 
         var cartEmpty = new EcommerceCart(CartEmptyId, StoreId, now, "empty@example.com", 0m, 0m, 0m, now) { Items = [] };
 
         await context.EcommerceCarts.AddRangeAsync(cartWithItems, cartEmpty);
 
-        var seededOrder = new EcommerceOrder(SeededOrderId, StoreId, CartWithItemsId, null, "Seeded Customer", "seeded@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 3.99m, 0.40m, 4.39m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now) { Items = [
+        var seededOrder = new EcommerceOrder(SeededOrderId, StoreId, CartWithItemsId, null, "Seeded Customer", "seeded@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 3.99m, 0.40m, 4.39m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
+        {
+            Items = [
                 new EcommerceOrderItem(Guid.NewGuid(), ProductMilkId, "Whole Milk 1L", "7891234567890", 3.99m, 1m, 0.10m, 3.99m, 0.40m, 4.39m)
-            ] };
+            ]
+        };
 
         await context.EcommerceOrders.AddAsync(seededOrder);
         await context.SaveChangesAsync();

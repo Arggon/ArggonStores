@@ -1,3 +1,4 @@
+using ArggonStores.Api.Extensions;
 using ArggonStores.Application.Cart;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Sales;
@@ -6,11 +7,9 @@ using ArggonStores.Application.Orders;
 using ArggonStores.Application.Payments;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
-using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Enums;
-using System.Security.Claims;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
@@ -26,7 +25,6 @@ public class StorefrontController : ControllerBase
     private readonly IOrderService _orderService;
     private readonly IPaymentService _paymentService;
     private readonly IStoreService _storeService;
-    private readonly IUserRepository _userRepository;
     private readonly IOptions<PosSettings> _posSettings;
     private readonly ILogger<StorefrontController> _logger;
 
@@ -36,7 +34,6 @@ public class StorefrontController : ControllerBase
         IOrderService orderService,
         IPaymentService paymentService,
         IStoreService storeService,
-        IUserRepository userRepository,
         IOptions<PosSettings> posSettings,
         ILogger<StorefrontController> logger)
     {
@@ -45,7 +42,6 @@ public class StorefrontController : ControllerBase
         _orderService = orderService;
         _paymentService = paymentService;
         _storeService = storeService;
-        _userRepository = userRepository;
         _posSettings = posSettings;
         _logger = logger;
     }
@@ -93,19 +89,20 @@ public class StorefrontController : ControllerBase
     [AllowAnonymous]
     public async Task<ActionResult<StorefrontProductDto>> GetProductById(Guid id, [FromQuery] string? subdomain = null)
     {
-        Guid? storeId = null;
-        if (!string.IsNullOrWhiteSpace(subdomain))
+        if (string.IsNullOrWhiteSpace(subdomain))
         {
-            var normalized = subdomain.Trim().ToLower();
-            var store = await _storeService.GetBySubdomainAsync(normalized);
-
-            if (store is null)
-                return NotFound();
-
-            storeId = store.Id;
+            return NotFound();
         }
 
-        var product = await _productService.GetProductByIdAsync(id, storeId);
+        var normalizedSubdomain = subdomain.Trim().ToLower();
+        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain);
+
+        if (store is null || !store.IsActive)
+        {
+            return NotFound();
+        }
+
+        var product = await _productService.GetProductByIdAsync(id, store.Id);
         return product is null ? NotFound() : Ok(product);
     }
 
@@ -202,16 +199,6 @@ public class StorefrontController : ControllerBase
         }
     }
 
-    private async Task<Guid?> GetCurrentUserStoreIdAsync()
-    {
-        var userIdValue = User.FindFirstValue("UserId")
-            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (userIdValue is null || !Guid.TryParse(userIdValue, out var userId))
-            return null;
-        var user = await _userRepository.GetByIdAsync(userId);
-        return user?.StoreId;
-    }
-
     private async Task<(Guid? StoreId, string? NormalizedSubdomain, ActionResult? Error)> ResolveRequiredStoreAsync(string? subdomain)
     {
         if (string.IsNullOrWhiteSpace(subdomain))
@@ -270,7 +257,7 @@ public class StorefrontController : ControllerBase
     [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<EcommerceOrderDto>> GetOrderById(Guid id)
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
         var order = await _orderService.GetOrderByIdAsync(id, storeId);
@@ -367,7 +354,7 @@ public class StorefrontController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 20)
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
 
@@ -387,13 +374,13 @@ public class StorefrontController : ControllerBase
     [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<EcommerceOrderDto>> UpdateOrderStatus(Guid id, [FromBody] UpdateOrderStatusRequest request)
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
 
         try
         {
-            var order = await _orderService.UpdateOrderStatusAsync(id, request.Status, User.FindFirstValue("UserId"), storeId);
+            var order = await _orderService.UpdateOrderStatusAsync(id, request.Status, User.GetUserId()?.ToString(), storeId);
             return Ok(order);
         }
         catch (OrderNotFoundException)
@@ -401,6 +388,10 @@ public class StorefrontController : ControllerBase
             return NotFound();
         }
         catch (InvalidStatusException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }

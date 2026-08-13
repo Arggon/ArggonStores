@@ -5,11 +5,16 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using System.Net.Mail;
+using System.Text.RegularExpressions;
 
 namespace ArggonStores.Application.Stores;
 
 public class StoreService : IStoreService
 {
+    private static readonly Regex SubdomainRegex = new(@"^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?$", RegexOptions.CultureInvariant);
+    private static readonly Regex PhoneRegex = new(@"^[0-9+() -]{7,20}$", RegexOptions.CultureInvariant);
+
     private readonly IStoreRepository _storeRepository;
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
@@ -140,6 +145,16 @@ public class StoreService : IStoreService
 
         if (string.IsNullOrWhiteSpace(request.Subdomain))
             throw new DomainValidationException("Store subdomain is required.");
+
+        request.Subdomain = request.Subdomain.Trim().ToLowerInvariant();
+        if (!SubdomainRegex.IsMatch(request.Subdomain))
+            throw new DomainValidationException("Store subdomain is invalid. Use only lowercase letters, numbers, and hyphens (max 63 characters).");
+
+        if (!string.IsNullOrWhiteSpace(request.Email) && !MailAddress.TryCreate(request.Email.Trim(), out _))
+            throw new DomainValidationException("Store email is invalid.");
+
+        if (!string.IsNullOrWhiteSpace(request.Phone) && !PhoneRegex.IsMatch(request.Phone.Trim()))
+            throw new DomainValidationException("Store phone is invalid.");
 
         ValidateOwnerCredentials(request);
 

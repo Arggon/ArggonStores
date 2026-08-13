@@ -1,4 +1,5 @@
-using System.Security.Claims;
+using ArggonStores.Api.Extensions;
+using ArggonStores.Api.Filters;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Store;
@@ -9,12 +10,14 @@ using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
 
 [ApiController]
 [Route("api/stores")]
 [Authorize]
+[RequireStore]
 public class StoresController : ControllerBase
 {
     private readonly IStoreService _storeService;
@@ -38,6 +41,7 @@ public class StoresController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [RequireStore(ParameterName = "id")]
     public async Task<ActionResult<StoreDto>> GetById(Guid id)
     {
         var store = await _storeService.GetByIdAsync(id);
@@ -74,6 +78,7 @@ public class StoresController : ControllerBase
 
     [HttpPost("register")]
     [AllowAnonymous]
+    [EnableRateLimiting("RegisterPolicy")]
     public async Task<ActionResult<RegisterStoreResponseDto>> Register([FromBody] CreateStoreDto request)
     {
         try
@@ -89,6 +94,7 @@ public class StoresController : ControllerBase
 
     [HttpPut("{id:guid}")]
     [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
     public async Task<ActionResult<StoreDto>> Update(Guid id, [FromBody] UpdateStoreDto request)
     {
         try
@@ -107,6 +113,7 @@ public class StoresController : ControllerBase
 
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
     public async Task<ActionResult> Delete(Guid id)
     {
         var deleted = await _storeService.DeleteAsync(id);
@@ -194,8 +201,7 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var userIdValue = User.FindFirstValue("UserId");
-            Guid? userId = Guid.TryParse(userIdValue, out var parsedUserId) ? parsedUserId : null;
+            var userId = User.GetUserId();
 
             var updated = await _storeProductPriceService.UpdateStoreProductPriceAsync(storeId, productId, request.Price, userId);
             return Ok(new StoreProductPriceDto

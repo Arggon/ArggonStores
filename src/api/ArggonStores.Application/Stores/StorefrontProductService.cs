@@ -28,11 +28,14 @@ public class StorefrontProductService : IStorefrontProductService
         Guid? categoryId,
         Guid? storeId = null)
     {
-        var allProducts = await _storefrontProductRepository.GetAllAsync();
+        var allProducts = storeId.HasValue
+            ? await _storefrontProductRepository.GetActiveByStoreAsync(storeId.Value)
+            : await _storefrontProductRepository.GetAllAsync();
         var allInventories = await _storeInventoryRepository.GetAllAsync();
 
         var productsWithStock = allProducts
-            .Where(p => p.IsActive && allInventories.Any(si => si.ProductId == p.Id && si.Stock > 0));
+            .Where(p => p.IsActive && allInventories.Any(si =>
+                si.ProductId == p.Id && si.Stock > 0 && (!storeId.HasValue || si.StoreId == storeId.Value)));
 
         if (!string.IsNullOrWhiteSpace(search))
         {
@@ -47,6 +50,14 @@ public class StorefrontProductService : IStorefrontProductService
         }
 
         var orderedProducts = productsWithStock.OrderBy(p => p.Name).ToList();
+
+        var allProductIds = orderedProducts.Select(p => p.Id).ToList();
+        var resolvedPrices = await _priceResolver.GetPricesAsync(allProductIds, storeId);
+
+        orderedProducts = orderedProducts
+            .Where(p => resolvedPrices.GetValueOrDefault(p.Id) > 0)
+            .ToList();
+
         var totalCount = orderedProducts.Count;
         var pagedProducts = orderedProducts
             .Skip((page - 1) * pageSize)
@@ -54,10 +65,9 @@ public class StorefrontProductService : IStorefrontProductService
             .ToList();
 
         var productIds = pagedProducts.Select(p => p.Id).ToList();
-        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId);
 
         var availableStocks = allInventories
-            .Where(si => productIds.Contains(si.ProductId))
+            .Where(si => productIds.Contains(si.ProductId) && (!storeId.HasValue || si.StoreId == storeId.Value))
             .GroupBy(si => si.ProductId)
             .ToDictionary(g => g.Key, g => g.Sum(si => si.Stock));
 
@@ -72,8 +82,7 @@ public class StorefrontProductService : IStorefrontProductService
                     Barcode = p.Barcode,
                     Name = p.Name,
                     Description = p.Description,
-                    Price = resolvedPrices.GetValueOrDefault(p.Id, p.Price),
-                    BasePrice = p.Price,
+                    Price = resolvedPrices.GetValueOrDefault(p.Id),
                     TaxRate = p.TaxRate,
                     UnitType = p.UnitType.ToString(),
                     CategoryName = p.Category?.Name,
@@ -106,6 +115,9 @@ public class StorefrontProductService : IStorefrontProductService
 
         var resolvedPrice = await _priceResolver.GetPriceAsync(product.Id, storeId);
 
+        if (resolvedPrice <= 0)
+            return null;
+
         return new StorefrontProductDto
         {
             Id = product.Id,
@@ -113,7 +125,6 @@ public class StorefrontProductService : IStorefrontProductService
             Name = product.Name,
             Description = product.Description,
             Price = resolvedPrice,
-            BasePrice = product.Price,
             TaxRate = product.TaxRate,
             UnitType = product.UnitType.ToString(),
             CategoryName = product.Category?.Name,

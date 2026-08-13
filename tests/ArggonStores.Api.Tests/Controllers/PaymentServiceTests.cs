@@ -331,11 +331,15 @@ public class PaymentServiceTests
     private static EcommerceOrder CreateOrder(Guid? storeId = null, Guid? productId = null)
     {
         var now = DateTime.UtcNow;
-        var order = new EcommerceOrder(Guid.NewGuid(), storeId, Guid.Empty, null, "Jane Doe", "jane@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 10m, 1m, 11m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now) { Items = [
+        var order = new EcommerceOrder(Guid.NewGuid(), storeId, Guid.Empty, null, "Jane Doe", "jane@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 10m, 1m, 11m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
+        {
+            Items = [
                 new EcommerceOrderItem(Guid.NewGuid(), productId ?? Guid.NewGuid(), "Test Product", "1234567890", 10m, 1m, 0.1m, 10m, 1m, 11m)
-            ], PaymentTransactions = [
+            ],
+            PaymentTransactions = [
                 new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 11m, PaymentStatus.Pending, now, null, null, null)
-            ] };
+            ]
+        };
 
         return order;
     }

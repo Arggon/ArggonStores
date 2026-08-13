@@ -20,7 +20,7 @@ public class StorefrontProductRepository : Repository<Product>, IStorefrontProdu
             .Where(p => p.IsActive);
 
         if (storeId.HasValue)
-            query = query.Where(p => p.StoreProducts.Any(sp => sp.StoreId == storeId.Value));
+            query = query.Where(p => p.StoreProducts.Any(sp => sp.StoreId == storeId.Value && sp.IsActive));
 
         var totalCount = await query.CountAsync(cancellationToken);
 
@@ -35,11 +35,23 @@ public class StorefrontProductRepository : Repository<Product>, IStorefrontProdu
 
     public async Task<Product?> GetByIdWithStockAsync(Guid id, Guid? storeId, CancellationToken cancellationToken = default)
     {
-        var query = _context.Products
+        IQueryable<Product> query = _context.Products
             .AsNoTracking()
             .Include(p => p.Category)
             .Where(p => p.Id == id);
 
+        if (storeId.HasValue)
+            query = query.Where(p => p.StoreProducts.Any(sp => sp.StoreId == storeId.Value && sp.IsActive));
+
         return await query.FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<List<Product>> GetActiveByStoreAsync(Guid storeId, CancellationToken cancellationToken = default)
+    {
+        return await _context.Products
+            .AsNoTracking()
+            .Include(p => p.Category)
+            .Where(p => p.IsActive && p.StoreProducts.Any(sp => sp.StoreId == storeId && sp.IsActive))
+            .ToListAsync(cancellationToken);
     }
 }
