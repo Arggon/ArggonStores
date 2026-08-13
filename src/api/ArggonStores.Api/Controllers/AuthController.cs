@@ -13,12 +13,12 @@ namespace ArggonStores.Api.Controllers;
 public class AuthController : ControllerBase
 {
     private readonly IAuthService _authService;
-    private readonly RefreshTokenService _refreshTokenService;
+    private readonly IRefreshTokenService _refreshTokenService;
     private readonly IUserRepository _userRepository;
 
     public AuthController(
         IAuthService authService,
-        RefreshTokenService refreshTokenService,
+        IRefreshTokenService refreshTokenService,
         IUserRepository userRepository)
     {
         _authService = authService;

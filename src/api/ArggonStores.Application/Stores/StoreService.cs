@@ -1,3 +1,4 @@
+using ArggonStores.Application.Auth;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
@@ -11,12 +12,14 @@ public class StoreService : IStoreService
     private readonly IStoreRepository _storeRepository;
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IPasswordHasher _passwordHasher;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IUnitOfWork unitOfWork)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher)
     {
         _storeRepository = storeRepository;
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
+        _passwordHasher = passwordHasher;
     }
 
     public async Task<List<StoreSummaryDto>> GetAllAsync()
@@ -269,13 +272,13 @@ public class StoreService : IStoreService
             throw new InvalidOperationException("Owner password is required.");
     }
 
-    private static User CreateOwnerUser(CreateStoreDto request, Guid storeId)
+    private User CreateOwnerUser(CreateStoreDto request, Guid storeId)
     {
         return new User
         {
             Id = Guid.NewGuid(),
             Username = request.OwnerUsername!,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.OwnerPassword!),
+            PasswordHash = _passwordHasher.Hash(request.OwnerPassword!),
             FullName = request.OwnerUsername!,
             Role = UserRole.Manager,
             StoreId = storeId,

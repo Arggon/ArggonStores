@@ -22,8 +22,6 @@ using QuestPDF.Infrastructure;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Extensions;
-using MercadoPago.Client.Payment;
-using MercadoPago.Client.Preference;
 using MercadoPago.Config;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -200,9 +198,6 @@ builder.Services.AddSingleton(sp =>
         posSettings.ApiBaseUrl = envApiBaseUrl;
     return posSettings;
 });
-builder.Services.AddSingleton(_ => new PaymentClient());
-builder.Services.AddScoped(_ => new PreferenceClient());
-
 builder.Services.AddInfrastructure(
     builder.Configuration,
     registerDbContext: !builder.Environment.IsEnvironment("Testing"));
@@ -264,7 +259,6 @@ builder.Services.AddAuthorization();
 builder.Services.AddHostedService<RefreshTokenCleanupService>();
 
 // Application services
-builder.Services.AddScoped<RefreshTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IStorefrontProductService, StorefrontProductService>();

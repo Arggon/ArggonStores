@@ -1,27 +1,26 @@
 using System.Security.Cryptography;
 using System.Text;
+using ArggonStores.Application.Auth;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
-using Microsoft.Extensions.Configuration;
 
-namespace ArggonStores.Application.Auth;
+namespace ArggonStores.Infrastructure.Auth;
 
-public record IssuedRefreshToken(string RawToken, RefreshToken Token);
-
-public class RefreshTokenService
+public class RefreshTokenService : IRefreshTokenService
 {
     private readonly IRefreshTokenRepository _refreshTokenRepository;
     private readonly IUnitOfWork _unitOfWork;
-    private readonly IConfiguration _configuration;
+    private readonly JwtSettings _jwtSettings;
 
     public RefreshTokenService(
         IRefreshTokenRepository refreshTokenRepository,
         IUnitOfWork unitOfWork,
-        IConfiguration configuration)
+        JwtSettings jwtSettings)
     {
         _refreshTokenRepository = refreshTokenRepository;
         _unitOfWork = unitOfWork;
-        _configuration = configuration;
+        _jwtSettings = jwtSettings;
     }
 
     public async Task<IssuedRefreshToken> IssueRefreshTokenAsync(Guid userId, string? deviceFingerprint)
@@ -29,14 +28,12 @@ public class RefreshTokenService
         var rawToken = Guid.NewGuid().ToString("N");
         var tokenHash = HashToken(rawToken);
 
-        var expiryDays = int.TryParse(_configuration["Jwt:RefreshTokenExpiryDays"], out var days) ? days : 7;
-
         var refreshToken = new RefreshToken
         {
             Id = Guid.NewGuid(),
             UserId = userId,
             TokenHash = tokenHash,
-            ExpiresAt = DateTime.UtcNow.AddDays(expiryDays),
+            ExpiresAt = DateTime.UtcNow.AddDays(_jwtSettings.RefreshTokenExpiryDays),
             CreatedAt = DateTime.UtcNow,
             RevokedAt = null,
             DeviceFingerprint = deviceFingerprint
@@ -71,14 +68,13 @@ public class RefreshTokenService
 
         var newRawToken = Guid.NewGuid().ToString("N");
         var newTokenHash = HashToken(newRawToken);
-        var expiryDays = int.TryParse(_configuration["Jwt:RefreshTokenExpiryDays"], out var days) ? days : 7;
 
         var newToken = new RefreshToken
         {
             Id = Guid.NewGuid(),
             UserId = storedToken.UserId,
             TokenHash = newTokenHash,
-            ExpiresAt = DateTime.UtcNow.AddDays(expiryDays),
+            ExpiresAt = DateTime.UtcNow.AddDays(_jwtSettings.RefreshTokenExpiryDays),
             CreatedAt = DateTime.UtcNow,
             RevokedAt = null,
             DeviceFingerprint = deviceFingerprint

@@ -1,6 +1,13 @@
+using ArggonStores.Application.Auth;
+using ArggonStores.Application.Payments;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Configuration;
+using ArggonStores.Infrastructure.Auth;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Infrastructure.Payments;
 using ArggonStores.Infrastructure.Repositories;
+using MercadoPago.Client.Payment;
+using MercadoPago.Client.Preference;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
@@ -52,6 +59,25 @@ public static class ServiceCollectionExtensions
 
         services.AddDistributedMemoryCache();
         services.AddRepositories();
+        services.AddSecurityServices(configuration);
+
+        return services;
+    }
+
+    public static IServiceCollection AddSecurityServices(
+        this IServiceCollection services,
+        IConfiguration configuration)
+    {
+        var jwtSettings = configuration.GetSection("Jwt").Get<JwtSettings>() ?? new JwtSettings();
+        services.AddSingleton(jwtSettings);
+
+        services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
+        services.AddScoped<ITokenGenerator, JwtTokenGenerator>();
+        services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+
+        services.AddScoped<IMercadoPagoGateway, MercadoPagoGateway>();
+        services.AddSingleton(_ => new PaymentClient());
+        services.AddScoped(_ => new PreferenceClient());
 
         return services;
     }

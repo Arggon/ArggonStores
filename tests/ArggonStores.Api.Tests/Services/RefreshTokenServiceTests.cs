@@ -82,7 +82,7 @@ public class RefreshTokenServiceTests : IAsyncLifetime
     public async Task test_issue_token_creates_persisted_token()
     {
         using var scope = _factory.Services.CreateScope();
-        var service = scope.ServiceProvider.GetRequiredService<RefreshTokenService>();
+        var service = scope.ServiceProvider.GetRequiredService<IRefreshTokenService>();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
 
         var issued = await service.IssueRefreshTokenAsync(_userId, null);
@@ -103,7 +103,7 @@ public class RefreshTokenServiceTests : IAsyncLifetime
     public async Task test_rotate_token_invalidates_old()
     {
         using var scope = _factory.Services.CreateScope();
-        var service = scope.ServiceProvider.GetRequiredService<RefreshTokenService>();
+        var service = scope.ServiceProvider.GetRequiredService<IRefreshTokenService>();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
 
         var issued = await service.IssueRefreshTokenAsync(_userId, null);
@@ -123,7 +123,7 @@ public class RefreshTokenServiceTests : IAsyncLifetime
     public async Task test_reuse_detected_after_rotation()
     {
         using var scope = _factory.Services.CreateScope();
-        var service = scope.ServiceProvider.GetRequiredService<RefreshTokenService>();
+        var service = scope.ServiceProvider.GetRequiredService<IRefreshTokenService>();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
 
         var issued = await service.IssueRefreshTokenAsync(_userId, null);
@@ -144,7 +144,7 @@ public class RefreshTokenServiceTests : IAsyncLifetime
     public async Task test_revoke_async_revokes_token()
     {
         using var scope = _factory.Services.CreateScope();
-        var service = scope.ServiceProvider.GetRequiredService<RefreshTokenService>();
+        var service = scope.ServiceProvider.GetRequiredService<IRefreshTokenService>();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
 
         var issued = await service.IssueRefreshTokenAsync(_userId, null);
@@ -165,7 +165,7 @@ public class RefreshTokenServiceTests : IAsyncLifetime
     public async Task test_revoke_async_with_empty_token_does_not_throw()
     {
         using var scope = _factory.Services.CreateScope();
-        var service = scope.ServiceProvider.GetRequiredService<RefreshTokenService>();
+        var service = scope.ServiceProvider.GetRequiredService<IRefreshTokenService>();
 
         await service.RevokeAsync("");
         await service.RevokeAsync(null!);
@@ -175,7 +175,7 @@ public class RefreshTokenServiceTests : IAsyncLifetime
     public async Task test_revoke_async_revokes_correct_token_only()
     {
         using var scope = _factory.Services.CreateScope();
-        var service = scope.ServiceProvider.GetRequiredService<RefreshTokenService>();
+        var service = scope.ServiceProvider.GetRequiredService<IRefreshTokenService>();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
 
         var token1 = await service.IssueRefreshTokenAsync(_userId, null);

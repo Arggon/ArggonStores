@@ -1,6 +1,8 @@
+using ArggonStores.Application.Auth;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Auth;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using ArggonStores.Domain.Abstractions;
@@ -34,6 +36,7 @@ public class StoreServiceTests
         services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
+        services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
         services.AddScoped<StoreService>();
         services.AddScoped<StoreProductService>();
         _services = services.BuildServiceProvider();
