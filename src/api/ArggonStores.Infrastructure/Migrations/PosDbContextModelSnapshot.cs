@@ -17,7 +17,7 @@ namespace ArggonStores.Infrastructure.Migrations
         {
 #pragma warning disable 612, 618
             modelBuilder
-                .HasAnnotation("ProductVersion", "10.0.5")
+                .HasAnnotation("ProductVersion", "10.0.8")
                 .HasAnnotation("Relational:MaxIdentifierLength", 63);
 
             NpgsqlModelBuilderExtensions.HasPostgresExtension(modelBuilder, "pg_trgm");
@@ -491,6 +491,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .IsUnique();
 
                     b.HasIndex("StoreId");
+
+                    b.HasIndex("StoreId", "ReceiptNumber")
+                        .IsUnique();
 
                     b.ToTable("Sales");
                 });

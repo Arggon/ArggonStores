@@ -6,12 +6,16 @@ public class DashboardService : IDashboardService
 {
     private readonly IApiClient _apiClient;
     private readonly IQueryCacheService _cache;
+    private readonly IAuthState _authState;
 
-    public DashboardService(IApiClient apiClient, IQueryCacheService cache)
+    public DashboardService(IApiClient apiClient, IQueryCacheService cache, IAuthState authState)
     {
         _apiClient = apiClient;
         _cache = cache;
+        _authState = authState;
     }
+
+    private Guid? CurrentStoreId => Guid.TryParse(_authState.StoreId, out var storeId) ? storeId : null;
 
     private static readonly QueryOptions DashboardOptions = new()
     {
@@ -23,7 +27,7 @@ public class DashboardService : IDashboardService
 
     public Task<QueryResult<DashboardStatsResponse>> GetStatsAsync()
     {
-        var key = QueryKeys.Dashboard();
+        var key = QueryKeys.Dashboard(CurrentStoreId);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<DashboardStatsResponse>("/api/dashboard/stats"),
             DashboardOptions);
@@ -34,7 +38,7 @@ public class DashboardService : IDashboardService
     /// </summary>
     public Task<QueryResult<DashboardStatsResponse>> RefreshStatsAsync()
     {
-        var key = QueryKeys.Dashboard();
+        var key = QueryKeys.Dashboard(CurrentStoreId);
         return _cache.InvalidateAndFetchAsync(key,
             () => _apiClient.GetAsync<DashboardStatsResponse>("/api/dashboard/stats"),
             DashboardOptions);

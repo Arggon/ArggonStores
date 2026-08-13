@@ -3,6 +3,7 @@ using ArggonStores.Shared.Products;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Application.Stores;
 
@@ -35,7 +36,7 @@ public class StoreProductService : IStoreProductService
     {
         var store = await _storeRepository.GetByIdAsync(storeId);
         if (store is null)
-            throw new InvalidOperationException("Store not found.");
+            throw new DomainValidationException("Store not found.");
 
         var storeProducts = await _storeProductRepository.GetAllAsync();
         var productIds = storeProducts
@@ -73,10 +74,10 @@ public class StoreProductService : IStoreProductService
     {
         var store = await _storeRepository.GetByIdAsync(storeId);
         if (store is null)
-            throw new InvalidOperationException("Store not found.");
+            throw new DomainValidationException("Store not found.");
 
         if (request.ProductIds is null || request.ProductIds.Count == 0)
-            throw new InvalidOperationException("At least one product must be selected.");
+            throw new DomainValidationException("At least one product must be selected.");
 
         var allProducts = await _productRepository.GetAllAsync();
         var validProducts = allProducts
@@ -86,7 +87,7 @@ public class StoreProductService : IStoreProductService
 
         var invalidIds = request.ProductIds.Except(validProducts).ToList();
         if (invalidIds.Count > 0)
-            throw new InvalidOperationException($"Products not found: {string.Join(", ", invalidIds)}");
+            throw new DomainValidationException($"Products not found: {string.Join(", ", invalidIds)}");
 
         var allStoreProducts = await _storeProductRepository.GetAllAsync();
         var existingLinks = allStoreProducts
@@ -113,15 +114,13 @@ public class StoreProductService : IStoreProductService
 
                 if (!inventoryExists)
                 {
-                    var storeInventory = new StoreInventory
-                    {
-                        Id = Guid.NewGuid(),
-                        StoreId = storeId,
-                        ProductId = productId,
-                        Stock = 0,
-                        MinStock = 0,
-                        UpdatedAt = DateTime.UtcNow
-                    };
+                    var storeInventory = new StoreInventory(
+                        Guid.NewGuid(),
+                        storeId,
+                        productId,
+                        0m,
+                        0,
+                        DateTime.UtcNow);
                     await _storeInventoryRepository.AddAsync(storeInventory);
                 }
 
@@ -170,15 +169,13 @@ public class StoreProductService : IStoreProductService
 
                 if (!inventoryExists)
                 {
-                    var storeInventory = new StoreInventory
-                    {
-                        Id = Guid.NewGuid(),
-                        StoreId = storeId,
-                        ProductId = productId,
-                        Stock = 0,
-                        MinStock = 0,
-                        UpdatedAt = DateTime.UtcNow
-                    };
+                    var storeInventory = new StoreInventory(
+                        Guid.NewGuid(),
+                        storeId,
+                        productId,
+                        0m,
+                        0,
+                        DateTime.UtcNow);
                     await _storeInventoryRepository.AddAsync(storeInventory);
                 }
             }

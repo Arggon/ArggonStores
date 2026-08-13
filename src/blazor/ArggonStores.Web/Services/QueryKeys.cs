@@ -9,11 +9,14 @@ public static class QueryKeys
     public static string Products(object? parameters = null)
         => parameters != null ? $"products:{SerializeParams(parameters)}" : "products";
 
-    public static string Product(Guid id) => $"product:{id}";
+    public static string Product(Guid id, Guid? storeId = null)
+        => storeId.HasValue ? $"product:{id}:{storeId}" : $"product:{id}";
 
-    public static string ProductByBarcode(string barcode) => $"product:barcode:{barcode}";
+    public static string ProductByBarcode(string barcode, Guid? storeId = null)
+        => storeId.HasValue ? $"product:barcode:{barcode}:{storeId}" : $"product:barcode:{barcode}";
 
-    public static string TopSelling() => "top-selling";
+    public static string TopSelling(Guid? storeId = null)
+        => storeId.HasValue ? $"top-selling:{storeId}" : "top-selling";
 
     public static string Catalog() => "products:catalog";
 
@@ -21,7 +24,8 @@ public static class QueryKeys
 
     public static string Category(Guid id) => $"category:{id}";
 
-    public static string Dashboard() => "dashboard:stats";
+    public static string Dashboard(Guid? storeId = null)
+        => storeId.HasValue ? $"dashboard:stats:{storeId}" : "dashboard:stats";
 
     public static string Orders(object? parameters = null)
         => parameters != null ? $"orders:{SerializeParams(parameters)}" : "orders";
@@ -31,9 +35,11 @@ public static class QueryKeys
     public static string Sales(object? parameters = null)
         => parameters != null ? $"sales:{SerializeParams(parameters)}" : "sales";
 
-    public static string Sale(Guid id) => $"sale:{id}";
+    public static string Sale(Guid id, Guid? storeId = null)
+        => storeId.HasValue ? $"sale:{id}:{storeId}" : $"sale:{id}";
 
-    public static string SalesStats() => "sales:stats";
+    public static string SalesStats(Guid? storeId = null)
+        => storeId.HasValue ? $"sales:stats:{storeId}" : "sales:stats";
 
     public static string Stores() => "stores";
 

@@ -27,16 +27,18 @@ public static class DataSeeder
         var store = await context.Stores.FirstOrDefaultAsync(s => s.Subdomain == "principal");
         if (store is not null) return store;
 
-        store = new Store
-        {
-            Id = Guid.NewGuid(),
-            Name = "Tienda Principal",
-            Address = string.Empty,
-            Subdomain = "principal",
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
+        store = new Store(
+            Guid.NewGuid(),
+            "Tienda Principal",
+            string.Empty,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            "principal",
+            DateTime.UtcNow);
 
         await context.Stores.AddAsync(store);
         return store;
@@ -257,15 +259,13 @@ public static class DataSeeder
                 IsActive = true
             });
 
-            context.StoreInventories.Add(new StoreInventory
-            {
-                Id = Guid.NewGuid(),
-                StoreId = storeId,
-                ProductId = product.Id,
-                Stock = stockByProductName[product.Name],
-                MinStock = 10,
-                UpdatedAt = now
-            });
+            context.StoreInventories.Add(new StoreInventory(
+                Guid.NewGuid(),
+                storeId,
+                product.Id,
+                stockByProductName[product.Name],
+                10,
+                now));
 
             context.StoreProductPrices.Add(new StoreProductPrice
             {
@@ -290,33 +290,27 @@ public static class DataSeeder
 
     private static Product NewUnit(string barcode, string name, Guid categoryId,
         decimal price, decimal taxRate = 0.08m) =>
-        new()
-        {
-            Id = Guid.NewGuid(),
-            Barcode = barcode,
-            Name = name,
-            CategoryId = categoryId,
-            Price = price,
-            UnitType = UnitType.Unit,
-            TaxRate = taxRate,
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
+        new Product(
+            Guid.NewGuid(),
+            barcode,
+            name,
+            null,
+            price,
+            UnitType.Unit,
+            taxRate,
+            categoryId,
+            DateTime.UtcNow);
 
     private static Product NewWeight(string barcode, string name, Guid categoryId,
         decimal pricePerKg, decimal taxRate = 0.08m) =>
-        new()
-        {
-            Id = Guid.NewGuid(),
-            Barcode = barcode,
-            Name = name,
-            CategoryId = categoryId,
-            Price = pricePerKg,
-            UnitType = UnitType.Weight,
-            TaxRate = taxRate,
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
+        new Product(
+            Guid.NewGuid(),
+            barcode,
+            name,
+            null,
+            pricePerKg,
+            UnitType.Weight,
+            taxRate,
+            categoryId,
+            DateTime.UtcNow);
 }

@@ -8,12 +8,16 @@ public class SaleService : ISaleService
 {
     private readonly IApiClient _apiClient;
     private readonly IQueryCacheService _cache;
+    private readonly IAuthState _authState;
 
-    public SaleService(IApiClient apiClient, IQueryCacheService cache)
+    public SaleService(IApiClient apiClient, IQueryCacheService cache, IAuthState authState)
     {
         _apiClient = apiClient;
         _cache = cache;
+        _authState = authState;
     }
+
+    private Guid? CurrentStoreId => Guid.TryParse(_authState.StoreId, out var storeId) ? storeId : null;
 
     private static readonly QueryOptions SalesListOptions = new()
     {
@@ -52,7 +56,7 @@ public class SaleService : ISaleService
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
         if (fromDate.HasValue) query += $"&fromDate={fromDate.Value:O}";
         if (toDate.HasValue) query += $"&toDate={toDate.Value:O}";
-        var key = QueryKeys.Sales(new { page, pageSize, search, fromDate, toDate });
+        var key = QueryKeys.Sales(new { page, pageSize, search, fromDate, toDate, storeId = CurrentStoreId });
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<PaginatedResponse<SaleResponse>>("/api/sales" + query),
             SalesListOptions);
@@ -60,7 +64,7 @@ public class SaleService : ISaleService
 
     public Task<QueryResult<SalesStatsResponse>> GetSalesStatsAsync()
     {
-        var key = QueryKeys.SalesStats();
+        var key = QueryKeys.SalesStats(CurrentStoreId);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<SalesStatsResponse>("/api/sales/stats"),
             StatsOptions);
@@ -68,7 +72,7 @@ public class SaleService : ISaleService
 
     public Task<QueryResult<SaleResponse>> GetSaleAsync(Guid id)
     {
-        var key = QueryKeys.Sale(id);
+        var key = QueryKeys.Sale(id, CurrentStoreId);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<SaleResponse>($"/api/sales/{id}"),
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
@@ -98,7 +102,7 @@ public class SaleService : ISaleService
     public Task VoidSaleAsync(Guid id)
     {
         _cache.InvalidateByPrefix("sales");
-        _cache.Remove(QueryKeys.Sale(id));
+        _cache.Remove(QueryKeys.Sale(id, CurrentStoreId));
         return _apiClient.PostAsync<object>($"/api/sales/{id}/void", new { });
     }
 }

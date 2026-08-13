@@ -121,12 +121,24 @@ public class QueryCacheService : IQueryCacheService
     }
 
     /// <summary>
-    /// Invalidate a specific cache entry.
+    /// Remove a specific cache entry.
     /// </summary>
     public void Remove(string key)
     {
         _cache.Remove(key);
         _metadata.Remove(key);
+    }
+
+    /// <summary>
+    /// Remove every cached entry. Used on auth transitions so one user's
+    /// store-scoped data can never leak into another user's session.
+    /// </summary>
+    public void ClearAll()
+    {
+        foreach (var key in _metadata.Keys.ToList())
+        {
+            Remove(key);
+        }
     }
 
     /// <summary>

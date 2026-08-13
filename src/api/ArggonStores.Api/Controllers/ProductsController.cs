@@ -2,6 +2,7 @@ using System.Security.Claims;
 using ArggonStores.Shared.Products;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
 using ArggonStores.Domain.Abstractions;
 using Microsoft.AspNetCore.Authorization;
@@ -90,7 +91,7 @@ public class ProductsController : ControllerBase
             var created = await _productService.CreateAsync(request, storeId);
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -114,7 +115,7 @@ public class ProductsController : ControllerBase
 
             return Ok(updated);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }

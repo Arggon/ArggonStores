@@ -158,46 +158,17 @@ public class DisabledMercadoPagoTests : IAsyncLifetime
     {
         var now = DateTime.UtcNow;
 
-        var store = new Store
-        {
-            Id = StoreId,
-            Name = "Card Payment Test Store",
-            Address = "123 Card St",
-            Subdomain = "card-test",
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var store = new Store(StoreId, "Card Payment Test Store", "123 Card St", null, null, null, null, null, null, "card-test", now);
         await context.Stores.AddAsync(store);
 
         var dairy = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
         var milkCategory = new Category { Id = Guid.NewGuid(), Name = "Milk", ParentCategoryId = dairy.Id };
         await context.Categories.AddRangeAsync(dairy, milkCategory);
 
-        var product = new Product
-        {
-            Id = ProductId,
-            Barcode = "7891234567890",
-            Name = "Test Product Card",
-            CategoryId = milkCategory.Id,
-            Price = 3.99m,
-            UnitType = UnitType.Unit,
-            TaxRate = 0.10m,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var product = new Product(ProductId, "7891234567890", "Test Product Card", null, 3.99m, UnitType.Unit, 0.10m, milkCategory.Id, now, true);
         await context.Products.AddAsync(product);
 
-        var inventory = new StoreInventory
-        {
-            Id = Guid.NewGuid(),
-            StoreId = StoreId,
-            ProductId = ProductId,
-            Stock = 150m,
-            MinStock = 10,
-            UpdatedAt = now
-        };
+        var inventory = new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 150m, 10, now);
         await context.StoreInventories.AddAsync(inventory);
 
         var cashier = new User

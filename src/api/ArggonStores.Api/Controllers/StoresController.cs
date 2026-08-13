@@ -5,6 +5,7 @@ using ArggonStores.Shared.Store;
 using ArggonStores.Application.Inventory;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -65,7 +66,7 @@ public class StoresController : ControllerBase
             var created = await _storeService.CreateAsync(request);
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -80,7 +81,7 @@ public class StoresController : ControllerBase
             var result = await _storeService.RegisterAsync(request);
             return StatusCode(201, result);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -98,7 +99,7 @@ public class StoresController : ControllerBase
 
             return Ok(updated);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -123,7 +124,7 @@ public class StoresController : ControllerBase
             var products = await _storeProductService.GetProductsAsync(storeId);
             return Ok(products);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -138,7 +139,7 @@ public class StoresController : ControllerBase
             var products = await _storeProductService.SelectProductsAsync(storeId, request);
             return Ok(products);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -181,7 +182,7 @@ public class StoresController : ControllerBase
             var updated = await _storeInventoryService.UpdateInventoryAsync(storeId, productId, request);
             return Ok(updated);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -206,7 +207,7 @@ public class StoresController : ControllerBase
                 UpdatedAt = updated.UpdatedAt
             });
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }

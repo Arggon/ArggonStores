@@ -435,83 +435,14 @@ public class CartServiceTests : IAsyncLifetime
         var bakery = new Category { Id = BakeryCategoryId, Name = "Bakery" };
         await context.Categories.AddRangeAsync(dairy, produce, bakery);
 
-        await context.Stores.AddAsync(new Store
-        {
-            Id = StoreId,
-            Name = "New Store",
-            Address = "123 Storefront Ave",
-            Subdomain = StoreSubdomain,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        });
+        await context.Stores.AddAsync(new Store(StoreId, "New Store", "123 Storefront Ave", null, null, null, null, null, null, StoreSubdomain, now));
 
         await context.Products.AddRangeAsync(
-            new Product
-            {
-                Id = ProductMilkId,
-                Barcode = "7891234567890",
-                Name = "Whole Milk 1L",
-                CategoryId = DairyCategoryId,
-                Price = 3.99m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = ProductBananasId,
-                Barcode = "2001234567890",
-                Name = "Bananas",
-                CategoryId = ProduceCategoryId,
-                Price = 1.29m,
-                UnitType = UnitType.Weight,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = ProductBreadId,
-                Barcode = "3001234567890",
-                Name = "Sourdough Bread",
-                CategoryId = BakeryCategoryId,
-                Price = 4.50m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.05m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = ProductInactiveId,
-                Barcode = "4001234567890",
-                Name = "Discontinued Cheese",
-                CategoryId = DairyCategoryId,
-                Price = 5.99m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = false,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = ProductOutOfStockId,
-                Barcode = "5001234567890",
-                Name = "Organic Apples",
-                CategoryId = ProduceCategoryId,
-                Price = 3.49m,
-                UnitType = UnitType.Weight,
-                TaxRate = 0.05m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            });
+            new Product(ProductMilkId, "7891234567890", "Whole Milk 1L", null, 3.99m, UnitType.Unit, 0.10m, DairyCategoryId, now, true),
+            new Product(ProductBananasId, "2001234567890", "Bananas", null, 1.29m, UnitType.Weight, 0.10m, ProduceCategoryId, now, true),
+            new Product(ProductBreadId, "3001234567890", "Sourdough Bread", null, 4.50m, UnitType.Unit, 0.05m, BakeryCategoryId, now, true),
+            new Product(ProductInactiveId, "4001234567890", "Discontinued Cheese", null, 5.99m, UnitType.Unit, 0.10m, DairyCategoryId, now, false),
+            new Product(ProductOutOfStockId, "5001234567890", "Organic Apples", null, 3.49m, UnitType.Weight, 0.05m, ProduceCategoryId, now, true));
 
         await context.StoreProducts.AddRangeAsync(
             new StoreProduct
@@ -532,24 +463,8 @@ public class CartServiceTests : IAsyncLifetime
             });
 
         await context.StoreInventories.AddRangeAsync(
-            new StoreInventory
-            {
-                Id = Guid.NewGuid(),
-                StoreId = StoreId,
-                ProductId = ProductMilkId,
-                Stock = 5m,
-                MinStock = 10,
-                UpdatedAt = now
-            },
-            new StoreInventory
-            {
-                Id = Guid.NewGuid(),
-                StoreId = StoreId,
-                ProductId = ProductBreadId,
-                Stock = 100m,
-                MinStock = 10,
-                UpdatedAt = now
-            });
+            new StoreInventory(Guid.NewGuid(), StoreId, ProductMilkId, 5m, 10, now),
+            new StoreInventory(Guid.NewGuid(), StoreId, ProductBreadId, 100m, 10, now));
 
         await context.SaveChangesAsync();
     }

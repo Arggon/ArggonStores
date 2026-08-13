@@ -241,27 +241,9 @@ public class MultiTenantIsolationTests : IAsyncLifetime
             Name = "Test Category"
         };
 
-        var storeA = new Store
-        {
-            Id = StoreAId,
-            Name = "Store A",
-            Address = "123 Store A Ave",
-            Subdomain = "store-a",
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var storeA = new Store(StoreAId, "Store A", "123 Store A Ave", null, null, null, null, null, null, "store-a", now);
 
-        var storeB = new Store
-        {
-            Id = StoreBId,
-            Name = "Store B",
-            Address = "456 Store B Blvd",
-            Subdomain = "store-b",
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var storeB = new Store(StoreBId, "Store B", "456 Store B Blvd", null, null, null, null, null, null, "store-b", now);
 
         var userA = new User
         {
@@ -299,33 +281,9 @@ public class MultiTenantIsolationTests : IAsyncLifetime
             CreatedAt = now
         };
 
-        var productA = new Product
-        {
-            Id = ProductAId,
-            Barcode = "9000000000001",
-            Name = "Product A1",
-            CategoryId = category.Id,
-            Price = 10.00m,
-            UnitType = UnitType.Unit,
-            TaxRate = 0.10m,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var productA = new Product(ProductAId, "9000000000001", "Product A1", null, 10.00m, UnitType.Unit, 0.10m, category.Id, now, true);
 
-        var productB = new Product
-        {
-            Id = ProductBId,
-            Barcode = "9000000000002",
-            Name = "Product B1",
-            CategoryId = category.Id,
-            Price = 15.00m,
-            UnitType = UnitType.Unit,
-            TaxRate = 0.10m,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var productB = new Product(ProductBId, "9000000000002", "Product B1", null, 15.00m, UnitType.Unit, 0.10m, category.Id, now, true);
 
         var storeProductA = new StoreProduct
         {
@@ -345,162 +303,25 @@ public class MultiTenantIsolationTests : IAsyncLifetime
             IsActive = true
         };
 
-        var saleA = new Sale
-        {
-            Id = Guid.Parse("99999999-aaaa-aaaa-aaaa-999999999999"),
-            StoreId = StoreAId,
-            ExternalId = Guid.Parse("aaaaaaaa-1111-1111-1111-aaaaaaaa1111"),
-            ReceiptNumber = "SALE-A-001",
-            CashierId = StoreAUserId,
-            CashierName = "Manager A",
-            SubTotal = 10.00m,
-            TaxTotal = 1.00m,
-            Total = 11.00m,
-            CashTendered = 20.00m,
-            ChangeGiven = 9.00m,
-            Status = SaleStatus.Completed,
-            CreatedAt = now.AddMinutes(-10),
-            Items =
-            [
-                new SaleItem
-                {
-                    Id = Guid.Parse("10101010-aaaa-aaaa-aaaa-101010101010"),
-                    ProductId = ProductAId,
-                    ProductName = "Product A1",
-                    Barcode = "9000000000001",
-                    UnitPrice = 10.00m,
-                    Quantity = 1m,
-                    TaxRate = 0.10m,
-                    LineTotal = 10.00m
-                }
-            ]
-        };
+        var saleA = new Sale(Guid.Parse("99999999-aaaa-aaaa-aaaa-999999999999"), Guid.Parse("aaaaaaaa-1111-1111-1111-aaaaaaaa1111"), StoreAId, "SALE-A-001", StoreAUserId, "Manager A", 10.00m, 1.00m, 11.00m, 20.00m, 9.00m, SaleStatus.Completed, now.AddMinutes(-10), null, null) { Items = [
+                new SaleItem(Guid.Parse("10101010-aaaa-aaaa-aaaa-101010101010"), ProductAId, "Product A1", "9000000000001", 10.00m, 1m, 0.10m, null, 10.00m)
+            ] };
 
-        var saleB = new Sale
-        {
-            Id = Guid.Parse("99999999-bbbb-bbbb-bbbb-999999999999"),
-            StoreId = StoreBId,
-            ExternalId = Guid.Parse("bbbbbbbb-2222-2222-2222-bbbbbbbb2222"),
-            ReceiptNumber = "SALE-B-001",
-            CashierId = StoreBUserId,
-            CashierName = "Manager B",
-            SubTotal = 15.00m,
-            TaxTotal = 1.50m,
-            Total = 16.50m,
-            CashTendered = 20.00m,
-            ChangeGiven = 3.50m,
-            Status = SaleStatus.Completed,
-            CreatedAt = now.AddMinutes(-5),
-            Items =
-            [
-                new SaleItem
-                {
-                    Id = Guid.Parse("20202020-bbbb-bbbb-bbbb-202020202020"),
-                    ProductId = ProductBId,
-                    ProductName = "Product B1",
-                    Barcode = "9000000000002",
-                    UnitPrice = 15.00m,
-                    Quantity = 1m,
-                    TaxRate = 0.10m,
-                    LineTotal = 15.00m
-                }
-            ]
-        };
+        var saleB = new Sale(Guid.Parse("99999999-bbbb-bbbb-bbbb-999999999999"), Guid.Parse("bbbbbbbb-2222-2222-2222-bbbbbbbb2222"), StoreBId, "SALE-B-001", StoreBUserId, "Manager B", 15.00m, 1.50m, 16.50m, 20.00m, 3.50m, SaleStatus.Completed, now.AddMinutes(-5), null, null) { Items = [
+                new SaleItem(Guid.Parse("20202020-bbbb-bbbb-bbbb-202020202020"), ProductBId, "Product B1", "9000000000002", 15.00m, 1m, 0.10m, null, 15.00m)
+            ] };
 
-        var orderA = new EcommerceOrder
-        {
-            Id = Guid.Parse("abababab-aaaa-aaaa-aaaa-abababababab"),
-            StoreId = StoreAId,
-            SourceCartId = Guid.Parse("cdcdcdcd-aaaa-aaaa-aaaa-cdcdcdcdcdcd"),
-            OrderToken = "store-a-order-token",
-            CustomerName = "Alice Store A",
-            CustomerEmail = "alice@store-a.test",
-            FulfillmentMethod = FulfillmentMethod.Pickup,
-            SubTotal = 10.00m,
-            TaxTotal = 1.00m,
-            Total = 11.00m,
-            Status = EcommerceOrderStatus.Paid,
-            PaymentStatus = PaymentStatus.Paid,
-            CreatedAt = now.AddMinutes(-20),
-            UpdatedAt = now.AddMinutes(-15),
-            PaidAt = now.AddMinutes(-15),
-            Items =
-            [
-                new EcommerceOrderItem
-                {
-                    Id = Guid.Parse("30303030-aaaa-aaaa-aaaa-303030303030"),
-                    ProductId = ProductAId,
-                    ProductName = "Product A1",
-                    Barcode = "9000000000001",
-                    UnitPrice = 10.00m,
-                    Quantity = 1m,
-                    TaxRate = 0.10m,
-                    LineSubTotal = 10.00m,
-                    LineTaxTotal = 1.00m,
-                    LineTotal = 11.00m
-                }
-            ],
-            PaymentTransactions =
-            [
-                new PaymentTransaction
-                {
-                    Id = Guid.Parse("40404040-aaaa-aaaa-aaaa-404040404040"),
-                    Provider = "MercadoPago",
-                    Amount = 11.00m,
-                    Status = PaymentStatus.Paid,
-                    CreatedAt = now.AddMinutes(-20),
-                    CompletedAt = now.AddMinutes(-15)
-                }
-            ]
-        };
+        var orderA = new EcommerceOrder(Guid.Parse("abababab-aaaa-aaaa-aaaa-abababababab"), StoreAId, Guid.Parse("cdcdcdcd-aaaa-aaaa-aaaa-cdcdcdcdcdcd"), "store-a-order-token", "Alice Store A", "alice@store-a.test", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 10.00m, 1.00m, 11.00m, now.AddMinutes(-20), EcommerceOrderStatus.Paid, PaymentStatus.Paid, now.AddMinutes(-15), now.AddMinutes(-15)) { Items = [
+                new EcommerceOrderItem(Guid.Parse("30303030-aaaa-aaaa-aaaa-303030303030"), ProductAId, "Product A1", "9000000000001", 10.00m, 1m, 0.10m, 10.00m, 1.00m, 11.00m)
+            ], PaymentTransactions = [
+                new PaymentTransaction(Guid.Parse("40404040-aaaa-aaaa-aaaa-404040404040"), "MercadoPago", 11.00m, PaymentStatus.Paid, now.AddMinutes(-20), null, null, now.AddMinutes(-15))
+            ] };
 
-        var orderB = new EcommerceOrder
-        {
-            Id = Guid.Parse("abababab-bbbb-bbbb-bbbb-abababababab"),
-            StoreId = StoreBId,
-            SourceCartId = Guid.Parse("cdcdcdcd-bbbb-bbbb-bbbb-cdcdcdcdcdcd"),
-            OrderToken = "store-b-order-token",
-            CustomerName = "Bob Store B",
-            CustomerEmail = "bob@store-b.test",
-            FulfillmentMethod = FulfillmentMethod.Delivery,
-            ShippingAddressLine1 = "456 Store B Blvd",
-            City = "Test City",
-            PostalCode = "12345",
-            SubTotal = 15.00m,
-            TaxTotal = 1.50m,
-            Total = 16.50m,
-            Status = EcommerceOrderStatus.PendingPayment,
-            PaymentStatus = PaymentStatus.Pending,
-            CreatedAt = now.AddMinutes(-12),
-            UpdatedAt = now.AddMinutes(-12),
-            Items =
-            [
-                new EcommerceOrderItem
-                {
-                    Id = Guid.Parse("50505050-bbbb-bbbb-bbbb-505050505050"),
-                    ProductId = ProductBId,
-                    ProductName = "Product B1",
-                    Barcode = "9000000000002",
-                    UnitPrice = 15.00m,
-                    Quantity = 1m,
-                    TaxRate = 0.10m,
-                    LineSubTotal = 15.00m,
-                    LineTaxTotal = 1.50m,
-                    LineTotal = 16.50m
-                }
-            ],
-            PaymentTransactions =
-            [
-                new PaymentTransaction
-                {
-                    Id = Guid.Parse("60606060-bbbb-bbbb-bbbb-606060606060"),
-                    Provider = "MercadoPago",
-                    Amount = 16.50m,
-                    Status = PaymentStatus.Pending,
-                    CreatedAt = now.AddMinutes(-12)
-                }
-            ]
-        };
+        var orderB = new EcommerceOrder(Guid.Parse("abababab-bbbb-bbbb-bbbb-abababababab"), StoreBId, Guid.Parse("cdcdcdcd-bbbb-bbbb-bbbb-cdcdcdcdcdcd"), "store-b-order-token", "Bob Store B", "bob@store-b.test", null, FulfillmentMethod.Delivery, "456 Store B Blvd", null, "Test City", null, "12345", null, 15.00m, 1.50m, 16.50m, now.AddMinutes(-12), EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now.AddMinutes(-12)) { Items = [
+                new EcommerceOrderItem(Guid.Parse("50505050-bbbb-bbbb-bbbb-505050505050"), ProductBId, "Product B1", "9000000000002", 15.00m, 1m, 0.10m, 15.00m, 1.50m, 16.50m)
+            ], PaymentTransactions = [
+                new PaymentTransaction(Guid.Parse("60606060-bbbb-bbbb-bbbb-606060606060"), "MercadoPago", 16.50m, PaymentStatus.Pending, now.AddMinutes(-12), null, null, null)
+            ] };
 
         await context.Categories.AddAsync(category);
         await context.Stores.AddRangeAsync(storeA, storeB);

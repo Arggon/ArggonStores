@@ -9,6 +9,7 @@ using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
@@ -50,24 +51,8 @@ public class PaymentServiceTests
         await using var context = CreateContext(dbName);
         var storeId = Guid.NewGuid();
         var productId = Guid.NewGuid();
-        var store = new Store
-        {
-            Id = storeId,
-            Name = "Test Store",
-            Address = "123 Test St",
-            Subdomain = "test",
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
-        var inventory = new StoreInventory
-        {
-            Id = Guid.NewGuid(),
-            StoreId = storeId,
-            ProductId = productId,
-            Stock = 100m,
-            MinStock = 10,
-            UpdatedAt = DateTime.UtcNow
-        };
+        var store = new Store(storeId, "Test Store", "123 Test St", null, null, null, null, null, null, "test", DateTime.UtcNow);
+        var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
         var order = CreateOrder(storeId, productId);
         await context.Stores.AddAsync(store);
         await context.StoreInventories.AddAsync(inventory);
@@ -167,7 +152,7 @@ public class PaymentServiceTests
             new UnitOfWork(context),
             new FakeMercadoPagoGateway());
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
             service.CreatePosPaymentPreferenceAsync(0m, "ext-ref", Guid.NewGuid()));
 
         Assert.Contains("Amount must be greater than zero", ex.Message, StringComparison.OrdinalIgnoreCase);
@@ -346,48 +331,11 @@ public class PaymentServiceTests
     private static EcommerceOrder CreateOrder(Guid? storeId = null, Guid? productId = null)
     {
         var now = DateTime.UtcNow;
-        var order = new EcommerceOrder
-        {
-            Id = Guid.NewGuid(),
-            StoreId = storeId,
-            CustomerName = "Jane Doe",
-            CustomerEmail = "jane@example.com",
-            FulfillmentMethod = FulfillmentMethod.Pickup,
-            SubTotal = 10m,
-            TaxTotal = 1m,
-            Total = 11m,
-            Status = EcommerceOrderStatus.PendingPayment,
-            PaymentStatus = PaymentStatus.Pending,
-            CreatedAt = now,
-            UpdatedAt = now,
-            Items =
-            [
-                new EcommerceOrderItem
-                {
-                    Id = Guid.NewGuid(),
-                    ProductId = productId ?? Guid.NewGuid(),
-                    ProductName = "Test Product",
-                    Barcode = "1234567890",
-                    UnitPrice = 10m,
-                    Quantity = 1m,
-                    TaxRate = 0.1m,
-                    LineSubTotal = 10m,
-                    LineTaxTotal = 1m,
-                    LineTotal = 11m
-                }
-            ],
-            PaymentTransactions =
-            [
-                new PaymentTransaction
-                {
-                    Id = Guid.NewGuid(),
-                    Provider = "MercadoPago",
-                    Amount = 11m,
-                    Status = PaymentStatus.Pending,
-                    CreatedAt = now
-                }
-            ]
-        };
+        var order = new EcommerceOrder(Guid.NewGuid(), storeId, Guid.Empty, null, "Jane Doe", "jane@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 10m, 1m, 11m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now) { Items = [
+                new EcommerceOrderItem(Guid.NewGuid(), productId ?? Guid.NewGuid(), "Test Product", "1234567890", 10m, 1m, 0.1m, 10m, 1m, 11m)
+            ], PaymentTransactions = [
+                new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 11m, PaymentStatus.Pending, now, null, null, null)
+            ] };
 
         return order;
     }
@@ -448,32 +396,7 @@ public class PaymentServiceTests
             var receiptSequence = allSales.Count + 1;
             var receiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}";
 
-            var sale = new Sale
-            {
-                Id = Guid.NewGuid(),
-                StoreId = order.StoreId,
-                ReceiptNumber = receiptNumber,
-                SubTotal = order.SubTotal,
-                TaxTotal = order.TaxTotal,
-                Total = order.Total,
-                CashTendered = 0,
-                ChangeGiven = 0,
-                Status = SaleStatus.Completed,
-                CreatedAt = now,
-                Source = "Ecommerce",
-                PaymentMethod = "MercadoPago",
-                Items = order.Items.Select(i => new SaleItem
-                {
-                    Id = Guid.NewGuid(),
-                    ProductId = i.ProductId,
-                    ProductName = i.ProductName,
-                    Barcode = i.Barcode,
-                    UnitPrice = i.UnitPrice,
-                    Quantity = i.Quantity,
-                    TaxRate = i.TaxRate,
-                    LineTotal = i.LineTotal
-                }).ToList()
-            };
+            var sale = new Sale(Guid.NewGuid(), Guid.Empty, order.StoreId, receiptNumber, null, null, order.SubTotal, order.TaxTotal, order.Total, 0, 0, SaleStatus.Completed, now, "Ecommerce", "MercadoPago") { Items = order.Items.Select(i => new SaleItem(Guid.NewGuid(), i.ProductId, i.ProductName, i.Barcode, i.UnitPrice, i.Quantity, i.TaxRate, null, i.LineTotal)).ToList() };
 
             return Task.FromResult(MapSaleResponse(sale));
         }

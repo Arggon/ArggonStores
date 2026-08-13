@@ -7,6 +7,7 @@ using ArggonStores.Application.Payments;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Enums;
 using System.Security.Claims;
@@ -174,7 +175,7 @@ public class StorefrontController : ControllerBase
                 ? CreatedAtAction(nameof(GetCartById), new { id = publicCart.Id, subdomain = normalizedSubdomain }, publicCart)
                 : Ok(publicCart);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -195,7 +196,7 @@ public class StorefrontController : ControllerBase
             var deleted = await _cartService.DeleteCartAsync(id, storeId!.Value);
             return deleted ? NoContent() : NotFound();
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -255,11 +256,11 @@ public class StorefrontController : ControllerBase
 
             return CreatedAtAction(nameof(GetOrderById), new { id = response.Id }, response);
         }
-        catch (InvalidOperationException ex) when (ex.Message == "Cart not found.")
+        catch (CartNotFoundException)
         {
-            return NotFound(ex.Message);
+            return NotFound();
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -344,14 +345,15 @@ public class StorefrontController : ControllerBase
 
             return Ok(new { init_point = initPoint, preference_id = preferenceId, public_key = _posSettings.Value.MercadoPago.PublicKey });
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             _logger.LogError(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
 
-            if (ex.Message == "Cannot create payment preference for a paid order.")
-            {
-                return BadRequest(ex.Message);
-            }
+            return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogError(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
 
             return BadRequest(ex.Message);
         }
@@ -394,11 +396,11 @@ public class StorefrontController : ControllerBase
             var order = await _orderService.UpdateOrderStatusAsync(id, request.Status, User.FindFirstValue("UserId"), storeId);
             return Ok(order);
         }
-        catch (InvalidOperationException ex) when (ex.Message == "Order not found.")
+        catch (OrderNotFoundException)
         {
             return NotFound();
         }
-        catch (InvalidOperationException ex) when (ex.Message == "Invalid status value.")
+        catch (InvalidStatusException ex)
         {
             return BadRequest(ex.Message);
         }

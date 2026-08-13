@@ -2,6 +2,7 @@ using System.Security.Claims;
 using ArggonStores.Application.Payments;
 using ArggonStores.Application.Sales;
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
@@ -81,9 +82,13 @@ public class SalesController : ControllerBase
 
             return CreatedAtAction(nameof(GetSaleById), new { id = result.Sale.Id }, result.Sale);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "The product stock was modified by another transaction. Please try again.")
+        {
+            return Conflict(ex.Message);
         }
     }
 
@@ -177,7 +182,7 @@ public class SalesController : ControllerBase
 
             return File(pdf, "application/pdf", "recibo-preview.pdf");
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -228,11 +233,13 @@ public class SalesController : ControllerBase
             var result = await _saleService.VoidSaleAsync(id, userId);
             return Ok(result);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
-            if (ex.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
-                return NotFound();
             return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "The product stock was modified by another transaction. Please try again.")
+        {
+            return Conflict(ex.Message);
         }
     }
 
@@ -306,9 +313,13 @@ public class SalesController : ControllerBase
                 StatusDetail = statusDetail
             });
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return Ok(new CardPaymentResponse { Success = false, ErrorMessage = ex.Message, PaymentId = paymentId, StatusDetail = statusDetail });
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "The product stock was modified by another transaction. Please try again.")
+        {
+            return Conflict(ex.Message);
         }
     }
 
@@ -341,6 +352,11 @@ public class SalesController : ControllerBase
                 PreferenceId = preferenceId,
                 PublicKey = _paymentService.GetPublicKey()
             });
+        }
+        catch (DomainValidationException ex)
+        {
+            _logger.LogError(ex, "Error creating POS payment preference for user {UserId}", cashierId);
+            return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex)
         {

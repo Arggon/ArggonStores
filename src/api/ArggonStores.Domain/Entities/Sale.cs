@@ -1,24 +1,115 @@
+using ArggonStores.Domain;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
 public class Sale
 {
-    public Guid Id { get; set; }
-    public Guid? StoreId { get; set; }
-    public Guid ExternalId { get; set; }
-    public string ReceiptNumber { get; set; } = string.Empty;
-    public Guid? CashierId { get; set; }
-    public string? CashierName { get; set; }
-    public decimal SubTotal { get; set; }
-    public decimal TaxTotal { get; set; }
-    public decimal Total { get; set; }
-    public decimal CashTendered { get; set; }
-    public decimal ChangeGiven { get; set; }
-    public SaleStatus Status { get; set; }
-    public DateTime CreatedAt { get; set; }
-    public string? Source { get; set; }
-    public string? PaymentMethod { get; set; }
+    public Sale()
+    {
+    }
+
+    internal Sale(SaleStatus status)
+    {
+        Status = status;
+    }
+
+    public Sale(
+        Guid id,
+        Guid externalId,
+        Guid? storeId,
+        string receiptNumber,
+        Guid? cashierId,
+        string? cashierName,
+        decimal subTotal,
+        decimal taxTotal,
+        decimal total,
+        decimal cashTendered,
+        decimal changeGiven,
+        SaleStatus status,
+        DateTime createdAt,
+        string? source = null,
+        string? paymentMethod = null)
+    {
+        Id = id;
+        ExternalId = externalId;
+        StoreId = storeId;
+        ReceiptNumber = receiptNumber;
+        CashierId = cashierId;
+        CashierName = cashierName;
+        SubTotal = subTotal;
+        TaxTotal = taxTotal;
+        Total = total;
+        CashTendered = cashTendered;
+        ChangeGiven = changeGiven;
+        Status = status;
+        CreatedAt = createdAt;
+        Source = source;
+        PaymentMethod = paymentMethod;
+    }
+
+    public Guid Id { get; private set; }
+    public Guid? StoreId { get; private set; }
+    public Guid ExternalId { get; private set; }
+    public string ReceiptNumber { get; private set; } = string.Empty;
+    public Guid? CashierId { get; private set; }
+    public string? CashierName { get; private set; }
+    public decimal SubTotal { get; private set; }
+    public decimal TaxTotal { get; private set; }
+    public decimal Total { get; private set; }
+    public decimal CashTendered { get; private set; }
+    public decimal ChangeGiven { get; private set; }
+    public SaleStatus Status { get; private set; }
+    public DateTime CreatedAt { get; private set; }
+    public string? Source { get; private set; }
+    public string? PaymentMethod { get; private set; }
     public ICollection<SaleItem> Items { get; set; } = new List<SaleItem>();
     public User? Cashier { get; set; }
+
+    public void CalculateTotals()
+    {
+        var subtotal = 0m;
+        foreach (var item in Items)
+        {
+            item.CalculateLineTotal();
+            subtotal += item.LineTotal;
+        }
+
+        SubTotal = Money.Round(subtotal);
+
+        var taxTotal = 0m;
+        foreach (var item in Items)
+        {
+            taxTotal += item.LineTotal * item.TaxRate;
+        }
+
+        TaxTotal = Money.Round(taxTotal);
+        Total = Money.Round(SubTotal + TaxTotal);
+    }
+
+    public void Complete(string? paymentMethod, decimal cashTendered)
+    {
+        var isCash = paymentMethod is null or "cash";
+
+        if (isCash && cashTendered < Total)
+        {
+            throw new DomainValidationException("Cash tendered is insufficient.");
+        }
+
+        PaymentMethod = paymentMethod;
+        CashTendered = Money.Round(cashTendered);
+        ChangeGiven = isCash ? Money.Round(cashTendered - Total) : 0;
+        Status = SaleStatus.Completed;
+    }
+
+    public void Void()
+    {
+        if (Status != SaleStatus.Completed)
+        {
+            throw new DomainValidationException("Only completed sales can be voided.");
+        }
+
+        Status = SaleStatus.Voided;
+    }
 }

@@ -1,6 +1,7 @@
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Application.Payments;
 
@@ -39,7 +40,7 @@ public class PaymentService : IPaymentService
 
         if (existingTransaction?.Status == PaymentStatus.Paid)
         {
-            throw new InvalidOperationException("Cannot create payment preference for a paid order.");
+            throw new DomainValidationException("Cannot create payment preference for a paid order.");
         }
 
         var items = order.Items.Select(item => new MercadoPagoPreferenceItem
@@ -57,17 +58,19 @@ public class PaymentService : IPaymentService
             Items = items
         });
 
-        var transaction = existingTransaction ?? new PaymentTransaction
-        {
-            Id = Guid.NewGuid(),
-            EcommerceOrderId = orderId,
-            Provider = "MercadoPago",
-            Status = PaymentStatus.Pending,
-            CreatedAt = DateTime.UtcNow
-        };
+        var transaction = existingTransaction ?? new PaymentTransaction(
+            Guid.NewGuid(),
+            orderId,
+            "MercadoPago",
+            order.Total,
+            PaymentStatus.Pending,
+            DateTime.UtcNow,
+            providerReference: result.PreferenceId);
 
-        transaction.ProviderReference = result.PreferenceId;
-        transaction.Amount = order.Total;
+        if (existingTransaction is not null)
+        {
+            transaction.SetProviderReference(result.PreferenceId);
+        }
 
         if (existingTransaction is null)
         {
@@ -86,7 +89,7 @@ public class PaymentService : IPaymentService
     {
         if (amount <= 0)
         {
-            throw new InvalidOperationException("Amount must be greater than zero.");
+            throw new DomainValidationException("Amount must be greater than zero.");
         }
 
         if (string.IsNullOrWhiteSpace(externalReference))

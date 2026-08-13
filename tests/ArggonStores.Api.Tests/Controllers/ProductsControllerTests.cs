@@ -237,16 +237,7 @@ public class ProductsControllerTests : IAsyncLifetime
 
         var now = DateTime.UtcNow;
 
-        var store = new Store
-        {
-            Id = TestStoreId,
-            Name = "Products Test Store",
-            Address = "789 Test Blvd",
-            Subdomain = "products-test",
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var store = new Store(TestStoreId, "Products Test Store", "789 Test Blvd", null, null, null, null, null, null, "products-test", now);
 
         var user = new User
         {
@@ -276,84 +267,12 @@ public class ProductsControllerTests : IAsyncLifetime
         // Products
         var products = new[]
         {
-            new Product
-            {
-                Id = Guid.NewGuid(),
-                Barcode = KnownBarcode,
-                Name = "Whole Milk 1L",
-                CategoryId = milk.Id,
-                Price = 3.99m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = Guid.NewGuid(),
-                Barcode = "4001234567890",
-                Name = "Skimmed Milk 1L",
-                CategoryId = milk.Id,
-                Price = 3.49m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = Guid.NewGuid(),
-                Barcode = "4001234567891",
-                Name = "Semi-Skimmed Milk 2L",
-                CategoryId = milk.Id,
-                Price = 5.99m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = Guid.NewGuid(),
-                Barcode = "2001234567890",
-                Name = "Bananas",
-                CategoryId = fruits.Id,
-                Price = 1.29m,
-                UnitType = UnitType.Weight,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = Guid.NewGuid(),
-                Barcode = "2001234567891",
-                Name = "Red Apples",
-                CategoryId = fruits.Id,
-                Price = 2.49m,
-                UnitType = UnitType.Weight,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = Guid.NewGuid(),
-                Barcode = "2001234567892",
-                Name = "Green Grapes",
-                CategoryId = fruits.Id,
-                Price = 3.99m,
-                UnitType = UnitType.Weight,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            }
+            new Product(Guid.NewGuid(), KnownBarcode, "Whole Milk 1L", null, 3.99m, UnitType.Unit, 0.10m, milk.Id, now, true),
+            new Product(Guid.NewGuid(), "4001234567890", "Skimmed Milk 1L", null, 3.49m, UnitType.Unit, 0.10m, milk.Id, now, true),
+            new Product(Guid.NewGuid(), "4001234567891", "Semi-Skimmed Milk 2L", null, 5.99m, UnitType.Unit, 0.10m, milk.Id, now, true),
+            new Product(Guid.NewGuid(), "2001234567890", "Bananas", null, 1.29m, UnitType.Weight, 0.10m, fruits.Id, now, true),
+            new Product(Guid.NewGuid(), "2001234567891", "Red Apples", null, 2.49m, UnitType.Weight, 0.10m, fruits.Id, now, true),
+            new Product(Guid.NewGuid(), "2001234567892", "Green Grapes", null, 3.99m, UnitType.Weight, 0.10m, fruits.Id, now, true)
         };
 
         await context.Products.AddRangeAsync(products);

@@ -13,6 +13,7 @@ public class AuthState : IAuthState
     private readonly HttpClient _httpClient;
     private readonly IBroadcastChannelService _broadcastChannel;
     private readonly NavigationManager _navigation;
+    private readonly IQueryCacheService _queryCache;
     private Timer? _refreshTimer;
     private Action<string>? _onBroadcastMessage;
 
@@ -24,12 +25,13 @@ public class AuthState : IAuthState
     public event Action? OnChange;
     public event Action? OnRefreshNeeded;
 
-    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, IBroadcastChannelService broadcastChannel, NavigationManager navigation)
+    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, IBroadcastChannelService broadcastChannel, NavigationManager navigation, IQueryCacheService queryCache)
     {
         _jsRuntime = (IJSInProcessRuntime)jsRuntime;
         _httpClient = httpClient;
         _broadcastChannel = broadcastChannel;
         _navigation = navigation;
+        _queryCache = queryCache;
     }
 
     private bool _initialized;
@@ -110,6 +112,8 @@ public class AuthState : IAuthState
 
     public async Task LoginWithResponseAsync(LoginResponse response)
     {
+        _queryCache.ClearAll();
+
         AccessToken = response.AccessToken;
         RefreshToken = response.RefreshToken;
         User = response.User;
@@ -140,6 +144,8 @@ public class AuthState : IAuthState
         catch
         {
         }
+
+        _queryCache.ClearAll();
 
         AccessToken = null;
         RefreshToken = null;
@@ -198,6 +204,8 @@ public class AuthState : IAuthState
 
     private async Task HandleRemoteLogoutAsync()
     {
+        _queryCache.ClearAll();
+
         AccessToken = null;
         RefreshToken = null;
         User = null;

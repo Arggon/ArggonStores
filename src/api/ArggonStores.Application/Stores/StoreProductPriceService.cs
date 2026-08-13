@@ -1,6 +1,7 @@
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Application.Stores;
 
@@ -41,19 +42,19 @@ public class StoreProductPriceService : IStoreProductPriceService
         Guid? changedByUserId = null)
     {
         if (price <= 0)
-            throw new InvalidOperationException("Price must be greater than zero.");
+            throw new DomainValidationException("Price must be greater than zero.");
 
         var store = await _storeRepository.GetByIdAsync(storeId);
         if (store is null)
-            throw new InvalidOperationException("Store not found.");
+            throw new DomainValidationException("Store not found.");
 
         var product = await _productRepository.GetByIdAsync(productId);
         if (product is null)
-            throw new InvalidOperationException("Product not found.");
+            throw new DomainValidationException("Product not found.");
 
         var storeProduct = await _storeProductRepository.GetByStoreAndProductAsync(storeId, productId);
         if (storeProduct is null || !storeProduct.IsActive)
-            throw new InvalidOperationException("Product is not linked to this store.");
+            throw new DomainValidationException("Product is not linked to this store.");
 
         var now = DateTime.UtcNow;
 

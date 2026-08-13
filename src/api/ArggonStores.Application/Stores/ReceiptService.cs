@@ -1,4 +1,5 @@
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -223,49 +224,46 @@ public class ReceiptService : IReceiptService
             var qty = product.UnitType == UnitType.Weight && reqItem.Weight.HasValue
                 ? reqItem.Weight.Value
                 : reqItem.Quantity;
-            var lineTotal = RoundMoney(unitPrice * qty);
+            var lineTotal = Money.Round(unitPrice * qty);
             subtotal += lineTotal;
             taxBase += lineTotal * product.TaxRate;
 
-            saleItems.Add(new SaleItem
-            {
-                Id = Guid.NewGuid(),
-                ProductId = product.Id,
-                ProductName = product.Name,
-                Barcode = product.Barcode,
-                UnitPrice = unitPrice,
-                Quantity = qty,
-                TaxRate = product.TaxRate,
-                LineTotal = lineTotal,
-                Weight = product.UnitType == UnitType.Weight ? qty : null
-            });
+            saleItems.Add(new SaleItem(
+                Guid.NewGuid(),
+                product.Id,
+                product.Name,
+                product.Barcode,
+                unitPrice,
+                qty,
+                product.TaxRate,
+                product.UnitType == UnitType.Weight ? qty : null));
         }
 
-        subtotal = RoundMoney(subtotal);
-        var taxTotal = RoundMoney(taxBase);
-        var total = RoundMoney(subtotal + taxTotal);
+        subtotal = Money.Round(subtotal);
+        var taxTotal = Money.Round(taxBase);
+        var total = Money.Round(subtotal + taxTotal);
         var isCashPayment = request.PaymentMethod is null or "cash";
-        var cashTendered = RoundMoney(request.CashTendered);
+        var cashTendered = Money.Round(request.CashTendered);
         var changeGiven = isCashPayment && cashTendered >= total
-            ? RoundMoney(cashTendered - total)
+            ? Money.Round(cashTendered - total)
             : 0m;
 
-        var previewSale = new Sale
-        {
-            Id = Guid.Empty,
-            StoreId = storeId,
-            ReceiptNumber = "PREVIEW",
-            CashierName = cashierName,
-            SubTotal = subtotal,
-            TaxTotal = taxTotal,
-            Total = total,
-            CashTendered = cashTendered,
-            ChangeGiven = changeGiven,
-            Status = SaleStatus.Completed,
-            CreatedAt = DateTime.UtcNow,
-            PaymentMethod = request.PaymentMethod ?? "cash",
-            Items = saleItems
-        };
+        var previewSale = new Sale(
+            Guid.Empty,
+            Guid.Empty,
+            storeId,
+            "PREVIEW",
+            null,
+            cashierName,
+            subtotal,
+            taxTotal,
+            total,
+            cashTendered,
+            changeGiven,
+            SaleStatus.Completed,
+            DateTime.UtcNow,
+            paymentMethod: request.PaymentMethod ?? "cash");
+        previewSale.Items = saleItems;
 
         return BuildReceiptPdf(previewSale, store);
     }
@@ -283,10 +281,5 @@ public class ReceiptService : IReceiptService
         {
             return null;
         }
-    }
-
-    private static decimal RoundMoney(decimal value)
-    {
-        return Math.Round(value, 2, MidpointRounding.AwayFromZero);
     }
 }

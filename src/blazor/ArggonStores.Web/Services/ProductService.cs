@@ -8,12 +8,16 @@ public class ProductService : IProductService
 {
     private readonly IApiClient _apiClient;
     private readonly IQueryCacheService _cache;
+    private readonly IAuthState _authState;
 
-    public ProductService(IApiClient apiClient, IQueryCacheService cache)
+    public ProductService(IApiClient apiClient, IQueryCacheService cache, IAuthState authState)
     {
         _apiClient = apiClient;
         _cache = cache;
+        _authState = authState;
     }
+
+    private Guid? CurrentStoreId => Guid.TryParse(_authState.StoreId, out var storeId) ? storeId : null;
 
     private static readonly QueryOptions ProductListOptions = new()
     {
@@ -35,7 +39,7 @@ public class ProductService : IProductService
         var query = $"?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
         if (!string.IsNullOrEmpty(categoryId)) query += $"&categoryId={categoryId}";
-        var key = QueryKeys.Products(new { page, pageSize, search, categoryId });
+        var key = QueryKeys.Products(new { page, pageSize, search, categoryId, storeId = CurrentStoreId });
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<PaginatedResponse<ProductDto>>("/api/products" + query),
             ProductListOptions);
@@ -43,7 +47,7 @@ public class ProductService : IProductService
 
     public Task<QueryResult<ProductDto>> GetProductByBarcodeAsync(string barcode)
     {
-        var key = QueryKeys.ProductByBarcode(barcode);
+        var key = QueryKeys.ProductByBarcode(barcode, CurrentStoreId);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<ProductDto>($"/api/products/barcode/{Uri.EscapeDataString(barcode)}"),
             new QueryOptions { StaleTime = TimeSpan.FromSeconds(30), RetryCount = 3 });
@@ -51,7 +55,7 @@ public class ProductService : IProductService
 
     public Task<QueryResult<ProductDto>> GetProductAsync(Guid id)
     {
-        var key = QueryKeys.Product(id);
+        var key = QueryKeys.Product(id, CurrentStoreId);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<ProductDto>($"/api/products/{id}"),
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
@@ -59,7 +63,7 @@ public class ProductService : IProductService
 
     public Task<QueryResult<List<ProductDto>>> GetTopSellingAsync()
     {
-        var key = QueryKeys.TopSelling();
+        var key = QueryKeys.TopSelling(CurrentStoreId);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<List<ProductDto>>("/api/products/top-selling"),
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 });

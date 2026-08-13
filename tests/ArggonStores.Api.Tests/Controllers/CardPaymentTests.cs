@@ -283,19 +283,7 @@ public class CardPaymentTests : IAsyncLifetime
             var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
             var category = await context.Categories.SingleAsync(c => c.Name == "Milk");
             inactiveProductId = Guid.NewGuid();
-            await context.Products.AddAsync(new Product
-            {
-                Id = inactiveProductId,
-                Barcode = $"9{inactiveProductId:N}"[..13],
-                Name = $"Inactive Card Product {inactiveProductId:N}"[..24],
-                CategoryId = category.Id,
-                Price = 1.00m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = false,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            });
+            await context.Products.AddAsync(new Product(inactiveProductId, $"9{inactiveProductId:N}"[..13], $"Inactive Card Product {inactiveProductId:N}"[..24], null, 1.00m, UnitType.Unit, 0.10m, category.Id, DateTime.UtcNow, false));
             await context.SaveChangesAsync();
         }
 
@@ -333,28 +321,8 @@ public class CardPaymentTests : IAsyncLifetime
             var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
             var category = await context.Categories.SingleAsync(c => c.Name == "Milk");
             lowStockProductId = Guid.NewGuid();
-            await context.Products.AddAsync(new Product
-            {
-                Id = lowStockProductId,
-                Barcode = $"8{lowStockProductId:N}"[..13],
-                Name = $"Low Stock Card Product {lowStockProductId:N}"[..24],
-                CategoryId = category.Id,
-                Price = 1.00m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = DateTime.UtcNow,
-                UpdatedAt = DateTime.UtcNow
-            });
-            await context.StoreInventories.AddAsync(new StoreInventory
-            {
-                Id = Guid.NewGuid(),
-                StoreId = StoreId,
-                ProductId = lowStockProductId,
-                Stock = 3m,
-                MinStock = 1,
-                UpdatedAt = DateTime.UtcNow
-            });
+            await context.Products.AddAsync(new Product(lowStockProductId, $"8{lowStockProductId:N}"[..13], $"Low Stock Card Product {lowStockProductId:N}"[..24], null, 1.00m, UnitType.Unit, 0.10m, category.Id, DateTime.UtcNow, true));
+            await context.StoreInventories.AddAsync(new StoreInventory(Guid.NewGuid(), StoreId, lowStockProductId, 3m, 1, DateTime.UtcNow));
             await context.SaveChangesAsync();
         }
 
@@ -389,46 +357,17 @@ public class CardPaymentTests : IAsyncLifetime
     {
         var now = DateTime.UtcNow;
 
-        var store = new Store
-        {
-            Id = StoreId,
-            Name = "Card Payment Test Store",
-            Address = "123 Card St",
-            Subdomain = "card-test",
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var store = new Store(StoreId, "Card Payment Test Store", "123 Card St", null, null, null, null, null, null, "card-test", now);
         await context.Stores.AddAsync(store);
 
         var dairy = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
         var milkCategory = new Category { Id = Guid.NewGuid(), Name = "Milk", ParentCategoryId = dairy.Id };
         await context.Categories.AddRangeAsync(dairy, milkCategory);
 
-        var product = new Product
-        {
-            Id = ProductId,
-            Barcode = "7891234567890",
-            Name = "Test Product Card",
-            CategoryId = milkCategory.Id,
-            Price = 3.99m,
-            UnitType = UnitType.Unit,
-            TaxRate = 0.10m,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var product = new Product(ProductId, "7891234567890", "Test Product Card", null, 3.99m, UnitType.Unit, 0.10m, milkCategory.Id, now, true);
         await context.Products.AddAsync(product);
 
-        var inventory = new StoreInventory
-        {
-            Id = Guid.NewGuid(),
-            StoreId = StoreId,
-            ProductId = ProductId,
-            Stock = 150m,
-            MinStock = 10,
-            UpdatedAt = now
-        };
+        var inventory = new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 150m, 10, now);
         await context.StoreInventories.AddAsync(inventory);
 
         var cashier = new User

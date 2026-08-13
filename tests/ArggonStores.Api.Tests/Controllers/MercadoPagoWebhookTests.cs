@@ -228,82 +228,18 @@ public class MercadoPagoWebhookTests : IAsyncLifetime
     {
         var now = DateTime.UtcNow;
 
-        var store = new Store
-        {
-            Id = StoreId,
-            Name = "Webhook Test Store",
-            Address = "321 Webhook Ave",
-            Subdomain = "webhook-test",
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var store = new Store(StoreId, "Webhook Test Store", "321 Webhook Ave", null, null, null, null, null, null, "webhook-test", now);
         await context.Stores.AddAsync(store);
 
-        await context.Products.AddAsync(new Product
-        {
-            Id = ProductId,
-            Name = "Webhook Test Product",
-            Barcode = "WEBHOOKTEST001",
-            Price = 50m,
-            UnitType = UnitType.Unit,
-            TaxRate = 0.10m,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        });
+        await context.Products.AddAsync(new Product(ProductId, "WEBHOOKTEST001", "Webhook Test Product", null, 50m, UnitType.Unit, 0.10m, Guid.Empty, now, true));
 
-        await context.StoreInventories.AddAsync(new StoreInventory
-        {
-            Id = Guid.NewGuid(),
-            StoreId = StoreId,
-            ProductId = ProductId,
-            Stock = 100m,
-            MinStock = 1,
-            UpdatedAt = now
-        });
+        await context.StoreInventories.AddAsync(new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 100m, 1, now));
 
-        var order = new EcommerceOrder
-        {
-            Id = OrderId,
-            StoreId = StoreId,
-            CustomerName = "Webhook Customer",
-            CustomerEmail = "webhook@test.com",
-            FulfillmentMethod = FulfillmentMethod.Pickup,
-            SubTotal = 50m,
-            TaxTotal = 5m,
-            Total = 55m,
-            Status = EcommerceOrderStatus.PendingPayment,
-            PaymentStatus = PaymentStatus.Pending,
-            CreatedAt = now,
-            UpdatedAt = now,
-            Items =
-            [
-                new EcommerceOrderItem
-                {
-                    Id = Guid.NewGuid(),
-                    ProductId = ProductId,
-                    ProductName = "Webhook Test Product",
-                    UnitPrice = 50m,
-                    Quantity = 1m,
-                    TaxRate = 0.10m,
-                    LineSubTotal = 50m,
-                    LineTaxTotal = 5m,
-                    LineTotal = 55m
-                }
-            ],
-            PaymentTransactions =
-            [
-                new PaymentTransaction
-                {
-                    Id = Guid.NewGuid(),
-                    Provider = "MercadoPago",
-                    Amount = 55m,
-                    Status = PaymentStatus.Pending,
-                    CreatedAt = now
-                }
-            ]
-        };
+        var order = new EcommerceOrder(OrderId, StoreId, Guid.Empty, null, "Webhook Customer", "webhook@test.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 50m, 5m, 55m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now) { Items = [
+                new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Webhook Test Product", "", 50m, 1m, 0.10m, 50m, 5m, 55m)
+            ], PaymentTransactions = [
+                new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 55m, PaymentStatus.Pending, now, null, null, null)
+            ] };
         await context.EcommerceOrders.AddAsync(order);
 
         await context.SaveChangesAsync();

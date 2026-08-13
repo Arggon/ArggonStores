@@ -1,5 +1,7 @@
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace ArggonStores.Infrastructure.Data;
 
@@ -24,6 +26,26 @@ public class PosDbContext : DbContext
     public DbSet<StoreInventory> StoreInventories => Set<StoreInventory>();
     public DbSet<StoreProductPrice> StoreProductPrices => Set<StoreProductPrice>();
     public DbSet<ProductPriceHistory> ProductPriceHistories => Set<ProductPriceHistory>();
+
+    internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
+        price => price.Value,
+        value => new Price(value));
+
+    internal static readonly ValueConverter<TaxRate, decimal> TaxRateToDecimal = new(
+        taxRate => taxRate.Value,
+        value => new TaxRate(value));
+
+    internal static readonly ValueConverter<Quantity, decimal> QuantityToDecimal = new(
+        quantity => quantity.Value,
+        value => new Quantity(value));
+
+    internal static readonly ValueConverter<Email, string> EmailToString = new(
+        email => email.Value,
+        value => new Email(value));
+
+    internal static readonly ValueConverter<Phone, string> PhoneToString = new(
+        phone => phone.Value,
+        value => new Phone(value));
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

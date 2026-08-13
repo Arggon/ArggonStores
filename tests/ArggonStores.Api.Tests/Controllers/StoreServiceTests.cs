@@ -2,6 +2,7 @@ using ArggonStores.Application.Auth;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Auth;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
@@ -94,7 +95,7 @@ public class StoreServiceTests
 
         await service.CreateAsync(dto);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(dto));
+        await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAsync(dto));
     }
 
     [Fact]
@@ -151,6 +152,6 @@ public class StoreServiceTests
             OwnerPassword = "Test123!"
         };
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(dto));
+        await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAsync(dto));
     }
 }

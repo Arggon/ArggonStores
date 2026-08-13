@@ -3,6 +3,7 @@ using ArggonStores.Shared.Products;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Application.Products;
 
@@ -183,30 +184,26 @@ public class ProductService : IProductService
     public async Task<ProductDetailDto> CreateAsync(CreateProductRequest request, Guid? storeId = null)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
-            throw new InvalidOperationException("Product name is required.");
+            throw new DomainValidationException("Product name is required.");
 
         if (request.Price <= 0)
-            throw new InvalidOperationException("Price must be greater than zero.");
+            throw new DomainValidationException("Price must be greater than zero.");
 
         var categoryExists = await _categoryRepository.ExistsAsync(request.CategoryId);
         if (!categoryExists)
-            throw new InvalidOperationException("Category not found.");
+            throw new DomainValidationException("Category not found.");
 
         var now = DateTime.UtcNow;
-        var product = new Product
-        {
-            Id = Guid.NewGuid(),
-            Barcode = request.Barcode,
-            Name = request.Name,
-            Description = request.Description,
-            Price = request.Price,
-            UnitType = Enum.Parse<UnitType>(request.UnitType, ignoreCase: true),
-            TaxRate = request.TaxRate,
-            CategoryId = request.CategoryId,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var product = new Product(
+            Guid.NewGuid(),
+            request.Barcode,
+            request.Name,
+            request.Description,
+            request.Price,
+            Enum.Parse<UnitType>(request.UnitType, ignoreCase: true),
+            request.TaxRate,
+            request.CategoryId,
+            now);
 
         await _productRepository.AddAsync(product);
 
@@ -221,15 +218,13 @@ public class ProductService : IProductService
                 AddedAt = now
             });
 
-            await _storeInventoryRepository.AddAsync(new StoreInventory
-            {
-                Id = Guid.NewGuid(),
-                StoreId = storeId.Value,
-                ProductId = product.Id,
-                Stock = 0,
-                MinStock = 0,
-                UpdatedAt = now
-            });
+            await _storeInventoryRepository.AddAsync(new StoreInventory(
+                Guid.NewGuid(),
+                storeId.Value,
+                product.Id,
+                0m,
+                0,
+                now));
 
             await _storeProductPriceRepository.AddAsync(new StoreProductPrice
             {
@@ -255,21 +250,18 @@ public class ProductService : IProductService
             return null;
 
         if (string.IsNullOrWhiteSpace(request.Name))
-            throw new InvalidOperationException("Product name is required.");
-
-        if (request.Price <= 0)
-            throw new InvalidOperationException("Price must be greater than zero.");
+            throw new DomainValidationException("Product name is required.");
 
         var oldPrice = product.Price;
 
-        product.Barcode = request.Barcode;
-        product.Name = request.Name;
-        product.Description = request.Description;
-        product.Price = request.Price;
-        product.UnitType = Enum.Parse<UnitType>(request.UnitType, ignoreCase: true);
-        product.TaxRate = request.TaxRate;
-        product.CategoryId = request.CategoryId;
-        product.UpdatedAt = DateTime.UtcNow;
+        product.ChangePrice(request.Price);
+        product.Update(
+            request.Barcode,
+            request.Name,
+            request.Description,
+            Enum.Parse<UnitType>(request.UnitType, ignoreCase: true),
+            request.TaxRate,
+            request.CategoryId);
 
         await _unitOfWork.SaveChangesAsync();
 
@@ -297,8 +289,7 @@ public class ProductService : IProductService
         if (product is null)
             return false;
 
-        product.IsActive = false;
-        product.UpdatedAt = DateTime.UtcNow;
+        product.Deactivate();
 
         await _unitOfWork.SaveChangesAsync();
         await _productRepository.InvalidateProductCacheAsync();

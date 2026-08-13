@@ -430,16 +430,7 @@ public class ProductsCrudTests : IAsyncLifetime
         _seededCashierUserId = Guid.NewGuid();
         _seededManagerUserId = Guid.NewGuid();
 
-        var store = new Store
-        {
-            Id = _seededStoreId,
-            Name = "Products Test Store",
-            Address = "123 Test Ave",
-            Subdomain = "products-test",
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var store = new Store(_seededStoreId, "Products Test Store", "123 Test Ave", null, null, null, null, null, null, "products-test", now);
 
         var cashier = new User
         {
@@ -476,37 +467,11 @@ public class ProductsCrudTests : IAsyncLifetime
 
         // Seed 2 products in that category
         // Product 1: known barcode for barcode search + GET/{id} + DELETE tests
-        var product1 = new Product
-        {
-            Id = Guid.NewGuid(),
-            Barcode = KnownBarcode,       // "TEST-BARCODE-001"
-            Name = "Test Product One",
-            Description = "Seeded test product 1",
-            CategoryId = testCategory.Id,
-            Price = 3.99m,
-            UnitType = UnitType.Unit,
-            TaxRate = 0.10m,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var product1 = new Product(Guid.NewGuid(), KnownBarcode, "Test Product One", "Seeded test product 1", 3.99m, UnitType.Unit, 0.10m, testCategory.Id, now, true);
         _seededProduct1Id = product1.Id;
 
         // Product 2: another product in the same category
-        var product2 = new Product
-        {
-            Id = Guid.NewGuid(),
-            Barcode = KnownBarcode2,      // "TEST-BARCODE-002"
-            Name = "Test Product Two",
-            Description = "Seeded test product 2",
-            CategoryId = testCategory.Id,
-            Price = 6.49m,
-            UnitType = UnitType.Unit,
-            TaxRate = 0.10m,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var product2 = new Product(Guid.NewGuid(), KnownBarcode2, "Test Product Two", "Seeded test product 2", 6.49m, UnitType.Unit, 0.10m, testCategory.Id, now, true);
         _seededProduct2Id = product2.Id;
 
         await context.Products.AddRangeAsync(product1, product2);

@@ -241,19 +241,7 @@ public class CategoriesControllerTests : IAsyncLifetime
         await context.Categories.AddAsync(sub);
         await context.SaveChangesAsync();
 
-        var product = new Product
-        {
-            Id = Guid.NewGuid(),
-            Barcode = "CAT_TEST_001",
-            Name = "Whole Milk",
-            CategoryId = sub.Id,
-            Price = 2.99m,
-            UnitType = UnitType.Unit,
-            TaxRate = 0.10m,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var product = new Product(Guid.NewGuid(), "CAT_TEST_001", "Whole Milk", null, 2.99m, UnitType.Unit, 0.10m, sub.Id, now, true);
 
         await context.Products.AddAsync(product);
         await context.SaveChangesAsync();
