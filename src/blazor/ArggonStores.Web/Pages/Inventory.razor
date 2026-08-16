@@ -9,10 +9,10 @@
 
 <PageTitle>Inventario - ArggonStores Manager</PageTitle>
 
-<div class="flex flex-col gap-6 p-6 animate-fade-in">
-    <div class="flex items-center justify-between">
+<div class="flex flex-col gap-4 lg:gap-6 p-2 lg:p-6 animate-fade-in">
+    <div class="grid items-center justify-between">
         <div>
-            <h1 class="text-2xl font-bold font-headline text-on-surface">Inventario</h1>
+            <h1 class="text-lg lg:text-2xl font-bold font-headline text-on-surface">Inventario</h1>
             <p class="text-sm text-on-surface-variant mt-0.5">Administra tus productos y stock</p>
         </div>
         <div class="flex gap-3">
@@ -57,7 +57,7 @@
         </div>
     </Card>
 
-    <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-hidden">
+    <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-auto">
         <table class="w-full">
             <thead class="bg-surface-container-low">
                 <tr>
@@ -73,16 +73,13 @@
                 @foreach (var product in products)
                 {
                     <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors">
-                        <td class="px-4 py-4">
+                        <td class="p-2 lg:p-4">
                             <div class="flex items-center gap-3">
-                                <div class="w-8 h-8 rounded-full bg-primary-fixed text-primary flex items-center justify-center text-sm font-bold shrink-0">
-                                    @(product.Name[..1].ToUpper())
-                                </div>
                                 <span class="font-medium text-on-surface text-sm">@product.Name</span>
                             </div>
                         </td>
-                        <td class="px-4 py-4 font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</td>
-                        <td class="px-4 py-4 text-sm text-on-surface text-right" @onclick="() => StartEditPrice(product)">
+                        <td class="p-2 lg:p-4 font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</td>
+                        <td class="p-2 lg:p-4 text-sm text-on-surface" @onclick="() => StartEditPrice(product)">
                             @if (editingPriceId == product.Id)
                             {
                                 <input type="number" step="0.01" @bind="editPriceValue" @onblur="() => SavePrice(product)" @onkeyup="@(e => HandlePriceKey(e, product))" class="w-24 px-2 py-1 text-right bg-surface-container rounded border border-primary focus:outline-none" autofocus />
@@ -92,7 +89,7 @@
                                 <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@FormatMoney(product.Price)</span>
                             }
                         </td>
-                        <td class="px-4 py-4 text-sm text-right font-medium @(product.Stock < 10 ? "text-error" : "text-on-surface")" @onclick="() => StartEditStock(product)">
+                        <td class="p-2 lg:p-4 text-sm text-right font-medium @(product.Stock < 10 ? "text-error" : "text-on-surface")" @onclick="() => StartEditStock(product)">
                             @if (editingStockId == product.Id)
                             {
                                 <input type="number" @bind="editStockValue" @onblur="() => SaveStock(product)" @onkeyup="@(e => HandleStockKey(e, product))" class="w-20 px-2 py-1 text-right bg-surface-container rounded border border-primary focus:outline-none" autofocus />
@@ -102,12 +99,12 @@
                                 <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@product.Stock</span>
                             }
                         </td>
-                        <td class="px-4 py-4 text-center">
+                        <td class="p-2 lg:p-4 text-center">
                             <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @(product.IsActive ? "bg-primary/10 text-primary" : "bg-error-container text-error")">
                                 @(product.IsActive ? "Activo" : "Inactivo")
                             </span>
                         </td>
-                        <td class="px-4 py-4 text-center">
+                        <td class="p-2 lg:p-4 text-center">
                             <div class="flex items-center justify-center gap-1">
                                 <button @onclick="() => OpenEditProductModal(product)" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded-full hover:bg-primary/10" title="Editar producto">
                                     <span class="material-symbols-outlined text-[20px]">edit</span>

@@ -8,13 +8,13 @@
 
 <PageTitle>Historial de Ventas - ArggonStores Manager</PageTitle>
 
-<div class="p-6 animate-fade-in">
-    <div class="flex justify-between items-center mb-6">
+<div class="p-2 lg:p-6 animate-fade-in">
+    <div class="grid justify-between items-center mb-6">
         <div>
             <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Historial de Ventas</h1>
             <p class="text-on-surface-variant">Revisa todas las transacciones.</p>
         </div>
-        <div class="flex items-center gap-4">
+        <div class="grid items-center gap-4 px-4">
             <div class="relative">
                 <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]">search</span>
                 <input type="text" placeholder="Buscar por recibo o cajero..." @bind="searchTerm" @bind:event="oninput" @bind:after="HandleSearchInput" class="pl-10 pr-4 py-2.5 bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary w-64" />
@@ -115,33 +115,33 @@
 
     @if (filteredSales != null && filteredSales.Count > 0)
     {
-        <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-hidden">
+        <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-auto">
             <table class="w-full">
                 <thead class="bg-surface-container-low">
                     <tr>
-                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Recibo</th>
-                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cajero</th>
-                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
-                        <th class="text-right px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
-                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Fecha</th>
-                        <th class="text-right px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
+                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Recibo</th>
+                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cajero</th>
+                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
+                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
+                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Fecha</th>
+                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
                     @foreach (var sale in filteredSales)
                     {
                         <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer @(sale.Status == "Voided" ? "opacity-60" : "")" @onclick="() => ShowSaleDetails(sale)">
-                            <td class="px-4 py-4 text-sm font-medium text-on-surface">@sale.ReceiptNumber</td>
-                            <td class="px-4 py-4 text-sm text-on-surface-variant">@sale.CashierName</td>
-                            <td class="px-4 py-4 text-sm">
+                            <td class="p-2 lg:p-4 text-sm font-medium text-on-surface">@sale.ReceiptNumber</td>
+                            <td class="p-2 lg:p-4 text-sm text-on-surface-variant">@sale.CashierName</td>
+                            <td class="p-2 lg:p-4 text-sm">
                                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @(sale.Status == "Voided" ? "bg-error-container text-error" : "bg-primary/10 text-primary")">
                                     @(sale.Status == "Voided" ? "Anulada" : "Completada")
                                 </span>
                             </td>
-                            <td class="px-4 py-4 text-sm text-right font-medium @(sale.Status == "Voided" ? "line-through" : "")">@FormatMoney(sale.Total)</td>
-                            <td class="px-4 py-4 text-sm text-on-surface-variant">@sale.CreatedAt</td>
-                            <td class="px-4 py-4 text-sm text-right" @onclick:stopPropagation="true">
-                                <div class="flex gap-1 justify-end">
+                            <td class="p-2 lg:p-4 text-sm font-medium @(sale.Status == "Voided" ? "line-through" : "")">@FormatMoney(sale.Total)</td>
+                            <td class="p-2 lg:p-4 text-sm text-on-surface-variant">@sale.CreatedAt</td>
+                            <td class="p-2 lg:p-4 text-sm" @onclick:stopPropagation="true">
+                                <div class="grid gap-1 justify-end">
                                     @if (sale.Status != "Voided")
                                     {
                                         <button @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">

@@ -7,7 +7,7 @@
 @inject IFeatureFlags FeatureFlags
 
 <div id="layout-manager" class="flex flex-col h-screen bg-surface overflow-hidden">
-    <header class="h-14 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
+    <header class="h-12 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
         <div class="flex items-center gap-2.5">
             <button class="flex md:hidden p-1.5 rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button" @onclick="ToggleMobileSidebar">
                 <span class="material-symbols-outlined text-[22px]">menu</span>
@@ -28,15 +28,15 @@
                     Ver Ecommerce
                 </a>
             }
-            <a href="/" class="hidden rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80 transition-colors hover:bg-white/10 sm:inline-flex">
-                Ver POS
+            <a href="/" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Ver POS">
+                <span class="material-symbols-outlined text-[20px]">point_of_sale</span>
             </a>
             <div class="hidden sm:block text-right">
                 <p class="text-xs font-bold text-white">@(AuthState.User?.FullName ?? AuthState.User?.Username ?? "")</p>
                 <p class="text-[10px] text-white/50">Gerente de Tienda</p>
             </div>
             <button @onclick="Logout" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Cerrar Sesión" type="button">
-                <span class="material-symbols-outlined text-[20px]">account_circle</span>
+                <span class="material-symbols-outlined text-[20px]">logout</span>
             </button>
         </div>
     </header>
@@ -97,30 +97,10 @@
             </div>
         </aside>
 
-        <main class="flex-1 bg-surface overflow-auto animate-fade-in p-6 lg:p-8 pb-20 md:pb-0">
+        <main class="flex-1 bg-surface overflow-auto animate-fade-in p-2 lg:p-8">
             @Body
         </main>
     </div>
-
-    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-chrome-dark border-t border-white/10 flex md:hidden safe-bottom">
-        @foreach (var item in MobileNavItems)
-        {
-            @if (IsActive(item.To))
-            {
-                <a href="@item.To" class="flex-1 flex flex-col items-center justify-center py-2.5 text-primary active:scale-[0.98] transition-transform">
-                    <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1">@item.Icon</span>
-                    <span class="text-[10px] mt-0.5 font-semibold">@item.Label</span>
-                </a>
-            }
-            else
-            {
-                <a href="@item.To" class="flex-1 flex flex-col items-center justify-center py-2.5 text-white/60 hover:text-white transition-colors active:scale-[0.98] transition-transform">
-                    <span class="material-symbols-outlined text-[20px]">@item.Icon</span>
-                    <span class="text-[10px] mt-0.5 font-medium">@item.Label</span>
-                </a>
-            }
-        }
-    </nav>
 </div>
 
 @code {
@@ -143,14 +123,6 @@
         new() { Icon = "point_of_sale", Label = "Ventas", To = "/inventory/sales-history" },
         new() { Icon = "group", Label = "Clientes", Disabled = true },
         new() { Icon = "bar_chart", Label = "Reportes", Disabled = true },
-    };
-
-    private readonly List<NavItem> MobileNavItems = new()
-    {
-        new() { Icon = "dashboard", Label = "Panel", To = "/inventory" },
-        new() { Icon = "inventory_2", Label = "Inventario", To = "/inventory/products" },
-        new() { Icon = "receipt_long", Label = "Pedidos", To = "/inventory/orders" },
-        new() { Icon = "point_of_sale", Label = "Ventas", To = "/inventory/sales-history" },
     };
 
     private static bool IsGroupDivider(int index) => index == 4;
