@@ -367,4 +367,4 @@ public class StockMutationBumpsVersionTests : IAsyncLifetime
             return Task.FromResult(new MercadoPago.Http.MercadoPagoResponse(201, new Dictionary<string, string>(), content));
         }
     }
-}
+}

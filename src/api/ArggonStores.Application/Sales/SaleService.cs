@@ -166,20 +166,20 @@ public class SaleService : ISaleService
                 }
             }
 
-sale = new Sale(
-                Guid.NewGuid(),
-                request.ExternalId,
-                storeId,
-                receiptNumber,
-                cashierId,
-                cashierName,
-                0m,
-                0m,
-                0m,
-                0m,
-                0m,
-                SaleStatus.Completed,
-                now);
+            sale = new Sale(
+                            Guid.NewGuid(),
+                            request.ExternalId,
+                            storeId,
+                            receiptNumber,
+                            cashierId,
+                            cashierName,
+                            0m,
+                            0m,
+                            0m,
+                            0m,
+                            0m,
+                            SaleStatus.Completed,
+                            now);
             sale.Items = saleItems;
             sale.CalculateTotals();
             sale.Complete(request.PaymentMethod ?? "cash", request.CashTendered);
