@@ -6,26 +6,46 @@ namespace ArggonStores.Web.Services;
 /// </summary>
 public static class QueryKeys
 {
-    public static string Products(object? parameters = null)
-        => parameters != null ? $"products:{SerializeParams(parameters)}" : "products";
+    public static string Products(object? parameters = null, string? version = null)
+    {
+        var paramsPart = parameters != null ? SerializeParams(parameters) : null;
+        if (!string.IsNullOrEmpty(version))
+            return paramsPart != null ? $"products:{version}:{paramsPart}" : $"products:{version}";
+        return paramsPart != null ? $"products:{paramsPart}" : "products";
+    }
 
-    public static string Product(Guid id, Guid? storeId = null)
-        => storeId.HasValue ? $"product:{id}:{storeId}" : $"product:{id}";
+    public static string Product(Guid id, Guid? storeId = null, string? version = null)
+    {
+        var key = storeId.HasValue ? $"product:{id}:{storeId}" : $"product:{id}";
+        return !string.IsNullOrEmpty(version) ? $"{key}:{version}" : key;
+    }
 
-    public static string ProductByBarcode(string barcode, Guid? storeId = null)
-        => storeId.HasValue ? $"product:barcode:{barcode}:{storeId}" : $"product:barcode:{barcode}";
+    public static string ProductByBarcode(string barcode, Guid? storeId = null, string? version = null)
+    {
+        var key = storeId.HasValue ? $"product:barcode:{barcode}:{storeId}" : $"product:barcode:{barcode}";
+        return !string.IsNullOrEmpty(version) ? $"{key}:{version}" : key;
+    }
 
-    public static string TopSelling(Guid? storeId = null)
-        => storeId.HasValue ? $"top-selling:{storeId}" : "top-selling";
+    public static string TopSelling(Guid? storeId = null, string? version = null)
+    {
+        if (string.IsNullOrEmpty(version))
+            return storeId.HasValue ? $"top-selling:{storeId}" : "top-selling";
+        return storeId.HasValue ? $"top-selling:{version}:{storeId}" : $"top-selling:{version}";
+    }
 
-    public static string Catalog() => "products:catalog";
+    public static string Catalog(string? version = null)
+        => !string.IsNullOrEmpty(version) ? $"products:catalog:{version}" : "products:catalog";
 
     public static string Categories() => "categories";
 
     public static string Category(Guid id) => $"category:{id}";
 
-    public static string Dashboard(Guid? storeId = null)
-        => storeId.HasValue ? $"dashboard:stats:{storeId}" : "dashboard:stats";
+    public static string Dashboard(Guid? storeId = null, string? version = null)
+    {
+        if (string.IsNullOrEmpty(version))
+            return storeId.HasValue ? $"dashboard:stats:{storeId}" : "dashboard:stats";
+        return storeId.HasValue ? $"dashboard:stats:{version}:{storeId}" : $"dashboard:stats:{version}";
+    }
 
     public static string Orders(object? parameters = null)
         => parameters != null ? $"orders:{SerializeParams(parameters)}" : "orders";
@@ -47,9 +67,11 @@ public static class QueryKeys
 
     public static string StoreBySubdomain(string subdomain) => $"store:subdomain:{subdomain}";
 
-    public static string StoreProducts(Guid storeId) => $"store:{storeId}:products";
+    public static string StoreProducts(Guid storeId, string? version = null)
+        => !string.IsNullOrEmpty(version) ? $"store:{storeId}:products:{version}" : $"store:{storeId}:products";
 
-    public static string StoreInventory(Guid storeId) => $"store:{storeId}:inventory";
+    public static string StoreInventory(Guid storeId, string? version = null)
+        => !string.IsNullOrEmpty(version) ? $"store:{storeId}:inventory:{version}" : $"store:{storeId}:inventory";
 
     public static string PublicStores() => "stores:public";
 

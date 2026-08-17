@@ -9,11 +9,15 @@ public class StoreService : IStoreService
 {
     private readonly IApiClient _apiClient;
     private readonly IQueryCacheService _cache;
+    private readonly IStockVersionService _stockVersionService;
+    private readonly IBroadcastChannelService _broadcastChannel;
 
-    public StoreService(IApiClient apiClient, IQueryCacheService cache)
+    public StoreService(IApiClient apiClient, IQueryCacheService cache, IStockVersionService stockVersionService, IBroadcastChannelService broadcastChannel)
     {
         _apiClient = apiClient;
         _cache = cache;
+        _stockVersionService = stockVersionService;
+        _broadcastChannel = broadcastChannel;
     }
 
     private static readonly QueryOptions StoreListOptions = new()
@@ -87,52 +91,60 @@ public class StoreService : IStoreService
         return _apiClient.DeleteAsync($"/api/stores/{id}");
     }
 
-    public Task<QueryResult<List<ProductDto>>> GetStoreProductsAsync(Guid storeId)
+    public async Task<QueryResult<List<ProductDto>>> GetStoreProductsAsync(Guid storeId)
     {
-        var key = QueryKeys.StoreProducts(storeId);
-        return _cache.GetOrFetchAsync(key,
+        var version = await _stockVersionService.GetAsync(storeId);
+        var key = QueryKeys.StoreProducts(storeId, version);
+        return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<List<ProductDto>>($"/api/stores/{storeId}/products"),
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
     }
 
-    public Task AddStoreProductAsync(Guid storeId, Guid productId)
+    public async Task AddStoreProductAsync(Guid storeId, Guid productId)
     {
-        _cache.Remove(QueryKeys.StoreProducts(storeId));
-        return _apiClient.PostAsync<object>($"/api/stores/{storeId}/products",
+        await _apiClient.PostAsync<object>($"/api/stores/{storeId}/products",
             new { ProductIds = new List<Guid> { productId } });
+        _stockVersionService.Invalidate(storeId);
+        await _broadcastChannel.PostMessageAsync("stock-changed");
     }
 
-    public Task<List<ProductDto>> AddStoreProductsAsync(Guid storeId, List<Guid> productIds)
+    public async Task<List<ProductDto>> AddStoreProductsAsync(Guid storeId, List<Guid> productIds)
     {
-        _cache.Remove(QueryKeys.StoreProducts(storeId));
-        return _apiClient.PostAsync<List<ProductDto>>($"/api/stores/{storeId}/products",
+        var result = await _apiClient.PostAsync<List<ProductDto>>($"/api/stores/{storeId}/products",
             new { ProductIds = productIds });
+        _stockVersionService.Invalidate(storeId);
+        await _broadcastChannel.PostMessageAsync("stock-changed");
+        return result;
     }
 
-    public Task RemoveStoreProductAsync(Guid storeId, Guid productId)
+    public async Task RemoveStoreProductAsync(Guid storeId, Guid productId)
     {
-        _cache.Remove(QueryKeys.StoreProducts(storeId));
-        return _apiClient.DeleteAsync($"/api/stores/{storeId}/products/{productId}");
+        await _apiClient.DeleteAsync($"/api/stores/{storeId}/products/{productId}");
+        _stockVersionService.Invalidate(storeId);
+        await _broadcastChannel.PostMessageAsync("stock-changed");
     }
 
-    public Task<QueryResult<List<InventoryDto>>> GetStoreInventoryAsync(Guid storeId)
+    public async Task<QueryResult<List<InventoryDto>>> GetStoreInventoryAsync(Guid storeId)
     {
-        var key = QueryKeys.StoreInventory(storeId);
-        return _cache.GetOrFetchAsync(key,
+        var version = await _stockVersionService.GetAsync(storeId);
+        var key = QueryKeys.StoreInventory(storeId, version);
+        return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<List<InventoryDto>>($"/api/stores/{storeId}/inventory"),
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(1), RetryCount = 2 });
     }
 
-    public Task UpdateInventoryAsync(Guid storeId, Guid productId, UpdateInventoryDto request)
+    public async Task UpdateInventoryAsync(Guid storeId, Guid productId, UpdateInventoryDto request)
     {
-        _cache.Remove(QueryKeys.StoreInventory(storeId));
-        return _apiClient.PutAsync<object>($"/api/stores/{storeId}/inventory/{productId}", request);
+        await _apiClient.PutAsync<object>($"/api/stores/{storeId}/inventory/{productId}", request);
+        _stockVersionService.Invalidate(storeId);
+        await _broadcastChannel.PostMessageAsync("stock-changed");
     }
 
-    public Task UpdateStoreProductPriceAsync(Guid storeId, Guid productId, UpdateStoreProductPriceRequest request)
+    public async Task UpdateStoreProductPriceAsync(Guid storeId, Guid productId, UpdateStoreProductPriceRequest request)
     {
-        _cache.Remove(QueryKeys.StoreProducts(storeId));
-        return _apiClient.PutAsync<object>($"/api/stores/{storeId}/products/{productId}/price", request);
+        await _apiClient.PutAsync<object>($"/api/stores/{storeId}/products/{productId}/price", request);
+        _stockVersionService.Invalidate(storeId);
+        await _broadcastChannel.PostMessageAsync("stock-changed");
     }
 
     public Task<QueryResult<List<PriceHistoryDto>>> GetPriceHistoryAsync(Guid storeId, Guid productId)

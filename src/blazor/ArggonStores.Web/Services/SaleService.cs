@@ -8,13 +8,17 @@ public class SaleService : ISaleService
 {
     private readonly IApiClient _apiClient;
     private readonly IQueryCacheService _cache;
+    private readonly IStockVersionService _stockVersionService;
     private readonly IAuthState _authState;
+    private readonly IBroadcastChannelService _broadcastChannel;
 
-    public SaleService(IApiClient apiClient, IQueryCacheService cache, IAuthState authState)
+    public SaleService(IApiClient apiClient, IQueryCacheService cache, IStockVersionService stockVersionService, IAuthState authState, IBroadcastChannelService broadcastChannel)
     {
         _apiClient = apiClient;
         _cache = cache;
+        _stockVersionService = stockVersionService;
         _authState = authState;
+        _broadcastChannel = broadcastChannel;
     }
 
     private Guid? CurrentStoreId => Guid.TryParse(_authState.StoreId, out var storeId) ? storeId : null;
@@ -40,6 +44,8 @@ public class SaleService : ISaleService
         try
         {
             var data = await _apiClient.PostAsync<CreateSaleResponse>("/api/sales", request);
+            _stockVersionService.Invalidate(CurrentStoreId);
+            await _broadcastChannel.PostMessageAsync("stock-changed");
             return QueryResult<CreateSaleResponse>.FromCache(data, isStale: false);
         }
         catch (Exception ex)
@@ -91,6 +97,9 @@ public class SaleService : ISaleService
         try
         {
             var data = await _apiClient.PostAsync<CardPaymentResponse>("/api/sales/card-payment", request);
+            _stockVersionService.Invalidate(CurrentStoreId);
+            _cache.InvalidateByPrefix("sales");
+            await _broadcastChannel.PostMessageAsync("stock-changed");
             return QueryResult<CardPaymentResponse>.FromCache(data, isStale: false);
         }
         catch (Exception ex)
@@ -99,10 +108,12 @@ public class SaleService : ISaleService
         }
     }
 
-    public Task VoidSaleAsync(Guid id)
+    public async Task VoidSaleAsync(Guid id)
     {
         _cache.InvalidateByPrefix("sales");
         _cache.Remove(QueryKeys.Sale(id, CurrentStoreId));
-        return _apiClient.PostAsync<object>($"/api/sales/{id}/void", new { });
+        await _apiClient.PostAsync<object>($"/api/sales/{id}/void", new { });
+        _stockVersionService.Invalidate(CurrentStoreId);
+        await _broadcastChannel.PostMessageAsync("stock-changed");
     }
 }

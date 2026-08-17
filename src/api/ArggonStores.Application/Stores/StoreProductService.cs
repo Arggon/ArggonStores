@@ -15,6 +15,7 @@ public class StoreProductService : IStoreProductService
     private readonly IStoreRepository _storeRepository;
     private readonly IProductRepository _productRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IStockVersionService _stockVersionService;
 
     public StoreProductService(
         IStoreProductRepository storeProductRepository,
@@ -22,7 +23,8 @@ public class StoreProductService : IStoreProductService
         IStoreProductPriceRepository storeProductPriceRepository,
         IStoreRepository storeRepository,
         IProductRepository productRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IStockVersionService stockVersionService)
     {
         _storeProductRepository = storeProductRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -30,6 +32,7 @@ public class StoreProductService : IStoreProductService
         _storeRepository = storeRepository;
         _productRepository = productRepository;
         _unitOfWork = unitOfWork;
+        _stockVersionService = stockVersionService;
     }
 
     public async Task<List<ProductDto>> GetProductsAsync(Guid storeId)
@@ -177,6 +180,8 @@ public class StoreProductService : IStoreProductService
 
         await _unitOfWork.SaveChangesAsync();
 
+        await _stockVersionService.BumpAsync(storeId);
+
         return await GetProductsAsync(storeId);
     }
 
@@ -190,6 +195,8 @@ public class StoreProductService : IStoreProductService
         link.IsActive = false;
         _storeProductRepository.Update(link);
         await _unitOfWork.SaveChangesAsync();
+
+        await _stockVersionService.BumpAsync(storeId);
 
         return true;
     }

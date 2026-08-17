@@ -18,6 +18,7 @@ public class SaleService : ISaleService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IUserRepository _userRepository;
     private readonly IProductRepository _productRepository;
+    private readonly IStockVersionService _stockVersionService;
 
     public SaleService(
         ISaleRepository saleRepository,
@@ -26,7 +27,8 @@ public class SaleService : ISaleService
         IStoreProductPriceResolver priceResolver,
         IUnitOfWork unitOfWork,
         IUserRepository userRepository,
-        IProductRepository productRepository)
+        IProductRepository productRepository,
+        IStockVersionService stockVersionService)
     {
         _saleRepository = saleRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -35,6 +37,7 @@ public class SaleService : ISaleService
         _unitOfWork = unitOfWork;
         _userRepository = userRepository;
         _productRepository = productRepository;
+        _stockVersionService = stockVersionService;
     }
 
     public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId)
@@ -173,6 +176,11 @@ public class SaleService : ISaleService
                 _storeInventoryRepository.Update(inv);
             }
             await _unitOfWork.SaveChangesAsync();
+
+            if (storeId != Guid.Empty)
+            {
+                await _stockVersionService.BumpAsync(storeId);
+            }
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -228,6 +236,11 @@ public class SaleService : ISaleService
 
             _saleRepository.Update(sale);
             await _unitOfWork.SaveChangesAsync();
+
+            if (sale.StoreId.HasValue && sale.StoreId.Value != Guid.Empty)
+            {
+                await _stockVersionService.BumpAsync(sale.StoreId.Value);
+            }
 
             return MapSaleResponse(sale);
         }
@@ -385,6 +398,11 @@ public class SaleService : ISaleService
         }
 
         await _unitOfWork.SaveChangesAsync();
+
+        if (order.StoreId.HasValue && order.StoreId.Value != Guid.Empty)
+        {
+            await _stockVersionService.BumpAsync(order.StoreId.Value);
+        }
 
         return MapSaleResponse(sale);
     }

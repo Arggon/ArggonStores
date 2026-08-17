@@ -14,6 +14,7 @@ public class StoreProductPriceService : IStoreProductPriceService
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IStoreProductPriceResolver _priceResolver;
+    private readonly IStockVersionService _stockVersionService;
 
     public StoreProductPriceService(
         IStoreProductPriceRepository storeProductPriceRepository,
@@ -22,7 +23,8 @@ public class StoreProductPriceService : IStoreProductPriceService
         IStoreProductRepository storeProductRepository,
         IUserRepository userRepository,
         IUnitOfWork unitOfWork,
-        IStoreProductPriceResolver priceResolver)
+        IStoreProductPriceResolver priceResolver,
+        IStockVersionService stockVersionService)
     {
         _storeProductPriceRepository = storeProductPriceRepository;
         _storeRepository = storeRepository;
@@ -31,6 +33,7 @@ public class StoreProductPriceService : IStoreProductPriceService
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
         _priceResolver = priceResolver;
+        _stockVersionService = stockVersionService;
     }
 
     public async Task<StoreProductPrice?> GetStoreProductPriceAsync(Guid storeId, Guid productId)
@@ -96,6 +99,8 @@ public class StoreProductPriceService : IStoreProductPriceService
         await _unitOfWork.SaveChangesAsync();
 
         await _priceResolver.InvalidatePriceCacheAsync(productId, storeId);
+
+        await _stockVersionService.BumpAsync(storeId);
 
         return storePrice;
     }

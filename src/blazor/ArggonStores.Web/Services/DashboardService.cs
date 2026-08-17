@@ -6,12 +6,14 @@ public class DashboardService : IDashboardService
 {
     private readonly IApiClient _apiClient;
     private readonly IQueryCacheService _cache;
+    private readonly IStockVersionService _stockVersionService;
     private readonly IAuthState _authState;
 
-    public DashboardService(IApiClient apiClient, IQueryCacheService cache, IAuthState authState)
+    public DashboardService(IApiClient apiClient, IQueryCacheService cache, IStockVersionService stockVersionService, IAuthState authState)
     {
         _apiClient = apiClient;
         _cache = cache;
+        _stockVersionService = stockVersionService;
         _authState = authState;
     }
 
@@ -25,10 +27,11 @@ public class DashboardService : IDashboardService
         RetryCount = 3,
     };
 
-    public Task<QueryResult<DashboardStatsResponse>> GetStatsAsync()
+    public async Task<QueryResult<DashboardStatsResponse>> GetStatsAsync()
     {
-        var key = QueryKeys.Dashboard(CurrentStoreId);
-        return _cache.GetOrFetchAsync(key,
+        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var key = QueryKeys.Dashboard(CurrentStoreId, version);
+        return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<DashboardStatsResponse>("/api/dashboard/stats"),
             DashboardOptions);
     }
@@ -36,10 +39,11 @@ public class DashboardService : IDashboardService
     /// <summary>
     /// Force refresh dashboard stats (ignores cache).
     /// </summary>
-    public Task<QueryResult<DashboardStatsResponse>> RefreshStatsAsync()
+    public async Task<QueryResult<DashboardStatsResponse>> RefreshStatsAsync()
     {
-        var key = QueryKeys.Dashboard(CurrentStoreId);
-        return _cache.InvalidateAndFetchAsync(key,
+        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var key = QueryKeys.Dashboard(CurrentStoreId, version);
+        return await _cache.InvalidateAndFetchAsync(key,
             () => _apiClient.GetAsync<DashboardStatsResponse>("/api/dashboard/stats"),
             DashboardOptions);
     }

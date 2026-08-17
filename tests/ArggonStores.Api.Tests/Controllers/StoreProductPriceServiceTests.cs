@@ -110,7 +110,7 @@ public class StoreProductPriceServiceTests
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
-        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance));
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
         var userId = Guid.NewGuid();
         var result = await service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m, userId);
 
@@ -157,7 +157,7 @@ public class StoreProductPriceServiceTests
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
-        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance));
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
         var result = await service.UpdateStoreProductPriceAsync(store.Id, product.Id, 25.00m);
 
         Assert.Equal(25.00m, result.Price);
@@ -188,7 +188,7 @@ public class StoreProductPriceServiceTests
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
-        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance));
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
 
         await Assert.ThrowsAsync<DomainValidationException>(
             () => service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m));
@@ -244,7 +244,7 @@ public class StoreProductPriceServiceTests
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
-        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance));
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
         var history = await service.GetPriceHistoryAsync(store.Id, product.Id);
 
         Assert.Equal(3, history.Count);
@@ -276,7 +276,7 @@ public class StoreProductPriceServiceTests
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
-        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance));
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
 
         await Assert.ThrowsAsync<DomainValidationException>(
             () => service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m));
@@ -317,7 +317,7 @@ public class StoreProductPriceServiceTests
         var priceRepo2 = new StoreProductPriceRepository(context);
         var categoryRepo = new CategoryRepository(context);
         var uow2 = new UnitOfWork(context);
-        var service = new ProductService(productRepo2, storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2, resolver);
+        var service = new ProductService(productRepo2, storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2, resolver, new StockVersionService(TestCache.Instance));
         var userId = Guid.NewGuid();
 
         var updated = await service.UpdateAsync(product.Id, new UpdateProductRequest
@@ -383,7 +383,7 @@ public class StoreProductPriceServiceTests
         var priceRepo2 = new StoreProductPriceRepository(context);
         var categoryRepo = new CategoryRepository(context);
         var uow2 = new UnitOfWork(context);
-        var service = new ProductService(productRepo2, storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2, resolver);
+        var service = new ProductService(productRepo2, storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2, resolver, new StockVersionService(TestCache.Instance));
 
         var updated = await service.UpdateAsync(product.Id, new UpdateProductRequest
         {
@@ -433,7 +433,7 @@ public class StoreProductPriceServiceTests
         var storeRepo = new StoreRepository(context);
         var prodRepo = new ProductRepository(context, TestCache.Instance);
         var uow = new UnitOfWork(context);
-        var service = new StoreProductService(spRepo, invRepo, priceRepo, storeRepo, prodRepo, uow);
+        var service = new StoreProductService(spRepo, invRepo, priceRepo, storeRepo, prodRepo, uow, new StockVersionService(TestCache.Instance));
 
         var result = await service.SelectProductsAsync(store.Id, new SelectProductsRequest
         {

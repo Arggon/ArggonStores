@@ -16,6 +16,7 @@ public class ProductService : IProductService
     private readonly ICategoryRepository _categoryRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IStoreProductPriceResolver _priceResolver;
+    private readonly IStockVersionService _stockVersionService;
 
     public ProductService(
         IProductRepository productRepository,
@@ -24,7 +25,8 @@ public class ProductService : IProductService
         IStoreProductPriceRepository storeProductPriceRepository,
         ICategoryRepository categoryRepository,
         IUnitOfWork unitOfWork,
-        IStoreProductPriceResolver priceResolver)
+        IStoreProductPriceResolver priceResolver,
+        IStockVersionService stockVersionService)
     {
         _productRepository = productRepository;
         _storeProductRepository = storeProductRepository;
@@ -33,6 +35,7 @@ public class ProductService : IProductService
         _categoryRepository = categoryRepository;
         _unitOfWork = unitOfWork;
         _priceResolver = priceResolver;
+        _stockVersionService = stockVersionService;
     }
 
     public async Task<PaginatedResponse<ProductDto>> GetProductsAsync(
@@ -238,6 +241,9 @@ public class ProductService : IProductService
 
         await _productRepository.InvalidateProductCacheAsync();
 
+        if (storeId.HasValue)
+            await _stockVersionService.BumpAsync(storeId.Value);
+
         return (await GetByIdAsync(product.Id, storeId))!;
     }
 
@@ -308,7 +314,10 @@ public class ProductService : IProductService
         await _productRepository.InvalidateProductCacheAsync();
 
         if (storeId.HasValue)
+        {
             await _priceResolver.InvalidatePriceCacheAsync(id, storeId);
+            await _stockVersionService.BumpAsync(storeId.Value);
+        }
 
         return await GetByIdAsync(id, storeId);
     }
@@ -326,6 +335,10 @@ public class ProductService : IProductService
 
         await _unitOfWork.SaveChangesAsync();
         await _productRepository.InvalidateProductCacheAsync();
+
+        if (storeId.HasValue)
+            await _stockVersionService.BumpAsync(storeId.Value);
+
         return true;
     }
 

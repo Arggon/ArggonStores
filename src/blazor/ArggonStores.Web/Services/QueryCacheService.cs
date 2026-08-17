@@ -155,7 +155,7 @@ public class QueryCacheService : IQueryCacheService
         {
             await Task.Yield(); // Yield to avoid blocking
             var result = await ExecuteWithRetryAsync(fetchFn, options.RetryCount, options.RetryDelay);
-            if (result.Success)
+            if (result.Success && _metadata.ContainsKey(key))
             {
                 _cache.Set(key, new CachedValue<T>(result.Data!, DateTime.UtcNow),
                     options.AbsoluteExpirationRelativeToNow ?? DefaultAbsoluteExpiration);

@@ -23,7 +23,8 @@ public class OrderServiceUnitTests
         out Mock<IStockMovementRepository> stockMovementRepository,
         out Mock<IUnitOfWork> unitOfWork,
         out Mock<ICartRepository> cartRepository,
-        out Mock<ISaleService> saleService)
+        out Mock<ISaleService> saleService,
+        out Mock<IStockVersionService> stockVersionService)
     {
         orderRepository = new Mock<IOrderRepository>();
         saleRepository = new Mock<ISaleRepository>();
@@ -32,6 +33,7 @@ public class OrderServiceUnitTests
         unitOfWork = new Mock<IUnitOfWork>();
         cartRepository = new Mock<ICartRepository>();
         saleService = new Mock<ISaleService>();
+        stockVersionService = new Mock<IStockVersionService>();
 
         return new OrderService(
             orderRepository.Object,
@@ -40,7 +42,8 @@ public class OrderServiceUnitTests
             stockMovementRepository.Object,
             unitOfWork.Object,
             cartRepository.Object,
-            saleService.Object);
+            saleService.Object,
+            stockVersionService.Object);
     }
 
     private static EcommerceCart BuildCart(EcommerceOrderItem item, Guid? storeId = null)
@@ -98,7 +101,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task CreateOrder_MissingCustomerName_Throws()
     {
-        var service = CreateService(out _, out _, out _, out _, out _, out _, out _);
+        var service = CreateService(out _, out _, out _, out _, out _, out _, out _, out _);
 
         var request = new CreateOrderRequest
         {
@@ -114,7 +117,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task CreateOrder_MissingCustomerEmail_Throws()
     {
-        var service = CreateService(out _, out _, out _, out _, out _, out _, out _);
+        var service = CreateService(out _, out _, out _, out _, out _, out _, out _, out _);
 
         var request = new CreateOrderRequest
         {
@@ -130,7 +133,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task CreateOrder_CartNotFound_Throws()
     {
-        var service = CreateService(out _, out _, out _, out _, out _, out var cartRepository, out _);
+        var service = CreateService(out _, out _, out _, out _, out _, out var cartRepository, out _, out _);
 
         cartRepository
             .Setup(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()))
@@ -150,7 +153,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task CreateOrder_CartFromAnotherStore_Throws()
     {
-        var service = CreateService(out _, out _, out _, out _, out _, out var cartRepository, out _);
+        var service = CreateService(out _, out _, out _, out _, out _, out var cartRepository, out _, out _);
 
         var cart = BuildCart(BuildOrderItem(), OtherStoreId);
         cartRepository
@@ -171,7 +174,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task CreateOrder_InsufficientStock_Throws()
     {
-        var service = CreateService(out _, out _, out var inventoryRepository, out _, out _, out var cartRepository, out _);
+        var service = CreateService(out _, out _, out var inventoryRepository, out _, out _, out var cartRepository, out _, out _);
 
         var cart = BuildCart(BuildOrderItem(quantity: 5m));
         cartRepository
@@ -197,7 +200,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task CreateOrder_Valid_ConvertsCartToOrderWithPendingPayment()
     {
-        var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out var unitOfWork, out var cartRepository, out _);
+        var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out var unitOfWork, out var cartRepository, out _, out _);
 
         var cart = BuildCart(BuildOrderItem());
         cartRepository
@@ -246,7 +249,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task UpdateOrderStatus_OrderNotFound_Throws()
     {
-        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _);
+        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _, out _);
 
         orderRepository
             .Setup(r => r.GetWithItemsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -259,7 +262,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task UpdateOrderStatus_OrderFromAnotherStore_Throws()
     {
-        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _);
+        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _, out _);
 
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, OtherStoreId);
         SetupOrder(orderRepository, order);
@@ -271,7 +274,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task UpdateOrderStatus_InvalidStatusValue_Throws()
     {
-        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _);
+        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _, out _);
 
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         SetupOrder(orderRepository, order);
@@ -284,7 +287,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task UpdateOrderStatus_InvalidTransition_ThrowsAndStateUnchanged()
     {
-        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _);
+        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _, out _);
 
         var order = BuildOrder(EcommerceOrderStatus.Draft, PaymentStatus.Pending);
         SetupOrder(orderRepository, order);
@@ -300,7 +303,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task UpdateOrderStatus_PendingToPaid_AppliesTransitionPersistsAndCreatesSale()
     {
-        var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out var unitOfWork, out _, out var saleService);
+        var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out var unitOfWork, out _, out var saleService, out var stockVersionService);
 
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         SetupOrder(orderRepository, order);
@@ -321,12 +324,13 @@ public class OrderServiceUnitTests
         inventoryRepository.Verify(r => r.Update(inventory), Times.Once);
         saleService.Verify(r => r.CreateSaleFromOrderAsync(order, processedBy), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        stockVersionService.Verify(v => v.BumpAsync(StoreId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task UpdateOrderStatus_PendingToPaid_InsufficientStock_Throws()
     {
-        var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out var unitOfWork, out _, out _);
+        var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out var unitOfWork, out _, out _, out _);
 
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         SetupOrder(orderRepository, order);
@@ -344,7 +348,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task UpdateOrderStatus_PaidToFulfilled_AppliesTransitionWithoutSaleSideEffects()
     {
-        var service = CreateService(out var orderRepository, out var saleRepository, out _, out _, out _, out _, out var saleService);
+        var service = CreateService(out var orderRepository, out var saleRepository, out _, out _, out _, out _, out var saleService, out _);
 
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
         SetupOrder(orderRepository, order);
@@ -359,7 +363,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task UpdateOrderStatus_PaidToCancelled_RestoresStockAndVoidsSale()
     {
-        var service = CreateService(out var orderRepository, out var saleRepository, out var inventoryRepository, out var stockMovementRepository, out var unitOfWork, out _, out _);
+        var service = CreateService(out var orderRepository, out var saleRepository, out var inventoryRepository, out var stockMovementRepository, out var unitOfWork, out _, out _, out var stockVersionService);
 
         var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
         SetupOrder(orderRepository, order);
@@ -387,12 +391,13 @@ public class OrderServiceUnitTests
             m.ProductId == ProductId && m.StoreId == StoreId && m.Quantity == 2m && m.Type == MovementType.Inbound),
             It.IsAny<CancellationToken>()), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        stockVersionService.Verify(v => v.BumpAsync(StoreId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public async Task UpdateOrderStatus_PendingToCancelled_DoesNotTouchStockOrSale()
     {
-        var service = CreateService(out var orderRepository, out var saleRepository, out var inventoryRepository, out var stockMovementRepository, out _, out _, out _);
+        var service = CreateService(out var orderRepository, out var saleRepository, out var inventoryRepository, out var stockMovementRepository, out _, out _, out _, out var stockVersionService);
 
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         SetupOrder(orderRepository, order);
@@ -409,6 +414,37 @@ public class OrderServiceUnitTests
         inventoryRepository.Verify(r => r.Update(It.IsAny<StoreInventory>()), Times.Never);
         stockMovementRepository.Verify(r => r.AddAsync(It.IsAny<StockMovement>(), It.IsAny<CancellationToken>()), Times.Never);
         saleRepository.Verify(r => r.GetByExternalIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        stockVersionService.Verify(v => v.BumpAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // ── UpdatePaymentStatusAsync: paid bump ─────────────────────────
+
+    [Fact]
+    public async Task UpdatePaymentStatus_Paid_BumpsStockVersion()
+    {
+        var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out _, out _, out var saleService, out var stockVersionService);
+
+        var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
+        order.PaymentTransactions =
+        [
+            new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)
+        ];
+        SetupOrder(orderRepository, order);
+        orderRepository
+            .Setup(r => r.GetWithTransactionsAsync(order.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+
+        var inventory = new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 10m, 0, DateTime.UtcNow);
+        inventoryRepository
+            .Setup(r => r.GetByStoreAndProductAsync(StoreId, ProductId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(inventory);
+
+        var result = await service.UpdatePaymentStatusAsync(order.Id, "Paid");
+
+        Assert.Equal("Paid", result.Status);
+        Assert.Equal(8m, inventory.Stock);
+        saleService.Verify(r => r.CreateSaleFromOrderAsync(order, null), Times.Once);
+        stockVersionService.Verify(v => v.BumpAsync(StoreId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // ── GetOrderByIdAsync: multi-tenant scoping ──────────────────────
@@ -416,7 +452,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task GetOrderById_OrderFromAnotherStore_ReturnsNull()
     {
-        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _);
+        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _, out _);
 
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, OtherStoreId);
         SetupOrder(orderRepository, order);
@@ -429,7 +465,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task GetOrderById_StoreMatches_ReturnsMappedDto()
     {
-        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _);
+        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _, out _);
 
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         SetupOrder(orderRepository, order);

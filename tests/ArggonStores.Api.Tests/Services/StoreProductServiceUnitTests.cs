@@ -20,7 +20,8 @@ public class StoreProductServiceUnitTests
         out Mock<IStoreProductPriceRepository> priceRepository,
         out Mock<IStoreRepository> storeRepository,
         out Mock<IProductRepository> productRepository,
-        out Mock<IUnitOfWork> unitOfWork)
+        out Mock<IUnitOfWork> unitOfWork,
+        out Mock<IStockVersionService> stockVersionService)
     {
         storeProductRepository = new Mock<IStoreProductRepository>();
         inventoryRepository = new Mock<IStoreInventoryRepository>();
@@ -28,6 +29,7 @@ public class StoreProductServiceUnitTests
         storeRepository = new Mock<IStoreRepository>();
         productRepository = new Mock<IProductRepository>();
         unitOfWork = new Mock<IUnitOfWork>();
+        stockVersionService = new Mock<IStockVersionService>();
 
         return new StoreProductService(
             storeProductRepository.Object,
@@ -35,7 +37,8 @@ public class StoreProductServiceUnitTests
             priceRepository.Object,
             storeRepository.Object,
             productRepository.Object,
-            unitOfWork.Object);
+            unitOfWork.Object,
+            stockVersionService.Object);
     }
 
     private static Store BuildStore() => new(StoreId, "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
@@ -75,7 +78,7 @@ public class StoreProductServiceUnitTests
     [Fact]
     public async Task SelectProducts_StoreNotFound_Throws()
     {
-        var service = CreateService(out _, out _, out _, out var storeRepository, out _, out _);
+        var service = CreateService(out _, out _, out _, out var storeRepository, out _, out _, out _);
 
         storeRepository
             .Setup(r => r.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
@@ -89,7 +92,7 @@ public class StoreProductServiceUnitTests
     [Fact]
     public async Task SelectProducts_NoProductIds_Throws()
     {
-        var service = CreateService(out _, out _, out _, out var storeRepository, out _, out _);
+        var service = CreateService(out _, out _, out _, out var storeRepository, out _, out _, out _);
 
         storeRepository
             .Setup(r => r.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
@@ -103,7 +106,7 @@ public class StoreProductServiceUnitTests
     [Fact]
     public async Task SelectProducts_InvalidProductIds_Throws()
     {
-        var service = CreateService(out _, out _, out _, out var storeRepository, out var productRepository, out _);
+        var service = CreateService(out _, out _, out _, out var storeRepository, out var productRepository, out _, out _);
 
         storeRepository
             .Setup(r => r.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
@@ -122,7 +125,7 @@ public class StoreProductServiceUnitTests
     [Fact]
     public async Task SelectProducts_NewProduct_CreatesLinkInventoryAndPrice()
     {
-        var service = CreateService(out var storeProductRepository, out var inventoryRepository, out var priceRepository, out var storeRepository, out var productRepository, out var unitOfWork);
+        var service = CreateService(out var storeProductRepository, out var inventoryRepository, out var priceRepository, out var storeRepository, out var productRepository, out var unitOfWork, out _);
 
         var product = BuildProduct(ProductId);
         SetupStoreAndProducts(storeRepository, productRepository, [product]);
@@ -171,7 +174,7 @@ public class StoreProductServiceUnitTests
     [Fact]
     public async Task SelectProducts_ExistingActiveLink_DoesNotDuplicateLinkOrData()
     {
-        var service = CreateService(out var storeProductRepository, out var inventoryRepository, out var priceRepository, out var storeRepository, out var productRepository, out var unitOfWork);
+        var service = CreateService(out var storeProductRepository, out var inventoryRepository, out var priceRepository, out var storeRepository, out var productRepository, out var unitOfWork, out _);
 
         var product = BuildProduct(ProductId);
         SetupStoreAndProducts(storeRepository, productRepository, [product]);
@@ -199,7 +202,7 @@ public class StoreProductServiceUnitTests
     [Fact]
     public async Task SelectProducts_ExistingInactiveLink_ReactivatesAndBackfillsMissingData()
     {
-        var service = CreateService(out var storeProductRepository, out var inventoryRepository, out var priceRepository, out var storeRepository, out var productRepository, out _);
+        var service = CreateService(out var storeProductRepository, out var inventoryRepository, out var priceRepository, out var storeRepository, out var productRepository, out _, out _);
 
         var product = BuildProduct(ProductId);
         SetupStoreAndProducts(storeRepository, productRepository, [product]);
@@ -242,7 +245,7 @@ public class StoreProductServiceUnitTests
     [Fact]
     public async Task GetProducts_StoreNotFound_Throws()
     {
-        var service = CreateService(out _, out _, out _, out var storeRepository, out _, out _);
+        var service = CreateService(out _, out _, out _, out var storeRepository, out _, out _, out _);
 
         storeRepository
             .Setup(r => r.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
@@ -255,7 +258,7 @@ public class StoreProductServiceUnitTests
     [Fact]
     public async Task GetProducts_ReturnsOnlyActiveLinksForStore_WithResolvedPrices()
     {
-        var service = CreateService(out var storeProductRepository, out _, out var priceRepository, out var storeRepository, out var productRepository, out _);
+        var service = CreateService(out var storeProductRepository, out _, out var priceRepository, out var storeRepository, out var productRepository, out _, out _);
 
         var activeProduct = BuildProduct(ProductId, "Milk");
         var inactiveProduct = BuildProduct(OtherProductId, "Bread");
@@ -289,7 +292,7 @@ public class StoreProductServiceUnitTests
     [Fact]
     public async Task RemoveProduct_NoLink_ReturnsFalse()
     {
-        var service = CreateService(out var storeProductRepository, out _, out _, out _, out _, out _);
+        var service = CreateService(out var storeProductRepository, out _, out _, out _, out _, out _, out _);
 
         storeProductRepository
             .Setup(r => r.GetByStoreAndProductAsync(StoreId, ProductId, It.IsAny<CancellationToken>()))
@@ -301,7 +304,7 @@ public class StoreProductServiceUnitTests
     [Fact]
     public async Task RemoveProduct_ExistingLink_DeactivatesAndReturnsTrue()
     {
-        var service = CreateService(out var storeProductRepository, out _, out _, out _, out _, out var unitOfWork);
+        var service = CreateService(out var storeProductRepository, out _, out _, out _, out _, out var unitOfWork, out _);
 
         var link = BuildLink(ProductId);
         storeProductRepository

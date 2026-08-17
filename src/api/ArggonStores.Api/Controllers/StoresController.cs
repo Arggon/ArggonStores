@@ -1,5 +1,6 @@
 using ArggonStores.Api.Extensions;
 using ArggonStores.Api.Filters;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Store;
@@ -24,13 +25,15 @@ public class StoresController : ControllerBase
     private readonly IStoreProductService _storeProductService;
     private readonly IStoreInventoryService _storeInventoryService;
     private readonly IStoreProductPriceService _storeProductPriceService;
+    private readonly IStockVersionService _stockVersionService;
 
-    public StoresController(IStoreService storeService, IStoreProductService storeProductService, IStoreInventoryService storeInventoryService, IStoreProductPriceService storeProductPriceService)
+    public StoresController(IStoreService storeService, IStoreProductService storeProductService, IStoreInventoryService storeInventoryService, IStoreProductPriceService storeProductPriceService, IStockVersionService stockVersionService)
     {
         _storeService = storeService;
         _storeProductService = storeProductService;
         _storeInventoryService = storeInventoryService;
         _storeProductPriceService = storeProductPriceService;
+        _stockVersionService = stockVersionService;
     }
 
     [HttpGet]
@@ -121,6 +124,13 @@ public class StoresController : ControllerBase
             return NotFound();
 
         return NoContent();
+    }
+
+    [HttpGet("{storeId:guid}/version")]
+    public async Task<ActionResult> GetStockVersion(Guid storeId)
+    {
+        var stockVersion = await _stockVersionService.GetAsync(storeId);
+        return Ok(new { stockVersion });
     }
 
     [HttpGet("{storeId:guid}/products")]

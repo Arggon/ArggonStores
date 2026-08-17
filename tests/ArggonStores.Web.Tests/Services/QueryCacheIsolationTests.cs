@@ -5,13 +5,15 @@ namespace ArggonStores.Web.Tests.Services;
 
 public class QueryCacheIsolationTests
 {
-    private static (QueryCacheService Cache, Mock<IApiClient> Api, Mock<IAuthState> Auth) CreateHarness()
+    private static (QueryCacheService Cache, Mock<IApiClient> Api, Mock<IAuthState> Auth, Mock<IStockVersionService> Version) CreateHarness()
     {
         var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
         var api = new Mock<IApiClient>();
         var auth = new Mock<IAuthState>();
         auth.SetupGet(a => a.StoreId).Returns((string?)null);
-        return (cache, api, auth);
+        var version = new Mock<IStockVersionService>();
+        version.Setup(v => v.GetAsync(It.IsAny<Guid?>())).ReturnsAsync("1");
+        return (cache, api, auth, version);
     }
 
     private static PaginatedResponse<ProductDto> PageWith(string name) => new()
@@ -42,8 +44,8 @@ public class QueryCacheIsolationTests
     [Fact]
     public async Task GetProductsAsync_CacheKeyIsStoreScoped_NoCrossStoreLeak()
     {
-        var (cache, api, auth) = CreateHarness();
-        var service = new ProductService(api.Object, cache, auth.Object);
+        var (cache, api, auth, version) = CreateHarness();
+        var service = new ProductService(api.Object, cache, version.Object, auth.Object, new Mock<IBroadcastChannelService>().Object);
         var storeA = Guid.NewGuid();
         var storeB = Guid.NewGuid();
 
@@ -63,8 +65,8 @@ public class QueryCacheIsolationTests
     [Fact]
     public async Task GetProductsAsync_SameStore_UsesCachedValue()
     {
-        var (cache, api, auth) = CreateHarness();
-        var service = new ProductService(api.Object, cache, auth.Object);
+        var (cache, api, auth, version) = CreateHarness();
+        var service = new ProductService(api.Object, cache, version.Object, auth.Object, new Mock<IBroadcastChannelService>().Object);
         var store = Guid.NewGuid();
 
         api.SetupSequence(a => a.GetAsync<PaginatedResponse<ProductDto>>(It.IsAny<string>()))
@@ -82,8 +84,8 @@ public class QueryCacheIsolationTests
     [Fact]
     public async Task DashboardService_CacheKeyIsStoreScoped_NoCrossStoreLeak()
     {
-        var (cache, api, auth) = CreateHarness();
-        var service = new DashboardService(api.Object, cache, auth.Object);
+        var (cache, api, auth, version) = CreateHarness();
+        var service = new DashboardService(api.Object, cache, version.Object, auth.Object);
         var storeA = Guid.NewGuid();
         var storeB = Guid.NewGuid();
 

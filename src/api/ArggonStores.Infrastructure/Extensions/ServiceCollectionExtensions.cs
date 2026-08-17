@@ -108,6 +108,9 @@ public static class ServiceCollectionExtensions
         // Price resolver
         services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
 
+        // Stock version service
+        services.AddScoped<IStockVersionService, StockVersionService>();
+
         return services;
     }
 }

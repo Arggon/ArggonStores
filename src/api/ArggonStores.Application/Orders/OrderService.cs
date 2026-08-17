@@ -17,6 +17,7 @@ public class OrderService : IOrderService
     private readonly IUnitOfWork _unitOfWork;
     private readonly ICartRepository _cartRepository;
     private readonly ISaleService _saleService;
+    private readonly IStockVersionService _stockVersionService;
 
     private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
 
@@ -27,7 +28,8 @@ public class OrderService : IOrderService
         IStockMovementRepository stockMovementRepository,
         IUnitOfWork unitOfWork,
         ICartRepository cartRepository,
-        ISaleService saleService)
+        ISaleService saleService,
+        IStockVersionService stockVersionService)
     {
         _orderRepository = orderRepository;
         _saleRepository = saleRepository;
@@ -36,6 +38,7 @@ public class OrderService : IOrderService
         _unitOfWork = unitOfWork;
         _cartRepository = cartRepository;
         _saleService = saleService;
+        _stockVersionService = stockVersionService;
     }
 
     public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, Guid storeId)
@@ -244,12 +247,15 @@ public class OrderService : IOrderService
 
         var oldStatus = order.Status;
         var orderStoreId = order.StoreId;
+        var stockMutated = false;
 
         order.TransitionTo(newStatus);
         order.SetProcessedBy(processedByUserId);
 
         if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid)
         {
+            stockMutated = true;
+
             foreach (var item in order.Items)
             {
                 var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId!.Value, item.ProductId);
@@ -274,6 +280,8 @@ public class OrderService : IOrderService
         else if (newStatus == EcommerceOrderStatus.Cancelled
             && (oldStatus == EcommerceOrderStatus.Paid || oldStatus == EcommerceOrderStatus.Fulfilled))
         {
+            stockMutated = true;
+
             foreach (var item in order.Items)
             {
                 var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId) : null;
@@ -305,6 +313,11 @@ public class OrderService : IOrderService
         }
 
         await _unitOfWork.SaveChangesAsync();
+
+        if (stockMutated && orderStoreId.HasValue && orderStoreId.Value != Guid.Empty)
+        {
+            await _stockVersionService.BumpAsync(orderStoreId.Value);
+        }
 
         return MapOrder(order);
     }
@@ -340,6 +353,7 @@ public class OrderService : IOrderService
         }
 
         var wasPaid = order.Status == EcommerceOrderStatus.Paid;
+        var stockMutated = false;
 
         order.ApplyPaymentStatus(mappedPaymentStatus, now);
 
@@ -347,6 +361,8 @@ public class OrderService : IOrderService
 
         if (mappedPaymentStatus == PaymentStatus.Paid && !wasPaid)
         {
+            stockMutated = true;
+
             var orderStoreId = order.StoreId;
 
             foreach (var item in order.Items)
@@ -374,6 +390,11 @@ public class OrderService : IOrderService
         }
 
         await _unitOfWork.SaveChangesAsync();
+
+        if (stockMutated && order.StoreId.HasValue && order.StoreId.Value != Guid.Empty)
+        {
+            await _stockVersionService.BumpAsync(order.StoreId.Value);
+        }
 
         return MapOrder(order);
     }

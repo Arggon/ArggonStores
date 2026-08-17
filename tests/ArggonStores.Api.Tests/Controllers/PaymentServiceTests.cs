@@ -12,6 +12,9 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Controllers;
 
@@ -65,7 +68,7 @@ public class PaymentServiceTests
         var stockMovementRepo = new StockMovementRepository(context);
         var uow = new UnitOfWork(context);
         var cartRepo = new CartRepository(context);
-        var orderService = new OrderService(orderRepo, saleRepo, inventoryRepo, stockMovementRepo, uow, cartRepo, new FakeSaleService());
+        var orderService = new OrderService(orderRepo, saleRepo, inventoryRepo, stockMovementRepo, uow, cartRepo, new FakeSaleService(), CreateStockVersionService());
 
         var updatedOrder = await orderService.UpdateOrderStatusAsync(order.Id, "Paid", "webhook-user");
 
@@ -326,6 +329,11 @@ public class PaymentServiceTests
         var context = new PosDbContext(options);
         context.Database.EnsureCreated();
         return context;
+    }
+
+    private static IStockVersionService CreateStockVersionService()
+    {
+        return new StockVersionService(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
     }
 
     private static EcommerceOrder CreateOrder(Guid? storeId = null, Guid? productId = null)

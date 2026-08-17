@@ -15,6 +15,7 @@ public class StoreInventoryService : IStoreInventoryService
     private readonly IStoreRepository _storeRepository;
     private readonly IProductRepository _productRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IStockVersionService _stockVersionService;
 
     public StoreInventoryService(
         IStoreInventoryRepository storeInventoryRepository,
@@ -22,7 +23,8 @@ public class StoreInventoryService : IStoreInventoryService
         IStockMovementRepository stockMovementRepository,
         IStoreRepository storeRepository,
         IProductRepository productRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IStockVersionService stockVersionService)
     {
         _storeInventoryRepository = storeInventoryRepository;
         _storeProductRepository = storeProductRepository;
@@ -30,6 +32,7 @@ public class StoreInventoryService : IStoreInventoryService
         _storeRepository = storeRepository;
         _productRepository = productRepository;
         _unitOfWork = unitOfWork;
+        _stockVersionService = stockVersionService;
     }
 
     public async Task<List<InventoryDto>> GetInventoryAsync(Guid storeId)
@@ -121,7 +124,9 @@ public class StoreInventoryService : IStoreInventoryService
             _storeInventoryRepository.Update(inventory);
         }
 
-        if (isNewInventory || previousStock != dto.Stock)
+        var stockMutated = isNewInventory || previousStock != dto.Stock;
+
+        if (stockMutated)
         {
             decimal movementQuantity;
             MovementType movementType;
@@ -165,6 +170,11 @@ public class StoreInventoryService : IStoreInventoryService
         }
 
         await _unitOfWork.SaveChangesAsync();
+
+        if (stockMutated)
+        {
+            await _stockVersionService.BumpAsync(storeId);
+        }
 
         return new InventoryDto
         {

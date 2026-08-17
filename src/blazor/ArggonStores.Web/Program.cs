@@ -58,6 +58,7 @@ builder.Services.AddScoped<IApiClient, ApiClient>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IFeatureFlags, FeatureFlags>();
 builder.Services.AddScoped<IQueryCacheService, QueryCacheService>();
+builder.Services.AddScoped<IStockVersionService, StockVersionService>();
 builder.Services.AddScoped<ICartState, CartState>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();

@@ -17,4 +17,9 @@ public class ApiError : Exception
     }
 }
 
+public class StockVersionResponse
+{
+    public string? StockVersion { get; set; }
+}
+
 
