@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Pre-commit hook: auto-format staged C# files with `dotnet format` so the CI
+# gate (`dotnet format ArggonStores.slnx --verify-no-changes`) never fails.
+# AI agents and humans alike: whatever code you stage gets formatted here.
+#
+# Enable per clone with:  git config core.hooksPath .githooks
+# Bypass for WIP commits with:  git commit --no-verify
+
+set -euo pipefail
+
+if ! command -v dotnet >/dev/null 2>&1; then
+    echo "pre-commit: 'dotnet' not found in PATH; skipping formatting" >&2
+    exit 0
+fi
+
+# Staged C# files: added, copied, modified, renamed.
+mapfile -d '' files < <(
+    git diff --cached --name-only --diff-filter=ACMR -z -- '*.cs'
+)
+
+if [ "${#files[@]}" -eq 0 ]; then
+    exit 0
+fi
+
+echo "pre-commit: formatting ${#files[@]} staged C# file(s) with dotnet format"
+
+# Full format (whitespace + style + analyzers) mirrors the CI gate exactly.
+# --no-restore keeps it fast; fall back to implicit restore if packages are stale.
+if ! dotnet format ArggonStores.slnx --no-restore --include "${files[@]}" >/dev/null 2>&1; then
+    echo "pre-commit: first pass failed, retrying with implicit restore" >&2
+    if ! dotnet format ArggonStores.slnx --include "${files[@]}"; then
+        echo "pre-commit: dotnet format failed. Run 'dotnet format ArggonStores.slnx' and re-stage." >&2
+        exit 1
+    fi
+fi
+
+# Re-stage formatted files so the commit contains the formatted content.
+git add -- "${files[@]}"
+
+echo "pre-commit: done"
