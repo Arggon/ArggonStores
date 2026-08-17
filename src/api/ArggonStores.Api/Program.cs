@@ -54,6 +54,8 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 
+builder.Services.AddHttpLogging(_ => { });
+
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("ApiCors", policy =>
@@ -418,6 +420,7 @@ app.UseExceptionHandler(appBuilder =>
 });
 
 app.UseStaticFiles();
+app.UseHttpLogging();
 app.UseRouting();
 app.UseCors("ApiCors");
 app.UseRateLimiter();

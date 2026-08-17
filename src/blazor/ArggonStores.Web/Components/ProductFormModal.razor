@@ -1,4 +1,5 @@
 @using Microsoft.AspNetCore.Components.Web
+@using ArggonStores.Web.Models
 @inject IProductService ProductService
 @inject ICategoryService CategoryService
 @inject IStoreService StoreService
@@ -18,10 +19,10 @@
                 </button>
             </div>
 
-            @if (!string.IsNullOrEmpty(ApiError))
+            @if (!string.IsNullOrEmpty(ApiErrorMessage))
             {
                 <div class="mx-6 mt-4 p-3 bg-error/10 rounded-lg">
-                    <p class="text-error text-sm">@ApiError</p>
+                    <p class="text-error text-sm">@ApiErrorMessage</p>
                 </div>
             }
 
@@ -137,7 +138,7 @@
     private ProductFormData Form = new();
     private List<CategoryListDto> Categories = new();
     private Dictionary<string, string> Errors = new();
-    private string? ApiError;
+    private string? ApiErrorMessage;
     private bool IsSubmitting;
     private IAsyncDisposable? _shortcutHandle;
 
@@ -173,7 +174,7 @@
                 Form = new ProductFormData { UnitType = "Unit", TaxRate = 0 };
             }
             Errors.Clear();
-            ApiError = null;
+            ApiErrorMessage = null;
         }
     }
 
@@ -194,7 +195,7 @@
         if (!Validate()) return;
 
         IsSubmitting = true;
-        ApiError = null;
+        ApiErrorMessage = null;
 
         try
         {
@@ -217,9 +218,25 @@
                 await OnSuccess.InvokeAsync();
             await HandleClose();
         }
-        catch (Exception ex)
+        catch (ApiException ex)
         {
-            ApiError = GetUserMessage(ex);
+            ApiErrorMessage = ex.StatusCode switch
+            {
+                400 => ex.TryGetProblemDetails(out var pd) && !string.IsNullOrEmpty(pd?.Detail)
+                    ? pd.Detail
+                    : ex.Message,
+                404 => "Producto no encontrado",
+                409 => "Ya existe un producto con esos datos",
+                422 => "Datos inválidos. Verifica los campos.",
+                500 => "Error del servidor. Intenta de nuevo más tarde.",
+                _ => ex.TryGetProblemDetails(out var pd) && !string.IsNullOrEmpty(pd?.Detail)
+                    ? pd.Detail
+                    : ex.Message
+            };
+        }
+        catch (Exception)
+        {
+            ApiErrorMessage = "Error al guardar el producto. Intenta de nuevo.";
         }
         finally
         {
@@ -252,16 +269,6 @@
 
     private bool HasError(string field) => Errors.ContainsKey(field);
     private string GetError(string field) => Errors.TryGetValue(field, out var msg) ? msg : string.Empty;
-
-    private static string GetUserMessage(Exception ex)
-    {
-        var msg = ex.Message.ToLowerInvariant();
-        if (msg.Contains("not found") || msg.Contains("no encontrado")) return "Producto no encontrado";
-        if (msg.Contains("unauthorized")) return "No autorizado";
-        if (msg.Contains("conflict") || msg.Contains("duplicado")) return "Ya existe un producto con esos datos";
-        if (msg.Contains("validation")) return "Datos inválidos. Verifica los campos.";
-        return "Error al guardar el producto. Intenta de nuevo.";
-    }
 
     public async ValueTask DisposeAsync()
     {

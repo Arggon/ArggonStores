@@ -1,4 +1,5 @@
 @implements IAsyncDisposable
+@using ArggonStores.Web.Models
 @inject IJSRuntime JSRuntime
 @inject IReceiptPrintService ReceiptPrintService
 @inject IStoreService StoreService
@@ -148,6 +149,10 @@
             pdfUrl = await module.InvokeAsync<string>("createPdfBlobUrl", bytes);
             _pdfBytes = bytes;
             _renderPending = true;
+        }
+        catch (ApiException ex)
+        {
+            pdfError = string.IsNullOrEmpty(ex.Message) ? "Error al cargar el recibo." : ex.Message;
         }
         catch
         {
