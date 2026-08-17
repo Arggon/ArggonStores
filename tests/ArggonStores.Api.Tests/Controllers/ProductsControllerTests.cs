@@ -120,21 +120,6 @@ public class ProductsControllerTests : IAsyncLifetime
         Assert.NotEmpty(result.Items);
     }
 
-    [Fact(Skip = "InMemory provider does not support EF.Functions.ILike (PostgreSQL-specific)")]
-    public async Task GetProducts_SearchMilk_ReturnsProductsWithMilkInName()
-    {
-        var response = await _client.GetAsync("/api/products?search=milk");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-        var content = await response.Content.ReadAsStringAsync();
-        var result = JsonSerializer.Deserialize<PaginatedResponse<ProductDto>>(content, JsonOptions);
-
-        Assert.NotNull(result);
-        Assert.NotEmpty(result.Items);
-        Assert.All(result.Items, p => Assert.Contains("milk", p.Name, StringComparison.OrdinalIgnoreCase));
-    }
-
     [Fact]
     public async Task GetProducts_ByKnownBarcode_Returns200_WithMatchingBarcode()
     {
@@ -173,22 +158,6 @@ public class ProductsControllerTests : IAsyncLifetime
         Assert.Equal(1, result.Page);
         Assert.Equal(2, result.PageSize);
         Assert.True(result.TotalCount >= 5);
-    }
-
-    [Fact(Skip = "InMemory provider does not support EF.Functions.ILike (PostgreSQL-specific)")]
-    public async Task GetProducts_WeighableProduct_HasWeightUnitType()
-    {
-        var response = await _client.GetAsync("/api/products?search=Bananas");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-        var content = await response.Content.ReadAsStringAsync();
-        var result = JsonSerializer.Deserialize<PaginatedResponse<ProductDto>>(content, JsonOptions);
-
-        Assert.NotNull(result);
-        Assert.NotEmpty(result.Items);
-        var bananas = result.Items.First();
-        Assert.Equal("Weight", bananas.UnitType);
     }
 
     [Fact]

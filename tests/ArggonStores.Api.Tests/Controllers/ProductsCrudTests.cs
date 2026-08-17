@@ -366,26 +366,6 @@ public class ProductsCrudTests : IAsyncLifetime
         Assert.All(result.Items, p => Assert.Equal(_seededCategoryId, p.CategoryId));
     }
 
-    // ── GET /api/products?search= (barcode search) ────────────────────────────
-
-    [Fact(Skip = "InMemory provider does not support EF.Functions.ILike (PostgreSQL-specific)")]
-    public async Task GetProducts_SearchByBarcode_ReturnsMatchingProduct()
-    {
-        // KnownBarcode = "TEST-BARCODE-001", search for partial "TEST-BARCODE"
-        var response = await _cashierClient.GetAsync("/api/products?search=TEST-BARCODE");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-        var content = await response.Content.ReadAsStringAsync();
-        var result = JsonSerializer.Deserialize<PaginatedResponse<ProductDto>>(content, JsonOptions);
-
-        Assert.NotNull(result);
-        Assert.NotEmpty(result.Items);
-        // At least one result should have a barcode containing "TEST-BARCODE"
-        Assert.Contains(result.Items, p =>
-            p.Barcode.Contains("TEST-BARCODE", StringComparison.OrdinalIgnoreCase));
-    }
-
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     /// <summary>

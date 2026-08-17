@@ -33,4 +33,10 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
             .Where(i => i.EcommerceCartId == cartId)
             .ExecuteDeleteAsync(cancellationToken);
     }
+
+    public Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default)
+    {
+        _context.EcommerceCartItems.AddRange(items);
+        return Task.CompletedTask;
+    }
 }

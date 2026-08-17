@@ -145,6 +145,9 @@ public class CartService : ICartService
 
         cart.Items = cartItems;
 
+        if (!created)
+            await _cartRepository.AddItemsAsync(cartItems);
+
         await _unitOfWork.SaveChangesAsync();
 
         return new UpsertCartResult(MapCart(cart), created, true);

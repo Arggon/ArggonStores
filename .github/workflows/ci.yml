@@ -28,7 +28,66 @@ jobs:
         run: dotnet build
 
       - name: Test
-        run: dotnet test
+        run: dotnet test --settings coverlet.runsettings
+
+      - name: Coverage gate
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import glob
+          import sys
+          import xml.etree.ElementTree as ET
+
+          # Per-assembly line coverage thresholds (percent).
+          ASSEMBLIES = {
+              "ArggonStores.Domain": 0.70,
+              "ArggonStores.Application": 0.50,
+          }
+
+          def belongs_to_assembly(class_name, assembly):
+              return class_name == assembly or class_name.startswith(assembly + ".")
+
+          reports = sorted(glob.glob("**/TestResults/*/coverage.cobertura.xml", recursive=True))
+          if not reports:
+              print("ERROR: no coverage.cobertura.xml reports found", file=sys.stderr)
+              sys.exit(1)
+
+          # Sum covered / valid lines per assembly across every report so the
+          # gate reflects the whole `dotnet test` run. Coverlet's cobertura
+          # output carries the per-line data in each class's <lines> child
+          # (its <method> entries duplicate the same lines, so count only the
+          # class-level <lines>).
+          totals = {assembly: {"covered": 0, "valid": 0} for assembly in ASSEMBLIES}
+          for report in reports:
+              root = ET.parse(report).getroot()
+              for cls in root.iter("class"):
+                  class_name = cls.get("name") or ""
+                  for assembly in ASSEMBLIES:
+                      if belongs_to_assembly(class_name, assembly):
+                          lines = cls.find("lines")
+                          class_lines = list(lines) if lines is not None else []
+                          totals[assembly]["covered"] += sum(
+                              1 for line in class_lines if int(line.get("hits") or 0) > 0
+                          )
+                          totals[assembly]["valid"] += len(class_lines)
+                          break
+
+          failed = False
+          for assembly, minimum in ASSEMBLIES.items():
+              covered = totals[assembly]["covered"]
+              valid = totals[assembly]["valid"]
+              if valid == 0:
+                  print(f"ERROR: no lines measured for {assembly}", file=sys.stderr)
+                  failed = True
+                  continue
+              rate = covered / valid
+              status = "PASS" if rate >= minimum else "FAIL"
+              print(f"{status}: {assembly} line coverage = {rate * 100:.1f}% ({covered}/{valid}, min {minimum * 100:.0f}%)")
+              if rate < minimum:
+                  failed = True
+
+          sys.exit(1 if failed else 0)
+          PY
 
       - name: Format
         run: dotnet format ArggonStores.slnx --verify-no-changes --no-restore

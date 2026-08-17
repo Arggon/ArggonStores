@@ -194,46 +194,6 @@ public class CartServiceTests : IAsyncLifetime
 
     // ── UpsertCart – Update ──────────────────────────────────────────
 
-    [Fact(Skip = "InMemory provider cannot handle RemoveRange + re-add pattern in UpsertCart")]
-    public async Task UpsertCart_UpdateExistingCart_Returns200WithUpdatedItems()
-    {
-        var createRequest = new CreateOrUpdateCartRequest
-        {
-            CustomerEmail = "update@example.com",
-            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
-        };
-
-        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", createRequest);
-        var createdCart = await createResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
-        Assert.NotNull(createdCart);
-
-        var updateRequest = new CreateOrUpdateCartRequest
-        {
-            CartId = createdCart.Id,
-            CustomerEmail = "updated@example.com",
-            Items =
-            [
-                new CartLineRequest { ProductId = ProductMilkId, Quantity = 3m }
-            ]
-        };
-
-        var updateResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", updateRequest);
-
-        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
-
-        var updatedCart = await updateResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
-        Assert.NotNull(updatedCart);
-        Assert.Equal(createdCart.Id, updatedCart.Id);
-        Assert.Single(updatedCart.Items);
-        Assert.Equal(ProductMilkId, updatedCart.Items[0].ProductId);
-        Assert.Equal(3m, updatedCart.Items[0].Quantity);
-
-        // Milk: 3.99 * 3 = 11.97, tax = 1.20 (11.97 * 0.10), total = 13.17
-        Assert.Equal(11.97m, updatedCart.SubTotal);
-        Assert.Equal(1.20m, updatedCart.TaxTotal);
-        Assert.Equal(13.17m, updatedCart.Total);
-    }
-
     [Fact]
     public async Task UpsertCart_UpdateNonExistentCartId_Returns404()
     {

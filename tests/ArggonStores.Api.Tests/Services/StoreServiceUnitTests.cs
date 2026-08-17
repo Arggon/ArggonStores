@@ -1,0 +1,348 @@
+using ArggonStores.Application.Auth;
+using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
+using ArggonStores.Shared.Store;
+using Moq;
+
+namespace ArggonStores.Tests.Services;
+
+public class StoreServiceUnitTests
+{
+    private static StoreService CreateService(
+        out Mock<IStoreRepository> storeRepository,
+        out Mock<IUserRepository> userRepository,
+        out Mock<IUnitOfWork> unitOfWork,
+        out Mock<IPasswordHasher> passwordHasher)
+    {
+        storeRepository = new Mock<IStoreRepository>();
+        userRepository = new Mock<IUserRepository>();
+        unitOfWork = new Mock<IUnitOfWork>();
+        passwordHasher = new Mock<IPasswordHasher>();
+
+        passwordHasher.Setup(h => h.Hash(It.IsAny<string>())).Returns("hashed-password");
+
+        return new StoreService(
+            storeRepository.Object,
+            userRepository.Object,
+            unitOfWork.Object,
+            passwordHasher.Object);
+    }
+
+    private static CreateStoreDto BuildRequest(string? subdomain = "mystore", string? username = "owner", string? password = "secret123")
+    {
+        return new CreateStoreDto
+        {
+            Name = "My Store",
+            Address = "123 Main St",
+            Phone = "555-123-4567",
+            Email = "owner@example.com",
+            Subdomain = subdomain!,
+            OwnerUsername = username,
+            OwnerPassword = password
+        };
+    }
+
+    // ── RegisterAsync: validation ────────────────────────────────────
+
+    [Fact]
+    public async Task Register_MissingName_Throws()
+    {
+        var service = CreateService(out _, out _, out _, out _);
+
+        var request = BuildRequest();
+        request.Name = "";
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
+        Assert.Equal("Store name is required.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Register_MissingAddress_Throws()
+    {
+        var service = CreateService(out _, out _, out _, out _);
+
+        var request = BuildRequest();
+        request.Address = "   ";
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
+        Assert.Equal("Store address is required.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Register_MissingSubdomain_Throws()
+    {
+        var service = CreateService(out _, out _, out _, out _);
+
+        var request = BuildRequest(subdomain: null);
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
+        Assert.Equal("Store subdomain is required.", ex.Message);
+    }
+
+    [Theory]
+    [InlineData("under_score")]
+    [InlineData("has space")]
+    [InlineData("-leading")]
+    [InlineData("trailing-")]
+    [InlineData("abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789a")]
+    public async Task Register_InvalidSubdomain_Throws(string subdomain)
+    {
+        var service = CreateService(out _, out _, out _, out _);
+
+        var request = BuildRequest(subdomain: subdomain);
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
+        Assert.Equal("Store subdomain is invalid. Use only lowercase letters, numbers, and hyphens (max 63 characters).", ex.Message);
+    }
+
+    [Fact]
+    public async Task Register_InvalidEmail_Throws()
+    {
+        var service = CreateService(out _, out _, out _, out _);
+
+        var request = BuildRequest();
+        request.Email = "invalid-email";
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
+        Assert.Equal("Store email is invalid.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Register_InvalidPhone_Throws()
+    {
+        var service = CreateService(out _, out _, out _, out _);
+
+        var request = BuildRequest();
+        request.Phone = "abc123";
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
+        Assert.Equal("Store phone is invalid.", ex.Message);
+    }
+
+    [Theory]
+    [InlineData(null, "secret123")]
+    [InlineData("owner", null)]
+    public async Task Register_MissingOwnerCredentials_Throws(string? username, string? password)
+    {
+        var service = CreateService(out _, out _, out _, out _);
+
+        var request = BuildRequest(username: username, password: password);
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
+        Assert.Contains("Owner", ex.Message);
+    }
+
+    [Fact]
+    public async Task Register_DuplicateSubdomain_Throws()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _);
+
+        storeRepository
+            .Setup(r => r.GetBySubdomainAsync("mystore", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Store(Guid.NewGuid(), "Existing", "1 St", null, null, null, null, null, null, "mystore", DateTime.UtcNow));
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(BuildRequest()));
+        Assert.Equal("A store with this subdomain already exists.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Register_DuplicateUsername_Throws()
+    {
+        var service = CreateService(out _, out var userRepository, out _, out _);
+
+        userRepository
+            .Setup(r => r.GetByUsernameAsync("owner", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new User { Id = Guid.NewGuid(), Username = "owner" });
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(BuildRequest()));
+        Assert.Equal("A user with this username already exists.", ex.Message);
+    }
+
+    // ── RegisterAsync: success ───────────────────────────────────────
+
+    [Fact]
+    public async Task Register_Success_NormalizesSubdomainAndCreatesStoreAndOwner()
+    {
+        var service = CreateService(out var storeRepository, out var userRepository, out var unitOfWork, out var passwordHasher);
+
+        var request = BuildRequest(subdomain: "  My-Store  ");
+
+        Store? addedStore = null;
+        storeRepository
+            .Setup(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()))
+            .Callback<Store, CancellationToken>((s, _) => addedStore = s)
+            .Returns(Task.CompletedTask);
+
+        var result = await service.RegisterAsync(request);
+
+        Assert.NotEqual(Guid.Empty, result.StoreId);
+        Assert.NotEqual(Guid.Empty, result.UserId);
+        Assert.NotNull(addedStore);
+        Assert.Equal("my-store", addedStore.Subdomain);
+        Assert.Equal(result.StoreId, addedStore.Id);
+
+        userRepository.Verify(r => r.AddAsync(It.Is<User>(u =>
+            u.Username == "owner" &&
+            u.Role == UserRole.Manager &&
+            u.StoreId == result.StoreId &&
+            u.PasswordHash == "hashed-password" &&
+            u.IsActive), It.IsAny<CancellationToken>()), Times.Once);
+        passwordHasher.Verify(h => h.Hash("secret123"), Times.Once);
+        unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    // ── CreateAsync ──────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Create_WithoutOwnerCredentials_DoesNotCreateUser()
+    {
+        var service = CreateService(out var storeRepository, out var userRepository, out _, out _);
+
+        var request = BuildRequest(username: null, password: null);
+
+        var result = await service.CreateAsync(request);
+
+        Assert.Equal("My Store", result.Name);
+        storeRepository.Verify(r => r.AddAsync(It.IsAny<Store>(), It.IsAny<CancellationToken>()), Times.Once);
+        userRepository.Verify(r => r.AddAsync(It.IsAny<User>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Create_WithOwnerCredentials_CreatesOwnerUser()
+    {
+        var service = CreateService(out _, out var userRepository, out _, out _);
+
+        var result = await service.CreateAsync(BuildRequest());
+
+        Assert.Equal("My Store", result.Name);
+        userRepository.Verify(r => r.AddAsync(It.Is<User>(u =>
+            u.Username == "owner" && u.Role == UserRole.Manager && u.StoreId == result.Id), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Create_DuplicateSubdomain_Throws()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _);
+
+        storeRepository
+            .Setup(r => r.GetBySubdomainAsync("mystore", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Store(Guid.NewGuid(), "Existing", "1 St", null, null, null, null, null, null, "mystore", DateTime.UtcNow));
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAsync(BuildRequest()));
+        Assert.Equal("A store with this subdomain already exists.", ex.Message);
+    }
+
+    [Fact]
+    public async Task Create_DuplicateUsername_Throws()
+    {
+        var service = CreateService(out _, out var userRepository, out _, out _);
+
+        userRepository
+            .Setup(r => r.GetByUsernameAsync("owner", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new User { Id = Guid.NewGuid(), Username = "owner" });
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAsync(BuildRequest()));
+        Assert.Equal("A user with this username already exists.", ex.Message);
+    }
+
+    // ── Lookup & lifecycle ───────────────────────────────────────────
+
+    [Fact]
+    public async Task GetBySubdomain_InactiveStore_ReturnsNull()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _);
+
+        var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        store.Deactivate();
+        storeRepository
+            .Setup(r => r.GetBySubdomainAsync("mystore", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(store);
+
+        var result = await service.GetBySubdomainAsync("mystore");
+
+        Assert.Null(result);
+    }
+
+    [Fact]
+    public async Task GetBySubdomain_ActiveStore_ReturnsDto()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _);
+
+        var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        storeRepository
+            .Setup(r => r.GetBySubdomainAsync("mystore", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(store);
+
+        var result = await service.GetBySubdomainAsync("mystore");
+
+        Assert.NotNull(result);
+        Assert.Equal(store.Id, result.Id);
+        Assert.Equal("My Store", result.Name);
+        Assert.True(result.IsActive);
+    }
+
+    [Fact]
+    public async Task GetById_Missing_ReturnsNull()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _);
+
+        storeRepository
+            .Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Store?)null);
+
+        Assert.Null(await service.GetByIdAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task Delete_Missing_ReturnsFalse()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _);
+
+        storeRepository
+            .Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Store?)null);
+
+        Assert.False(await service.DeleteAsync(Guid.NewGuid()));
+    }
+
+    [Fact]
+    public async Task Delete_Existing_DeactivatesStoreAndSaves()
+    {
+        var service = CreateService(out var storeRepository, out _, out var unitOfWork, out _);
+
+        var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        storeRepository
+            .Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(store);
+
+        var result = await service.DeleteAsync(store.Id);
+
+        Assert.True(result);
+        Assert.False(store.IsActive);
+        storeRepository.Verify(r => r.Update(store), Times.Once);
+        unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetActiveStores_ReturnsOnlyActiveStoresSortedByName()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _);
+
+        var inactive = new Store(Guid.NewGuid(), "Zulu", "1 St", null, null, null, null, null, null, "zulu", DateTime.UtcNow);
+        inactive.Deactivate();
+        var activeB = new Store(Guid.NewGuid(), "Bravo", "2 St", null, null, null, null, null, null, "bravo", DateTime.UtcNow);
+        var activeA = new Store(Guid.NewGuid(), "Alpha", "3 St", null, null, null, null, null, null, "alpha", DateTime.UtcNow);
+
+        storeRepository
+            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([inactive, activeB, activeA]);
+
+        var result = await service.GetActiveStoresAsync();
+
+        Assert.Equal(2, result.Count);
+        Assert.Equal(["Alpha", "Bravo"], result.Select(s => s.Name));
+    }
+}
