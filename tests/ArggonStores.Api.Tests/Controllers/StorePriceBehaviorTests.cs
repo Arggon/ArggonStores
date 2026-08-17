@@ -701,5 +701,30 @@ public class StorePriceBehaviorTests : IAsyncLifetime
         await context.StoreInventories.AddRangeAsync(inventorySharedA, inventorySharedB, inventoryNoPriceRow, inventoryZeroPrice, inventoryMixedA, inventoryMixedB);
         await context.StoreProductPrices.AddRangeAsync(priceSharedA, priceSharedB, priceZero, priceMixedA, priceMixedB);
         await context.SaveChangesAsync();
+
+        await context.CashShifts.AddRangeAsync(
+            new CashShift
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreAId,
+                CashierId = ManagerAUserId,
+                OpenedAt = now,
+                OpeningBalance = 100m,
+                ExpectedBalance = 100m,
+                Status = CashShiftStatus.Open,
+                Notes = "Seeded for tests"
+            },
+            new CashShift
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreBId,
+                CashierId = ManagerBUserId,
+                OpenedAt = now,
+                OpeningBalance = 100m,
+                ExpectedBalance = 100m,
+                Status = CashShiftStatus.Open,
+                Notes = "Seeded for tests"
+            });
+        await context.SaveChangesAsync();
     }
 }

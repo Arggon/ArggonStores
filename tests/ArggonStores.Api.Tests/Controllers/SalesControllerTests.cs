@@ -1679,6 +1679,42 @@ public class SalesControllerTests : IAsyncLifetime
 
         await context.SaveChangesAsync();
 
+        var cashierFromDb = await context.Users.FirstOrDefaultAsync(u => u.Username == "cashier1");
+        if (cashierFromDb != null
+            && !await context.CashShifts.AnyAsync(cs => cs.CashierId == cashierFromDb.Id && cs.Status == CashShiftStatus.Open))
+        {
+            await context.CashShifts.AddAsync(new CashShift
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                CashierId = cashierFromDb.Id,
+                OpenedAt = now,
+                OpeningBalance = 100m,
+                ExpectedBalance = 100m,
+                Status = CashShiftStatus.Open,
+                Notes = "Seeded for tests"
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var managerFromDb = await context.Users.FirstOrDefaultAsync(u => u.Username == "manager1");
+        if (managerFromDb != null
+            && !await context.CashShifts.AnyAsync(cs => cs.CashierId == managerFromDb.Id && cs.Status == CashShiftStatus.Open))
+        {
+            await context.CashShifts.AddAsync(new CashShift
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                CashierId = managerFromDb.Id,
+                OpenedAt = now,
+                OpeningBalance = 100m,
+                ExpectedBalance = 100m,
+                Status = CashShiftStatus.Open,
+                Notes = "Seeded for tests"
+            });
+            await context.SaveChangesAsync();
+        }
+
         if (!await context.Sales.AnyAsync())
         {
             var salesNow = DateTime.UtcNow;

@@ -337,6 +337,19 @@ public class StockMutationBumpsVersionTests : IAsyncLifetime
         await context.StoreProductPrices.AddAsync(price);
         await context.EcommerceCarts.AddAsync(cart);
         await context.SaveChangesAsync();
+
+        await context.CashShifts.AddAsync(new CashShift
+        {
+            Id = Guid.NewGuid(),
+            StoreId = StoreId,
+            CashierId = ManagerUserId,
+            OpenedAt = now,
+            OpeningBalance = 100m,
+            ExpectedBalance = 100m,
+            Status = CashShiftStatus.Open,
+            Notes = "Seeded for tests"
+        });
+        await context.SaveChangesAsync();
     }
 
     private sealed class StockVersionResponse

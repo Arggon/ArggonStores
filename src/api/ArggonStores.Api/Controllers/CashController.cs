@@ -1,0 +1,173 @@
+using System.Security.Claims;
+using ArggonStores.Api.Extensions;
+using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Exceptions;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Mvc;
+
+namespace ArggonStores.Api.Controllers;
+
+[ApiController]
+[Route("api/cash")]
+[Authorize]
+public class CashController : ControllerBase
+{
+    private readonly ICashShiftService _cashShiftService;
+    private readonly IUserRepository _userRepository;
+
+    public CashController(
+        ICashShiftService cashShiftService,
+        IUserRepository userRepository)
+    {
+        _cashShiftService = cashShiftService;
+        _userRepository = userRepository;
+    }
+
+    private async Task<Guid?> GetCurrentUserStoreIdAsync()
+    {
+        var userIdValue = User.FindFirstValue("UserId")
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userIdValue is null || !Guid.TryParse(userIdValue, out var userId))
+            return null;
+        var user = await _userRepository.GetByIdAsync(userId);
+        return user?.StoreId;
+    }
+
+    private async Task<Guid> GetCurrentUserIdAsync()
+    {
+        var userIdValue = User.FindFirstValue("UserId")
+            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (userIdValue is null || !Guid.TryParse(userIdValue, out var userId))
+            throw new UnauthorizedAccessException();
+        return userId;
+    }
+
+    [HttpPost("start-shift")]
+    [Authorize(Roles = "Cashier,Manager")]
+    public async Task<ActionResult<CashShiftResponse>> StartShift([FromBody] StartShiftRequest request)
+    {
+        try
+        {
+            var storeId = await GetCurrentUserStoreIdAsync();
+            if (storeId == null) return BadRequest("Store not found");
+
+            var cashierId = await GetCurrentUserIdAsync();
+            var result = await _cashShiftService.StartShiftAsync(storeId.Value, cashierId, request);
+            return CreatedAtAction(nameof(GetCurrentShift), null, result);
+        }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPost("end-shift")]
+    [Authorize(Roles = "Cashier,Manager")]
+    public async Task<ActionResult<CashShiftResponse>> EndShift([FromBody] EndShiftRequest request)
+    {
+        try
+        {
+            var cashierId = await GetCurrentUserIdAsync();
+            var result = await _cashShiftService.EndShiftAsync(cashierId, request);
+            return Ok(result);
+        }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPost("pay-in")]
+    [Authorize(Roles = "Cashier,Manager")]
+    public async Task<ActionResult<CashTransactionResponse>> PayIn([FromBody] PayInRequest request)
+    {
+        try
+        {
+            var cashierId = await GetCurrentUserIdAsync();
+            var result = await _cashShiftService.PayInAsync(cashierId, request);
+            return CreatedAtAction(nameof(GetCurrentShift), null, result);
+        }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPost("pay-out")]
+    [Authorize(Roles = "Cashier,Manager")]
+    public async Task<ActionResult<CashTransactionResponse>> PayOut([FromBody] PayOutRequest request)
+    {
+        try
+        {
+            var cashierId = await GetCurrentUserIdAsync();
+            var result = await _cashShiftService.PayOutAsync(cashierId, request);
+            return CreatedAtAction(nameof(GetCurrentShift), null, result);
+        }
+        catch (DomainValidationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpGet("current-shift")]
+    [Authorize(Roles = "Cashier,Manager")]
+    public async Task<ActionResult<CashShiftResponse>> GetCurrentShift()
+    {
+        var cashierId = await GetCurrentUserIdAsync();
+        var result = await _cashShiftService.GetCurrentShiftAsync(cashierId);
+        if (result == null) return NotFound(new { error = "No open shift found" });
+        return Ok(result);
+    }
+
+    [HttpGet("shifts")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<PaginatedResponse<CashShiftSummaryResponse>>> GetShifts([FromQuery] ShiftQueryParameters query)
+    {
+        var storeId = User.GetStoreId();
+        if (storeId == null) return BadRequest("Store not found");
+
+        var result = await _cashShiftService.GetShiftsAsync(storeId.Value, query);
+        return Ok(result);
+    }
+
+    [HttpGet("shifts/{id}/report")]
+    [Authorize(Roles = "Cashier,Manager")]
+    public async Task<ActionResult<CashShiftReportResponse>> GetShiftReport(Guid id)
+    {
+        try
+        {
+            var storeId = User.GetStoreId();
+            if (storeId == null) return BadRequest("Store not found");
+
+            var callerId = User.GetUserId();
+            if (callerId == null) return Unauthorized();
+
+            var isManager = User.IsInRole("Manager");
+
+            var result = await _cashShiftService.GetShiftReportAsync(id, storeId.Value, callerId.Value, isManager);
+            if (result == null) return NotFound();
+            return Ok(result);
+        }
+        catch (UnauthorizedAccessException)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden);
+        }
+    }
+}

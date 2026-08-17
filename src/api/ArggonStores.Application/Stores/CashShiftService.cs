@@ -1,0 +1,437 @@
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArggonStores.Application.Stores;
+
+public class CashShiftService : ICashShiftService
+{
+    private readonly ICashShiftRepository _cashShiftRepository;
+    private readonly ICashTransactionRepository _cashTransactionRepository;
+    private readonly IUserRepository _userRepository;
+    private readonly IUnitOfWork _unitOfWork;
+
+    public CashShiftService(
+        ICashShiftRepository cashShiftRepository,
+        ICashTransactionRepository cashTransactionRepository,
+        IUserRepository userRepository,
+        IUnitOfWork unitOfWork)
+    {
+        _cashShiftRepository = cashShiftRepository;
+        _cashTransactionRepository = cashTransactionRepository;
+        _userRepository = userRepository;
+        _unitOfWork = unitOfWork;
+    }
+
+    public async Task<CashShiftResponse> StartShiftAsync(Guid storeId, Guid cashierId, StartShiftRequest request)
+    {
+        if (request.OpeningBalance < 0)
+            throw new DomainValidationException("El monto de apertura no puede ser negativo");
+
+        var existingShift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        if (existingShift != null)
+            throw new InvalidOperationException("Ya tienes un turno abierto");
+
+        var shift = new CashShift
+        {
+            Id = Guid.NewGuid(),
+            StoreId = storeId,
+            CashierId = cashierId,
+            OpenedAt = DateTime.UtcNow,
+            OpeningBalance = request.OpeningBalance,
+            ExpectedBalance = request.OpeningBalance,
+            Status = CashShiftStatus.Open,
+            Notes = request.Notes
+        };
+
+        await _cashShiftRepository.AddAsync(shift);
+
+        var transaction = new CashTransaction
+        {
+            Id = Guid.NewGuid(),
+            CashShiftId = shift.Id,
+            Type = CashTransactionType.Opening,
+            Amount = request.OpeningBalance,
+            CreatedAt = DateTime.UtcNow
+        };
+
+        await _cashTransactionRepository.AddAsync(transaction);
+
+        try
+        {
+            await _unitOfWork.SaveChangesAsync();
+        }
+        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        {
+            throw new DomainValidationException("Ya tienes un turno abierto");
+        }
+
+        var cashier = await _userRepository.GetByIdAsync(cashierId);
+
+        return new CashShiftResponse
+        {
+            Id = shift.Id,
+            StoreId = shift.StoreId,
+            CashierId = shift.CashierId,
+            CashierName = cashier?.FullName ?? "Unknown",
+            OpenedAt = shift.OpenedAt,
+            OpeningBalance = shift.OpeningBalance,
+            ExpectedBalance = shift.ExpectedBalance,
+            Status = shift.Status.ToString(),
+            Notes = shift.Notes
+        };
+    }
+
+    public async Task<CashShiftResponse> EndShiftAsync(Guid cashierId, EndShiftRequest request)
+    {
+        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        if (shift == null)
+            throw new InvalidOperationException("No tienes un turno abierto");
+
+        if (request.ClosingBalance < 0)
+            throw new DomainValidationException("El monto de cierre no puede ser negativo");
+
+        var transactions = await _cashTransactionRepository.GetByShiftAsync(shift.Id);
+        shift.ExpectedBalance = CalculateExpectedBalance(shift.OpeningBalance, transactions);
+
+        shift.ClosedAt = DateTime.UtcNow;
+        shift.ClosingBalance = request.ClosingBalance;
+        shift.Difference = request.ClosingBalance - shift.ExpectedBalance;
+        shift.Status = CashShiftStatus.Closed;
+        shift.Notes = request.Notes;
+
+        _cashShiftRepository.Update(shift);
+
+        if (shift.Difference != 0)
+        {
+            var adjustment = new CashTransaction
+            {
+                Id = Guid.NewGuid(),
+                CashShiftId = shift.Id,
+                Type = CashTransactionType.ClosingAdjustment,
+                Amount = Math.Abs(shift.Difference.Value),
+                CreatedAt = DateTime.UtcNow,
+                Notes = shift.Difference > 0 ? "Sobrante" : "Faltante"
+            };
+            await _cashTransactionRepository.AddAsync(adjustment);
+        }
+
+        try
+        {
+            await _unitOfWork.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new DomainValidationException("El turno fue cerrado o modificado por otra operación");
+        }
+
+        var cashier = await _userRepository.GetByIdAsync(cashierId);
+
+        return new CashShiftResponse
+        {
+            Id = shift.Id,
+            StoreId = shift.StoreId,
+            CashierId = shift.CashierId,
+            CashierName = cashier?.FullName ?? "Unknown",
+            OpenedAt = shift.OpenedAt,
+            ClosedAt = shift.ClosedAt,
+            OpeningBalance = shift.OpeningBalance,
+            ClosingBalance = shift.ClosingBalance,
+            ExpectedBalance = shift.ExpectedBalance,
+            Difference = shift.Difference,
+            Status = shift.Status.ToString(),
+            Notes = shift.Notes
+        };
+    }
+
+    public async Task<CashTransactionResponse> PayInAsync(Guid cashierId, PayInRequest request)
+    {
+        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        if (shift == null)
+            throw new InvalidOperationException("No tienes un turno abierto");
+
+        if (request.Amount <= 0)
+            throw new InvalidOperationException("El monto debe ser mayor a cero");
+
+        var transaction = new CashTransaction
+        {
+            Id = Guid.NewGuid(),
+            CashShiftId = shift.Id,
+            Type = CashTransactionType.PayIn,
+            Amount = request.Amount,
+            CreatedAt = DateTime.UtcNow,
+            Notes = request.Notes
+        };
+
+        await _cashTransactionRepository.AddAsync(transaction);
+
+        shift.ExpectedBalance += request.Amount;
+        _cashShiftRepository.Update(shift);
+
+        try
+        {
+            await _unitOfWork.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new DomainValidationException("El turno fue cerrado o modificado por otra operación");
+        }
+
+        return new CashTransactionResponse
+        {
+            Id = transaction.Id,
+            CashShiftId = transaction.CashShiftId,
+            Type = transaction.Type.ToString(),
+            Amount = transaction.Amount,
+            CreatedAt = transaction.CreatedAt,
+            Notes = transaction.Notes
+        };
+    }
+
+    public async Task<CashTransactionResponse> PayOutAsync(Guid cashierId, PayOutRequest request)
+    {
+        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        if (shift == null)
+            throw new InvalidOperationException("No tienes un turno abierto");
+
+        if (request.Amount <= 0)
+            throw new InvalidOperationException("El monto debe ser mayor a cero");
+
+        var transaction = new CashTransaction
+        {
+            Id = Guid.NewGuid(),
+            CashShiftId = shift.Id,
+            Type = CashTransactionType.Withdrawal,
+            Amount = request.Amount,
+            CreatedAt = DateTime.UtcNow,
+            Notes = request.Notes
+        };
+
+        await _cashTransactionRepository.AddAsync(transaction);
+
+        shift.ExpectedBalance -= request.Amount;
+        _cashShiftRepository.Update(shift);
+
+        try
+        {
+            await _unitOfWork.SaveChangesAsync();
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new DomainValidationException("El turno fue cerrado o modificado por otra operación");
+        }
+
+        return new CashTransactionResponse
+        {
+            Id = transaction.Id,
+            CashShiftId = transaction.CashShiftId,
+            Type = transaction.Type.ToString(),
+            Amount = transaction.Amount,
+            CreatedAt = transaction.CreatedAt,
+            Notes = transaction.Notes
+        };
+    }
+
+    public async Task<CashShiftResponse?> GetCurrentShiftAsync(Guid cashierId)
+    {
+        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        if (shift == null) return null;
+
+        var cashier = await _userRepository.GetByIdAsync(cashierId);
+        var transactions = await _cashTransactionRepository.GetByShiftAsync(shift.Id);
+
+        return new CashShiftResponse
+        {
+            Id = shift.Id,
+            StoreId = shift.StoreId,
+            CashierId = shift.CashierId,
+            CashierName = cashier?.FullName ?? "Unknown",
+            OpenedAt = shift.OpenedAt,
+            OpeningBalance = shift.OpeningBalance,
+            ExpectedBalance = shift.ExpectedBalance,
+            Status = shift.Status.ToString(),
+            Notes = shift.Notes,
+            TransactionCount = transactions.Count,
+            TotalSales = transactions.Where(t => t.Type == CashTransactionType.Sale).Sum(t => t.Amount),
+            TotalCardPayments = 0,
+            TotalCashPayments = transactions.Where(t => t.Type == CashTransactionType.Sale).Sum(t => t.Amount),
+            TotalPayIns = transactions.Where(t => t.Type == CashTransactionType.PayIn).Sum(t => t.Amount),
+            TotalPayOuts = transactions.Where(t => t.Type == CashTransactionType.Withdrawal).Sum(t => t.Amount),
+            TotalVoids = transactions.Where(t => t.Type == CashTransactionType.Void).Sum(t => t.Amount)
+        };
+    }
+
+    public async Task<PaginatedResponse<CashShiftSummaryResponse>> GetShiftsAsync(Guid storeId, ShiftQueryParameters query)
+    {
+        var page = Math.Max(query.Page, 1);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
+        var shifts = await _cashShiftRepository.GetShiftsByStoreAsync(storeId, page, pageSize, query.CashierId, query.From, query.To);
+        var totalCount = await _cashShiftRepository.GetShiftCountByStoreAsync(storeId, query.CashierId, query.From, query.To);
+
+        var items = shifts.Select(s => new CashShiftSummaryResponse
+        {
+            Id = s.Id,
+            CashierName = s.Cashier?.FullName ?? "Unknown",
+            OpenedAt = s.OpenedAt,
+            ClosedAt = s.ClosedAt,
+            OpeningBalance = s.OpeningBalance,
+            ClosingBalance = s.ClosingBalance,
+            ExpectedBalance = s.ExpectedBalance,
+            Difference = s.Difference,
+            Status = s.Status.ToString()
+        }).ToList();
+
+        return new PaginatedResponse<CashShiftSummaryResponse>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount
+        };
+    }
+
+    public async Task<CashShiftReportResponse?> GetShiftReportAsync(Guid shiftId, Guid storeId, Guid callerId, bool isManager)
+    {
+        var shift = await _cashShiftRepository.GetByIdAsync(shiftId);
+        if (shift == null || shift.StoreId != storeId) return null;
+
+        if (!isManager && shift.CashierId != callerId)
+            throw new UnauthorizedAccessException();
+
+        var transactions = await _cashTransactionRepository.GetByShiftAsync(shiftId);
+        var cashier = await _userRepository.GetByIdAsync(shift.CashierId);
+
+        var salesTransactions = transactions.Where(t => t.Type == CashTransactionType.Sale).ToList();
+        var payInTransactions = transactions.Where(t => t.Type == CashTransactionType.PayIn).ToList();
+        var payOutTransactions = transactions.Where(t => t.Type == CashTransactionType.Withdrawal).ToList();
+        var voidTransactions = transactions.Where(t => t.Type == CashTransactionType.Void).ToList();
+
+        var summary = new CashShiftSummary
+        {
+            TotalSales = salesTransactions.Sum(t => t.Amount),
+            TotalCardPayments = 0,
+            TotalCashPayments = salesTransactions.Sum(t => t.Amount),
+            TotalPayIns = payInTransactions.Sum(t => t.Amount),
+            TotalPayOuts = payOutTransactions.Sum(t => t.Amount),
+            TotalVoids = voidTransactions.Sum(t => t.Amount),
+            TransactionCount = transactions.Count,
+            AverageSale = salesTransactions.Count > 0 ? salesTransactions.Average(t => t.Amount) : 0
+        };
+
+        return new CashShiftReportResponse
+        {
+            Shift = new CashShiftResponse
+            {
+                Id = shift.Id,
+                StoreId = shift.StoreId,
+                CashierId = shift.CashierId,
+                CashierName = cashier?.FullName ?? "Unknown",
+                OpenedAt = shift.OpenedAt,
+                ClosedAt = shift.ClosedAt,
+                OpeningBalance = shift.OpeningBalance,
+                ClosingBalance = shift.ClosingBalance,
+                ExpectedBalance = shift.ExpectedBalance,
+                Difference = shift.Difference,
+                Status = shift.Status.ToString(),
+                Notes = shift.Notes
+            },
+            Summary = summary,
+            Transactions = transactions.Select(t => new CashTransactionResponse
+            {
+                Id = t.Id,
+                CashShiftId = t.CashShiftId,
+                Type = t.Type.ToString(),
+                Amount = t.Amount,
+                ReferenceType = t.ReferenceType,
+                ReferenceId = t.ReferenceId,
+                CreatedAt = t.CreatedAt,
+                Notes = t.Notes
+            }).ToList()
+        };
+    }
+
+    public async Task<bool> HasOpenShiftAsync(Guid cashierId)
+    {
+        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        return shift != null;
+    }
+
+    public async Task RecordSaleAsync(Guid cashierId, Guid saleId, decimal amount)
+    {
+        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        if (shift == null)
+            throw new DomainValidationException("No hay turno de caja abierto");
+
+        var transaction = new CashTransaction
+        {
+            Id = Guid.NewGuid(),
+            CashShiftId = shift.Id,
+            Type = CashTransactionType.Sale,
+            Amount = amount,
+            ReferenceType = "Sale",
+            ReferenceId = saleId,
+            CreatedAt = DateTime.UtcNow,
+            Notes = "cash"
+        };
+
+        await _cashTransactionRepository.AddAsync(transaction);
+
+        shift.ExpectedBalance += amount;
+        _cashShiftRepository.Update(shift);
+    }
+
+    public async Task RecordVoidAsync(Guid saleId, decimal amount)
+    {
+        var originatingShift = await _cashShiftRepository.GetBySaleReferenceAsync(saleId);
+        if (originatingShift == null)
+            throw new DomainValidationException("No se encontró el turno que registró la venta");
+
+        CashShift targetShift;
+        if (originatingShift.Status == CashShiftStatus.Open)
+        {
+            targetShift = originatingShift;
+        }
+        else
+        {
+            targetShift = await _cashShiftRepository.GetOpenShiftByCashierAsync(originatingShift.CashierId)
+                ?? throw new DomainValidationException("No hay turno de caja abierto");
+        }
+
+        var transaction = new CashTransaction
+        {
+            Id = Guid.NewGuid(),
+            CashShiftId = targetShift.Id,
+            Type = CashTransactionType.Void,
+            Amount = amount,
+            ReferenceType = "Sale",
+            ReferenceId = saleId,
+            CreatedAt = DateTime.UtcNow,
+            Notes = "Venta anulada"
+        };
+
+        await _cashTransactionRepository.AddAsync(transaction);
+
+        targetShift.ExpectedBalance -= amount;
+        _cashShiftRepository.Update(targetShift);
+    }
+
+    private static decimal CalculateExpectedBalance(decimal openingBalance, List<CashTransaction> transactions)
+    {
+        var sales = transactions.Where(t => t.Type == CashTransactionType.Sale).Sum(t => t.Amount);
+        var payIns = transactions.Where(t => t.Type == CashTransactionType.PayIn).Sum(t => t.Amount);
+        var withdrawals = transactions.Where(t => t.Type == CashTransactionType.Withdrawal).Sum(t => t.Amount);
+        var voids = transactions.Where(t => t.Type == CashTransactionType.Void).Sum(t => t.Amount);
+
+        return openingBalance + sales + payIns - withdrawals - voids;
+    }
+
+    private static bool IsUniqueViolation(DbUpdateException ex)
+    {
+        var baseException = ex.GetBaseException();
+        return baseException.Message.Contains("23505", StringComparison.Ordinal)
+            || baseException.Message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase);
+    }
+}

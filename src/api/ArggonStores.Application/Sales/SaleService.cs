@@ -1,4 +1,5 @@
 using ArggonStores.Application.Sales;
+using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Products;
 using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
@@ -18,6 +19,7 @@ public class SaleService : ISaleService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IUserRepository _userRepository;
     private readonly IProductRepository _productRepository;
+    private readonly ICashShiftService _cashShiftService;
     private readonly IStockVersionService _stockVersionService;
 
     public SaleService(
@@ -28,6 +30,7 @@ public class SaleService : ISaleService
         IUnitOfWork unitOfWork,
         IUserRepository userRepository,
         IProductRepository productRepository,
+        ICashShiftService cashShiftService,
         IStockVersionService stockVersionService)
     {
         _saleRepository = saleRepository;
@@ -37,6 +40,7 @@ public class SaleService : ISaleService
         _unitOfWork = unitOfWork;
         _userRepository = userRepository;
         _productRepository = productRepository;
+        _cashShiftService = cashShiftService;
         _stockVersionService = stockVersionService;
     }
 
@@ -46,6 +50,16 @@ public class SaleService : ISaleService
         if (existingSale is not null)
         {
             return new CreateSaleResult(existingSale, false);
+        }
+
+        var isCashPayment = request.PaymentMethod is null or "cash";
+        if (isCashPayment)
+        {
+            var hasOpenShift = await _cashShiftService.HasOpenShiftAsync(cashierId);
+            if (!hasOpenShift)
+            {
+                throw new DomainValidationException("No hay turno de caja abierto. Debes abrir un turno antes de realizar ventas en efectivo.");
+            }
         }
 
         Sale? sale = null;
@@ -152,7 +166,7 @@ public class SaleService : ISaleService
                 }
             }
 
-            sale = new Sale(
+sale = new Sale(
                 Guid.NewGuid(),
                 request.ExternalId,
                 storeId,
@@ -175,6 +189,12 @@ public class SaleService : ISaleService
             {
                 _storeInventoryRepository.Update(inv);
             }
+
+            if (isCashPayment)
+            {
+                await _cashShiftService.RecordSaleAsync(cashierId, sale.Id, sale.Total);
+            }
+
             await _unitOfWork.SaveChangesAsync();
 
             if (storeId != Guid.Empty)
@@ -235,6 +255,12 @@ public class SaleService : ISaleService
             }
 
             _saleRepository.Update(sale);
+
+            if (sale.PaymentMethod is "cash")
+            {
+                await _cashShiftService.RecordVoidAsync(sale.Id, sale.Total);
+            }
+
             await _unitOfWork.SaveChangesAsync();
 
             if (sale.StoreId.HasValue && sale.StoreId.Value != Guid.Empty)

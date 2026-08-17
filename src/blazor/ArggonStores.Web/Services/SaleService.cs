@@ -41,6 +41,7 @@ public class SaleService : ISaleService
     public async Task<QueryResult<CreateSaleResponse>> CreateSaleAsync(CreateSaleRequest request)
     {
         _cache.InvalidateByPrefix("sales");
+        _cache.InvalidateByPrefix("cash");
         try
         {
             var data = await _apiClient.PostAsync<CreateSaleResponse>("/api/sales", request);
@@ -111,6 +112,7 @@ public class SaleService : ISaleService
     public async Task VoidSaleAsync(Guid id)
     {
         _cache.InvalidateByPrefix("sales");
+        _cache.InvalidateByPrefix("cash");
         _cache.Remove(QueryKeys.Sale(id, CurrentStoreId));
         await _apiClient.PostAsync<object>($"/api/sales/{id}/void", new { });
         _stockVersionService.Invalidate(CurrentStoreId);

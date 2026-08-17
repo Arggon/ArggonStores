@@ -121,11 +121,12 @@
         new() { Icon = "inventory_2", Label = "Inventario", To = "/inventory/products" },
         new() { Icon = "receipt_long", Label = "Pedidos", To = "/inventory/orders" },
         new() { Icon = "point_of_sale", Label = "Ventas", To = "/inventory/sales-history" },
+        new() { Icon = "account_balance_wallet", Label = "Caja", To = "/inventory/cash-shifts" },
         new() { Icon = "group", Label = "Clientes", Disabled = true },
         new() { Icon = "bar_chart", Label = "Reportes", Disabled = true },
     };
 
-    private static bool IsGroupDivider(int index) => index == 4;
+private static bool IsGroupDivider(int index) => index == 4;
 
     private void ToggleMobileSidebar()
     {

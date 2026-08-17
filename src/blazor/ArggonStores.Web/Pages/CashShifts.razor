@@ -1,0 +1,211 @@
+@page "/inventory/cash-shifts"
+@layout Layouts.ManagerLayout
+@using ArggonStores.Web.Models
+@inject CashShiftService CashShiftService
+@inject IAuthState AuthState
+
+<PageTitle>Turnos de Caja - ArggonStores Manager</PageTitle>
+
+<div class="p-6 animate-fade-in">
+    <div class="flex justify-between items-center mb-6">
+        <div>
+            <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Turnos de Caja</h1>
+            <p class="text-on-surface-variant">Historial de turnos de caja y reportes.</p>
+        </div>
+        <div class="flex items-center gap-4">
+            <div class="flex items-center gap-2">
+                <label class="text-sm text-on-surface-variant">Desde:</label>
+                <input type="date" @bind="fromDate" @bind:after="LoadShifts" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
+            </div>
+            <div class="flex items-center gap-2">
+                <label class="text-sm text-on-surface-variant">Hasta:</label>
+                <input type="date" @bind="toDate" @bind:after="LoadShifts" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
+            </div>
+        </div>
+    </div>
+
+    @if (shifts == null)
+    {
+        <div class="flex justify-center items-center py-12">
+            <LoadingSpinner />
+        </div>
+    }
+    else if (shifts.Items.Count == 0)
+    {
+        <EmptyState Icon="receipt_long" Title="Sin turnos" Description="No hay turnos de caja registrados." />
+    }
+    else
+    {
+        <Card Hover="false" Class="overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead>
+                        <tr class="border-b border-outline-variant/20">
+                            <th class="text-left px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cajero</th>
+                            <th class="text-left px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Apertura</th>
+                            <th class="text-left px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cierre</th>
+                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Monto Inicial</th>
+                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Esperado</th>
+                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Final</th>
+                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Diferencia</th>
+                            <th class="text-center px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Estado</th>
+                            <th class="text-center px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var shift in shifts.Items)
+                        {
+                            <tr class="border-b border-outline-variant/10 hover:bg-surface-container-low/50 transition-colors">
+                                <td class="px-6 py-4">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-xs font-bold">
+                                            @(shift.CashierName.Length >= 2 ? shift.CashierName[..2].ToUpper() : "??")
+                                        </div>
+                                        <span class="text-sm font-medium text-on-surface">@shift.CashierName</span>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4 text-sm text-on-surface">@shift.OpenedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="px-6 py-4 text-sm text-on-surface">
+                                    @(shift.ClosedAt?.ToString("dd/MM/yyyy HH:mm") ?? "-")
+                                </td>
+                                <td class="px-6 py-4 text-sm text-on-surface text-right font-medium">$@shift.OpeningBalance.ToString("N2")</td>
+                                <td class="px-6 py-4 text-sm text-on-surface text-right font-medium">$@shift.ExpectedBalance.ToString("N2")</td>
+                                <td class="px-6 py-4 text-sm text-on-surface text-right font-medium">
+                                    @(shift.ClosingBalance?.ToString("N2") ?? "-")
+                                </td>
+                                <td class="px-6 py-4 text-right">
+                                    @if (shift.Difference.HasValue)
+                                    {
+                                        <span class="text-sm font-bold @(shift.Difference.Value > 0 ? "text-primary" : shift.Difference.Value < 0 ? "text-error" : "text-on-surface")">
+                                            @(shift.Difference.Value > 0 ? "+" : "")$@shift.Difference.Value.ToString("N2")
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-sm text-on-surface/40">-</span>
+                                    }
+                                </td>
+                                <td class="px-6 py-4 text-center">
+                                    @if (shift.Status == "Open")
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-green-100 text-green-800">
+                                            Abierto
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-gray-100 text-gray-800">
+                                            Cerrado
+                                        </span>
+                                    }
+                                </td>
+                                <td class="px-6 py-4 text-center">
+                                    <button @onclick="() => ShowReport(shift.Id)" 
+                                            class="p-2 hover:bg-surface-container-high rounded-lg transition-colors"
+                                            title="Ver reporte">
+                                        <span class="material-symbols-outlined text-on-surface-variant text-[20px]">visibility</span>
+                                    </button>
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (shifts.TotalPages > 1)
+            {
+                <div class="flex justify-between items-center px-6 py-4 border-t border-outline-variant/20">
+                    <span class="text-sm text-on-surface-variant">
+                        Mostrando @((shifts.Page - 1) * shifts.PageSize + 1) - @(Math.Min(shifts.Page * shifts.PageSize, shifts.TotalCount)) de @shifts.TotalCount
+                    </span>
+                    <div class="flex gap-2">
+                        <button @onclick="PreviousPage" 
+                                disabled="@(shifts.Page <= 1)"
+                                class="px-3 py-1.5 text-sm border border-outline-variant/20 rounded-lg hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                            Anterior
+                        </button>
+                        <span class="px-3 py-1.5 text-sm text-on-surface-variant">
+                            Página @shifts.Page de @shifts.TotalPages
+                        </span>
+                        <button @onclick="NextPage" 
+                                disabled="@(shifts.Page >= shifts.TotalPages)"
+                                class="px-3 py-1.5 text-sm border border-outline-variant/20 rounded-lg hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                            Siguiente
+                        </button>
+                    </div>
+                </div>
+            }
+        </Card>
+    }
+</div>
+
+@if (showReportModal && selectedShiftReport != null)
+{
+    <ShiftReportModal Report="selectedShiftReport" OnClose="() => showReportModal = false" />
+}
+
+@code {
+    private PaginatedResponse<CashShiftSummary>? shifts;
+    private DateTime? fromDate;
+    private DateTime? toDate;
+    private int currentPage = 1;
+    private bool showReportModal;
+    private CashShiftReport? selectedShiftReport;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadShifts();
+    }
+
+    private async Task LoadShifts()
+    {
+        try
+        {
+            var result = await CashShiftService.GetShiftsAsync(currentPage, 20, null, fromDate, toDate);
+            if (!result.IsError)
+            {
+                shifts = result.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading shifts: {ex.Message}");
+        }
+    }
+
+    private async Task PreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            await LoadShifts();
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (shifts != null && currentPage < shifts.TotalPages)
+        {
+            currentPage++;
+            await LoadShifts();
+        }
+    }
+
+    private async Task ShowReport(Guid shiftId)
+    {
+        try
+        {
+            var result = await CashShiftService.GetShiftReportAsync(shiftId.ToString());
+            if (!result.IsError && result.Data != null)
+            {
+                selectedShiftReport = result.Data;
+                showReportModal = true;
+                StateHasChanged();
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading report: {ex.Message}");
+        }
+    }
+}
