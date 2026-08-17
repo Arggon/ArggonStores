@@ -30,18 +30,19 @@
                     {
                         <li>
                              <button type="button"
-                                 class="flex w-full items-center justify-between p-4 text-left transition-colors @(_selectedResultIndex == products.IndexOf(product) ? "bg-primary/10 ring-1 ring-primary" : "hover:bg-surface-container-low")"
+                                 aria-disabled="@(product.Stock <= 0 ? "true" : "false")"
+                                 data-testid="product-result-@product.Id"
+                                 class="flex w-full items-center justify-between p-4 text-left transition-colors @(product.Stock <= 0 ? "opacity-40 cursor-not-allowed hover:bg-transparent" : "") @(_selectedResultIndex == products.IndexOf(product) ? "bg-primary/10 ring-1 ring-primary" : (product.Stock <= 0 ? "" : "hover:bg-surface-container-low"))"
                                  @onclick="() => SelectProduct(product)">
                                 <div class="flex flex-col min-w-0">
                                     <span class="font-semibold truncate">@product.Name</span>
-                                    <span class="text-sm text-on-surface-variant">@FormatPrice(product)</span>
                                     <span class="text-xs mt-0.5 @(product.Stock <= product.MinStock ? "text-secondary" : "text-on-surface-variant")">
                                         Stock: @product.Stock
                                     </span>
                                 </div>
                                 <div class="flex flex-col items-end gap-1 shrink-0">
                                     <span class="rounded-lg bg-surface-container px-2 py-1 text-xs font-medium text-on-surface-variant">
-                                        @(product.UnitType == "Weight" ? "KG" : "Unit")
+                                        $@(product.Price.ToString("N2")) / @(product.UnitType == "Weight" ? "KG" : "Unidad")
                                     </span>
                                 </div>
                             </button>
@@ -59,6 +60,11 @@
     @if (showNotFoundToast)
     {
         <Toast Message="Producto no encontrado" Type="error" OnClose="() => showNotFoundToast = false" />
+    }
+
+    @if (showStockToast)
+    {
+        <Toast @key="_stockToastVersion" Message="Producto sin stock" Type="error" OnClose="() => showStockToast = false" />
     }
 </div>
 
@@ -79,6 +85,8 @@
     private bool isLoading;
     private List<ProductDto> products = new();
     private bool showNotFoundToast;
+    private bool showStockToast;
+    private int _stockToastVersion;
     private int _selectedResultIndex = -1;
     private bool _categoriesLoading;
     private List<CategoryListDto> _categories = new();
@@ -179,6 +187,13 @@
 
     private async Task SelectProduct(ProductDto product)
     {
+        if (product.Stock <= 0)
+        {
+            _stockToastVersion++;
+            showStockToast = true;
+            return;
+        }
+
         searchTerm = "";
         products.Clear();
         if (product.UnitType == "Weight")
@@ -191,8 +206,4 @@
         }
     }
 
-    private string FormatPrice(ProductDto product)
-    {
-        return $"${product.Price:N2}" + (product.UnitType == "Weight" ? "/kg" : " each");
-    }
 }
