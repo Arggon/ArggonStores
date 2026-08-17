@@ -43,6 +43,17 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithReference(storesDb)
     .WaitFor(storesDb)
     .WithHttpHealthCheck("/health/ready")
+    .PublishAsAzureContainerApp((_, containerApp) =>
+    {
+        // Cost optimization: scale-to-zero on the Consumption plan stops
+        // vCPU/memory billing when there is no HTTP traffic (the platform
+        // applies a default HTTP scale rule; cold-start latency is a trade-off).
+        containerApp.Template.Scale = new ContainerAppScale
+        {
+            MinReplicas = 0,
+            MaxReplicas = 10,
+        };
+    })
     // Aspire injects as ConnectionStrings__stores-db, but API expects DefaultConnection
     .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
     // Jwt__Secret maps to Jwt:Secret in ASP.NET Core config; the env-var name
