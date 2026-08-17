@@ -19,6 +19,8 @@ public interface IQueryCacheService
     void InvalidateByPrefix(string prefix);
     /// <summary>Removes a single cached entry by its exact key.</summary>
     void Remove(string key);
+    /// <summary>Removes all cached entries.</summary>
+    void ClearAll();
     /// <summary>Returns <c>true</c> if a cached entry exists for the specified key (including stale entries).</summary>
     bool IsCached(string key);
 }

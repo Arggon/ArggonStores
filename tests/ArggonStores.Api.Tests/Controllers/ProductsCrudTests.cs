@@ -101,9 +101,9 @@ public class ProductsCrudTests : IAsyncLifetime
         await SeedTestDataAsync(context);
 
         _cashierClient.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", GenerateTestToken(_seededCashierUserId, "Cashier"));
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken(_seededCashierUserId, "Cashier", _seededStoreId));
         _managerClient.DefaultRequestHeaders.Authorization =
-            new AuthenticationHeaderValue("Bearer", GenerateTestToken(_seededManagerUserId, "Manager"));
+            new AuthenticationHeaderValue("Bearer", GenerateTestToken(_seededManagerUserId, "Manager", _seededStoreId));
     }
 
     public async Task DisposeAsync()
@@ -366,33 +366,13 @@ public class ProductsCrudTests : IAsyncLifetime
         Assert.All(result.Items, p => Assert.Equal(_seededCategoryId, p.CategoryId));
     }
 
-    // ── GET /api/products?search= (barcode search) ────────────────────────────
-
-    [Fact(Skip = "InMemory provider does not support EF.Functions.ILike (PostgreSQL-specific)")]
-    public async Task GetProducts_SearchByBarcode_ReturnsMatchingProduct()
-    {
-        // KnownBarcode = "TEST-BARCODE-001", search for partial "TEST-BARCODE"
-        var response = await _cashierClient.GetAsync("/api/products?search=TEST-BARCODE");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-        var content = await response.Content.ReadAsStringAsync();
-        var result = JsonSerializer.Deserialize<PaginatedResponse<ProductDto>>(content, JsonOptions);
-
-        Assert.NotNull(result);
-        Assert.NotEmpty(result.Items);
-        // At least one result should have a barcode containing "TEST-BARCODE"
-        Assert.Contains(result.Items, p =>
-            p.Barcode.Contains("TEST-BARCODE", StringComparison.OrdinalIgnoreCase));
-    }
-
     // ── Helpers ──────────────────────────────────────────────────────────────
 
     /// <summary>
     /// Generates a JWT test token for the given role.
     /// Uses the same secret/issuer/audience as the test config above.
     /// </summary>
-    private static string GenerateTestToken(Guid userId, string role)
+    private static string GenerateTestToken(Guid userId, string role, Guid? storeId = null, string? fullName = null)
     {
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
         var issuer = "ArggonStores";
@@ -401,14 +381,20 @@ public class ProductsCrudTests : IAsyncLifetime
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
-            new Claim("UserId", userId.ToString()),
-            new Claim("Username", $"test{role.ToLower()}"),
-            new Claim(ClaimTypes.Role, role),
-            new Claim(JwtRegisteredClaimNames.Sub, $"test{role.ToLower()}"),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new("UserId", userId.ToString()),
+            new("Username", $"test{role.ToLower()}"),
+            new(ClaimTypes.Role, role),
+            new(JwtRegisteredClaimNames.Sub, $"test{role.ToLower()}"),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+
+        if (storeId.HasValue)
+            claims.Add(new Claim("StoreId", storeId.Value.ToString()));
+
+        if (fullName is not null)
+            claims.Add(new Claim("FullName", fullName));
 
         var token = new JwtSecurityToken(
             issuer: issuer,
@@ -430,16 +416,7 @@ public class ProductsCrudTests : IAsyncLifetime
         _seededCashierUserId = Guid.NewGuid();
         _seededManagerUserId = Guid.NewGuid();
 
-        var store = new Store
-        {
-            Id = _seededStoreId,
-            Name = "Products Test Store",
-            Address = "123 Test Ave",
-            Subdomain = "products-test",
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var store = new Store(_seededStoreId, "Products Test Store", "123 Test Ave", null, null, null, null, null, null, "products-test", now);
 
         var cashier = new User
         {
@@ -476,37 +453,11 @@ public class ProductsCrudTests : IAsyncLifetime
 
         // Seed 2 products in that category
         // Product 1: known barcode for barcode search + GET/{id} + DELETE tests
-        var product1 = new Product
-        {
-            Id = Guid.NewGuid(),
-            Barcode = KnownBarcode,       // "TEST-BARCODE-001"
-            Name = "Test Product One",
-            Description = "Seeded test product 1",
-            CategoryId = testCategory.Id,
-            Price = 3.99m,
-            UnitType = UnitType.Unit,
-            TaxRate = 0.10m,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var product1 = new Product(Guid.NewGuid(), KnownBarcode, "Test Product One", "Seeded test product 1", UnitType.Unit, 0.10m, testCategory.Id, now, true);
         _seededProduct1Id = product1.Id;
 
         // Product 2: another product in the same category
-        var product2 = new Product
-        {
-            Id = Guid.NewGuid(),
-            Barcode = KnownBarcode2,      // "TEST-BARCODE-002"
-            Name = "Test Product Two",
-            Description = "Seeded test product 2",
-            CategoryId = testCategory.Id,
-            Price = 6.49m,
-            UnitType = UnitType.Unit,
-            TaxRate = 0.10m,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var product2 = new Product(Guid.NewGuid(), KnownBarcode2, "Test Product Two", "Seeded test product 2", UnitType.Unit, 0.10m, testCategory.Id, now, true);
         _seededProduct2Id = product2.Id;
 
         await context.Products.AddRangeAsync(product1, product2);

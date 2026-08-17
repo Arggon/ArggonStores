@@ -5,6 +5,7 @@
   <Project Path="src/api/ArggonStores.Api/ArggonStores.Api.csproj" />
   <Project Path="src/blazor/ArggonStores.Web/ArggonStores.Web.csproj" />
   <Project Path="src/shared/ArggonStores.Shared/ArggonStores.Shared.csproj" />
+  <Project Path="scripts/ArggonStores.DbScripts/ArggonStores.DbScripts.csproj" />
   <Project Path="aspire/ArggonStores.ServiceDefaults/ArggonStores.ServiceDefaults.csproj" />
   <Project Path="aspire/ArggonStores.AppHost/AppHost.csproj" />
   <Project Path="tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj" />

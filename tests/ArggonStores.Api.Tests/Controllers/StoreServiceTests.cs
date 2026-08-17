@@ -1,6 +1,9 @@
+using ArggonStores.Application.Auth;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
+using ArggonStores.Infrastructure.Auth;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using ArggonStores.Domain.Abstractions;
@@ -34,6 +37,7 @@ public class StoreServiceTests
         services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
         services.AddScoped<IUnitOfWork, UnitOfWork>();
         services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
+        services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
         services.AddScoped<StoreService>();
         services.AddScoped<StoreProductService>();
         _services = services.BuildServiceProvider();
@@ -91,7 +95,7 @@ public class StoreServiceTests
 
         await service.CreateAsync(dto);
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(dto));
+        await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAsync(dto));
     }
 
     [Fact]
@@ -148,6 +152,6 @@ public class StoreServiceTests
             OwnerPassword = "Test123!"
         };
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.CreateAsync(dto));
+        await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAsync(dto));
     }
 }

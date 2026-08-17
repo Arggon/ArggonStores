@@ -1,32 +1,39 @@
-using System.Security.Claims;
+using ArggonStores.Api.Extensions;
+using ArggonStores.Api.Filters;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Store;
 using ArggonStores.Application.Inventory;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
 
 [ApiController]
 [Route("api/stores")]
 [Authorize]
+[RequireStore]
 public class StoresController : ControllerBase
 {
     private readonly IStoreService _storeService;
     private readonly IStoreProductService _storeProductService;
     private readonly IStoreInventoryService _storeInventoryService;
     private readonly IStoreProductPriceService _storeProductPriceService;
+    private readonly IStockVersionService _stockVersionService;
 
-    public StoresController(IStoreService storeService, IStoreProductService storeProductService, IStoreInventoryService storeInventoryService, IStoreProductPriceService storeProductPriceService)
+    public StoresController(IStoreService storeService, IStoreProductService storeProductService, IStoreInventoryService storeInventoryService, IStoreProductPriceService storeProductPriceService, IStockVersionService stockVersionService)
     {
         _storeService = storeService;
         _storeProductService = storeProductService;
         _storeInventoryService = storeInventoryService;
         _storeProductPriceService = storeProductPriceService;
+        _stockVersionService = stockVersionService;
     }
 
     [HttpGet]
@@ -37,6 +44,7 @@ public class StoresController : ControllerBase
     }
 
     [HttpGet("{id:guid}")]
+    [RequireStore(ParameterName = "id")]
     public async Task<ActionResult<StoreDto>> GetById(Guid id)
     {
         var store = await _storeService.GetByIdAsync(id);
@@ -65,7 +73,7 @@ public class StoresController : ControllerBase
             var created = await _storeService.CreateAsync(request);
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -73,6 +81,7 @@ public class StoresController : ControllerBase
 
     [HttpPost("register")]
     [AllowAnonymous]
+    [EnableRateLimiting("RegisterPolicy")]
     public async Task<ActionResult<RegisterStoreResponseDto>> Register([FromBody] CreateStoreDto request)
     {
         try
@@ -80,7 +89,7 @@ public class StoresController : ControllerBase
             var result = await _storeService.RegisterAsync(request);
             return StatusCode(201, result);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -88,6 +97,7 @@ public class StoresController : ControllerBase
 
     [HttpPut("{id:guid}")]
     [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
     public async Task<ActionResult<StoreDto>> Update(Guid id, [FromBody] UpdateStoreDto request)
     {
         try
@@ -98,7 +108,7 @@ public class StoresController : ControllerBase
 
             return Ok(updated);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -106,6 +116,7 @@ public class StoresController : ControllerBase
 
     [HttpDelete("{id:guid}")]
     [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
     public async Task<ActionResult> Delete(Guid id)
     {
         var deleted = await _storeService.DeleteAsync(id);
@@ -113,6 +124,13 @@ public class StoresController : ControllerBase
             return NotFound();
 
         return NoContent();
+    }
+
+    [HttpGet("{storeId:guid}/version")]
+    public async Task<ActionResult> GetStockVersion(Guid storeId)
+    {
+        var stockVersion = await _stockVersionService.GetAsync(storeId);
+        return Ok(new { stockVersion });
     }
 
     [HttpGet("{storeId:guid}/products")]
@@ -123,7 +141,7 @@ public class StoresController : ControllerBase
             var products = await _storeProductService.GetProductsAsync(storeId);
             return Ok(products);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -138,7 +156,7 @@ public class StoresController : ControllerBase
             var products = await _storeProductService.SelectProductsAsync(storeId, request);
             return Ok(products);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -181,7 +199,7 @@ public class StoresController : ControllerBase
             var updated = await _storeInventoryService.UpdateInventoryAsync(storeId, productId, request);
             return Ok(updated);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -193,8 +211,7 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var userIdValue = User.FindFirstValue("UserId");
-            Guid? userId = Guid.TryParse(userIdValue, out var parsedUserId) ? parsedUserId : null;
+            var userId = User.GetUserId();
 
             var updated = await _storeProductPriceService.UpdateStoreProductPriceAsync(storeId, productId, request.Price, userId);
             return Ok(new StoreProductPriceDto
@@ -206,7 +223,7 @@ public class StoresController : ControllerBase
                 UpdatedAt = updated.UpdatedAt
             });
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }

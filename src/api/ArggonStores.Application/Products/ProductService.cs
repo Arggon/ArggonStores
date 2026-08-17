@@ -3,6 +3,7 @@ using ArggonStores.Shared.Products;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Application.Products;
 
@@ -14,6 +15,8 @@ public class ProductService : IProductService
     private readonly IStoreProductPriceRepository _storeProductPriceRepository;
     private readonly ICategoryRepository _categoryRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IStoreProductPriceResolver _priceResolver;
+    private readonly IStockVersionService _stockVersionService;
 
     public ProductService(
         IProductRepository productRepository,
@@ -21,7 +24,9 @@ public class ProductService : IProductService
         IStoreInventoryRepository storeInventoryRepository,
         IStoreProductPriceRepository storeProductPriceRepository,
         ICategoryRepository categoryRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IStoreProductPriceResolver priceResolver,
+        IStockVersionService stockVersionService)
     {
         _productRepository = productRepository;
         _storeProductRepository = storeProductRepository;
@@ -29,6 +34,8 @@ public class ProductService : IProductService
         _storeProductPriceRepository = storeProductPriceRepository;
         _categoryRepository = categoryRepository;
         _unitOfWork = unitOfWork;
+        _priceResolver = priceResolver;
+        _stockVersionService = stockVersionService;
     }
 
     public async Task<PaginatedResponse<ProductDto>> GetProductsAsync(
@@ -70,8 +77,7 @@ public class ProductService : IProductService
             Barcode = p.Barcode,
             Name = p.Name,
             Description = p.Description,
-            Price = resolvedPrices.GetValueOrDefault(p.Id, p.Price),
-            BasePrice = p.Price,
+            Price = resolvedPrices.GetValueOrDefault(p.Id),
             UnitType = p.UnitType.ToString(),
             TaxRate = p.TaxRate,
             CategoryId = p.CategoryId,
@@ -96,19 +102,19 @@ public class ProductService : IProductService
 
     public async Task<ProductDto?> GetByBarcodeAsync(string barcode, Guid? storeId = null)
     {
-        var product = await _productRepository.GetByBarcodeAsync(barcode, storeId);
+        var product = await _productRepository.GetByBarcodeAsync(barcode);
 
         if (product is null)
             return null;
 
-        decimal resolvedPrice = product.Price;
+        decimal resolvedPrice = 0m;
         decimal stock = 0;
         int minStock = 10;
 
         if (storeId.HasValue)
         {
             var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId.Value, product.Id);
-            resolvedPrice = storePrice?.Price ?? product.Price;
+            resolvedPrice = storePrice?.Price ?? 0m;
 
             var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId.Value, product.Id);
             if (inventory != null)
@@ -124,7 +130,6 @@ public class ProductService : IProductService
             Barcode = product.Barcode,
             Name = product.Name,
             Price = resolvedPrice,
-            BasePrice = product.Price,
             UnitType = product.UnitType.ToString(),
             TaxRate = product.TaxRate,
             CategoryId = product.CategoryId,
@@ -146,15 +151,14 @@ public class ProductService : IProductService
         if (product is null)
             return null;
 
-        decimal resolvedPrice;
+        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id))
+            return null;
+
+        decimal resolvedPrice = 0m;
         if (storeId.HasValue)
         {
             var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId.Value, product.Id);
-            resolvedPrice = storePrice?.Price ?? product.Price;
-        }
-        else
-        {
-            resolvedPrice = product.Price;
+            resolvedPrice = storePrice?.Price ?? 0m;
         }
 
         return new ProductDetailDto
@@ -164,7 +168,6 @@ public class ProductService : IProductService
             Name = product.Name,
             Description = product.Description,
             Price = resolvedPrice,
-            BasePrice = product.Price,
             UnitType = product.UnitType.ToString(),
             TaxRate = product.TaxRate,
             CategoryId = product.CategoryId,
@@ -183,30 +186,25 @@ public class ProductService : IProductService
     public async Task<ProductDetailDto> CreateAsync(CreateProductRequest request, Guid? storeId = null)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
-            throw new InvalidOperationException("Product name is required.");
+            throw new DomainValidationException("Product name is required.");
 
         if (request.Price <= 0)
-            throw new InvalidOperationException("Price must be greater than zero.");
+            throw new DomainValidationException("Price must be greater than zero.");
 
         var categoryExists = await _categoryRepository.ExistsAsync(request.CategoryId);
         if (!categoryExists)
-            throw new InvalidOperationException("Category not found.");
+            throw new DomainValidationException("Category not found.");
 
         var now = DateTime.UtcNow;
-        var product = new Product
-        {
-            Id = Guid.NewGuid(),
-            Barcode = request.Barcode,
-            Name = request.Name,
-            Description = request.Description,
-            Price = request.Price,
-            UnitType = Enum.Parse<UnitType>(request.UnitType, ignoreCase: true),
-            TaxRate = request.TaxRate,
-            CategoryId = request.CategoryId,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var product = new Product(
+            Guid.NewGuid(),
+            request.Barcode,
+            request.Name,
+            request.Description,
+            Enum.Parse<UnitType>(request.UnitType, ignoreCase: true),
+            request.TaxRate,
+            request.CategoryId,
+            now);
 
         await _productRepository.AddAsync(product);
 
@@ -221,15 +219,13 @@ public class ProductService : IProductService
                 AddedAt = now
             });
 
-            await _storeInventoryRepository.AddAsync(new StoreInventory
-            {
-                Id = Guid.NewGuid(),
-                StoreId = storeId.Value,
-                ProductId = product.Id,
-                Stock = 0,
-                MinStock = 0,
-                UpdatedAt = now
-            });
+            await _storeInventoryRepository.AddAsync(new StoreInventory(
+                Guid.NewGuid(),
+                storeId.Value,
+                product.Id,
+                0m,
+                0,
+                now));
 
             await _storeProductPriceRepository.AddAsync(new StoreProductPrice
             {
@@ -245,6 +241,9 @@ public class ProductService : IProductService
 
         await _productRepository.InvalidateProductCacheAsync();
 
+        if (storeId.HasValue)
+            await _stockVersionService.BumpAsync(storeId.Value);
+
         return (await GetByIdAsync(product.Id, storeId))!;
     }
 
@@ -254,33 +253,59 @@ public class ProductService : IProductService
         if (product is null)
             return null;
 
+        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id))
+            return null;
+
         if (string.IsNullOrWhiteSpace(request.Name))
-            throw new InvalidOperationException("Product name is required.");
+            throw new DomainValidationException("Product name is required.");
 
         if (request.Price <= 0)
-            throw new InvalidOperationException("Price must be greater than zero.");
+            throw new DomainValidationException("Price must be greater than zero.");
 
-        var oldPrice = product.Price;
+        product.Update(
+            request.Barcode,
+            request.Name,
+            request.Description,
+            Enum.Parse<UnitType>(request.UnitType, ignoreCase: true),
+            request.TaxRate,
+            request.CategoryId);
 
-        product.Barcode = request.Barcode;
-        product.Name = request.Name;
-        product.Description = request.Description;
-        product.Price = request.Price;
-        product.UnitType = Enum.Parse<UnitType>(request.UnitType, ignoreCase: true);
-        product.TaxRate = request.TaxRate;
-        product.CategoryId = request.CategoryId;
-        product.UpdatedAt = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        decimal oldStorePrice = 0m;
+
+        if (storeId.HasValue)
+        {
+            var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId.Value, id);
+            if (storePrice is not null)
+            {
+                oldStorePrice = storePrice.Price;
+                storePrice.Price = request.Price;
+                storePrice.UpdatedAt = now;
+            }
+            else
+            {
+                await _storeProductPriceRepository.AddAsync(new StoreProductPrice
+                {
+                    Id = Guid.NewGuid(),
+                    StoreId = storeId.Value,
+                    ProductId = id,
+                    Price = request.Price,
+                    UpdatedAt = now
+                });
+            }
+        }
 
         await _unitOfWork.SaveChangesAsync();
 
-        if (oldPrice != request.Price)
+        if (oldStorePrice != request.Price)
         {
             await _storeProductPriceRepository.AddPriceHistoryAsync(new ProductPriceHistory
             {
                 Id = Guid.NewGuid(),
                 ProductId = id,
+                StoreId = storeId,
                 Price = request.Price,
-                ChangedAt = DateTime.UtcNow,
+                ChangedAt = now,
                 ChangedByUserId = changedByUserId
             });
             await _unitOfWork.SaveChangesAsync();
@@ -288,20 +313,32 @@ public class ProductService : IProductService
 
         await _productRepository.InvalidateProductCacheAsync();
 
+        if (storeId.HasValue)
+        {
+            await _priceResolver.InvalidatePriceCacheAsync(id, storeId);
+            await _stockVersionService.BumpAsync(storeId.Value);
+        }
+
         return await GetByIdAsync(id, storeId);
     }
 
-    public async Task<bool> SoftDeleteAsync(Guid id)
+    public async Task<bool> SoftDeleteAsync(Guid id, Guid? storeId = null)
     {
         var product = await _productRepository.GetByIdAsync(id);
         if (product is null)
             return false;
 
-        product.IsActive = false;
-        product.UpdatedAt = DateTime.UtcNow;
+        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id))
+            return false;
+
+        product.Deactivate();
 
         await _unitOfWork.SaveChangesAsync();
         await _productRepository.InvalidateProductCacheAsync();
+
+        if (storeId.HasValue)
+            await _stockVersionService.BumpAsync(storeId.Value);
+
         return true;
     }
 
@@ -314,7 +351,6 @@ public class ProductService : IProductService
             Id = p.Id,
             Barcode = p.Barcode,
             Name = p.Name,
-            Price = p.Price,
             UnitType = p.UnitType.ToString()
         }).ToList();
     }
@@ -347,8 +383,7 @@ public class ProductService : IProductService
             Id = p.Id,
             Name = p.Name,
             Barcode = p.Barcode,
-            Price = resolvedPrices.GetValueOrDefault(p.Id, p.Price),
-            BasePrice = p.Price,
+            Price = resolvedPrices.GetValueOrDefault(p.Id),
             UnitType = p.UnitType.ToString(),
             TaxRate = p.TaxRate,
             CategoryId = p.CategoryId,

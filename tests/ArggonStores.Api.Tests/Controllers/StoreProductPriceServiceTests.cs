@@ -3,6 +3,7 @@ using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
@@ -35,24 +36,8 @@ public class StoreProductPriceServiceTests
     public async Task GetPriceAsync_WithStorePrice_ReturnsStorePrice()
     {
         using var context = CreateContext();
-        var store = new Store
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Store",
-            Subdomain = "test",
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
-        var product = new Product
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Product",
-            Price = 10.00m,
-            UnitType = UnitType.Unit,
-            CategoryId = Guid.NewGuid(),
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
+        var store = new Store(Guid.NewGuid(), "Test Store", "", null, null, null, null, null, null, "test", DateTime.UtcNow);
+        var product = new Product(Guid.NewGuid(), "", "Test Product", null, UnitType.Unit, 0m, Guid.NewGuid(), DateTime.UtcNow, true);
         context.Stores.Add(store);
         context.Products.Add(product);
         context.StoreProductPrices.Add(new StoreProductPrice
@@ -72,27 +57,11 @@ public class StoreProductPriceServiceTests
     }
 
     [Fact]
-    public async Task GetPriceAsync_WithoutStorePrice_ReturnsBasePrice()
+    public async Task GetPriceAsync_WithoutStorePrice_ReturnsZero()
     {
         using var context = CreateContext();
-        var store = new Store
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Store",
-            Subdomain = "test",
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
-        var product = new Product
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Product",
-            Price = 10.00m,
-            UnitType = UnitType.Unit,
-            CategoryId = Guid.NewGuid(),
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
+        var store = new Store(Guid.NewGuid(), "Test Store", "", null, null, null, null, null, null, "test", DateTime.UtcNow);
+        var product = new Product(Guid.NewGuid(), "", "Test Product", null, UnitType.Unit, 0m, Guid.NewGuid(), DateTime.UtcNow, true);
         context.Stores.Add(store);
         context.Products.Add(product);
         await context.SaveChangesAsync();
@@ -100,31 +69,29 @@ public class StoreProductPriceServiceTests
         var resolver = new StoreProductPriceResolver(context, TestCache.Instance);
         var price = await resolver.GetPriceAsync(product.Id, store.Id);
 
-        Assert.Equal(10.00m, price);
+        Assert.Equal(0m, price);
+    }
+
+    [Fact]
+    public async Task GetPriceAsync_WithoutStore_ReturnsZero()
+    {
+        using var context = CreateContext();
+        var product = new Product(Guid.NewGuid(), "", "Test Product", null, UnitType.Unit, 0m, Guid.NewGuid(), DateTime.UtcNow, true);
+        context.Products.Add(product);
+        await context.SaveChangesAsync();
+
+        var resolver = new StoreProductPriceResolver(context, TestCache.Instance);
+        var price = await resolver.GetPriceAsync(product.Id, null);
+
+        Assert.Equal(0m, price);
     }
 
     [Fact]
     public async Task UpdateStoreProductPriceAsync_CreatesPriceAndHistory()
     {
         using var context = CreateContext();
-        var store = new Store
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Store",
-            Subdomain = "test",
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
-        var product = new Product
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Product",
-            Price = 10.00m,
-            UnitType = UnitType.Unit,
-            CategoryId = Guid.NewGuid(),
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
+        var store = new Store(Guid.NewGuid(), "Test Store", "", null, null, null, null, null, null, "test", DateTime.UtcNow);
+        var product = new Product(Guid.NewGuid(), "", "Test Product", null, UnitType.Unit, 0m, Guid.NewGuid(), DateTime.UtcNow, true);
         context.Stores.Add(store);
         context.Products.Add(product);
         context.StoreProducts.Add(new StoreProduct
@@ -143,7 +110,7 @@ public class StoreProductPriceServiceTests
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
-        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow);
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
         var userId = Guid.NewGuid();
         var result = await service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m, userId);
 
@@ -162,24 +129,8 @@ public class StoreProductPriceServiceTests
     public async Task UpdateStoreProductPriceAsync_UpdatesExistingPriceAndCreatesHistory()
     {
         using var context = CreateContext();
-        var store = new Store
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Store",
-            Subdomain = "test",
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
-        var product = new Product
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Product",
-            Price = 10.00m,
-            UnitType = UnitType.Unit,
-            CategoryId = Guid.NewGuid(),
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
+        var store = new Store(Guid.NewGuid(), "Test Store", "", null, null, null, null, null, null, "test", DateTime.UtcNow);
+        var product = new Product(Guid.NewGuid(), "", "Test Product", null, UnitType.Unit, 0m, Guid.NewGuid(), DateTime.UtcNow, true);
         context.Stores.Add(store);
         context.Products.Add(product);
         context.StoreProducts.Add(new StoreProduct
@@ -206,7 +157,7 @@ public class StoreProductPriceServiceTests
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
-        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow);
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
         var result = await service.UpdateStoreProductPriceAsync(store.Id, product.Id, 25.00m);
 
         Assert.Equal(25.00m, result.Price);
@@ -225,24 +176,8 @@ public class StoreProductPriceServiceTests
     public async Task UpdateStoreProductPriceAsync_ProductNotLinkedToStore_ThrowsException()
     {
         using var context = CreateContext();
-        var store = new Store
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Store",
-            Subdomain = "test",
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
-        var product = new Product
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Product",
-            Price = 10.00m,
-            UnitType = UnitType.Unit,
-            CategoryId = Guid.NewGuid(),
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
+        var store = new Store(Guid.NewGuid(), "Test Store", "", null, null, null, null, null, null, "test", DateTime.UtcNow);
+        var product = new Product(Guid.NewGuid(), "", "Test Product", null, UnitType.Unit, 0m, Guid.NewGuid(), DateTime.UtcNow, true);
         context.Stores.Add(store);
         context.Products.Add(product);
         await context.SaveChangesAsync();
@@ -253,9 +188,9 @@ public class StoreProductPriceServiceTests
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
-        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow);
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<DomainValidationException>(
             () => service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m));
     }
 
@@ -263,24 +198,8 @@ public class StoreProductPriceServiceTests
     public async Task GetPriceHistoryAsync_ReturnsHistoryInDescendingOrder()
     {
         using var context = CreateContext();
-        var store = new Store
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Store",
-            Subdomain = "test",
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
-        var product = new Product
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Product",
-            Price = 10.00m,
-            UnitType = UnitType.Unit,
-            CategoryId = Guid.NewGuid(),
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
+        var store = new Store(Guid.NewGuid(), "Test Store", "", null, null, null, null, null, null, "test", DateTime.UtcNow);
+        var product = new Product(Guid.NewGuid(), "", "Test Product", null, UnitType.Unit, 0m, Guid.NewGuid(), DateTime.UtcNow, true);
         context.Stores.Add(store);
         context.Products.Add(product);
         context.StoreProducts.Add(new StoreProduct
@@ -325,7 +244,7 @@ public class StoreProductPriceServiceTests
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
-        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow);
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
         var history = await service.GetPriceHistoryAsync(store.Id, product.Id);
 
         Assert.Equal(3, history.Count);
@@ -337,24 +256,8 @@ public class StoreProductPriceServiceTests
     public async Task UpdateStoreProductPriceAsync_InactiveLink_ThrowsException()
     {
         using var context = CreateContext();
-        var store = new Store
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Store",
-            Subdomain = "test",
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
-        var product = new Product
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Product",
-            Price = 10.00m,
-            UnitType = UnitType.Unit,
-            CategoryId = Guid.NewGuid(),
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
+        var store = new Store(Guid.NewGuid(), "Test Store", "", null, null, null, null, null, null, "test", DateTime.UtcNow);
+        var product = new Product(Guid.NewGuid(), "", "Test Product", null, UnitType.Unit, 0m, Guid.NewGuid(), DateTime.UtcNow, true);
         context.Stores.Add(store);
         context.Products.Add(product);
         context.StoreProducts.Add(new StoreProduct
@@ -373,29 +276,38 @@ public class StoreProductPriceServiceTests
         var storeProductRepo = new StoreProductRepository(context);
         var userRepo = new UserRepository(context);
         var uow = new UnitOfWork(context);
-        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow);
+        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
 
-        await Assert.ThrowsAsync<InvalidOperationException>(
+        await Assert.ThrowsAsync<DomainValidationException>(
             () => service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m));
     }
 
     [Fact]
-    public async Task UpdateAsync_BasePriceChange_LogsHistory()
+    public async Task UpdateAsync_WithStoreId_UpdatesStorePriceAndLogsHistory()
     {
         using var context = CreateContext();
+        var store = new Store(Guid.NewGuid(), "Test Store", "", null, null, null, null, null, null, "test", DateTime.UtcNow);
         var category = new Category { Id = Guid.NewGuid(), Name = "Test Category" };
-        var product = new Product
+        var product = new Product(Guid.NewGuid(), "", "Test Product", null, UnitType.Unit, 0m, category.Id, DateTime.UtcNow, true);
+        context.Categories.Add(category);
+        context.Stores.Add(store);
+        context.Products.Add(product);
+        context.StoreProducts.Add(new StoreProduct
         {
             Id = Guid.NewGuid(),
-            Name = "Test Product",
-            Price = 10.00m,
-            UnitType = UnitType.Unit,
-            CategoryId = category.Id,
+            StoreId = store.Id,
+            ProductId = product.Id,
             IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
-        context.Categories.Add(category);
-        context.Products.Add(product);
+            AddedAt = DateTime.UtcNow
+        });
+        context.StoreProductPrices.Add(new StoreProductPrice
+        {
+            Id = Guid.NewGuid(),
+            StoreId = store.Id,
+            ProductId = product.Id,
+            Price = 15.00m,
+            UpdatedAt = DateTime.UtcNow
+        });
         await context.SaveChangesAsync();
 
         var resolver = new StoreProductPriceResolver(context, TestCache.Instance);
@@ -405,7 +317,7 @@ public class StoreProductPriceServiceTests
         var priceRepo2 = new StoreProductPriceRepository(context);
         var categoryRepo = new CategoryRepository(context);
         var uow2 = new UnitOfWork(context);
-        var service = new ProductService(productRepo2, storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2);
+        var service = new ProductService(productRepo2, storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2, resolver, new StockVersionService(TestCache.Instance));
         var userId = Guid.NewGuid();
 
         var updated = await service.UpdateAsync(product.Id, new UpdateProductRequest
@@ -417,13 +329,18 @@ public class StoreProductPriceServiceTests
             UnitType = product.UnitType.ToString(),
             TaxRate = product.TaxRate,
             CategoryId = product.CategoryId
-        }, userId);
+        }, userId, store.Id);
 
         Assert.NotNull(updated);
         Assert.Equal(25.00m, updated.Price);
 
+        var storePrice = await context.StoreProductPrices
+            .FirstOrDefaultAsync(sp => sp.StoreId == store.Id && sp.ProductId == product.Id);
+        Assert.NotNull(storePrice);
+        Assert.Equal(25.00m, storePrice!.Price);
+
         var history = await context.ProductPriceHistories
-            .Where(h => h.ProductId == product.Id && h.StoreId == null)
+            .Where(h => h.ProductId == product.Id)
             .ToListAsync();
 
         Assert.Single(history);
@@ -435,19 +352,28 @@ public class StoreProductPriceServiceTests
     public async Task UpdateAsync_SamePrice_DoesNotLogHistory()
     {
         using var context = CreateContext();
+        var store = new Store(Guid.NewGuid(), "Test Store", "", null, null, null, null, null, null, "test", DateTime.UtcNow);
         var category = new Category { Id = Guid.NewGuid(), Name = "Test Category" };
-        var product = new Product
+        var product = new Product(Guid.NewGuid(), "", "Test Product", null, UnitType.Unit, 0m, category.Id, DateTime.UtcNow, true);
+        context.Categories.Add(category);
+        context.Stores.Add(store);
+        context.Products.Add(product);
+        context.StoreProducts.Add(new StoreProduct
         {
             Id = Guid.NewGuid(),
-            Name = "Test Product",
-            Price = 10.00m,
-            UnitType = UnitType.Unit,
-            CategoryId = category.Id,
+            StoreId = store.Id,
+            ProductId = product.Id,
             IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
-        context.Categories.Add(category);
-        context.Products.Add(product);
+            AddedAt = DateTime.UtcNow
+        });
+        context.StoreProductPrices.Add(new StoreProductPrice
+        {
+            Id = Guid.NewGuid(),
+            StoreId = store.Id,
+            ProductId = product.Id,
+            Price = 10.00m,
+            UpdatedAt = DateTime.UtcNow
+        });
         await context.SaveChangesAsync();
 
         var resolver = new StoreProductPriceResolver(context, TestCache.Instance);
@@ -457,7 +383,7 @@ public class StoreProductPriceServiceTests
         var priceRepo2 = new StoreProductPriceRepository(context);
         var categoryRepo = new CategoryRepository(context);
         var uow2 = new UnitOfWork(context);
-        var service = new ProductService(productRepo2, storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2);
+        var service = new ProductService(productRepo2, storeProductRepo2, inventoryRepo2, priceRepo2, categoryRepo, uow2, resolver, new StockVersionService(TestCache.Instance));
 
         var updated = await service.UpdateAsync(product.Id, new UpdateProductRequest
         {
@@ -468,13 +394,13 @@ public class StoreProductPriceServiceTests
             UnitType = product.UnitType.ToString(),
             TaxRate = product.TaxRate,
             CategoryId = product.CategoryId
-        });
+        }, storeId: store.Id);
 
         Assert.NotNull(updated);
         Assert.Equal("Updated Name", updated.Name);
 
         var history = await context.ProductPriceHistories
-            .Where(h => h.ProductId == product.Id && h.StoreId == null)
+            .Where(h => h.ProductId == product.Id)
             .ToListAsync();
 
         Assert.Empty(history);
@@ -485,24 +411,8 @@ public class StoreProductPriceServiceTests
     {
         using var context = CreateContext();
         var category = new Category { Id = Guid.NewGuid(), Name = "Test Category" };
-        var store = new Store
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Store",
-            Subdomain = "test",
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
-        var product = new Product
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Product",
-            Price = 10.00m,
-            UnitType = UnitType.Unit,
-            CategoryId = category.Id,
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow
-        };
+        var store = new Store(Guid.NewGuid(), "Test Store", "", null, null, null, null, null, null, "test", DateTime.UtcNow);
+        var product = new Product(Guid.NewGuid(), "", "Test Product", null, UnitType.Unit, 0m, category.Id, DateTime.UtcNow, true);
         context.Categories.Add(category);
         context.Stores.Add(store);
         context.Products.Add(product);
@@ -523,7 +433,7 @@ public class StoreProductPriceServiceTests
         var storeRepo = new StoreRepository(context);
         var prodRepo = new ProductRepository(context, TestCache.Instance);
         var uow = new UnitOfWork(context);
-        var service = new StoreProductService(spRepo, invRepo, priceRepo, storeRepo, prodRepo, uow);
+        var service = new StoreProductService(spRepo, invRepo, priceRepo, storeRepo, prodRepo, uow, new StockVersionService(TestCache.Instance));
 
         var result = await service.SelectProductsAsync(store.Id, new SelectProductsRequest
         {
@@ -535,7 +445,7 @@ public class StoreProductPriceServiceTests
         var priceRow = await context.StoreProductPrices
             .FirstOrDefaultAsync(sp => sp.StoreId == store.Id && sp.ProductId == product.Id);
         Assert.NotNull(priceRow);
-        Assert.Equal(10.00m, priceRow.Price);
+        Assert.Equal(0m, priceRow.Price);
 
         var inventoryRow = await context.StoreInventories
             .FirstOrDefaultAsync(si => si.StoreId == store.Id && si.ProductId == product.Id);

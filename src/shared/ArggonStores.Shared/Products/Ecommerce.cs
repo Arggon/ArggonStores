@@ -13,8 +13,6 @@ public record StorefrontProductDto
     public string? Description { get; init; }
     /// <summary>Current selling price.</summary>
     public decimal Price { get; init; }
-    /// <summary>Original or base price before discounts.</summary>
-    public decimal? BasePrice { get; init; }
     /// <summary>Tax rate applied to the product.</summary>
     public decimal TaxRate { get; init; }
     /// <summary>Unit of measure for the product.</summary>

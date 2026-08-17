@@ -1,0 +1,303 @@
+using ArggonStores.Application.Payments;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
+using Moq;
+
+namespace ArggonStores.Tests.Services;
+
+public class PaymentServiceUnitTests
+{
+    private static readonly Guid OrderId = Guid.NewGuid();
+    private static readonly Guid StoreId = Guid.NewGuid();
+    private static readonly Guid ProductId = Guid.NewGuid();
+    private const string InitPoint = "https://sandbox.mercadopago.com.ar/checkout/v1/redirect?pref=pref-123";
+    private const string PreferenceId = "pref-123";
+
+    private static PaymentService CreateService(
+        out Mock<IPaymentTransactionRepository> transactionRepository,
+        out Mock<IUserRepository> userRepository,
+        out Mock<IUnitOfWork> unitOfWork,
+        out Mock<IMercadoPagoGateway> gateway)
+    {
+        transactionRepository = new Mock<IPaymentTransactionRepository>();
+        userRepository = new Mock<IUserRepository>();
+        unitOfWork = new Mock<IUnitOfWork>();
+        gateway = new Mock<IMercadoPagoGateway>();
+
+        gateway
+            .Setup(g => g.CreatePreferenceAsync(It.IsAny<MercadoPagoPreferenceRequest>()))
+            .ReturnsAsync(new MercadoPagoPreferenceResult { InitPoint = InitPoint, PreferenceId = PreferenceId });
+        gateway
+            .Setup(g => g.ProcessCardPaymentAsync(It.IsAny<MercadoPagoCardPaymentRequest>()))
+            .ReturnsAsync(new MercadoPagoCardPaymentResult());
+
+        return new PaymentService(
+            transactionRepository.Object,
+            userRepository.Object,
+            unitOfWork.Object,
+            gateway.Object);
+    }
+
+    private static EcommerceOrder BuildOrder()
+    {
+        var order = new EcommerceOrder(
+            OrderId,
+            StoreId,
+            Guid.NewGuid(),
+            "order-token",
+            "Jane Doe",
+            "jane@example.com",
+            null,
+            FulfillmentMethod.Delivery,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            100m,
+            10m,
+            110m,
+            DateTime.UtcNow);
+        order.Items =
+        [
+            new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Milk", "1234567890", 10m, 2m, 0.21m, 20m, 4.20m, 24.20m)
+        ];
+        return order;
+    }
+
+    // ── CreatePaymentPreferenceAsync ─────────────────────────────────
+
+    [Fact]
+    public async Task CreatePaymentPreference_NoExistingTransaction_CreatesAndStoresPendingTransaction()
+    {
+        var service = CreateService(out var transactionRepository, out _, out var unitOfWork, out _);
+
+        transactionRepository
+            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PaymentTransaction?)null);
+
+        var order = BuildOrder();
+
+        var result = await service.CreatePaymentPreferenceAsync(OrderId, order);
+
+        Assert.Equal(InitPoint, result.InitPoint);
+        Assert.Equal(PreferenceId, result.PreferenceId);
+
+        transactionRepository.Verify(r => r.AddAsync(It.Is<PaymentTransaction>(t =>
+            t.EcommerceOrderId == OrderId &&
+            t.Provider == "MercadoPago" &&
+            t.Amount == 110m &&
+            t.Status == PaymentStatus.Pending &&
+            t.ProviderReference == PreferenceId), It.IsAny<CancellationToken>()), Times.Once);
+        unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreatePaymentPreference_ExistingPendingTransaction_UpdatesProviderReferenceWithoutDuplicating()
+    {
+        var service = CreateService(out var transactionRepository, out _, out _, out _);
+
+        var existing = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow);
+        transactionRepository
+            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var order = BuildOrder();
+
+        var result = await service.CreatePaymentPreferenceAsync(OrderId, order);
+
+        Assert.Equal(PreferenceId, result.PreferenceId);
+        Assert.Equal(PreferenceId, existing.ProviderReference);
+        transactionRepository.Verify(r => r.AddAsync(It.IsAny<PaymentTransaction>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task CreatePaymentPreference_PaidOrder_Throws()
+    {
+        var service = CreateService(out var transactionRepository, out _, out _, out _);
+
+        var paid = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Paid, DateTime.UtcNow);
+        transactionRepository
+            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(paid);
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            service.CreatePaymentPreferenceAsync(OrderId, BuildOrder()));
+        Assert.Equal("Cannot create payment preference for a paid order.", ex.Message);
+    }
+
+    [Fact]
+    public async Task CreatePaymentPreference_BuildsPreferenceItemsFromOrder()
+    {
+        var service = CreateService(out var transactionRepository, out _, out _, out var gateway);
+
+        transactionRepository
+            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PaymentTransaction?)null);
+
+        var order = BuildOrder();
+
+        await service.CreatePaymentPreferenceAsync(OrderId, order);
+
+        gateway.Verify(g => g.CreatePreferenceAsync(It.Is<MercadoPagoPreferenceRequest>(r =>
+            r.ExternalReference == OrderId.ToString() &&
+            r.Items.Count == 1 &&
+            r.Items[0].ExternalId == "1234567890" &&
+            r.Items[0].Title == "Milk" &&
+            r.Items[0].UnitPrice == 10m &&
+            r.Items[0].Quantity == 2)), Times.Once);
+    }
+
+    // ── CreatePosPaymentPreferenceAsync ──────────────────────────────
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(-5)]
+    public async Task CreatePosPaymentPreference_NonPositiveAmount_Throws(decimal amount)
+    {
+        var service = CreateService(out _, out _, out _, out _);
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            service.CreatePosPaymentPreferenceAsync(amount, "sale-1", Guid.NewGuid()));
+        Assert.Equal("Amount must be greater than zero.", ex.Message);
+    }
+
+    [Fact]
+    public async Task CreatePosPaymentPreference_WithoutUser_UsesDefaultPayerName()
+    {
+        var service = CreateService(out _, out var userRepository, out _, out var gateway);
+
+        var userId = Guid.NewGuid();
+        userRepository
+            .Setup(r => r.GetByIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((User?)null);
+
+        var result = await service.CreatePosPaymentPreferenceAsync(150.75m, "sale-1", userId);
+
+        Assert.Equal(InitPoint, result.InitPoint);
+        gateway.Verify(g => g.CreatePreferenceAsync(It.Is<MercadoPagoPreferenceRequest>(r =>
+            r.PayerFirstName == "Cliente" &&
+            r.PayerSurname == "POS" &&
+            r.ExternalReference == "sale-1" &&
+            r.Items.Count == 1 &&
+            r.Items[0].UnitPrice == 150.75m)), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreatePosPaymentPreference_WithUser_SplitsFullNameIntoPayerFields()
+    {
+        var service = CreateService(out _, out var userRepository, out _, out var gateway);
+
+        var userId = Guid.NewGuid();
+        userRepository
+            .Setup(r => r.GetByIdAsync(userId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new User { Id = userId, FullName = "Juan Perez Lopez" });
+
+        await service.CreatePosPaymentPreferenceAsync(100m, "sale-2", userId);
+
+        gateway.Verify(g => g.CreatePreferenceAsync(It.Is<MercadoPagoPreferenceRequest>(r =>
+            r.PayerFirstName == "Juan" &&
+            r.PayerSurname == "Perez Lopez")), Times.Once);
+    }
+
+    [Fact]
+    public async Task CreatePosPaymentPreference_BlankExternalReference_GeneratesGuidReference()
+    {
+        var service = CreateService(out _, out _, out _, out var gateway);
+
+        MercadoPagoPreferenceRequest? captured = null;
+        gateway
+            .Setup(g => g.CreatePreferenceAsync(It.IsAny<MercadoPagoPreferenceRequest>()))
+            .Callback<MercadoPagoPreferenceRequest>(r => captured = r)
+            .ReturnsAsync(new MercadoPagoPreferenceResult { InitPoint = InitPoint, PreferenceId = PreferenceId });
+
+        await service.CreatePosPaymentPreferenceAsync(80m, "   ", Guid.NewGuid());
+
+        Assert.NotNull(captured);
+        Assert.False(string.IsNullOrWhiteSpace(captured.ExternalReference));
+        Assert.True(Guid.TryParse(captured.ExternalReference, out _));
+    }
+
+    // ── ProcessCardPaymentAsync ──────────────────────────────────────
+
+    [Fact]
+    public async Task ProcessCardPayment_GatewaySuccess_ReturnsGatewayOutcome()
+    {
+        var service = CreateService(out _, out _, out _, out var gateway);
+
+        gateway
+            .Setup(g => g.ProcessCardPaymentAsync(It.IsAny<MercadoPagoCardPaymentRequest>()))
+            .ReturnsAsync(new MercadoPagoCardPaymentResult { Success = true, PaymentId = 42, StatusDetail = "approved", ErrorMessage = null });
+
+        var result = await service.ProcessCardPaymentAsync("tok_123", "visa", 3, null, "buyer@example.com", 99.90m, "sale-ref");
+
+        Assert.True(result.Success);
+        Assert.Equal(42, result.PaymentId);
+        Assert.Equal("approved", result.StatusDetail);
+        Assert.Null(result.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task ProcessCardPayment_GatewayFailure_ReturnsFailureWithMessage()
+    {
+        var service = CreateService(out _, out _, out _, out var gateway);
+
+        gateway
+            .Setup(g => g.ProcessCardPaymentAsync(It.IsAny<MercadoPagoCardPaymentRequest>()))
+            .ReturnsAsync(new MercadoPagoCardPaymentResult { Success = false, PaymentId = null, StatusDetail = null, ErrorMessage = "insufficient funds" });
+
+        var result = await service.ProcessCardPaymentAsync("tok_999", "master", 1, null, "buyer@example.com", 50m, "sale-ref");
+
+        Assert.False(result.Success);
+        Assert.Null(result.PaymentId);
+        Assert.Null(result.StatusDetail);
+        Assert.Equal("insufficient funds", result.ErrorMessage);
+    }
+
+    [Fact]
+    public async Task ProcessCardPayment_ForwardsRequestFieldsToGateway()
+    {
+        var service = CreateService(out _, out _, out _, out var gateway);
+
+        await service.ProcessCardPaymentAsync("tok_abc", "amex", 6, "issuer-1", "buyer@example.com", 250m, "sale-ref-42");
+
+        gateway.Verify(g => g.ProcessCardPaymentAsync(It.Is<MercadoPagoCardPaymentRequest>(r =>
+            r.Token == "tok_abc" &&
+            r.PaymentMethodId == "amex" &&
+            r.Installments == 6 &&
+            r.IssuerId == "issuer-1" &&
+            r.PayerEmail == "buyer@example.com" &&
+            r.Amount == 250m &&
+            r.ExternalReference == "sale-ref-42")), Times.Once);
+    }
+
+    // ── GetPublicKey / GetTransactionByOrderIdAsync ──────────────────
+
+    [Fact]
+    public void GetPublicKey_ReturnsGatewayPublicKey()
+    {
+        var service = CreateService(out _, out _, out _, out var gateway);
+
+        gateway.Setup(g => g.GetPublicKey()).Returns("APP_USR-123");
+
+        Assert.Equal("APP_USR-123", service.GetPublicKey());
+    }
+
+    [Fact]
+    public async Task GetTransactionByOrderId_ReturnsRepositoryResult()
+    {
+        var service = CreateService(out var transactionRepository, out _, out _, out _);
+
+        var transaction = new PaymentTransaction(Guid.NewGuid(), OrderId, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow);
+        transactionRepository
+            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(transaction);
+
+        var result = await service.GetTransactionByOrderIdAsync(OrderId);
+
+        Assert.Same(transaction, result);
+    }
+}

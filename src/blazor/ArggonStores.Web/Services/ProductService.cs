@@ -8,12 +8,20 @@ public class ProductService : IProductService
 {
     private readonly IApiClient _apiClient;
     private readonly IQueryCacheService _cache;
+    private readonly IStockVersionService _stockVersionService;
+    private readonly IAuthState _authState;
+    private readonly IBroadcastChannelService _broadcastChannel;
 
-    public ProductService(IApiClient apiClient, IQueryCacheService cache)
+    public ProductService(IApiClient apiClient, IQueryCacheService cache, IStockVersionService stockVersionService, IAuthState authState, IBroadcastChannelService broadcastChannel)
     {
         _apiClient = apiClient;
         _cache = cache;
+        _stockVersionService = stockVersionService;
+        _authState = authState;
+        _broadcastChannel = broadcastChannel;
     }
+
+    private Guid? CurrentStoreId => Guid.TryParse(_authState.StoreId, out var storeId) ? storeId : null;
 
     private static readonly QueryOptions ProductListOptions = new()
     {
@@ -29,68 +37,76 @@ public class ProductService : IProductService
         RetryCount = 2,
     };
 
-    public Task<QueryResult<PaginatedResponse<ProductDto>>> GetProductsAsync(
+    public async Task<QueryResult<PaginatedResponse<ProductDto>>> GetProductsAsync(
         int page = 1, int pageSize = 20, string? search = null, string? categoryId = null)
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
         if (!string.IsNullOrEmpty(categoryId)) query += $"&categoryId={categoryId}";
-        var key = QueryKeys.Products(new { page, pageSize, search, categoryId });
-        return _cache.GetOrFetchAsync(key,
+        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var key = QueryKeys.Products(new { page, pageSize, search, categoryId, storeId = CurrentStoreId }, version);
+        return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<PaginatedResponse<ProductDto>>("/api/products" + query),
             ProductListOptions);
     }
 
-    public Task<QueryResult<ProductDto>> GetProductByBarcodeAsync(string barcode)
+    public async Task<QueryResult<ProductDto>> GetProductByBarcodeAsync(string barcode)
     {
-        var key = QueryKeys.ProductByBarcode(barcode);
-        return _cache.GetOrFetchAsync(key,
+        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var key = QueryKeys.ProductByBarcode(barcode, CurrentStoreId, version);
+        return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<ProductDto>($"/api/products/barcode/{Uri.EscapeDataString(barcode)}"),
             new QueryOptions { StaleTime = TimeSpan.FromSeconds(30), RetryCount = 3 });
     }
 
-    public Task<QueryResult<ProductDto>> GetProductAsync(Guid id)
+    public async Task<QueryResult<ProductDto>> GetProductAsync(Guid id)
     {
-        var key = QueryKeys.Product(id);
-        return _cache.GetOrFetchAsync(key,
+        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var key = QueryKeys.Product(id, CurrentStoreId, version);
+        return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<ProductDto>($"/api/products/{id}"),
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
     }
 
-    public Task<QueryResult<List<ProductDto>>> GetTopSellingAsync()
+    public async Task<QueryResult<List<ProductDto>>> GetTopSellingAsync()
     {
-        var key = QueryKeys.TopSelling();
-        return _cache.GetOrFetchAsync(key,
+        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var key = QueryKeys.TopSelling(CurrentStoreId, version);
+        return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<List<ProductDto>>("/api/products/top-selling"),
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 });
     }
 
-    public Task<QueryResult<List<ProductDto>>> GetCatalogAsync()
+    public async Task<QueryResult<List<ProductDto>>> GetCatalogAsync()
     {
-        var key = QueryKeys.Catalog();
-        return _cache.GetOrFetchAsync(key,
+        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var key = QueryKeys.Catalog(version);
+        return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<List<ProductDto>>("/api/products/catalog"),
             CatalogOptions);
     }
 
-    public Task<ProductDetailDto> CreateProductAsync(CreateProductRequest request)
+    public async Task<ProductDetailDto> CreateProductAsync(CreateProductRequest request)
     {
-        _cache.InvalidateByPrefix("products");
-        return _apiClient.PostAsync<ProductDetailDto>("/api/products", request);
+        var result = await _apiClient.PostAsync<ProductDetailDto>("/api/products", request);
+        _stockVersionService.Invalidate(CurrentStoreId);
+        await _broadcastChannel.PostMessageAsync("stock-changed");
+        return result;
     }
 
-    public Task<ProductDetailDto> UpdateProductAsync(Guid id, UpdateProductRequest request)
+    public async Task<ProductDetailDto> UpdateProductAsync(Guid id, UpdateProductRequest request)
     {
-        _cache.InvalidateByPrefix("products");
-        _cache.Remove(QueryKeys.Product(id));
-        return _apiClient.PutAsync<ProductDetailDto>($"/api/products/{id}", request);
+        var result = await _apiClient.PutAsync<ProductDetailDto>($"/api/products/{id}", request);
+        _stockVersionService.Invalidate(CurrentStoreId);
+        await _broadcastChannel.PostMessageAsync("stock-changed");
+        return result;
     }
 
-    public Task DeleteProductAsync(Guid id)
+    public async Task DeleteProductAsync(Guid id)
     {
-        _cache.InvalidateByPrefix("products");
-        _cache.Remove(QueryKeys.Product(id));
-        return _apiClient.DeleteAsync($"/api/products/{id}");
+        await _apiClient.DeleteAsync($"/api/products/{id}");
+        _stockVersionService.Invalidate(CurrentStoreId);
+        await _broadcastChannel.PostMessageAsync("stock-changed");
     }
 }
 

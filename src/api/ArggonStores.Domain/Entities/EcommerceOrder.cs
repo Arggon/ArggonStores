@@ -1,64 +1,307 @@
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Domain.Entities;
 
 public class EcommerceOrder
 {
-    public Guid Id { get; set; }
-    public Guid? StoreId { get; set; }
-    public Guid SourceCartId { get; set; }
-    public string CustomerName { get; set; } = string.Empty;
-    public string CustomerEmail { get; set; } = string.Empty;
-    public string? CustomerPhone { get; set; }
-    public FulfillmentMethod FulfillmentMethod { get; set; }
-    public string? ShippingAddressLine1 { get; set; }
-    public string? ShippingAddressLine2 { get; set; }
-    public string? City { get; set; }
-    public string? StateOrProvince { get; set; }
-    public string? PostalCode { get; set; }
-    public string? Notes { get; set; }
-    public string? OrderToken { get; set; }
-    public decimal SubTotal { get; set; }
-    public decimal TaxTotal { get; set; }
-    public decimal Total { get; set; }
-    public EcommerceOrderStatus Status { get; set; }
-    public PaymentStatus PaymentStatus { get; set; }
-    public DateTime CreatedAt { get; set; }
-    public DateTime UpdatedAt { get; set; }
-    public DateTime? PaidAt { get; set; }
-    public string? ProcessedBy { get; set; }
+    public EcommerceOrder()
+    {
+    }
+
+    internal EcommerceOrder(Guid? storeId, EcommerceOrderStatus status)
+    {
+        StoreId = storeId;
+        Status = status;
+        PaymentStatus = status == EcommerceOrderStatus.Paid ? PaymentStatus.Paid : PaymentStatus.Pending;
+    }
+
+    public EcommerceOrder(
+        Guid id,
+        Guid? storeId,
+        Guid sourceCartId,
+        string orderToken,
+        string customerName,
+        string customerEmail,
+        string? customerPhone,
+        FulfillmentMethod fulfillmentMethod,
+        string? shippingAddressLine1,
+        string? shippingAddressLine2,
+        string? city,
+        string? stateOrProvince,
+        string? postalCode,
+        string? notes,
+        decimal subTotal,
+        decimal taxTotal,
+        decimal total,
+        DateTime createdAt,
+        EcommerceOrderStatus status = EcommerceOrderStatus.PendingPayment,
+        PaymentStatus paymentStatus = PaymentStatus.Pending,
+        DateTime? paidAt = null,
+        DateTime? updatedAt = null)
+    {
+        Id = id;
+        StoreId = storeId;
+        SourceCartId = sourceCartId;
+        OrderToken = orderToken;
+        CustomerName = customerName;
+        CustomerEmail = customerEmail;
+        CustomerPhone = customerPhone;
+        FulfillmentMethod = fulfillmentMethod;
+        ShippingAddressLine1 = shippingAddressLine1;
+        ShippingAddressLine2 = shippingAddressLine2;
+        City = city;
+        StateOrProvince = stateOrProvince;
+        PostalCode = postalCode;
+        Notes = notes;
+        SubTotal = subTotal;
+        TaxTotal = taxTotal;
+        Total = total;
+        CreatedAt = createdAt;
+        UpdatedAt = updatedAt ?? createdAt;
+        Status = status;
+        PaymentStatus = paymentStatus;
+        PaidAt = paidAt;
+    }
+
+    public Guid Id { get; private set; }
+    public Guid? StoreId { get; private set; }
+    public Guid SourceCartId { get; private set; }
+    public string CustomerName { get; private set; } = string.Empty;
+    public string CustomerEmail { get; private set; } = string.Empty;
+    public string? CustomerPhone { get; private set; }
+    public FulfillmentMethod FulfillmentMethod { get; private set; }
+    public string? ShippingAddressLine1 { get; private set; }
+    public string? ShippingAddressLine2 { get; private set; }
+    public string? City { get; private set; }
+    public string? StateOrProvince { get; private set; }
+    public string? PostalCode { get; private set; }
+    public string? Notes { get; private set; }
+    public string? OrderToken { get; private set; }
+    public decimal SubTotal { get; private set; }
+    public decimal TaxTotal { get; private set; }
+    public decimal Total { get; private set; }
+    public EcommerceOrderStatus Status { get; private set; }
+    public PaymentStatus PaymentStatus { get; private set; }
+    public DateTime CreatedAt { get; private set; }
+    public DateTime UpdatedAt { get; private set; }
+    public DateTime? PaidAt { get; private set; }
+    public string? ProcessedBy { get; private set; }
     public ICollection<EcommerceOrderItem> Items { get; set; } = [];
     public ICollection<PaymentTransaction> PaymentTransactions { get; set; } = [];
+
+    public void TransitionTo(EcommerceOrderStatus newStatus)
+    {
+        if (!IsValidOrderStatusTransition(Status, newStatus))
+        {
+            throw new InvalidStatusException($"Invalid status transition from {Status} to {newStatus}");
+        }
+
+        if (newStatus == EcommerceOrderStatus.Paid && Status != EcommerceOrderStatus.Paid)
+        {
+            if (StoreId is null)
+            {
+                throw new DomainValidationException("Order must be associated with a store to be paid.");
+            }
+
+            PaymentStatus = PaymentStatus.Paid;
+            PaidAt = DateTime.UtcNow;
+        }
+
+        if (newStatus == EcommerceOrderStatus.Cancelled
+            && (Status == EcommerceOrderStatus.Paid || Status == EcommerceOrderStatus.Fulfilled))
+        {
+            PaymentStatus = PaymentStatus.Refunded;
+        }
+
+        Status = newStatus;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void ApplyPaymentStatus(PaymentStatus paymentStatus, DateTime? completedAt = null, string? providerReference = null, string? providerInitPoint = null)
+    {
+        if (Status is EcommerceOrderStatus.Cancelled or EcommerceOrderStatus.Fulfilled)
+        {
+            throw new DomainValidationException("Cannot update payment status for an order that is already cancelled or fulfilled");
+        }
+
+        if (Status == EcommerceOrderStatus.Paid && paymentStatus != PaymentStatus.Paid)
+        {
+            throw new DomainValidationException("Paid orders cannot be moved to a non-paid payment status.");
+        }
+
+        if (paymentStatus == PaymentStatus.Paid)
+        {
+            var wasPaid = Status == EcommerceOrderStatus.Paid;
+            if (!wasPaid)
+            {
+                if (StoreId is null)
+                {
+                    throw new DomainValidationException("Order must be associated with a store to be paid.");
+                }
+
+                Status = EcommerceOrderStatus.Paid;
+                PaymentStatus = PaymentStatus.Paid;
+                PaidAt = completedAt ?? DateTime.UtcNow;
+            }
+
+            UpdatedAt = DateTime.UtcNow;
+        }
+        else
+        {
+            var mapped = MapOrderStatus(paymentStatus);
+            PaymentStatus = paymentStatus;
+            Status = mapped;
+            UpdatedAt = DateTime.UtcNow;
+        }
+    }
+
+    public void SetProcessedBy(string? processedBy)
+    {
+        ProcessedBy = processedBy;
+    }
+
+    private static bool IsValidOrderStatusTransition(EcommerceOrderStatus currentStatus, EcommerceOrderStatus newStatus)
+    {
+        if (currentStatus == newStatus)
+        {
+            return true;
+        }
+
+        return currentStatus switch
+        {
+            EcommerceOrderStatus.PendingPayment => newStatus is EcommerceOrderStatus.Paid or EcommerceOrderStatus.Cancelled,
+            EcommerceOrderStatus.Paid => newStatus is EcommerceOrderStatus.Fulfilled or EcommerceOrderStatus.Cancelled,
+            EcommerceOrderStatus.Fulfilled => newStatus == EcommerceOrderStatus.Cancelled,
+            EcommerceOrderStatus.Cancelled => false,
+            _ => false
+        };
+    }
+
+    private static EcommerceOrderStatus MapOrderStatus(PaymentStatus paymentStatus)
+    {
+        return paymentStatus switch
+        {
+            PaymentStatus.Paid => EcommerceOrderStatus.Paid,
+            PaymentStatus.Failed => EcommerceOrderStatus.Failed,
+            PaymentStatus.Pending => EcommerceOrderStatus.PendingPayment,
+            _ => throw new InvalidStatusException("Unsupported payment status value.")
+        };
+    }
 }
 
 public class EcommerceOrderItem
 {
-    public Guid Id { get; set; }
-    public Guid EcommerceOrderId { get; set; }
-    public Guid ProductId { get; set; }
-    public string ProductName { get; set; } = string.Empty;
-    public string Barcode { get; set; } = string.Empty;
-    public decimal UnitPrice { get; set; }
-    public decimal Quantity { get; set; }
-    public decimal TaxRate { get; set; }
-    public decimal LineSubTotal { get; set; }
-    public decimal LineTaxTotal { get; set; }
-    public decimal LineTotal { get; set; }
+    public EcommerceOrderItem()
+    {
+    }
+
+    public EcommerceOrderItem(
+        Guid id,
+        Guid productId,
+        string productName,
+        string barcode,
+        decimal unitPrice,
+        decimal quantity,
+        decimal taxRate,
+        decimal lineSubTotal,
+        decimal lineTaxTotal,
+        decimal lineTotal)
+    {
+        if (quantity <= 0)
+        {
+            throw new DomainValidationException("Quantity must be greater than zero.");
+        }
+
+        Id = id;
+        ProductId = productId;
+        ProductName = productName;
+        Barcode = barcode;
+        UnitPrice = unitPrice;
+        Quantity = quantity;
+        TaxRate = taxRate;
+        LineSubTotal = lineSubTotal;
+        LineTaxTotal = lineTaxTotal;
+        LineTotal = lineTotal;
+    }
+
+    public Guid Id { get; private set; }
+    public Guid EcommerceOrderId { get; private set; }
+    public Guid ProductId { get; private set; }
+    public string ProductName { get; private set; } = string.Empty;
+    public string Barcode { get; private set; } = string.Empty;
+    public decimal UnitPrice { get; private set; }
+    public decimal Quantity { get; private set; }
+    public decimal TaxRate { get; private set; }
+    public decimal LineSubTotal { get; private set; }
+    public decimal LineTaxTotal { get; private set; }
+    public decimal LineTotal { get; private set; }
 
     public EcommerceOrder Order { get; set; } = null!;
 }
 
 public class PaymentTransaction
 {
-    public Guid Id { get; set; }
-    public Guid EcommerceOrderId { get; set; }
-    public string Provider { get; set; } = string.Empty;
-    public string? ProviderReference { get; set; }
-    public string? ProviderInitPoint { get; set; }
-    public decimal Amount { get; set; }
-    public PaymentStatus Status { get; set; }
-    public DateTime CreatedAt { get; set; }
-    public DateTime? CompletedAt { get; set; }
+    public PaymentTransaction()
+    {
+    }
+
+    public PaymentTransaction(
+        Guid id,
+        Guid ecommerceOrderId,
+        string provider,
+        decimal amount,
+        PaymentStatus status,
+        DateTime createdAt,
+        string? providerReference = null,
+        string? providerInitPoint = null,
+        DateTime? completedAt = null)
+    {
+        Id = id;
+        EcommerceOrderId = ecommerceOrderId;
+        Provider = provider;
+        Amount = amount;
+        Status = status;
+        CreatedAt = createdAt;
+        ProviderReference = providerReference;
+        ProviderInitPoint = providerInitPoint;
+        CompletedAt = completedAt;
+    }
+
+    public PaymentTransaction(
+        Guid id,
+        string provider,
+        decimal amount,
+        PaymentStatus status,
+        DateTime createdAt,
+        string? providerReference = null,
+        string? providerInitPoint = null,
+        DateTime? completedAt = null)
+        : this(id, default, provider, amount, status, createdAt, providerReference, providerInitPoint, completedAt)
+    {
+    }
+
+    public Guid Id { get; private set; }
+    public Guid EcommerceOrderId { get; private set; }
+    public string Provider { get; private set; } = string.Empty;
+    public string? ProviderReference { get; private set; }
+    public string? ProviderInitPoint { get; private set; }
+    public decimal Amount { get; private set; }
+    public PaymentStatus Status { get; private set; }
+    public DateTime CreatedAt { get; private set; }
+    public DateTime? CompletedAt { get; private set; }
 
     public EcommerceOrder Order { get; set; } = null!;
+
+    public void UpdatePaymentStatus(PaymentStatus status, string? providerReference, DateTime? completedAt)
+    {
+        Status = status;
+        ProviderReference = string.IsNullOrWhiteSpace(providerReference) ? ProviderReference : providerReference.Trim();
+        CompletedAt = status == PaymentStatus.Pending ? null : completedAt;
+    }
+
+    public void SetProviderReference(string providerReference)
+    {
+        ProviderReference = providerReference;
+    }
 }

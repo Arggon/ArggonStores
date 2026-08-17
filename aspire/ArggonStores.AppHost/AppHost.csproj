@@ -19,6 +19,7 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\api\ArggonStores.Api\ArggonStores.Api.csproj" />
     <ProjectReference Include="..\..\src\blazor\ArggonStores.Web\ArggonStores.Web.csproj" />
+    <ProjectReference Include="..\..\scripts\ArggonStores.DbScripts\ArggonStores.DbScripts.csproj" />
     <ProjectReference Include="..\ArggonStores.ServiceDefaults\ArggonStores.ServiceDefaults.csproj" />
   </ItemGroup>
 

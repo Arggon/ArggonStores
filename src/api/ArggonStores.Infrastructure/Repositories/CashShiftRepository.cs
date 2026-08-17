@@ -1,0 +1,51 @@
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArggonStores.Infrastructure.Repositories;
+
+public class CashShiftRepository : Repository<CashShift>, ICashShiftRepository
+{
+    public CashShiftRepository(PosDbContext context) : base(context) { }
+
+    public async Task<CashShift?> GetOpenShiftByCashierAsync(Guid cashierId, CancellationToken cancellationToken = default)
+    {
+        return await _context.CashShifts
+            .Include(cs => cs.Transactions)
+            .FirstOrDefaultAsync(cs => cs.CashierId == cashierId && cs.Status == CashShiftStatus.Open, cancellationToken);
+    }
+
+    public async Task<List<CashShift>> GetShiftsByStoreAsync(Guid storeId, int page, int pageSize, Guid? cashierId = null, DateTime? from = null, DateTime? to = null, CancellationToken cancellationToken = default)
+    {
+        return await _context.CashShifts
+            .Include(cs => cs.Cashier)
+            .Where(cs => cs.StoreId == storeId
+                && (!cashierId.HasValue || cs.CashierId == cashierId.Value)
+                && (!from.HasValue || cs.OpenedAt >= from.Value)
+                && (!to.HasValue || cs.OpenedAt <= to.Value))
+            .OrderByDescending(cs => cs.OpenedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<int> GetShiftCountByStoreAsync(Guid storeId, Guid? cashierId = null, DateTime? from = null, DateTime? to = null, CancellationToken cancellationToken = default)
+    {
+        return await _context.CashShifts
+            .CountAsync(cs => cs.StoreId == storeId
+                && (!cashierId.HasValue || cs.CashierId == cashierId.Value)
+                && (!from.HasValue || cs.OpenedAt >= from.Value)
+                && (!to.HasValue || cs.OpenedAt <= to.Value), cancellationToken);
+    }
+
+    public async Task<CashShift?> GetBySaleReferenceAsync(Guid saleId, CancellationToken cancellationToken = default)
+    {
+        return await _context.CashTransactions
+            .Include(ct => ct.CashShift)
+            .Where(ct => ct.ReferenceType == "Sale" && ct.ReferenceId == saleId)
+            .Select(ct => ct.CashShift)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+}

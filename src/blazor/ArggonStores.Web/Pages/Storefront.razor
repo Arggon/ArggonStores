@@ -170,10 +170,20 @@ else
                                     <p class="text-sm text-on-surface-variant">@(product.Description ?? "Disponible")</p>
                                     <div class="mt-4 flex items-center justify-between">
                                         <span class="text-xl font-bold font-headline text-primary">@FormatMoney(product.Price)/@GetUnitLabel(product.UnitType)</span>
-                                        <button type="button" @onclick="() => AddToCart(product)" @onclick:stopPropagation class="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-300 hover:scale-105" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
-                                            <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
-                                            Agregar
-                                        </button>
+                                        @if (product.InStock)
+                                        {
+                                            <button type="button" @onclick="() => AddToCart(product)" @onclick:stopPropagation class="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-300 hover:scale-105" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                                                <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
+                                                Agregar
+                                            </button>
+                                        }
+                                        else
+                                        {
+                                            <span class="flex items-center gap-2 rounded-xl bg-surface-container-high px-4 py-2 text-sm font-semibold text-on-surface-variant">
+                                                <span class="material-symbols-outlined" style="font-size: 1rem;">block</span>
+                                                Agotado
+                                            </span>
+                                        }
                                     </div>
                                 </article>
                             }
@@ -383,7 +393,6 @@ else
                                 TaxRate = item.TaxRate ?? currentPageProduct?.TaxRate ?? 0,
                                 UnitType = item.UnitType ?? currentPageProduct?.UnitType ?? "Unit",
                                 Description = currentPageProduct?.Description,
-                                BasePrice = currentPageProduct?.BasePrice,
                                 CategoryName = currentPageProduct?.CategoryName,
                                 AvailableStock = currentPageProduct?.AvailableStock ?? 0,
                                 InStock = currentPageProduct?.InStock ?? true
@@ -538,6 +547,11 @@ else
 
     private async Task AddToCart(StorefrontProductDto product)
     {
+        if (!product.InStock)
+        {
+            return;
+        }
+
         var step = product.UnitType == "Weight" ? 0.5m : 1m;
         var existingItem = cartItems.FirstOrDefault(i => i.Product.Id == product.Id);
         

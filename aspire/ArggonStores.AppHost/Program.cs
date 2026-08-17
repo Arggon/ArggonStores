@@ -1,3 +1,6 @@
+using Aspire.Hosting.Azure.AppContainers;
+using Azure.Provisioning.AppContainers;
+
 var builder = DistributedApplication.CreateBuilder(args);
 
 // ═══════════════════════════════════════════
@@ -40,6 +43,17 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithReference(storesDb)
     .WaitFor(storesDb)
     .WithHttpHealthCheck("/health/ready")
+    .PublishAsAzureContainerApp((_, containerApp) =>
+    {
+        // Cost optimization: scale-to-zero on the Consumption plan stops
+        // vCPU/memory billing when there is no HTTP traffic (the platform
+        // applies a default HTTP scale rule; cold-start latency is a trade-off).
+        containerApp.Template.Scale = new ContainerAppScale
+        {
+            MinReplicas = 0,
+            MaxReplicas = 10,
+        };
+    })
     // Aspire injects as ConnectionStrings__stores-db, but API expects DefaultConnection
     .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
     // Jwt__Secret maps to Jwt:Secret in ASP.NET Core config; the env-var name
@@ -74,6 +88,20 @@ var pos = builder.AddProject<Projects.ArggonStores_Web>("pos")
 
 // API base URL comes from the AppHost-managed endpoint
 api.WithEnvironment("ARGGONSTORES_API_BASE_URL", api.GetEndpoint("http"));
+
+// ═══════════════════════════════════════════
+// DbScripts — one-time database operations (ACA manual job)
+// Runs on demand: az containerapp job start --name db-scripts ...
+// One command per one-time operation (see scripts/ArggonStores.DbScripts).
+// ═══════════════════════════════════════════
+var dbScripts = builder.AddProject<Projects.ArggonStores_DbScripts>("db-scripts")
+    .WithReference(storesDb)
+    .WaitFor(storesDb)
+    .WithEnvironment("ConnectionStrings__DefaultConnection", storesDb.Resource.ConnectionStringExpression)
+    .PublishAsAzureContainerAppJob((_, job) =>
+    {
+        job.Configuration.TriggerType = ContainerAppJobTriggerType.Manual;
+    });
 // CORS: the storefront origin is required in non-development environments;
 // in production it is the SWA origin (Parameters__pos_origin=...)
 api.WithEnvironment("Cors__AllowedOrigins__0", posOrigin);

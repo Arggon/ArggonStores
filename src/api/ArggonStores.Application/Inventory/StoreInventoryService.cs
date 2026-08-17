@@ -3,6 +3,7 @@ using ArggonStores.Shared.Inventory;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Application.Inventory;
 
@@ -14,6 +15,7 @@ public class StoreInventoryService : IStoreInventoryService
     private readonly IStoreRepository _storeRepository;
     private readonly IProductRepository _productRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IStockVersionService _stockVersionService;
 
     public StoreInventoryService(
         IStoreInventoryRepository storeInventoryRepository,
@@ -21,7 +23,8 @@ public class StoreInventoryService : IStoreInventoryService
         IStockMovementRepository stockMovementRepository,
         IStoreRepository storeRepository,
         IProductRepository productRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IStockVersionService stockVersionService)
     {
         _storeInventoryRepository = storeInventoryRepository;
         _storeProductRepository = storeProductRepository;
@@ -29,13 +32,14 @@ public class StoreInventoryService : IStoreInventoryService
         _storeRepository = storeRepository;
         _productRepository = productRepository;
         _unitOfWork = unitOfWork;
+        _stockVersionService = stockVersionService;
     }
 
     public async Task<List<InventoryDto>> GetInventoryAsync(Guid storeId)
     {
         var store = await _storeRepository.GetByIdAsync(storeId);
         if (store is null)
-            throw new InvalidOperationException("Store not found.");
+            throw new DomainValidationException("Store not found.");
 
         var allInventories = await _storeInventoryRepository.GetAllAsync();
         var inventories = allInventories.Where(i => i.StoreId == storeId).ToList();
@@ -62,7 +66,7 @@ public class StoreInventoryService : IStoreInventoryService
     {
         var store = await _storeRepository.GetByIdAsync(storeId);
         if (store is null)
-            throw new InvalidOperationException("Store not found.");
+            throw new DomainValidationException("Store not found.");
 
         var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId, productId);
 
@@ -87,16 +91,16 @@ public class StoreInventoryService : IStoreInventoryService
 
         var store = await _storeRepository.GetByIdAsync(storeId);
         if (store is null)
-            throw new InvalidOperationException("Store not found.");
+            throw new DomainValidationException("Store not found.");
 
         var product = await _productRepository.GetByIdAsync(productId);
         if (product is null)
-            throw new InvalidOperationException("Product not found.");
+            throw new DomainValidationException("Product not found.");
 
         var storeProduct = await _storeProductRepository.GetByStoreAndProductAsync(storeId, productId);
 
         if (storeProduct is null || !storeProduct.IsActive)
-            throw new InvalidOperationException("Product is not linked to this store.");
+            throw new DomainValidationException("Product is not linked to this store.");
 
         var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId, productId);
 
@@ -105,26 +109,24 @@ public class StoreInventoryService : IStoreInventoryService
 
         if (inventory is null)
         {
-            inventory = new StoreInventory
-            {
-                Id = Guid.NewGuid(),
-                StoreId = storeId,
-                ProductId = productId,
-                Stock = dto.Stock,
-                MinStock = dto.MinStock,
-                UpdatedAt = now
-            };
+            inventory = new StoreInventory(
+                Guid.NewGuid(),
+                storeId,
+                productId,
+                dto.Stock,
+                dto.MinStock,
+                DateTime.UtcNow);
             await _storeInventoryRepository.AddAsync(inventory);
         }
         else
         {
-            inventory.Stock = dto.Stock;
-            inventory.MinStock = dto.MinStock;
-            inventory.UpdatedAt = now;
+            inventory.SetStock(dto.Stock, dto.MinStock);
             _storeInventoryRepository.Update(inventory);
         }
 
-        if (isNewInventory || previousStock != dto.Stock)
+        var stockMutated = isNewInventory || previousStock != dto.Stock;
+
+        if (stockMutated)
         {
             decimal movementQuantity;
             MovementType movementType;
@@ -168,6 +170,11 @@ public class StoreInventoryService : IStoreInventoryService
         }
 
         await _unitOfWork.SaveChangesAsync();
+
+        if (stockMutated)
+        {
+            await _stockVersionService.BumpAsync(storeId);
+        }
 
         return new InventoryDto
         {

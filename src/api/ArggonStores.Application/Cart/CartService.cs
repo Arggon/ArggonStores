@@ -1,7 +1,9 @@
 using ArggonStores.Application.Cart;
 using ArggonStores.Shared.Products;
+using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Application.Cart;
 
@@ -60,7 +62,7 @@ public class CartService : ICartService
     public async Task<UpsertCartResult> UpsertCartAsync(CreateOrUpdateCartRequest request, Guid storeId)
     {
         if (request.Items.Count == 0)
-            throw new InvalidOperationException("At least one item is required.");
+            throw new DomainValidationException("At least one item is required.");
 
         var now = DateTime.UtcNow;
         EcommerceCart cart;
@@ -75,23 +77,13 @@ public class CartService : ICartService
 
             await _cartRepository.DeleteCartItemsRawAsync(request.CartId.Value);
 
-            cart = new EcommerceCart
-            {
-                Id = request.CartId.Value,
-                StoreId = storeId,
-                CreatedAt = existingCart.CreatedAt
-            };
+            cart = new EcommerceCart(request.CartId.Value, storeId, existingCart.CreatedAt);
             _cartRepository.Update(cart);
             created = false;
         }
         else
         {
-            cart = new EcommerceCart
-            {
-                Id = Guid.NewGuid(),
-                CreatedAt = now,
-                StoreId = storeId
-            };
+            cart = new EcommerceCart(Guid.NewGuid(), storeId, now);
 
             await _cartRepository.AddAsync(cart);
             created = true;
@@ -101,7 +93,7 @@ public class CartService : ICartService
         var products = await GetProductAvailabilityAsync(productIds, storeId);
 
         if (products.Count != productIds.Count)
-            throw new InvalidOperationException("One or more products are unavailable.");
+            throw new DomainValidationException("One or more products are unavailable.");
 
         var cartItems = new List<EcommerceCartItem>();
         decimal subtotal = 0m;
@@ -110,47 +102,51 @@ public class CartService : ICartService
         foreach (var requestItem in request.Items)
         {
             if (requestItem.Quantity <= 0)
-                throw new InvalidOperationException("Quantity must be greater than zero.");
+                throw new DomainValidationException("Quantity must be greater than zero.");
 
             if (!products.TryGetValue(requestItem.ProductId, out var product))
-                throw new InvalidOperationException("One or more products are unavailable.");
+                throw new DomainValidationException("One or more products are unavailable.");
 
             if (product.AvailableStock < requestItem.Quantity)
-                throw new InvalidOperationException($"Insufficient stock for {product.Name}.");
+                throw new DomainValidationException($"Insufficient stock for {product.Name}.");
 
-            var lineSubtotal = RoundMoney(product.Price * requestItem.Quantity);
-            var lineTaxTotal = RoundMoney(lineSubtotal * product.TaxRate);
-            var lineTotal = RoundMoney(lineSubtotal + lineTaxTotal);
+            if (product.Price <= 0)
+                throw new DomainValidationException($"Product {product.Name} has no price configured for this store.");
+
+            var lineSubtotal = Money.Round(product.Price * requestItem.Quantity);
+            var lineTaxTotal = Money.Round(lineSubtotal * product.TaxRate);
+            var lineTotal = Money.Round(lineSubtotal + lineTaxTotal);
 
             subtotal += lineSubtotal;
             taxTotal += lineTaxTotal;
 
-            cartItems.Add(new EcommerceCartItem
-            {
-                Id = Guid.NewGuid(),
-                Cart = cart,
-                ProductId = product.ProductId,
-                ProductName = product.Name,
-                Barcode = product.Barcode,
-                UnitPrice = product.Price,
-                Quantity = requestItem.Quantity,
-                TaxRate = product.TaxRate,
-                LineSubTotal = lineSubtotal,
-                LineTaxTotal = lineTaxTotal,
-                LineTotal = lineTotal
-            });
+            cartItems.Add(new EcommerceCartItem(
+                Guid.NewGuid(),
+                product.ProductId,
+                product.Name,
+                product.Barcode,
+                product.Price,
+                requestItem.Quantity,
+                product.TaxRate,
+                lineSubtotal,
+                lineTaxTotal,
+                lineTotal));
         }
 
-        cart.CustomerEmail = string.IsNullOrWhiteSpace(request.CustomerEmail) ? null : request.CustomerEmail.Trim();
-        cart.SubTotal = RoundMoney(subtotal);
-        cart.TaxTotal = RoundMoney(taxTotal);
-        cart.Total = RoundMoney(subtotal + taxTotal);
-        cart.UpdatedAt = now;
+        cart.SetTotals(
+            Money.Round(subtotal),
+            Money.Round(taxTotal),
+            Money.Round(subtotal + taxTotal),
+            string.IsNullOrWhiteSpace(request.CustomerEmail) ? null : request.CustomerEmail.Trim(),
+            now);
 
         foreach (var item in cartItems)
             item.Cart = cart;
 
         cart.Items = cartItems;
+
+        if (!created)
+            await _cartRepository.AddItemsAsync(cartItems);
 
         await _unitOfWork.SaveChangesAsync();
 
@@ -176,12 +172,11 @@ public class CartService : ICartService
                 g =>
                 {
                     var p = productDict.GetValueOrDefault(g.Key);
-                    var basePrice = p?.Price ?? 0m;
                     return new ProductAvailability(
                         g.Key,
                         p?.Name ?? "",
                         p?.Barcode ?? "",
-                        priceDict.GetValueOrDefault(g.Key, basePrice),
+                        priceDict.GetValueOrDefault(g.Key),
                         p?.TaxRate ?? 0m,
                         g.Sum(i => i.Stock));
                 });
@@ -214,11 +209,6 @@ public class CartService : ICartService
                 })
                 .ToList()
         };
-    }
-
-    private static decimal RoundMoney(decimal value)
-    {
-        return Math.Round(value, 2, MidpointRounding.AwayFromZero);
     }
 }
 

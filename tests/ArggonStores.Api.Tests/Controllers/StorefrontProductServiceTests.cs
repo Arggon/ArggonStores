@@ -209,7 +209,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProductById_ExistingProduct_ReturnsCorrectDto()
     {
-        var response = await _client.GetAsync($"/api/storefront/products/{ProductMilkId}");
+        var response = await _client.GetAsync($"/api/storefront/products/{ProductMilkId}?subdomain={StoreSubdomain}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var product = await response.Content.ReadFromJsonAsync<StorefrontProductDto>(JsonOptions);
@@ -229,21 +229,21 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProductById_NonExistentProduct_Returns404()
     {
-        var response = await _client.GetAsync($"/api/storefront/products/{Guid.NewGuid()}");
+        var response = await _client.GetAsync($"/api/storefront/products/{Guid.NewGuid()}?subdomain={StoreSubdomain}");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
     public async Task GetProductById_InactiveProduct_Returns404()
     {
-        var response = await _client.GetAsync($"/api/storefront/products/{ProductInactiveId}");
+        var response = await _client.GetAsync($"/api/storefront/products/{ProductInactiveId}?subdomain={StoreSubdomain}");
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
     [Fact]
     public async Task GetProductById_WeighableProduct_ReturnsWeightUnitType()
     {
-        var response = await _client.GetAsync($"/api/storefront/products/{ProductBananasId}");
+        var response = await _client.GetAsync($"/api/storefront/products/{ProductBananasId}?subdomain={StoreSubdomain}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         var product = await response.Content.ReadFromJsonAsync<StorefrontProductDto>(JsonOptions);
@@ -255,7 +255,7 @@ public class StorefrontProductServiceTests : IAsyncLifetime
     [Fact]
     public async Task GetProductById_IsAnonymous_NoAuthRequired()
     {
-        var response = await _client.GetAsync($"/api/storefront/products/{ProductMilkId}");
+        var response = await _client.GetAsync($"/api/storefront/products/{ProductMilkId}?subdomain={StoreSubdomain}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
@@ -272,83 +272,14 @@ public class StorefrontProductServiceTests : IAsyncLifetime
         var bakery = new Category { Id = BakeryCategoryId, Name = "Bakery" };
         await context.Categories.AddRangeAsync(dairy, produce, bakery);
 
-        await context.Stores.AddAsync(new Store
-        {
-            Id = StoreId,
-            Name = "Storefront Test Store",
-            Address = "789 Marketplace Blvd",
-            Subdomain = StoreSubdomain,
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        });
+        await context.Stores.AddAsync(new Store(StoreId, "Storefront Test Store", "789 Marketplace Blvd", null, null, null, null, null, null, StoreSubdomain, now));
 
         await context.Products.AddRangeAsync(
-            new Product
-            {
-                Id = ProductMilkId,
-                Barcode = "7891234567890",
-                Name = "Whole Milk 1L",
-                CategoryId = DairyCategoryId,
-                Price = 3.99m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = ProductBananasId,
-                Barcode = "2001234567890",
-                Name = "Bananas",
-                CategoryId = ProduceCategoryId,
-                Price = 1.29m,
-                UnitType = UnitType.Weight,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = ProductBreadId,
-                Barcode = "3001234567890",
-                Name = "Sourdough Bread",
-                CategoryId = BakeryCategoryId,
-                Price = 4.50m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.05m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = ProductInactiveId,
-                Barcode = "4001234567890",
-                Name = "Discontinued Cheese",
-                CategoryId = DairyCategoryId,
-                Price = 5.99m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = false,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = ProductOutOfStockId,
-                Barcode = "5001234567890",
-                Name = "Organic Apples",
-                CategoryId = ProduceCategoryId,
-                Price = 3.49m,
-                UnitType = UnitType.Weight,
-                TaxRate = 0.05m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            });
+            new Product(ProductMilkId, "7891234567890", "Whole Milk 1L", null, UnitType.Unit, 0.10m, DairyCategoryId, now, true),
+            new Product(ProductBananasId, "2001234567890", "Bananas", null, UnitType.Weight, 0.10m, ProduceCategoryId, now, true),
+            new Product(ProductBreadId, "3001234567890", "Sourdough Bread", null, UnitType.Unit, 0.05m, BakeryCategoryId, now, true),
+            new Product(ProductInactiveId, "4001234567890", "Discontinued Cheese", null, UnitType.Unit, 0.10m, DairyCategoryId, now, false),
+            new Product(ProductOutOfStockId, "5001234567890", "Organic Apples", null, UnitType.Weight, 0.05m, ProduceCategoryId, now, true));
 
         await context.Users.AddAsync(new User
         {
@@ -397,36 +328,34 @@ public class StorefrontProductServiceTests : IAsyncLifetime
             });
 
         await context.StoreInventories.AddRangeAsync(
-            new StoreInventory
+            new StoreInventory(Guid.NewGuid(), StoreId, ProductMilkId, 150, 0, now),
+            new StoreInventory(Guid.NewGuid(), StoreId, ProductBananasId, 100, 0, now),
+            new StoreInventory(Guid.NewGuid(), StoreId, ProductBreadId, 30, 0, now),
+            new StoreInventory(Guid.NewGuid(), StoreId, ProductOutOfStockId, 0, 0, now));
+
+        await context.StoreProductPrices.AddRangeAsync(
+            new StoreProductPrice
             {
                 Id = Guid.NewGuid(),
                 StoreId = StoreId,
                 ProductId = ProductMilkId,
-                Stock = 150,
+                Price = 3.99m,
                 UpdatedAt = now
             },
-            new StoreInventory
+            new StoreProductPrice
             {
                 Id = Guid.NewGuid(),
                 StoreId = StoreId,
                 ProductId = ProductBananasId,
-                Stock = 100,
+                Price = 1.29m,
                 UpdatedAt = now
             },
-            new StoreInventory
+            new StoreProductPrice
             {
                 Id = Guid.NewGuid(),
                 StoreId = StoreId,
                 ProductId = ProductBreadId,
-                Stock = 30,
-                UpdatedAt = now
-            },
-            new StoreInventory
-            {
-                Id = Guid.NewGuid(),
-                StoreId = StoreId,
-                ProductId = ProductOutOfStockId,
-                Stock = 0,
+                Price = 4.50m,
                 UpdatedAt = now
             });
 

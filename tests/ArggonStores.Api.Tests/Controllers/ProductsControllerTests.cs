@@ -94,7 +94,7 @@ public class ProductsControllerTests : IAsyncLifetime
         await SeedTestDataAsync(context);
 
         // Add JWT auth header using test token
-        var token = GenerateTestToken();
+        var token = GenerateTestToken(TestStoreId, "Test Cashier");
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
 
@@ -118,21 +118,6 @@ public class ProductsControllerTests : IAsyncLifetime
 
         Assert.NotNull(result);
         Assert.NotEmpty(result.Items);
-    }
-
-    [Fact(Skip = "InMemory provider does not support EF.Functions.ILike (PostgreSQL-specific)")]
-    public async Task GetProducts_SearchMilk_ReturnsProductsWithMilkInName()
-    {
-        var response = await _client.GetAsync("/api/products?search=milk");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-        var content = await response.Content.ReadAsStringAsync();
-        var result = JsonSerializer.Deserialize<PaginatedResponse<ProductDto>>(content, JsonOptions);
-
-        Assert.NotNull(result);
-        Assert.NotEmpty(result.Items);
-        Assert.All(result.Items, p => Assert.Contains("milk", p.Name, StringComparison.OrdinalIgnoreCase));
     }
 
     [Fact]
@@ -175,22 +160,6 @@ public class ProductsControllerTests : IAsyncLifetime
         Assert.True(result.TotalCount >= 5);
     }
 
-    [Fact(Skip = "InMemory provider does not support EF.Functions.ILike (PostgreSQL-specific)")]
-    public async Task GetProducts_WeighableProduct_HasWeightUnitType()
-    {
-        var response = await _client.GetAsync("/api/products?search=Bananas");
-
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-        var content = await response.Content.ReadAsStringAsync();
-        var result = JsonSerializer.Deserialize<PaginatedResponse<ProductDto>>(content, JsonOptions);
-
-        Assert.NotNull(result);
-        Assert.NotEmpty(result.Items);
-        var bananas = result.Items.First();
-        Assert.Equal("Weight", bananas.UnitType);
-    }
-
     [Fact]
     public async Task GetProducts_WithoutAuth_Returns401()
     {
@@ -203,7 +172,7 @@ public class ProductsControllerTests : IAsyncLifetime
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private static string GenerateTestToken()
+    private static string GenerateTestToken(Guid? storeId = null, string? fullName = null)
     {
         var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_Minimum";
         var issuer = "ArggonStores";
@@ -212,14 +181,20 @@ public class ProductsControllerTests : IAsyncLifetime
         var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
         var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
-        var claims = new[]
+        var claims = new List<Claim>
         {
-            new Claim("UserId", TestUserId.ToString()),
-            new Claim("Username", "testcashier"),
-            new Claim(ClaimTypes.Role, "Cashier"),
-            new Claim(JwtRegisteredClaimNames.Sub, "testcashier"),
-            new Claim(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+            new("UserId", TestUserId.ToString()),
+            new("Username", "testcashier"),
+            new(ClaimTypes.Role, "Cashier"),
+            new(JwtRegisteredClaimNames.Sub, "testcashier"),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+
+        if (storeId.HasValue)
+            claims.Add(new Claim("StoreId", storeId.Value.ToString()));
+
+        if (fullName is not null)
+            claims.Add(new Claim("FullName", fullName));
 
         var token = new JwtSecurityToken(
             issuer: issuer,
@@ -237,16 +212,7 @@ public class ProductsControllerTests : IAsyncLifetime
 
         var now = DateTime.UtcNow;
 
-        var store = new Store
-        {
-            Id = TestStoreId,
-            Name = "Products Test Store",
-            Address = "789 Test Blvd",
-            Subdomain = "products-test",
-            IsActive = true,
-            CreatedAt = now,
-            UpdatedAt = now
-        };
+        var store = new Store(TestStoreId, "Products Test Store", "789 Test Blvd", null, null, null, null, null, null, "products-test", now);
 
         var user = new User
         {
@@ -276,84 +242,12 @@ public class ProductsControllerTests : IAsyncLifetime
         // Products
         var products = new[]
         {
-            new Product
-            {
-                Id = Guid.NewGuid(),
-                Barcode = KnownBarcode,
-                Name = "Whole Milk 1L",
-                CategoryId = milk.Id,
-                Price = 3.99m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = Guid.NewGuid(),
-                Barcode = "4001234567890",
-                Name = "Skimmed Milk 1L",
-                CategoryId = milk.Id,
-                Price = 3.49m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = Guid.NewGuid(),
-                Barcode = "4001234567891",
-                Name = "Semi-Skimmed Milk 2L",
-                CategoryId = milk.Id,
-                Price = 5.99m,
-                UnitType = UnitType.Unit,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = Guid.NewGuid(),
-                Barcode = "2001234567890",
-                Name = "Bananas",
-                CategoryId = fruits.Id,
-                Price = 1.29m,
-                UnitType = UnitType.Weight,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = Guid.NewGuid(),
-                Barcode = "2001234567891",
-                Name = "Red Apples",
-                CategoryId = fruits.Id,
-                Price = 2.49m,
-                UnitType = UnitType.Weight,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            },
-            new Product
-            {
-                Id = Guid.NewGuid(),
-                Barcode = "2001234567892",
-                Name = "Green Grapes",
-                CategoryId = fruits.Id,
-                Price = 3.99m,
-                UnitType = UnitType.Weight,
-                TaxRate = 0.10m,
-                IsActive = true,
-                CreatedAt = now,
-                UpdatedAt = now
-            }
+            new Product(Guid.NewGuid(), KnownBarcode, "Whole Milk 1L", null, UnitType.Unit, 0.10m, milk.Id, now, true),
+            new Product(Guid.NewGuid(), "4001234567890", "Skimmed Milk 1L", null, UnitType.Unit, 0.10m, milk.Id, now, true),
+            new Product(Guid.NewGuid(), "4001234567891", "Semi-Skimmed Milk 2L", null, UnitType.Unit, 0.10m, milk.Id, now, true),
+            new Product(Guid.NewGuid(), "2001234567890", "Bananas", null, UnitType.Weight, 0.10m, fruits.Id, now, true),
+            new Product(Guid.NewGuid(), "2001234567891", "Red Apples", null, UnitType.Weight, 0.10m, fruits.Id, now, true),
+            new Product(Guid.NewGuid(), "2001234567892", "Green Grapes", null, UnitType.Weight, 0.10m, fruits.Id, now, true)
         };
 
         await context.Products.AddRangeAsync(products);

@@ -22,8 +22,6 @@ using QuestPDF.Infrastructure;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Extensions;
-using MercadoPago.Client.Payment;
-using MercadoPago.Client.Preference;
 using MercadoPago.Config;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
@@ -55,6 +53,8 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip;
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
+
+builder.Services.AddHttpLogging(_ => { });
 
 builder.Services.AddCors(options =>
 {
@@ -112,9 +112,34 @@ builder.Services.AddRateLimiter(options =>
             });
     });
 
+    options.AddPolicy("RegisterPolicy", context =>
+    {
+        var section = context.RequestServices.GetRequiredService<IConfiguration>().GetSection("RateLimiting:Register");
+        var ws = section.GetValue<int>("WindowSeconds");
+        var wm = section.GetValue<int>("WindowMinutes", 15);
+        var pl = section.GetValue<int>("PermitLimit", 10);
+        var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            context.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = pl,
+                Window = window,
+                QueueLimit = 0
+            });
+    });
+
     options.OnRejected = async (context, cancellationToken) =>
     {
-        var section = context.HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetSection("RateLimiting:Login");
+        var policyName = context.HttpContext.GetEndpoint()?.Metadata
+            .GetMetadata<EnableRateLimitingAttribute>()?.PolicyName ?? "LoginPolicy";
+
+        var sectionName = policyName.EndsWith("Policy", StringComparison.Ordinal)
+            ? policyName[..^"Policy".Length]
+            : policyName;
+
+        var section = context.HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetSection($"RateLimiting:{sectionName}");
         var ws = section.GetValue<int>("WindowSeconds");
         var wm = section.GetValue<int>("WindowMinutes", 15);
 
@@ -200,9 +225,6 @@ builder.Services.AddSingleton(sp =>
         posSettings.ApiBaseUrl = envApiBaseUrl;
     return posSettings;
 });
-builder.Services.AddSingleton(_ => new PaymentClient());
-builder.Services.AddScoped(_ => new PreferenceClient());
-
 builder.Services.AddInfrastructure(
     builder.Configuration,
     registerDbContext: !builder.Environment.IsEnvironment("Testing"));
@@ -264,7 +286,6 @@ builder.Services.AddAuthorization();
 builder.Services.AddHostedService<RefreshTokenCleanupService>();
 
 // Application services
-builder.Services.AddScoped<RefreshTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IStorefrontProductService, StorefrontProductService>();
@@ -279,6 +300,7 @@ builder.Services.AddScoped<IStoreProductService, StoreProductService>();
 builder.Services.AddScoped<IStoreInventoryService, StoreInventoryService>();
 builder.Services.AddScoped<IMarketplaceSearchService, MarketplaceSearchService>();
 builder.Services.AddScoped<IStoreProductPriceService, StoreProductPriceService>();
+builder.Services.AddScoped<ICashShiftService, CashShiftService>();
 builder.Services.AddScoped<IReceiptService, ReceiptService>();
 
 var mercadoPagoSettings = builder.Configuration.GetSection("PosSettings:MercadoPago");
@@ -399,6 +421,7 @@ app.UseExceptionHandler(appBuilder =>
 });
 
 app.UseStaticFiles();
+app.UseHttpLogging();
 app.UseRouting();
 app.UseCors("ApiCors");
 app.UseRateLimiter();

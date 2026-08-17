@@ -1,9 +1,10 @@
-using System.Security.Claims;
+using ArggonStores.Api.Extensions;
+using ArggonStores.Api.Filters;
 using ArggonStores.Shared.Products;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
-using ArggonStores.Domain.Abstractions;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -12,29 +13,18 @@ namespace ArggonStores.Api.Controllers;
 [ApiController]
 [Route("api/products")]
 [Authorize]
+[RequireStore]
 public class ProductsController : ControllerBase
 {
     private readonly IProductService _productService;
     private readonly IStoreProductService _storeProductService;
     private readonly IStoreProductPriceService _storeProductPriceService;
-    private readonly IUserRepository _userRepository;
 
-    public ProductsController(IProductService productService, IStoreProductService storeProductService, IStoreProductPriceService storeProductPriceService, IUserRepository userRepository)
+    public ProductsController(IProductService productService, IStoreProductService storeProductService, IStoreProductPriceService storeProductPriceService)
     {
         _productService = productService;
         _storeProductService = storeProductService;
         _storeProductPriceService = storeProductPriceService;
-        _userRepository = userRepository;
-    }
-
-    private async Task<Guid?> GetCurrentUserStoreIdAsync()
-    {
-        var userIdValue = User.FindFirstValue("UserId")
-            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (userIdValue is null || !Guid.TryParse(userIdValue, out var userId))
-            return null;
-        var user = await _userRepository.GetByIdAsync(userId);
-        return user?.StoreId;
     }
 
     [HttpGet]
@@ -45,7 +35,7 @@ public class ProductsController : ControllerBase
         [FromQuery] Guid? categoryId = null,
         [FromQuery] bool includeInactive = false)
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
         var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, includeInactive, storeId);
@@ -55,7 +45,7 @@ public class ProductsController : ControllerBase
     [HttpGet("barcode/{barcode}")]
     public async Task<ActionResult<ProductDto>> GetByBarcode(string barcode)
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
         var product = await _productService.GetByBarcodeAsync(barcode, storeId);
@@ -68,7 +58,7 @@ public class ProductsController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<ProductDetailDto>> GetById(Guid id)
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
         var product = await _productService.GetByIdAsync(id, storeId);
@@ -84,13 +74,13 @@ public class ProductsController : ControllerBase
     {
         try
         {
-            var storeId = await GetCurrentUserStoreIdAsync();
+            var storeId = User.GetStoreId();
             if (storeId is null)
                 return Forbid();
             var created = await _productService.CreateAsync(request, storeId);
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -102,11 +92,10 @@ public class ProductsController : ControllerBase
     {
         try
         {
-            var storeId = await GetCurrentUserStoreIdAsync();
+            var storeId = User.GetStoreId();
             if (storeId is null)
                 return Forbid();
-            var userIdValue = User.FindFirstValue("UserId");
-            Guid? userId = Guid.TryParse(userIdValue, out var parsedUserId) ? parsedUserId : null;
+            var userId = User.GetUserId();
             var updated = await _productService.UpdateAsync(id, request, userId, storeId);
 
             if (updated is null)
@@ -114,7 +103,7 @@ public class ProductsController : ControllerBase
 
             return Ok(updated);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -124,7 +113,10 @@ public class ProductsController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult> DeleteProduct(Guid id)
     {
-        var deleted = await _productService.SoftDeleteAsync(id);
+        var storeId = User.GetStoreId();
+        if (storeId is null)
+            return Forbid();
+        var deleted = await _productService.SoftDeleteAsync(id, storeId);
 
         if (!deleted)
             return NotFound();
@@ -135,7 +127,7 @@ public class ProductsController : ControllerBase
     [HttpGet("top-selling")]
     public async Task<ActionResult<List<ProductDto>>> GetTopSelling()
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
         var result = await _productService.GetTopSellingAsync(storeId);
@@ -145,6 +137,9 @@ public class ProductsController : ControllerBase
     [HttpGet("catalog")]
     public async Task<ActionResult<List<ProductCatalogDto>>> GetCatalog()
     {
+        var storeId = User.GetStoreId();
+        if (storeId is null)
+            return Forbid();
         var products = await _productService.GetCatalogAsync();
         return Ok(products);
     }

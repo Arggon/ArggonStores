@@ -1,0 +1,44 @@
+name: postgres-stop
+
+on:
+  schedule:
+    # 02:00 UTC = 23:00 ART (UTC-3) — stop outside business hours
+    - cron: "0 2 * * *"
+  workflow_dispatch:
+    inputs:
+      server:
+        description: PostgreSQL flexible server name
+        required: false
+        default: postgres-zte5gyclyjcfe
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: postgres-stop
+  cancel-in-progress: false
+
+jobs:
+  stop:
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Stop PostgreSQL flexible server
+        run: |
+          server="${{ inputs.server || 'postgres-zte5gyclyjcfe' }}"
+          state="$(az postgres flexible-server show \
+            -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n "$server" --query state -o tsv)"
+          if [ "$state" = "Stopped" ]; then
+            echo "Server $server is already stopped"
+          else
+            az postgres flexible-server stop -g "${{ vars.AZURE_RESOURCE_GROUP }}" -n "$server"
+            echo "Server $server stopped. Compute billing paused; storage continues."
+          fi

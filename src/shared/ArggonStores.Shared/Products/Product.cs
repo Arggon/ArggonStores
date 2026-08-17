@@ -22,8 +22,6 @@ public record ProductDto
     public string? Description { get; init; }
     /// <summary>Current selling price.</summary>
     public decimal Price { get; init; }
-    /// <summary>Original or base price before discounts.</summary>
-    public decimal? BasePrice { get; init; }
     /// <summary>Unit of measure for the product (e.g. unit, kg, l).</summary>
     public string UnitType { get; init; } = string.Empty;
     /// <summary>Tax rate applied to the product (e.g. 0.21 for 21%).</summary>
@@ -57,8 +55,6 @@ public record ProductDetailDto
     public string? Description { get; init; }
     /// <summary>Current selling price.</summary>
     public decimal Price { get; init; }
-    /// <summary>Original or base price before discounts.</summary>
-    public decimal? BasePrice { get; init; }
     /// <summary>Unit of measure for the product (e.g. unit, kg, l).</summary>
     public string UnitType { get; init; } = string.Empty;
     /// <summary>Tax rate applied to the product (e.g. 0.21 for 21%).</summary>

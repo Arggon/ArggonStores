@@ -17,6 +17,13 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(30)
     };
 
+    private const string VersionKeyPrefix = "cache:price:version:";
+
+    private static readonly DistributedCacheEntryOptions VersionCacheOptions = new()
+    {
+        AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1)
+    };
+
     public StoreProductPriceResolver(PosDbContext context, IDistributedCache cache)
     {
         _context = context;
@@ -31,7 +38,7 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         if (cached is not null && decimal.TryParse(cached, out var cachedPrice))
             return cachedPrice;
 
-        decimal price;
+        decimal price = 0m;
         if (storeId.HasValue)
         {
             var storePrice = await _context.StoreProductPrices
@@ -40,14 +47,7 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
                 .Select(sp => (decimal?)sp.Price)
                 .FirstOrDefaultAsync();
 
-            if (storePrice.HasValue)
-                price = storePrice.Value;
-            else
-                price = await GetBasePriceAsync(productId);
-        }
-        else
-        {
-            price = await GetBasePriceAsync(productId);
+            price = storePrice ?? 0m;
         }
 
         await _cache.SetStringAsync(cacheKey, price.ToString(), CacheOptions);
@@ -60,7 +60,8 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         if (ids.Count == 0)
             return new Dictionary<Guid, decimal>();
 
-        var cacheKey = BuildPricesCacheKey(ids, storeId);
+        var version = await _cache.GetStringAsync(VersionKeyPrefix + (storeId?.ToString() ?? "default")) ?? "0";
+        var cacheKey = BuildPricesCacheKey(ids, storeId, version);
         var cached = await _cache.GetStringAsync(cacheKey);
         if (cached is not null)
         {
@@ -71,11 +72,6 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
 
         var result = new Dictionary<Guid, decimal>();
 
-        var basePrices = await _context.Products
-            .AsNoTracking()
-            .Where(p => ids.Contains(p.Id))
-            .ToDictionaryAsync(p => p.Id, p => p.Price);
-
         if (storeId.HasValue)
         {
             var storePrices = await _context.StoreProductPrices
@@ -85,14 +81,14 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
 
             foreach (var id in ids)
             {
-                result[id] = storePrices.TryGetValue(id, out var sp) ? sp : basePrices.GetValueOrDefault(id);
+                result[id] = storePrices.GetValueOrDefault(id);
             }
         }
         else
         {
             foreach (var id in ids)
             {
-                result[id] = basePrices.GetValueOrDefault(id);
+                result[id] = 0m;
             }
         }
 
@@ -103,6 +99,10 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
 
     public async Task InvalidatePriceCacheAsync(Guid productId, Guid? storeId)
     {
+        // Bump the version first so readers that read the old version miss the
+        // stale batch entry and recompute; stale batch entries keyed by the old
+        // version can still be served for the residual <=30s cache window.
+        await _cache.SetStringAsync(VersionKeyPrefix + (storeId?.ToString() ?? "default"), Guid.NewGuid().ToString(), VersionCacheOptions);
         await _cache.RemoveAsync($"cache:price:{productId}:{storeId?.ToString() ?? "default"}");
     }
 
@@ -110,22 +110,11 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
     {
     }
 
-    private async Task<decimal> GetBasePriceAsync(Guid productId)
-    {
-        var basePrice = await _context.Products
-            .AsNoTracking()
-            .Where(p => p.Id == productId)
-            .Select(p => (decimal?)p.Price)
-            .FirstOrDefaultAsync();
-
-        return basePrice ?? 0m;
-    }
-
-    private static string BuildPricesCacheKey(List<Guid> ids, Guid? storeId)
+    private static string BuildPricesCacheKey(List<Guid> ids, Guid? storeId, string version)
     {
         var sorted = ids.OrderBy(id => id).ToList();
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(",", sorted)));
         var hashStr = Convert.ToHexString(hash)[..16];
-        return $"cache:prices:{storeId?.ToString() ?? "default"}:{hashStr}";
+        return $"cache:prices:{storeId?.ToString() ?? "default"}:{version}:{hashStr}";
     }
 }

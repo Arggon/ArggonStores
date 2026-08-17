@@ -1,6 +1,7 @@
 using ArggonStores.Application.Categories;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Application.Categories;
 
@@ -53,13 +54,13 @@ public class CategoryService : ICategoryService
     public async Task<CategoryListDto> CreateAsync(CreateCategoryRequest request)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
-            throw new InvalidOperationException("Category name cannot be empty.");
+            throw new DomainValidationException("Category name cannot be empty.");
 
         if (request.ParentCategoryId.HasValue)
         {
             var parentExists = await _categoryRepository.ExistsAsync(request.ParentCategoryId.Value);
             if (!parentExists)
-                throw new InvalidOperationException($"Parent category with id '{request.ParentCategoryId}' was not found.");
+                throw new DomainValidationException($"Parent category with id '{request.ParentCategoryId}' was not found.");
         }
 
         var category = new Category
@@ -82,13 +83,13 @@ public class CategoryService : ICategoryService
             return null;
 
         if (string.IsNullOrWhiteSpace(request.Name))
-            throw new InvalidOperationException("Category name cannot be empty.");
+            throw new DomainValidationException("Category name cannot be empty.");
 
         if (request.ParentCategoryId.HasValue)
         {
             var parentExists = await _categoryRepository.ExistsAsync(request.ParentCategoryId.Value);
             if (!parentExists)
-                throw new InvalidOperationException($"Parent category with id '{request.ParentCategoryId}' was not found.");
+                throw new DomainValidationException($"Parent category with id '{request.ParentCategoryId}' was not found.");
         }
 
         category.Name = request.Name;

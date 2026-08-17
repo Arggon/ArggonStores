@@ -10,7 +10,7 @@ public interface IProductService
     Task<ProductDetailDto?> GetByIdAsync(Guid id, Guid? storeId = null);
     Task<ProductDetailDto> CreateAsync(CreateProductRequest request, Guid? storeId = null);
     Task<ProductDetailDto?> UpdateAsync(Guid id, UpdateProductRequest request, Guid? changedByUserId = null, Guid? storeId = null);
-    Task<bool> SoftDeleteAsync(Guid id);
+    Task<bool> SoftDeleteAsync(Guid id, Guid? storeId = null);
     Task<List<ProductCatalogDto>> GetCatalogAsync();
     Task<List<PriceHistoryDto>> GetPriceHistoryAsync(Guid productId, Guid storeId);
     Task<List<ProductDto>> GetTopSellingAsync(Guid? storeId, int count = 9);

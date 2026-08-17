@@ -4,18 +4,17 @@ using ArggonStores.Application.Orders;
 using ArggonStores.Application.Payments;
 using ArggonStores.Application.Sales;
 using ArggonStores.Shared;
-using Microsoft.Extensions.Logging.Abstractions;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Data;
-using MercadoPago.Config;
-using MercadoPago.Client.Payment;
-using MercadoPago.Client.Preference;
-using MercadoPago.Resource.Preference;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Controllers;
 
@@ -30,33 +29,13 @@ public class PaymentServiceTests
         await context.EcommerceOrders.AddAsync(order);
         await context.SaveChangesAsync();
 
-        MercadoPago.Config.MercadoPagoConfig.AccessToken = "test-token";
-
-        var preferenceClient = CreatePreferenceClient(new Preference
-        {
-            Id = "pref_123",
-            InitPoint = "https://checkout.mercadopago.com/init-point",
-            SandboxInitPoint = "https://sandbox.mercadopago.com/init-point"
-        });
-
-        var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
+        var gateway = CreateSuccessGateway("pref_123", "https://checkout.mercadopago.com/init-point", "https://sandbox.mercadopago.com/init-point");
 
         var service = new PaymentService(
             new PaymentTransactionRepository(context),
             new UserRepository(context),
             new UnitOfWork(context),
-            preferenceClient,
-            paymentClient,
-            new PosSettings
-            {
-                CurrencyCode = "ARS",
-                MercadoPago = new PosSettings.MercadoPagoSettings
-                {
-                    AccessToken = "test-token",
-                    Mode = "sandbox"
-                }
-            },
-            NullLogger<PaymentService>.Instance);
+            gateway);
 
         var (initPoint, preferenceId) = await service.CreatePaymentPreferenceAsync(order.Id, order);
 
@@ -75,24 +54,8 @@ public class PaymentServiceTests
         await using var context = CreateContext(dbName);
         var storeId = Guid.NewGuid();
         var productId = Guid.NewGuid();
-        var store = new Store
-        {
-            Id = storeId,
-            Name = "Test Store",
-            Address = "123 Test St",
-            Subdomain = "test",
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
-        var inventory = new StoreInventory
-        {
-            Id = Guid.NewGuid(),
-            StoreId = storeId,
-            ProductId = productId,
-            Stock = 100m,
-            MinStock = 10,
-            UpdatedAt = DateTime.UtcNow
-        };
+        var store = new Store(storeId, "Test Store", "123 Test St", null, null, null, null, null, null, "test", DateTime.UtcNow);
+        var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
         var order = CreateOrder(storeId, productId);
         await context.Stores.AddAsync(store);
         await context.StoreInventories.AddAsync(inventory);
@@ -105,7 +68,7 @@ public class PaymentServiceTests
         var stockMovementRepo = new StockMovementRepository(context);
         var uow = new UnitOfWork(context);
         var cartRepo = new CartRepository(context);
-        var orderService = new OrderService(orderRepo, saleRepo, inventoryRepo, stockMovementRepo, uow, cartRepo, new FakeSaleService());
+        var orderService = new OrderService(orderRepo, saleRepo, inventoryRepo, stockMovementRepo, uow, cartRepo, new FakeSaleService(), CreateStockVersionService());
 
         var updatedOrder = await orderService.UpdateOrderStatusAsync(order.Id, "Paid", "webhook-user");
 
@@ -136,33 +99,17 @@ public class PaymentServiceTests
         });
         await context.SaveChangesAsync();
 
-        MercadoPago.Config.MercadoPagoConfig.AccessToken = "test-token";
-
-        var preferenceClient = CreatePreferenceClient(new Preference
+        var gateway = new FakeMercadoPagoGateway
         {
-            Id = "pref_pos_123",
-            InitPoint = "https://checkout.mercadopago.com/init",
-            SandboxInitPoint = "https://sandbox.mercadopago.com/init"
-        });
-
-        var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
+            InitId = "https://sandbox.mercadopago.com/init",
+            PreferenceId = "pref_pos_123"
+        };
 
         var service = new PaymentService(
             new PaymentTransactionRepository(context),
             new UserRepository(context),
             new UnitOfWork(context),
-            preferenceClient,
-            paymentClient,
-            new PosSettings
-            {
-                CurrencyCode = "ARS",
-                MercadoPago = new PosSettings.MercadoPagoSettings
-                {
-                    AccessToken = "test-token",
-                    Mode = "sandbox"
-                }
-            },
-            NullLogger<PaymentService>.Instance);
+            gateway);
 
         var (initPoint, preferenceId) = await service.CreatePosPaymentPreferenceAsync(
             100.50m, "ext-ref-123", userId);
@@ -178,21 +125,17 @@ public class PaymentServiceTests
         await using var context = CreateContext(dbName);
         var userId = Guid.NewGuid();
 
-        var preferenceClient = CreatePreferenceClient(new Preference());
-        var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
+        var gateway = new FakeMercadoPagoGateway
+        {
+            ThrowOnPreference = true,
+            ThrowMessage = "MercadoPago access token is not configured."
+        };
 
         var service = new PaymentService(
             new PaymentTransactionRepository(context),
             new UserRepository(context),
             new UnitOfWork(context),
-            preferenceClient,
-            paymentClient,
-            new PosSettings
-            {
-                CurrencyCode = "ARS",
-                MercadoPago = new PosSettings.MercadoPagoSettings()
-            },
-            NullLogger<PaymentService>.Instance);
+            gateway);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
             service.CreatePosPaymentPreferenceAsync(100m, "ext-ref", userId));
@@ -206,26 +149,13 @@ public class PaymentServiceTests
         var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
         await using var context = CreateContext(dbName);
 
-        var preferenceClient = CreatePreferenceClient(new Preference());
-        var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
-
         var service = new PaymentService(
             new PaymentTransactionRepository(context),
             new UserRepository(context),
             new UnitOfWork(context),
-            preferenceClient,
-            paymentClient,
-            new PosSettings
-            {
-                CurrencyCode = "ARS",
-                MercadoPago = new PosSettings.MercadoPagoSettings
-                {
-                    AccessToken = "test-token"
-                }
-            },
-            NullLogger<PaymentService>.Instance);
+            new FakeMercadoPagoGateway());
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
             service.CreatePosPaymentPreferenceAsync(0m, "ext-ref", Guid.NewGuid()));
 
         Assert.Contains("Amount must be greater than zero", ex.Message, StringComparison.OrdinalIgnoreCase);
@@ -251,33 +181,17 @@ public class PaymentServiceTests
         });
         await context.SaveChangesAsync();
 
-        MercadoPago.Config.MercadoPagoConfig.AccessToken = "test-token";
-
-        var preferenceClient = CreatePreferenceClient(new Preference
+        var gateway = new FakeMercadoPagoGateway
         {
-            Id = "pref_auto_ref",
-            InitPoint = "https://checkout.mercadopago.com/init",
-            SandboxInitPoint = "https://sandbox.mercadopago.com/init"
-        });
-
-        var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
+            InitId = "https://sandbox.mercadopago.com/init",
+            PreferenceId = "pref_auto_ref"
+        };
 
         var service = new PaymentService(
             new PaymentTransactionRepository(context),
             new UserRepository(context),
             new UnitOfWork(context),
-            preferenceClient,
-            paymentClient,
-            new PosSettings
-            {
-                CurrencyCode = "ARS",
-                MercadoPago = new PosSettings.MercadoPagoSettings
-                {
-                    AccessToken = "test-token",
-                    Mode = "sandbox"
-                }
-            },
-            NullLogger<PaymentService>.Instance);
+            gateway);
 
         var (initPoint, preferenceId) = await service.CreatePosPaymentPreferenceAsync(
             50m, "", userId);
@@ -292,21 +206,19 @@ public class PaymentServiceTests
         var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
         await using var context = CreateContext(dbName);
 
-        var preferenceClient = CreatePreferenceClient(new Preference());
-        var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
+        var gateway = new FakeMercadoPagoGateway
+        {
+            CardResult = new MercadoPagoCardPaymentResult
+            {
+                ErrorMessage = "MercadoPago access token is not configured."
+            }
+        };
 
         var service = new PaymentService(
             new PaymentTransactionRepository(context),
             new UserRepository(context),
             new UnitOfWork(context),
-            preferenceClient,
-            paymentClient,
-            new PosSettings
-            {
-                CurrencyCode = "ARS",
-                MercadoPago = new PosSettings.MercadoPagoSettings()
-            },
-            NullLogger<PaymentService>.Instance);
+            gateway);
 
         var (success, paymentId, statusDetail, errorMessage) = await service.ProcessCardPaymentAsync(
             "token", "visa", 1, null, "test@test.com", 100m, "ref-123");
@@ -323,33 +235,21 @@ public class PaymentServiceTests
         var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
         await using var context = CreateContext(dbName);
 
-        var approvedPayment = JsonSerializer.Serialize(new
+        var gateway = new FakeMercadoPagoGateway
         {
-            id = 98765L,
-            status = "approved",
-            status_detail = "accredited"
-        });
-
-        var preferenceClient = CreatePreferenceClient(new Preference());
-        var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient(approvedPayment));
+            CardResult = new MercadoPagoCardPaymentResult
+            {
+                Success = true,
+                PaymentId = 98765,
+                StatusDetail = "accredited"
+            }
+        };
 
         var service = new PaymentService(
             new PaymentTransactionRepository(context),
             new UserRepository(context),
             new UnitOfWork(context),
-            preferenceClient,
-            paymentClient,
-            new PosSettings
-            {
-                CurrencyCode = "ARS",
-                MercadoPago = new PosSettings.MercadoPagoSettings
-                {
-                    AccessToken = "test-token"
-                }
-            },
-            NullLogger<PaymentService>.Instance);
-
-        MercadoPago.Config.MercadoPagoConfig.AccessToken = "test-token";
+            gateway);
 
         var (success, paymentId, statusDetail, errorMessage) = await service.ProcessCardPaymentAsync(
             "valid_token", "visa", 3, "issuer_123", "cliente@test.com", 150.75m, "ext-ref-card");
@@ -366,33 +266,21 @@ public class PaymentServiceTests
         var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
         await using var context = CreateContext(dbName);
 
-        var rejectedPayment = JsonSerializer.Serialize(new
+        var gateway = new FakeMercadoPagoGateway
         {
-            id = 54321L,
-            status = "rejected",
-            status_detail = "cc_rejected_other_reason"
-        });
-
-        var preferenceClient = CreatePreferenceClient(new Preference());
-        var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient(rejectedPayment));
+            CardResult = new MercadoPagoCardPaymentResult
+            {
+                PaymentId = 54321,
+                StatusDetail = "cc_rejected_other_reason",
+                ErrorMessage = "Pago rejected: cc_rejected_other_reason"
+            }
+        };
 
         var service = new PaymentService(
             new PaymentTransactionRepository(context),
             new UserRepository(context),
             new UnitOfWork(context),
-            preferenceClient,
-            paymentClient,
-            new PosSettings
-            {
-                CurrencyCode = "ARS",
-                MercadoPago = new PosSettings.MercadoPagoSettings
-                {
-                    AccessToken = "test-token"
-                }
-            },
-            NullLogger<PaymentService>.Instance);
-
-        MercadoPago.Config.MercadoPagoConfig.AccessToken = "test-token";
+            gateway);
 
         var (success, paymentId, statusDetail, errorMessage) = await service.ProcessCardPaymentAsync(
             "rejected_token", "master", 1, null, "cliente@test.com", 50m, "ext-ref-rejected");
@@ -410,29 +298,26 @@ public class PaymentServiceTests
         var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
         await using var context = CreateContext(dbName);
 
-        var preferenceClient = CreatePreferenceClient(new Preference());
-        var paymentClient = new PaymentClient(new StubMercadoPagoHttpClient("{}"));
+        var gateway = new FakeMercadoPagoGateway { PublicKey = "MY_PUBLIC_KEY_123" };
 
         var service = new PaymentService(
             new PaymentTransactionRepository(context),
             new UserRepository(context),
             new UnitOfWork(context),
-            preferenceClient,
-            paymentClient,
-            new PosSettings
-            {
-                CurrencyCode = "ARS",
-                MercadoPago = new PosSettings.MercadoPagoSettings
-                {
-                    AccessToken = "test-token",
-                    PublicKey = "MY_PUBLIC_KEY_123"
-                }
-            },
-            NullLogger<PaymentService>.Instance);
+            gateway);
 
         var publicKey = service.GetPublicKey();
 
         Assert.Equal("MY_PUBLIC_KEY_123", publicKey);
+    }
+
+    private static FakeMercadoPagoGateway CreateSuccessGateway(string preferenceId, string initPoint, string sandboxInitPoint = "")
+    {
+        return new FakeMercadoPagoGateway
+        {
+            PreferenceId = preferenceId,
+            InitId = string.IsNullOrWhiteSpace(sandboxInitPoint) ? initPoint : sandboxInitPoint
+        };
     }
 
     private static PosDbContext CreateContext(string dbName)
@@ -446,93 +331,53 @@ public class PaymentServiceTests
         return context;
     }
 
+    private static IStockVersionService CreateStockVersionService()
+    {
+        return new StockVersionService(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
+    }
+
     private static EcommerceOrder CreateOrder(Guid? storeId = null, Guid? productId = null)
     {
         var now = DateTime.UtcNow;
-        var order = new EcommerceOrder
+        var order = new EcommerceOrder(Guid.NewGuid(), storeId, Guid.Empty, null, "Jane Doe", "jane@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 10m, 1m, 11m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
         {
-            Id = Guid.NewGuid(),
-            StoreId = storeId,
-            CustomerName = "Jane Doe",
-            CustomerEmail = "jane@example.com",
-            FulfillmentMethod = FulfillmentMethod.Pickup,
-            SubTotal = 10m,
-            TaxTotal = 1m,
-            Total = 11m,
-            Status = EcommerceOrderStatus.PendingPayment,
-            PaymentStatus = PaymentStatus.Pending,
-            CreatedAt = now,
-            UpdatedAt = now,
-            Items =
-            [
-                new EcommerceOrderItem
-                {
-                    Id = Guid.NewGuid(),
-                    ProductId = productId ?? Guid.NewGuid(),
-                    ProductName = "Test Product",
-                    Barcode = "1234567890",
-                    UnitPrice = 10m,
-                    Quantity = 1m,
-                    TaxRate = 0.1m,
-                    LineSubTotal = 10m,
-                    LineTaxTotal = 1m,
-                    LineTotal = 11m
-                }
+            Items = [
+                new EcommerceOrderItem(Guid.NewGuid(), productId ?? Guid.NewGuid(), "Test Product", "1234567890", 10m, 1m, 0.1m, 10m, 1m, 11m)
             ],
-            PaymentTransactions =
-            [
-                new PaymentTransaction
-                {
-                    Id = Guid.NewGuid(),
-                    Provider = "MercadoPago",
-                    Amount = 11m,
-                    Status = PaymentStatus.Pending,
-                    CreatedAt = now
-                }
+            PaymentTransactions = [
+                new PaymentTransaction(Guid.NewGuid(), "MercadoPago", 11m, PaymentStatus.Pending, now, null, null, null)
             ]
         };
 
         return order;
     }
 
-    private static PreferenceClient CreatePreferenceClient(Preference preference)
+    private sealed class FakeMercadoPagoGateway : IMercadoPagoGateway
     {
-        var responseContent = JsonSerializer.Serialize(new
-        {
-            id = preference.Id,
-            init_point = preference.InitPoint,
-            sandbox_init_point = preference.SandboxInitPoint
-        });
+        public string PublicKey { get; set; } = string.Empty;
+        public string InitId { get; set; } = string.Empty;
+        public string PreferenceId { get; set; } = string.Empty;
+        public bool ThrowOnPreference { get; set; }
+        public string ThrowMessage { get; set; } = string.Empty;
+        public MercadoPagoCardPaymentResult CardResult { get; set; } = new();
 
-        return new PreferenceClient(new StubMercadoPagoHttpClient(responseContent));
-    }
+        public string GetPublicKey() => PublicKey;
 
-    private sealed class StubMercadoPagoHttpClient(string content) : MercadoPago.Http.IHttpClient
-    {
-        public Task<MercadoPago.Http.MercadoPagoResponse> SendAsync(
-            MercadoPago.Http.MercadoPagoRequest request,
-            MercadoPago.Http.IRetryStrategy retryStrategy,
-            CancellationToken cancellationToken)
+        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request)
         {
-            return Task.FromResult(new MercadoPago.Http.MercadoPagoResponse(201, new Dictionary<string, string>(), content));
-        }
-    }
+            if (ThrowOnPreference)
+                throw new InvalidOperationException(ThrowMessage);
 
-    private sealed class FakeStoreProductPriceResolver : IStoreProductPriceResolver
-    {
-        public Task<decimal> GetPriceAsync(Guid productId, Guid? storeId)
-        {
-            return Task.FromResult(0m);
+            return Task.FromResult(new MercadoPagoPreferenceResult
+            {
+                InitPoint = InitId,
+                PreferenceId = PreferenceId
+            });
         }
 
-        public Task<Dictionary<Guid, decimal>> GetPricesAsync(IEnumerable<Guid> productIds, Guid? storeId)
+        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request)
         {
-            return Task.FromResult(new Dictionary<Guid, decimal>());
-        }
-
-        public Task InvalidatePriceCacheAsync(Guid productId, Guid? storeId)
-        {
-            return Task.CompletedTask;
+            return Task.FromResult(CardResult);
         }
     }
 
@@ -563,32 +408,7 @@ public class PaymentServiceTests
             var receiptSequence = allSales.Count + 1;
             var receiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}";
 
-            var sale = new Sale
-            {
-                Id = Guid.NewGuid(),
-                StoreId = order.StoreId,
-                ReceiptNumber = receiptNumber,
-                SubTotal = order.SubTotal,
-                TaxTotal = order.TaxTotal,
-                Total = order.Total,
-                CashTendered = 0,
-                ChangeGiven = 0,
-                Status = SaleStatus.Completed,
-                CreatedAt = now,
-                Source = "Ecommerce",
-                PaymentMethod = "MercadoPago",
-                Items = order.Items.Select(i => new SaleItem
-                {
-                    Id = Guid.NewGuid(),
-                    ProductId = i.ProductId,
-                    ProductName = i.ProductName,
-                    Barcode = i.Barcode,
-                    UnitPrice = i.UnitPrice,
-                    Quantity = i.Quantity,
-                    TaxRate = i.TaxRate,
-                    LineTotal = i.LineTotal
-                }).ToList()
-            };
+            var sale = new Sale(Guid.NewGuid(), Guid.Empty, order.StoreId, receiptNumber, null, null, order.SubTotal, order.TaxTotal, order.Total, 0, 0, SaleStatus.Completed, now, "Ecommerce", "MercadoPago") { Items = order.Items.Select(i => new SaleItem(Guid.NewGuid(), i.ProductId, i.ProductName, i.Barcode, i.UnitPrice, i.Quantity, i.TaxRate, null, i.LineTotal)).ToList() };
 
             return Task.FromResult(MapSaleResponse(sale));
         }

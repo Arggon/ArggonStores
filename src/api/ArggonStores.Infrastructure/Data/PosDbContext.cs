@@ -1,5 +1,7 @@
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
 
 namespace ArggonStores.Infrastructure.Data;
 
@@ -24,6 +26,28 @@ public class PosDbContext : DbContext
     public DbSet<StoreInventory> StoreInventories => Set<StoreInventory>();
     public DbSet<StoreProductPrice> StoreProductPrices => Set<StoreProductPrice>();
     public DbSet<ProductPriceHistory> ProductPriceHistories => Set<ProductPriceHistory>();
+    public DbSet<CashShift> CashShifts => Set<CashShift>();
+    public DbSet<CashTransaction> CashTransactions => Set<CashTransaction>();
+
+    internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
+        price => price.Value,
+        value => new Price(value));
+
+    internal static readonly ValueConverter<TaxRate, decimal> TaxRateToDecimal = new(
+        taxRate => taxRate.Value,
+        value => new TaxRate(value));
+
+    internal static readonly ValueConverter<Quantity, decimal> QuantityToDecimal = new(
+        quantity => quantity.Value,
+        value => new Quantity(value));
+
+    internal static readonly ValueConverter<Email, string> EmailToString = new(
+        email => email.Value,
+        value => new Email(value));
+
+    internal static readonly ValueConverter<Phone, string> PhoneToString = new(
+        phone => phone.Value,
+        value => new Phone(value));
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -49,9 +73,6 @@ public class PosDbContext : DbContext
 
             entity.Property(p => p.Description)
                 .HasMaxLength(1000);
-
-            entity.Property(p => p.Price)
-                .HasColumnType("decimal(18,2)");
 
             entity.Property(p => p.TaxRate)
                 .HasColumnType("decimal(18,2)");
@@ -650,6 +671,78 @@ public class PosDbContext : DbContext
                 .HasForeignKey(pph => pph.ChangedByUserId)
                 .IsRequired(false)
                 .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // ── CashShift ────────────────────────────────────────────────────────
+        modelBuilder.Entity<CashShift>(entity =>
+        {
+            entity.HasKey(cs => cs.Id);
+            entity.Property<uint>("xmin").IsRowVersion();
+
+            entity.Property(cs => cs.OpeningBalance)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(cs => cs.ClosingBalance)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(cs => cs.ExpectedBalance)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(cs => cs.Difference)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(cs => cs.Status)
+                .HasConversion<int>();
+
+            entity.Property(cs => cs.Notes)
+                .HasMaxLength(500);
+
+            entity.HasIndex(cs => cs.StoreId);
+            entity.HasIndex(cs => cs.CashierId);
+            entity.HasIndex(cs => cs.Status);
+            entity.HasIndex(cs => new { cs.StoreId, cs.CashierId, cs.Status });
+            entity.HasIndex(cs => new { cs.CashierId, cs.StoreId })
+                .IsUnique()
+                .HasFilter("\"Status\" = 0");
+
+            entity.HasOne(cs => cs.Store)
+                .WithMany()
+                .HasForeignKey(cs => cs.StoreId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(cs => cs.Cashier)
+                .WithMany()
+                .HasForeignKey(cs => cs.CashierId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasMany(cs => cs.Transactions)
+                .WithOne(t => t.CashShift)
+                .HasForeignKey(t => t.CashShiftId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── CashTransaction ──────────────────────────────────────────────────
+        modelBuilder.Entity<CashTransaction>(entity =>
+        {
+            entity.HasKey(ct => ct.Id);
+
+            entity.Property(ct => ct.Amount)
+                .HasColumnType("decimal(18,2)");
+
+            entity.Property(ct => ct.Type)
+                .HasConversion<int>();
+
+            entity.Property(ct => ct.ReferenceType)
+                .HasMaxLength(50);
+
+            entity.Property(ct => ct.Notes)
+                .HasMaxLength(500);
+
+            entity.HasIndex(ct => ct.CashShiftId);
+            entity.HasIndex(ct => new { ct.ReferenceType, ct.ReferenceId });
         });
     }
 }

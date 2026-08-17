@@ -1,22 +1,31 @@
+using ArggonStores.Application.Auth;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Store;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
+using System.Net.Mail;
+using System.Text.RegularExpressions;
 
 namespace ArggonStores.Application.Stores;
 
 public class StoreService : IStoreService
 {
+    private static readonly Regex SubdomainRegex = new(@"^[a-z0-9](?:[a-z0-9-]{1,61}[a-z0-9])?$", RegexOptions.CultureInvariant);
+    private static readonly Regex PhoneRegex = new(@"^[0-9+() -]{7,20}$", RegexOptions.CultureInvariant);
+
     private readonly IStoreRepository _storeRepository;
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IPasswordHasher _passwordHasher;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IUnitOfWork unitOfWork)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher)
     {
         _storeRepository = storeRepository;
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
+        _passwordHasher = passwordHasher;
     }
 
     public async Task<List<StoreSummaryDto>> GetAllAsync()
@@ -77,17 +86,17 @@ public class StoreService : IStoreService
     public async Task<StoreDto> CreateAsync(CreateStoreDto request)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
-            throw new InvalidOperationException("Store name is required.");
+            throw new DomainValidationException("Store name is required.");
 
         if (string.IsNullOrWhiteSpace(request.Address))
-            throw new InvalidOperationException("Store address is required.");
+            throw new DomainValidationException("Store address is required.");
 
         if (string.IsNullOrWhiteSpace(request.Subdomain))
-            throw new InvalidOperationException("Store subdomain is required.");
+            throw new DomainValidationException("Store subdomain is required.");
 
         var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain);
         if (existingStore is not null)
-            throw new InvalidOperationException("A store with this subdomain already exists.");
+            throw new DomainValidationException("A store with this subdomain already exists.");
 
         var shouldCreateOwner = !string.IsNullOrWhiteSpace(request.OwnerUsername)
             || !string.IsNullOrWhiteSpace(request.OwnerPassword);
@@ -98,25 +107,21 @@ public class StoreService : IStoreService
 
             var existingUser = await _userRepository.GetByUsernameAsync(request.OwnerUsername!);
             if (existingUser is not null)
-                throw new InvalidOperationException("A user with this username already exists.");
+                throw new DomainValidationException("A user with this username already exists.");
         }
 
-        var store = new Store
-        {
-            Id = Guid.NewGuid(),
-            Name = request.Name,
-            Address = request.Address,
-            Phone = request.Phone,
-            Email = request.Email,
-            Hours = request.Hours,
-            LogoUrl = request.LogoUrl,
-            Latitude = request.Latitude,
-            Longitude = request.Longitude,
-            Subdomain = request.Subdomain,
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
+        var store = new Store(
+            Guid.NewGuid(),
+            request.Name,
+            request.Address,
+            request.Phone,
+            request.Email,
+            request.Hours,
+            request.LogoUrl,
+            request.Latitude,
+            request.Longitude,
+            request.Subdomain,
+            DateTime.UtcNow);
 
         await _storeRepository.AddAsync(store);
 
@@ -133,40 +138,46 @@ public class StoreService : IStoreService
     public async Task<RegisterStoreResponseDto> RegisterAsync(CreateStoreDto request)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
-            throw new InvalidOperationException("Store name is required.");
+            throw new DomainValidationException("Store name is required.");
 
         if (string.IsNullOrWhiteSpace(request.Address))
-            throw new InvalidOperationException("Store address is required.");
+            throw new DomainValidationException("Store address is required.");
 
         if (string.IsNullOrWhiteSpace(request.Subdomain))
-            throw new InvalidOperationException("Store subdomain is required.");
+            throw new DomainValidationException("Store subdomain is required.");
+
+        request.Subdomain = request.Subdomain.Trim().ToLowerInvariant();
+        if (!SubdomainRegex.IsMatch(request.Subdomain))
+            throw new DomainValidationException("Store subdomain is invalid. Use only lowercase letters, numbers, and hyphens (max 63 characters).");
+
+        if (!string.IsNullOrWhiteSpace(request.Email) && !MailAddress.TryCreate(request.Email.Trim(), out _))
+            throw new DomainValidationException("Store email is invalid.");
+
+        if (!string.IsNullOrWhiteSpace(request.Phone) && !PhoneRegex.IsMatch(request.Phone.Trim()))
+            throw new DomainValidationException("Store phone is invalid.");
 
         ValidateOwnerCredentials(request);
 
         var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain);
         if (existingStore is not null)
-            throw new InvalidOperationException("A store with this subdomain already exists.");
+            throw new DomainValidationException("A store with this subdomain already exists.");
 
         var existingUser = await _userRepository.GetByUsernameAsync(request.OwnerUsername!);
         if (existingUser is not null)
-            throw new InvalidOperationException("A user with this username already exists.");
+            throw new DomainValidationException("A user with this username already exists.");
 
-        var store = new Store
-        {
-            Id = Guid.NewGuid(),
-            Name = request.Name,
-            Address = request.Address,
-            Phone = request.Phone,
-            Email = request.Email,
-            Hours = request.Hours,
-            LogoUrl = request.LogoUrl,
-            Latitude = request.Latitude,
-            Longitude = request.Longitude,
-            Subdomain = request.Subdomain,
-            IsActive = true,
-            CreatedAt = DateTime.UtcNow,
-            UpdatedAt = DateTime.UtcNow
-        };
+        var store = new Store(
+            Guid.NewGuid(),
+            request.Name,
+            request.Address,
+            request.Phone,
+            request.Email,
+            request.Hours,
+            request.LogoUrl,
+            request.Latitude,
+            request.Longitude,
+            request.Subdomain,
+            DateTime.UtcNow);
 
         await _storeRepository.AddAsync(store);
 
@@ -188,40 +199,23 @@ public class StoreService : IStoreService
         if (store is null)
             return null;
 
-        if (!string.IsNullOrWhiteSpace(request.Name))
-            store.Name = request.Name;
-
-        if (!string.IsNullOrWhiteSpace(request.Address))
-            store.Address = request.Address;
-
-        if (request.Phone is not null)
-            store.Phone = request.Phone;
-
-        if (request.Email is not null)
-            store.Email = request.Email;
-
-        if (request.Hours is not null)
-            store.Hours = request.Hours;
-
-        if (request.LogoUrl is not null)
-            store.LogoUrl = request.LogoUrl;
-
-        if (request.Latitude.HasValue)
-            store.Latitude = request.Latitude;
-
-        if (request.Longitude.HasValue)
-            store.Longitude = request.Longitude;
-
         if (!string.IsNullOrWhiteSpace(request.Subdomain))
         {
             var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain);
             if (existingStore is not null && existingStore.Id != id)
-                throw new InvalidOperationException("A store with this subdomain already exists.");
-
-            store.Subdomain = request.Subdomain;
+                throw new DomainValidationException("A store with this subdomain already exists.");
         }
 
-        store.UpdatedAt = DateTime.UtcNow;
+        store.Update(
+            request.Name,
+            request.Address,
+            request.Phone,
+            request.Email,
+            request.Hours,
+            request.LogoUrl,
+            request.Latitude,
+            request.Longitude,
+            request.Subdomain);
 
         _storeRepository.Update(store);
         await _unitOfWork.SaveChangesAsync();
@@ -235,8 +229,7 @@ public class StoreService : IStoreService
         if (store is null)
             return false;
 
-        store.IsActive = false;
-        store.UpdatedAt = DateTime.UtcNow;
+        store.Deactivate();
 
         _storeRepository.Update(store);
         await _unitOfWork.SaveChangesAsync();
@@ -263,19 +256,19 @@ public class StoreService : IStoreService
     private static void ValidateOwnerCredentials(CreateStoreDto request)
     {
         if (string.IsNullOrWhiteSpace(request.OwnerUsername))
-            throw new InvalidOperationException("Owner username is required.");
+            throw new DomainValidationException("Owner username is required.");
 
         if (string.IsNullOrWhiteSpace(request.OwnerPassword))
-            throw new InvalidOperationException("Owner password is required.");
+            throw new DomainValidationException("Owner password is required.");
     }
 
-    private static User CreateOwnerUser(CreateStoreDto request, Guid storeId)
+    private User CreateOwnerUser(CreateStoreDto request, Guid storeId)
     {
         return new User
         {
             Id = Guid.NewGuid(),
             Username = request.OwnerUsername!,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.OwnerPassword!),
+            PasswordHash = _passwordHasher.Hash(request.OwnerPassword!),
             FullName = request.OwnerUsername!,
             Role = UserRole.Manager,
             StoreId = storeId,

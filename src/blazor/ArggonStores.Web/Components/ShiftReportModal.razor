@@ -1,0 +1,95 @@
+@using ArggonStores.Web.Models
+
+<div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" @onclick="OnClose">
+    <div class="bg-surface-container-lowest rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl animate-scale-in" @onclick:stopPropagation>
+        <div class="flex items-center justify-between p-6 border-b border-outline-variant/20">
+            <div>
+                <h2 class="text-xl font-bold text-on-surface">Reporte de Turno</h2>
+                <p class="text-sm text-on-surface-variant mt-1">Turno de @Report.Shift.CashierName - @Report.Shift.OpenedAt.ToString("dd/MM/yyyy")</p>
+            </div>
+            <button @onclick="OnClose" class="p-2 hover:bg-surface-container-high rounded-lg transition-colors">
+                <span class="material-symbols-outlined text-on-surface-variant">close</span>
+            </button>
+        </div>
+
+        <div class="p-6">
+            <div class="grid grid-cols-2 gap-4 mb-6">
+                <div class="bg-surface-container rounded-xl p-4">
+                    <p class="text-sm text-on-surface-variant mb-1">Apertura</p>
+                    <p class="text-lg font-bold text-on-surface">@Report.Shift.OpenedAt.ToString("HH:mm")</p>
+                    <p class="text-sm text-on-surface-variant">Monto: $@Report.Shift.OpeningBalance.ToString("N2")</p>
+                </div>
+                <div class="bg-surface-container rounded-xl p-4">
+                    <p class="text-sm text-on-surface-variant mb-1">Cierre</p>
+                    <p class="text-lg font-bold text-on-surface">@(Report.Shift.ClosedAt?.ToString("HH:mm") ?? "En curso")</p>
+                    <p class="text-sm text-on-surface-variant">Final: @(Report.Shift.ClosingBalance?.ToString("N2") ?? "-")</p>
+                </div>
+            </div>
+
+            <div class="mb-6">
+                <h3 class="text-sm font-semibold text-on-surface-variant mb-3">Transacciones</h3>
+                <div class="space-y-2">
+                    <div class="flex justify-between items-center p-3 bg-surface-container rounded-lg">
+                        <div class="flex items-center gap-3">
+                            <span class="material-symbols-outlined text-primary text-[20px]">point_of_sale</span>
+                            <span class="text-sm text-on-surface">Ventas en Efectivo</span>
+                        </div>
+                        <span class="text-sm font-bold text-on-surface">$@Report.Summary.TotalCashPayments.ToString("N2")</span>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-surface-container rounded-lg">
+                        <div class="flex items-center gap-3">
+                            <span class="material-symbols-outlined text-green-500 text-[20px]">add_circle</span>
+                            <span class="text-sm text-on-surface">Ingresos (Pay In)</span>
+                        </div>
+                        <span class="text-sm font-bold text-green-500">$@Report.Summary.TotalPayIns.ToString("N2")</span>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-surface-container rounded-lg">
+                        <div class="flex items-center gap-3">
+                            <span class="material-symbols-outlined text-red-500 text-[20px]">remove_circle</span>
+                            <span class="text-sm text-on-surface">Retiros (Pay Out)</span>
+                        </div>
+                        <span class="text-sm font-bold text-red-500">$@Report.Summary.TotalPayOuts.ToString("N2")</span>
+                    </div>
+                    <div class="flex justify-between items-center p-3 bg-surface-container rounded-lg">
+                        <div class="flex items-center gap-3">
+                            <span class="material-symbols-outlined text-orange-500 text-[20px]">cancel</span>
+                            <span class="text-sm text-on-surface">Anulaciones (Void)</span>
+                        </div>
+                        <span class="text-sm font-bold text-orange-500">$@Report.Summary.TotalVoids.ToString("N2")</span>
+                    </div>
+                </div>
+            </div>
+
+            <div class="border-t border-outline-variant/20 pt-4">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="text-sm text-on-surface-variant">Balance Esperado</span>
+                    <span class="text-sm font-bold text-on-surface">$@Report.Shift.ExpectedBalance.ToString("N2")</span>
+                </div>
+                @if (Report.Shift.ClosingBalance.HasValue)
+                {
+                    <div class="flex justify-between items-center mb-2">
+                        <span class="text-sm text-on-surface-variant">Balance Final Declarado</span>
+                        <span class="text-sm font-bold text-on-surface">$@Report.Shift.ClosingBalance.Value.ToString("N2")</span>
+                    </div>
+                    <div class="flex justify-between items-center">
+                        <span class="text-sm font-semibold text-on-surface">Diferencia</span>
+                        <span class="text-lg font-bold @(Report.Shift.Difference > 0 ? "text-primary" : Report.Shift.Difference < 0 ? "text-error" : "text-on-surface")">
+                            @(Report.Shift.Difference > 0 ? "+" : "")$@Report.Shift.Difference.Value.ToString("N2")
+                        </span>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="flex justify-end p-6 border-t border-outline-variant/20">
+            <button @onclick="OnClose" class="px-4 py-2 bg-primary text-on-primary rounded-lg text-sm font-medium hover:bg-primary-container transition-colors">
+                Cerrar
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public CashShiftReport Report { get; set; } = default!;
+    [Parameter] public EventCallback OnClose { get; set; }
+}

@@ -129,6 +129,15 @@ h1, h2, h3, .font-headline {
 }
 .animate-fade-in { animation: fade-in 0.2s ease-out; }
 
+/* Barcode scan flash overlay */
+.scan-flash {
+  animation: scanFlash 0.5s ease-out;
+}
+@keyframes scanFlash {
+  0%   { background-color: rgba(34, 197, 94, 0.3); }
+  100% { background-color: rgba(34, 197, 94, 0); }
+}
+
 @keyframes drawer-in {
   from { transform: translateX(100%); }
   to   { transform: translateX(0); }

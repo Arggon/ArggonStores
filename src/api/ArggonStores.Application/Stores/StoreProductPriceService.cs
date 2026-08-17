@@ -1,6 +1,7 @@
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Application.Stores;
 
@@ -12,6 +13,8 @@ public class StoreProductPriceService : IStoreProductPriceService
     private readonly IStoreProductRepository _storeProductRepository;
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IStoreProductPriceResolver _priceResolver;
+    private readonly IStockVersionService _stockVersionService;
 
     public StoreProductPriceService(
         IStoreProductPriceRepository storeProductPriceRepository,
@@ -19,7 +22,9 @@ public class StoreProductPriceService : IStoreProductPriceService
         IProductRepository productRepository,
         IStoreProductRepository storeProductRepository,
         IUserRepository userRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IStoreProductPriceResolver priceResolver,
+        IStockVersionService stockVersionService)
     {
         _storeProductPriceRepository = storeProductPriceRepository;
         _storeRepository = storeRepository;
@@ -27,6 +32,8 @@ public class StoreProductPriceService : IStoreProductPriceService
         _storeProductRepository = storeProductRepository;
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
+        _priceResolver = priceResolver;
+        _stockVersionService = stockVersionService;
     }
 
     public async Task<StoreProductPrice?> GetStoreProductPriceAsync(Guid storeId, Guid productId)
@@ -41,19 +48,19 @@ public class StoreProductPriceService : IStoreProductPriceService
         Guid? changedByUserId = null)
     {
         if (price <= 0)
-            throw new InvalidOperationException("Price must be greater than zero.");
+            throw new DomainValidationException("Price must be greater than zero.");
 
         var store = await _storeRepository.GetByIdAsync(storeId);
         if (store is null)
-            throw new InvalidOperationException("Store not found.");
+            throw new DomainValidationException("Store not found.");
 
         var product = await _productRepository.GetByIdAsync(productId);
         if (product is null)
-            throw new InvalidOperationException("Product not found.");
+            throw new DomainValidationException("Product not found.");
 
         var storeProduct = await _storeProductRepository.GetByStoreAndProductAsync(storeId, productId);
         if (storeProduct is null || !storeProduct.IsActive)
-            throw new InvalidOperationException("Product is not linked to this store.");
+            throw new DomainValidationException("Product is not linked to this store.");
 
         var now = DateTime.UtcNow;
 
@@ -90,6 +97,10 @@ public class StoreProductPriceService : IStoreProductPriceService
             ChangedByUserId = changedByUserId
         });
         await _unitOfWork.SaveChangesAsync();
+
+        await _priceResolver.InvalidatePriceCacheAsync(productId, storeId);
+
+        await _stockVersionService.BumpAsync(storeId);
 
         return storePrice;
     }

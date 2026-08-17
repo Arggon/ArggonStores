@@ -1,9 +1,11 @@
 using System.Security.Claims;
+using ArggonStores.Api.Extensions;
+using ArggonStores.Api.Filters;
 using ArggonStores.Application.Payments;
 using ArggonStores.Application.Sales;
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
-using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -13,11 +15,11 @@ namespace ArggonStores.Api.Controllers;
 [ApiController]
 [Route("api/sales")]
 [Authorize]
+[RequireStore]
 public class SalesController : ControllerBase
 {
     private readonly ISaleService _saleService;
     private readonly IPaymentService _paymentService;
-    private readonly IUserRepository _userRepository;
     private readonly IReceiptService _receiptService;
     private readonly PosSettings _posSettings;
     private readonly ILogger<SalesController> _logger;
@@ -25,27 +27,15 @@ public class SalesController : ControllerBase
     public SalesController(
         ISaleService saleService,
         IPaymentService paymentService,
-        IUserRepository userRepository,
         IReceiptService receiptService,
         PosSettings posSettings,
         ILogger<SalesController> logger)
     {
         _saleService = saleService;
         _paymentService = paymentService;
-        _userRepository = userRepository;
         _receiptService = receiptService;
         _posSettings = posSettings;
         _logger = logger;
-    }
-
-    private async Task<Guid?> GetCurrentUserStoreIdAsync()
-    {
-        var userIdValue = User.FindFirstValue("UserId")
-            ?? User.FindFirstValue(ClaimTypes.NameIdentifier);
-        if (userIdValue is null || !Guid.TryParse(userIdValue, out var userId))
-            return null;
-        var user = await _userRepository.GetByIdAsync(userId);
-        return user?.StoreId;
     }
 
     [HttpPost]
@@ -56,19 +46,19 @@ public class SalesController : ControllerBase
             return BadRequest("At least one item is required.");
         }
 
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
 
-        var userIdValue = User.FindFirstValue("UserId");
-        if (!Guid.TryParse(userIdValue, out var cashierId))
+        var cashierId = User.GetUserId();
+        if (cashierId is null)
         {
             return Unauthorized();
         }
 
         try
         {
-            var result = await _saleService.CreateSaleAsync(storeId.Value, request, cashierId);
+            var result = await _saleService.CreateSaleAsync(storeId.Value, request, cashierId.Value);
             if (result is null)
             {
                 return BadRequest();
@@ -81,9 +71,13 @@ public class SalesController : ControllerBase
 
             return CreatedAtAction(nameof(GetSaleById), new { id = result.Sale.Id }, result.Sale);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "The product stock was modified by another transaction. Please try again.")
+        {
+            return Conflict(ex.Message);
         }
     }
 
@@ -96,7 +90,7 @@ public class SalesController : ControllerBase
         [FromQuery] DateTime? fromDate = null,
         [FromQuery] DateTime? toDate = null)
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
         var result = await _saleService.GetSalesAsync(search, page, pageSize, fromDate, toDate, storeId);
@@ -107,7 +101,7 @@ public class SalesController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<SalesStatsResponse>> GetStats()
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
         var stats = await _saleService.GetSalesStatsAsync(storeId);
@@ -117,7 +111,7 @@ public class SalesController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<SaleResponse>> GetSaleById(Guid id)
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
 
@@ -136,7 +130,7 @@ public class SalesController : ControllerBase
     [HttpGet("{id:guid}/receipt")]
     public async Task<ActionResult> GetReceiptPdf(Guid id)
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
 
@@ -160,12 +154,11 @@ public class SalesController : ControllerBase
         if (request.Items.Count == 0)
             return BadRequest("At least one item is required.");
 
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
 
-        var userIdValue = User.FindFirstValue("UserId");
-        if (!Guid.TryParse(userIdValue, out var _))
+        if (User.GetUserId() is null)
             return Unauthorized();
 
         try
@@ -177,7 +170,7 @@ public class SalesController : ControllerBase
 
             return File(pdf, "application/pdf", "recibo-preview.pdf");
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return BadRequest(ex.Message);
         }
@@ -186,7 +179,7 @@ public class SalesController : ControllerBase
     [HttpGet("by-external-id/{externalId:guid}")]
     public async Task<ActionResult<SaleResponse>> GetSaleByExternalId(Guid externalId)
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
 
@@ -206,12 +199,12 @@ public class SalesController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<SaleResponse>> VoidSale(Guid id)
     {
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
 
-        var userIdValue = User.FindFirstValue("UserId");
-        if (!Guid.TryParse(userIdValue, out var userId))
+        var userId = User.GetUserId();
+        if (userId is null)
         {
             return Unauthorized();
         }
@@ -225,14 +218,16 @@ public class SalesController : ControllerBase
 
         try
         {
-            var result = await _saleService.VoidSaleAsync(id, userId);
+            var result = await _saleService.VoidSaleAsync(id, userId.Value);
             return Ok(result);
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
-            if (ex.Message.Contains("not found", StringComparison.OrdinalIgnoreCase))
-                return NotFound();
             return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "The product stock was modified by another transaction. Please try again.")
+        {
+            return Conflict(ex.Message);
         }
     }
 
@@ -249,12 +244,12 @@ public class SalesController : ControllerBase
             return BadRequest(new CardPaymentResponse { Success = false, ErrorMessage = "At least one item is required." });
         }
 
-        var storeId = await GetCurrentUserStoreIdAsync();
+        var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
 
-        var userIdValue = User.FindFirstValue("UserId");
-        if (!Guid.TryParse(userIdValue, out var cashierId))
+        var cashierId = User.GetUserId();
+        if (cashierId is null)
         {
             return Unauthorized();
         }
@@ -291,7 +286,7 @@ public class SalesController : ControllerBase
                 Items = request.Items
             };
 
-            var result = await _saleService.CreateSaleAsync(storeId.Value, saleRequest, cashierId);
+            var result = await _saleService.CreateSaleAsync(storeId.Value, saleRequest, cashierId.Value);
 
             if (result is null)
             {
@@ -306,9 +301,13 @@ public class SalesController : ControllerBase
                 StatusDetail = statusDetail
             });
         }
-        catch (InvalidOperationException ex)
+        catch (DomainValidationException ex)
         {
             return Ok(new CardPaymentResponse { Success = false, ErrorMessage = ex.Message, PaymentId = paymentId, StatusDetail = statusDetail });
+        }
+        catch (InvalidOperationException ex) when (ex.Message == "The product stock was modified by another transaction. Please try again.")
+        {
+            return Conflict(ex.Message);
         }
     }
 
@@ -321,8 +320,8 @@ public class SalesController : ControllerBase
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
         }
 
-        var userIdValue = User.FindFirstValue("UserId");
-        if (!Guid.TryParse(userIdValue, out var cashierId))
+        var cashierId = User.GetUserId();
+        if (cashierId is null)
         {
             return Unauthorized();
         }
@@ -332,7 +331,7 @@ public class SalesController : ControllerBase
             var (initPoint, preferenceId) = await _paymentService.CreatePosPaymentPreferenceAsync(
                 request.Amount,
                 request.ExternalReference ?? Guid.NewGuid().ToString(),
-                cashierId
+                cashierId.Value
             );
 
             return Ok(new PaymentPreferenceResponse
@@ -341,6 +340,11 @@ public class SalesController : ControllerBase
                 PreferenceId = preferenceId,
                 PublicKey = _paymentService.GetPublicKey()
             });
+        }
+        catch (DomainValidationException ex)
+        {
+            _logger.LogError(ex, "Error creating POS payment preference for user {UserId}", cashierId);
+            return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex)
         {

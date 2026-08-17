@@ -5,7 +5,7 @@
 
 <PageTitle>Panel - ArggonStores Manager</PageTitle>
 
-<div class="flex flex-col gap-6 p-8 animate-fade-in">
+<div class="flex flex-col gap-6 lg:p-8 animate-fade-in">
     <div>
         <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Panel de Inventario</h1>
         <p class="text-sm text-on-surface-variant mt-0.5">Resumen de tu stock y movimientos</p>
@@ -13,8 +13,8 @@
 
     @if (stats != null)
     {
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div class="bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/20 flex flex-col justify-between">
+        <div class="grid grid-cols-2 lg:grid-cols-3 gap-2 lg:gap-6">
+            <div class="bg-surface-container-lowest p-2 lg:p-6 rounded-2xl border border-outline-variant/20 flex flex-col justify-between">
                 <div class="flex items-start justify-between mb-4">
                     <div class="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
                         <span class="material-symbols-outlined text-[20px]">category</span>
@@ -22,12 +22,12 @@
                     <span class="px-2 py-1 bg-primary-fixed text-primary text-xs font-bold rounded-xl">+12%</span>
                 </div>
                 <div>
-                    <p class="text-[1.75rem] font-extrabold font-headline tracking-tight text-on-surface">@stats.TotalSkuCount</p>
+                    <p class="text-lg font-extrabold font-headline tracking-tight text-on-surface">@stats.TotalSkuCount</p>
                     <p class="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Total SKU</p>
                 </div>
             </div>
 
-            <div class="bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/20 flex flex-col justify-between">
+            <div class="bg-surface-container-lowest p-2 lg:p-6 rounded-2xl border border-outline-variant/20 flex flex-col justify-between">
                 <div class="flex items-start justify-between mb-4">
                     <div class="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
                         <span class="material-symbols-outlined text-[20px]">payments</span>
@@ -35,12 +35,12 @@
                     <span class="px-2 py-1 bg-surface-container text-on-surface-variant text-xs font-bold rounded-xl">Estable</span>
                 </div>
                 <div>
-                    <p class="text-[1.75rem] font-extrabold font-headline tracking-tight text-on-surface">@FormatMoney(stats.InventoryValue)</p>
+                    <p class="text-lg font-extrabold font-headline tracking-tight text-on-surface">@FormatMoney(stats.InventoryValue)</p>
                     <p class="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Valor del Inventario</p>
                 </div>
             </div>
 
-            <div class="bg-surface-container-lowest p-6 rounded-2xl border border-outline-variant/20 flex flex-col justify-between">
+            <div class="bg-surface-container-lowest p-2 lg:p-6 rounded-2xl border border-outline-variant/20 flex flex-col justify-between">
                 <div class="flex items-start justify-between mb-4">
                     <div class="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
                         <span class="material-symbols-outlined text-[20px]">sync</span>
@@ -51,13 +51,13 @@
                         var changeIcon = isPositive ? "arrow_upward" : "arrow_downward";
                         var changeText = $"{(isPositive ? "+" : "")}{stats.TurnoverRateChange}%";
                     }
-                    <span class="px-2 py-1 @changeColorClass text-xs font-bold rounded-xl flex items-center gap-1">
+                    <span class="lg:p-2 @changeColorClass text-xs font-bold rounded-xl flex items-center">
                         <span class="material-symbols-outlined text-[12px]">@changeIcon</span>
                         @changeText
                     </span>
                 </div>
                 <div>
-                    <p class="text-[1.75rem] font-extrabold font-headline tracking-tight text-on-surface">@stats.TurnoverRate.ToString("0.0")</p>
+                    <p class="text-lg font-extrabold font-headline tracking-tight text-on-surface">@stats.TurnoverRate.ToString("0.0")</p>
                     <p class="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Rotación</p>
                 </div>
             </div>
@@ -66,11 +66,11 @@
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
             <!-- Critical Stock Alerts -->
             <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-hidden flex flex-col transition-all duration-300">
-                <div class="p-6 border-b border-outline-variant/20 bg-secondary/5">
-                    <h2 class="text-lg font-bold font-headline text-secondary flex items-center gap-2">
+                <div class="lg:p-6 border-b border-outline-variant/20 bg-secondary/5">
+                    <h2 class="text-base font-bold font-headline text-secondary flex items-center gap-1">
                         <span class="material-symbols-outlined">warning</span>
                         Alertas Críticas de Stock
-                        <span class="ml-auto flex items-center gap-3 text-sm font-bold">
+                        <span class="ml-auto flex items-center gap-1 text-sm font-bold">
                             <span class="inline-flex items-center gap-1 px-2 py-1 rounded bg-error/20 text-error">
                                 <span class="material-symbols-outlined text-[14px]">block</span>
                                 Sin Stock (@stats.CriticalStockAlerts.Count(a => a.CurrentStock == 0))
@@ -85,31 +85,31 @@
                 <div class="p-0 overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-surface-container/50 text-on-surface-variant text-xs uppercase tracking-wider">
-                                <th class="p-4 font-medium">Producto</th>
-                                <th class="p-4 font-medium">Categoría</th>
-                                <th class="p-4 font-medium text-right">Stock</th>
-                                <th class="p-4 font-medium">Estado</th>
+                            <tr class="bg-surface-container/50 text-center text-on-surface-variant text-xs uppercase tracking-wider">
+                                <th class="p-2 lg:p-4 font-medium">Producto</th>
+                                <th class="p-2 lg:p-4 font-medium">Categoría</th>
+                                <th class="p-2 lg:p-4 font-medium">Stock</th>
+                                <th class="p-2 lg:p-4 font-medium">Estado</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-outline-variant/10">
                             @foreach (var alert in stats.CriticalStockAlerts)
                             {
                                 <tr class="hover:bg-surface-container/30 transition-colors">
-                                    <td class="p-4">
+                                    <td class="p-2 lg:p-4">
                                         <p class="font-medium text-on-surface">@alert.Name</p>
                                         <p class="text-xs text-on-surface-variant">@alert.Barcode</p>
                                     </td>
-                                    <td class="p-4 text-sm text-on-surface-variant">@alert.CategoryName</td>
-                                    <td class="p-4 text-right">
-                                        <div class="flex items-center justify-end gap-2">
+                                    <td class="p-2 lg:p-4 text-sm text-on-surface-variant">@alert.CategoryName</td>
+                                    <td class="p-2 lg:p-4 text-right">
+                                        <div class="grid items-center justify-end gap-2">
                                             <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
                                                 @alert.CurrentStock / @alert.MinStock
                                             </span>
                                             <a href="/inventory/products" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
                                         </div>
                                     </td>
-                                    <td class="p-4">
+                                    <td class="p-2 lg:p-4">
                                         @if (alert.CurrentStock == 0)
                                         {
                                             <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-error/20 text-error">
@@ -142,20 +142,20 @@
 
 <!-- Stock by Category -->
             <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-hidden flex flex-col transition-all duration-300">
-                <div class="p-8 border-b border-outline-variant/20">
+                <div class="p-4 lg:p-8 border-b border-outline-variant/20">
                     <h2 class="text-lg font-bold font-headline text-on-surface flex items-center gap-2">
                         <span class="material-symbols-outlined text-primary">pie_chart</span>
                         Stock por Categoría
                     </h2>
                 </div>
-                <div class="p-8 flex-1 flex flex-col justify-center">
+                <div class="p-4 lg:p-8 flex-1 flex flex-col justify-center">
                     <DonutChart Data="stats.StockByCategory" Size="220" />
                 </div>
             </div>
 
             <!-- Recent Movements -->
             <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-hidden flex flex-col transition-all duration-300 lg:col-span-2">
-                <div class="p-8 border-b border-outline-variant/20">
+                <div class="p-4 lg:p-8 border-b border-outline-variant/20">
                     <h2 class="text-lg font-bold font-headline text-on-surface flex items-center gap-2">
                         <span class="material-symbols-outlined text-primary">history</span>
                         Movimientos Recientes
@@ -164,20 +164,20 @@
                 <div class="p-0 overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
-                            <tr class="bg-surface-container/50 text-on-surface-variant text-xs uppercase tracking-wider">
-                                <th class="p-4 font-medium">Producto</th>
-                                <th class="p-4 font-medium">Tipo</th>
-                                <th class="p-4 font-medium text-right">Cantidad</th>
-                                <th class="p-4 font-medium">Usuario</th>
-                                <th class="p-4 font-medium">Fecha</th>
+                            <tr class="bg-surface-container/50 text-on-surface-variant text-center text-xs uppercase tracking-wider">
+                                <th class="p-2 lg:p-4 font-medium">Producto</th>
+                                <th class="p-2 lg:p-4 font-medium">Tipo</th>
+                                <th class="p-2 lg:p-4 font-medium text-right">Cantidad</th>
+                                <th class="p-2 lg:p-4 font-medium">Usuario</th>
+                                <th class="p-2 lg:p-4 font-medium">Fecha</th>
                             </tr>
                         </thead>
                         <tbody class="divide-y divide-outline-variant/10">
                             @foreach (var mov in stats.RecentMovements)
                             {
                                 <tr class="hover:bg-surface-container/30 transition-colors">
-                                    <td class="p-4 font-medium text-on-surface text-sm">@mov.ProductName</td>
-                                    <td class="p-4">
+                                    <td class="p-2 lg:p-4 font-medium text-on-surface text-xs lg:text-sm">@mov.ProductName</td>
+                                    <td class="p-2 lg:p-4">
                                         @{
                                             var typeLower = mov.Type.ToLower();
                                             var typeColor = typeLower.Contains("in") || typeLower.Contains("entrada") ? "bg-primary-fixed text-primary" :
@@ -188,17 +188,17 @@
                                             @mov.Type
                                         </span>
                                     </td>
-                                    <td class="p-4 text-right text-sm font-medium text-on-surface">
+                                    <td class="p-2 lg:p-4 text-xs lg:text-sm font-medium text-on-surface">
                                         @(mov.Quantity > 0 ? "+" : "")@mov.Quantity
                                     </td>
-                                    <td class="p-4 text-sm text-on-surface-variant">@mov.UserName</td>
-                                    <td class="p-4 text-sm text-on-surface-variant">@mov.CreatedAt.ToString("g")</td>
+                                    <td class="p-2 lg:p-4 text-xs lg:text-sm text-on-surface-variant">@mov.UserName</td>
+                                    <td class="p-2 lg:p-4 text-xs lg:text-sm text-on-surface-variant">@mov.CreatedAt.ToString("g")</td>
                                 </tr>
                             }
                             @if (!stats.RecentMovements.Any())
                             {
                                 <tr>
-                                    <td colspan="5" class="p-8 text-center text-on-surface-variant text-sm">
+                                    <td colspan="5" class="p-8 text-center text-on-surface-variant text-xs lg:text-sm">
                                         No hay movimientos recientes
                                     </td>
                                 </tr>

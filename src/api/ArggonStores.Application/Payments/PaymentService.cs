@@ -1,50 +1,30 @@
 using ArggonStores.Domain.Abstractions;
-using ArggonStores.Application.Payments;
-using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using MercadoPago.Client.Common;
-using MercadoPago.Client.Payment;
-using MercadoPago.Client.Preference;
-using MercadoPago.Config;
-using MercadoPago.Error;
-using MercadoPago.Resource.Preference;
-using Microsoft.Extensions.Logging;
+using ArggonStores.Domain.Exceptions;
 
 namespace ArggonStores.Application.Payments;
 
 public class PaymentService : IPaymentService
 {
-    private const string MercadoPagoProvider = "MercadoPago";
-    private const string DefaultApiBaseUrl = "http://localhost:5000";
-
     private readonly IPaymentTransactionRepository _paymentTransactionRepository;
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
-    private readonly PreferenceClient _preferenceClient;
-    private readonly PaymentClient _paymentClient;
-    private readonly PosSettings _posSettings;
-    private readonly ILogger<PaymentService> _logger;
+    private readonly IMercadoPagoGateway _mercadoPagoGateway;
 
     public PaymentService(
         IPaymentTransactionRepository paymentTransactionRepository,
         IUserRepository userRepository,
         IUnitOfWork unitOfWork,
-        PreferenceClient preferenceClient,
-        PaymentClient paymentClient,
-        PosSettings posSettings,
-        ILogger<PaymentService> logger)
+        IMercadoPagoGateway mercadoPagoGateway)
     {
         _paymentTransactionRepository = paymentTransactionRepository;
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
-        _preferenceClient = preferenceClient;
-        _paymentClient = paymentClient;
-        _posSettings = posSettings;
-        _logger = logger;
+        _mercadoPagoGateway = mercadoPagoGateway;
     }
 
-    public string GetPublicKey() => _posSettings.MercadoPago.PublicKey ?? string.Empty;
+    public string GetPublicKey() => _mercadoPagoGateway.GetPublicKey();
 
     public async Task<PaymentTransaction?> GetTransactionByOrderIdAsync(Guid orderId)
     {
@@ -56,70 +36,41 @@ public class PaymentService : IPaymentService
         EcommerceOrder order,
         string? storefrontBaseUrl = null)
     {
-        if (string.IsNullOrWhiteSpace(_posSettings.MercadoPago.AccessToken))
-        {
-            throw new InvalidOperationException("MercadoPago access token is not configured.");
-        }
-
-        MercadoPago.Config.MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
-
         var existingTransaction = await _paymentTransactionRepository.GetByOrderIdAsync(orderId);
 
         if (existingTransaction?.Status == PaymentStatus.Paid)
         {
-            throw new InvalidOperationException("Cannot create payment preference for a paid order.");
+            throw new DomainValidationException("Cannot create payment preference for a paid order.");
         }
 
-        var transaction = existingTransaction ?? new PaymentTransaction
+        var items = order.Items.Select(item => new MercadoPagoPreferenceItem
         {
-            Id = Guid.NewGuid(),
-            EcommerceOrderId = orderId,
-            Provider = MercadoPagoProvider,
-            Status = PaymentStatus.Pending,
-            CreatedAt = DateTime.UtcNow
-        };
-
-        var items = order.Items.Select(item => new PreferenceItemRequest
-        {
-            Id = item.Barcode ?? item.ProductId.ToString(),
+            ExternalId = item.Barcode ?? item.ProductId.ToString(),
             Title = item.ProductName,
             Description = $"Ref: {orderId}",
-            CurrencyId = ResolveCurrencyCode(),
-            Quantity = (int)item.Quantity,
-            UnitPrice = item.UnitPrice
+            UnitPrice = item.UnitPrice,
+            Quantity = (int)item.Quantity
         }).ToList();
 
-        var paymentRequest = new PreferenceRequest
+        var result = await _mercadoPagoGateway.CreatePreferenceAsync(new MercadoPagoPreferenceRequest
         {
-            Items = items,
             ExternalReference = orderId.ToString(),
-            NotificationUrl = BuildWebhookUrl()
-        };
+            Items = items
+        });
 
-        Preference preferenceResponse;
+        var transaction = existingTransaction ?? new PaymentTransaction(
+            Guid.NewGuid(),
+            orderId,
+            "MercadoPago",
+            order.Total,
+            PaymentStatus.Pending,
+            DateTime.UtcNow,
+            providerReference: result.PreferenceId);
 
-        try
+        if (existingTransaction is not null)
         {
-            preferenceResponse = await _preferenceClient.CreateAsync(paymentRequest);
-            _logger.LogInformation(
-                "MercadoPago preference created for order {OrderId}. PreferenceId: {PreferenceId}",
-                orderId, preferenceResponse?.Id);
+            transaction.SetProviderReference(result.PreferenceId);
         }
-        catch (MercadoPagoApiException ex)
-        {
-            _logger.LogError(ex,
-                "MercadoPago API error. StatusCode: {StatusCode}, Error: {Error}",
-                ex.StatusCode, ex.Message);
-            throw new InvalidOperationException($"MercadoPago preference creation failed: {ex.StatusCode} {ex.Message}".Trim(), ex);
-        }
-
-        if (preferenceResponse is null || string.IsNullOrWhiteSpace(preferenceResponse.Id))
-        {
-            throw new InvalidOperationException("MercadoPago preference response did not contain a valid preference id.");
-        }
-
-        transaction.ProviderReference = preferenceResponse.Id;
-        transaction.Amount = order.Total;
 
         if (existingTransaction is null)
         {
@@ -128,8 +79,7 @@ public class PaymentService : IPaymentService
 
         await _unitOfWork.SaveChangesAsync();
 
-        var initPoint = SelectInitPoint(preferenceResponse);
-        return (initPoint, preferenceResponse.Id);
+        return (result.InitPoint, result.PreferenceId);
     }
 
     public async Task<(string InitPoint, string PreferenceId)> CreatePosPaymentPreferenceAsync(
@@ -137,14 +87,9 @@ public class PaymentService : IPaymentService
         string externalReference,
         Guid userId)
     {
-        if (string.IsNullOrWhiteSpace(_posSettings.MercadoPago.AccessToken))
-        {
-            throw new InvalidOperationException("MercadoPago access token is not configured.");
-        }
-
         if (amount <= 0)
         {
-            throw new InvalidOperationException("Amount must be greater than zero.");
+            throw new DomainValidationException("Amount must be greater than zero.");
         }
 
         if (string.IsNullOrWhiteSpace(externalReference))
@@ -152,59 +97,28 @@ public class PaymentService : IPaymentService
             externalReference = Guid.NewGuid().ToString();
         }
 
-        MercadoPago.Config.MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
-
         var user = await _userRepository.GetByIdAsync(userId);
         var (firstName, surname) = SplitFullName(user?.FullName);
 
-        var paymentPreference = new PreferenceRequest
+        var result = await _mercadoPagoGateway.CreatePreferenceAsync(new MercadoPagoPreferenceRequest
         {
-            Items = new List<PreferenceItemRequest>
-            {
-                new PreferenceItemRequest
+            ExternalReference = externalReference,
+            Items =
+            [
+                new MercadoPagoPreferenceItem
                 {
-                    Id = "pos-sale",
+                    ExternalId = "pos-sale",
                     Title = "Venta POS ArggonStores",
                     Description = $"Venta en punto de venta - Ref: {externalReference}",
-                    CurrencyId = ResolveCurrencyCode(),
                     Quantity = 1,
                     UnitPrice = amount
                 }
-            },
-            Payer = new PreferencePayerRequest
-            {
-                Name = firstName,
-                Surname = surname
-            },
-            ExternalReference = externalReference,
-            NotificationUrl = BuildWebhookUrl()
-        };
+            ],
+            PayerFirstName = firstName,
+            PayerSurname = surname
+        });
 
-        Preference preferenceResponse;
-
-        try
-        {
-            preferenceResponse = await _preferenceClient.CreateAsync(paymentPreference);
-            _logger.LogInformation(
-                "POS MercadoPago preference created. ExternalRef: {ExternalRef}, PreferenceId: {PreferenceId}",
-                externalReference, preferenceResponse?.Id);
-        }
-        catch (MercadoPagoApiException ex)
-        {
-            _logger.LogError(ex,
-                "MercadoPago API error creating POS preference. StatusCode: {StatusCode}, Error: {Error}",
-                ex.StatusCode, ex.Message);
-            throw new InvalidOperationException($"MercadoPago preference creation failed: {ex.StatusCode} {ex.Message}".Trim(), ex);
-        }
-
-        if (preferenceResponse is null || string.IsNullOrWhiteSpace(preferenceResponse.Id))
-        {
-            throw new InvalidOperationException("MercadoPago preference response did not contain a valid preference id.");
-        }
-
-        var initPoint = SelectInitPoint(preferenceResponse);
-
-        return (initPoint, preferenceResponse.Id);
+        return (result.InitPoint, result.PreferenceId);
     }
 
     public async Task<(bool Success, long? PaymentId, string? StatusDetail, string? ErrorMessage)> ProcessCardPaymentAsync(
@@ -216,95 +130,18 @@ public class PaymentService : IPaymentService
         decimal amount,
         string externalReference)
     {
-        if (string.IsNullOrWhiteSpace(_posSettings.MercadoPago.AccessToken))
+        var result = await _mercadoPagoGateway.ProcessCardPaymentAsync(new MercadoPagoCardPaymentRequest
         {
-            return (false, null, null, "MercadoPago access token is not configured.");
-        }
+            Token = token,
+            PaymentMethodId = paymentMethodId,
+            Installments = installments,
+            IssuerId = issuerId,
+            PayerEmail = payerEmail,
+            Amount = amount,
+            ExternalReference = externalReference
+        });
 
-        MercadoPago.Config.MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
-
-        try
-        {
-            var paymentRequest = new PaymentCreateRequest
-            {
-                Token = token,
-                PaymentMethodId = paymentMethodId,
-                Installments = installments,
-                IssuerId = issuerId,
-                TransactionAmount = amount,
-                ExternalReference = externalReference,
-                Description = $"Venta POS ArggonStores - Ref: {externalReference}",
-                BinaryMode = true,
-                Payer = new PaymentPayerRequest
-                {
-                    Email = payerEmail ?? "cliente@pos.arggonstores.com",
-                }
-            };
-
-            var payment = await _paymentClient.CreateAsync(paymentRequest);
-
-            if (payment is null)
-            {
-                return (false, null, null, "No se recibió respuesta de MercadoPago.");
-            }
-
-            var isApproved = string.Equals(payment.Status, "approved", StringComparison.OrdinalIgnoreCase);
-
-            if (isApproved)
-            {
-                return (true, payment.Id, payment.StatusDetail, null);
-            }
-
-            return (false, payment.Id, payment.StatusDetail, $"Pago {payment.Status}: {payment.StatusDetail}");
-        }
-        catch (MercadoPagoApiException ex)
-        {
-            _logger.LogError(ex,
-                "MercadoPago API error processing card payment. StatusCode: {StatusCode}, Error: {Error}",
-                ex.StatusCode, ex.Message);
-            return (false, null, null, $"Error de MercadoPago: {ex.StatusCode} {ex.Message}".Trim());
-        }
-        catch (Exception ex)
-        {
-            _logger.LogError(ex, "Unexpected error processing card payment.");
-            return (false, null, null, $"Error inesperado: {ex.Message}");
-        }
-    }
-
-    private string ResolveCurrencyCode()
-    {
-        return string.IsNullOrWhiteSpace(_posSettings.CurrencyCode)
-            ? "ARS"
-            : _posSettings.CurrencyCode.Trim().ToUpperInvariant();
-    }
-
-    private string BuildWebhookUrl()
-    {
-        return $"{ResolveApiBaseUrl()}/api/webhooks/mercadopago";
-    }
-
-    private string ResolveApiBaseUrl()
-    {
-        var configuredValue = _posSettings.ApiBaseUrl;
-        return NormalizeBaseUrl(configuredValue, DefaultApiBaseUrl);
-    }
-
-    private static string NormalizeBaseUrl(string? configuredValue, string fallback)
-    {
-        return string.IsNullOrWhiteSpace(configuredValue)
-            ? fallback
-            : configuredValue.Trim().TrimEnd('/');
-    }
-
-    private string SelectInitPoint(Preference preferenceResponse)
-    {
-        var isSandboxMode = string.Equals(_posSettings.MercadoPago.Mode, "sandbox", StringComparison.OrdinalIgnoreCase);
-
-        var initPoint = isSandboxMode && !string.IsNullOrWhiteSpace(preferenceResponse.SandboxInitPoint)
-            ? preferenceResponse.SandboxInitPoint
-            : preferenceResponse.InitPoint;
-
-        return initPoint ?? string.Empty;
+        return (result.Success, result.PaymentId, result.StatusDetail, result.ErrorMessage);
     }
 
     private static (string FirstName, string Surname) SplitFullName(string? fullName)

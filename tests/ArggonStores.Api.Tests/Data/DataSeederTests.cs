@@ -63,7 +63,6 @@ public class DataSeederTests : IAsyncLifetime
             .FirstOrDefaultAsync(p => p.Barcode == "7891234567890");
         Assert.NotNull(product);
         Assert.Equal("Whole Milk 1L", product.Name);
-        Assert.Equal(3.99m, product.Price);
         Assert.Equal(UnitType.Unit, product.UnitType);
 
         var store = await _context.Stores.FirstOrDefaultAsync(s => s.Subdomain == "principal");
@@ -72,6 +71,10 @@ public class DataSeederTests : IAsyncLifetime
             .FirstOrDefaultAsync(si => si.StoreId == store!.Id && si.ProductId == product!.Id);
         Assert.NotNull(inventory);
         Assert.Equal(150m, inventory.Stock);
+        var storePrice = await _context.StoreProductPrices
+            .FirstOrDefaultAsync(sp => sp.StoreId == store!.Id && sp.ProductId == product!.Id);
+        Assert.NotNull(storePrice);
+        Assert.Equal(3.99m, storePrice!.Price);
     }
 
     [Fact]

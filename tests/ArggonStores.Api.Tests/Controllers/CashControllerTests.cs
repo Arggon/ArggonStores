@@ -1,0 +1,511 @@
+using System.IdentityModel.Tokens.Jwt;
+using System.Net;
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text;
+using System.Text.Json;
+using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Data;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.IdentityModel.Tokens;
+
+namespace ArggonStores.Tests.Controllers;
+
+public class CashControllerTests : IAsyncLifetime
+{
+    private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
+    private static readonly Guid StoreBId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+    private static readonly Guid CashierAUserId = Guid.Parse("11111111-aaaa-aaaa-aaaa-111111111111");
+    private static readonly Guid CashierA2UserId = Guid.Parse("22222222-aaaa-aaaa-aaaa-222222222222");
+    private static readonly Guid ManagerAUserId = Guid.Parse("33333333-aaaa-aaaa-aaaa-333333333333");
+    private static readonly Guid CashierBUserId = Guid.Parse("44444444-bbbb-bbbb-bbbb-444444444444");
+
+    private static readonly DateTime T0 = new(2026, 1, 15, 10, 0, 0, DateTimeKind.Utc);
+
+    private static readonly Guid OpenShiftAId = Guid.Parse("aaaaaaaa-0000-0000-0000-aaaaaaaaaaaa");
+    private static readonly Guid ClosedShiftA1Id = Guid.Parse("bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb");
+    private static readonly Guid HistoryShiftA1Id = Guid.Parse("cccccccc-0000-0000-0000-cccccccccccc");
+    private static readonly Guid HistoryShiftA2Id = Guid.Parse("dddddddd-0000-0000-0000-dddddddddddd");
+    private static readonly Guid ShiftB1Id = Guid.Parse("eeeeeeee-0000-0000-0000-eeeeeeeeeeee");
+
+    private readonly WebApplicationFactory<Program> _factory;
+    private HttpClient _client = null!;
+
+    private static readonly JsonSerializerOptions JsonOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
+    public CashControllerTests()
+    {
+        _factory = new WebApplicationFactory<Program>()
+            .WithWebHostBuilder(builder =>
+            {
+                builder.UseEnvironment("Testing");
+
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
+                        ["Jwt:Issuer"] = "ArggonStores",
+                        ["Jwt:Audience"] = "ArggonStores",
+                        ["Jwt:ExpiryHours"] = "8",
+                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
+                    });
+                });
+
+                builder.ConfigureServices(services =>
+                {
+                    var dbName = $"CashControllerTestsDb_{Guid.NewGuid()}";
+                    services.AddDbContext<PosDbContext>(options =>
+                        options.UseInMemoryDatabase(dbName));
+                });
+            });
+    }
+
+    public async Task InitializeAsync()
+    {
+        _client = _factory.CreateClient();
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        await context.Database.EnsureCreatedAsync();
+        await SeedTestDataAsync(context);
+    }
+
+    public async Task DisposeAsync()
+    {
+        _client.Dispose();
+        await _factory.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task GetShiftReport_CashierOwnShift_Returns200WithSummary()
+    {
+        SetAuthorization(CashierAUserId, "Cashier", StoreAId);
+
+        var response = await _client.GetAsync($"/api/cash/shifts/{OpenShiftAId}/report");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var report = await response.Content.ReadFromJsonAsync<CashShiftReportResponse>(JsonOptions);
+        Assert.NotNull(report);
+        Assert.Equal(OpenShiftAId, report!.Shift.Id);
+        Assert.Equal("Open", report.Shift.Status);
+        Assert.Equal(5, report.Summary.TransactionCount);
+        Assert.Equal(40.50m, report.Summary.TotalSales);
+        Assert.Equal(40.50m, report.Summary.TotalCashPayments);
+        Assert.Equal(0m, report.Summary.TotalCardPayments);
+        Assert.Equal(20m, report.Summary.TotalPayIns);
+        Assert.Equal(10m, report.Summary.TotalPayOuts);
+        Assert.Equal(5m, report.Summary.TotalVoids);
+        Assert.Equal(40.50m, report.Summary.AverageSale);
+        Assert.Equal(5, report.Transactions.Count);
+    }
+
+    [Fact]
+    public async Task GetShiftReport_CashierOtherCashiersShift_Returns403()
+    {
+        SetAuthorization(CashierAUserId, "Cashier", StoreAId);
+
+        var response = await _client.GetAsync($"/api/cash/shifts/{ClosedShiftA1Id}/report");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetShifts_NonManagerCashier_Returns403()
+    {
+        SetAuthorization(CashierAUserId, "Cashier", StoreAId);
+
+        var response = await _client.GetAsync("/api/cash/shifts?page=1&pageSize=20");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetShiftReport_ManagerCrossStoreShift_Returns404()
+    {
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var response = await _client.GetAsync($"/api/cash/shifts/{ShiftB1Id}/report");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetShiftReport_ManagerOwnStore_Returns200()
+    {
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var response = await _client.GetAsync($"/api/cash/shifts/{ClosedShiftA1Id}/report");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var report = await response.Content.ReadFromJsonAsync<CashShiftReportResponse>(JsonOptions);
+        Assert.NotNull(report);
+        Assert.Equal(ClosedShiftA1Id, report!.Shift.Id);
+        Assert.Equal("Closed", report.Shift.Status);
+        Assert.Equal(2, report.Summary.TransactionCount);
+        Assert.Equal(25m, report.Summary.TotalSales);
+        Assert.Equal(25m, report.Summary.TotalCashPayments);
+        Assert.Equal(0m, report.Summary.TotalCardPayments);
+        Assert.Equal(25m, report.Summary.AverageSale);
+        Assert.Equal(2, report.Transactions.Count);
+    }
+
+    [Fact]
+    public async Task GetCurrentShift_ReturnsTotalsFromTransactions()
+    {
+        SetAuthorization(CashierAUserId, "Cashier", StoreAId);
+
+        var response = await _client.GetAsync("/api/cash/current-shift");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var shift = await response.Content.ReadFromJsonAsync<CashShiftResponse>(JsonOptions);
+        Assert.NotNull(shift);
+        Assert.Equal(OpenShiftAId, shift!.Id);
+        Assert.Equal("Open", shift.Status);
+        Assert.Equal(5, shift.TransactionCount);
+        Assert.Equal(40.50m, shift.TotalSales);
+        Assert.Equal(40.50m, shift.TotalCashPayments);
+        Assert.Equal(0m, shift.TotalCardPayments);
+        Assert.Equal(20m, shift.TotalPayIns);
+        Assert.Equal(10m, shift.TotalPayOuts);
+        Assert.Equal(5m, shift.TotalVoids);
+        Assert.Equal(145.50m, shift.ExpectedBalance);
+    }
+
+    [Fact]
+    public async Task GetCurrentShift_NoOpenShift_Returns404()
+    {
+        SetAuthorization(CashierA2UserId, "Cashier", StoreAId);
+
+        var response = await _client.GetAsync("/api/cash/current-shift");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetShifts_WithCashierFilter_ReturnsOnlyThatCashiersShifts()
+    {
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var response = await _client.GetAsync($"/api/cash/shifts?page=1&pageSize=20&cashierId={CashierA2UserId}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummaryResponse>>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(2, result!.TotalCount);
+        Assert.Equal(2, result.Items.Count);
+        Assert.All(result.Items, item => Assert.Equal("Cashier A2", item.CashierName));
+    }
+
+    [Fact]
+    public async Task GetShifts_WithDateRangeFilter_ReturnsOnlyShiftsInRange()
+    {
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var from = Uri.EscapeDataString(T0.AddDays(-6).ToString("o"));
+        var to = Uri.EscapeDataString(T0.ToString("o"));
+        var response = await _client.GetAsync($"/api/cash/shifts?page=1&pageSize=20&from={from}&to={to}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummaryResponse>>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(2, result!.TotalCount);
+        Assert.All(result.Items, item =>
+        {
+            Assert.True(item.OpenedAt >= T0.AddDays(-6));
+            Assert.True(item.OpenedAt <= T0);
+        });
+        Assert.Contains(result.Items, item => item.Id == HistoryShiftA1Id);
+        Assert.Contains(result.Items, item => item.Id == HistoryShiftA2Id);
+        Assert.DoesNotContain(result.Items, item => item.Id == OpenShiftAId);
+    }
+
+    private void SetAuthorization(Guid userId, string role, Guid storeId)
+    {
+        var token = GenerateTestToken(userId, role, storeId);
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+    }
+
+    private static string GenerateTestToken(Guid userId, string role, Guid storeId)
+    {
+        const string secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
+        const string issuer = "ArggonStores";
+        const string audience = "ArggonStores";
+
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
+        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
+
+        var claims = new List<Claim>
+        {
+            new("UserId", userId.ToString()),
+            new("Username", $"test-{userId:N}"),
+            new(ClaimTypes.Role, role),
+            new("StoreId", storeId.ToString()),
+            new(JwtRegisteredClaimNames.Sub, userId.ToString()),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+        };
+
+        var token = new JwtSecurityToken(
+            issuer: issuer,
+            audience: audience,
+            claims: claims,
+            expires: DateTime.UtcNow.AddHours(1),
+            signingCredentials: credentials);
+
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
+
+    private static async Task SeedTestDataAsync(PosDbContext context)
+    {
+        if (await context.Stores.AnyAsync())
+        {
+            return;
+        }
+
+        var storeA = new Store(StoreAId, "Store A", "123 Store A Ave", null, null, null, null, null, null, "store-a", T0);
+        var storeB = new Store(StoreBId, "Store B", "456 Store B Blvd", null, null, null, null, null, null, "store-b", T0);
+
+        var cashierA = new User
+        {
+            Id = CashierAUserId,
+            Username = "cashier-a",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Cashier123!"),
+            FullName = "Cashier A",
+            Role = UserRole.Cashier,
+            StoreId = StoreAId,
+            IsActive = true,
+            CreatedAt = T0
+        };
+
+        var cashierA2 = new User
+        {
+            Id = CashierA2UserId,
+            Username = "cashier-a2",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Cashier123!"),
+            FullName = "Cashier A2",
+            Role = UserRole.Cashier,
+            StoreId = StoreAId,
+            IsActive = true,
+            CreatedAt = T0
+        };
+
+        var managerA = new User
+        {
+            Id = ManagerAUserId,
+            Username = "manager-a",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Manager123!"),
+            FullName = "Manager A",
+            Role = UserRole.Manager,
+            StoreId = StoreAId,
+            IsActive = true,
+            CreatedAt = T0
+        };
+
+        var cashierB = new User
+        {
+            Id = CashierBUserId,
+            Username = "cashier-b",
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Cashier123!"),
+            FullName = "Cashier B",
+            Role = UserRole.Cashier,
+            StoreId = StoreBId,
+            IsActive = true,
+            CreatedAt = T0
+        };
+
+        await context.Stores.AddRangeAsync(storeA, storeB);
+        await context.Users.AddRangeAsync(cashierA, cashierA2, managerA, cashierB);
+
+        await context.CashShifts.AddRangeAsync(
+            new CashShift
+            {
+                Id = OpenShiftAId,
+                StoreId = StoreAId,
+                CashierId = CashierAUserId,
+                OpenedAt = T0.AddDays(-10),
+                OpeningBalance = 100m,
+                ExpectedBalance = 145.50m,
+                Status = CashShiftStatus.Open,
+                Notes = "Open shift for cashier A",
+                Transactions =
+                [
+                    new CashTransaction
+                    {
+                        Id = Guid.NewGuid(),
+                        CashShiftId = OpenShiftAId,
+                        Type = CashTransactionType.Opening,
+                        Amount = 100m,
+                        CreatedAt = T0.AddDays(-10),
+                        Notes = "Apertura"
+                    },
+                    new CashTransaction
+                    {
+                        Id = Guid.NewGuid(),
+                        CashShiftId = OpenShiftAId,
+                        Type = CashTransactionType.Sale,
+                        Amount = 40.50m,
+                        ReferenceType = "Sale",
+                        ReferenceId = Guid.Parse("99999999-0000-0000-0000-999999999991"),
+                        CreatedAt = T0.AddDays(-9),
+                        Notes = "cash"
+                    },
+                    new CashTransaction
+                    {
+                        Id = Guid.NewGuid(),
+                        CashShiftId = OpenShiftAId,
+                        Type = CashTransactionType.PayIn,
+                        Amount = 20m,
+                        CreatedAt = T0.AddDays(-8),
+                        Notes = "Deposito"
+                    },
+                    new CashTransaction
+                    {
+                        Id = Guid.NewGuid(),
+                        CashShiftId = OpenShiftAId,
+                        Type = CashTransactionType.Withdrawal,
+                        Amount = 10m,
+                        CreatedAt = T0.AddDays(-7),
+                        Notes = "Retiro"
+                    },
+                    new CashTransaction
+                    {
+                        Id = Guid.NewGuid(),
+                        CashShiftId = OpenShiftAId,
+                        Type = CashTransactionType.Void,
+                        Amount = 5m,
+                        ReferenceType = "Sale",
+                        ReferenceId = Guid.Parse("99999999-0000-0000-0000-999999999992"),
+                        CreatedAt = T0.AddDays(-6),
+                        Notes = "Venta anulada"
+                    }
+                ]
+            },
+            new CashShift
+            {
+                Id = ClosedShiftA1Id,
+                StoreId = StoreAId,
+                CashierId = CashierA2UserId,
+                OpenedAt = T0.AddDays(-7),
+                ClosedAt = T0.AddDays(-6),
+                OpeningBalance = 50m,
+                ClosingBalance = 75m,
+                ExpectedBalance = 75m,
+                Difference = 0m,
+                Status = CashShiftStatus.Closed,
+                Notes = "Closed shift for cashier A2",
+                Transactions =
+                [
+                    new CashTransaction
+                    {
+                        Id = Guid.NewGuid(),
+                        CashShiftId = ClosedShiftA1Id,
+                        Type = CashTransactionType.Opening,
+                        Amount = 50m,
+                        CreatedAt = T0.AddDays(-7),
+                        Notes = "Apertura"
+                    },
+                    new CashTransaction
+                    {
+                        Id = Guid.NewGuid(),
+                        CashShiftId = ClosedShiftA1Id,
+                        Type = CashTransactionType.Sale,
+                        Amount = 25m,
+                        ReferenceType = "Sale",
+                        ReferenceId = Guid.Parse("99999999-0000-0000-0000-999999999993"),
+                        CreatedAt = T0.AddDays(-7),
+                        Notes = "cash"
+                    }
+                ]
+            },
+            new CashShift
+            {
+                Id = HistoryShiftA1Id,
+                StoreId = StoreAId,
+                CashierId = CashierAUserId,
+                OpenedAt = T0.AddDays(-5),
+                ClosedAt = T0.AddDays(-4),
+                OpeningBalance = 80m,
+                ClosingBalance = 80m,
+                ExpectedBalance = 80m,
+                Difference = 0m,
+                Status = CashShiftStatus.Closed,
+                Notes = "History shift for cashier A",
+                Transactions =
+                [
+                    new CashTransaction
+                    {
+                        Id = Guid.NewGuid(),
+                        CashShiftId = HistoryShiftA1Id,
+                        Type = CashTransactionType.Opening,
+                        Amount = 80m,
+                        CreatedAt = T0.AddDays(-5),
+                        Notes = "Apertura"
+                    }
+                ]
+            },
+            new CashShift
+            {
+                Id = HistoryShiftA2Id,
+                StoreId = StoreAId,
+                CashierId = CashierA2UserId,
+                OpenedAt = T0.AddDays(-3),
+                ClosedAt = T0.AddDays(-2),
+                OpeningBalance = 60m,
+                ClosingBalance = 60m,
+                ExpectedBalance = 60m,
+                Difference = 0m,
+                Status = CashShiftStatus.Closed,
+                Notes = "History shift for cashier A2",
+                Transactions =
+                [
+                    new CashTransaction
+                    {
+                        Id = Guid.NewGuid(),
+                        CashShiftId = HistoryShiftA2Id,
+                        Type = CashTransactionType.Opening,
+                        Amount = 60m,
+                        CreatedAt = T0.AddDays(-3),
+                        Notes = "Apertura"
+                    }
+                ]
+            },
+            new CashShift
+            {
+                Id = ShiftB1Id,
+                StoreId = StoreBId,
+                CashierId = CashierBUserId,
+                OpenedAt = T0.AddDays(-2),
+                ClosedAt = T0.AddDays(-1),
+                OpeningBalance = 90m,
+                ClosingBalance = 90m,
+                ExpectedBalance = 90m,
+                Difference = 0m,
+                Status = CashShiftStatus.Closed,
+                Notes = "Closed shift for cashier B",
+                Transactions =
+                [
+                    new CashTransaction
+                    {
+                        Id = Guid.NewGuid(),
+                        CashShiftId = ShiftB1Id,
+                        Type = CashTransactionType.Opening,
+                        Amount = 90m,
+                        CreatedAt = T0.AddDays(-2),
+                        Notes = "Apertura"
+                    }
+                ]
+            });
+
+        await context.SaveChangesAsync();
+    }
+}
