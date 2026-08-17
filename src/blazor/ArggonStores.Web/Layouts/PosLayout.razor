@@ -12,9 +12,9 @@
     {
         <div class="fixed inset-0 z-[100] pointer-events-none scan-flash"></div>
     }
-    <header class="h-14 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
+    <header class="h-12 md:h-14 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
         <div class="flex items-center gap-2.5">
-            <button class="flex md:hidden p-1.5 rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button" @onclick="ToggleMobileSidebar">
+            <button class="flex md:hidden w-12 h-12 items-center justify-center rounded-lg hover:bg-chrome-dark-hover text-white transition-colors" type="button" aria-label="Abrir menú" @onclick="ToggleMobileSidebar">
                 <span class="material-symbols-outlined text-[22px]">menu</span>
             </button>
             <svg class="w-7 h-7 text-white shrink-0" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -27,20 +27,14 @@
             </span>
         </div>
         <div class="flex items-center gap-1">
-            <button class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" type="button">
-                <span class="material-symbols-outlined text-[20px]">notifications</span>
-            </button>
-            <button class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" type="button">
-                <span class="material-symbols-outlined text-[20px]">wifi</span>
-            </button>
             @if (AuthState.IsManager)
             {
-                <a href="/inventory" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Gestión de Inventario">
+                <a href="/inventory" class="w-12 h-12 inline-flex items-center justify-center rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" aria-label="Gestión de Inventario" title="Gestión de Inventario">
                     <span class="material-symbols-outlined text-[20px]">inventory_2</span>
                 </a>
             }
-            <button @onclick="Logout" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Cerrar Sesión" type="button">
-                <span class="material-symbols-outlined text-[20px]">account_circle</span>
+            <button @onclick="Logout" class="w-12 h-12 inline-flex items-center justify-center rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" aria-label="Cerrar sesión" title="Salir" type="button">
+                <span class="material-symbols-outlined text-[20px]">logout</span>
             </button>
         </div>
     </header>
@@ -51,7 +45,7 @@
             <div class="fixed inset-0 z-40 bg-black/50 md:hidden" @onclick="ToggleMobileSidebar"></div>
         }
 
-        <aside class="@(mobileSidebarOpen ? "translate-x-0" : "-translate-x-full") md:translate-x-0 fixed md:static z-50 md:z-auto top-14 md:top-0 bottom-0 w-60 bg-chrome-dark flex flex-col shrink-0 overflow-hidden transition-transform duration-300 ease-out">
+        <aside class="@(mobileSidebarOpen ? "translate-x-0" : "-translate-x-full") md:translate-x-0 fixed md:static z-50 md:z-auto top-12 md:top-0 bottom-0 w-60 bg-chrome-dark flex flex-col shrink-0 overflow-hidden transition-transform duration-300 ease-out">
             <div class="p-4 border-b border-white/10">
                 <div class="flex items-center gap-3">
                     <div class="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white text-sm font-bold shrink-0">
@@ -78,32 +72,10 @@
             </div>
         </aside>
 
-        <main class="flex-1 bg-surface p-4 md:p-6 lg:p-8 flex flex-col gap-4 md:gap-6 overflow-hidden overflow-y-auto animate-fade-in pb-20 md:pb-0">
+        <main class="flex-1 bg-surface p-2 md:p-6 lg:p-8 flex flex-col gap-4 md:gap-6 overflow-hidden overflow-y-auto animate-fade-in">
             @Body
         </main>
     </div>
-
-    <nav class="fixed bottom-0 left-0 right-0 z-30 bg-chrome-dark border-t border-white/10 flex md:hidden safe-bottom">
-        <button class="flex-1 flex flex-col items-center justify-center py-2.5 text-white/60 hover:text-white transition-colors" type="button" @onclick="NavigateToPos">
-            <span class="material-symbols-outlined text-[20px]">point_of_sale</span>
-            <span class="text-[10px] mt-0.5 font-medium">POS</span>
-        </button>
-        <button class="flex-1 flex flex-col items-center justify-center py-2.5 text-white/60 hover:text-white transition-colors" type="button" @onclick="NavigateToOrders">
-            <span class="material-symbols-outlined text-[20px]">receipt_long</span>
-            <span class="text-[10px] mt-0.5 font-medium">Pedidos</span>
-        </button>
-        @if (AuthState.IsManager)
-        {
-            <button class="flex-1 flex flex-col items-center justify-center py-2.5 text-white/60 hover:text-white transition-colors" type="button" @onclick="NavigateToInventory">
-                <span class="material-symbols-outlined text-[20px]">inventory_2</span>
-                <span class="text-[10px] mt-0.5 font-medium">Inventario</span>
-            </button>
-        }
-        <button class="flex-1 flex flex-col items-center justify-center py-2.5 text-white/60 hover:text-white transition-colors" type="button" @onclick="Logout">
-            <span class="material-symbols-outlined text-[20px]">logout</span>
-            <span class="text-[10px] mt-0.5 font-medium">Salir</span>
-        </button>
-    </nav>
 </div>
 
 @code {
@@ -115,11 +87,6 @@
     private void ToggleMobileSidebar()
     {
         mobileSidebarOpen = !mobileSidebarOpen;
-    }
-
-    private void CloseMobileSidebar()
-    {
-        mobileSidebarOpen = false;
     }
 
     private async void OnCtrlNumber(object? sender, int number)
@@ -183,24 +150,6 @@
         var username = AuthState.User?.Username ?? "CJ";
         if (username.Length >= 2) return username[..2].ToUpper();
         return username.ToUpper().PadRight(2, 'C');
-    }
-
-    private void NavigateToPos()
-    {
-        CloseMobileSidebar();
-        Navigation.NavigateTo("/");
-    }
-
-    private void NavigateToOrders()
-    {
-        CloseMobileSidebar();
-        Navigation.NavigateTo("/orders");
-    }
-
-    private void NavigateToInventory()
-    {
-        CloseMobileSidebar();
-        Navigation.NavigateTo("/inventory");
     }
 
     private IAsyncDisposable? _escapeHandle;

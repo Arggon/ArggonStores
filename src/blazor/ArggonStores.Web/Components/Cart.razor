@@ -1,12 +1,11 @@
 @using ArggonStores.Web.Models
 
 <section id="pos-cart" class="flex h-full flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl">
-    <div class="bg-surface-container-low px-6 py-5 rounded-t-3xl">
-        <p class="text-xs font-semibold uppercase tracking-[0.3em] text-on-surface-variant">Venta actual</p>
-        <h2 class="mt-2 text-2xl font-black text-on-surface">Carrito</h2>
+    <div class="bg-surface-container-low p-2 lg:p-6 rounded-t-3xl">
+        <h2 class="lg:mt-2 text-2xl font-black text-on-surface">Carrito</h2>
     </div>
 
-    <div class="flex-1 overflow-y-auto px-4 py-4">
+    <div class="flex-1 overflow-y-auto p-2 lg:p-4">
         @if (CartState.Items.Count == 0)
         {
             <div class="flex h-full min-h-64 items-center justify-center rounded-2xl bg-surface-container-low px-6 text-center text-lg font-medium text-on-surface-variant">
@@ -15,13 +14,39 @@
         }
         else
         {
-            <ul class="space-y-3">
+            <ul class="space-y-1 lg:space-y-3">
                 @for (int i = 0; i < CartState.Items.Count; i++)
                 {
                     var index = i;
                     var item = CartState.Items[i];
-                    <li class="rounded-2xl p-4 shadow-sm group animate-fade-in transition-all duration-200 @(CartState.SelectedIndex == index ? "ring-2 ring-primary bg-primary/5" : "bg-surface-container-low")">
-                        <div class="flex items-start justify-between gap-4">
+                    <li class="rounded-2xl p-2 lg:p-4 shadow-sm group animate-fade-in transition-all duration-200 @(CartState.SelectedIndex == index ? "ring-2 ring-primary bg-primary/5" : "bg-surface-container-low")">
+                        <div class="grid grid-cols-[auto_1fr_auto] items-start gap-3 lg:hidden">
+                            <div class="w-24 h-24 shrink-0 rounded-xl bg-gradient-to-br from-primary-fixed to-surface-container flex items-center justify-center">
+                                <span class="text-3xl font-black text-primary/20 uppercase">
+                                    @(item.ProductName.Length > 0 ? item.ProductName[0] : "?")
+                                </span>
+                            </div>
+                            <div class="min-w-0 flex flex-col gap-1">
+                                <p class="truncate text-base font-bold text-on-surface">@item.ProductName</p>
+                                <div class="flex items-center gap-1 bg-surface-container-high rounded-lg px-1 w-fit">
+                                    <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" aria-label="Disminuir cantidad" @onclick="() => Decrement(index)">
+                                        <span class="text-lg font-bold">−</span>
+                                    </button>
+                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@(item.UnitType == "Weight" ? 0.1m : 1m)" min="0" max="@GetInputMax(item)" />
+                                    <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" aria-label="Aumentar cantidad" @onclick="() => Increment(index)" disabled="@IsAtCap(item)">
+                                        <span class="text-lg font-bold">+</span>
+                                    </button>
+                                </div>
+                                <p class="text-xs font-medium text-on-surface-variant">
+                                    @GetItemSummary(item)
+                                </p>
+                                <p class="text-base font-black text-on-surface">@FormatMoney(item.LineTotal)</p>
+                            </div>
+                            <button type="button" class="rounded-full px-2 self-start text-on-surface-variant hover:text-error transition-colors" aria-label="Eliminar producto" @onclick="() => CartState.RemoveItem(index)">
+                                ×
+                            </button>
+                        </div>
+                        <div class="hidden lg:flex items-start justify-between gap-4">
                             <div class="w-64 h-32 bg-gradient-to-br from-primary-fixed to-surface-container flex items-center justify-center">
                                 <span class="text-5xl font-black text-primary/20 uppercase">
                                     @(item.ProductName.Length > 0 ? item.ProductName[0] : "?")
@@ -35,16 +60,16 @@
                             </div>
                             <div class="flex items-center gap-2">
                                 <div class="flex items-center gap-1 bg-surface-container-high rounded-lg px-1">
-                                    <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" @onclick="() => Decrement(index)">
+                                    <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" aria-label="Disminuir cantidad" @onclick="() => Decrement(index)">
                                         <span class="text-lg font-bold">−</span>
                                     </button>
                                     <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@(item.UnitType == "Weight" ? 0.1m : 1m)" min="0" max="@GetInputMax(item)" />
-                                    <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" @onclick="() => Increment(index)" disabled="@IsAtCap(item)">
+                                    <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" aria-label="Aumentar cantidad" @onclick="() => Increment(index)" disabled="@IsAtCap(item)">
                                         <span class="text-lg font-bold">+</span>
                                     </button>
                                 </div>
                                 <p class="text-right text-lg font-black text-on-surface w-20">@FormatMoney(item.LineTotal)</p>
-                                <button type="button" class="rounded-full px-2 text-on-surface-variant hover:text-error transition-colors" @onclick="() => CartState.RemoveItem(index)">
+                                <button type="button" class="rounded-full px-2 text-on-surface-variant hover:text-error transition-colors" aria-label="Eliminar producto" @onclick="() => CartState.RemoveItem(index)">
                                     ×
                                 </button>
                             </div>
@@ -55,8 +80,8 @@
         }
     </div>
 
-    <div class="bg-inverse-surface px-6 py-5 rounded-b-3xl">
-        <button id="pos-clear-cart" type="button" class="mt-5 w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-transparent text-secondary hover:bg-secondary/10" @onclick="CartState.ClearCart">
+    <div class="bg-inverse-surface p-2 rounded-b-3xl">
+        <button id="pos-clear-cart" type="button" class="w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-transparent text-secondary hover:bg-secondary/10" @onclick="CartState.ClearCart">
             Vaciar Carrito
         </button>
     </div>
