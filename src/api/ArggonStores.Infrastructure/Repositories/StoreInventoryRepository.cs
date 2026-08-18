@@ -11,6 +11,20 @@ public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInvent
     {
     }
 
+    public override void Update(StoreInventory entity)
+    {
+        var tracked = _context.StoreInventories.Local.FirstOrDefault(si => si.Id == entity.Id);
+
+        if (tracked is not null && !ReferenceEquals(tracked, entity))
+        {
+            tracked.SetStock(entity.Stock, entity.MinStock);
+            _context.Entry(tracked).State = EntityState.Modified;
+            return;
+        }
+
+        base.Update(entity);
+    }
+
     public async Task<StoreInventory?> GetByStoreAndProductAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default)
     {
         return await _context.StoreInventories

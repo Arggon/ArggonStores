@@ -249,6 +249,28 @@ public class OrderService : IOrderService
         var orderStoreId = order.StoreId;
         var stockMutated = false;
 
+        Dictionary<Guid, StoreInventory>? inventoryByProduct = null;
+
+        if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid)
+        {
+            if (orderStoreId is null)
+            {
+                throw new DomainValidationException("Order must be associated with a store to be paid.");
+            }
+
+            var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
+            var inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(orderStoreId.Value, productIds, cancellationToken);
+            inventoryByProduct = inventories.ToDictionary(i => i.ProductId);
+
+            foreach (var item in order.Items)
+            {
+                if (!inventoryByProduct.TryGetValue(item.ProductId, out var inventory) || inventory.Stock < item.Quantity)
+                {
+                    throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
+                }
+            }
+        }
+
         order.TransitionTo(newStatus);
         order.SetProcessedBy(processedByUserId);
 
@@ -258,17 +280,7 @@ public class OrderService : IOrderService
 
             foreach (var item in order.Items)
             {
-                var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId!.Value, item.ProductId, cancellationToken);
-                if (inventory is null || inventory.Stock < item.Quantity)
-                {
-                    throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
-                }
-            }
-
-            foreach (var item in order.Items)
-            {
-                var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId, cancellationToken) : null;
-                if (inventory != null)
+                if (inventoryByProduct!.TryGetValue(item.ProductId, out var inventory))
                 {
                     inventory.DeductStock(item.Quantity);
                     _storeInventoryRepository.Update(inventory);

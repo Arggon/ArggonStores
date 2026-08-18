@@ -310,8 +310,8 @@ public class OrderServiceUnitTests
 
         var inventory = new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 10m, 0, DateTime.UtcNow);
         inventoryRepository
-            .Setup(r => r.GetByStoreAndProductAsync(StoreId, ProductId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(inventory);
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([inventory]);
 
         var processedBy = Guid.NewGuid().ToString();
         var result = await service.UpdateOrderStatusAsync(order.Id, "Paid", processedBy, StoreId);
@@ -336,13 +336,49 @@ public class OrderServiceUnitTests
         SetupOrder(orderRepository, order);
 
         inventoryRepository
-            .Setup(r => r.GetByStoreAndProductAsync(StoreId, ProductId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 1m, 0, DateTime.UtcNow));
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 1m, 0, DateTime.UtcNow)]);
 
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
             service.UpdateOrderStatusAsync(order.Id, "Paid", null, StoreId));
         Assert.Equal("Insufficient stock for product Milk.", ex.Message);
+        Assert.Equal(EcommerceOrderStatus.PendingPayment, order.Status);
+        inventoryRepository.Verify(r => r.Update(It.IsAny<StoreInventory>()), Times.Never);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_StoreLessOrderToPaid_ThrowsDomainValidation()
+    {
+        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _, out _);
+
+        var order = new EcommerceOrder(
+            Guid.NewGuid(),
+            storeId: null,
+            CartId,
+            "order-token",
+            "Jane Doe",
+            "jane@example.com",
+            null,
+            FulfillmentMethod.Pickup,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            100m,
+            10m,
+            110m,
+            DateTime.UtcNow,
+            EcommerceOrderStatus.PendingPayment,
+            PaymentStatus.Pending);
+        order.Items = [BuildOrderItem()];
+        SetupOrder(orderRepository, order);
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            service.UpdateOrderStatusAsync(order.Id, "Paid", null));
+        Assert.Equal("Order must be associated with a store to be paid.", ex.Message);
     }
 
     [Fact]
