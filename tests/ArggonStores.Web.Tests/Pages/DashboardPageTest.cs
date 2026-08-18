@@ -41,7 +41,7 @@ public class DashboardPageTest : TestContext
     public void Renders_MetricsFromMockedService()
     {
         _dashboardService
-            .Setup(s => s.GetStatsAsync())
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<DashboardStatsResponse>(MakeStats(), false, false, null, false));
 
         var cut = RenderComponent<Dashboard>();
@@ -65,7 +65,7 @@ public class DashboardPageTest : TestContext
     public void NoData_ShowsLoadingState()
     {
         _dashboardService
-            .Setup(s => s.GetStatsAsync())
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResult<DashboardStatsResponse>.Loading());
 
         var cut = RenderComponent<Dashboard>();
@@ -78,7 +78,7 @@ public class DashboardPageTest : TestContext
     public void ServiceError_RendersWithoutError_AndShowsLoadingState()
     {
         _dashboardService
-            .Setup(s => s.GetStatsAsync())
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new Exception("DB error"));
 
         var cut = RenderComponent<Dashboard>();
@@ -91,7 +91,7 @@ public class DashboardPageTest : TestContext
     public void EmptyStats_ShowsEmptyPlaceholders()
     {
         _dashboardService
-            .Setup(s => s.GetStatsAsync())
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<DashboardStatsResponse>(new DashboardStatsResponse(), false, false, null, false));
 
         var cut = RenderComponent<Dashboard>();

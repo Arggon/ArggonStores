@@ -46,4 +46,24 @@ public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInvent
             .Where(si => si.StoreId == storeId && productIds.Contains(si.ProductId) && si.Stock > 0)
             .ToListAsync(cancellationToken);
     }
+
+    public async Task<List<StoreInventory>> GetStockForProductIdsAsync(List<Guid> productIds, CancellationToken cancellationToken = default)
+    {
+        if (productIds.Count == 0)
+            return [];
+
+        return await _context.StoreInventories
+            .AsNoTracking()
+            .Where(si => productIds.Contains(si.ProductId))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<List<StoreInventory>> GetByStoreAsync(Guid storeId, CancellationToken cancellationToken = default)
+    {
+        return await _context.StoreInventories
+            .AsNoTracking()
+            .Where(si => si.StoreId == storeId)
+            .OrderBy(si => si.ProductId)
+            .ToListAsync(cancellationToken);
+    }
 }

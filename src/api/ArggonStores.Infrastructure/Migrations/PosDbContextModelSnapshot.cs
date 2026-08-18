@@ -587,6 +587,8 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("StoreId");
 
+                    b.HasIndex("StoreId", "CreatedAt");
+
                     b.HasIndex("StoreId", "ReceiptNumber")
                         .IsUnique();
 

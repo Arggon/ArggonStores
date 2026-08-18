@@ -14,7 +14,7 @@ public class ProductSearchTest : TestContext
         _categoryService = new Mock<ICategoryService>();
 
         _categoryService
-            .Setup(s => s.GetCategoriesAsync())
+            .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<CategoryListDto>>(new List<CategoryListDto>(), false, false, null, false));
 
         Services.AddSingleton(_productService.Object);
@@ -49,14 +49,14 @@ public class ProductSearchTest : TestContext
     {
         RenderComponent<ProductSearch>();
 
-        _categoryService.Verify(s => s.GetCategoriesAsync(), Times.Once);
+        _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
     public void CategoryLoadFailure_ShowsEmptyDropdown()
     {
         _categoryService
-            .Setup(s => s.GetCategoriesAsync())
+            .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new Exception("DB error"));
 
         var cut = RenderComponent<ProductSearch>();
@@ -70,7 +70,7 @@ public class ProductSearchTest : TestContext
     {
         var products = new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() };
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
 
         var cut = RenderComponent<ProductSearch>();
@@ -88,7 +88,7 @@ public class ProductSearchTest : TestContext
     {
         var tcs = new TaskCompletionSource<QueryResult<PaginatedResponse<ProductDto>>>();
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Returns(tcs.Task);
 
         var cut = RenderComponent<ProductSearch>();
@@ -111,7 +111,7 @@ public class ProductSearchTest : TestContext
             }.AsReadOnly()
         };
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
 
         var cut = RenderComponent<ProductSearch>();
@@ -132,7 +132,7 @@ public class ProductSearchTest : TestContext
             Items = new List<ProductDto> { MakeProduct(name: "Cola 1.5l", price: 1.99m, unitType: "Unit") }.AsReadOnly()
         };
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
 
         var cut = RenderComponent<ProductSearch>();
@@ -153,7 +153,7 @@ public class ProductSearchTest : TestContext
             Items = new List<ProductDto> { MakeProduct(name: "Tomate", price: 3.50m, unitType: "Weight") }.AsReadOnly()
         };
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
 
         var cut = RenderComponent<ProductSearch>();
@@ -175,7 +175,7 @@ public class ProductSearchTest : TestContext
             Items = new List<ProductDto> { MakeProduct(id: outOfStockId, stock: 0) }.AsReadOnly()
         };
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
 
         var cut = RenderComponent<ProductSearch>();
@@ -202,7 +202,7 @@ public class ProductSearchTest : TestContext
             Items = new List<ProductDto> { MakeProduct(stock: 0) }.AsReadOnly()
         };
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
 
         var cut = RenderComponent<ProductSearch>(p => p
@@ -237,7 +237,7 @@ public class ProductSearchTest : TestContext
             Items = new List<ProductDto> { MakeProduct(id: outOfStockId, stock: 0) }.AsReadOnly()
         };
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
 
         var cut = RenderComponent<ProductSearch>(p => p
@@ -272,7 +272,7 @@ public class ProductSearchTest : TestContext
             Items = new List<ProductDto> { MakeProduct(id: outOfStockId, stock: 0) }.AsReadOnly()
         };
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
 
         var cut = RenderComponent<ProductSearch>(p => p
@@ -308,7 +308,7 @@ public class ProductSearchTest : TestContext
     {
         var empty = new PaginatedResponse<ProductDto> { Items = new List<ProductDto>().AsReadOnly() };
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(empty, false, false, null, false));
 
         var cut = RenderComponent<ProductSearch>();
@@ -326,7 +326,7 @@ public class ProductSearchTest : TestContext
     {
         var products = new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() };
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
 
         var cut = RenderComponent<ProductSearch>();
@@ -346,7 +346,7 @@ public class ProductSearchTest : TestContext
         var products = new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct(unitType: "Unit") }.AsReadOnly() };
 
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
 
         var cut = RenderComponent<ProductSearch>(p => p
@@ -371,7 +371,7 @@ public class ProductSearchTest : TestContext
         var products = new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct(unitType: "Weight") }.AsReadOnly() };
 
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
 
         var cut = RenderComponent<ProductSearch>(p => p
@@ -393,7 +393,7 @@ public class ProductSearchTest : TestContext
     public async Task SearchError_HandlesGracefully()
     {
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new Exception("API error"));
 
         var cut = RenderComponent<ProductSearch>();

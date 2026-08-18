@@ -1,170 +1,86 @@
-using ArggonStores.Application.Marketplace;
+using ArggonStores.Application.Common;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Shared.Products;
+using ArggonStores.Shared.Store;
 
 namespace ArggonStores.Application.Marketplace;
 
 public class MarketplaceSearchService : IMarketplaceSearchService
 {
-    private readonly IStorefrontProductRepository _storefrontProductRepository;
-    private readonly IStoreRepository _storeRepository;
-    private readonly IStoreProductPriceResolver _priceResolver;
-    private readonly IStoreProductRepository _storeProductRepository;
-    private readonly IStoreInventoryRepository _storeInventoryRepository;
-    private readonly IStoreProductPriceRepository _storeProductPriceRepository;
+    private readonly IMarketplaceSearchRepository _searchRepository;
 
-    public MarketplaceSearchService(
-        IStorefrontProductRepository storefrontProductRepository,
-        IStoreRepository storeRepository,
-        IStoreProductPriceResolver priceResolver,
-        IStoreProductRepository storeProductRepository,
-        IStoreInventoryRepository storeInventoryRepository,
-        IStoreProductPriceRepository storeProductPriceRepository)
+    public MarketplaceSearchService(IMarketplaceSearchRepository searchRepository)
     {
-        _storefrontProductRepository = storefrontProductRepository;
-        _storeRepository = storeRepository;
-        _priceResolver = priceResolver;
-        _storeProductRepository = storeProductRepository;
-        _storeInventoryRepository = storeInventoryRepository;
-        _storeProductPriceRepository = storeProductPriceRepository;
+        _searchRepository = searchRepository;
     }
 
-    public async Task<List<SearchResult>> SearchProductsAsync(string? query, double? lat, double? lng)
+    public async Task<PaginatedResponse<SearchResult>> SearchProductsAsync(string? query, double? lat, double? lng, int page = 1, int pageSize = 20, CancellationToken cancellationToken = default)
     {
+        var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
+
         if (string.IsNullOrWhiteSpace(query))
-            return [];
-
-        var lowerQuery = query.ToLower();
-
-        var allInventories = await _storeInventoryRepository.GetAllAsync();
-        var productIdsWithStock = allInventories
-            .Where(i => i.Stock > 0)
-            .Select(i => i.ProductId)
-            .Distinct()
-            .ToList();
-
-        var allProducts = await _storefrontProductRepository.GetAllAsync();
-        var matchingProducts = allProducts
-            .Where(p => p.IsActive && p.Name.ToLower().Contains(lowerQuery) && productIdsWithStock.Contains(p.Id))
-            .ToList();
-
-        var allStoreProducts = await _storeProductRepository.GetAllAsync();
-        var allStores = await _storeRepository.GetAllAsync();
-        var activeStores = allStores.Where(s => s.IsActive).ToList();
-
-        var results = new List<SearchResult>();
-
-        foreach (var product in matchingProducts)
-        {
-            var storeProducts = allStoreProducts
-                .Where(sp => sp.ProductId == product.Id && sp.IsActive)
-                .Join(
-                    allInventories.Where(i => i.Stock > 0),
-                    sp => new { sp.StoreId, sp.ProductId },
-                    i => new { i.StoreId, i.ProductId },
-                    (sp, i) => new { sp.StoreId, i.Stock })
-                .Join(
-                    activeStores,
-                    sp => sp.StoreId,
-                    s => s.Id,
-                    (sp, s) => new { s.Id, s.Name, s.Subdomain, s.Latitude, s.Longitude, sp.Stock })
-                .ToList();
-
-            if (storeProducts.Count == 0)
-                continue;
-
-            var storeIds = storeProducts.Select(sp => sp.Id).ToList();
-            var allPrices = await _storeProductPriceRepository.GetAllAsync();
-            var storePrices = allPrices
-                .Where(sp => sp.ProductId == product.Id && storeIds.Contains(sp.StoreId))
-                .ToDictionary(sp => sp.StoreId, sp => sp.Price);
-
-            var storeResults = storeProducts.Select(sp =>
+            return new PaginatedResponse<SearchResult>
             {
-                double? distance = null;
-                if (lat.HasValue && lng.HasValue && sp.Latitude.HasValue && sp.Longitude.HasValue)
-                {
-                    distance = CalculateDistance(lat.Value, lng.Value, sp.Latitude.Value, sp.Longitude.Value);
-                }
-                return new StoreProductResult
-                {
-                    StoreId = sp.Id,
-                    StoreName = sp.Name,
-                    Subdomain = sp.Subdomain,
-                    Stock = sp.Stock,
-                    Price = storePrices.GetValueOrDefault(sp.Id),
-                    Distance = distance
-                };
-            })
-                .Where(r => r.Price > 0)
-                .ToList();
+                Items = [],
+                Page = normalizedPage,
+                PageSize = normalizedPageSize,
+                TotalCount = 0
+            };
 
-            if (storeResults.Count == 0)
-                continue;
+        var result = await _searchRepository.SearchAsync(query, normalizedPage, normalizedPageSize, cancellationToken);
+
+        var items = result.Items.Select(item =>
+        {
+            var storeResults = item.Stores
+                .Select(s => new StoreProductResult
+                {
+                    StoreId = s.StoreId,
+                    StoreName = s.StoreName,
+                    Subdomain = s.Subdomain,
+                    Stock = s.Stock,
+                    Price = s.Price,
+                    Distance = lat.HasValue && lng.HasValue && s.Latitude.HasValue && s.Longitude.HasValue
+                        ? CalculateDistance(lat.Value, lng.Value, s.Latitude.Value, s.Longitude.Value)
+                        : null
+                })
+                .ToList();
 
             if (lat.HasValue && lng.HasValue)
-            {
                 storeResults = storeResults.OrderBy(s => s.Distance).ToList();
-            }
 
-            results.Add(new SearchResult
+            return new SearchResult
             {
-                ProductId = product.Id,
-                ProductName = product.Name,
-                Barcode = product.Barcode,
-                Price = storeResults.Min(r => r.Price),
-                UnitType = product.UnitType.ToString(),
+                ProductId = item.ProductId,
+                ProductName = item.ProductName,
+                Barcode = item.Barcode,
+                Price = storeResults.Min(s => s.Price),
+                UnitType = item.UnitType,
                 Stores = storeResults
-            });
-        }
+            };
+        }).ToList();
 
-        return results;
+        return new PaginatedResponse<SearchResult>
+        {
+            Items = items,
+            Page = normalizedPage,
+            PageSize = normalizedPageSize,
+            TotalCount = result.TotalCount
+        };
     }
 
-    public async Task<List<StoreProductResult>> GetProductStoresAsync(Guid productId)
+    public async Task<List<StoreProductResult>> GetProductStoresAsync(Guid productId, CancellationToken cancellationToken = default)
     {
-        var allProducts = await _storefrontProductRepository.GetAllAsync();
-        var product = allProducts
-            .Where(p => p.Id == productId && p.IsActive)
-            .Select(p => new { p.Id })
-            .FirstOrDefault();
+        var stores = await _searchRepository.GetProductStoresAsync(productId, cancellationToken);
 
-        if (product is null)
-            return [];
-
-        var allStoreProducts = await _storeProductRepository.GetAllAsync();
-        var allInventories = await _storeInventoryRepository.GetAllAsync();
-        var allStores = await _storeRepository.GetAllAsync();
-        var activeStores = allStores.Where(s => s.IsActive).ToList();
-
-        var storeProducts = allStoreProducts
-            .Where(sp => sp.ProductId == productId && sp.IsActive)
-            .Join(
-                allInventories.Where(i => i.Stock > 0),
-                sp => new { sp.StoreId, sp.ProductId },
-                i => new { i.StoreId, i.ProductId },
-                (sp, i) => new { sp.StoreId, i.Stock })
-            .Join(
-                activeStores,
-                sp => sp.StoreId,
-                s => s.Id,
-                (sp, s) => new { s.Id, s.Name, s.Subdomain, sp.Stock })
-            .ToList();
-
-        var storeIds = storeProducts.Select(sp => sp.Id).ToList();
-        var allPrices = await _storeProductPriceRepository.GetAllAsync();
-        var storePrices = allPrices
-            .Where(sp => sp.ProductId == productId && storeIds.Contains(sp.StoreId))
-            .ToDictionary(sp => sp.StoreId, sp => sp.Price);
-
-        return storeProducts.Select(sp => new StoreProductResult
-        {
-            StoreId = sp.Id,
-            StoreName = sp.Name,
-            Subdomain = sp.Subdomain,
-            Stock = sp.Stock,
-            Price = storePrices.GetValueOrDefault(sp.Id)
-        })
-            .Where(r => r.Price > 0)
+        return stores
+            .Select(sp => new StoreProductResult
+            {
+                StoreId = sp.StoreId,
+                StoreName = sp.StoreName,
+                Subdomain = sp.Subdomain,
+                Stock = sp.Stock,
+                Price = sp.Price
+            })
             .ToList();
     }
 

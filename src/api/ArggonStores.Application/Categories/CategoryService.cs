@@ -16,9 +16,9 @@ public class CategoryService : ICategoryService
         _unitOfWork = unitOfWork;
     }
 
-    public async Task<List<CategoryListDto>> GetAllCategoriesAsync()
+    public async Task<List<CategoryListDto>> GetAllCategoriesAsync(CancellationToken cancellationToken = default)
     {
-        var categories = await _categoryRepository.GetAllWithParentNameAsync();
+        var categories = await _categoryRepository.GetAllWithParentNameAsync(cancellationToken);
 
         return categories
             .OrderBy(c => c.Name)
@@ -33,9 +33,9 @@ public class CategoryService : ICategoryService
             .ToList();
     }
 
-    public async Task<CategoryListDto?> GetByIdAsync(Guid id)
+    public async Task<CategoryListDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var categories = await _categoryRepository.GetAllWithParentNameAsync();
+        var categories = await _categoryRepository.GetAllWithParentNameAsync(cancellationToken);
         var category = categories.FirstOrDefault(c => c.Id == id);
 
         if (category is null)
@@ -51,14 +51,14 @@ public class CategoryService : ICategoryService
         };
     }
 
-    public async Task<CategoryListDto> CreateAsync(CreateCategoryRequest request)
+    public async Task<CategoryListDto> CreateAsync(CreateCategoryRequest request, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
             throw new DomainValidationException("Category name cannot be empty.");
 
         if (request.ParentCategoryId.HasValue)
         {
-            var parentExists = await _categoryRepository.ExistsAsync(request.ParentCategoryId.Value);
+            var parentExists = await _categoryRepository.ExistsAsync(request.ParentCategoryId.Value, cancellationToken);
             if (!parentExists)
                 throw new DomainValidationException($"Parent category with id '{request.ParentCategoryId}' was not found.");
         }
@@ -70,15 +70,15 @@ public class CategoryService : ICategoryService
             ParentCategoryId = request.ParentCategoryId
         };
 
-        await _categoryRepository.AddAsync(category);
-        await _unitOfWork.SaveChangesAsync();
+        await _categoryRepository.AddAsync(category, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return (await GetByIdAsync(category.Id))!;
+        return (await GetByIdAsync(category.Id, cancellationToken))!;
     }
 
-    public async Task<CategoryListDto?> UpdateAsync(Guid id, UpdateCategoryRequest request)
+    public async Task<CategoryListDto?> UpdateAsync(Guid id, UpdateCategoryRequest request, CancellationToken cancellationToken = default)
     {
-        var category = await _categoryRepository.GetByIdAsync(id);
+        var category = await _categoryRepository.GetByIdAsync(id, cancellationToken);
         if (category is null)
             return null;
 
@@ -87,7 +87,7 @@ public class CategoryService : ICategoryService
 
         if (request.ParentCategoryId.HasValue)
         {
-            var parentExists = await _categoryRepository.ExistsAsync(request.ParentCategoryId.Value);
+            var parentExists = await _categoryRepository.ExistsAsync(request.ParentCategoryId.Value, cancellationToken);
             if (!parentExists)
                 throw new DomainValidationException($"Parent category with id '{request.ParentCategoryId}' was not found.");
         }
@@ -95,14 +95,14 @@ public class CategoryService : ICategoryService
         category.Name = request.Name;
         category.ParentCategoryId = request.ParentCategoryId;
 
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        return await GetByIdAsync(category.Id);
+        return await GetByIdAsync(category.Id, cancellationToken);
     }
 
-    public async Task<(bool success, string? error)> DeleteAsync(Guid id)
+    public async Task<(bool success, string? error)> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var categories = await _categoryRepository.GetWithChildrenAsync();
+        var categories = await _categoryRepository.GetWithChildrenAsync(cancellationToken);
         var category = categories.FirstOrDefault(c => c.Id == id);
 
         if (category is null)
@@ -115,7 +115,7 @@ public class CategoryService : ICategoryService
             return (false, "Cannot delete category that has products");
 
         _categoryRepository.Remove(category);
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return (true, null);
     }

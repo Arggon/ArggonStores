@@ -39,7 +39,7 @@ public class StoresController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<StoreSummaryDto>>> GetAll()
     {
-        var stores = await _storeService.GetAllAsync();
+        var stores = await _storeService.GetAllAsync(HttpContext.RequestAborted);
         return Ok(stores);
     }
 
@@ -47,7 +47,7 @@ public class StoresController : ControllerBase
     [RequireStore(ParameterName = "id")]
     public async Task<ActionResult<StoreDto>> GetById(Guid id)
     {
-        var store = await _storeService.GetByIdAsync(id);
+        var store = await _storeService.GetByIdAsync(id, HttpContext.RequestAborted);
         if (store is null)
             return NotFound();
 
@@ -57,7 +57,7 @@ public class StoresController : ControllerBase
     [HttpGet("subdomain/{subdomain}")]
     public async Task<ActionResult<StoreDto>> GetBySubdomain(string subdomain)
     {
-        var store = await _storeService.GetBySubdomainAsync(subdomain);
+        var store = await _storeService.GetBySubdomainAsync(subdomain, HttpContext.RequestAborted);
         if (store is null)
             return NotFound();
 
@@ -70,7 +70,7 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var created = await _storeService.CreateAsync(request);
+            var created = await _storeService.CreateAsync(request, HttpContext.RequestAborted);
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
         }
         catch (DomainValidationException ex)
@@ -86,7 +86,7 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var result = await _storeService.RegisterAsync(request);
+            var result = await _storeService.RegisterAsync(request, HttpContext.RequestAborted);
             return StatusCode(201, result);
         }
         catch (DomainValidationException ex)
@@ -102,7 +102,7 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var updated = await _storeService.UpdateAsync(id, request);
+            var updated = await _storeService.UpdateAsync(id, request, HttpContext.RequestAborted);
             if (updated is null)
                 return NotFound();
 
@@ -119,7 +119,7 @@ public class StoresController : ControllerBase
     [RequireStore(ParameterName = "id")]
     public async Task<ActionResult> Delete(Guid id)
     {
-        var deleted = await _storeService.DeleteAsync(id);
+        var deleted = await _storeService.DeleteAsync(id, HttpContext.RequestAborted);
         if (!deleted)
             return NotFound();
 
@@ -129,7 +129,7 @@ public class StoresController : ControllerBase
     [HttpGet("{storeId:guid}/version")]
     public async Task<ActionResult> GetStockVersion(Guid storeId)
     {
-        var stockVersion = await _stockVersionService.GetAsync(storeId);
+        var stockVersion = await _stockVersionService.GetAsync(storeId, HttpContext.RequestAborted);
         return Ok(new { stockVersion });
     }
 
@@ -138,7 +138,7 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var products = await _storeProductService.GetProductsAsync(storeId);
+            var products = await _storeProductService.GetProductsAsync(storeId, HttpContext.RequestAborted);
             return Ok(products);
         }
         catch (DomainValidationException ex)
@@ -153,7 +153,7 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var products = await _storeProductService.SelectProductsAsync(storeId, request);
+            var products = await _storeProductService.SelectProductsAsync(storeId, request, HttpContext.RequestAborted);
             return Ok(products);
         }
         catch (DomainValidationException ex)
@@ -166,7 +166,7 @@ public class StoresController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult> RemoveProduct(Guid storeId, Guid productId)
     {
-        var removed = await _storeProductService.RemoveProductAsync(storeId, productId);
+        var removed = await _storeProductService.RemoveProductAsync(storeId, productId, HttpContext.RequestAborted);
         if (!removed)
             return NotFound();
 
@@ -176,14 +176,14 @@ public class StoresController : ControllerBase
     [HttpGet("{storeId:guid}/inventory")]
     public async Task<ActionResult<List<InventoryDto>>> GetInventory(Guid storeId)
     {
-        var inventory = await _storeInventoryService.GetInventoryAsync(storeId);
+        var inventory = await _storeInventoryService.GetInventoryAsync(storeId, HttpContext.RequestAborted);
         return Ok(inventory);
     }
 
     [HttpGet("{storeId:guid}/inventory/{productId:guid}")]
     public async Task<ActionResult<InventoryDto>> GetInventoryItem(Guid storeId, Guid productId)
     {
-        var item = await _storeInventoryService.GetInventoryItemAsync(storeId, productId);
+        var item = await _storeInventoryService.GetInventoryItemAsync(storeId, productId, HttpContext.RequestAborted);
         if (item is null)
             return NotFound();
 
@@ -196,7 +196,7 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var updated = await _storeInventoryService.UpdateInventoryAsync(storeId, productId, request);
+            var updated = await _storeInventoryService.UpdateInventoryAsync(storeId, productId, request, HttpContext.RequestAborted);
             return Ok(updated);
         }
         catch (DomainValidationException ex)
@@ -213,7 +213,7 @@ public class StoresController : ControllerBase
         {
             var userId = User.GetUserId();
 
-            var updated = await _storeProductPriceService.UpdateStoreProductPriceAsync(storeId, productId, request.Price, userId);
+            var updated = await _storeProductPriceService.UpdateStoreProductPriceAsync(storeId, productId, request.Price, userId, HttpContext.RequestAborted);
             return Ok(new StoreProductPriceDto
             {
                 Id = updated.Id,
@@ -233,7 +233,7 @@ public class StoresController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<List<PriceHistoryDto>>> GetPriceHistory(Guid storeId, Guid productId)
     {
-        var history = await _storeProductPriceService.GetPriceHistoryAsync(storeId, productId);
+        var history = await _storeProductPriceService.GetPriceHistoryAsync(storeId, productId, HttpContext.RequestAborted);
         return Ok(history);
     }
 }

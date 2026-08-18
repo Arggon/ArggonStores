@@ -182,7 +182,7 @@ public class OrderServiceUnitTests
             .ReturnsAsync(cart);
 
         inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 2m, 0, DateTime.UtcNow)]);
 
         var request = new CreateOrderRequest
@@ -208,7 +208,7 @@ public class OrderServiceUnitTests
             .ReturnsAsync(cart);
 
         inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 50m, 0, DateTime.UtcNow)]);
 
         var request = new CreateOrderRequest

@@ -1,416 +1,106 @@
-using ArggonStores.Application.Dashboard;
 using ArggonStores.Domain.Abstractions;
-using ArggonStores.Domain.Entities;
-using ArggonStores.Domain.Enums;
+using ArggonStores.Shared.Sales;
 
 namespace ArggonStores.Application.Dashboard;
 
 public class DashboardService : IDashboardService
 {
-    private readonly ISaleRepository _saleRepository;
-    private readonly IStoreInventoryRepository _storeInventoryRepository;
-    private readonly IOrderRepository _orderRepository;
-    private readonly IStoreRepository _storeRepository;
-    private readonly IStockMovementRepository _stockMovementRepository;
-    private readonly IProductRepository _productRepository;
-    private readonly ICategoryRepository _categoryRepository;
-    private readonly IUserRepository _userRepository;
-    private readonly ISaleItemRepository _saleItemRepository;
-    private readonly IStoreProductPriceRepository _storeProductPriceRepository;
+    private readonly IDashboardRepository _dashboardRepository;
 
-    public DashboardService(
-        ISaleRepository saleRepository,
-        IStoreInventoryRepository storeInventoryRepository,
-        IOrderRepository orderRepository,
-        IStoreRepository storeRepository,
-        IStockMovementRepository stockMovementRepository,
-        IProductRepository productRepository,
-        ICategoryRepository categoryRepository,
-        IUserRepository userRepository,
-        ISaleItemRepository saleItemRepository,
-        IStoreProductPriceRepository storeProductPriceRepository)
+    public DashboardService(IDashboardRepository dashboardRepository)
     {
-        _saleRepository = saleRepository;
-        _storeInventoryRepository = storeInventoryRepository;
-        _orderRepository = orderRepository;
-        _storeRepository = storeRepository;
-        _stockMovementRepository = stockMovementRepository;
-        _productRepository = productRepository;
-        _categoryRepository = categoryRepository;
-        _userRepository = userRepository;
-        _saleItemRepository = saleItemRepository;
-        _storeProductPriceRepository = storeProductPriceRepository;
+        _dashboardRepository = dashboardRepository;
     }
 
-    public async Task<DashboardStatsResponse> GetStatsAsync(Guid? storeId = null)
+    public async Task<DashboardStatsResponse> GetStatsAsync(Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        var allInventories = await _storeInventoryRepository.GetAllAsync();
-        var allProducts = await _productRepository.GetAllAsync();
-        var allCategories = await _categoryRepository.GetAllAsync();
-        var allStockMovements = await _stockMovementRepository.GetAllAsync();
-        var allSales = await _saleRepository.GetAllAsync();
-        var allSaleItems = await _saleItemRepository.GetAllAsync();
-        var allUsers = await _userRepository.GetAllAsync();
-        var allStorePrices = await _storeProductPriceRepository.GetAllAsync();
+        var stats = await _dashboardRepository.GetDashboardStatsAsync(storeId, cancellationToken);
+        var alerts = await _dashboardRepository.GetCriticalStockAlertsAsync(storeId, cancellationToken);
+        var movements = await _dashboardRepository.GetRecentMovementsAsync(storeId, cancellationToken);
 
-        var activeProducts = allProducts.Where(p => p.IsActive).ToList();
-        var categoryLookup = allCategories.ToDictionary(c => c.Id, c => c.Name);
+        var stockByCategory = BuildStockByCategory(stats.StockByCategory);
+        var averageInventory = (double)stats.TotalStock;
 
-        if (storeId.HasValue)
+        return new DashboardStatsResponse
         {
-            var currentStoreId = storeId.Value;
-
-            var storeInventories = allInventories
-                .Where(inventory => inventory.StoreId == currentStoreId)
-                .ToList();
-
-            var totalSkuCount = storeInventories.Count;
-
-            var inventoryItems = storeInventories
-                .Select(inventory => new { inventory.ProductId, inventory.Stock })
-                .ToList();
-
-            var inventoryProductIds = inventoryItems.Select(i => i.ProductId).ToList();
-
-            var storePrices = allStorePrices
-                .Where(sp => sp.StoreId == currentStoreId && inventoryProductIds.Contains(sp.ProductId))
-                .ToDictionary(sp => sp.ProductId, sp => sp.Price);
-
-            var inventoryValue = inventoryItems
-                .Sum(item =>
+            TotalSkuCount = stats.TotalSkuCount,
+            InventoryValue = stats.InventoryValue,
+            LowStockCount = stats.LowStockCount,
+            OutOfStockCount = stats.OutOfStockCount,
+            CriticalStockAlerts = alerts
+                .Select(a => new CriticalStockAlertDto
                 {
-                    var price = storePrices.GetValueOrDefault(item.ProductId);
-                    return item.Stock * price;
-                });
-
-            var lowStockCount = storeInventories
-                .Count(inventory => inventory.Stock > 0 && inventory.Stock < 10);
-
-            var outOfStockCount = storeInventories
-                .Count(inventory => inventory.Stock == 0);
-
-            var criticalStockAlerts = storeInventories
-                .Where(inventory => inventory.Stock < 10)
-                .Select(inventory =>
-                {
-                    var product = activeProducts.FirstOrDefault(p => p.Id == inventory.ProductId);
-                    var categoryName = product != null && categoryLookup.TryGetValue(product.CategoryId, out var cn) ? cn : "Uncategorized";
-                    return new
-                    {
-                        inventory.ProductId,
-                        ProductName = product?.Name ?? "",
-                        product?.Barcode,
-                        CurrentStock = inventory.Stock,
-                        inventory.MinStock,
-                        CategoryName = categoryName
-                    };
+                    ProductId = a.ProductId,
+                    Name = a.ProductName,
+                    Barcode = a.Barcode ?? "",
+                    CurrentStock = (int)decimal.Truncate(a.CurrentStock),
+                    MinStock = a.MinStock,
+                    CategoryName = a.CategoryName
                 })
-                .OrderBy(item => item.CurrentStock)
-                .Take(10)
-                .Select(item => new CriticalStockAlertDto
+                .ToList(),
+            RecentMovements = movements
+                .Select(m => new RecentMovementDto
                 {
-                    ProductId = item.ProductId,
-                    Name = item.ProductName,
-                    Barcode = item.Barcode ?? "",
-                    CurrentStock = (int)decimal.Truncate(item.CurrentStock),
-                    MinStock = item.MinStock,
-                    CategoryName = item.CategoryName
+                    Id = m.Id,
+                    ProductName = m.ProductName,
+                    Type = m.Type,
+                    Quantity = m.Quantity,
+                    CreatedAt = m.CreatedAt,
+                    UserName = m.UserName
                 })
-                .ToList();
+                .ToList(),
+            StockByCategory = stockByCategory,
+            TurnoverRate = ComputeTurnover(stats.UnitsSoldCurrentPeriod, averageInventory),
+            TurnoverRateChange = ComputeTurnoverChange(
+                stats.UnitsSoldCurrentPeriod,
+                stats.UnitsSoldPreviousPeriod,
+                averageInventory)
+        };
+    }
 
-            var inboundMovements = allStockMovements
-                .Where(movement => movement.StoreId == currentStoreId && movement.Type == MovementType.Inbound)
-                .OrderByDescending(movement => movement.CreatedAt)
-                .Take(10)
-                .Select(movement => new RecentMovementDto
-                {
-                    Id = movement.Id,
-                    ProductName = activeProducts.FirstOrDefault(p => p.Id == movement.ProductId)?.Name ?? "",
-                    Type = "Inbound",
-                    Quantity = movement.Quantity,
-                    CreatedAt = movement.CreatedAt,
-                    UserName = movement.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == movement.UserId.Value)?.FullName ?? "System" : "System"
-                })
-                .ToList();
+    private static List<CategoryStockDto> BuildStockByCategory(List<CategoryStockQueryItem> categoryTotals)
+    {
+        var totalStock = categoryTotals.Sum(c => c.TotalStock);
 
-            var outboundMovementData = allStockMovements
-                .Where(movement => movement.StoreId == currentStoreId && movement.Type == MovementType.Outbound)
-                .OrderByDescending(movement => movement.CreatedAt)
-                .Take(10)
-                .Select(movement => new RecentMovementDto
-                {
-                    Id = movement.Id,
-                    ProductName = activeProducts.FirstOrDefault(p => p.Id == movement.ProductId)?.Name ?? "",
-                    Type = "Outbound",
-                    Quantity = movement.Quantity,
-                    CreatedAt = movement.CreatedAt,
-                    UserName = movement.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == movement.UserId.Value)?.FullName ?? "System" : "System"
-                })
-                .ToList();
-
-            var recentMovements = inboundMovements
-                .Concat(outboundMovementData)
-                .OrderByDescending(movement => movement.CreatedAt)
-                .Take(10)
-                .ToList();
-
-            var categoryTotals = storeInventories
-                .Select(inventory =>
-                {
-                    var product = activeProducts.FirstOrDefault(p => p.Id == inventory.ProductId);
-                    var categoryName = product != null && categoryLookup.TryGetValue(product.CategoryId, out var cn) ? cn : "Uncategorized";
-                    return new
-                    {
-                        inventory.Stock,
-                        CategoryName = categoryName
-                    };
-                })
-                .GroupBy(item => item.CategoryName)
-                .Select(group => new
-                {
-                    CategoryName = group.Key,
-                    TotalStock = group.Sum(item => item.Stock)
-                })
-                .OrderByDescending(group => group.TotalStock)
-                .ToList();
-
-            var totalStock = categoryTotals.Sum(category => category.TotalStock);
-            var stockByCategory = categoryTotals
-                .Take(3)
-                .Select(category => new CategoryStockDto
-                {
-                    CategoryName = category.CategoryName,
-                    TotalStock = (int)decimal.Truncate(category.TotalStock),
-                    Percentage = totalStock > 0 ? decimal.Round((decimal)category.TotalStock / totalStock * 100m, 2) : 0m
-                })
-                .ToList();
-
-            var otherStock = categoryTotals
-                .Skip(3)
-                .Sum(category => category.TotalStock);
-
-            if (otherStock > 0)
+        var result = categoryTotals
+            .Take(3)
+            .Select(c => new CategoryStockDto
             {
-                stockByCategory.Add(new CategoryStockDto
-                {
-                    CategoryName = "Other",
-                    TotalStock = (int)decimal.Truncate(otherStock),
-                    Percentage = totalStock > 0 ? decimal.Round((decimal)otherStock / totalStock * 100m, 2) : 0m
-                });
-            }
+                CategoryName = c.CategoryName,
+                TotalStock = (int)decimal.Truncate(c.TotalStock),
+                Percentage = totalStock > 0 ? decimal.Round(c.TotalStock / totalStock * 100m, 2) : 0m
+            })
+            .ToList();
 
-            var now = DateTime.UtcNow;
-            var thirtyDaysAgo = now.AddDays(-30);
-            var sixtyDaysAgo = now.AddDays(-60);
+        var otherStock = categoryTotals
+            .Skip(3)
+            .Sum(c => c.TotalStock);
 
-            var currentPeriodSaleIds = allSales
-                .Where(s => s.StoreId == currentStoreId && s.CreatedAt >= thirtyDaysAgo && s.CreatedAt < now)
-                .Select(s => s.Id)
-                .ToHashSet();
-
-            var previousPeriodSaleIds = allSales
-                .Where(s => s.StoreId == currentStoreId && s.CreatedAt >= sixtyDaysAgo && s.CreatedAt < thirtyDaysAgo)
-                .Select(s => s.Id)
-                .ToHashSet();
-
-            var unitsSoldCurrentPeriod = allSaleItems
-                .Where(si => currentPeriodSaleIds.Contains(si.SaleId))
-                .Sum(si => (double)si.Quantity);
-
-            var unitsSoldPreviousPeriod = allSaleItems
-                .Where(si => previousPeriodSaleIds.Contains(si.SaleId))
-                .Sum(si => (double)si.Quantity);
-
-            var averageInventory = (double)storeInventories.Sum(inventory => inventory.Stock);
-
-            var turnoverRate = averageInventory > 0
-                ? decimal.Round((decimal)(unitsSoldCurrentPeriod / averageInventory), 2)
-                : 0m;
-
-            var previousTurnoverRate = averageInventory > 0
-                ? decimal.Round((decimal)(unitsSoldPreviousPeriod / averageInventory), 2)
-                : 0m;
-
-            var turnoverRateChange = decimal.Round(turnoverRate - previousTurnoverRate, 2);
-
-            return new DashboardStatsResponse
+        if (otherStock > 0)
+        {
+            result.Add(new CategoryStockDto
             {
-                TotalSkuCount = totalSkuCount,
-                InventoryValue = inventoryValue,
-                LowStockCount = lowStockCount,
-                OutOfStockCount = outOfStockCount,
-                CriticalStockAlerts = criticalStockAlerts,
-                RecentMovements = recentMovements,
-                StockByCategory = stockByCategory,
-                TurnoverRate = turnoverRate,
-                TurnoverRateChange = turnoverRateChange
-            };
+                CategoryName = "Other",
+                TotalStock = (int)decimal.Truncate(otherStock),
+                Percentage = totalStock > 0 ? decimal.Round(otherStock / totalStock * 100m, 2) : 0m
+            });
         }
 
-        else
-        {
-            var totalSkuCount = activeProducts.Count;
+        return result;
+    }
 
-            var priceByStoreAndProduct = allStorePrices.ToDictionary(sp => (sp.StoreId, sp.ProductId), sp => sp.Price);
+    private static decimal ComputeTurnover(double unitsSold, double averageInventory)
+    {
+        return averageInventory > 0 ? decimal.Round((decimal)(unitsSold / averageInventory), 2) : 0m;
+    }
 
-            var inventoryValue = allInventories
-                .Select(inventory =>
-                    inventory.Stock * priceByStoreAndProduct.GetValueOrDefault((inventory.StoreId, inventory.ProductId)))
-                .Sum();
+    private static decimal ComputeTurnoverChange(double currentPeriod, double previousPeriod, double averageInventory)
+    {
+        if (averageInventory <= 0)
+            return 0m;
 
-            var lowStockCount = allInventories
-                .Count(inventory => inventory.Stock > 0 && inventory.Stock <= 10);
-
-            var outOfStockCount = allInventories
-                .Count(inventory => inventory.Stock == 0);
-
-            var criticalStockAlerts = allInventories
-                .Where(inventory => inventory.Stock <= 10)
-                .Select(inventory =>
-                {
-                    var product = activeProducts.FirstOrDefault(p => p.Id == inventory.ProductId);
-                    var categoryName = product != null && categoryLookup.TryGetValue(product.CategoryId, out var cn) ? cn : "Uncategorized";
-                    return new CriticalStockAlertDto
-                    {
-                        ProductId = inventory.ProductId,
-                        Name = product?.Name ?? "",
-                        Barcode = product?.Barcode ?? "",
-                        CurrentStock = (int)decimal.Truncate(inventory.Stock),
-                        MinStock = inventory.MinStock,
-                        CategoryName = categoryName
-                    };
-                })
-                .OrderBy(item => item.CurrentStock)
-                .Take(10)
-                .ToList();
-
-            var inboundMovements = allStockMovements
-                .Where(sm => sm.Type == MovementType.Inbound)
-                .OrderByDescending(sm => sm.CreatedAt)
-                .Take(10)
-                .Select(sm => new RecentMovementDto
-                {
-                    Id = sm.Id,
-                    ProductName = activeProducts.FirstOrDefault(p => p.Id == sm.ProductId)?.Name ?? "",
-                    Type = "Inbound",
-                    Quantity = sm.Quantity,
-                    CreatedAt = sm.CreatedAt,
-                    UserName = sm.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == sm.UserId.Value)?.FullName ?? "System" : "System"
-                })
-                .ToList();
-
-            var outboundMovementData = allStockMovements
-                .Where(movement => movement.Type == MovementType.Outbound)
-                .OrderByDescending(movement => movement.CreatedAt)
-                .Take(10)
-                .Select(movement => new RecentMovementDto
-                {
-                    Id = movement.Id,
-                    ProductName = activeProducts.FirstOrDefault(p => p.Id == movement.ProductId)?.Name ?? "",
-                    Type = "Outbound",
-                    Quantity = movement.Quantity,
-                    CreatedAt = movement.CreatedAt,
-                    UserName = movement.UserId.HasValue ? allUsers.FirstOrDefault(u => u.Id == movement.UserId.Value)?.FullName ?? "System" : "System"
-                })
-                .ToList();
-
-            var recentMovements = inboundMovements
-                .Concat(outboundMovementData)
-                .OrderByDescending(movement => movement.CreatedAt)
-                .Take(10)
-                .ToList();
-
-            var categoryTotals = allInventories
-                .Select(inventory =>
-                {
-                    var product = activeProducts.FirstOrDefault(p => p.Id == inventory.ProductId);
-                    var categoryName = product != null && categoryLookup.TryGetValue(product.CategoryId, out var cn) ? cn : "Uncategorized";
-                    return new
-                    {
-                        inventory.Stock,
-                        CategoryName = categoryName
-                    };
-                })
-                .GroupBy(p => p.CategoryName)
-                .Select(group => new
-                {
-                    CategoryName = group.Key,
-                    TotalStock = group.Sum(product => product.Stock)
-                })
-                .OrderByDescending(group => group.TotalStock)
-                .ToList();
-
-            var totalStock = categoryTotals.Sum(category => category.TotalStock);
-            var stockByCategory = categoryTotals
-                .Take(3)
-                .Select(category => new CategoryStockDto
-                {
-                    CategoryName = category.CategoryName,
-                    TotalStock = (int)decimal.Truncate(category.TotalStock),
-                    Percentage = totalStock > 0 ? decimal.Round((category.TotalStock / totalStock) * 100m, 2) : 0m
-                })
-                .ToList();
-
-            var otherStock = categoryTotals
-                .Skip(3)
-                .Sum(category => category.TotalStock);
-
-            if (otherStock > 0)
-            {
-                stockByCategory.Add(new CategoryStockDto
-                {
-                    CategoryName = "Other",
-                    TotalStock = (int)decimal.Truncate(otherStock),
-                    Percentage = totalStock > 0 ? decimal.Round((otherStock / totalStock) * 100m, 2) : 0m
-                });
-            }
-
-            var now = DateTime.UtcNow;
-            var thirtyDaysAgo = now.AddDays(-30);
-            var sixtyDaysAgo = now.AddDays(-60);
-
-            var currentPeriodSaleIds = allSales
-                .Where(s => s.CreatedAt >= thirtyDaysAgo && s.CreatedAt < now)
-                .Select(s => s.Id)
-                .ToHashSet();
-
-            var previousPeriodSaleIds = allSales
-                .Where(s => s.CreatedAt >= sixtyDaysAgo && s.CreatedAt < thirtyDaysAgo)
-                .Select(s => s.Id)
-                .ToHashSet();
-
-            var unitsSoldCurrentPeriod = allSaleItems
-                .Where(si => currentPeriodSaleIds.Contains(si.SaleId))
-                .Sum(si => (double)si.Quantity);
-
-            var unitsSoldPreviousPeriod = allSaleItems
-                .Where(si => previousPeriodSaleIds.Contains(si.SaleId))
-                .Sum(si => (double)si.Quantity);
-
-            var averageInventory = (double)allInventories.Sum(p => p.Stock);
-
-            var turnoverRate = averageInventory > 0
-                ? decimal.Round((decimal)(unitsSoldCurrentPeriod / averageInventory), 2)
-                : 0m;
-
-            var previousTurnoverRate = averageInventory > 0
-                ? decimal.Round((decimal)(unitsSoldPreviousPeriod / averageInventory), 2)
-                : 0m;
-
-            var turnoverRateChange = decimal.Round(turnoverRate - previousTurnoverRate, 2);
-
-            return new DashboardStatsResponse
-            {
-                TotalSkuCount = totalSkuCount,
-                InventoryValue = inventoryValue,
-                LowStockCount = lowStockCount,
-                OutOfStockCount = outOfStockCount,
-                CriticalStockAlerts = criticalStockAlerts,
-                RecentMovements = recentMovements,
-                StockByCategory = stockByCategory,
-                TurnoverRate = turnoverRate,
-                TurnoverRateChange = turnoverRateChange
-            };
-        }
+        var currentRate = currentPeriod / averageInventory;
+        var previousRate = previousPeriod / averageInventory;
+        return decimal.Round((decimal)(currentRate - previousRate), 2);
     }
 }

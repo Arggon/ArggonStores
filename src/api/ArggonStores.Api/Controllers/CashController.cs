@@ -53,7 +53,7 @@ public class CashController : ControllerBase
             if (storeId == null) return BadRequest("Store not found");
 
             var cashierId = await GetCurrentUserIdAsync();
-            var result = await _cashShiftService.StartShiftAsync(storeId.Value, cashierId, request);
+            var result = await _cashShiftService.StartShiftAsync(storeId.Value, cashierId, request, HttpContext.RequestAborted);
             return CreatedAtAction(nameof(GetCurrentShift), null, result);
         }
         catch (DomainValidationException ex)
@@ -73,7 +73,7 @@ public class CashController : ControllerBase
         try
         {
             var cashierId = await GetCurrentUserIdAsync();
-            var result = await _cashShiftService.EndShiftAsync(cashierId, request);
+            var result = await _cashShiftService.EndShiftAsync(cashierId, request, HttpContext.RequestAborted);
             return Ok(result);
         }
         catch (DomainValidationException ex)
@@ -93,7 +93,7 @@ public class CashController : ControllerBase
         try
         {
             var cashierId = await GetCurrentUserIdAsync();
-            var result = await _cashShiftService.PayInAsync(cashierId, request);
+            var result = await _cashShiftService.PayInAsync(cashierId, request, HttpContext.RequestAborted);
             return CreatedAtAction(nameof(GetCurrentShift), null, result);
         }
         catch (DomainValidationException ex)
@@ -113,7 +113,7 @@ public class CashController : ControllerBase
         try
         {
             var cashierId = await GetCurrentUserIdAsync();
-            var result = await _cashShiftService.PayOutAsync(cashierId, request);
+            var result = await _cashShiftService.PayOutAsync(cashierId, request, HttpContext.RequestAborted);
             return CreatedAtAction(nameof(GetCurrentShift), null, result);
         }
         catch (DomainValidationException ex)
@@ -131,7 +131,7 @@ public class CashController : ControllerBase
     public async Task<ActionResult<CashShiftResponse>> GetCurrentShift()
     {
         var cashierId = await GetCurrentUserIdAsync();
-        var result = await _cashShiftService.GetCurrentShiftAsync(cashierId);
+        var result = await _cashShiftService.GetCurrentShiftAsync(cashierId, HttpContext.RequestAborted);
         if (result == null) return NotFound(new { error = "No open shift found" });
         return Ok(result);
     }
@@ -143,7 +143,7 @@ public class CashController : ControllerBase
         var storeId = User.GetStoreId();
         if (storeId == null) return BadRequest("Store not found");
 
-        var result = await _cashShiftService.GetShiftsAsync(storeId.Value, query);
+        var result = await _cashShiftService.GetShiftsAsync(storeId.Value, query, HttpContext.RequestAborted);
         return Ok(result);
     }
 
@@ -161,7 +161,7 @@ public class CashController : ControllerBase
 
             var isManager = User.IsInRole("Manager");
 
-            var result = await _cashShiftService.GetShiftReportAsync(id, storeId.Value, callerId.Value, isManager);
+            var result = await _cashShiftService.GetShiftReportAsync(id, storeId.Value, callerId.Value, isManager, HttpContext.RequestAborted);
             if (result == null) return NotFound();
             return Ok(result);
         }

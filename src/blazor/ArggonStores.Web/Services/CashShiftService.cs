@@ -15,41 +15,42 @@ public class CashShiftService
         _cache = cache;
     }
 
-    public async Task<QueryResult<CashShiftResponse>> GetCurrentShiftAsync()
+    public async Task<QueryResult<CashShiftResponse>> GetCurrentShiftAsync(CancellationToken ct = default)
     {
         var key = "cash:current-shift";
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<CashShiftResponse>("/api/cash/current-shift"),
-            new QueryOptions { StaleTime = TimeSpan.FromSeconds(10), RetryCount = 2 });
+            () => _apiClient.GetAsync<CashShiftResponse>("/api/cash/current-shift", ct),
+            new QueryOptions { StaleTime = TimeSpan.FromSeconds(10), RetryCount = 2 },
+            ct);
     }
 
-    public async Task<CashShiftResponse> StartShiftAsync(StartShiftRequest request)
+    public async Task<CashShiftResponse> StartShiftAsync(StartShiftRequest request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("cash");
-        return await _apiClient.PostAsync<CashShiftResponse>("/api/cash/start-shift", request);
+        return await _apiClient.PostAsync<CashShiftResponse>("/api/cash/start-shift", request, ct);
     }
 
-    public async Task<CashShiftResponse> EndShiftAsync(EndShiftRequest request)
+    public async Task<CashShiftResponse> EndShiftAsync(EndShiftRequest request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("cash");
-        return await _apiClient.PostAsync<CashShiftResponse>("/api/cash/end-shift", request);
+        return await _apiClient.PostAsync<CashShiftResponse>("/api/cash/end-shift", request, ct);
     }
 
-    public async Task<CashTransactionResponse> PayInAsync(PayInRequest request)
+    public async Task<CashTransactionResponse> PayInAsync(PayInRequest request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("cash");
-        return await _apiClient.PostAsync<CashTransactionResponse>("/api/cash/pay-in", request);
+        return await _apiClient.PostAsync<CashTransactionResponse>("/api/cash/pay-in", request, ct);
     }
 
-    public async Task<CashTransactionResponse> PayOutAsync(PayOutRequest request)
+    public async Task<CashTransactionResponse> PayOutAsync(PayOutRequest request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("cash");
-        return await _apiClient.PostAsync<CashTransactionResponse>("/api/cash/pay-out", request);
+        return await _apiClient.PostAsync<CashTransactionResponse>("/api/cash/pay-out", request, ct);
     }
 
     public async Task<QueryResult<PaginatedResponse<CashShiftSummary>>> GetShiftsAsync(
         int page = 1, int pageSize = 20, Guid? cashierId = null,
-        DateTime? from = null, DateTime? to = null)
+        DateTime? from = null, DateTime? to = null, CancellationToken ct = default)
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (cashierId.HasValue) query += $"&cashierId={cashierId.Value}";
@@ -57,15 +58,17 @@ public class CashShiftService
         if (to.HasValue) query += $"&to={to.Value:O}";
         var key = $"cash:shifts:{page}:{pageSize}:{cashierId}:{from}:{to}";
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<PaginatedResponse<CashShiftSummary>>("/api/cash/shifts" + query),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(1), RetryCount = 2 });
+            () => _apiClient.GetAsync<PaginatedResponse<CashShiftSummary>>("/api/cash/shifts" + query, ct),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(1), RetryCount = 2 },
+            ct);
     }
 
-    public async Task<QueryResult<CashShiftReport>> GetShiftReportAsync(string shiftId)
+    public async Task<QueryResult<CashShiftReport>> GetShiftReportAsync(string shiftId, CancellationToken ct = default)
     {
         var key = $"cash:shift-report:{shiftId}";
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<CashShiftReport>($"/api/cash/shifts/{shiftId}/report"),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 });
+            () => _apiClient.GetAsync<CashShiftReport>($"/api/cash/shifts/{shiftId}/report", ct),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 },
+            ct);
     }
 }

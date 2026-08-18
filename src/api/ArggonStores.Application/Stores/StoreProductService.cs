@@ -35,22 +35,16 @@ public class StoreProductService : IStoreProductService
         _stockVersionService = stockVersionService;
     }
 
-    public async Task<List<ProductDto>> GetProductsAsync(Guid storeId)
+    public async Task<List<ProductDto>> GetProductsAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
-        var store = await _storeRepository.GetByIdAsync(storeId);
+        var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
         if (store is null)
             throw new DomainValidationException("Store not found.");
 
-        var storeProducts = await _storeProductRepository.GetAllAsync();
-        var productIds = storeProducts
-            .Where(sp => sp.StoreId == storeId && sp.IsActive)
-            .Select(sp => sp.ProductId)
-            .ToList();
+        var productIds = await _storeProductRepository.GetActiveProductIdsAsync(storeId, cancellationToken);
+        var products = await _productRepository.GetByIdsAsync(productIds, cancellationToken);
 
-        var allProducts = await _productRepository.GetAllAsync();
-        var products = allProducts.Where(p => productIds.Contains(p.Id)).ToList();
-
-        var storePricesList = await _storeProductPriceRepository.GetPricesForProductsAsync(storeId, productIds);
+        var storePricesList = await _storeProductPriceRepository.GetPricesForProductsAsync(storeId, productIds, cancellationToken);
         var resolvedPrices = storePricesList.ToDictionary(sp => sp.ProductId, sp => sp.Price);
 
         return products.Select(p => new ProductDto
@@ -71,29 +65,23 @@ public class StoreProductService : IStoreProductService
         }).ToList();
     }
 
-    public async Task<List<ProductDto>> SelectProductsAsync(Guid storeId, SelectProductsRequest request)
+    public async Task<List<ProductDto>> SelectProductsAsync(Guid storeId, SelectProductsRequest request, CancellationToken cancellationToken = default)
     {
-        var store = await _storeRepository.GetByIdAsync(storeId);
+        var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
         if (store is null)
             throw new DomainValidationException("Store not found.");
 
         if (request.ProductIds is null || request.ProductIds.Count == 0)
             throw new DomainValidationException("At least one product must be selected.");
 
-        var allProducts = await _productRepository.GetAllAsync();
-        var validProducts = allProducts
-            .Where(p => request.ProductIds.Contains(p.Id))
-            .Select(p => p.Id)
-            .ToList();
+        var validProducts = await _productRepository.GetByIdsAsync(request.ProductIds, cancellationToken);
+        var validIds = validProducts.Select(p => p.Id).ToHashSet();
 
-        var invalidIds = request.ProductIds.Except(validProducts).ToList();
+        var invalidIds = request.ProductIds.Where(id => !validIds.Contains(id)).ToList();
         if (invalidIds.Count > 0)
             throw new DomainValidationException($"Products not found: {string.Join(", ", invalidIds)}");
 
-        var allStoreProducts = await _storeProductRepository.GetAllAsync();
-        var existingLinks = allStoreProducts
-            .Where(sp => sp.StoreId == storeId && request.ProductIds.Contains(sp.ProductId))
-            .ToList();
+        var existingLinks = await _storeProductRepository.GetByStoreAndProductIdsAsync(storeId, request.ProductIds, cancellationToken);
 
         foreach (var productId in request.ProductIds)
         {
@@ -108,9 +96,9 @@ public class StoreProductService : IStoreProductService
                     AddedAt = DateTime.UtcNow,
                     IsActive = true
                 };
-                await _storeProductRepository.AddAsync(storeProduct);
+                await _storeProductRepository.AddAsync(storeProduct, cancellationToken);
 
-                var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId, productId);
+                var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId, productId, cancellationToken);
                 var inventoryExists = inventory is not null;
 
                 if (!inventoryExists)
@@ -122,10 +110,10 @@ public class StoreProductService : IStoreProductService
                         0m,
                         0,
                         DateTime.UtcNow);
-                    await _storeInventoryRepository.AddAsync(storeInventory);
+                    await _storeInventoryRepository.AddAsync(storeInventory, cancellationToken);
                 }
 
-                var price = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId);
+                var price = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId, cancellationToken);
                 var priceExists = price is not null;
 
                 if (!priceExists)
@@ -137,7 +125,7 @@ public class StoreProductService : IStoreProductService
                         ProductId = productId,
                         Price = 0m,
                         UpdatedAt = DateTime.UtcNow
-                    });
+                    }, cancellationToken);
                 }
             }
             else if (!existing.IsActive)
@@ -146,7 +134,7 @@ public class StoreProductService : IStoreProductService
                 existing.AddedAt = DateTime.UtcNow;
                 _storeProductRepository.Update(existing);
 
-                var price = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId);
+                var price = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId, cancellationToken);
                 var priceExists = price is not null;
 
                 if (!priceExists)
@@ -158,10 +146,10 @@ public class StoreProductService : IStoreProductService
                         ProductId = productId,
                         Price = 0m,
                         UpdatedAt = DateTime.UtcNow
-                    });
+                    }, cancellationToken);
                 }
 
-                var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId, productId);
+                var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId, productId, cancellationToken);
                 var inventoryExists = inventory is not null;
 
                 if (!inventoryExists)
@@ -173,30 +161,30 @@ public class StoreProductService : IStoreProductService
                         0m,
                         0,
                         DateTime.UtcNow);
-                    await _storeInventoryRepository.AddAsync(storeInventory);
+                    await _storeInventoryRepository.AddAsync(storeInventory, cancellationToken);
                 }
             }
         }
 
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        await _stockVersionService.BumpAsync(storeId);
+        await _stockVersionService.BumpAsync(storeId, cancellationToken);
 
-        return await GetProductsAsync(storeId);
+        return await GetProductsAsync(storeId, cancellationToken);
     }
 
-    public async Task<bool> RemoveProductAsync(Guid storeId, Guid productId)
+    public async Task<bool> RemoveProductAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default)
     {
-        var link = await _storeProductRepository.GetByStoreAndProductAsync(storeId, productId);
+        var link = await _storeProductRepository.GetByStoreAndProductAsync(storeId, productId, cancellationToken);
 
         if (link is null)
             return false;
 
         link.IsActive = false;
         _storeProductRepository.Update(link);
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        await _stockVersionService.BumpAsync(storeId);
+        await _stockVersionService.BumpAsync(storeId, cancellationToken);
 
         return true;
     }

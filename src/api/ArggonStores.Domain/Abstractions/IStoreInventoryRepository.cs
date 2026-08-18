@@ -8,4 +8,6 @@ public interface IStoreInventoryRepository : IRepository<StoreInventory>
     Task<List<StoreInventory>> GetLowStockAsync(Guid? storeId, int threshold, CancellationToken cancellationToken = default);
     Task<List<StoreInventory>> GetByStoreProductIdsAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default);
     Task<List<StoreInventory>> GetAvailabilityAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default);
+    Task<List<StoreInventory>> GetStockForProductIdsAsync(List<Guid> productIds, CancellationToken cancellationToken = default);
+    Task<List<StoreInventory>> GetByStoreAsync(Guid storeId, CancellationToken cancellationToken = default);
 }

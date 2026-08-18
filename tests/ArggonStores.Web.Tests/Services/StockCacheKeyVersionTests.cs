@@ -49,9 +49,10 @@ public class StockCacheKeyVersionTests
     }
 
     [Fact]
-    public void Catalog_WithVersion_EmbedsVersion()
+    public void Catalog_WithVersion_EmbedsPageSizeAndVersion()
     {
-        Assert.Equal("products:catalog:v1", QueryKeys.Catalog("v1"));
+        Assert.Equal("products:catalog:1:100:v1", QueryKeys.Catalog(page: 1, pageSize: 100, version: "v1"));
+        Assert.Equal("products:catalog:2:50:v1", QueryKeys.Catalog(page: 2, pageSize: 50, version: "v1"));
     }
 
     [Fact]
@@ -85,7 +86,7 @@ public class StockCacheKeyVersionTests
         Assert.Equal($"product:{storeId}", QueryKeys.Product(storeId));
         Assert.Equal("product:barcode:750123", QueryKeys.ProductByBarcode("750123"));
         Assert.Equal("top-selling", QueryKeys.TopSelling());
-        Assert.Equal("products:catalog", QueryKeys.Catalog());
+        Assert.Equal("products:catalog:1:100", QueryKeys.Catalog());
         Assert.Equal("dashboard:stats", QueryKeys.Dashboard());
         Assert.Equal($"store:{storeId}:products", QueryKeys.StoreProducts(storeId));
         Assert.Equal($"store:{storeId}:inventory", QueryKeys.StoreInventory(storeId));
@@ -120,13 +121,14 @@ public class StockCacheKeyVersionTests
         var auth = new Mock<IAuthState>();
         auth.SetupGet(a => a.StoreId).Returns(Guid.NewGuid().ToString());
         var version = new Mock<IStockVersionService>();
-        version.Setup(v => v.GetAsync(It.IsAny<Guid?>())).ReturnsAsync("v123");
+        version.Setup(v => v.GetAsync(It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync("v123");
 
         var cache = new Mock<IQueryCacheService>();
         cache.Setup(c => c.GetOrFetchAsync(
                 It.IsAny<string>(),
                 It.IsAny<Func<Task<PaginatedResponse<ProductDto>>>>(),
-                It.IsAny<QueryOptions?>()))
+                It.IsAny<QueryOptions?>(),
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResult<PaginatedResponse<ProductDto>>.FromCache(PageWith("X"), isStale: false));
 
         var service = new ProductService(new Mock<IApiClient>().Object, cache.Object, version.Object, auth.Object, new Mock<IBroadcastChannelService>().Object);
@@ -136,7 +138,8 @@ public class StockCacheKeyVersionTests
         cache.Verify(c => c.GetOrFetchAsync(
             It.Is<string>(k => k.Contains("v123")),
             It.IsAny<Func<Task<PaginatedResponse<ProductDto>>>>(),
-            It.IsAny<QueryOptions?>()), Times.Once);
+            It.IsAny<QueryOptions?>(),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -147,11 +150,11 @@ public class StockCacheKeyVersionTests
         var auth = new Mock<IAuthState>();
         auth.SetupGet(a => a.StoreId).Returns(Guid.NewGuid().ToString());
         var version = new Mock<IStockVersionService>();
-        version.SetupSequence(v => v.GetAsync(It.IsAny<Guid?>()))
+        version.SetupSequence(v => v.GetAsync(It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync("v1")
             .ReturnsAsync("v2");
 
-        api.SetupSequence(a => a.GetAsync<PaginatedResponse<ProductDto>>(It.IsAny<string>()))
+        api.SetupSequence(a => a.GetAsync<PaginatedResponse<ProductDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(PageWith("First Fetch"))
             .ReturnsAsync(PageWith("Second Fetch"));
 
@@ -172,9 +175,9 @@ public class StockCacheKeyVersionTests
         var auth = new Mock<IAuthState>();
         auth.SetupGet(a => a.StoreId).Returns(Guid.NewGuid().ToString());
         var version = new Mock<IStockVersionService>();
-        version.Setup(v => v.GetAsync(It.IsAny<Guid?>())).ReturnsAsync("v1");
+        version.Setup(v => v.GetAsync(It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync("v1");
 
-        api.SetupSequence(a => a.GetAsync<PaginatedResponse<ProductDto>>(It.IsAny<string>()))
+        api.SetupSequence(a => a.GetAsync<PaginatedResponse<ProductDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(PageWith("First Fetch"))
             .ReturnsAsync(PageWith("Second Fetch"));
 
@@ -193,13 +196,14 @@ public class StockCacheKeyVersionTests
         var auth = new Mock<IAuthState>();
         auth.SetupGet(a => a.StoreId).Returns(Guid.NewGuid().ToString());
         var version = new Mock<IStockVersionService>();
-        version.Setup(v => v.GetAsync(It.IsAny<Guid?>())).ReturnsAsync("v123");
+        version.Setup(v => v.GetAsync(It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync("v123");
 
         var cache = new Mock<IQueryCacheService>();
         cache.Setup(c => c.GetOrFetchAsync(
                 It.IsAny<string>(),
                 It.IsAny<Func<Task<DashboardStatsResponse>>>(),
-                It.IsAny<QueryOptions?>()))
+                It.IsAny<QueryOptions?>(),
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResult<DashboardStatsResponse>.FromCache(new DashboardStatsResponse(), isStale: false));
 
         var service = new DashboardService(new Mock<IApiClient>().Object, cache.Object, version.Object, auth.Object);
@@ -209,7 +213,8 @@ public class StockCacheKeyVersionTests
         cache.Verify(c => c.GetOrFetchAsync(
             It.Is<string>(k => k.Contains("v123")),
             It.IsAny<Func<Task<DashboardStatsResponse>>>(),
-            It.IsAny<QueryOptions?>()), Times.Once);
+            It.IsAny<QueryOptions?>(),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -217,13 +222,14 @@ public class StockCacheKeyVersionTests
     {
         var storeId = Guid.NewGuid();
         var version = new Mock<IStockVersionService>();
-        version.Setup(v => v.GetAsync(It.IsAny<Guid?>())).ReturnsAsync("v123");
+        version.Setup(v => v.GetAsync(It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync("v123");
 
         var cache = new Mock<IQueryCacheService>();
         cache.Setup(c => c.GetOrFetchAsync(
                 It.IsAny<string>(),
                 It.IsAny<Func<Task<List<ProductDto>>>>(),
-                It.IsAny<QueryOptions?>()))
+                It.IsAny<QueryOptions?>(),
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResult<List<ProductDto>>.FromCache(new List<ProductDto>(), isStale: false));
 
         var service = new StoreService(new Mock<IApiClient>().Object, cache.Object, version.Object, new Mock<IBroadcastChannelService>().Object);
@@ -233,7 +239,8 @@ public class StockCacheKeyVersionTests
         cache.Verify(c => c.GetOrFetchAsync(
             It.Is<string>(k => k.Contains("v123")),
             It.IsAny<Func<Task<List<ProductDto>>>>(),
-            It.IsAny<QueryOptions?>()), Times.Once);
+            It.IsAny<QueryOptions?>(),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -241,13 +248,14 @@ public class StockCacheKeyVersionTests
     {
         var storeId = Guid.NewGuid();
         var version = new Mock<IStockVersionService>();
-        version.Setup(v => v.GetAsync(It.IsAny<Guid?>())).ReturnsAsync("v123");
+        version.Setup(v => v.GetAsync(It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync("v123");
 
         var cache = new Mock<IQueryCacheService>();
         cache.Setup(c => c.GetOrFetchAsync(
                 It.IsAny<string>(),
                 It.IsAny<Func<Task<List<InventoryDto>>>>(),
-                It.IsAny<QueryOptions?>()))
+                It.IsAny<QueryOptions?>(),
+                It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResult<List<InventoryDto>>.FromCache(new List<InventoryDto>(), isStale: false));
 
         var service = new StoreService(new Mock<IApiClient>().Object, cache.Object, version.Object, new Mock<IBroadcastChannelService>().Object);
@@ -257,7 +265,8 @@ public class StockCacheKeyVersionTests
         cache.Verify(c => c.GetOrFetchAsync(
             It.Is<string>(k => k.Contains("v123")),
             It.IsAny<Func<Task<List<InventoryDto>>>>(),
-            It.IsAny<QueryOptions?>()), Times.Once);
+            It.IsAny<QueryOptions?>(),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -266,7 +275,7 @@ public class StockCacheKeyVersionTests
         var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
         var api = new Mock<IApiClient>();
         var storeId = Guid.NewGuid();
-        api.SetupSequence(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>()))
+        api.SetupSequence(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new StockVersionResponse { StockVersion = "v1" })
             .ReturnsAsync(new StockVersionResponse { StockVersion = "v2" });
 
@@ -278,7 +287,7 @@ public class StockCacheKeyVersionTests
         Assert.Equal("v1", first);
         Assert.Equal("v1", second);
         Assert.True(cache.IsCached($"stock:version:{storeId}"));
-        api.Verify(a => a.GetAsync<StockVersionResponse>($"/api/stores/{storeId}/version"), Times.Once);
+        api.Verify(a => a.GetAsync<StockVersionResponse>($"/api/stores/{storeId}/version", It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]
@@ -286,7 +295,7 @@ public class StockCacheKeyVersionTests
     {
         var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
         var api = new Mock<IApiClient>();
-        api.Setup(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>()))
+        api.Setup(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("boom"));
 
         var service = new StockVersionService(api.Object, cache, new Mock<IBroadcastChannelService>().Object, new Mock<IAuthState>().Object);
@@ -307,7 +316,7 @@ public class StockCacheKeyVersionTests
         var result = await service.GetAsync(null);
 
         Assert.Equal("0", result);
-        api.Verify(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>()), Times.Never);
+        api.Verify(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -316,7 +325,7 @@ public class StockCacheKeyVersionTests
         var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
         var api = new Mock<IApiClient>();
         var storeId = Guid.NewGuid();
-        api.SetupSequence(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>()))
+        api.SetupSequence(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new StockVersionResponse { StockVersion = "v1" })
             .ReturnsAsync(new StockVersionResponse { StockVersion = "v2" });
 
@@ -325,6 +334,6 @@ public class StockCacheKeyVersionTests
         Assert.Equal("v1", await service.GetAsync(storeId));
         service.Invalidate(storeId);
         Assert.Equal("v2", await service.GetAsync(storeId));
-        api.Verify(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>()), Times.Exactly(2));
+        api.Verify(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
     }
 }

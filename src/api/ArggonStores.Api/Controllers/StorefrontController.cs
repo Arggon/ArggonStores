@@ -67,7 +67,7 @@ public class StorefrontController : ControllerBase
         }
 
         var normalizedSubdomain = subdomain.Trim().ToLower();
-        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain);
+        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
 
         if (store is null || !store.IsActive)
         {
@@ -80,7 +80,7 @@ public class StorefrontController : ControllerBase
             });
         }
 
-        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, store.Id);
+        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, store.Id, HttpContext.RequestAborted);
 
         return Ok(result);
     }
@@ -95,14 +95,14 @@ public class StorefrontController : ControllerBase
         }
 
         var normalizedSubdomain = subdomain.Trim().ToLower();
-        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain);
+        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
 
         if (store is null || !store.IsActive)
         {
             return NotFound();
         }
 
-        var product = await _productService.GetProductByIdAsync(id, store.Id);
+        var product = await _productService.GetProductByIdAsync(id, store.Id, HttpContext.RequestAborted);
         return product is null ? NotFound() : Ok(product);
     }
 
@@ -116,7 +116,7 @@ public class StorefrontController : ControllerBase
             return error;
         }
 
-        var cart = await _cartService.GetCartByIdAsync(id, storeId!.Value);
+        var cart = await _cartService.GetCartByIdAsync(id, storeId!.Value, HttpContext.RequestAborted);
         if (cart is null)
         {
             return NotFound();
@@ -150,7 +150,7 @@ public class StorefrontController : ControllerBase
                 return error;
             }
 
-            var result = await _cartService.UpsertCartAsync(request, storeId!.Value);
+            var result = await _cartService.UpsertCartAsync(request, storeId!.Value, HttpContext.RequestAborted);
 
             if (!result.Found || result.Cart is null)
             {
@@ -190,7 +190,7 @@ public class StorefrontController : ControllerBase
                 return error;
             }
 
-            var deleted = await _cartService.DeleteCartAsync(id, storeId!.Value);
+            var deleted = await _cartService.DeleteCartAsync(id, storeId!.Value, HttpContext.RequestAborted);
             return deleted ? NoContent() : NotFound();
         }
         catch (DomainValidationException ex)
@@ -207,7 +207,7 @@ public class StorefrontController : ControllerBase
         }
 
         var normalizedSubdomain = subdomain.Trim().ToLower();
-        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain);
+        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
 
         if (store is null || !store.IsActive)
         {
@@ -229,7 +229,7 @@ public class StorefrontController : ControllerBase
                 return error;
             }
 
-            var order = await _orderService.CreateOrderAsync(request, storeId!.Value);
+            var order = await _orderService.CreateOrderAsync(request, storeId!.Value, HttpContext.RequestAborted);
 
             var response = new AnonymousOrderResponseDto
             {
@@ -260,7 +260,7 @@ public class StorefrontController : ControllerBase
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
-        var order = await _orderService.GetOrderByIdAsync(id, storeId);
+        var order = await _orderService.GetOrderByIdAsync(id, storeId, HttpContext.RequestAborted);
         return order is null ? NotFound() : Ok(order);
     }
 
@@ -274,7 +274,7 @@ public class StorefrontController : ControllerBase
             return BadRequest("X-Order-Token header is required.");
         }
 
-        var order = await _orderService.GetOrderByTokenAsync(token);
+        var order = await _orderService.GetOrderByTokenAsync(token, HttpContext.RequestAborted);
         if (order is null)
         {
             return NotFound();
@@ -301,7 +301,7 @@ public class StorefrontController : ControllerBase
         var token = Request.Headers["X-Order-Token"].FirstOrDefault();
 
         var order = !string.IsNullOrWhiteSpace(token)
-            ? await _orderService.GetOrderEntityByTokenAsync(token)
+            ? await _orderService.GetOrderEntityByTokenAsync(token, HttpContext.RequestAborted)
             : null;
 
         if (order is null)
@@ -317,14 +317,14 @@ public class StorefrontController : ControllerBase
         try
         {
             var storeDto = order.StoreId.HasValue
-                ? await _storeService.GetByIdAsync(order.StoreId.Value)
+                ? await _storeService.GetByIdAsync(order.StoreId.Value, HttpContext.RequestAborted)
                 : null;
 
             var storefrontBaseUrl = storeDto is not null
                 ? $"{Request.Scheme}://{Request.Host}/marketplace/stores/{storeDto.Subdomain}"
                 : null;
 
-            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storefrontBaseUrl);
+            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storefrontBaseUrl, HttpContext.RequestAborted);
 
             _logger.LogInformation(
                 "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
@@ -358,7 +358,7 @@ public class StorefrontController : ControllerBase
         if (storeId is null)
             return Forbid();
 
-        var result = await _orderService.GetOrdersAsync(status, page, pageSize, storeId, ParseFulfillmentMethod(fulfillmentMethod));
+        var result = await _orderService.GetOrdersAsync(status, page, pageSize, storeId, ParseFulfillmentMethod(fulfillmentMethod), HttpContext.RequestAborted);
         return Ok(result);
     }
 
@@ -380,7 +380,7 @@ public class StorefrontController : ControllerBase
 
         try
         {
-            var order = await _orderService.UpdateOrderStatusAsync(id, request.Status, User.GetUserId()?.ToString(), storeId);
+            var order = await _orderService.UpdateOrderStatusAsync(id, request.Status, User.GetUserId()?.ToString(), storeId, HttpContext.RequestAborted);
             return Ok(order);
         }
         catch (OrderNotFoundException)

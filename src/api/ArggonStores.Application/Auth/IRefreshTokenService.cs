@@ -6,7 +6,7 @@ public record IssuedRefreshToken(string RawToken, RefreshToken Token);
 
 public interface IRefreshTokenService
 {
-    Task<IssuedRefreshToken> IssueRefreshTokenAsync(Guid userId, string? deviceFingerprint);
-    Task<IssuedRefreshToken?> ValidateAndRotateAsync(string rawToken, string? deviceFingerprint);
-    Task RevokeAsync(string rawToken);
+    Task<IssuedRefreshToken> IssueRefreshTokenAsync(Guid userId, string? deviceFingerprint, CancellationToken cancellationToken = default);
+    Task<IssuedRefreshToken?> ValidateAndRotateAsync(string rawToken, string? deviceFingerprint, CancellationToken cancellationToken = default);
+    Task RevokeAsync(string rawToken, CancellationToken cancellationToken = default);
 }

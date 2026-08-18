@@ -38,73 +38,79 @@ public class ProductService : IProductService
     };
 
     public async Task<QueryResult<PaginatedResponse<ProductDto>>> GetProductsAsync(
-        int page = 1, int pageSize = 20, string? search = null, string? categoryId = null)
+        int page = 1, int pageSize = 20, string? search = null, string? categoryId = null,
+        CancellationToken ct = default)
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
         if (!string.IsNullOrEmpty(categoryId)) query += $"&categoryId={categoryId}";
-        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);
         var key = QueryKeys.Products(new { page, pageSize, search, categoryId, storeId = CurrentStoreId }, version);
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<PaginatedResponse<ProductDto>>("/api/products" + query),
-            ProductListOptions);
+            () => _apiClient.GetAsync<PaginatedResponse<ProductDto>>("/api/products" + query, ct),
+            ProductListOptions,
+            ct);
     }
 
-    public async Task<QueryResult<ProductDto>> GetProductByBarcodeAsync(string barcode)
+    public async Task<QueryResult<ProductDto>> GetProductByBarcodeAsync(string barcode, CancellationToken ct = default)
     {
-        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);
         var key = QueryKeys.ProductByBarcode(barcode, CurrentStoreId, version);
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<ProductDto>($"/api/products/barcode/{Uri.EscapeDataString(barcode)}"),
-            new QueryOptions { StaleTime = TimeSpan.FromSeconds(30), RetryCount = 3 });
+            () => _apiClient.GetAsync<ProductDto>($"/api/products/barcode/{Uri.EscapeDataString(barcode)}", ct),
+            new QueryOptions { StaleTime = TimeSpan.FromSeconds(30), RetryCount = 3 },
+            ct);
     }
 
-    public async Task<QueryResult<ProductDto>> GetProductAsync(Guid id)
+    public async Task<QueryResult<ProductDto>> GetProductAsync(Guid id, CancellationToken ct = default)
     {
-        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);
         var key = QueryKeys.Product(id, CurrentStoreId, version);
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<ProductDto>($"/api/products/{id}"),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
+            () => _apiClient.GetAsync<ProductDto>($"/api/products/{id}", ct),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 },
+            ct);
     }
 
-    public async Task<QueryResult<List<ProductDto>>> GetTopSellingAsync()
+    public async Task<QueryResult<List<ProductDto>>> GetTopSellingAsync(CancellationToken ct = default)
     {
-        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);
         var key = QueryKeys.TopSelling(CurrentStoreId, version);
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<List<ProductDto>>("/api/products/top-selling"),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 });
+            () => _apiClient.GetAsync<List<ProductDto>>("/api/products/top-selling", ct),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 },
+            ct);
     }
 
-    public async Task<QueryResult<List<ProductDto>>> GetCatalogAsync()
+    public async Task<QueryResult<PaginatedResponse<ProductCatalogDto>>> GetCatalogAsync(int page = 1, int pageSize = 100, CancellationToken ct = default)
     {
-        var version = await _stockVersionService.GetAsync(CurrentStoreId);
-        var key = QueryKeys.Catalog(version);
+        var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);
+        var key = QueryKeys.Catalog(page, pageSize, version);
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<List<ProductDto>>("/api/products/catalog"),
-            CatalogOptions);
+            () => _apiClient.GetAsync<PaginatedResponse<ProductCatalogDto>>($"/api/products/catalog?page={page}&pageSize={pageSize}", ct),
+            CatalogOptions,
+            ct);
     }
 
-    public async Task<ProductDetailDto> CreateProductAsync(CreateProductRequest request)
+    public async Task<ProductDetailDto> CreateProductAsync(CreateProductRequest request, CancellationToken ct = default)
     {
-        var result = await _apiClient.PostAsync<ProductDetailDto>("/api/products", request);
+        var result = await _apiClient.PostAsync<ProductDetailDto>("/api/products", request, ct);
         _stockVersionService.Invalidate(CurrentStoreId);
         await _broadcastChannel.PostMessageAsync("stock-changed");
         return result;
     }
 
-    public async Task<ProductDetailDto> UpdateProductAsync(Guid id, UpdateProductRequest request)
+    public async Task<ProductDetailDto> UpdateProductAsync(Guid id, UpdateProductRequest request, CancellationToken ct = default)
     {
-        var result = await _apiClient.PutAsync<ProductDetailDto>($"/api/products/{id}", request);
+        var result = await _apiClient.PutAsync<ProductDetailDto>($"/api/products/{id}", request, ct);
         _stockVersionService.Invalidate(CurrentStoreId);
         await _broadcastChannel.PostMessageAsync("stock-changed");
         return result;
     }
 
-    public async Task DeleteProductAsync(Guid id)
+    public async Task DeleteProductAsync(Guid id, CancellationToken ct = default)
     {
-        await _apiClient.DeleteAsync($"/api/products/{id}");
+        await _apiClient.DeleteAsync($"/api/products/{id}", ct);
         _stockVersionService.Invalidate(CurrentStoreId);
         await _broadcastChannel.PostMessageAsync("stock-changed");
     }
@@ -128,39 +134,41 @@ public class CategoryService : ICategoryService
         RetryCount = 2,
     };
 
-    public Task<QueryResult<List<CategoryListDto>>> GetCategoriesAsync()
+    public Task<QueryResult<List<CategoryListDto>>> GetCategoriesAsync(CancellationToken ct = default)
     {
         var key = QueryKeys.Categories();
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<List<CategoryListDto>>("/api/categories"),
-            CategoryListOptions);
+            () => _apiClient.GetAsync<List<CategoryListDto>>("/api/categories", ct),
+            CategoryListOptions,
+            ct);
     }
 
-    public Task<QueryResult<CategoryListDto>> GetCategoryAsync(Guid id)
+    public Task<QueryResult<CategoryListDto>> GetCategoryAsync(Guid id, CancellationToken ct = default)
     {
         var key = QueryKeys.Category(id);
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<CategoryListDto>($"/api/categories/{id}"),
-            CategoryListOptions);
+            () => _apiClient.GetAsync<CategoryListDto>($"/api/categories/{id}", ct),
+            CategoryListOptions,
+            ct);
     }
 
-    public Task<CategoryListDto> CreateCategoryAsync(CreateCategoryRequest request)
+    public Task<CategoryListDto> CreateCategoryAsync(CreateCategoryRequest request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("categories");
-        return _apiClient.PostAsync<CategoryListDto>("/api/categories", request);
+        return _apiClient.PostAsync<CategoryListDto>("/api/categories", request, ct);
     }
 
-    public Task<CategoryListDto> UpdateCategoryAsync(Guid id, UpdateCategoryRequest request)
-    {
-        _cache.InvalidateByPrefix("categories");
-        _cache.Remove(QueryKeys.Category(id));
-        return _apiClient.PutAsync<CategoryListDto>($"/api/categories/{id}", request);
-    }
-
-    public Task DeleteCategoryAsync(Guid id)
+    public Task<CategoryListDto> UpdateCategoryAsync(Guid id, UpdateCategoryRequest request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("categories");
         _cache.Remove(QueryKeys.Category(id));
-        return _apiClient.DeleteAsync($"/api/categories/{id}");
+        return _apiClient.PutAsync<CategoryListDto>($"/api/categories/{id}", request, ct);
+    }
+
+    public Task DeleteCategoryAsync(Guid id, CancellationToken ct = default)
+    {
+        _cache.InvalidateByPrefix("categories");
+        _cache.Remove(QueryKeys.Category(id));
+        return _apiClient.DeleteAsync($"/api/categories/{id}", ct);
     }
 }

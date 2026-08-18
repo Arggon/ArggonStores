@@ -35,17 +35,17 @@ public class ReceiptService : IReceiptService
         _cache = cache;
     }
 
-    public async Task<byte[]> GenerateReceiptPdfAsync(Guid saleId, Guid storeId)
+    public async Task<byte[]> GenerateReceiptPdfAsync(Guid saleId, Guid storeId, CancellationToken cancellationToken = default)
     {
         var cacheKey = $"receipt-pdf-{saleId}";
         if (_cache.TryGetValue<byte[]>(cacheKey, out var cached))
             return cached!;
 
-        var sale = await _saleRepository.GetWithItemsAsync(saleId);
+        var sale = await _saleRepository.GetWithItemsAsync(saleId, cancellationToken);
         if (sale is null || sale.StoreId != storeId)
             return [];
 
-        var store = await _storeRepository.GetByIdAsync(storeId);
+        var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
         if (store is null)
             return [];
 
@@ -55,7 +55,7 @@ public class ReceiptService : IReceiptService
         return pdf;
     }
 
-    public Task InvalidateCacheAsync(Guid saleId)
+    public Task InvalidateCacheAsync(Guid saleId, CancellationToken cancellationToken = default)
     {
         _cache.Remove($"receipt-pdf-{saleId}");
         return Task.CompletedTask;
@@ -200,17 +200,16 @@ public class ReceiptService : IReceiptService
         }).GeneratePdf();
     }
 
-    public async Task<byte[]> GenerateReceiptPreviewPdfAsync(Guid storeId, CreateSaleRequest request, string cashierName)
+    public async Task<byte[]> GenerateReceiptPreviewPdfAsync(Guid storeId, CreateSaleRequest request, string cashierName, CancellationToken cancellationToken = default)
     {
-        var store = await _storeRepository.GetByIdAsync(storeId);
+        var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
         if (store is null)
             return [];
 
         var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
-        var allProducts = await _productRepository.GetAllAsync();
-        var products = allProducts.Where(p => productIds.Contains(p.Id)).ToDictionary(p => p.Id);
+        var products = (await _productRepository.GetByIdsAsync(productIds, cancellationToken)).ToDictionary(p => p.Id);
 
-        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId);
+        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
 
         var saleItems = new List<SaleItem>();
         decimal subtotal = 0m;

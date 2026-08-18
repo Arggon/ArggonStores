@@ -17,7 +17,7 @@ public class PublicController : ControllerBase
     [HttpGet("{subdomain}")]
     public async Task<ActionResult<PublicStoreDto>> GetBySubdomain(string subdomain)
     {
-        var store = await _storeService.GetBySubdomainAsync(subdomain);
+        var store = await _storeService.GetBySubdomainAsync(subdomain, HttpContext.RequestAborted);
 
         if (store is null)
             return NotFound();
@@ -42,7 +42,7 @@ public class PublicController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<StoreSummaryDto>>> GetAll()
     {
-        var stores = await _storeService.GetActiveStoresAsync();
+        var stores = await _storeService.GetActiveStoresAsync(HttpContext.RequestAborted);
         return Ok(stores);
     }
 }

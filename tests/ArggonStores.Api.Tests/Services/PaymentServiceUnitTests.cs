@@ -210,8 +210,8 @@ public class PaymentServiceUnitTests
 
         MercadoPagoPreferenceRequest? captured = null;
         gateway
-            .Setup(g => g.CreatePreferenceAsync(It.IsAny<MercadoPagoPreferenceRequest>()))
-            .Callback<MercadoPagoPreferenceRequest>(r => captured = r)
+            .Setup(g => g.CreatePreferenceAsync(It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<MercadoPagoPreferenceRequest, CancellationToken>((r, _) => captured = r)
             .ReturnsAsync(new MercadoPagoPreferenceResult { InitPoint = InitPoint, PreferenceId = PreferenceId });
 
         await service.CreatePosPaymentPreferenceAsync(80m, "   ", Guid.NewGuid());

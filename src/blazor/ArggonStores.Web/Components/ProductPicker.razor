@@ -1,4 +1,5 @@
 @using ArggonStores.Web.Models
+@implements IAsyncDisposable
 @inject IProductService ProductService
 @inject IStoreService StoreService
 
@@ -140,13 +141,14 @@
     [Parameter] public Guid? StoreId { get; set; }
 
     private string searchTerm = "";
-    private List<ProductDto> catalog = new();
+    private List<ProductCatalogDto> catalog = new();
     private HashSet<Guid> selectedIds = new();
     private bool isLoading = false;
     private bool isSaving = false;
     private string? apiError;
+    private readonly CancellationTokenSource _loadCts = new();
 
-    private List<ProductDto> FilteredCatalog =>
+    private List<ProductCatalogDto> FilteredCatalog =>
         string.IsNullOrWhiteSpace(searchTerm)
             ? catalog
             : catalog.Where(p =>
@@ -168,7 +170,25 @@
         apiError = null;
         try
         {
-            catalog = (await ProductService.GetCatalogAsync()).Data ?? new List<ProductDto>();
+            // The catalog endpoint is paginated server-side. The picker keeps its
+            // in-memory search/multi-select behavior by requesting a large page size
+            // and paging through all pages until TotalCount is fully loaded.
+            var all = new List<ProductCatalogDto>();
+            var page = 1;
+            const int pageSize = 100;
+            PaginatedResponse<ProductCatalogDto>? pageData;
+            do
+            {
+                pageData = (await ProductService.GetCatalogAsync(page, pageSize, _loadCts.Token)).Data;
+                if (pageData?.Items != null)
+                {
+                    all.AddRange(pageData.Items);
+                }
+                page++;
+            }
+            while (pageData != null && pageData.TotalPages > 0 && page <= pageData.TotalPages);
+
+            catalog = all;
         }
         catch (Exception ex)
         {
@@ -178,6 +198,13 @@
         {
             isLoading = false;
         }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        _loadCts.Cancel();
+        _loadCts.Dispose();
+        await ValueTask.CompletedTask;
     }
 
     private void ToggleSelection(Guid id)

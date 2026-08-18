@@ -39,6 +39,37 @@ public class QueryCacheServiceRefreshTest
         Assert.False(cache.IsCached(key));
     }
 
+    [Fact]
+    public async Task CancelledFetch_IsNotCached_AndDoesNotRetry()
+    {
+        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        const string key = "products:cancelled";
+
+        using var cts = new CancellationTokenSource();
+        var fetchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var attempts = 0;
+
+        Func<Task<string>> fetch = async () =>
+        {
+            attempts++;
+            fetchStarted.TrySetResult();
+            await Task.Delay(Timeout.InfiniteTimeSpan, cts.Token);
+            return "data";
+        };
+
+        var fetchTask = cache.GetOrFetchAsync(
+            key, fetch, new QueryOptions { RetryCount = 3 }, cts.Token);
+
+        await fetchStarted.Task;
+        cts.Cancel();
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => fetchTask);
+
+        // A cancelled fetch must leave the cache empty and schedule no retry.
+        Assert.False(cache.IsCached(key));
+        Assert.Equal(1, attempts);
+    }
+
     private static async Task WaitForRefreshToSettleAsync(QueryCacheService cache, string key, TimeSpan timeout)
     {
         var sw = System.Diagnostics.Stopwatch.StartNew();

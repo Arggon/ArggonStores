@@ -23,7 +23,7 @@ public class RefreshTokenService : IRefreshTokenService
         _jwtSettings = jwtSettings;
     }
 
-    public async Task<IssuedRefreshToken> IssueRefreshTokenAsync(Guid userId, string? deviceFingerprint)
+    public async Task<IssuedRefreshToken> IssueRefreshTokenAsync(Guid userId, string? deviceFingerprint, CancellationToken cancellationToken = default)
     {
         var rawToken = Guid.NewGuid().ToString("N");
         var tokenHash = HashToken(rawToken);
@@ -39,17 +39,17 @@ public class RefreshTokenService : IRefreshTokenService
             DeviceFingerprint = deviceFingerprint
         };
 
-        await _refreshTokenRepository.AddAsync(refreshToken);
-        await _unitOfWork.SaveChangesAsync();
+        await _refreshTokenRepository.AddAsync(refreshToken, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new IssuedRefreshToken(rawToken, refreshToken);
     }
 
-    public async Task<IssuedRefreshToken?> ValidateAndRotateAsync(string rawToken, string? deviceFingerprint)
+    public async Task<IssuedRefreshToken?> ValidateAndRotateAsync(string rawToken, string? deviceFingerprint, CancellationToken cancellationToken = default)
     {
         var tokenHash = HashToken(rawToken);
 
-        var storedToken = await _refreshTokenRepository.GetByHashAsync(tokenHash);
+        var storedToken = await _refreshTokenRepository.GetByHashAsync(tokenHash, cancellationToken);
         if (storedToken is null)
             return null;
 
@@ -60,8 +60,8 @@ public class RefreshTokenService : IRefreshTokenService
         {
             if (storedToken.ReplacedByTokenHash is not null)
             {
-                await _refreshTokenRepository.RevokeAllForUserAsync(storedToken.UserId);
-                await _unitOfWork.SaveChangesAsync();
+                await _refreshTokenRepository.RevokeAllForUserAsync(storedToken.UserId, cancellationToken);
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
             }
             return null;
         }
@@ -83,18 +83,18 @@ public class RefreshTokenService : IRefreshTokenService
         storedToken.RevokedAt = DateTime.UtcNow;
         storedToken.ReplacedByTokenHash = newTokenHash;
 
-        await _refreshTokenRepository.AddAsync(newToken);
-        await _unitOfWork.SaveChangesAsync();
+        await _refreshTokenRepository.AddAsync(newToken, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new IssuedRefreshToken(newRawToken, newToken);
     }
 
-    public async Task RevokeAsync(string rawToken)
+    public async Task RevokeAsync(string rawToken, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrEmpty(rawToken)) return;
         var tokenHash = HashToken(rawToken);
-        await _refreshTokenRepository.RevokeAsync(tokenHash);
-        await _unitOfWork.SaveChangesAsync();
+        await _refreshTokenRepository.RevokeAsync(tokenHash, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
     }
 
     private static string HashToken(string rawToken)

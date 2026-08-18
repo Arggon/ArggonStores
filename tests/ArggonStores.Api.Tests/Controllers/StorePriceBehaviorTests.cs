@@ -446,16 +446,16 @@ public class StorePriceBehaviorTests : IAsyncLifetime
         var zeroPriceResponse = await _client.GetAsync(
             $"/api/marketplace/search?query={Uri.EscapeDataString("Zero Priced")}");
         Assert.Equal(HttpStatusCode.OK, zeroPriceResponse.StatusCode);
-        var zeroPriceResults = await zeroPriceResponse.Content.ReadFromJsonAsync<List<SearchResult>>(JsonOptions);
+        var zeroPriceResults = await zeroPriceResponse.Content.ReadFromJsonAsync<PaginatedResponse<SearchResult>>(JsonOptions);
         Assert.NotNull(zeroPriceResults);
-        Assert.Empty(zeroPriceResults!);
+        Assert.Empty(zeroPriceResults!.Items);
 
         var noPriceRowResponse = await _client.GetAsync(
             $"/api/marketplace/search?query={Uri.EscapeDataString("No Price Row")}");
         Assert.Equal(HttpStatusCode.OK, noPriceRowResponse.StatusCode);
-        var noPriceRowResults = await noPriceRowResponse.Content.ReadFromJsonAsync<List<SearchResult>>(JsonOptions);
+        var noPriceRowResults = await noPriceRowResponse.Content.ReadFromJsonAsync<PaginatedResponse<SearchResult>>(JsonOptions);
         Assert.NotNull(noPriceRowResults);
-        Assert.Empty(noPriceRowResults!);
+        Assert.Empty(noPriceRowResults!.Items);
     }
 
     [Fact]
@@ -465,9 +465,9 @@ public class StorePriceBehaviorTests : IAsyncLifetime
             $"/api/marketplace/search?query={Uri.EscapeDataString("Mixed Price")}");
         Assert.Equal(HttpStatusCode.OK, mixedResponse.StatusCode);
 
-        var mixedResults = await mixedResponse.Content.ReadFromJsonAsync<List<SearchResult>>(JsonOptions);
+        var mixedResults = await mixedResponse.Content.ReadFromJsonAsync<PaginatedResponse<SearchResult>>(JsonOptions);
         Assert.NotNull(mixedResults);
-        var mixed = Assert.Single(mixedResults!);
+        var mixed = Assert.Single(mixedResults!.Items);
         Assert.Equal(MixedPriceProductId, mixed.ProductId);
         Assert.Equal(10.00m, mixed.Price);
         var store = Assert.Single(mixed.Stores);
@@ -478,9 +478,9 @@ public class StorePriceBehaviorTests : IAsyncLifetime
             $"/api/marketplace/search?query={Uri.EscapeDataString("Shared Product")}");
         Assert.Equal(HttpStatusCode.OK, sharedResponse.StatusCode);
 
-        var sharedResults = await sharedResponse.Content.ReadFromJsonAsync<List<SearchResult>>(JsonOptions);
+        var sharedResults = await sharedResponse.Content.ReadFromJsonAsync<PaginatedResponse<SearchResult>>(JsonOptions);
         Assert.NotNull(sharedResults);
-        var shared = Assert.Single(sharedResults!);
+        var shared = Assert.Single(sharedResults!.Items);
         Assert.Equal(SharedProductId, shared.ProductId);
         Assert.Equal(2, shared.Stores.Count);
         Assert.Equal(10.00m, shared.Stores.Single(s => s.StoreId == StoreAId).Price);

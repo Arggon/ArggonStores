@@ -41,7 +41,7 @@ public class OrderService : IOrderService
         _stockVersionService = stockVersionService;
     }
 
-    public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, Guid storeId)
+    public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, Guid storeId, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(request.CustomerName))
         {
@@ -53,7 +53,7 @@ public class OrderService : IOrderService
             throw new DomainValidationException("Customer email is required.");
         }
 
-        var cart = await _cartRepository.GetWithItemsAsync(request.CartId);
+        var cart = await _cartRepository.GetWithItemsAsync(request.CartId, cancellationToken);
 
         if (cart is null || cart.StoreId != storeId)
         {
@@ -66,7 +66,7 @@ public class OrderService : IOrderService
         }
 
         var productIds = cart.Items.Select(i => i.ProductId).Distinct().ToList();
-        var products = await GetProductAvailabilityAsync(productIds, cart.StoreId);
+        var products = await GetProductAvailabilityAsync(productIds, cart.StoreId, cancellationToken);
 
         foreach (var item in cart.Items)
         {
@@ -118,34 +118,33 @@ public class OrderService : IOrderService
                 now)
         ];
 
-        await _orderRepository.AddAsync(order);
+        await _orderRepository.AddAsync(order, cancellationToken);
         _cartRepository.Remove(cart);
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return MapOrder(order);
     }
 
     private async Task<Dictionary<Guid, ProductAvailability>> GetProductAvailabilityAsync(
         IReadOnlyCollection<Guid> productIds,
-        Guid? storeId)
+        Guid? storeId,
+        CancellationToken cancellationToken)
     {
-        var allInventories = await _storeInventoryRepository.GetAllAsync();
-        var query = allInventories.Where(si => productIds.Contains(si.ProductId));
+        var productIdList = productIds.ToList();
 
-        if (storeId.HasValue)
-        {
-            query = query.Where(si => si.StoreId == storeId.Value);
-        }
+        var inventories = storeId.HasValue
+            ? await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId.Value, productIdList, cancellationToken)
+            : await _storeInventoryRepository.GetStockForProductIdsAsync(productIdList, cancellationToken);
 
-        return query
+        return inventories
             .GroupBy(si => si.ProductId)
             .Select(g => new ProductAvailability(g.Key, g.Sum(si => si.Stock)))
             .ToDictionary(p => p.ProductId);
     }
 
-    public async Task<EcommerceOrderDto?> GetOrderByIdAsync(Guid id, Guid? storeId = null)
+    public async Task<EcommerceOrderDto?> GetOrderByIdAsync(Guid id, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        var order = await _orderRepository.GetWithItemsAsync(id);
+        var order = await _orderRepository.GetWithItemsAsync(id, cancellationToken);
 
         if (order is null || (storeId.HasValue && order.StoreId != storeId.Value))
         {
@@ -155,11 +154,11 @@ public class OrderService : IOrderService
         return MapOrder(order);
     }
 
-    public async Task<EcommerceOrder?> GetOrderEntityByIdAsync(Guid id)
+    public async Task<EcommerceOrder?> GetOrderEntityByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var order = await _orderRepository.GetWithItemsAsync(id);
+        var order = await _orderRepository.GetWithItemsAsync(id, cancellationToken);
         if (order is null) return null;
-        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(id);
+        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(id, cancellationToken);
         if (orderWithTransactions is not null)
         {
             order.PaymentTransactions = orderWithTransactions.PaymentTransactions;
@@ -167,34 +166,34 @@ public class OrderService : IOrderService
         return order;
     }
 
-    public async Task<EcommerceOrderDto?> GetOrderByTokenAsync(string token)
+    public async Task<EcommerceOrderDto?> GetOrderByTokenAsync(string token, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
             return null;
         }
 
-        var order = await _orderRepository.GetByTokenAsync(token);
+        var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
         if (order is null) return null;
-        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id);
+        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
         return orderWithItems is null ? null : MapOrder(orderWithItems);
     }
 
-    public async Task<EcommerceOrder?> GetOrderEntityByTokenAsync(string token)
+    public async Task<EcommerceOrder?> GetOrderEntityByTokenAsync(string token, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
             return null;
         }
 
-        var order = await _orderRepository.GetByTokenAsync(token);
+        var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
         if (order is null) return null;
-        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id);
+        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
         if (orderWithItems is not null)
         {
             order.Items = orderWithItems.Items;
         }
-        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(order.Id);
+        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(order.Id, cancellationToken);
         if (orderWithTransactions is not null)
         {
             order.PaymentTransactions = orderWithTransactions.PaymentTransactions;
@@ -207,10 +206,11 @@ public class OrderService : IOrderService
         int page,
         int pageSize,
         Guid? storeId = null,
-        FulfillmentMethod? fulfillmentMethod = null)
+        FulfillmentMethod? fulfillmentMethod = null,
+        CancellationToken cancellationToken = default)
     {
         var (items, totalCount) = await _orderRepository.GetOrdersPaginatedAsync(
-            status, page, pageSize, storeId);
+            status, page, pageSize, storeId, cancellationToken);
 
         if (fulfillmentMethod.HasValue)
         {
@@ -226,14 +226,14 @@ public class OrderService : IOrderService
         };
     }
 
-    public async Task<EcommerceOrderDto> UpdateOrderStatusAsync(Guid id, string newStatusValue, string? processedByUserId, Guid? storeId = null)
+    public async Task<EcommerceOrderDto> UpdateOrderStatusAsync(Guid id, string newStatusValue, string? processedByUserId, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
         Guid? parsedProcessedByUserId = processedByUserId != null && Guid.TryParse(processedByUserId, out var parsedUserId)
             ? parsedUserId
             : null;
 
-        var order = await _orderRepository.GetWithItemsAsync(id);
+        var order = await _orderRepository.GetWithItemsAsync(id, cancellationToken);
 
         if (order is null || (storeId.HasValue && order.StoreId != storeId.Value))
         {
@@ -258,7 +258,7 @@ public class OrderService : IOrderService
 
             foreach (var item in order.Items)
             {
-                var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId!.Value, item.ProductId);
+                var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId!.Value, item.ProductId, cancellationToken);
                 if (inventory is null || inventory.Stock < item.Quantity)
                 {
                     throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
@@ -267,7 +267,7 @@ public class OrderService : IOrderService
 
             foreach (var item in order.Items)
             {
-                var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId) : null;
+                var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId, cancellationToken) : null;
                 if (inventory != null)
                 {
                     inventory.DeductStock(item.Quantity);
@@ -275,7 +275,7 @@ public class OrderService : IOrderService
                 }
             }
 
-            await _saleService.CreateSaleFromOrderAsync(order, processedByUserId);
+            await _saleService.CreateSaleFromOrderAsync(order, processedByUserId, cancellationToken);
         }
         else if (newStatus == EcommerceOrderStatus.Cancelled
             && (oldStatus == EcommerceOrderStatus.Paid || oldStatus == EcommerceOrderStatus.Fulfilled))
@@ -284,7 +284,7 @@ public class OrderService : IOrderService
 
             foreach (var item in order.Items)
             {
-                var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId) : null;
+                var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId, cancellationToken) : null;
                 if (inventory != null && orderStoreId.HasValue)
                 {
                     inventory.RestoreStock(item.Quantity);
@@ -300,11 +300,11 @@ public class OrderService : IOrderService
                         CreatedAt = now,
                         UserId = parsedProcessedByUserId,
                         Notes = $"Order {order.OrderToken} cancelled"
-                    });
+                    }, cancellationToken);
                 }
             }
 
-            var sale = await _saleRepository.GetByExternalIdAsync(order.Id);
+            var sale = await _saleRepository.GetByExternalIdAsync(order.Id, cancellationToken);
             if (sale is not null && sale.Status == SaleStatus.Completed)
             {
                 sale.Void();
@@ -312,33 +312,33 @@ public class OrderService : IOrderService
             }
         }
 
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         if (stockMutated && orderStoreId.HasValue && orderStoreId.Value != Guid.Empty)
         {
-            await _stockVersionService.BumpAsync(orderStoreId.Value);
+            await _stockVersionService.BumpAsync(orderStoreId.Value, cancellationToken);
         }
 
         return MapOrder(order);
     }
 
-    public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string paymentStatus)
+    public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string paymentStatus, CancellationToken cancellationToken = default)
     {
-        return await UpdatePaymentStatusAsync(orderId, null, paymentStatus);
+        return await UpdatePaymentStatusAsync(orderId, null, paymentStatus, cancellationToken);
     }
 
-    public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerReference, string paymentStatus)
+    public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerReference, string paymentStatus, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
 
-        var order = await _orderRepository.GetWithTransactionsAsync(orderId);
+        var order = await _orderRepository.GetWithTransactionsAsync(orderId, cancellationToken);
 
         if (order is null)
         {
             throw new OrderNotFoundException("Order not found.");
         }
 
-        var orderWithItems = await _orderRepository.GetWithItemsAsync(orderId);
+        var orderWithItems = await _orderRepository.GetWithItemsAsync(orderId, cancellationToken);
         if (orderWithItems is not null)
         {
             order.Items = orderWithItems.Items;
@@ -368,7 +368,7 @@ public class OrderService : IOrderService
             foreach (var item in order.Items)
             {
                 var inventory = await _storeInventoryRepository
-                    .GetByStoreAndProductAsync(orderStoreId!.Value, item.ProductId);
+                    .GetByStoreAndProductAsync(orderStoreId!.Value, item.ProductId, cancellationToken);
                 if (inventory is null || inventory.Stock < item.Quantity)
                 {
                     throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
@@ -378,7 +378,7 @@ public class OrderService : IOrderService
             foreach (var item in order.Items)
             {
                 var inventory = orderStoreId.HasValue ? await _storeInventoryRepository
-                    .GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId) : null;
+                    .GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId, cancellationToken) : null;
                 if (inventory != null && orderStoreId.HasValue)
                 {
                     inventory.DeductStock(item.Quantity);
@@ -386,14 +386,14 @@ public class OrderService : IOrderService
                 }
             }
 
-            await _saleService.CreateSaleFromOrderAsync(order, null);
+            await _saleService.CreateSaleFromOrderAsync(order, null, cancellationToken);
         }
 
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         if (stockMutated && order.StoreId.HasValue && order.StoreId.Value != Guid.Empty)
         {
-            await _stockVersionService.BumpAsync(order.StoreId.Value);
+            await _stockVersionService.BumpAsync(order.StoreId.Value, cancellationToken);
         }
 
         return MapOrder(order);

@@ -37,9 +37,9 @@ public class CartService : ICartService
         _unitOfWork = unitOfWork;
     }
 
-    public async Task<EcommerceCartDto?> GetCartByIdAsync(Guid id, Guid storeId)
+    public async Task<EcommerceCartDto?> GetCartByIdAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
     {
-        var cart = await _cartRepository.GetWithItemsAsync(id);
+        var cart = await _cartRepository.GetWithItemsAsync(id, cancellationToken);
 
         if (cart is null || cart.StoreId != storeId)
             return null;
@@ -47,19 +47,19 @@ public class CartService : ICartService
         return MapCart(cart);
     }
 
-    public async Task<bool> DeleteCartAsync(Guid id, Guid storeId)
+    public async Task<bool> DeleteCartAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
     {
-        var cart = await _cartRepository.GetByIdAsync(id);
+        var cart = await _cartRepository.GetByIdAsync(id, cancellationToken);
 
         if (cart is null || cart.StoreId != storeId)
             return false;
 
         _cartRepository.Remove(cart);
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
         return true;
     }
 
-    public async Task<UpsertCartResult> UpsertCartAsync(CreateOrUpdateCartRequest request, Guid storeId)
+    public async Task<UpsertCartResult> UpsertCartAsync(CreateOrUpdateCartRequest request, Guid storeId, CancellationToken cancellationToken = default)
     {
         if (request.Items.Count == 0)
             throw new DomainValidationException("At least one item is required.");
@@ -70,12 +70,12 @@ public class CartService : ICartService
 
         if (request.CartId.HasValue)
         {
-            var existingCart = await _cartRepository.GetWithItemsAsync(request.CartId.Value);
+            var existingCart = await _cartRepository.GetWithItemsAsync(request.CartId.Value, cancellationToken);
 
             if (existingCart is null || existingCart.StoreId != storeId)
                 return UpsertCartResult.NotFound();
 
-            await _cartRepository.DeleteCartItemsRawAsync(request.CartId.Value);
+            await _cartRepository.DeleteCartItemsRawAsync(request.CartId.Value, cancellationToken);
 
             cart = new EcommerceCart(request.CartId.Value, storeId, existingCart.CreatedAt);
             _cartRepository.Update(cart);
@@ -85,12 +85,12 @@ public class CartService : ICartService
         {
             cart = new EcommerceCart(Guid.NewGuid(), storeId, now);
 
-            await _cartRepository.AddAsync(cart);
+            await _cartRepository.AddAsync(cart, cancellationToken);
             created = true;
         }
 
         var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
-        var products = await GetProductAvailabilityAsync(productIds, storeId);
+        var products = await GetProductAvailabilityAsync(productIds, storeId, cancellationToken);
 
         if (products.Count != productIds.Count)
             throw new DomainValidationException("One or more products are unavailable.");
@@ -146,24 +146,25 @@ public class CartService : ICartService
         cart.Items = cartItems;
 
         if (!created)
-            await _cartRepository.AddItemsAsync(cartItems);
+            await _cartRepository.AddItemsAsync(cartItems, cancellationToken);
 
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return new UpsertCartResult(MapCart(cart), created, true);
     }
 
     private async Task<Dictionary<Guid, ProductAvailability>> GetProductAvailabilityAsync(
         IReadOnlyCollection<Guid> productIds,
-        Guid storeId)
+        Guid storeId,
+        CancellationToken cancellationToken)
     {
         var productIdList = productIds.ToList();
 
-        var inventory = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId, productIdList);
-        var allProducts = await _productRepository.GetAllAsync();
-        var storePrices = await _storeProductPriceRepository.GetPricesForProductsAsync(storeId, productIdList);
+        var inventory = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId, productIdList, cancellationToken);
+        var products = await _productRepository.GetByIdsAsync(productIdList, cancellationToken);
+        var storePrices = await _storeProductPriceRepository.GetPricesForProductsAsync(storeId, productIdList, cancellationToken);
         var priceDict = storePrices.ToDictionary(sp => sp.ProductId, sp => sp.Price);
-        var productDict = allProducts.Where(p => productIds.Contains(p.Id)).ToDictionary(p => p.Id);
+        var productDict = products.ToDictionary(p => p.Id);
 
         return inventory
             .GroupBy(i => i.ProductId)

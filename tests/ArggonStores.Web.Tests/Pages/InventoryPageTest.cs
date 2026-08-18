@@ -25,13 +25,13 @@ public class InventoryPageTest : TestContext
         _authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
 
         _categoryService
-            .Setup(s => s.GetCategoriesAsync())
+            .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<CategoryListDto>>(
                 new List<CategoryListDto> { new() { Id = _categoryId, Name = "Frutas" } },
                 isLoading: false, isError: false, error: null, isStale: false));
 
         _storeService
-            .Setup(s => s.GetStoreInventoryAsync(It.IsAny<Guid>()))
+            .Setup(s => s.GetStoreInventoryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<InventoryDto>>(new List<InventoryDto>(), false, false, null, false));
 
         Services.AddSingleton(_storeService.Object);
@@ -60,7 +60,7 @@ public class InventoryPageTest : TestContext
     private void SetupProducts(params ProductDto[] products)
     {
         _productService
-            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>()))
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(
                 new PaginatedResponse<ProductDto>
                 {
@@ -103,7 +103,7 @@ public class InventoryPageTest : TestContext
         var product = MakeProduct(name: "Manzanas");
         SetupProducts(product);
         _productService
-            .Setup(s => s.UpdateProductAsync(It.IsAny<Guid>(), It.IsAny<UpdateProductRequest>()))
+            .Setup(s => s.UpdateProductAsync(It.IsAny<Guid>(), It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ProductDetailDto { Id = product.Id });
 
         var cut = RenderComponent<Inventory>();
@@ -119,7 +119,7 @@ public class InventoryPageTest : TestContext
 
         cut.WaitForAssertion(() =>
             _productService.Verify(s => s.UpdateProductAsync(product.Id,
-                It.Is<UpdateProductRequest>(r => r.Name == "Manzanas Premium")), Times.Once));
+                It.Is<UpdateProductRequest>(r => r.Name == "Manzanas Premium"), It.IsAny<CancellationToken>()), Times.Once));
 
         Assert.Contains("Producto actualizado", cut.Markup);
     }
@@ -130,13 +130,15 @@ public class InventoryPageTest : TestContext
         var createdId = Guid.NewGuid();
         SetupProducts();
         _productService
-            .Setup(s => s.GetCatalogAsync())
-            .ReturnsAsync(new QueryResult<List<ProductDto>>(new List<ProductDto>(), false, false, null, false));
+            .Setup(s => s.GetCatalogAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductCatalogDto>>(
+                new PaginatedResponse<ProductCatalogDto> { Items = new List<ProductCatalogDto>() },
+                false, false, null, false));
         _productService
-            .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>()))
+            .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ProductDetailDto { Id = createdId, Name = "Nuevo Producto" });
         _storeService
-            .Setup(s => s.AddStoreProductAsync(It.IsAny<Guid>(), It.IsAny<Guid>()))
+            .Setup(s => s.AddStoreProductAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
         var cut = RenderComponent<Inventory>();
@@ -154,8 +156,8 @@ public class InventoryPageTest : TestContext
 
         cut.WaitForAssertion(() =>
             _productService.Verify(s => s.CreateProductAsync(
-                It.Is<CreateProductRequest>(r => r.Name == "Nuevo Producto" && r.CategoryId == _categoryId)), Times.Once));
-        _storeService.Verify(s => s.AddStoreProductAsync(_storeId, createdId), Times.Once);
+                It.Is<CreateProductRequest>(r => r.Name == "Nuevo Producto" && r.CategoryId == _categoryId), It.IsAny<CancellationToken>()), Times.Once));
+        _storeService.Verify(s => s.AddStoreProductAsync(_storeId, createdId, It.IsAny<CancellationToken>()), Times.Once);
 
         Assert.Contains("Producto creado", cut.Markup);
     }

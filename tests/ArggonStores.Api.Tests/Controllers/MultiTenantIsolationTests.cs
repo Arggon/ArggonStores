@@ -141,11 +141,11 @@ public class MultiTenantIsolationTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var result = await response.Content.ReadFromJsonAsync<List<ProductCatalogDto>>(JsonOptions);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<ProductCatalogDto>>(JsonOptions);
         Assert.NotNull(result);
-        Assert.Equal(2, result!.Count);
-        Assert.Contains(result, p => p.Id == ProductAId);
-        Assert.Contains(result, p => p.Id == ProductBId);
+        Assert.Equal(2, result!.Items.Count);
+        Assert.Contains(result.Items, p => p.Id == ProductAId);
+        Assert.Contains(result.Items, p => p.Id == ProductBId);
     }
 
     [Fact]
@@ -157,11 +157,11 @@ public class MultiTenantIsolationTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var result = await response.Content.ReadFromJsonAsync<List<ProductCatalogDto>>(JsonOptions);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<ProductCatalogDto>>(JsonOptions);
         Assert.NotNull(result);
-        Assert.Equal(2, result!.Count);
-        Assert.Contains(result, p => p.Id == ProductAId);
-        Assert.Contains(result, p => p.Id == ProductBId);
+        Assert.Equal(2, result!.Items.Count);
+        Assert.Contains(result.Items, p => p.Id == ProductAId);
+        Assert.Contains(result.Items, p => p.Id == ProductBId);
     }
 
     [Fact]
@@ -578,10 +578,10 @@ public class MultiTenantIsolationTests : IAsyncLifetime
 
         var catalog = await _client.GetAsync("/api/products/catalog");
         Assert.Equal(HttpStatusCode.OK, catalog.StatusCode);
-        var catalogProducts = await catalog.Content.ReadFromJsonAsync<List<ProductCatalogDto>>(JsonOptions);
+        var catalogProducts = await catalog.Content.ReadFromJsonAsync<PaginatedResponse<ProductCatalogDto>>(JsonOptions);
         Assert.NotNull(catalogProducts);
-        Assert.Equal(2, catalogProducts!.Count);
-        Assert.Contains(catalogProducts, p => p.Id == ProductAId);
+        Assert.Equal(2, catalogProducts!.Items.Count);
+        Assert.Contains(catalogProducts.Items, p => p.Id == ProductAId);
 
         var barcodeResponse = await _client.GetAsync("/api/products/barcode/9000000000001");
         Assert.Equal(HttpStatusCode.OK, barcodeResponse.StatusCode);

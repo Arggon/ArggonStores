@@ -142,7 +142,7 @@
             <div class="mb-8">
                 <p class="font-headline text-xs font-bold uppercase tracking-[0.1em] text-primary mb-2">Productos</p>
                 <h2 class="font-headline text-2xl font-bold text-on-surface tracking-tight">
-                    @productResults.Count @(productResults.Count == 1 ? "resultado" : "resultados")
+                    @totalCount @(totalCount == 1 ? "resultado" : "resultados")
                 </h2>
             </div>
 
@@ -190,6 +190,27 @@
                     </div>
                 }
             </div>
+
+            @if (totalPages > 1)
+            {
+                <div class="flex items-center justify-center gap-4 mt-10">
+                    <button @onclick="() => ChangePageAsync(currentPage - 1)"
+                            disabled="@(currentPage <= 1)"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container text-on-surface text-sm font-medium hover:bg-surface-container-high transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                        <span class="material-symbols-outlined text-base">chevron_left</span>
+                        Anterior
+                    </button>
+                    <span class="font-headline text-sm font-semibold text-on-surface-variant">
+                        Página @currentPage de @totalPages
+                    </span>
+                    <button @onclick="() => ChangePageAsync(currentPage + 1)"
+                            disabled="@(currentPage >= totalPages)"
+                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container text-on-surface text-sm font-medium hover:bg-surface-container-high transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
+                        Siguiente
+                        <span class="material-symbols-outlined text-base">chevron_right</span>
+                    </button>
+                </div>
+            }
         }
         else
         {
@@ -208,6 +229,10 @@
     private bool isSearchingProducts;
     private string? productSearchError;
     private int latestSearchRequestId;
+    private int currentPage = 1;
+    private int pageSize = 20;
+    private int totalPages = 1;
+    private int totalCount = 0;
 
     private List<PublicStoreDto> FilteredStores =>
         string.IsNullOrWhiteSpace(search)
@@ -270,13 +295,20 @@
 
         try
         {
-            var productResult = await StoreService.SearchMarketplaceAsync(query);
+            var productResult = await StoreService.SearchMarketplaceAsync(query, currentPage, pageSize);
             if (requestId != latestSearchRequestId)
             {
                 return;
             }
 
-            productResults = productResult.Data ?? new List<SearchResult>();
+            var data = productResult.Data;
+            productResults = data?.Items?.ToList() ?? new List<SearchResult>();
+            totalCount = data?.TotalCount ?? productResults.Count;
+            totalPages = data?.TotalPages ?? (productResults.Count > 0 ? 1 : 0);
+            if (currentPage > (data?.TotalPages > 0 ? data.TotalPages : 1))
+            {
+                currentPage = data != null && data.TotalPages > 0 ? data.TotalPages : 1;
+            }
         }
         catch
         {
@@ -286,6 +318,8 @@
             }
 
             productResults.Clear();
+            totalCount = 0;
+            totalPages = 1;
             productSearchError = "No se pudieron cargar los productos del marketplace.";
         }
         finally
@@ -297,9 +331,21 @@
         }
     }
 
+    private async Task ChangePageAsync(int page)
+    {
+        if (page < 1 || page > totalPages || page == currentPage)
+        {
+            return;
+        }
+
+        currentPage = page;
+        await ExecuteProductSearch(search.Trim());
+    }
+
     private async Task OnSearchInput(ChangeEventArgs args)
     {
         search = args.Value?.ToString() ?? string.Empty;
+        currentPage = 1;
         await ExecuteProductSearch(search.Trim());
     }
 }

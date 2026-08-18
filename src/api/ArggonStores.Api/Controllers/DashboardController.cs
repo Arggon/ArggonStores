@@ -27,7 +27,7 @@ public class DashboardController : ControllerBase
             var storeId = User.GetStoreId();
             if (storeId is null)
                 return Forbid();
-            var result = await _dashboardService.GetStatsAsync(storeId);
+            var result = await _dashboardService.GetStatsAsync(storeId, HttpContext.RequestAborted);
             return Ok(result);
         }
         catch (Exception)

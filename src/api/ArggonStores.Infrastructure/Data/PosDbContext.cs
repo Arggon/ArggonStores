@@ -227,6 +227,8 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(s => s.StoreId);
 
+            entity.HasIndex(s => new { s.StoreId, s.CreatedAt });
+
             entity.Property(s => s.ExternalId)
                 .IsRequired();
 

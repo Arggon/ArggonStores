@@ -26,7 +26,7 @@ public class StockVersionService : IStockVersionService
         _broadcastChannel.OnMessage += OnBroadcastMessage;
     }
 
-    public async Task<string> GetAsync(Guid? storeId)
+    public async Task<string> GetAsync(Guid? storeId, CancellationToken ct = default)
     {
         if (!storeId.HasValue)
         {
@@ -35,8 +35,9 @@ public class StockVersionService : IStockVersionService
 
         var key = VersionKey(storeId.Value);
         var result = await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<StockVersionResponse>($"/api/stores/{storeId}/version"),
-            VersionOptions);
+            () => _apiClient.GetAsync<StockVersionResponse>($"/api/stores/{storeId}/version", ct),
+            VersionOptions,
+            ct);
 
         return result.IsError || string.IsNullOrEmpty(result.Data?.StockVersion) ? "0" : result.Data!.StockVersion;
     }

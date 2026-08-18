@@ -31,7 +31,7 @@ public class AuthController : ControllerBase
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
     {
-        var result = await _authService.LoginAsync(request);
+        var result = await _authService.LoginAsync(request, HttpContext.RequestAborted);
 
         if (result == null)
             return Unauthorized();
@@ -46,7 +46,7 @@ public class AuthController : ControllerBase
         if (string.IsNullOrEmpty(request.RefreshToken))
             return BadRequest(new { error = "Refresh token required" });
 
-        var result = await _refreshTokenService.ValidateAndRotateAsync(request.RefreshToken, null);
+        var result = await _refreshTokenService.ValidateAndRotateAsync(request.RefreshToken, null, HttpContext.RequestAborted);
         if (result == null)
             return Unauthorized(new { error = "Invalid refresh token" });
 
@@ -78,7 +78,7 @@ public class AuthController : ControllerBase
         if (string.IsNullOrEmpty(request.RefreshToken))
             return BadRequest(new { error = "Refresh token required" });
 
-        await _refreshTokenService.RevokeAsync(request.RefreshToken);
+        await _refreshTokenService.RevokeAsync(request.RefreshToken, HttpContext.RequestAborted);
         return Ok();
     }
 }

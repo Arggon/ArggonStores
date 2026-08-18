@@ -58,7 +58,7 @@ public class SalesController : ControllerBase
 
         try
         {
-            var result = await _saleService.CreateSaleAsync(storeId.Value, request, cashierId.Value);
+            var result = await _saleService.CreateSaleAsync(storeId.Value, request, cashierId.Value, HttpContext.RequestAborted);
             if (result is null)
             {
                 return BadRequest();
@@ -93,7 +93,7 @@ public class SalesController : ControllerBase
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
-        var result = await _saleService.GetSalesAsync(search, page, pageSize, fromDate, toDate, storeId);
+        var result = await _saleService.GetSalesAsync(search, page, pageSize, fromDate, toDate, storeId, HttpContext.RequestAborted);
         return Ok(result);
     }
 
@@ -104,7 +104,7 @@ public class SalesController : ControllerBase
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
-        var stats = await _saleService.GetSalesStatsAsync(storeId);
+        var stats = await _saleService.GetSalesStatsAsync(storeId, HttpContext.RequestAborted);
         return Ok(stats);
     }
 
@@ -115,7 +115,7 @@ public class SalesController : ControllerBase
         if (storeId is null)
             return Forbid();
 
-        var sale = await _saleService.GetSaleByIdAsync(id);
+        var sale = await _saleService.GetSaleByIdAsync(id, HttpContext.RequestAborted);
         if (sale is null)
         {
             return NotFound();
@@ -134,14 +134,14 @@ public class SalesController : ControllerBase
         if (storeId is null)
             return Forbid();
 
-        var sale = await _saleService.GetSaleByIdAsync(id);
+        var sale = await _saleService.GetSaleByIdAsync(id, HttpContext.RequestAborted);
         if (sale is null)
             return NotFound();
 
         if (sale.StoreId != storeId)
             return NotFound();
 
-        var pdf = await _receiptService.GenerateReceiptPdfAsync(id, storeId.Value);
+        var pdf = await _receiptService.GenerateReceiptPdfAsync(id, storeId.Value, HttpContext.RequestAborted);
         if (pdf.Length == 0)
             return NotFound();
 
@@ -164,7 +164,7 @@ public class SalesController : ControllerBase
         try
         {
             var cashierName = User.FindFirstValue("FullName") ?? "Unknown";
-            var pdf = await _receiptService.GenerateReceiptPreviewPdfAsync(storeId.Value, request, cashierName);
+            var pdf = await _receiptService.GenerateReceiptPreviewPdfAsync(storeId.Value, request, cashierName, HttpContext.RequestAborted);
             if (pdf.Length == 0)
                 return BadRequest("Could not generate receipt preview.");
 
@@ -183,7 +183,7 @@ public class SalesController : ControllerBase
         if (storeId is null)
             return Forbid();
 
-        var sale = await _saleService.GetSaleByExternalIdAsync(externalId);
+        var sale = await _saleService.GetSaleByExternalIdAsync(externalId, HttpContext.RequestAborted);
         if (sale is null)
         {
             return NotFound();
@@ -209,7 +209,7 @@ public class SalesController : ControllerBase
             return Unauthorized();
         }
 
-        var sale = await _saleService.GetSaleByIdAsync(id);
+        var sale = await _saleService.GetSaleByIdAsync(id, HttpContext.RequestAborted);
         if (sale is null)
             return NotFound();
 
@@ -218,7 +218,7 @@ public class SalesController : ControllerBase
 
         try
         {
-            var result = await _saleService.VoidSaleAsync(id, userId.Value);
+            var result = await _saleService.VoidSaleAsync(id, userId.Value, HttpContext.RequestAborted);
             return Ok(result);
         }
         catch (DomainValidationException ex)
@@ -263,7 +263,8 @@ public class SalesController : ControllerBase
             request.IssuerId,
             request.PayerEmail,
             request.Amount,
-            externalRef);
+            externalRef,
+            HttpContext.RequestAborted);
 
         if (!success)
         {
@@ -286,7 +287,7 @@ public class SalesController : ControllerBase
                 Items = request.Items
             };
 
-            var result = await _saleService.CreateSaleAsync(storeId.Value, saleRequest, cashierId.Value);
+            var result = await _saleService.CreateSaleAsync(storeId.Value, saleRequest, cashierId.Value, HttpContext.RequestAborted);
 
             if (result is null)
             {
@@ -331,7 +332,8 @@ public class SalesController : ControllerBase
             var (initPoint, preferenceId) = await _paymentService.CreatePosPaymentPreferenceAsync(
                 request.Amount,
                 request.ExternalReference ?? Guid.NewGuid().ToString(),
-                cashierId.Value
+                cashierId.Value,
+                HttpContext.RequestAborted
             );
 
             return Ok(new PaymentPreferenceResponse

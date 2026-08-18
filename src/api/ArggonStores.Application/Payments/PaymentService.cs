@@ -26,17 +26,18 @@ public class PaymentService : IPaymentService
 
     public string GetPublicKey() => _mercadoPagoGateway.GetPublicKey();
 
-    public async Task<PaymentTransaction?> GetTransactionByOrderIdAsync(Guid orderId)
+    public async Task<PaymentTransaction?> GetTransactionByOrderIdAsync(Guid orderId, CancellationToken cancellationToken = default)
     {
-        return await _paymentTransactionRepository.GetByOrderIdAsync(orderId);
+        return await _paymentTransactionRepository.GetByOrderIdAsync(orderId, cancellationToken);
     }
 
     public async Task<(string InitPoint, string PreferenceId)> CreatePaymentPreferenceAsync(
         Guid orderId,
         EcommerceOrder order,
-        string? storefrontBaseUrl = null)
+        string? storefrontBaseUrl = null,
+        CancellationToken cancellationToken = default)
     {
-        var existingTransaction = await _paymentTransactionRepository.GetByOrderIdAsync(orderId);
+        var existingTransaction = await _paymentTransactionRepository.GetByOrderIdAsync(orderId, cancellationToken);
 
         if (existingTransaction?.Status == PaymentStatus.Paid)
         {
@@ -56,7 +57,7 @@ public class PaymentService : IPaymentService
         {
             ExternalReference = orderId.ToString(),
             Items = items
-        });
+        }, cancellationToken);
 
         var transaction = existingTransaction ?? new PaymentTransaction(
             Guid.NewGuid(),
@@ -74,10 +75,10 @@ public class PaymentService : IPaymentService
 
         if (existingTransaction is null)
         {
-            await _paymentTransactionRepository.AddAsync(transaction);
+            await _paymentTransactionRepository.AddAsync(transaction, cancellationToken);
         }
 
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         return (result.InitPoint, result.PreferenceId);
     }
@@ -85,7 +86,8 @@ public class PaymentService : IPaymentService
     public async Task<(string InitPoint, string PreferenceId)> CreatePosPaymentPreferenceAsync(
         decimal amount,
         string externalReference,
-        Guid userId)
+        Guid userId,
+        CancellationToken cancellationToken = default)
     {
         if (amount <= 0)
         {
@@ -97,7 +99,7 @@ public class PaymentService : IPaymentService
             externalReference = Guid.NewGuid().ToString();
         }
 
-        var user = await _userRepository.GetByIdAsync(userId);
+        var user = await _userRepository.GetByIdAsync(userId, cancellationToken);
         var (firstName, surname) = SplitFullName(user?.FullName);
 
         var result = await _mercadoPagoGateway.CreatePreferenceAsync(new MercadoPagoPreferenceRequest
@@ -116,7 +118,7 @@ public class PaymentService : IPaymentService
             ],
             PayerFirstName = firstName,
             PayerSurname = surname
-        });
+        }, cancellationToken);
 
         return (result.InitPoint, result.PreferenceId);
     }
@@ -128,7 +130,8 @@ public class PaymentService : IPaymentService
         string? issuerId,
         string? payerEmail,
         decimal amount,
-        string externalReference)
+        string externalReference,
+        CancellationToken cancellationToken = default)
     {
         var result = await _mercadoPagoGateway.ProcessCardPaymentAsync(new MercadoPagoCardPaymentRequest
         {
@@ -139,7 +142,7 @@ public class PaymentService : IPaymentService
             PayerEmail = payerEmail,
             Amount = amount,
             ExternalReference = externalReference
-        });
+        }, cancellationToken);
 
         return (result.Success, result.PaymentId, result.StatusDetail, result.ErrorMessage);
     }

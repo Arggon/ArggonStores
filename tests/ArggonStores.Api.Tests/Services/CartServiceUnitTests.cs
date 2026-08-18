@@ -56,13 +56,13 @@ public class CartServiceUnitTests
         List<StoreProductPrice> prices)
     {
         inventoryRepository
-            .Setup(r => r.GetByStoreProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>()))
+            .Setup(r => r.GetByStoreProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(inventory);
         productRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(products);
         priceRepository
-            .Setup(r => r.GetPricesForProductsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>()))
+            .Setup(r => r.GetPricesForProductsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(prices);
     }
 

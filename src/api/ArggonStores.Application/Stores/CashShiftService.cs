@@ -25,12 +25,12 @@ public class CashShiftService : ICashShiftService
         _unitOfWork = unitOfWork;
     }
 
-    public async Task<CashShiftResponse> StartShiftAsync(Guid storeId, Guid cashierId, StartShiftRequest request)
+    public async Task<CashShiftResponse> StartShiftAsync(Guid storeId, Guid cashierId, StartShiftRequest request, CancellationToken cancellationToken = default)
     {
         if (request.OpeningBalance < 0)
             throw new DomainValidationException("El monto de apertura no puede ser negativo");
 
-        var existingShift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        var existingShift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId, cancellationToken);
         if (existingShift != null)
             throw new InvalidOperationException("Ya tienes un turno abierto");
 
@@ -46,7 +46,7 @@ public class CashShiftService : ICashShiftService
             Notes = request.Notes
         };
 
-        await _cashShiftRepository.AddAsync(shift);
+        await _cashShiftRepository.AddAsync(shift, cancellationToken);
 
         var transaction = new CashTransaction
         {
@@ -57,18 +57,18 @@ public class CashShiftService : ICashShiftService
             CreatedAt = DateTime.UtcNow
         };
 
-        await _cashTransactionRepository.AddAsync(transaction);
+        await _cashTransactionRepository.AddAsync(transaction, cancellationToken);
 
         try
         {
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateException ex) when (IsUniqueViolation(ex))
         {
             throw new DomainValidationException("Ya tienes un turno abierto");
         }
 
-        var cashier = await _userRepository.GetByIdAsync(cashierId);
+        var cashier = await _userRepository.GetByIdAsync(cashierId, cancellationToken);
 
         return new CashShiftResponse
         {
@@ -84,16 +84,16 @@ public class CashShiftService : ICashShiftService
         };
     }
 
-    public async Task<CashShiftResponse> EndShiftAsync(Guid cashierId, EndShiftRequest request)
+    public async Task<CashShiftResponse> EndShiftAsync(Guid cashierId, EndShiftRequest request, CancellationToken cancellationToken = default)
     {
-        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId, cancellationToken);
         if (shift == null)
             throw new InvalidOperationException("No tienes un turno abierto");
 
         if (request.ClosingBalance < 0)
             throw new DomainValidationException("El monto de cierre no puede ser negativo");
 
-        var transactions = await _cashTransactionRepository.GetByShiftAsync(shift.Id);
+        var transactions = await _cashTransactionRepository.GetByShiftAsync(shift.Id, cancellationToken);
         shift.ExpectedBalance = CalculateExpectedBalance(shift.OpeningBalance, transactions);
 
         shift.ClosedAt = DateTime.UtcNow;
@@ -115,19 +115,19 @@ public class CashShiftService : ICashShiftService
                 CreatedAt = DateTime.UtcNow,
                 Notes = shift.Difference > 0 ? "Sobrante" : "Faltante"
             };
-            await _cashTransactionRepository.AddAsync(adjustment);
+            await _cashTransactionRepository.AddAsync(adjustment, cancellationToken);
         }
 
         try
         {
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
             throw new DomainValidationException("El turno fue cerrado o modificado por otra operación");
         }
 
-        var cashier = await _userRepository.GetByIdAsync(cashierId);
+        var cashier = await _userRepository.GetByIdAsync(cashierId, cancellationToken);
 
         return new CashShiftResponse
         {
@@ -146,9 +146,9 @@ public class CashShiftService : ICashShiftService
         };
     }
 
-    public async Task<CashTransactionResponse> PayInAsync(Guid cashierId, PayInRequest request)
+    public async Task<CashTransactionResponse> PayInAsync(Guid cashierId, PayInRequest request, CancellationToken cancellationToken = default)
     {
-        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId, cancellationToken);
         if (shift == null)
             throw new InvalidOperationException("No tienes un turno abierto");
 
@@ -165,14 +165,14 @@ public class CashShiftService : ICashShiftService
             Notes = request.Notes
         };
 
-        await _cashTransactionRepository.AddAsync(transaction);
+        await _cashTransactionRepository.AddAsync(transaction, cancellationToken);
 
         shift.ExpectedBalance += request.Amount;
         _cashShiftRepository.Update(shift);
 
         try
         {
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -190,9 +190,9 @@ public class CashShiftService : ICashShiftService
         };
     }
 
-    public async Task<CashTransactionResponse> PayOutAsync(Guid cashierId, PayOutRequest request)
+    public async Task<CashTransactionResponse> PayOutAsync(Guid cashierId, PayOutRequest request, CancellationToken cancellationToken = default)
     {
-        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId, cancellationToken);
         if (shift == null)
             throw new InvalidOperationException("No tienes un turno abierto");
 
@@ -209,14 +209,14 @@ public class CashShiftService : ICashShiftService
             Notes = request.Notes
         };
 
-        await _cashTransactionRepository.AddAsync(transaction);
+        await _cashTransactionRepository.AddAsync(transaction, cancellationToken);
 
         shift.ExpectedBalance -= request.Amount;
         _cashShiftRepository.Update(shift);
 
         try
         {
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
@@ -234,13 +234,13 @@ public class CashShiftService : ICashShiftService
         };
     }
 
-    public async Task<CashShiftResponse?> GetCurrentShiftAsync(Guid cashierId)
+    public async Task<CashShiftResponse?> GetCurrentShiftAsync(Guid cashierId, CancellationToken cancellationToken = default)
     {
-        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId, cancellationToken);
         if (shift == null) return null;
 
-        var cashier = await _userRepository.GetByIdAsync(cashierId);
-        var transactions = await _cashTransactionRepository.GetByShiftAsync(shift.Id);
+        var cashier = await _userRepository.GetByIdAsync(cashierId, cancellationToken);
+        var transactions = await _cashTransactionRepository.GetByShiftAsync(shift.Id, cancellationToken);
 
         return new CashShiftResponse
         {
@@ -263,13 +263,13 @@ public class CashShiftService : ICashShiftService
         };
     }
 
-    public async Task<PaginatedResponse<CashShiftSummaryResponse>> GetShiftsAsync(Guid storeId, ShiftQueryParameters query)
+    public async Task<PaginatedResponse<CashShiftSummaryResponse>> GetShiftsAsync(Guid storeId, ShiftQueryParameters query, CancellationToken cancellationToken = default)
     {
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
 
-        var shifts = await _cashShiftRepository.GetShiftsByStoreAsync(storeId, page, pageSize, query.CashierId, query.From, query.To);
-        var totalCount = await _cashShiftRepository.GetShiftCountByStoreAsync(storeId, query.CashierId, query.From, query.To);
+        var shifts = await _cashShiftRepository.GetShiftsByStoreAsync(storeId, page, pageSize, query.CashierId, query.From, query.To, cancellationToken);
+        var totalCount = await _cashShiftRepository.GetShiftCountByStoreAsync(storeId, query.CashierId, query.From, query.To, cancellationToken);
 
         var items = shifts.Select(s => new CashShiftSummaryResponse
         {
@@ -293,16 +293,16 @@ public class CashShiftService : ICashShiftService
         };
     }
 
-    public async Task<CashShiftReportResponse?> GetShiftReportAsync(Guid shiftId, Guid storeId, Guid callerId, bool isManager)
+    public async Task<CashShiftReportResponse?> GetShiftReportAsync(Guid shiftId, Guid storeId, Guid callerId, bool isManager, CancellationToken cancellationToken = default)
     {
-        var shift = await _cashShiftRepository.GetByIdAsync(shiftId);
+        var shift = await _cashShiftRepository.GetByIdAsync(shiftId, cancellationToken);
         if (shift == null || shift.StoreId != storeId) return null;
 
         if (!isManager && shift.CashierId != callerId)
             throw new UnauthorizedAccessException();
 
-        var transactions = await _cashTransactionRepository.GetByShiftAsync(shiftId);
-        var cashier = await _userRepository.GetByIdAsync(shift.CashierId);
+        var transactions = await _cashTransactionRepository.GetByShiftAsync(shiftId, cancellationToken);
+        var cashier = await _userRepository.GetByIdAsync(shift.CashierId, cancellationToken);
 
         var salesTransactions = transactions.Where(t => t.Type == CashTransactionType.Sale).ToList();
         var payInTransactions = transactions.Where(t => t.Type == CashTransactionType.PayIn).ToList();
@@ -353,15 +353,15 @@ public class CashShiftService : ICashShiftService
         };
     }
 
-    public async Task<bool> HasOpenShiftAsync(Guid cashierId)
+    public async Task<bool> HasOpenShiftAsync(Guid cashierId, CancellationToken cancellationToken = default)
     {
-        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId, cancellationToken);
         return shift != null;
     }
 
-    public async Task RecordSaleAsync(Guid cashierId, Guid saleId, decimal amount)
+    public async Task RecordSaleAsync(Guid cashierId, Guid saleId, decimal amount, CancellationToken cancellationToken = default)
     {
-        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId);
+        var shift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId, cancellationToken);
         if (shift == null)
             throw new DomainValidationException("No hay turno de caja abierto");
 
@@ -377,15 +377,15 @@ public class CashShiftService : ICashShiftService
             Notes = "cash"
         };
 
-        await _cashTransactionRepository.AddAsync(transaction);
+        await _cashTransactionRepository.AddAsync(transaction, cancellationToken);
 
         shift.ExpectedBalance += amount;
         _cashShiftRepository.Update(shift);
     }
 
-    public async Task RecordVoidAsync(Guid saleId, decimal amount)
+    public async Task RecordVoidAsync(Guid saleId, decimal amount, CancellationToken cancellationToken = default)
     {
-        var originatingShift = await _cashShiftRepository.GetBySaleReferenceAsync(saleId);
+        var originatingShift = await _cashShiftRepository.GetBySaleReferenceAsync(saleId, cancellationToken);
         if (originatingShift == null)
             throw new DomainValidationException("No se encontró el turno que registró la venta");
 
@@ -396,7 +396,7 @@ public class CashShiftService : ICashShiftService
         }
         else
         {
-            targetShift = await _cashShiftRepository.GetOpenShiftByCashierAsync(originatingShift.CashierId)
+            targetShift = await _cashShiftRepository.GetOpenShiftByCashierAsync(originatingShift.CashierId, cancellationToken)
                 ?? throw new DomainValidationException("No hay turno de caja abierto");
         }
 
@@ -412,7 +412,7 @@ public class CashShiftService : ICashShiftService
             Notes = "Venta anulada"
         };
 
-        await _cashTransactionRepository.AddAsync(transaction);
+        await _cashTransactionRepository.AddAsync(transaction, cancellationToken);
 
         targetShift.ExpectedBalance -= amount;
         _cashShiftRepository.Update(targetShift);

@@ -27,7 +27,7 @@ public class ManagerLayoutTest : TestContext
             ? null
             : new StoreDto { Id = Guid.NewGuid(), Name = "Test Store", Subdomain = subdomain };
         store
-            .Setup(s => s.GetStoreAsync(It.IsAny<Guid>()))
+            .Setup(s => s.GetStoreAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<StoreDto>(data, isLoading: false, isError: false, error: null, isStale: false));
         return store;
     }

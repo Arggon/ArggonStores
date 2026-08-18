@@ -16,14 +16,14 @@ public class StorefrontPageTest : TestContext
 
         _storeService = new Mock<IStoreService>();
         _storeService
-            .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>()))
+            .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
                 new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
                 false, false, null, false));
 
         _storefrontService = new Mock<IStorefrontService>();
         _storefrontService
-            .Setup(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>()))
+            .Setup(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PublicCartDto { Id = Guid.NewGuid() });
 
         Services.AddSingleton(_storeService.Object);
@@ -49,7 +49,7 @@ public class StorefrontPageTest : TestContext
     private void SetupProducts(params StorefrontProductDto[] products)
     {
         _storefrontService
-            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>()))
+            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
                 new PaginatedResponse<StorefrontProductDto>
                 {
@@ -89,7 +89,7 @@ public class StorefrontPageTest : TestContext
         cut.WaitForAssertion(() =>
             _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
                 It.Is<CreateOrUpdateCartRequest>(r => r.Items.Count == 1 && r.Items[0].ProductId == product.Id),
-                Subdomain), Times.Once));
+                Subdomain, It.IsAny<CancellationToken>()), Times.Once));
 
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Find("aside").TextContent));
         Assert.Contains("$2.83", cut.Find("aside").TextContent);
@@ -108,7 +108,7 @@ public class StorefrontPageTest : TestContext
         Assert.Null(cut.FindAll("button").FirstOrDefault(b => b.TextContent.Contains("Agregar")));
 
         _storefrontService.Verify(
-            s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>()),
+            s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
     }
 }

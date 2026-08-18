@@ -12,9 +12,10 @@ public interface IOrderService
     /// <param name="status">Optional status filter (e.g., "pending", "shipped").</param>
     /// <param name="fulfillmentMethod">Optional fulfillment method filter (e.g., "delivery", "pickup").</param>
     Task<QueryResult<PaginatedResponse<EcommerceOrderDto>>> GetOrdersAsync(
-        int page = 1, int pageSize = 20, string? status = null, string? fulfillmentMethod = null);
+        int page = 1, int pageSize = 20, string? status = null, string? fulfillmentMethod = null,
+        CancellationToken ct = default);
     /// <summary>Gets a single order by its ID.</summary>
-    Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(Guid id);
+    Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(Guid id, CancellationToken ct = default);
     /// <summary>Updates the status of an order (e.g., "confirmed", "shipped", "cancelled").</summary>
-    Task UpdateOrderStatusAsync(Guid id, string status);
+    Task UpdateOrderStatusAsync(Guid id, string status, CancellationToken ct = default);
 }

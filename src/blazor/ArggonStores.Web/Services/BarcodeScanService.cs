@@ -37,14 +37,14 @@ public class BarcodeScanService : IBarcodeScanService
         _navigation = navigation;
     }
 
-    public async Task StartListeningAsync(int keyGapMs = 50, int bufferTimeoutMs = 150)
+    public async Task StartListeningAsync(int keyGapMs = 50, int bufferTimeoutMs = 150, CancellationToken ct = default)
     {
         if (_isListening) return;
 
         try
         {
-            _module = await _js.InvokeAsync<IJSObjectReference>("import", "./js/barcode.js");
-            await _module.InvokeVoidAsync("startListening", DotNetObjectReference.Create(this), keyGapMs, bufferTimeoutMs);
+            _module = await _js.InvokeAsync<IJSObjectReference>("import", ct, "./js/barcode.js");
+            await _module.InvokeVoidAsync("startListening", ct, DotNetObjectReference.Create(this), keyGapMs, bufferTimeoutMs);
             _isListening = true;
         }
         catch
@@ -53,13 +53,13 @@ public class BarcodeScanService : IBarcodeScanService
         }
     }
 
-    public async Task StopListeningAsync()
+    public async Task StopListeningAsync(CancellationToken ct = default)
     {
         if (!_isListening || _module == null) return;
 
         try
         {
-            await _module.InvokeVoidAsync("stopListening");
+            await _module.InvokeVoidAsync("stopListening", ct);
             _isListening = false;
         }
         catch

@@ -363,7 +363,7 @@ public class PaymentServiceTests
 
         public string GetPublicKey() => PublicKey;
 
-        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request)
+        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
         {
             if (ThrowOnPreference)
                 throw new InvalidOperationException(ThrowMessage);
@@ -375,7 +375,7 @@ public class PaymentServiceTests
             });
         }
 
-        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request)
+        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(CardResult);
         }
@@ -383,25 +383,25 @@ public class PaymentServiceTests
 
     private sealed class FakeSaleService : ISaleService
     {
-        public Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId)
+        public Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId)
+        public Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<PaginatedResponse<SaleResponse>> GetSalesAsync(string? search, int page, int pageSize, DateTime? fromDate, DateTime? toDate, Guid? storeId = null)
+        public Task<PaginatedResponse<SaleResponse>> GetSalesAsync(string? search, int page, int pageSize, DateTime? fromDate, DateTime? toDate, Guid? storeId = null, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null)
+        public Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<SaleResponse?> GetSaleByIdAsync(Guid id)
+        public Task<SaleResponse?> GetSaleByIdAsync(Guid id, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId)
+        public Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId, CancellationToken cancellationToken = default)
             => throw new NotImplementedException();
 
-        public Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId)
+        public Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, CancellationToken cancellationToken = default)
         {
             var now = DateTime.UtcNow;
             var allSales = new List<Sale>();

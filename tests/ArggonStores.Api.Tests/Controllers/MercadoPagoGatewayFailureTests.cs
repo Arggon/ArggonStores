@@ -127,12 +127,12 @@ public class MercadoPagoGatewayFailureTests : IAsyncLifetime
     {
         public string GetPublicKey() => "TEST_PUBLIC_KEY";
 
-        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request)
+        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
         {
             throw new InvalidOperationException("MercadoPago access token is not configured.");
         }
 
-        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request)
+        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(new MercadoPagoCardPaymentResult { ErrorMessage = "Not implemented." });
         }

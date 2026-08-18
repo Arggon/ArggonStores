@@ -44,9 +44,9 @@ public class SaleService : ISaleService
         _stockVersionService = stockVersionService;
     }
 
-    public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId)
+    public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId, CancellationToken cancellationToken = default)
     {
-        var existingSale = await GetSaleByExternalIdAsync(request.ExternalId);
+        var existingSale = await GetSaleByExternalIdAsync(request.ExternalId, cancellationToken);
         if (existingSale is not null)
         {
             return new CreateSaleResult(existingSale, false);
@@ -55,7 +55,7 @@ public class SaleService : ISaleService
         var isCashPayment = request.PaymentMethod is null or "cash";
         if (isCashPayment)
         {
-            var hasOpenShift = await _cashShiftService.HasOpenShiftAsync(cashierId);
+            var hasOpenShift = await _cashShiftService.HasOpenShiftAsync(cashierId, cancellationToken);
             if (!hasOpenShift)
             {
                 throw new DomainValidationException("No hay turno de caja abierto. Debes abrir un turno antes de realizar ventas en efectivo.");
@@ -70,27 +70,26 @@ public class SaleService : ISaleService
             var startOfDay = now.Date;
             var endOfDay = startOfDay.AddDays(1);
 
-            var user = await _userRepository.GetByIdAsync(cashierId);
+            var user = await _userRepository.GetByIdAsync(cashierId, cancellationToken);
             var cashierName = user?.FullName ?? "Unknown";
 
             var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
-            var allProducts = await _productRepository.GetAllAsync();
-            var products = allProducts.Where(p => productIds.Contains(p.Id)).ToDictionary(p => p.Id);
+            var products = await _productRepository.GetByIdsAsync(productIds, cancellationToken);
+            var productDict = products.ToDictionary(p => p.Id);
 
-            var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId);
+            var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
 
             List<StoreInventory> inventories;
             if (storeId != Guid.Empty)
             {
-                inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId, productIds);
+                inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId, productIds, cancellationToken);
             }
             else
             {
-                var allInventories = await _storeInventoryRepository.GetAllAsync();
-                inventories = allInventories.Where(si => productIds.Contains(si.ProductId)).ToList();
+                inventories = await _storeInventoryRepository.GetStockForProductIdsAsync(productIds, cancellationToken);
             }
 
-            var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(storeId, now) + 1;
+            var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(storeId, now, cancellationToken) + 1;
             var receiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}";
 
             var saleItems = new List<SaleItem>();
@@ -103,7 +102,7 @@ public class SaleService : ISaleService
                     throw new DomainValidationException("Quantity must be greater than zero.");
                 }
 
-                if (!products.TryGetValue(requestItem.ProductId, out var product) || !product.IsActive)
+                if (!productDict.TryGetValue(requestItem.ProductId, out var product) || !product.IsActive)
                 {
                     throw new DomainValidationException("Product not found.");
                 }
@@ -162,7 +161,7 @@ public class SaleService : ISaleService
                         CreatedAt = now,
                         UserId = cashierId,
                         Notes = $"POS Sale {receiptNumber}"
-                    });
+                    }, cancellationToken);
                 }
             }
 
@@ -184,7 +183,7 @@ public class SaleService : ISaleService
             sale.CalculateTotals();
             sale.Complete(request.PaymentMethod ?? "cash", request.CashTendered);
 
-            await _saleRepository.AddAsync(sale);
+            await _saleRepository.AddAsync(sale, cancellationToken);
             foreach (var inv in modifiedInventories)
             {
                 _storeInventoryRepository.Update(inv);
@@ -192,14 +191,14 @@ public class SaleService : ISaleService
 
             if (isCashPayment)
             {
-                await _cashShiftService.RecordSaleAsync(cashierId, sale.Id, sale.Total);
+                await _cashShiftService.RecordSaleAsync(cashierId, sale.Id, sale.Total, cancellationToken);
             }
 
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             if (storeId != Guid.Empty)
             {
-                await _stockVersionService.BumpAsync(storeId);
+                await _stockVersionService.BumpAsync(storeId, cancellationToken);
             }
         }
         catch (DbUpdateConcurrencyException)
@@ -207,19 +206,19 @@ public class SaleService : ISaleService
             throw new InvalidOperationException("The product stock was modified by another transaction. Please try again.");
         }
 
-        var createdSale = await GetSaleByIdAsync(sale!.Id)
+        var createdSale = await GetSaleByIdAsync(sale!.Id, cancellationToken)
             ?? throw new InvalidOperationException("Created sale could not be loaded.");
 
         return new CreateSaleResult(createdSale, true);
     }
 
-    public async Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId)
+    public async Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
 
         try
         {
-            var sale = await _saleRepository.GetWithItemsAsync(saleId);
+            var sale = await _saleRepository.GetWithItemsAsync(saleId, cancellationToken);
 
             if (sale is null)
             {
@@ -232,7 +231,7 @@ public class SaleService : ISaleService
             {
                 if (sale.StoreId.HasValue && sale.StoreId.Value != Guid.Empty)
                 {
-                    var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(sale.StoreId.Value, item.ProductId);
+                    var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(sale.StoreId.Value, item.ProductId, cancellationToken);
 
                     if (inventory is not null)
                     {
@@ -249,7 +248,7 @@ public class SaleService : ISaleService
                             CreatedAt = now,
                             UserId = userId,
                             Notes = $"POS Sale voided: {sale.ReceiptNumber}"
-                        });
+                        }, cancellationToken);
                     }
                 }
             }
@@ -258,14 +257,14 @@ public class SaleService : ISaleService
 
             if (sale.PaymentMethod is "cash")
             {
-                await _cashShiftService.RecordVoidAsync(sale.Id, sale.Total);
+                await _cashShiftService.RecordVoidAsync(sale.Id, sale.Total, cancellationToken);
             }
 
-            await _unitOfWork.SaveChangesAsync();
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
 
             if (sale.StoreId.HasValue && sale.StoreId.Value != Guid.Empty)
             {
-                await _stockVersionService.BumpAsync(sale.StoreId.Value);
+                await _stockVersionService.BumpAsync(sale.StoreId.Value, cancellationToken);
             }
 
             return MapSaleResponse(sale);
@@ -282,10 +281,11 @@ public class SaleService : ISaleService
         int pageSize,
         DateTime? fromDate,
         DateTime? toDate,
-        Guid? storeId = null)
+        Guid? storeId = null,
+        CancellationToken cancellationToken = default)
     {
         var (items, total) = await _saleRepository.GetSalesPaginatedAsync(
-            search, page, pageSize, fromDate, toDate, storeId);
+            search, page, pageSize, fromDate, toDate, storeId, cancellationToken);
 
         return new PaginatedResponse<SaleResponse>
         {
@@ -296,19 +296,19 @@ public class SaleService : ISaleService
         };
     }
 
-    public async Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null)
+    public async Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
         var currentStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
         var prevMonthStart = currentStart.AddMonths(-1);
         var prevMonthEnd = prevMonthStart.AddDays(now.Day);
 
-        var currentStats = await _saleRepository.GetStatsForPeriodAsync(storeId, currentStart, now);
+        var currentStats = await _saleRepository.GetStatsForPeriodAsync(storeId, currentStart, now, cancellationToken);
         var currentRevenue = currentStats.TotalRevenue;
         var currentCount = currentStats.TotalSales;
         var currentAvg = currentStats.AverageTicket;
 
-        var prevStats = await _saleRepository.GetStatsForPeriodAsync(storeId, prevMonthStart, prevMonthEnd);
+        var prevStats = await _saleRepository.GetStatsForPeriodAsync(storeId, prevMonthStart, prevMonthEnd, cancellationToken);
         var prevRevenue = prevStats.TotalRevenue;
         var prevCount = prevStats.TotalSales;
         var prevAvg = prevStats.AverageTicket;
@@ -317,7 +317,7 @@ public class SaleService : ISaleService
         decimal? transactionChange = prevCount > 0 ? ((decimal)(currentCount - prevCount) / prevCount) * 100 : null;
         decimal? avgChange = prevAvg > 0 ? ((currentAvg - prevAvg) / prevAvg) * 100 : null;
 
-        var lowStockItems = await _storeInventoryRepository.GetLowStockAsync(storeId, 10);
+        var lowStockItems = await _storeInventoryRepository.GetLowStockAsync(storeId, 10, cancellationToken);
         var lowStockCount = lowStockItems.Count(si => si.Stock > 0);
 
         return new SalesStatsResponse
@@ -332,30 +332,30 @@ public class SaleService : ISaleService
         };
     }
 
-    public async Task<SaleResponse?> GetSaleByIdAsync(Guid id)
+    public async Task<SaleResponse?> GetSaleByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var sale = await _saleRepository.GetWithItemsAsync(id);
+        var sale = await _saleRepository.GetWithItemsAsync(id, cancellationToken);
         return sale is null ? null : MapSaleResponse(sale);
     }
 
-    public async Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId)
+    public async Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId, CancellationToken cancellationToken = default)
     {
-        var sale = await _saleRepository.GetByExternalIdAsync(externalId);
+        var sale = await _saleRepository.GetByExternalIdAsync(externalId, cancellationToken);
         if (sale is null) return null;
-        var saleWithItems = await _saleRepository.GetWithItemsAsync(sale.Id);
+        var saleWithItems = await _saleRepository.GetWithItemsAsync(sale.Id, cancellationToken);
         return saleWithItems is null ? null : MapSaleResponse(saleWithItems);
     }
 
-    public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId)
+    public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
         var startOfDay = now.Date;
         var endOfDay = startOfDay.AddDays(1);
 
-        var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(order.StoreId ?? Guid.Empty, now) + 1;
+        var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(order.StoreId ?? Guid.Empty, now, cancellationToken) + 1;
 
         var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
-        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, order.StoreId);
+        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, order.StoreId, cancellationToken);
 
         var saleItems = new List<SaleItem>();
         foreach (var item in order.Items)
@@ -384,7 +384,7 @@ public class SaleService : ISaleService
         if (!string.IsNullOrEmpty(processedByUserId) && Guid.TryParse(processedByUserId, out var parsedGuid))
         {
             cashierId = parsedGuid;
-            var user = await _userRepository.GetByIdAsync(parsedGuid);
+            var user = await _userRepository.GetByIdAsync(parsedGuid, cancellationToken);
             cashierName = user?.FullName;
         }
 
@@ -406,7 +406,7 @@ public class SaleService : ISaleService
             "MercadoPago");
         sale.Items = saleItems;
 
-        await _saleRepository.AddAsync(sale);
+        await _saleRepository.AddAsync(sale, cancellationToken);
 
         foreach (var item in order.Items)
         {
@@ -420,14 +420,14 @@ public class SaleService : ISaleService
                 CreatedAt = now,
                 UserId = cashierId,
                 Notes = $"Ecommerce Order {order.OrderToken}"
-            });
+            }, cancellationToken);
         }
 
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         if (order.StoreId.HasValue && order.StoreId.Value != Guid.Empty)
         {
-            await _stockVersionService.BumpAsync(order.StoreId.Value);
+            await _stockVersionService.BumpAsync(order.StoreId.Value, cancellationToken);
         }
 
         return MapSaleResponse(sale);

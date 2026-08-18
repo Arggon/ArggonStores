@@ -31,7 +31,8 @@ public class QueryCacheService : IQueryCacheService
     public async Task<QueryResult<T>> GetOrFetchAsync<T>(
         string key,
         Func<Task<T>> fetchFn,
-        QueryOptions? options = null)
+        QueryOptions? options = null,
+        CancellationToken ct = default)
     {
         options ??= QueryOptions.Default;
 
@@ -61,7 +62,7 @@ public class QueryCacheService : IQueryCacheService
         }
 
         // Nothing cached — fetch synchronously
-        return await FetchAndCacheAsync(key, fetchFn, options);
+        return await FetchAndCacheAsync(key, fetchFn, options, ct);
     }
 
     /// <summary>
@@ -70,11 +71,12 @@ public class QueryCacheService : IQueryCacheService
     public async Task<QueryResult<T>> FetchAndCacheAsync<T>(
         string key,
         Func<Task<T>> fetchFn,
-        QueryOptions? options = null)
+        QueryOptions? options = null,
+        CancellationToken ct = default)
     {
         options ??= QueryOptions.Default;
 
-        var result = await ExecuteWithRetryAsync(fetchFn, options.RetryCount, options.RetryDelay);
+        var result = await ExecuteWithRetryAsync(fetchFn, options.RetryCount, options.RetryDelay, ct);
 
         if (result.Success)
         {
@@ -101,10 +103,11 @@ public class QueryCacheService : IQueryCacheService
     public async Task<QueryResult<T>> InvalidateAndFetchAsync<T>(
         string key,
         Func<Task<T>> fetchFn,
-        QueryOptions? options = null)
+        QueryOptions? options = null,
+        CancellationToken ct = default)
     {
         Remove(key);
-        return await FetchAndCacheAsync(key, fetchFn, options);
+        return await FetchAndCacheAsync(key, fetchFn, options, ct);
     }
 
     /// <summary>
@@ -154,7 +157,7 @@ public class QueryCacheService : IQueryCacheService
         try
         {
             await Task.Yield(); // Yield to avoid blocking
-            var result = await ExecuteWithRetryAsync(fetchFn, options.RetryCount, options.RetryDelay);
+            var result = await ExecuteWithRetryAsync(fetchFn, options.RetryCount, options.RetryDelay, CancellationToken.None);
             if (result.Success && _metadata.ContainsKey(key))
             {
                 _cache.Set(key, new CachedValue<T>(result.Data!, DateTime.UtcNow),
@@ -171,17 +174,25 @@ public class QueryCacheService : IQueryCacheService
     private async Task<FetchResult<T>> ExecuteWithRetryAsync<T>(
         Func<Task<T>> fetchFn,
         int retryCount,
-        TimeSpan retryDelay)
+        TimeSpan retryDelay,
+        CancellationToken ct)
     {
         int attempts = 0;
         Exception? lastError = null;
 
         while (attempts <= retryCount)
         {
+            ct.ThrowIfCancellationRequested();
+
             try
             {
                 var data = await fetchFn();
                 return new FetchResult<T>(data, true, null);
+            }
+            catch (OperationCanceledException)
+            {
+                // Cancelled fetch: never retry, never cache.
+                throw;
             }
             catch (Exception ex)
             {
@@ -189,7 +200,7 @@ public class QueryCacheService : IQueryCacheService
                 attempts++;
                 if (attempts <= retryCount)
                 {
-                    await Task.Delay(retryDelay * attempts); // Exponential backoff
+                    await Task.Delay(retryDelay * attempts, ct); // Exponential backoff
                 }
             }
         }

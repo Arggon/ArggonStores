@@ -73,6 +73,21 @@ public record ProductDetailDto
     public CategoryDto? Category { get; init; }
 }
 
+/// <summary>Lightweight product summary returned by the global catalog picker.</summary>
+public record ProductCatalogDto
+{
+    /// <summary>Unique identifier for the product.</summary>
+    public Guid Id { get; init; }
+    /// <summary>Product barcode (UPC/EAN/ISBN).</summary>
+    public string Barcode { get; init; } = string.Empty;
+    /// <summary>Product display name.</summary>
+    public string Name { get; init; } = string.Empty;
+    /// <summary>Unit of measure for the product (e.g. unit, kg, l).</summary>
+    public string UnitType { get; init; } = string.Empty;
+    /// <summary>Category details, if included.</summary>
+    public CategoryDto? Category { get; init; }
+}
+
 /// <summary>Generic paginated response wrapper.</summary>
 public record PaginatedResponse<T>
 {

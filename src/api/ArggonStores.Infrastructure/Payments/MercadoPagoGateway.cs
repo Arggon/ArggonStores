@@ -34,7 +34,7 @@ public class MercadoPagoGateway : IMercadoPagoGateway
 
     public string GetPublicKey() => _posSettings.MercadoPago.PublicKey ?? string.Empty;
 
-    public async Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request)
+    public async Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(_posSettings.MercadoPago.AccessToken))
         {
@@ -94,7 +94,7 @@ public class MercadoPagoGateway : IMercadoPagoGateway
         };
     }
 
-    public async Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request)
+    public async Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(_posSettings.MercadoPago.AccessToken))
         {
