@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace ArggonStores.Shared.Sales;
 
 /// <summary>Individual item line within a sale response.</summary>
@@ -73,6 +75,8 @@ public record CreateSaleRequest
     /// <summary>Client-generated unique identifier for idempotency.</summary>
     public Guid ExternalId { get; init; }
     /// <summary>Items included in the sale.</summary>
+    [Required]
+    [MinLength(1)]
     public List<SaleItemRequest> Items { get; init; } = [];
     /// <summary>Amount of cash provided by the customer.</summary>
     public decimal CashTendered { get; init; }

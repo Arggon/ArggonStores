@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace ArggonStores.Shared.Products;
 
 /// <summary>Product information displayed on the public storefront.</summary>
@@ -42,6 +44,8 @@ public record CreateOrUpdateCartRequest
     /// <summary>Optional customer email for the cart.</summary>
     public string? CustomerEmail { get; init; }
     /// <summary>Cart line items.</summary>
+    [Required]
+    [MinLength(1)]
     public List<CartLineRequest> Items { get; init; } = [];
 }
 

@@ -187,10 +187,10 @@ public class CardPaymentTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
-        var result = await response.Content.ReadFromJsonAsync<CardPaymentResponse>(JsonOptions);
-        Assert.NotNull(result);
-        Assert.False(result.Success);
-        Assert.Equal("At least one item is required.", result.ErrorMessage);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.True(root.TryGetProperty("errors", out var errors));
+        Assert.True(errors.TryGetProperty("items", out _), "ModelState errors must mention the Items field");
     }
 
     [Fact]
@@ -275,7 +275,7 @@ public class CardPaymentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CardPayment_WithInactiveProduct_Returns400()
+    public async Task CardPayment_WithInactiveProduct_Returns422()
     {
         Guid inactiveProductId;
         using (var scope = _factory.Services.CreateScope())
@@ -306,14 +306,16 @@ public class CardPaymentTests : IAsyncLifetime
 
         var response = await _client.PostAsJsonAsync("/api/sales/card-payment", request);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<CardPaymentResponse>(JsonOptions);
-        Assert.NotNull(body);
-        Assert.False(body.Success);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.Equal(422, root.GetProperty("status").GetInt32());
+        Assert.Equal("Product not found.", root.GetProperty("detail").GetString());
     }
 
     [Fact]
-    public async Task CardPayment_WithInsufficientStock_Returns400()
+    public async Task CardPayment_WithInsufficientStock_Returns422()
     {
         Guid lowStockProductId;
         using (var scope = _factory.Services.CreateScope())
@@ -345,12 +347,12 @@ public class CardPaymentTests : IAsyncLifetime
 
         var response = await _client.PostAsJsonAsync("/api/sales/card-payment", request);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
 
-        var result = await response.Content.ReadFromJsonAsync<CardPaymentResponse>(JsonOptions);
-        Assert.NotNull(result);
-        Assert.False(result.Success);
-        Assert.Contains("Insufficient stock", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.Equal(422, root.GetProperty("status").GetInt32());
+        Assert.Contains("Insufficient stock", root.GetProperty("detail").GetString(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task SeedTestDataAsync(PosDbContext context)

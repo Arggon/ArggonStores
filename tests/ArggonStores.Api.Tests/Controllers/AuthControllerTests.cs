@@ -283,6 +283,36 @@ public class AuthControllerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task Refresh_WithoutToken_Returns400WithModelStateError()
+    {
+        var response = await _client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest
+        {
+            RefreshToken = ""
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.True(root.TryGetProperty("errors", out var errors));
+        Assert.True(errors.TryGetProperty("refreshToken", out _), "ModelState errors must mention the RefreshToken field");
+    }
+
+    [Fact]
+    public async Task Refresh_WithWhitespaceToken_Returns400WithModelStateError()
+    {
+        var response = await _client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest
+        {
+            RefreshToken = "   "
+        });
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.True(root.TryGetProperty("errors", out var errors));
+        Assert.True(errors.TryGetProperty("refreshToken", out _), "ModelState errors must mention the RefreshToken field");
+    }
+
+    [Fact]
     public async Task Logout_WithoutToken_Returns400()
     {
         var response = await _client.PostAsJsonAsync("/api/auth/logout", new LogoutRequest

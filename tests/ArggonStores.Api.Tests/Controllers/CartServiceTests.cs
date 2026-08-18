@@ -219,6 +219,11 @@ public class CartServiceTests : IAsyncLifetime
 
         var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.True(root.TryGetProperty("errors", out var errors));
+        Assert.True(errors.TryGetProperty("items", out _), "ModelState errors must mention the Items field");
     }
 
     [Fact]

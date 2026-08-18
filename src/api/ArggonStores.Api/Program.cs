@@ -17,6 +17,7 @@ using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using ArggonStores.Api.HealthChecks;
 using ArggonStores.Api.Middleware;
+using Microsoft.AspNetCore.Diagnostics;
 using ArggonStores.Api.Services;
 using QuestPDF.Infrastructure;
 using ArggonStores.Domain.Configuration;
@@ -95,40 +96,16 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
     options.AddPolicy("LoginPolicy", context =>
-    {
-        var section = context.RequestServices.GetRequiredService<IConfiguration>().GetSection("RateLimiting:Login");
-        var ws = section.GetValue<int>("WindowSeconds");
-        var wm = section.GetValue<int>("WindowMinutes", 15);
-        var pl = section.GetValue<int>("PermitLimit", 5);
-        var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
-
-        return RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = pl,
-                Window = window,
-                QueueLimit = 0
-            });
-    });
+        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Login", 5, 15));
 
     options.AddPolicy("RegisterPolicy", context =>
-    {
-        var section = context.RequestServices.GetRequiredService<IConfiguration>().GetSection("RateLimiting:Register");
-        var ws = section.GetValue<int>("WindowSeconds");
-        var wm = section.GetValue<int>("WindowMinutes", 15);
-        var pl = section.GetValue<int>("PermitLimit", 10);
-        var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Register", 10, 15));
 
-        return RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = pl,
-                Window = window,
-                QueueLimit = 0
-            });
-    });
+    options.AddPolicy("PaymentPreferencePolicy", context =>
+        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "PaymentPreference", 30, 15));
+
+    options.AddPolicy("CartPolicy", context =>
+        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Cart", 60, 15));
 
     options.OnRejected = async (context, cancellationToken) =>
     {
@@ -410,6 +387,14 @@ app.UseExceptionHandler(appBuilder =>
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         context.Response.ContentType = "application/json";
         var traceId = context.TraceIdentifier;
+
+        var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+        if (exception is not null)
+        {
+            var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("GlobalExceptionHandler");
+            logger.LogError(exception, "Unhandled exception processing request {TraceId}", traceId);
+        }
+
         var json = JsonSerializer.Serialize(new
         {
             error = "Internal Server Error",
@@ -484,6 +469,49 @@ app.Run();
 
 public partial class Program
 {
+    private static RateLimitPartition<string> CreateFixedWindowPartition(
+        HttpContext context,
+        IConfiguration config,
+        string sectionName,
+        int defaultPermits,
+        int defaultWindowMinutes)
+    {
+        var section = config.GetSection($"RateLimiting:{sectionName}");
+        var ws = section.GetValue<int>("WindowSeconds");
+        var wm = section.GetValue<int>("WindowMinutes", defaultWindowMinutes);
+        var pl = section.GetValue<int>("PermitLimit", defaultPermits);
+        var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            ResolveClientIp(context),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = pl,
+                Window = window,
+                QueueLimit = 0
+            });
+    }
+
+    private static string ResolveClientIp(HttpContext context)
+    {
+        var forwardedFor = context.Request.Headers["X-Forwarded-For"].ToString();
+        if (!string.IsNullOrWhiteSpace(forwardedFor))
+        {
+            // The trusted ingress (Aspire dev proxy, ACA ingress) appends the client
+            // IP as the LAST value; earlier values are client-controlled and must
+            // not be trusted for partitioning. ToString() joins multi-line header
+            // entries (e.g. two separate header lines) into one comma-separated
+            // value so the last element is the one appended by the ingress.
+            var last = forwardedFor.Split(',').Select(p => p.Trim()).LastOrDefault();
+            if (!string.IsNullOrEmpty(last) && IPAddress.TryParse(last, out var ip))
+            {
+                return ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4().ToString() : ip.ToString();
+            }
+        }
+
+        return context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+    }
+
     private static async Task WriteDetailedResponse(HttpContext context, HealthReport report)
     {
         context.Response.ContentType = "application/json; charset=utf-8";

@@ -4,6 +4,7 @@ using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Store;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace ArggonStores.Tests.Controllers;
@@ -12,7 +13,7 @@ public class MarketplaceSearchControllerTests
 {
     private static MarketplaceController CreateController(Mock<IMarketplaceSearchService> searchService)
     {
-        var controller = new MarketplaceController(searchService.Object)
+        var controller = new MarketplaceController(searchService.Object, NullLogger<MarketplaceController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };

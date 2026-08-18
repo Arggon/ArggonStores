@@ -373,6 +373,11 @@ public class SalesControllerTests : IAsyncLifetime
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.True(root.TryGetProperty("errors", out var errors));
+        Assert.True(errors.TryGetProperty("items", out _), "ModelState errors must mention the Items field");
     }
 
     [Fact]

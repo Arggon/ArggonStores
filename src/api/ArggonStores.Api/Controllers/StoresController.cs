@@ -26,14 +26,22 @@ public class StoresController : ControllerBase
     private readonly IStoreInventoryService _storeInventoryService;
     private readonly IStoreProductPriceService _storeProductPriceService;
     private readonly IStockVersionService _stockVersionService;
+    private readonly ILogger<StoresController> _logger;
 
-    public StoresController(IStoreService storeService, IStoreProductService storeProductService, IStoreInventoryService storeInventoryService, IStoreProductPriceService storeProductPriceService, IStockVersionService stockVersionService)
+    public StoresController(
+        IStoreService storeService,
+        IStoreProductService storeProductService,
+        IStoreInventoryService storeInventoryService,
+        IStoreProductPriceService storeProductPriceService,
+        IStockVersionService stockVersionService,
+        ILogger<StoresController> logger)
     {
         _storeService = storeService;
         _storeProductService = storeProductService;
         _storeInventoryService = storeInventoryService;
         _storeProductPriceService = storeProductPriceService;
         _stockVersionService = stockVersionService;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -75,6 +83,7 @@ public class StoresController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error creating store");
             return BadRequest(ex.Message);
         }
     }
@@ -91,6 +100,7 @@ public class StoresController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error registering store");
             return BadRequest(ex.Message);
         }
     }
@@ -110,6 +120,7 @@ public class StoresController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error updating store {StoreId}", id);
             return BadRequest(ex.Message);
         }
     }
@@ -143,6 +154,7 @@ public class StoresController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error getting products for store {StoreId}", storeId);
             return BadRequest(ex.Message);
         }
     }
@@ -158,6 +170,7 @@ public class StoresController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error selecting products for store {StoreId}", storeId);
             return BadRequest(ex.Message);
         }
     }
@@ -201,6 +214,7 @@ public class StoresController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error updating inventory for store {StoreId} product {ProductId}", storeId, productId);
             return BadRequest(ex.Message);
         }
     }
@@ -225,6 +239,7 @@ public class StoresController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error updating price for store {StoreId} product {ProductId}", storeId, productId);
             return BadRequest(ex.Message);
         }
     }

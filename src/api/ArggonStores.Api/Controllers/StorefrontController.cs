@@ -12,6 +12,7 @@ using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
@@ -138,6 +139,7 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("carts")]
     [AllowAnonymous]
+    [EnableRateLimiting("CartPolicy")]
     public async Task<ActionResult<PublicCartDto>> UpsertCart(
             [FromBody] CreateOrUpdateCartRequest request,
             [FromQuery] string subdomain)
@@ -174,6 +176,7 @@ public class StorefrontController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error upserting cart for subdomain {Subdomain}", subdomain);
             return BadRequest(ex.Message);
         }
     }
@@ -195,6 +198,7 @@ public class StorefrontController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error deleting cart {CartId}", id);
             return BadRequest(ex.Message);
         }
     }
@@ -243,12 +247,14 @@ public class StorefrontController : ControllerBase
 
             return CreatedAtAction(nameof(GetOrderById), new { id = response.Id }, response);
         }
-        catch (CartNotFoundException)
+        catch (CartNotFoundException ex)
         {
+            _logger.LogWarning(ex, "Cart not found creating order for subdomain {Subdomain}", subdomain);
             return NotFound();
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error creating order for subdomain {Subdomain}", subdomain);
             return BadRequest(ex.Message);
         }
     }
@@ -334,13 +340,13 @@ public class StorefrontController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
-            _logger.LogError(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
+            _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
 
             return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex)
         {
-            _logger.LogError(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
+            _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
 
             return BadRequest(ex.Message);
         }
@@ -383,16 +389,19 @@ public class StorefrontController : ControllerBase
             var order = await _orderService.UpdateOrderStatusAsync(id, request.Status, User.GetUserId()?.ToString(), storeId, HttpContext.RequestAborted);
             return Ok(order);
         }
-        catch (OrderNotFoundException)
+        catch (OrderNotFoundException ex)
         {
+            _logger.LogWarning(ex, "Order {OrderId} not found when updating status", id);
             return NotFound();
         }
         catch (InvalidStatusException ex)
         {
+            _logger.LogWarning(ex, "Invalid status transition for order {OrderId}", id);
             return BadRequest(ex.Message);
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error updating status for order {OrderId}", id);
             return BadRequest(ex.Message);
         }
     }

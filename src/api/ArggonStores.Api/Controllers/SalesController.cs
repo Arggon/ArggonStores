@@ -9,6 +9,7 @@ using ArggonStores.Shared;
 using ArggonStores.Domain.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -41,11 +42,6 @@ public class SalesController : ControllerBase
     [HttpPost]
     public async Task<ActionResult<SaleResponse>> CreateSale([FromBody] CreateSaleRequest request)
     {
-        if (request.Items.Count == 0)
-        {
-            return BadRequest("At least one item is required.");
-        }
-
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
@@ -73,10 +69,12 @@ public class SalesController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error creating sale for store {StoreId}", storeId);
             return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex) when (ex.Message == "The product stock was modified by another transaction. Please try again.")
         {
+            _logger.LogWarning(ex, "Stock conflict creating sale for store {StoreId}", storeId);
             return Conflict(ex.Message);
         }
     }
@@ -151,9 +149,6 @@ public class SalesController : ControllerBase
     [HttpPost("receipt-preview")]
     public async Task<ActionResult> PreviewReceiptPdf([FromBody] CreateSaleRequest request)
     {
-        if (request.Items.Count == 0)
-            return BadRequest("At least one item is required.");
-
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
@@ -172,6 +167,7 @@ public class SalesController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error generating receipt preview for store {StoreId}", storeId);
             return BadRequest(ex.Message);
         }
     }
@@ -223,10 +219,12 @@ public class SalesController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error voiding sale {SaleId}", id);
             return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex) when (ex.Message == "The product stock was modified by another transaction. Please try again.")
         {
+            _logger.LogWarning(ex, "Stock conflict voiding sale {SaleId}", id);
             return Conflict(ex.Message);
         }
     }
@@ -237,11 +235,6 @@ public class SalesController : ControllerBase
         if (!_posSettings.MercadoPago.Enabled)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
-        }
-
-        if (request.Items.Count == 0)
-        {
-            return BadRequest(new CardPaymentResponse { Success = false, ErrorMessage = "At least one item is required." });
         }
 
         var storeId = User.GetStoreId();
@@ -268,13 +261,7 @@ public class SalesController : ControllerBase
 
         if (!success)
         {
-            return Ok(new CardPaymentResponse
-            {
-                Success = false,
-                PaymentId = paymentId,
-                StatusDetail = statusDetail,
-                ErrorMessage = errorMessage
-            });
+            return UnprocessableEntity(UnprocessablePaymentProblem(errorMessage, paymentId, statusDetail));
         }
 
         try
@@ -291,7 +278,7 @@ public class SalesController : ControllerBase
 
             if (result is null)
             {
-                return Ok(new CardPaymentResponse { Success = false, ErrorMessage = "Could not create sale." });
+                return UnprocessableEntity(UnprocessablePaymentProblem("Could not create sale.", paymentId, statusDetail));
             }
 
             return Ok(new CardPaymentResponse
@@ -304,16 +291,42 @@ public class SalesController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
-            return Ok(new CardPaymentResponse { Success = false, ErrorMessage = ex.Message, PaymentId = paymentId, StatusDetail = statusDetail });
+            _logger.LogWarning(ex, "Error creating sale from card payment for store {StoreId}", storeId);
+            return UnprocessableEntity(UnprocessablePaymentProblem(ex.Message, paymentId, statusDetail));
         }
         catch (InvalidOperationException ex) when (ex.Message == "The product stock was modified by another transaction. Please try again.")
         {
+            _logger.LogWarning(ex, "Stock conflict processing card payment for store {StoreId}", storeId);
             return Conflict(ex.Message);
         }
     }
 
+    private static ProblemDetails UnprocessablePaymentProblem(string? detail, long? paymentId, string? statusDetail)
+    {
+        var problem = new ProblemDetails
+        {
+            Title = "Unprocessable Entity",
+            Type = "about:blank",
+            Detail = detail,
+            Status = StatusCodes.Status422UnprocessableEntity
+        };
+
+        if (paymentId is not null)
+        {
+            problem.Extensions["paymentId"] = paymentId;
+        }
+
+        if (statusDetail is not null)
+        {
+            problem.Extensions["statusDetail"] = statusDetail;
+        }
+
+        return problem;
+    }
+
     [HttpPost("payment-preference")]
     [Authorize]
+    [EnableRateLimiting("PaymentPreferencePolicy")]
     public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference([FromBody] PaymentPreferenceRequest request)
     {
         if (!_posSettings.MercadoPago.Enabled)
@@ -345,12 +358,12 @@ public class SalesController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
-            _logger.LogError(ex, "Error creating POS payment preference for user {UserId}", cashierId);
+            _logger.LogWarning(ex, "Error creating POS payment preference for user {UserId}", cashierId);
             return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex)
         {
-            _logger.LogError(ex, "Error creating POS payment preference for user {UserId}", cashierId);
+            _logger.LogWarning(ex, "Error creating POS payment preference for user {UserId}", cashierId);
             return BadRequest(ex.Message);
         }
     }

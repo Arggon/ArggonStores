@@ -8,10 +8,12 @@ namespace ArggonStores.Api.Controllers;
 public class PublicController : ControllerBase
 {
     private readonly IStoreService _storeService;
+    private readonly ILogger<PublicController> _logger;
 
-    public PublicController(IStoreService storeService)
+    public PublicController(IStoreService storeService, ILogger<PublicController> logger)
     {
         _storeService = storeService;
+        _logger = logger;
     }
 
     [HttpGet("{subdomain}")]

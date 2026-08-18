@@ -1,6 +1,7 @@
 using System.Net;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Shared.Payment;
+using ArggonStores.Shared.Sales;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text;
@@ -93,7 +94,14 @@ public class DisabledMercadoPagoTests : IAsyncLifetime
             Installments = 1,
             Amount = 3.99m,
             ExternalId = Guid.NewGuid(),
-            Items = []
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = ProductId,
+                    Quantity = 1m
+                }
+            ]
         };
 
         var response = await _client.PostAsJsonAsync("/api/sales/card-payment", request);

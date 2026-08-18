@@ -12,10 +12,12 @@ namespace ArggonStores.Api.Controllers;
 public class MarketplaceController : ControllerBase
 {
     private readonly IMarketplaceSearchService _searchService;
+    private readonly ILogger<MarketplaceController> _logger;
 
-    public MarketplaceController(IMarketplaceSearchService searchService)
+    public MarketplaceController(IMarketplaceSearchService searchService, ILogger<MarketplaceController> logger)
     {
         _searchService = searchService;
+        _logger = logger;
     }
 
     [HttpGet("search")]

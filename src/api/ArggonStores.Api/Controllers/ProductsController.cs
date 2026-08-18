@@ -19,12 +19,18 @@ public class ProductsController : ControllerBase
     private readonly IProductService _productService;
     private readonly IStoreProductService _storeProductService;
     private readonly IStoreProductPriceService _storeProductPriceService;
+    private readonly ILogger<ProductsController> _logger;
 
-    public ProductsController(IProductService productService, IStoreProductService storeProductService, IStoreProductPriceService storeProductPriceService)
+    public ProductsController(
+        IProductService productService,
+        IStoreProductService storeProductService,
+        IStoreProductPriceService storeProductPriceService,
+        ILogger<ProductsController> logger)
     {
         _productService = productService;
         _storeProductService = storeProductService;
         _storeProductPriceService = storeProductPriceService;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -82,6 +88,7 @@ public class ProductsController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error creating product for store {StoreId}", User.GetStoreId());
             return BadRequest(ex.Message);
         }
     }
@@ -105,6 +112,7 @@ public class ProductsController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error updating product {ProductId} for store {StoreId}", id, User.GetStoreId());
             return BadRequest(ex.Message);
         }
     }

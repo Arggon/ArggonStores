@@ -4,6 +4,7 @@ using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Products;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace ArggonStores.Tests.Controllers;
@@ -15,7 +16,8 @@ public class ProductsCatalogControllerTests
         var controller = new ProductsController(
             productService.Object,
             new Mock<IStoreProductService>().Object,
-            new Mock<IStoreProductPriceService>().Object)
+            new Mock<IStoreProductPriceService>().Object,
+            NullLogger<ProductsController>.Instance)
         {
             ControllerContext = new ControllerContext { HttpContext = new DefaultHttpContext() }
         };

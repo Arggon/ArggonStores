@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace ArggonStores.Shared.Store;
 
 public record StoreDto
@@ -46,7 +48,11 @@ public record PublicStoreDto
 
 public record CreateStoreDto
 {
+    [Required]
+    [RegularExpression(@".*\S.*")]
     public string Name { get; set; } = string.Empty;
+    [Required]
+    [RegularExpression(@".*\S.*")]
     public string Address { get; set; } = string.Empty;
     public string? Phone { get; set; }
     public string? Email { get; set; }
@@ -55,8 +61,14 @@ public record CreateStoreDto
     public string? FooterMessage { get; set; }
     public double? Latitude { get; set; }
     public double? Longitude { get; set; }
+    [Required]
+    [RegularExpression(@".*\S.*")]
     public string Subdomain { get; set; } = string.Empty;
+    [Required]
+    [RegularExpression(@".*\S.*")]
     public string? OwnerUsername { get; set; }
+    [Required]
+    [RegularExpression(@".*\S.*")]
     public string? OwnerPassword { get; set; }
 }
 

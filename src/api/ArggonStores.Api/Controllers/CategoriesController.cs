@@ -10,10 +10,12 @@ namespace ArggonStores.Api.Controllers;
 public class CategoriesController : ControllerBase
 {
     private readonly ICategoryService _categoryService;
+    private readonly ILogger<CategoriesController> _logger;
 
-    public CategoriesController(ICategoryService categoryService)
+    public CategoriesController(ICategoryService categoryService, ILogger<CategoriesController> logger)
     {
         _categoryService = categoryService;
+        _logger = logger;
     }
 
     /// <summary>
@@ -40,6 +42,7 @@ public class CategoriesController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Error creating category");
             return BadRequest(ex.Message);
         }
     }
@@ -74,6 +77,7 @@ public class CategoriesController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Error updating category {CategoryId}", id);
             return BadRequest(ex.Message);
         }
     }

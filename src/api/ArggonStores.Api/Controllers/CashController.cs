@@ -15,13 +15,16 @@ public class CashController : ControllerBase
 {
     private readonly ICashShiftService _cashShiftService;
     private readonly IUserRepository _userRepository;
+    private readonly ILogger<CashController> _logger;
 
     public CashController(
         ICashShiftService cashShiftService,
-        IUserRepository userRepository)
+        IUserRepository userRepository,
+        ILogger<CashController> logger)
     {
         _cashShiftService = cashShiftService;
         _userRepository = userRepository;
+        _logger = logger;
     }
 
     private async Task<Guid?> GetCurrentUserStoreIdAsync()
@@ -58,10 +61,12 @@ public class CashController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error starting cash shift");
             return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex)
         {
+            _logger.LogWarning(ex, "Error starting cash shift");
             return BadRequest(ex.Message);
         }
     }
@@ -78,10 +83,12 @@ public class CashController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error ending cash shift");
             return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex)
         {
+            _logger.LogWarning(ex, "Error ending cash shift");
             return BadRequest(ex.Message);
         }
     }
@@ -98,10 +105,12 @@ public class CashController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error processing cash shift pay-in");
             return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex)
         {
+            _logger.LogWarning(ex, "Error processing cash shift pay-in");
             return BadRequest(ex.Message);
         }
     }
@@ -118,10 +127,12 @@ public class CashController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error processing cash shift pay-out");
             return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex)
         {
+            _logger.LogWarning(ex, "Error processing cash shift pay-out");
             return BadRequest(ex.Message);
         }
     }
@@ -165,8 +176,9 @@ public class CashController : ControllerBase
             if (result == null) return NotFound();
             return Ok(result);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
+            _logger.LogWarning(ex, "Unauthorized access to shift report {ShiftId}", id);
             return StatusCode(StatusCodes.Status403Forbidden);
         }
     }

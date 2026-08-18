@@ -15,15 +15,18 @@ public class AuthController : ControllerBase
     private readonly IAuthService _authService;
     private readonly IRefreshTokenService _refreshTokenService;
     private readonly IUserRepository _userRepository;
+    private readonly ILogger<AuthController> _logger;
 
     public AuthController(
         IAuthService authService,
         IRefreshTokenService refreshTokenService,
-        IUserRepository userRepository)
+        IUserRepository userRepository,
+        ILogger<AuthController> logger)
     {
         _authService = authService;
         _refreshTokenService = refreshTokenService;
         _userRepository = userRepository;
+        _logger = logger;
     }
 
     [EnableRateLimiting("LoginPolicy")]
@@ -43,9 +46,6 @@ public class AuthController : ControllerBase
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request)
     {
-        if (string.IsNullOrEmpty(request.RefreshToken))
-            return BadRequest(new { error = "Refresh token required" });
-
         var result = await _refreshTokenService.ValidateAndRotateAsync(request.RefreshToken, null, HttpContext.RequestAborted);
         if (result == null)
             return Unauthorized(new { error = "Invalid refresh token" });
@@ -75,9 +75,6 @@ public class AuthController : ControllerBase
     [HttpPost("logout")]
     public async Task<IActionResult> Logout([FromBody] LogoutRequest request)
     {
-        if (string.IsNullOrEmpty(request.RefreshToken))
-            return BadRequest(new { error = "Refresh token required" });
-
         await _refreshTokenService.RevokeAsync(request.RefreshToken, HttpContext.RequestAborted);
         return Ok();
     }
