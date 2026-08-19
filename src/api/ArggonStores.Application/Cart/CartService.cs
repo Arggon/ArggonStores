@@ -70,15 +70,12 @@ public class CartService : ICartService
 
         if (request.CartId.HasValue)
         {
-            var existingCart = await _cartRepository.GetWithItemsAsync(request.CartId.Value, cancellationToken);
+            var existingCart = await _cartRepository.GetWithItemsTrackingAsync(request.CartId.Value, cancellationToken);
 
             if (existingCart is null || existingCart.StoreId != storeId)
                 return UpsertCartResult.NotFound();
 
-            await _cartRepository.DeleteCartItemsRawAsync(request.CartId.Value, cancellationToken);
-
-            cart = new EcommerceCart(request.CartId.Value, storeId, existingCart.CreatedAt);
-            _cartRepository.Update(cart);
+            cart = existingCart;
             created = false;
         }
         else
@@ -132,6 +129,12 @@ public class CartService : ICartService
                 lineTaxTotal,
                 lineTotal));
         }
+
+        // Stage the replacement only after all validation passed: the cart still
+        // holds its previous items here (the collection is replaced below), so a
+        // failed upsert never stages or persists any mutation.
+        if (!created)
+            await _cartRepository.RemoveItems(cart.Items, cancellationToken);
 
         cart.SetTotals(
             Money.Round(subtotal),

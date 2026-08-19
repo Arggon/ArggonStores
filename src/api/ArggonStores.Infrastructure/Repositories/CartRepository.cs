@@ -19,6 +19,13 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
     }
 
+    public async Task<EcommerceCart?> GetWithItemsTrackingAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return await _context.EcommerceCarts
+            .Include(c => c.Items)
+            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+    }
+
     public async Task<List<EcommerceCart>> GetByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
         return await _context.EcommerceCarts
@@ -27,11 +34,10 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task DeleteCartItemsRawAsync(Guid cartId, CancellationToken cancellationToken = default)
+    public Task RemoveItems(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default)
     {
-        await _context.EcommerceCartItems
-            .Where(i => i.EcommerceCartId == cartId)
-            .ExecuteDeleteAsync(cancellationToken);
+        _context.EcommerceCartItems.RemoveRange(items);
+        return Task.CompletedTask;
     }
 
     public Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default)

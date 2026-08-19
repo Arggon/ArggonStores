@@ -129,6 +129,40 @@ public class CartServicePostgreSqlTests : IAsyncLifetime
         Assert.Equal(13.17m, updatedCart.Total);
     }
 
+    [Fact]
+    public async Task UpsertCart_UpdateInsufficientStock_KeepsPreviousItems()
+    {
+        var createRequest = new CreateOrUpdateCartRequest
+        {
+            CustomerEmail = "atomic@example.com",
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
+        };
+
+        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var createdCart = await createResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
+        Assert.NotNull(createdCart);
+
+        var updateRequest = new CreateOrUpdateCartRequest
+        {
+            CartId = createdCart.Id,
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 6m }]
+        };
+
+        var updateResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", updateRequest);
+
+        Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
+
+        var fetchedCart = await _client.GetFromJsonAsync<PublicCartDto>($"/api/storefront/carts/{createdCart.Id}?subdomain={StoreSubdomain}", JsonOptions);
+        Assert.NotNull(fetchedCart);
+        var item = Assert.Single(fetchedCart.Items);
+        Assert.Equal(ProductMilkId, item.ProductId);
+        Assert.Equal(1m, item.Quantity);
+        Assert.Equal(createdCart.SubTotal, fetchedCart.SubTotal);
+        Assert.Equal(createdCart.TaxTotal, fetchedCart.TaxTotal);
+        Assert.Equal(createdCart.Total, fetchedCart.Total);
+    }
+
     // ── Seed ─────────────────────────────────────────────────────────
 
     private static async Task SeedTestDataAsync(PosDbContext context)

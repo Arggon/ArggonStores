@@ -108,6 +108,7 @@ public class CartServiceUnitTests
         Assert.Equal(24.20m, item.LineTotal);
 
         cartRepo.Verify(r => r.AddAsync(It.IsAny<EcommerceCart>(), It.IsAny<CancellationToken>()), Times.Once);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Never);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -300,7 +301,7 @@ public class CartServiceUnitTests
         var service = CreateService(out var cartRepo, out _, out _, out _, out _);
 
         cartRepo
-            .Setup(r => r.GetWithItemsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetWithItemsTrackingAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((EcommerceCart?)null);
 
         var request = new CreateOrUpdateCartRequest
@@ -314,7 +315,7 @@ public class CartServiceUnitTests
         Assert.False(result.Found);
         Assert.False(result.Created);
         Assert.Null(result.Cart);
-        cartRepo.Verify(r => r.DeleteCartItemsRawAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -325,7 +326,7 @@ public class CartServiceUnitTests
         var cartId = Guid.NewGuid();
         var foreignCart = new EcommerceCart(cartId, OtherStoreId, DateTime.UtcNow);
         cartRepo
-            .Setup(r => r.GetWithItemsAsync(cartId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetWithItemsTrackingAsync(cartId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(foreignCart);
 
         var request = new CreateOrUpdateCartRequest
@@ -339,7 +340,7 @@ public class CartServiceUnitTests
         Assert.False(result.Found);
         Assert.False(result.Created);
         Assert.Null(result.Cart);
-        cartRepo.Verify(r => r.DeleteCartItemsRawAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     [Fact]
@@ -350,7 +351,7 @@ public class CartServiceUnitTests
         var cartId = Guid.NewGuid();
         var existingCart = new EcommerceCart(cartId, StoreId, DateTime.UtcNow.AddDays(-1));
         cartRepo
-            .Setup(r => r.GetWithItemsAsync(cartId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetWithItemsTrackingAsync(cartId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existingCart);
 
         var product = BuildProduct(ProductId);
@@ -377,11 +378,47 @@ public class CartServiceUnitTests
         Assert.Equal(36.30m, result.Cart.Total);
         Assert.Equal("update@example.com", result.Cart.CustomerEmail);
 
-        cartRepo.Verify(r => r.DeleteCartItemsRawAsync(cartId, It.IsAny<CancellationToken>()), Times.Once);
-        cartRepo.Verify(r => r.Update(It.IsAny<EcommerceCart>()), Times.Once);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Once);
         cartRepo.Verify(r => r.AddItemsAsync(It.Is<IEnumerable<EcommerceCartItem>>(items => items.Count() == 1), It.IsAny<CancellationToken>()), Times.Once);
         cartRepo.Verify(r => r.AddAsync(It.IsAny<EcommerceCart>(), It.IsAny<CancellationToken>()), Times.Never);
+        cartRepo.Verify(r => r.Update(It.IsAny<EcommerceCart>()), Times.Never);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpsertCart_UpdatePath_InsufficientStock_KeepsPreviousItems()
+    {
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out var unitOfWork);
+
+        var cartId = Guid.NewGuid();
+        var existingCart = new EcommerceCart(cartId, StoreId, DateTime.UtcNow.AddDays(-1));
+        existingCart.Items =
+        [
+            new EcommerceCartItem(Guid.NewGuid(), ProductId, "Milk", $"barcode-{ProductId:N}", 10m, 1m, 0.21m, 10m, 2.10m, 12.10m)
+        ];
+        cartRepo
+            .Setup(r => r.GetWithItemsTrackingAsync(cartId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingCart);
+
+        var product = BuildProduct(ProductId);
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 5m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            CartId = cartId,
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = 6 }]
+        };
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.UpsertCartAsync(request, StoreId));
+        Assert.Equal("Insufficient stock for Milk.", ex.Message);
+
+        cartRepo.Verify(r => r.AddItemsAsync(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+        cartRepo.Verify(r => r.Update(It.IsAny<EcommerceCart>()), Times.Never);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+        unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // ── GetCartByIdAsync & DeleteCartAsync ───────────────────────────
