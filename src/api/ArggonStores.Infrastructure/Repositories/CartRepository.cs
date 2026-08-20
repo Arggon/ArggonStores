@@ -34,15 +34,13 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
             .ToListAsync(cancellationToken);
     }
 
-    public Task RemoveItems(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default)
+    public void RemoveItems(IEnumerable<EcommerceCartItem> items)
     {
         _context.EcommerceCartItems.RemoveRange(items);
-        return Task.CompletedTask;
     }
 
-    public Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default)
+    public async Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default)
     {
-        _context.EcommerceCartItems.AddRange(items);
-        return Task.CompletedTask;
+        await _context.EcommerceCartItems.AddRangeAsync(items, cancellationToken);
     }
 }

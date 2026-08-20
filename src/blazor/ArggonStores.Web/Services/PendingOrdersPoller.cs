@@ -39,11 +39,11 @@ public class PendingOrdersPoller : IPendingOrdersPoller
 
     public event Action? OrdersChanged;
 
-    public Task<IReadOnlyList<EcommerceOrderDto>> GetPendingAsync()
+    public IReadOnlyList<EcommerceOrderDto> GetPending()
     {
         lock (_gate)
         {
-            return Task.FromResult(_snapshot);
+            return _snapshot;
         }
     }
 

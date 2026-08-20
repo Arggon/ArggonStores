@@ -56,10 +56,9 @@ public class ReceiptService : IReceiptService
         return pdf;
     }
 
-    public Task InvalidateCacheAsync(Guid saleId, CancellationToken cancellationToken = default)
+    public void InvalidateCache(Guid saleId)
     {
         _cache.Remove($"receipt-pdf-{saleId}");
-        return Task.CompletedTask;
     }
 
     private static byte[] BuildReceiptPdf(Domain.Entities.Sale sale, Domain.Entities.Store store)

@@ -194,7 +194,7 @@ public class PendingOrdersPollerTest
 
         Assert.True(ok);
         Assert.Equal(1, changed);
-        var snapshot = await poller.GetPendingAsync();
+        var snapshot = poller.GetPending();
         var item = Assert.Single(snapshot);
         Assert.Equal(order.Id, item.Id);
 

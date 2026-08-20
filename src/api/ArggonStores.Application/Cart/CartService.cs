@@ -135,7 +135,7 @@ public class CartService : ICartService
         // holds its previous items here (the collection is replaced below), so a
         // failed upsert never stages or persists any mutation.
         if (!created)
-            await _cartRepository.RemoveItems(cart.Items, cancellationToken);
+            _cartRepository.RemoveItems(cart.Items);
 
         cart.SetTotals(
             Money.Round(subtotal),

@@ -190,15 +190,15 @@
     {
         loadError = !await Poller.RefreshAsync();
         isLoading = false;
-        orders = await Poller.GetPendingAsync();
+        orders = Poller.GetPending();
 
         Poller.OrdersChanged += OnOrdersChanged;
         Poller.Start();
     }
 
-    private async void OnOrdersChanged()
+    private void OnOrdersChanged()
     {
-        orders = await Poller.GetPendingAsync();
+        orders = Poller.GetPending();
         loadError = false;
         StateHasChanged();
     }

@@ -109,7 +109,7 @@ public class CartServiceUnitTests
         Assert.Equal(24.20m, item.LineTotal);
 
         cartRepo.Verify(r => r.AddAsync(It.IsAny<EcommerceCart>(), It.IsAny<CancellationToken>()), Times.Once);
-        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>()), Times.Never);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -316,7 +316,7 @@ public class CartServiceUnitTests
         Assert.False(result.Found);
         Assert.False(result.Created);
         Assert.Null(result.Cart);
-        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>()), Times.Never);
     }
 
     [Fact]
@@ -341,7 +341,7 @@ public class CartServiceUnitTests
         Assert.False(result.Found);
         Assert.False(result.Created);
         Assert.Null(result.Cart);
-        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>()), Times.Never);
     }
 
     [Fact]
@@ -379,7 +379,7 @@ public class CartServiceUnitTests
         Assert.Equal(36.30m, result.Cart.Total);
         Assert.Equal("update@example.com", result.Cart.CustomerEmail);
 
-        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Once);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>()), Times.Once);
         cartRepo.Verify(r => r.AddItemsAsync(It.Is<IEnumerable<EcommerceCartItem>>(items => items.Count() == 1), It.IsAny<CancellationToken>()), Times.Once);
         cartRepo.Verify(r => r.AddAsync(It.IsAny<EcommerceCart>(), It.IsAny<CancellationToken>()), Times.Never);
         cartRepo.Verify(r => r.Update(It.IsAny<EcommerceCart>()), Times.Never);
@@ -418,7 +418,7 @@ public class CartServiceUnitTests
 
         cartRepo.Verify(r => r.AddItemsAsync(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Never);
         cartRepo.Verify(r => r.Update(It.IsAny<EcommerceCart>()), Times.Never);
-        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>()), Times.Never);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
