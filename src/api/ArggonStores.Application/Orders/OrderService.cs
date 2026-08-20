@@ -280,11 +280,9 @@ public class OrderService : IOrderService
 
             foreach (var item in order.Items)
             {
-                if (inventoryByProduct!.TryGetValue(item.ProductId, out var inventory))
-                {
-                    inventory.DeductStock(item.Quantity);
-                    _storeInventoryRepository.Update(inventory);
-                }
+                var inventory = inventoryByProduct[item.ProductId];
+                inventory.DeductStock(item.Quantity);
+                _storeInventoryRepository.Update(inventory);
             }
 
             await _saleService.CreateSaleFromOrderAsync(order, processedByUserId, cancellationToken);
