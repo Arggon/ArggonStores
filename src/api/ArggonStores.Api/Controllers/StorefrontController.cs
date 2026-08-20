@@ -177,6 +177,8 @@ public class StorefrontController : ControllerBase
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error upserting cart for subdomain {Subdomain}", subdomain);
+            if (ex.Message.Contains("modified by another operation"))
+                return Conflict(ex.Message);
             return BadRequest(ex.Message);
         }
     }

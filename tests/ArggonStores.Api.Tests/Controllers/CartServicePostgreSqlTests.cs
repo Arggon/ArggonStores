@@ -163,6 +163,51 @@ public class CartServicePostgreSqlTests : IAsyncLifetime
         Assert.Equal(createdCart.Total, fetchedCart.Total);
     }
 
+    [Fact]
+    public async Task UpsertCart_ConcurrentUpserts_OneSucceedsOneFails()
+    {
+        var createRequest = new CreateOrUpdateCartRequest
+        {
+            CustomerEmail = "concurrent@example.com",
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
+        };
+
+        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var createdCart = await createResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
+        Assert.NotNull(createdCart);
+
+        var requestX = new CreateOrUpdateCartRequest
+        {
+            CartId = createdCart.Id,
+            CustomerEmail = "concurrent@example.com",
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 2m }]
+        };
+
+        var requestY = new CreateOrUpdateCartRequest
+        {
+            CartId = createdCart.Id,
+            CustomerEmail = "concurrent@example.com",
+            Items = [new CartLineRequest { ProductId = ProductBreadId, Quantity = 1m }]
+        };
+
+        var taskX = _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", requestX);
+        var taskY = _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", requestY);
+
+        await Task.WhenAll(taskX, taskY);
+
+        var responseX = await taskX;
+        var responseY = await taskY;
+
+        var statuses = new[] { responseX.StatusCode, responseY.StatusCode };
+        Assert.Contains(HttpStatusCode.OK, statuses);
+        Assert.Contains(HttpStatusCode.Conflict, statuses);
+
+        var fetchedCart = await _client.GetFromJsonAsync<PublicCartDto>($"/api/storefront/carts/{createdCart.Id}?subdomain={StoreSubdomain}", JsonOptions);
+        Assert.NotNull(fetchedCart);
+        Assert.Single(fetchedCart.Items);
+    }
+
     // ── Seed ─────────────────────────────────────────────────────────
 
     private static async Task SeedTestDataAsync(PosDbContext context)

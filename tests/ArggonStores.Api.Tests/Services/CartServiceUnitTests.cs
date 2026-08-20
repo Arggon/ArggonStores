@@ -5,6 +5,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Products;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 
 namespace ArggonStores.Tests.Services;
@@ -419,6 +420,38 @@ public class CartServiceUnitTests
         cartRepo.Verify(r => r.Update(It.IsAny<EcommerceCart>()), Times.Never);
         cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Never);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpsertCart_ConcurrencyConflict_ThrowsDomainValidationException()
+    {
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out var unitOfWork);
+
+        var cartId = Guid.NewGuid();
+        var existingCart = new EcommerceCart(cartId, StoreId, DateTime.UtcNow.AddDays(-1));
+        cartRepo
+            .Setup(r => r.GetWithItemsTrackingAsync(cartId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingCart);
+
+        var product = BuildProduct(ProductId);
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 100m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        unitOfWork
+            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("Concurrency conflict"));
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            CartId = cartId,
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = 1 }]
+        };
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.UpsertCartAsync(request, StoreId));
+
+        Assert.Equal("The cart was modified by another operation. Please try again.", ex.Message);
     }
 
     // ── GetCartByIdAsync & DeleteCartAsync ───────────────────────────

@@ -4,6 +4,7 @@ using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Exceptions;
+using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Application.Cart;
 
@@ -151,7 +152,14 @@ public class CartService : ICartService
         if (!created)
             await _cartRepository.AddItemsAsync(cartItems, cancellationToken);
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new DomainValidationException("The cart was modified by another operation. Please try again.");
+        }
 
         return new UpsertCartResult(MapCart(cart), created, true);
     }
