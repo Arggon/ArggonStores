@@ -8,7 +8,7 @@ namespace ArggonStores.Web.Services;
 
 public class CartState : ICartState
 {
-    private readonly IJSInProcessRuntime _jsRuntime;
+    private readonly IJSRuntime _jsRuntime;
     private const string StorageKey = "pos_cart";
     private List<CartItem> _items = new();
 
@@ -18,7 +18,7 @@ public class CartState : ICartState
 
     public CartState(IJSRuntime jsRuntime)
     {
-        _jsRuntime = (IJSInProcessRuntime)jsRuntime;
+        _jsRuntime = jsRuntime;
     }
 
     public async Task InitializeAsync()

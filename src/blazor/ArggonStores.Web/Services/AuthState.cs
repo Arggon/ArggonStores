@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using ArggonStores.Shared.Auth;
+using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.JSInterop;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -9,13 +10,14 @@ namespace ArggonStores.Web.Services;
 
 public class AuthState : IAuthState
 {
-    private readonly IJSInProcessRuntime _jsRuntime;
+    private readonly IJSRuntime _jsRuntime;
     private readonly HttpClient _httpClient;
     private readonly IBroadcastChannelService _broadcastChannel;
     private readonly NavigationManager _navigation;
     private readonly IQueryCacheService _queryCache;
     private Timer? _refreshTimer;
     private Action<string>? _onBroadcastMessage;
+    private static readonly JsonWebTokenHandler _jwtHandler = new();
 
     public UserDto? User { get; private set; }
     public string? AccessToken { get; set; }
@@ -27,7 +29,7 @@ public class AuthState : IAuthState
 
     public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, IBroadcastChannelService broadcastChannel, NavigationManager navigation, IQueryCacheService queryCache)
     {
-        _jsRuntime = (IJSInProcessRuntime)jsRuntime;
+        _jsRuntime = jsRuntime;
         _httpClient = httpClient;
         _broadcastChannel = broadcastChannel;
         _navigation = navigation;
@@ -227,23 +229,10 @@ public class AuthState : IAuthState
 
         try
         {
-            var parts = AccessToken.Split('.');
-            if (parts.Length != 3) return TimeSpan.FromHours(6);
-            var payload = parts[1];
-            var padding = (payload.Length % 4) switch
+            var token = _jwtHandler.ReadJsonWebToken(AccessToken);
+            var expDate = token.ValidTo;
+            if (expDate != DateTime.MinValue)
             {
-                2 => "==",
-                3 => "=",
-                _ => ""
-            };
-            var base64 = (payload + padding).Replace('-', '+').Replace('_', '/');
-            var jsonBytes = Convert.FromBase64String(base64);
-            var json = System.Text.Encoding.UTF8.GetString(jsonBytes);
-            var claims = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>(json);
-
-            if (claims != null && claims.TryGetValue("exp", out var expElement) && expElement.TryGetInt64(out var expUnix))
-            {
-                var expDate = DateTimeOffset.FromUnixTimeSeconds(expUnix).UtcDateTime;
                 var remaining = expDate - DateTime.UtcNow;
                 if (remaining > TimeSpan.Zero)
                 {
