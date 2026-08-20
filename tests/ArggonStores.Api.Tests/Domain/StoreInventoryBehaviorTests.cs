@@ -1,5 +1,8 @@
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Infrastructure.Data;
+using ArggonStores.Infrastructure.Repositories;
+using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Domain;
 
@@ -126,5 +129,111 @@ public class StoreInventoryBehaviorTests
 
         Assert.Equal(0m, inventory.Stock);
         Assert.Equal(0, inventory.MinStock);
+    }
+
+    [Fact]
+    public void Update_WithTrackedTwin_MergesStockAndMarksModified()
+    {
+        var dbName = $"StoreInventoryUpdate_Merge_{Guid.NewGuid()}";
+        using var context = CreateContext(dbName);
+
+        var storeId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
+
+        context.StoreInventories.Add(inventory);
+        context.SaveChanges();
+
+        context.Entry(inventory).State = EntityState.Detached;
+
+        var twin = new StoreInventory(inventory.Id, storeId, productId, 80m, 5, DateTime.UtcNow);
+
+        var repo = new StoreInventoryRepository(context);
+        var originalRowVersion = inventory.RowVersion;
+
+        repo.Update(twin);
+
+        var tracked = context.StoreInventories.Local.First(si => si.Id == inventory.Id);
+        Assert.Equal(80m, tracked.Stock);
+        Assert.Equal(5, tracked.MinStock);
+        Assert.Equal(EntityState.Modified, context.Entry(tracked).State);
+        Assert.Equal(originalRowVersion, tracked.RowVersion);
+    }
+
+    [Fact]
+    public async Task Update_WithTrackedTwin_PersistsMergedStockAfterSave()
+    {
+        var dbName = $"StoreInventoryUpdate_Persist_{Guid.NewGuid()}";
+        await using var context = CreateContext(dbName);
+
+        var storeId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
+
+        context.StoreInventories.Add(inventory);
+        await context.SaveChangesAsync();
+
+        context.Entry(inventory).State = EntityState.Detached;
+
+        var twin = new StoreInventory(inventory.Id, storeId, productId, 80m, 5, DateTime.UtcNow);
+
+        var repo = new StoreInventoryRepository(context);
+        repo.Update(twin);
+
+        await context.SaveChangesAsync();
+
+        await using var verifyContext = CreateContext(dbName);
+        var persisted = await verifyContext.StoreInventories.FindAsync(inventory.Id);
+
+        Assert.NotNull(persisted);
+        Assert.Equal(80m, persisted.Stock);
+        Assert.Equal(5, persisted.MinStock);
+    }
+
+    [Fact]
+    public void Update_SameReference_DelegatesToBaseUpdate()
+    {
+        var dbName = $"StoreInventoryUpdate_SameRef_{Guid.NewGuid()}";
+        using var context = CreateContext(dbName);
+
+        var storeId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
+
+        context.StoreInventories.Add(inventory);
+        context.SaveChanges();
+
+        var repo = new StoreInventoryRepository(context);
+        repo.Update(inventory);
+
+        var entry = context.Entry(inventory);
+        Assert.Equal(EntityState.Modified, entry.State);
+    }
+
+    [Fact]
+    public void Update_NoTrackedTwin_DelegatesToBaseUpdate()
+    {
+        var dbName = $"StoreInventoryUpdate_NoTwin_{Guid.NewGuid()}";
+        using var context = CreateContext(dbName);
+
+        var storeId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
+
+        var repo = new StoreInventoryRepository(context);
+        repo.Update(inventory);
+
+        var entry = context.Entry(inventory);
+        Assert.Equal(EntityState.Modified, entry.State);
+    }
+
+    private static PosDbContext CreateContext(string dbName)
+    {
+        var options = new DbContextOptionsBuilder<PosDbContext>()
+            .UseInMemoryDatabase(dbName)
+            .Options;
+        var context = new PosDbContext(options);
+        context.Database.EnsureCreated();
+        return context;
     }
 }
