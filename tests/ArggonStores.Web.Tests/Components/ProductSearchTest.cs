@@ -359,9 +359,9 @@ public class ProductSearchTest : BunitContext
             () => Assert.Contains("Test Product", cut.Markup),
             timeout: TimeSpan.FromMilliseconds(2000));
 
-        cut.Find("button").Click();
+        cut.WaitForElement("button[data-testid^=\"product-result-\"]", TimeSpan.FromMilliseconds(2000)).Click();
 
-        Assert.NotNull(selectedProduct);
+        cut.WaitForAssertion(() => Assert.NotNull(selectedProduct), timeout: TimeSpan.FromMilliseconds(2000));
     }
 
     [Fact]
@@ -384,9 +384,9 @@ public class ProductSearchTest : BunitContext
             () => Assert.Contains("Test Product", cut.Markup),
             timeout: TimeSpan.FromMilliseconds(2000));
 
-        cut.Find("button").Click();
+        cut.WaitForElement("button[data-testid^=\"product-result-\"]", TimeSpan.FromMilliseconds(2000)).Click();
 
-        Assert.NotNull(selectedProduct);
+        cut.WaitForAssertion(() => Assert.NotNull(selectedProduct), timeout: TimeSpan.FromMilliseconds(2000));
     }
 
     [Fact]

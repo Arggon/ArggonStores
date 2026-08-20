@@ -10,6 +10,7 @@ using QRCoder;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
 using QuestPDF.Infrastructure;
+using System.Globalization;
 
 namespace ArggonStores.Application.Stores;
 
@@ -134,7 +135,7 @@ public class ReceiptService : IReceiptService
                             if (item.Weight.HasValue)
                                 desc += $" {item.Weight.Value}kg";
 
-                            table.Cell().Text(item.Quantity.ToString("0.##")).FontSize(7);
+                            table.Cell().Text(item.Quantity.ToString("0.#", CultureInfo.InvariantCulture)).FontSize(7);
                             table.Cell().AlignLeft().Text(desc).FontSize(7);
                             table.Cell().AlignRight().Text($"${item.UnitPrice:N2}").FontSize(7);
                             table.Cell().AlignRight().Text($"${item.LineTotal:N2}").FontSize(7);

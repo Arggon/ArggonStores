@@ -72,9 +72,9 @@ else
     {
         if (item.Weight.HasValue)
         {
-            return $"{item.Weight.Value}kg × {FormatMoney(item.UnitPrice)}/kg";
+            return $"{Formatting.FormatQuantity(item.Weight.Value, "Weight")} × {FormatMoney(item.UnitPrice)}/kg";
         }
-        return $"×{item.Quantity} @ {FormatMoney(item.UnitPrice)}";
+        return $"×{Formatting.FormatQuantity(item.Quantity, "Unit")} @ {FormatMoney(item.UnitPrice)}";
     }
 
     private static string FormatMoney(decimal value) => $"${value:N2}";

@@ -92,11 +92,11 @@
                         <td class="p-2 lg:p-4 text-sm text-right font-medium @(product.Stock < 10 ? "text-error" : "text-on-surface")" @onclick="() => StartEditStock(product)">
                             @if (editingStockId == product.Id)
                             {
-                                <input type="number" @bind="editStockValue" @onblur="() => SaveStock(product)" @onkeyup="@(e => HandleStockKey(e, product))" class="w-20 px-2 py-1 text-right bg-surface-container rounded border border-primary focus:outline-none" autofocus />
+                                <input type="number" step="@(product.UnitType == "Weight" ? 0.1m : 1m)" @bind="editStockValue" @onblur="() => SaveStock(product)" @onkeyup="@(e => HandleStockKey(e, product))" class="w-20 px-2 py-1 text-right bg-surface-container rounded border border-primary focus:outline-none" autofocus />
                             }
                             else
                             {
-                                <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@product.Stock</span>
+                                <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@Formatting.FormatQuantity(product.Stock, product.UnitType)</span>
                             }
                         </td>
                         <td class="p-2 lg:p-4 text-center">
@@ -252,7 +252,7 @@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseStockModal">
         <div class="glass-modal rounded-2xl border border-outline-variant/20 w-full max-w-sm p-6" @onclick:stopPropagation="true">
             <h3 class="text-lg font-bold mb-4">Editar Stock: @editingStockProduct.Name</h3>
-            <input type="number" min="0" @bind="modalStockValue" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface mb-4 focus:outline-none focus:border-primary/50" />
+            <input type="number" min="0" step="@(editingStockProduct.UnitType == "Weight" ? 0.1m : 1m)" @bind="modalStockValue" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface mb-4 focus:outline-none focus:border-primary/50" />
             <div class="flex gap-3 justify-end">
                 <button type="button" @onclick="CloseStockModal" class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container">Cancelar</button>
                 <button type="button" @onclick="SaveStockFromModal" disabled="@isSavingStock" class="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary/90 disabled:opacity-50">@(isSavingStock ? "Guardando..." : "Guardar")</button>
@@ -455,12 +455,13 @@ protected override async Task OnInitializedAsync()
         {
             try
             {
-                if (editStockValue != product.Stock)
+                var normalizedStock = NormalizeStock(editStockValue, product.UnitType);
+                if (normalizedStock != product.Stock)
                 {
                     var existingMinStock = product.MinStock;
                     var idx = products.IndexOf(product);
-                    await StoreService.UpdateInventoryAsync(Guid.Parse(AuthState.StoreId!), product.Id, new UpdateInventoryDto { Stock = editStockValue, MinStock = existingMinStock });
-                    if (idx >= 0) products[idx] = product with { Stock = editStockValue };
+                    await StoreService.UpdateInventoryAsync(Guid.Parse(AuthState.StoreId!), product.Id, new UpdateInventoryDto { Stock = normalizedStock, MinStock = existingMinStock });
+                    if (idx >= 0) products[idx] = product with { Stock = normalizedStock };
                     ShowToast("Stock actualizado");
                 }
             }
@@ -486,6 +487,9 @@ protected override async Task OnInitializedAsync()
             editingStockId = null;
         }
     }
+
+    private static decimal NormalizeStock(decimal value, string unitType)
+        => unitType == "Weight" ? Math.Round(value, 1, MidpointRounding.AwayFromZero) : Math.Round(value, 0, MidpointRounding.AwayFromZero);
 
     // --- Inline Price Editing ---
     private void StartEditPrice(ProductDto product)
@@ -635,8 +639,9 @@ protected override async Task OnInitializedAsync()
         {
             if (modalStockValue != editingStockProduct.Stock)
             {
-                await StoreService.UpdateInventoryAsync(Guid.Parse(AuthState.StoreId!), editingStockProduct.Id, new UpdateInventoryDto { Stock = modalStockValue, MinStock = editingStockProduct.MinStock });
-                editingStockProduct = editingStockProduct with { Stock = modalStockValue };
+                var normalizedStock = NormalizeStock(modalStockValue, editingStockProduct.UnitType);
+                await StoreService.UpdateInventoryAsync(Guid.Parse(AuthState.StoreId!), editingStockProduct.Id, new UpdateInventoryDto { Stock = normalizedStock, MinStock = editingStockProduct.MinStock });
+                editingStockProduct = editingStockProduct with { Stock = normalizedStock };
                 ShowToast("Stock actualizado");
             }
             CloseStockModal();

@@ -37,7 +37,7 @@
                                 <div class="flex flex-col min-w-0">
                                     <span class="font-semibold truncate">@product.Name</span>
                                     <span class="text-xs mt-0.5 @(product.Stock <= product.MinStock ? "text-secondary" : "text-on-surface-variant")">
-                                        Stock: @product.Stock
+                                        Stock: @Formatting.FormatQuantity(product.Stock, product.UnitType)
                                     </span>
                                 </div>
                                 <div class="flex flex-col items-end gap-1 shrink-0">
