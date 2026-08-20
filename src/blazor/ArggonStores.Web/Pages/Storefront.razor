@@ -213,7 +213,7 @@ else
                                     <span class="text-2xl">@GetProductEmoji(item.Product)</span>
                                     <div class="flex-1 min-w-0">
                                         <p class="text-[0.9375rem] font-medium truncate">@item.Product.Name</p>
-                                        <p class="text-xs text-on-surface-variant">x@item.Quantity</p>
+                                        <p class="text-xs text-on-surface-variant">x@(item.Quantity)</p>
                                     </div>
                                     <span class="font-semibold font-headline text-on-surface">@FormatMoney(item.Product.Price * item.Quantity * (1 + item.Product.TaxRate))</span>
                                 </div>
