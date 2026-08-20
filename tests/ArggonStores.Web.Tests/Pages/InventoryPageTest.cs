@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-public class InventoryPageTest : TestContext
+public class InventoryPageTest : BunitContext
 {
     private readonly Guid _storeId = Guid.NewGuid();
     private readonly Guid _categoryId = Guid.NewGuid();
@@ -76,7 +76,7 @@ public class InventoryPageTest : TestContext
     {
         SetupProducts(MakeProduct(name: "Manzanas", price: 2.5m, stock: 8), MakeProduct(name: "Plátanos", price: 1.2m, stock: 30));
 
-        var cut = RenderComponent<Inventory>();
+        var cut = Render<Inventory>();
 
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
@@ -91,7 +91,7 @@ public class InventoryPageTest : TestContext
     {
         SetupProducts();
 
-        var cut = RenderComponent<Inventory>();
+        var cut = Render<Inventory>();
 
         cut.WaitForAssertion(() => Assert.Empty(cut.FindAll("tbody tr")));
         Assert.DoesNotContain("Manzanas", cut.Markup);
@@ -106,7 +106,7 @@ public class InventoryPageTest : TestContext
             .Setup(s => s.UpdateProductAsync(It.IsAny<Guid>(), It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ProductDetailDto { Id = product.Id });
 
-        var cut = RenderComponent<Inventory>();
+        var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         cut.Find("button[title=\"Editar producto\"]").Click();
@@ -141,7 +141,7 @@ public class InventoryPageTest : TestContext
             .Setup(s => s.AddStoreProductAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
-        var cut = RenderComponent<Inventory>();
+        var cut = Render<Inventory>();
 
         cut.FindAll("button").First(b => b.TextContent.Contains("Agregar Producto")).Click();
         cut.WaitForAssertion(() => Assert.Contains("Catálogo Global de Productos", cut.Markup));

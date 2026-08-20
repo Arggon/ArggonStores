@@ -1,6 +1,6 @@
 namespace ArggonStores.Web.Tests.Components;
 
-public class CheckoutPanelTest : TestContext
+public class CheckoutPanelTest : BunitContext
 {
     private static CartItem MakeItem(decimal price = 10m, int qty = 1, decimal taxRate = 0.21m)
     {
@@ -32,7 +32,7 @@ public class CheckoutPanelTest : TestContext
         var items = new List<CartItem> { MakeItem(price: 10m, qty: 2) };
         var cartState = SetupCart(items);
 
-        var cut = RenderComponent<CheckoutPanel>(p => p
+        var cut = Render<CheckoutPanel>(p => p
             .Add(c => c.CartState, cartState.Object));
 
         Assert.Contains("$20.00", cut.Markup);
@@ -46,7 +46,7 @@ public class CheckoutPanelTest : TestContext
         var items = new List<CartItem>();
         var cartState = SetupCart(items);
 
-        var cut = RenderComponent<CheckoutPanel>(p => p
+        var cut = Render<CheckoutPanel>(p => p
             .Add(c => c.CartState, cartState.Object));
 
         Assert.Contains("$0.00", cut.Markup);
@@ -58,7 +58,7 @@ public class CheckoutPanelTest : TestContext
         var items = new List<CartItem>();
         var cartState = SetupCart(items);
 
-        var cut = RenderComponent<CheckoutPanel>(p => p
+        var cut = Render<CheckoutPanel>(p => p
             .Add(c => c.CartState, cartState.Object));
 
         var button = cut.Find("#pos-pay-now");
@@ -71,7 +71,7 @@ public class CheckoutPanelTest : TestContext
         var items = new List<CartItem> { MakeItem() };
         var cartState = SetupCart(items);
 
-        var cut = RenderComponent<CheckoutPanel>(p => p
+        var cut = Render<CheckoutPanel>(p => p
             .Add(c => c.CartState, cartState.Object));
 
         var button = cut.Find("#pos-pay-now");
@@ -85,7 +85,7 @@ public class CheckoutPanelTest : TestContext
         var items = new List<CartItem> { MakeItem() };
         var cartState = SetupCart(items);
 
-        var cut = RenderComponent<CheckoutPanel>(p => p
+        var cut = Render<CheckoutPanel>(p => p
             .Add(c => c.CartState, cartState.Object)
             .Add(c => c.OnPayClick, EventCallback.Factory.Create(this, () => payClicked = true)));
 
@@ -100,7 +100,7 @@ public class CheckoutPanelTest : TestContext
         var items = new List<CartItem>();
         var cartState = SetupCart(items);
 
-        var cut = RenderComponent<CheckoutPanel>(p => p
+        var cut = Render<CheckoutPanel>(p => p
             .Add(c => c.CartState, cartState.Object));
 
         cartState.VerifyAdd(m => m.OnChange += It.IsAny<Action>(), Times.Once);

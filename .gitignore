@@ -25,6 +25,9 @@ dist/
 # Git worktrees
 .worktrees/
 
+# SDD scratch workspace
+.superpowers/
+
 # JetBrains Rider
 .idea/
 *.sln.DotSettings.user

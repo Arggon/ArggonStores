@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-public class DashboardPageTest : TestContext
+public class DashboardPageTest : BunitContext
 {
     private readonly Mock<IDashboardService> _dashboardService;
 
@@ -44,7 +44,7 @@ public class DashboardPageTest : TestContext
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<DashboardStatsResponse>(MakeStats(), false, false, null, false));
 
-        var cut = RenderComponent<Dashboard>();
+        var cut = Render<Dashboard>();
 
         cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
 
@@ -68,7 +68,7 @@ public class DashboardPageTest : TestContext
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResult<DashboardStatsResponse>.Loading());
 
-        var cut = RenderComponent<Dashboard>();
+        var cut = Render<Dashboard>();
 
         Assert.Contains("animate-spin", cut.Markup);
         Assert.DoesNotContain("Total SKU", cut.Markup);
@@ -81,7 +81,7 @@ public class DashboardPageTest : TestContext
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new Exception("DB error"));
 
-        var cut = RenderComponent<Dashboard>();
+        var cut = Render<Dashboard>();
 
         Assert.Contains("animate-spin", cut.Markup);
         Assert.DoesNotContain("Total SKU", cut.Markup);
@@ -94,7 +94,7 @@ public class DashboardPageTest : TestContext
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<DashboardStatsResponse>(new DashboardStatsResponse(), false, false, null, false));
 
-        var cut = RenderComponent<Dashboard>();
+        var cut = Render<Dashboard>();
 
         cut.WaitForAssertion(() => Assert.Contains("No hay alertas críticas", cut.Markup));
         Assert.Contains("No hay movimientos recientes", cut.Markup);

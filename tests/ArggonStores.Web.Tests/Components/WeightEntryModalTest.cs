@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-public class WeightEntryModalTest : TestContext
+public class WeightEntryModalTest : BunitContext
 {
     private readonly Mock<ICartState> _cartState;
     private readonly Mock<IKeyboardShortcutService> _keyboardShortcutService;
@@ -65,7 +65,7 @@ public class WeightEntryModalTest : TestContext
 
     private IRenderedComponent<WeightEntryModal> RenderModal(decimal stock = 5m, decimal price = 5m, Action<decimal>? onConfirm = null)
     {
-        return RenderComponent<WeightEntryModal>(p => p
+        return Render<WeightEntryModal>(p => p
             .Add(c => c.Show, true)
             .Add(c => c.Product, MakeWeightProduct(stock, price))
             .Add(c => c.OnConfirm, EventCallback.Factory.Create<decimal>(this, d => onConfirm?.Invoke(d))));
@@ -76,7 +76,7 @@ public class WeightEntryModalTest : TestContext
     {
         var product = MakeWeightProduct(stock: 5m);
 
-        var cut = RenderComponent<WeightEntryModal>(p => p
+        var cut = Render<WeightEntryModal>(p => p
             .Add(c => c.Show, true)
             .Add(c => c.Product, product));
 
@@ -92,7 +92,7 @@ public class WeightEntryModalTest : TestContext
             .SetupGet(x => x.Items)
             .Returns(new List<CartItem> { MakeWeightItem(product.Id, weight: 2m, stock: 5m) }.AsReadOnly());
 
-        var cut = RenderComponent<WeightEntryModal>(p => p
+        var cut = Render<WeightEntryModal>(p => p
             .Add(c => c.Show, true)
             .Add(c => c.Product, product));
 
@@ -104,7 +104,7 @@ public class WeightEntryModalTest : TestContext
     {
         var product = MakeWeightProduct(stock: 5m);
 
-        var cut = RenderComponent<WeightEntryModal>(p => p
+        var cut = Render<WeightEntryModal>(p => p
             .Add(c => c.Show, true)
             .Add(c => c.Product, product));
 
@@ -122,7 +122,7 @@ public class WeightEntryModalTest : TestContext
             .SetupGet(x => x.Items)
             .Returns(new List<CartItem> { MakeWeightItem(product.Id, weight: 5m, stock: 5m) }.AsReadOnly());
 
-        var cut = RenderComponent<WeightEntryModal>(p => p
+        var cut = Render<WeightEntryModal>(p => p
             .Add(c => c.Show, true)
             .Add(c => c.Product, product));
 
@@ -136,7 +136,7 @@ public class WeightEntryModalTest : TestContext
     {
         var product = MakeWeightProduct(stock: 5m);
 
-        var cut = RenderComponent<WeightEntryModal>(p => p
+        var cut = Render<WeightEntryModal>(p => p
             .Add(c => c.Show, true)
             .Add(c => c.Product, product));
 

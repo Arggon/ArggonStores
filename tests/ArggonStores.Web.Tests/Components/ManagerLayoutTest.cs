@@ -4,7 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-public class ManagerLayoutTest : TestContext
+public class ManagerLayoutTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
     private readonly Guid _storeId = Guid.NewGuid();
@@ -55,7 +55,7 @@ public class ManagerLayoutTest : TestContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
 
-        var cut = RenderComponent<ManagerLayout>();
+        var cut = Render<ManagerLayout>();
 
         var link = Assert.Single(cut.FindAll($"a[href=\"/marketplace/stores/{Subdomain}\"]"));
         Assert.Contains("Ver Ecommerce", link.TextContent);
@@ -69,11 +69,11 @@ public class ManagerLayoutTest : TestContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: false).Object);
 
-        var cut = RenderComponent<ManagerLayout>();
+        var cut = Render<ManagerLayout>();
 
         Assert.Empty(cut.FindAll("a[href*=\"/marketplace\"]"));
         Assert.NotEmpty(cut.FindAll("a[href=\"/\"]"));
-        Assert.Empty(Services.GetRequiredService<FakeNavigationManager>().History);
+        Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
     }
 
     [Fact]
@@ -84,10 +84,10 @@ public class ManagerLayoutTest : TestContext
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
 
-        var cut = RenderComponent<ManagerLayout>();
+        var cut = Render<ManagerLayout>();
 
         Assert.Empty(cut.FindAll("a[href*=\"/marketplace\"]"));
         Assert.DoesNotContain("Ver Ecommerce", cut.Markup);
-        Assert.Empty(Services.GetRequiredService<FakeNavigationManager>().History);
+        Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
     }
 }

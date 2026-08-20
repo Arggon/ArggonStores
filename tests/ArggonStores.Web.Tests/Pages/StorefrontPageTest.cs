@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-public class StorefrontPageTest : TestContext
+public class StorefrontPageTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
 
@@ -65,7 +65,7 @@ public class StorefrontPageTest : TestContext
     {
         SetupProducts(MakeProduct(name: "Manzanas", price: 2.5m), MakeProduct(name: "Plátanos", price: 1.2m));
 
-        var cut = RenderComponent<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
 
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
@@ -81,7 +81,7 @@ public class StorefrontPageTest : TestContext
         var product = MakeProduct(name: "Manzanas");
         SetupProducts(product);
 
-        var cut = RenderComponent<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         cut.FindAll("button").First(b => b.TextContent.Contains("Agregar")).Click();
@@ -101,7 +101,7 @@ public class StorefrontPageTest : TestContext
         var product = MakeProduct(name: "Manzanas Sin Stock", inStock: false, availableStock: 0);
         SetupProducts(product);
 
-        var cut = RenderComponent<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas Sin Stock", cut.Markup));
 
         Assert.Contains("Agotado", cut.Markup);
