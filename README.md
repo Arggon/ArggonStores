@@ -9,7 +9,7 @@ Grocery POS + e-commerce monorepo: .NET 10 API (Clean Architecture + Aspire), Bl
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------ |
 | **.NET SDK**           | 10.0+   | [dotnet.microsoft.com](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)            |
 | **Docker Desktop**     | Última  | [docker.com](https://www.docker.com/products/docker-desktop/) — habilitar integración WSL2 |
-| **Aspire CLI**         | 13.4.6  | `dotnet tool install -g aspire.cli --version 13.4.6`                                       |
+| **Aspire CLI**         | 13.4.6  | `dotnet tool install -g aspire.cli --version 13.5.0`                                       |
 | **Node.js** (opcional) | 22+     | Solo si modificás Tailwind CSS                                                             |
 
 
