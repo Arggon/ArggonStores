@@ -18,6 +18,6 @@
     "tailwindcss": "^4.2.4"
   },
   "dependencies": {
-    "pdfjs-dist": "^6.1.200"
+    "pdfjs-dist": "^6.2.108"
   }
 }
