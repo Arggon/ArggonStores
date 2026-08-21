@@ -62,6 +62,26 @@ public class DashboardPageTest : BunitContext
     }
 
     [Fact]
+    public void RestockLinks_CarryProductIdInHref()
+    {
+        var stats = MakeStats();
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null, false));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Reabastecer", cut.Markup));
+
+        var links = cut.FindAll("a").Where(a => a.TextContent.Trim() == "Reabastecer").ToList();
+        Assert.Equal(stats.CriticalStockAlerts.Count, links.Count);
+        for (var i = 0; i < links.Count; i++)
+        {
+            Assert.Equal($"/inventory/products?productId={stats.CriticalStockAlerts[i].ProductId}", links[i].GetAttribute("href"));
+        }
+    }
+
+    [Fact]
     public void NoData_ShowsLoadingState()
     {
         _dashboardService

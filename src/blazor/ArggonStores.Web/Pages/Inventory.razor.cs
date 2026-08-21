@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using ArggonStores.Web.Services.Abstractions;
@@ -24,6 +25,9 @@ public partial class Inventory
     [Inject]
     private IBarcodeScanService BarcodeScanService { get; set; } = default!;
 
+    [SupplyParameterFromQuery(Name = "productId")]
+    private Guid? TargetProductId { get; set; }
+
     private string search = "";
     private List<ProductDto> products = new();
     private List<CategoryListDto> categories = new();
@@ -38,7 +42,7 @@ public partial class Inventory
 
     // Inline editing state
     private Guid? editingStockId;
-    private decimal editStockValue;
+    private string editStockInput = "";
     private Guid? editingPriceId;
     private decimal editPriceValue;
 
@@ -64,8 +68,10 @@ public partial class Inventory
     // Stock Modal state
     private bool showStockModal = false;
     private ProductDto? editingStockProduct;
-    private decimal modalStockValue;
+    private string modalStockInput = "";
     private bool isSavingStock = false;
+    private ElementReference stockModalInputRef;
+    private bool shouldFocusStockInput;
 
     // Price Modal state
     private bool showPriceModal = false;
@@ -82,6 +88,39 @@ public partial class Inventory
         BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
         await LoadCategories();
         await LoadProducts();
+        await AutoSelectRestockTarget();
+    }
+
+    private async Task AutoSelectRestockTarget()
+    {
+        if (TargetProductId == null) return;
+
+        var target = products.FirstOrDefault(p => p.Id == TargetProductId.Value);
+        if (target != null)
+        {
+            OpenStockModal(target);
+            return;
+        }
+
+        try
+        {
+            var result = await ProductService.GetProductAsync(TargetProductId.Value);
+            var product = result.Data;
+            if (product == null) return;
+
+            search = string.IsNullOrEmpty(product.Barcode) ? product.Name : product.Barcode;
+            currentPage = 1;
+            await LoadProducts();
+
+            var located = products.FirstOrDefault(p => p.Id == TargetProductId.Value);
+            if (located != null)
+            {
+                OpenStockModal(located);
+            }
+        }
+        catch
+        {
+        }
     }
 
     private async void OnBarcodeScanned(object? sender, string barcode)
@@ -184,7 +223,7 @@ public partial class Inventory
     private void StartEditStock(ProductDto product)
     {
         editingStockId = product.Id;
-        editStockValue = product.Stock;
+        editStockInput = Formatting.FormatQuantityInput(product.Stock, product.UnitType);
     }
 
     private async Task SaveStock(ProductDto product)
@@ -193,7 +232,14 @@ public partial class Inventory
         {
             try
             {
-                var normalizedStock = NormalizeStock(editStockValue, product.UnitType);
+                if (!decimal.TryParse(editStockInput, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedStock))
+                {
+                    editStockInput = Formatting.FormatQuantityInput(product.Stock, product.UnitType);
+                    ShowToast("Valor de stock inválido", true);
+                    return;
+                }
+
+                var normalizedStock = NormalizeStock(parsedStock, product.UnitType);
                 if (normalizedStock != product.Stock)
                 {
                     var existingMinStock = product.MinStock;
@@ -227,7 +273,7 @@ public partial class Inventory
     }
 
     private static decimal NormalizeStock(decimal value, string unitType)
-        => unitType == "Weight" ? Math.Round(value, 1, MidpointRounding.AwayFromZero) : Math.Round(value, 0, MidpointRounding.AwayFromZero);
+        => unitType == "Weight" ? Math.Round(value, 3, MidpointRounding.AwayFromZero) : Math.Round(value, 0, MidpointRounding.AwayFromZero);
 
     // --- Inline Price Editing ---
     private void StartEditPrice(ProductDto product)
@@ -358,7 +404,8 @@ public partial class Inventory
     private void OpenStockModal(ProductDto product)
     {
         editingStockProduct = product;
-        modalStockValue = product.Stock;
+        modalStockInput = Formatting.FormatQuantityInput(product.Stock, product.UnitType);
+        shouldFocusStockInput = true;
         showStockModal = true;
     }
 
@@ -368,6 +415,27 @@ public partial class Inventory
         editingStockProduct = null;
     }
 
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (shouldFocusStockInput)
+        {
+            shouldFocusStockInput = false;
+            await stockModalInputRef.FocusAsync();
+        }
+    }
+
+    private async Task HandleStockModalKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SaveStockFromModal();
+        }
+        else if (e.Key == "Escape")
+        {
+            CloseStockModal();
+        }
+    }
+
     private async Task SaveStockFromModal()
     {
         if (editingStockProduct == null) return;
@@ -375,9 +443,16 @@ public partial class Inventory
         isSavingStock = true;
         try
         {
-            if (modalStockValue != editingStockProduct.Stock)
+            if (!decimal.TryParse(modalStockInput, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedStock))
             {
-                var normalizedStock = NormalizeStock(modalStockValue, editingStockProduct.UnitType);
+                modalStockInput = Formatting.FormatQuantityInput(editingStockProduct.Stock, editingStockProduct.UnitType);
+                ShowToast("Valor de stock inválido", true);
+                return;
+            }
+
+            var normalizedStock = NormalizeStock(parsedStock, editingStockProduct.UnitType);
+            if (normalizedStock != editingStockProduct.Stock)
+            {
                 await StoreService.UpdateInventoryAsync(Guid.Parse(AuthState.StoreId!), editingStockProduct.Id, new UpdateInventoryDto { Stock = normalizedStock, MinStock = editingStockProduct.MinStock });
                 editingStockProduct = editingStockProduct with { Stock = normalizedStock };
                 ShowToast("Stock actualizado");

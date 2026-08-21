@@ -141,7 +141,7 @@
                     @foreach (var item in detailOrder.Items)
                     {
                         <div class="flex justify-between text-sm">
-                            <span>@item.ProductName x @item.Quantity</span>
+                            <span>@item.ProductName x @Formatting.FormatQuantityValue(item.Quantity)</span>
                             <span class="font-medium">@FormatMoney(item.LineTotal)</span>
                         </div>
                     }

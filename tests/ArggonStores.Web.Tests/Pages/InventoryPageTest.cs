@@ -16,6 +16,8 @@ public class InventoryPageTest : BunitContext
 
     public InventoryPageTest()
     {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
         _storeService = new Mock<IStoreService>();
         _authState = new Mock<IAuthState>();
         _productService = new Mock<IProductService>();
@@ -41,13 +43,13 @@ public class InventoryPageTest : BunitContext
         Services.AddSingleton(_barcodeScanService.Object);
     }
 
-    private ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, decimal stock = 50)
+    private ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, decimal stock = 50, string? barcode = "123456")
     {
         return new ProductDto
         {
             Id = id ?? Guid.NewGuid(),
             Name = name,
-            Barcode = "123456",
+            Barcode = barcode ?? string.Empty,
             UnitType = "Unit",
             Price = price,
             Stock = stock,
@@ -69,6 +71,35 @@ public class InventoryPageTest : BunitContext
                     PageSize = 20,
                 },
                 isLoading: false, isError: false, error: null, isStale: false));
+    }
+
+    private void SetupSearchableProducts(ProductDto[] initialPage, params ProductDto[] catalog)
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int page, int pageSize, string? search, string? categoryId, CancellationToken ct) =>
+            {
+                var items = string.IsNullOrWhiteSpace(search)
+                    ? initialPage.ToList()
+                    : catalog.Where(p =>
+                        (!string.IsNullOrEmpty(p.Barcode) && p.Barcode.Contains(search, StringComparison.OrdinalIgnoreCase))
+                        || p.Name.Contains(search, StringComparison.OrdinalIgnoreCase)).ToList();
+
+                return new QueryResult<PaginatedResponse<ProductDto>>(
+                    new PaginatedResponse<ProductDto>
+                    {
+                        Items = items.AsReadOnly(),
+                        TotalCount = items.Count,
+                        PageSize = pageSize,
+                    },
+                    isLoading: false, isError: false, error: null, isStale: false);
+            });
+    }
+
+    private void NavigateTo(string uri)
+    {
+        var navigationManager = Services.GetRequiredService<NavigationManager>();
+        navigationManager.NavigateTo(uri);
     }
 
     [Fact]
@@ -160,5 +191,233 @@ public class InventoryPageTest : BunitContext
         _storeService.Verify(s => s.AddStoreProductAsync(_storeId, createdId, It.IsAny<CancellationToken>()), Times.Once);
 
         Assert.Contains("Producto creado", cut.Markup);
+    }
+
+    [Fact]
+    public void TargetProductInCurrentResults_OpensStockModal()
+    {
+        var product = MakeProduct(name: "Manzanas", stock: 8);
+        SetupProducts(product);
+        NavigateTo($"/inventory/products?productId={product.Id}");
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+        var stockInput = cut.Find(".glass-modal input[type=\"number\"]");
+        Assert.Equal($"{product.Stock}", stockInput.GetAttribute("value"));
+    }
+
+    [Fact]
+    public void TargetProductAbsentFromCurrentResults_SearchesByBarcode_AndOpensStockModal()
+    {
+        var other = MakeProduct(name: "Manzanas", stock: 8);
+        var target = MakeProduct(name: "Objetivo", stock: 3, barcode: "998877");
+        SetupSearchableProducts(new[] { other }, target);
+
+        _productService
+            .Setup(s => s.GetProductAsync(target.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<ProductDto>(target, false, false, null, false));
+
+        NavigateTo($"/inventory/products?productId={target.Id}");
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Objetivo", cut.Markup));
+        var searchBox = cut.Find("input[placeholder=\"Buscar por nombre o código...\"]");
+        Assert.Equal(target.Barcode, searchBox.GetAttribute("value"));
+    }
+
+    [Fact]
+    public void TargetProductWithoutBarcode_SearchesByName_AndOpensStockModal()
+    {
+        var target = MakeProduct(name: "Producto Sin Código", stock: 3, barcode: null);
+        SetupSearchableProducts(new ProductDto[0], target);
+
+        _productService
+            .Setup(s => s.GetProductAsync(target.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<ProductDto>(target, false, false, null, false));
+
+        NavigateTo($"/inventory/products?productId={target.Id}");
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Producto Sin Código", cut.Markup));
+        var searchBox = cut.Find("input[placeholder=\"Buscar por nombre o código...\"]");
+        Assert.Equal(target.Name, searchBox.GetAttribute("value"));
+    }
+
+    [Fact]
+    public void WithoutProductId_NoStockModalAutoOpens()
+    {
+        var product = MakeProduct(name: "Manzanas", stock: 8);
+        SetupProducts(product);
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.DoesNotContain("Editar Stock:", cut.Markup);
+        Assert.DoesNotContain(cut.FindAll(".glass-modal"), m => m.TextContent.Contains("Editar Stock"));
+    }
+
+    [Fact]
+    public void StockModal_Open_FocusesStockInput()
+    {
+        JSInterop.SetupVoid("Blazor._internal.domWrapper.focus", _ => true);
+        var product = MakeProduct(name: "Manzanas", stock: 8);
+        SetupProducts(product);
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("button[title=\"Editar stock\"]").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+
+        JSInterop.VerifyFocusAsyncInvoke();
+    }
+
+    [Fact]
+    public void StockModal_EnterKey_SavesAndCloses()
+    {
+        var product = MakeProduct(name: "Manzanas", stock: 8);
+        SetupProducts(product);
+        _storeService
+            .Setup(s => s.UpdateInventoryAsync(_storeId, product.Id, It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("button[title=\"Editar stock\"]").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+
+        var stockInput = cut.Find(".glass-modal input[type=\"number\"]");
+        stockInput.Change("15");
+        stockInput.KeyDown(Key.Enter);
+
+        cut.WaitForAssertion(() =>
+            _storeService.Verify(s => s.UpdateInventoryAsync(_storeId, product.Id,
+                It.Is<UpdateInventoryDto>(d => d.Stock == 15), It.IsAny<CancellationToken>()), Times.Once));
+
+        Assert.DoesNotContain("Editar Stock:", cut.Markup);
+        Assert.Contains("Stock actualizado", cut.Markup);
+    }
+
+    [Fact]
+    public void StockModal_EscapeKey_ClosesWithoutSaving()
+    {
+        var product = MakeProduct(name: "Manzanas", stock: 8);
+        SetupProducts(product);
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("button[title=\"Editar stock\"]").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+
+        cut.Find(".glass-modal input[type=\"number\"]").KeyDown(Key.Escape);
+
+        Assert.DoesNotContain("Editar Stock:", cut.Markup);
+        _storeService.Verify(s => s.UpdateInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
+            It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void StockModal_ShowsWholeNumber_WhenStockHasTrailingZeros()
+    {
+        var product = MakeProduct(name: "Manzanas", stock: 85.000m);
+        SetupProducts(product);
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("button[title=\"Editar stock\"]").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+
+        var stockInput = cut.Find(".glass-modal input[type=\"number\"]");
+        Assert.Equal("85", stockInput.GetAttribute("value"));
+    }
+
+    [Fact]
+    public void InlineStockEdit_ShowsWholeNumber_WhenStockHasTrailingZeros()
+    {
+        var product = MakeProduct(name: "Manzanas", stock: 85.000m);
+        SetupProducts(product);
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.FindAll("tbody td")[3].Click();
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("tbody input[type=\"number\"]")));
+
+        var stockInput = cut.Find("tbody input[type=\"number\"]");
+        Assert.Equal("85", stockInput.GetAttribute("value"));
+    }
+
+    [Fact]
+    public void StockModal_WeightStock_PreservesDecimals()
+    {
+        var product = MakeProduct(name: "Queso", stock: 15.350m);
+        product = product with { UnitType = "Weight" };
+        SetupProducts(product);
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Queso", cut.Markup));
+
+        cut.Find("button[title=\"Editar stock\"]").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Queso", cut.Markup));
+
+        var stockInput = cut.Find(".glass-modal input[type=\"number\"]");
+        Assert.Equal("15.35", stockInput.GetAttribute("value"));
+    }
+
+    [Fact]
+    public void StockModal_InvalidInput_ShowsErrorAndDoesNotSave()
+    {
+        var product = MakeProduct(name: "Manzanas", stock: 8);
+        SetupProducts(product);
+        _storeService
+            .Setup(s => s.UpdateInventoryAsync(_storeId, product.Id, It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("button[title=\"Editar stock\"]").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+
+        var stockInput = cut.Find(".glass-modal input[type=\"number\"]");
+        stockInput.Change("");
+        stockInput.KeyDown(Key.Enter);
+
+        cut.WaitForAssertion(() => Assert.Contains("Valor de stock inválido", cut.Markup));
+        Assert.Contains("Editar Stock: Manzanas", cut.Markup);
+        Assert.Equal("8", cut.Find(".glass-modal input[type=\"number\"]").GetAttribute("value"));
+        _storeService.Verify(s => s.UpdateInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
+            It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void InlineStockEdit_InvalidInput_ShowsErrorAndDoesNotSave()
+    {
+        var product = MakeProduct(name: "Manzanas", stock: 8);
+        SetupProducts(product);
+        _storeService
+            .Setup(s => s.UpdateInventoryAsync(_storeId, product.Id, It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.FindAll("tbody td")[3].Click();
+        cut.WaitForAssertion(() => Assert.Single(cut.FindAll("tbody input[type=\"number\"]")));
+
+        var stockInput = cut.Find("tbody input[type=\"number\"]");
+        stockInput.Change("");
+        stockInput.KeyUp(Key.Enter);
+
+        cut.WaitForAssertion(() => Assert.Contains("Valor de stock inválido", cut.Markup));
+        Assert.Empty(cut.FindAll("tbody input[type=\"number\"]"));
+        _storeService.Verify(s => s.UpdateInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
+            It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

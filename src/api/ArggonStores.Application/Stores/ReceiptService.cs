@@ -132,9 +132,9 @@ public class ReceiptService : IReceiptService
                         {
                             var desc = item.ProductName;
                             if (item.Weight.HasValue)
-                                desc += $" {item.Weight.Value}kg";
+                                desc += $" {item.Weight.Value.ToString("0.###", CultureInfo.InvariantCulture)}kg";
 
-                            table.Cell().Text(item.Quantity.ToString("0.#", CultureInfo.InvariantCulture)).FontSize(7);
+                            table.Cell().Text(item.Quantity.ToString("0.###", CultureInfo.InvariantCulture)).FontSize(7);
                             table.Cell().AlignLeft().Text(desc).FontSize(7);
                             table.Cell().AlignRight().Text($"${item.UnitPrice:N2}").FontSize(7);
                             table.Cell().AlignRight().Text($"${item.LineTotal:N2}").FontSize(7);

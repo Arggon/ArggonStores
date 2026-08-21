@@ -187,7 +187,7 @@
                                 {
                                     <tr class="border-t border-outline-variant/10">
                                         <td class="px-4 py-2 text-sm text-on-surface">@item.ProductName</td>
-                                        <td class="px-4 py-2 text-sm text-right text-on-surface-variant">@item.Quantity</td>
+                                        <td class="px-4 py-2 text-sm text-right text-on-surface-variant">@Formatting.FormatQuantityValue(item.Quantity)</td>
                                         <td class="px-4 py-2 text-sm text-right text-on-surface-variant">@FormatMoney(item.UnitPrice)</td>
                                         <td class="px-4 py-2 text-sm text-right font-medium text-on-surface">@FormatMoney(item.Quantity * item.UnitPrice)</td>
                                     </tr>

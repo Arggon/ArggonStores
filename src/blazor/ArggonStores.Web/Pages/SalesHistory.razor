@@ -215,7 +215,7 @@
                             @foreach (var item in selectedSale.Items)
                             {
                                 <tr>
-                                    <td class="text-sm text-on-surface py-1 align-top">@item.Quantity</td>
+                                    <td class="text-sm text-on-surface py-1 align-top">@Formatting.FormatQuantityValue(item.Quantity)</td>
                                     <td class="text-sm text-on-surface py-1">
                                         <div>@item.ProductName</div>
                                         <div class="text-xs text-on-surface-variant">@FormatMoney(item.UnitPrice) c/u</div>

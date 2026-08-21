@@ -106,7 +106,7 @@
                                             <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
                                                 @alert.CurrentStock / @alert.MinStock
                                             </span>
-                                            <a href="/inventory/products" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                            <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
                                         </div>
                                     </td>
                                     <td class="p-2 lg:p-4">
@@ -189,7 +189,7 @@
                                         </span>
                                     </td>
                                     <td class="p-2 lg:p-4 text-xs lg:text-sm font-medium text-on-surface">
-                                        @(mov.Quantity > 0 ? "+" : "")@mov.Quantity
+                                        @(mov.Quantity > 0 ? "+" : "")@Formatting.FormatQuantityValue(mov.Quantity)
                                     </td>
                                     <td class="p-2 lg:p-4 text-xs lg:text-sm text-on-surface-variant">@mov.UserName</td>
                                     <td class="p-2 lg:p-4 text-xs lg:text-sm text-on-surface-variant">@mov.CreatedAt.ToString("g")</td>
