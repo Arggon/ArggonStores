@@ -165,7 +165,7 @@ public class ApiClientTest
         await Assert.ThrowsAsync<OperationCanceledException>(() => _apiClient.GetAsync<object>("/test"));
 
         _authState.Verify(a => a.Logout(), Times.Once);
-        Assert.Equal("/login", _navigation.NavigatedTo);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, _navigation.NavigatedTo);
     }
 
     [Fact]
@@ -405,7 +405,7 @@ public class ApiClientTest
         await Assert.ThrowsAsync<OperationCanceledException>(() => _apiClient.GetRawAsync("/test"));
 
         _authState.Verify(a => a.Logout(), Times.Once);
-        Assert.Equal("/login", _navigation.NavigatedTo);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, _navigation.NavigatedTo);
     }
 
     [Fact]
@@ -433,7 +433,7 @@ public class ApiClientTest
         await Assert.ThrowsAsync<OperationCanceledException>(() => _apiClient.GetRawAsync("/test"));
 
         _authState.Verify(a => a.Logout(), Times.Once);
-        Assert.Equal("/login", _navigation.NavigatedTo);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, _navigation.NavigatedTo);
         Assert.Equal(3, _handler.Requests.Count);
     }
 
@@ -462,7 +462,7 @@ public class ApiClientTest
         await Assert.ThrowsAsync<OperationCanceledException>(() => _apiClient.GetAsync<object>("/test"));
 
         _authState.Verify(a => a.Logout(), Times.Once);
-        Assert.Equal("/login", _navigation.NavigatedTo);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, _navigation.NavigatedTo);
     }
 
     private string MakeRefreshJson(string accessToken, string refreshToken)

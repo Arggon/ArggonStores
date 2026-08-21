@@ -1,0 +1,183 @@
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace ArggonStores.Web.Tests.Services;
+
+public class PosQuickAddServiceTest
+{
+    private readonly Mock<IProductService> _productService;
+    private readonly Mock<ICartState> _cartState;
+    private readonly PosQuickAddService _service;
+
+    public PosQuickAddServiceTest()
+    {
+        _productService = new Mock<IProductService>();
+        _cartState = new Mock<ICartState>();
+        _service = new PosQuickAddService(
+            _productService.Object,
+            _cartState.Object,
+            NullLogger<PosQuickAddService>.Instance);
+    }
+
+    private static ProductDto MakeProduct(string unitType = "Unit")
+    {
+        return new ProductDto
+        {
+            Id = Guid.NewGuid(),
+            Name = "Test Product",
+            Barcode = "123456",
+            UnitType = unitType,
+            Price = 10m,
+            TaxRate = 0.21m,
+            Stock = 100m,
+            MinStock = 5,
+        };
+    }
+
+    private void SetupTopSelling(params ProductDto[] products)
+    {
+        _productService
+            .Setup(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<List<ProductDto>>(products.ToList(), false, false, null, false));
+    }
+
+    [Fact]
+    public async Task AddByIndexAsync_UnitProduct_AddsWithQuantityOne()
+    {
+        var product = MakeProduct();
+        SetupTopSelling(product);
+
+        await _service.AddByIndexAsync(1);
+
+        _cartState.Verify(c => c.AddItem(product, null, 1), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddByIndexAsync_ResolvesPositionalIndex()
+    {
+        var first = MakeProduct();
+        var second = MakeProduct();
+        var third = MakeProduct();
+        SetupTopSelling(first, second, third);
+
+        await _service.AddByIndexAsync(3);
+
+        _cartState.Verify(c => c.AddItem(third, null, 1), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddByIndexAsync_WeightProduct_AddsWithWeight()
+    {
+        var product = MakeProduct(unitType: "Weight");
+        SetupTopSelling(product);
+
+        await _service.AddByIndexAsync(1);
+
+        _cartState.Verify(c => c.AddItem(product, 1m, It.IsAny<int>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddByIndexAsync_IndexBelowOne_CartUntouched()
+    {
+        SetupTopSelling(MakeProduct());
+
+        await _service.AddByIndexAsync(0);
+
+        _cartState.Verify(c => c.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
+        _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AddByIndexAsync_IndexAboveNine_CartUntouched()
+    {
+        SetupTopSelling(MakeProduct());
+
+        await _service.AddByIndexAsync(10);
+
+        _cartState.Verify(c => c.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
+        _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AddByIndexAsync_IndexBeyondAvailableProducts_CartUntouched()
+    {
+        SetupTopSelling(MakeProduct());
+
+        await _service.AddByIndexAsync(2);
+
+        _cartState.Verify(c => c.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AddByIndexAsync_FetchFailure_CartUntouchedAndNoThrow()
+    {
+        _productService
+            .Setup(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("network down"));
+
+        var exception = await Record.ExceptionAsync(() => _service.AddByIndexAsync(1));
+
+        Assert.Null(exception);
+        _cartState.Verify(c => c.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task AddByIndexAsync_TwoConsecutiveAdds_FetchesTopSellingOnlyOnce()
+    {
+        var first = MakeProduct();
+        var second = MakeProduct();
+        SetupTopSelling(first, second);
+
+        await _service.AddByIndexAsync(1);
+        await _service.AddByIndexAsync(2);
+
+        _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _cartState.Verify(c => c.AddItem(first, null, 1), Times.Once);
+        _cartState.Verify(c => c.AddItem(second, null, 1), Times.Once);
+    }
+
+    [Fact]
+    public async Task AddByIndexAsync_ConcurrentTriggers_ShareSingleFetch()
+    {
+        var gate = new TaskCompletionSource();
+        var products = new List<ProductDto> { MakeProduct() };
+        _productService
+            .Setup(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await gate.Task;
+                return new QueryResult<List<ProductDto>>(products, false, false, null, false);
+            });
+
+        var firstCall = _service.AddByIndexAsync(1);
+        var secondCall = _service.AddByIndexAsync(1);
+        gate.SetResult();
+        await Task.WhenAll(firstCall, secondCall);
+
+        _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Once);
+        _cartState.Verify(c => c.AddItem(products[0], null, 1), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task SelectPreviousAsync_DelegatesToCartState()
+    {
+        await _service.SelectPreviousAsync();
+
+        _cartState.Verify(c => c.SelectPrevious(), Times.Once);
+    }
+
+    [Fact]
+    public async Task SelectNextAsync_DelegatesToCartState()
+    {
+        await _service.SelectNextAsync();
+
+        _cartState.Verify(c => c.SelectNext(), Times.Once);
+    }
+
+    [Fact]
+    public async Task RemoveSelectedAsync_DelegatesToCartState()
+    {
+        await _service.RemoveSelectedAsync();
+
+        _cartState.Verify(c => c.RemoveSelected(), Times.Once);
+    }
+}

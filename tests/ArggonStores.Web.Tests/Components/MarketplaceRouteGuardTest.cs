@@ -38,7 +38,7 @@ public class MarketplaceRouteGuardTest : BunitContext
         Assert.Empty(cut.FindAll("p"));
         Assert.DoesNotContain("MARKER", cut.Markup);
         var navigation = Assert.Single(nav.History);
-        Assert.Equal("/", navigation.Uri);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Home, navigation.Uri);
         Assert.False(navigation.Options.ForceLoad);
     }
 

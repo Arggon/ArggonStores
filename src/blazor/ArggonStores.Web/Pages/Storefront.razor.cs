@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Models;
+using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Store;
 using ArggonStores.Shared.Products;
@@ -533,7 +534,7 @@ public partial class Storefront
         currentCartId = null;
         checkoutModel = new CreateOrderRequest { FulfillmentMethod = "Delivery" };
         PersistCartToStorage();
-        NavigationManager.NavigateTo($"/marketplace/stores/{Subdomain}", forceLoad: false);
+        NavigationManager.NavigateTo(AppRoutes.MarketplaceStoreDetail(Subdomain), forceLoad: false);
     }
 
     public void Dispose()

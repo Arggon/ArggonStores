@@ -25,7 +25,7 @@
         if (_isBlocked && !_hasNavigated)
         {
             _hasNavigated = true;
-            NavigationManager.NavigateTo("/", forceLoad: false, replace: true);
+            NavigationManager.NavigateTo(AppRoutes.Home, forceLoad: false, replace: true);
         }
         else if (!_isBlocked)
         {

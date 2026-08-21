@@ -91,7 +91,7 @@ public class AuthState : IAuthState
                     else
                     {
                         await ClearRefreshTokenAsync();
-                        _navigation.NavigateTo("/login");
+                        _navigation.NavigateTo(AppRoutes.Login);
                         return;
                     }
                 }
@@ -100,7 +100,7 @@ public class AuthState : IAuthState
                     _initialized = false;
                     Console.WriteLine($"AUTH: refresh failed: {ex.Message}");
                     await ClearRefreshTokenAsync();
-                    _navigation.NavigateTo("/login");
+                    _navigation.NavigateTo(AppRoutes.Login);
                     return;
                 }
             }

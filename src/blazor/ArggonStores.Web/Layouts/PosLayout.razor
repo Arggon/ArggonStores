@@ -4,8 +4,7 @@
 @inject NavigationManager Navigation
 @inject IBarcodeScanService BarcodeScanService
 @inject IKeyboardShortcutService KeyboardShortcutService
-@inject ICartState CartState
-@inject IProductService ProductService
+@inject IPosQuickAddService QuickAdd
 
 <div id="layout-pos" class="flex flex-col h-screen bg-surface overflow-hidden">
     @if (_showScanFlash)
@@ -81,8 +80,6 @@
 @code {
     private bool mobileSidebarOpen = false;
     private bool _showScanFlash;
-    private List<ProductDto>? _topSellingProducts;
-    private bool _topSellingLoading;
 
     private void ToggleMobileSidebar()
     {
@@ -91,58 +88,22 @@
 
     private async void OnCtrlNumber(object? sender, int number)
     {
-        if (number < 1 || number > 9) return;
-
-        try
-        {
-            if (_topSellingProducts == null && !_topSellingLoading)
-            {
-                _topSellingLoading = true;
-                StateHasChanged();
-                try
-                {
-                    var result = await ProductService.GetTopSellingAsync();
-                    _topSellingProducts = result?.Data ?? new();
-                }
-                finally
-                {
-                    _topSellingLoading = false;
-                }
-            }
-
-            if (_topSellingProducts == null) return;
-            var index = number - 1;
-            if (index < _topSellingProducts.Count)
-            {
-                var product = _topSellingProducts[index];
-                if (product.UnitType == "Weight")
-                {
-                    await CartState.AddItem(product, 1m);
-                }
-                else
-                {
-                    await CartState.AddItem(product, null, 1);
-                }
-            }
-        }
-        catch
-        {
-        }
+        await QuickAdd.AddByIndexAsync(number);
     }
 
     private void OnArrowUp(object? sender, EventArgs e)
     {
-        _ = CartState.SelectPrevious();
+        _ = QuickAdd.SelectPreviousAsync();
     }
 
     private void OnArrowDown(object? sender, EventArgs e)
     {
-        _ = CartState.SelectNext();
+        _ = QuickAdd.SelectNextAsync();
     }
 
     private async void OnDelete(object? sender, EventArgs e)
     {
-        await CartState.RemoveSelected();
+        await QuickAdd.RemoveSelectedAsync();
     }
 
     private string GetUserInitials()
@@ -178,7 +139,7 @@
         await AuthState.InitializeAsync();
         if (!AuthState.IsAuthenticated)
         {
-            Navigation.NavigateTo("/login");
+            Navigation.NavigateTo(AppRoutes.Login);
         }
     }
 
@@ -208,7 +169,7 @@
     private async Task Logout()
     {
         await AuthState.Logout();
-        Navigation.NavigateTo("/login");
+        Navigation.NavigateTo(AppRoutes.Login);
     }
 
     private async void OnScanSucceeded(object? sender, EventArgs e)

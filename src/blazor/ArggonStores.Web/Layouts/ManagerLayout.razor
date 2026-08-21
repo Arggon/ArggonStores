@@ -151,12 +151,12 @@ private static bool IsGroupDivider(int index) => index == 4;
         await AuthState.InitializeAsync();
         if (!AuthState.IsAuthenticated)
         {
-            Navigation.NavigateTo("/login");
+            Navigation.NavigateTo(AppRoutes.Login);
             return;
         }
         if (!AuthState.IsManager)
         {
-            Navigation.NavigateTo("/");
+            Navigation.NavigateTo(AppRoutes.Home);
             return;
         }
         var storeResult = await StoreService.GetStoreAsync(Guid.Parse(AuthState.StoreId!));
@@ -182,6 +182,6 @@ private static bool IsGroupDivider(int index) => index == 4;
     private async Task Logout()
     {
         await AuthState.Logout();
-        Navigation.NavigateTo("/login");
+        Navigation.NavigateTo(AppRoutes.Login);
     }
 }

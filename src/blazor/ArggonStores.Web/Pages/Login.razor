@@ -89,7 +89,7 @@
         {
             var response = await ApiClient.PostAsync<LoginResponse>("/api/auth/login", new LoginRequest { Username = username, Password = password });
             await AuthState.LoginWithResponseAsync(response);
-            Navigation.NavigateTo("/");
+            Navigation.NavigateTo(AppRoutes.Home);
         }
         catch (ApiException ex) when (ex.StatusCode == 429)
         {

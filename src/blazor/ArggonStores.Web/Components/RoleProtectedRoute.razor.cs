@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Components;
@@ -24,7 +25,7 @@ public partial class RoleProtectedRoute : ComponentBase
     {
         if (!AuthState.IsAuthenticated)
         {
-            Navigation.NavigateTo("/login");
+            Navigation.NavigateTo(AppRoutes.Login);
             return;
         }
 

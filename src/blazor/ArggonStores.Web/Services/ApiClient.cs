@@ -120,7 +120,7 @@ public class ApiClient(
     private async Task HandleSessionExpiredAsync()
     {
         await authState.Logout();
-        navigation.NavigateTo("/login");
+        navigation.NavigateTo(AppRoutes.Login);
         throw new OperationCanceledException("Session expired. Redirecting to login.");
     }
 

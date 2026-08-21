@@ -194,7 +194,7 @@
     {
         if (e.Key == "Enter" && !string.IsNullOrWhiteSpace(searchQuery))
         {
-            NavigationManager.NavigateTo($"/marketplace/stores?search={Uri.EscapeDataString(searchQuery.Trim())}");
+            NavigationManager.NavigateTo(AppRoutes.MarketplaceStoresSearch(searchQuery.Trim()));
         }
     }
 
@@ -202,11 +202,11 @@
     {
         if (!string.IsNullOrWhiteSpace(searchQuery))
         {
-            NavigationManager.NavigateTo($"/marketplace/stores?search={Uri.EscapeDataString(searchQuery.Trim())}");
+            NavigationManager.NavigateTo(AppRoutes.MarketplaceStoresSearch(searchQuery.Trim()));
         }
         else
         {
-            NavigationManager.NavigateTo("/marketplace/stores");
+            NavigationManager.NavigateTo(AppRoutes.MarketplaceStores);
         }
     }
 

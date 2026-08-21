@@ -60,6 +60,7 @@ builder.Services.AddSingleton<IFeatureFlags, FeatureFlags>();
 builder.Services.AddScoped<IQueryCacheService, QueryCacheService>();
 builder.Services.AddScoped<IStockVersionService, StockVersionService>();
 builder.Services.AddScoped<ICartState, CartState>();
+builder.Services.AddScoped<IPosQuickAddService, PosQuickAddService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
