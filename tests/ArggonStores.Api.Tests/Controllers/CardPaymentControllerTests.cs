@@ -6,6 +6,7 @@ using ArggonStores.Application.Payments;
 using ArggonStores.Application.Sales;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Shared;
 using ArggonStores.Shared.Auth;
@@ -171,7 +172,7 @@ public class CardPaymentControllerTests : IAsyncLifetime
             PaymentId = 12345678L,
             StatusDetail = "accredited"
         };
-        _saleService.CreateSale = () => throw new InvalidOperationException("The product stock was modified by another transaction. Please try again.");
+        _saleService.CreateSale = () => throw new StockConcurrencyException("The product stock was modified by another transaction. Please try again.");
 
         var response = await _client.PostAsJsonAsync("/api/sales/card-payment", ValidRequest());
 

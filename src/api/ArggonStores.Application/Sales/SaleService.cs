@@ -201,9 +201,9 @@ public class SaleService : ISaleService
                 await _stockVersionService.BumpAsync(storeId, cancellationToken);
             }
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex)
         {
-            throw new InvalidOperationException("The product stock was modified by another transaction. Please try again.");
+            throw new StockConcurrencyException("The product stock was modified by another transaction. Please try again.", ex);
         }
 
         var createdSale = await GetSaleByIdAsync(sale!.Id, cancellationToken)
@@ -269,9 +269,9 @@ public class SaleService : ISaleService
 
             return MapSaleResponse(sale);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex)
         {
-            throw new InvalidOperationException("The product stock was modified by another transaction. Please try again.");
+            throw new StockConcurrencyException("The product stock was modified by another transaction. Please try again.", ex);
         }
     }
 

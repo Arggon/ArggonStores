@@ -67,15 +67,15 @@ public class SalesController : ControllerBase
 
             return CreatedAtAction(nameof(GetSaleById), new { id = result.Sale.Id }, result.Sale);
         }
+        catch (StockConcurrencyException ex)
+        {
+            _logger.LogWarning(ex, "Stock conflict creating sale for store {StoreId}", storeId);
+            return Conflict(ex.Message);
+        }
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error creating sale for store {StoreId}", storeId);
             return BadRequest(ex.Message);
-        }
-        catch (InvalidOperationException ex) when (ex.Message == "The product stock was modified by another transaction. Please try again.")
-        {
-            _logger.LogWarning(ex, "Stock conflict creating sale for store {StoreId}", storeId);
-            return Conflict(ex.Message);
         }
     }
 
@@ -217,15 +217,15 @@ public class SalesController : ControllerBase
             var result = await _saleService.VoidSaleAsync(id, userId.Value, HttpContext.RequestAborted);
             return Ok(result);
         }
+        catch (StockConcurrencyException ex)
+        {
+            _logger.LogWarning(ex, "Stock conflict voiding sale {SaleId}", id);
+            return Conflict(ex.Message);
+        }
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error voiding sale {SaleId}", id);
             return BadRequest(ex.Message);
-        }
-        catch (InvalidOperationException ex) when (ex.Message == "The product stock was modified by another transaction. Please try again.")
-        {
-            _logger.LogWarning(ex, "Stock conflict voiding sale {SaleId}", id);
-            return Conflict(ex.Message);
         }
     }
 
@@ -289,15 +289,15 @@ public class SalesController : ControllerBase
                 StatusDetail = statusDetail
             });
         }
+        catch (StockConcurrencyException ex)
+        {
+            _logger.LogWarning(ex, "Stock conflict processing card payment for store {StoreId}", storeId);
+            return Conflict(ex.Message);
+        }
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error creating sale from card payment for store {StoreId}", storeId);
             return UnprocessableEntity(UnprocessablePaymentProblem(ex.Message, paymentId, statusDetail));
-        }
-        catch (InvalidOperationException ex) when (ex.Message == "The product stock was modified by another transaction. Please try again.")
-        {
-            _logger.LogWarning(ex, "Stock conflict processing card payment for store {StoreId}", storeId);
-            return Conflict(ex.Message);
         }
     }
 
