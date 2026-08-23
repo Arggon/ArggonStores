@@ -285,7 +285,6 @@ public class WebhookEventProcessorUnitTests
 
         var orderId = Guid.NewGuid();
         var order = BuildPendingPaymentOrder(orderId);
-        var inventory = new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 10m, 0, DateTime.UtcNow);
 
         orderRepository
             .Setup(r => r.GetWithTransactionsAsync(orderId, It.IsAny<CancellationToken>()))
@@ -293,9 +292,12 @@ public class WebhookEventProcessorUnitTests
         orderRepository
             .Setup(r => r.GetWithItemsAsync(orderId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
         inventoryRepository
-            .Setup(r => r.GetByStoreAndProductAsync(StoreId, ProductId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(inventory);
+            .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
         paymentReader
             .Setup(r => r.GetPaymentAsync(PaymentReference, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildPayment("approved", orderId));
@@ -311,12 +313,14 @@ public class WebhookEventProcessorUnitTests
         Assert.Equal(WebhookEventStatus.Processed, firstEvent.Status);
         Assert.Equal(WebhookEventStatus.Processed, secondEvent.Status);
 
-        Assert.Equal(8m, inventory.Stock);
         saleService.Verify(
             s => s.CreateSaleFromOrderAsync(order, null, It.IsAny<CancellationToken>()),
             Times.Once);
+        inventoryRepository.Verify(
+            r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()),
+            Times.Once);
         stockVersionService.Verify(v => v.BumpAsync(StoreId, It.IsAny<CancellationToken>()), Times.Once);
-        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+        unitOfWork.Verify(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     private static EcommerceOrder BuildPendingPaymentOrder(Guid orderId)

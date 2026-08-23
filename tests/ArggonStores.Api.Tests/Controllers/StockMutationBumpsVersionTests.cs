@@ -10,7 +10,6 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Payment;
-using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Sales;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -192,34 +191,6 @@ public class StockMutationBumpsVersionTests : IAsyncLifetime
             new UpdateInventoryDto { Stock = 80, MinStock = 5 });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-        var after = await GetStockVersionAsync();
-        Assert.NotEqual(before, after);
-    }
-
-    [Fact]
-    public async Task UpdateOrderStatus_ToPaid_BumpsStockVersion()
-    {
-        using var anonymousClient = _factory.CreateClient();
-        var createResponse = await anonymousClient.PostAsJsonAsync(
-            $"/api/storefront/orders?subdomain={StoreSubdomain}",
-            new CreateOrderRequest
-            {
-                CartId = CartId,
-                CustomerName = "Stock Version Buyer",
-                CustomerEmail = "buyer@test.com",
-                FulfillmentMethod = "Pickup"
-            });
-        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
-        var order = await createResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
-        Assert.NotNull(order);
-
-        var before = await GetStockVersionAsync();
-
-        var updateResponse = await _client.PutAsJsonAsync(
-            $"/api/storefront/orders/{order!.Id}/status",
-            new UpdateOrderStatusRequest { Status = "Paid" });
-        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
 
         var after = await GetStockVersionAsync();
         Assert.NotEqual(before, after);

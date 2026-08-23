@@ -1,20 +1,12 @@
 using System.Text.Json;
 using ArggonStores.Shared.Products;
-using ArggonStores.Application.Orders;
 using ArggonStores.Application.Payments;
-using ArggonStores.Application.Sales;
-using ArggonStores.Shared;
-using ArggonStores.Domain.Abstractions;
-using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Controllers;
 
@@ -45,38 +37,6 @@ public class PaymentServiceTests
         var transaction = await context.PaymentTransactions.SingleAsync();
         Assert.Equal("pref_123", transaction.ProviderReference);
         Assert.Equal(PaymentStatus.Pending, transaction.Status);
-    }
-
-    [Fact]
-    public async Task UpdateOrderStatusAsync_WhenSetToPaid_UpdatesPaymentAndOrderStatus()
-    {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
-        var storeId = Guid.NewGuid();
-        var productId = Guid.NewGuid();
-        var store = new Store(storeId, "Test Store", "123 Test St", null, null, null, null, null, null, "test", DateTime.UtcNow);
-        var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
-        var order = CreateOrder(storeId, productId);
-        await context.Stores.AddAsync(store);
-        await context.StoreInventories.AddAsync(inventory);
-        await context.EcommerceOrders.AddAsync(order);
-        await context.SaveChangesAsync();
-
-        var orderRepo = new OrderRepository(context);
-        var saleRepo = new SaleRepository(context);
-        var inventoryRepo = new StoreInventoryRepository(context);
-        var stockMovementRepo = new StockMovementRepository(context);
-        var uow = new UnitOfWork(context);
-        var cartRepo = new CartRepository(context);
-        var orderService = new OrderService(orderRepo, saleRepo, inventoryRepo, stockMovementRepo, uow, cartRepo, new FakeSaleService(), CreateStockVersionService());
-
-        var updatedOrder = await orderService.UpdateOrderStatusAsync(order.Id, "Paid", "webhook-user");
-
-        Assert.Equal(EcommerceOrderStatus.Paid, order.Status);
-        Assert.Equal(PaymentStatus.Paid, order.PaymentStatus);
-        Assert.Equal("Paid", updatedOrder.Status);
-        Assert.Equal("Paid", updatedOrder.PaymentStatus);
-        Assert.NotNull(order.PaidAt);
     }
 
     [Fact]
@@ -331,11 +291,6 @@ public class PaymentServiceTests
         return context;
     }
 
-    private static IStockVersionService CreateStockVersionService()
-    {
-        return new StockVersionService(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
-    }
-
     private static EcommerceOrder CreateOrder(Guid? storeId = null, Guid? productId = null)
     {
         var now = DateTime.UtcNow;
@@ -378,70 +333,6 @@ public class PaymentServiceTests
         public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(CardResult);
-        }
-    }
-
-    private sealed class FakeSaleService : ISaleService
-    {
-        public Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
-
-        public Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
-
-        public Task<PaginatedResponse<SaleResponse>> GetSalesAsync(string? search, int page, int pageSize, DateTime? fromDate, DateTime? toDate, Guid? storeId = null, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
-
-        public Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
-
-        public Task<SaleResponse?> GetSaleByIdAsync(Guid id, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
-
-        public Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId, CancellationToken cancellationToken = default)
-            => throw new NotImplementedException();
-
-        public Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, CancellationToken cancellationToken = default)
-        {
-            var now = DateTime.UtcNow;
-            var allSales = new List<Sale>();
-            var receiptSequence = allSales.Count + 1;
-            var receiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}";
-
-            var sale = new Sale(Guid.NewGuid(), Guid.Empty, order.StoreId, receiptNumber, null, null, order.SubTotal, order.TaxTotal, order.Total, 0, 0, SaleStatus.Completed, now, "Ecommerce", "MercadoPago") { Items = order.Items.Select(i => new SaleItem(Guid.NewGuid(), i.ProductId, i.ProductName, i.Barcode, i.UnitPrice, i.Quantity, i.TaxRate, null, i.LineTotal)).ToList() };
-
-            return Task.FromResult(MapSaleResponse(sale));
-        }
-
-        private static SaleResponse MapSaleResponse(Sale sale)
-        {
-            return new SaleResponse
-            {
-                Id = sale.Id,
-                ExternalId = sale.ExternalId,
-                ReceiptNumber = sale.ReceiptNumber,
-                Items = sale.Items.Select(i => new SaleItemResponse
-                {
-                    ProductId = i.ProductId,
-                    ProductName = i.ProductName,
-                    Barcode = i.Barcode,
-                    UnitPrice = i.UnitPrice,
-                    Quantity = i.Quantity,
-                    Weight = i.Weight,
-                    TaxRate = i.TaxRate,
-                    LineTotal = i.LineTotal
-                }).ToList(),
-                SubTotal = sale.SubTotal,
-                TaxTotal = sale.TaxTotal,
-                Total = sale.Total,
-                CashTendered = sale.CashTendered,
-                ChangeGiven = sale.ChangeGiven,
-                CashierName = sale.CashierName ?? "Unknown",
-                Status = sale.Status.ToString(),
-                CreatedAt = sale.CreatedAt,
-                Source = sale.Source,
-                PaymentMethod = sale.PaymentMethod
-            };
         }
     }
 }

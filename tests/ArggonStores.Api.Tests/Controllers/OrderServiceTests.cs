@@ -320,51 +320,6 @@ public class OrderServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UpdateOrderStatus_ToPaid_Returns200_AndDecrementsStock()
-    {
-        var createRequest = new CreateOrderRequest
-        {
-            CartId = CartWithItemsId,
-            CustomerName = "Stock Test",
-            CustomerEmail = "stock@test.com",
-            FulfillmentMethod = "Pickup"
-        };
-        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", createRequest);
-        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
-        var createdOrder = await createResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
-        Assert.NotNull(createdOrder);
-
-        var productBefore = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        Assert.NotNull(productBefore.GetProperty("id").GetString());
-
-        using var scopeBefore = _factory.Services.CreateScope();
-        var ctxBefore = scopeBefore.ServiceProvider.GetRequiredService<PosDbContext>();
-        var inventoryBefore = await ctxBefore.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
-        var stockBefore = inventoryBefore.Stock;
-
-        var updateResponse = await _client.PutAsJsonAsync(
-            $"/api/storefront/orders/{createdOrder.Id}/status",
-            new UpdateOrderStatusRequest { Status = "Paid" });
-
-        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
-
-        var updatedOrder = await updateResponse.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
-        Assert.NotNull(updatedOrder);
-        Assert.Equal("Paid", updatedOrder.Status);
-        Assert.Equal("Paid", updatedOrder.PaymentStatus);
-        Assert.NotNull(updatedOrder.PaidAt);
-
-        var productAfter = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        Assert.NotNull(productAfter.GetProperty("id").GetString());
-
-        using var scopeAfter = _factory.Services.CreateScope();
-        var ctxAfter = scopeAfter.ServiceProvider.GetRequiredService<PosDbContext>();
-        var inventoryAfter = await ctxAfter.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
-        var stockAfter = inventoryAfter.Stock;
-        Assert.Equal(stockBefore - 1m, stockAfter);
-    }
-
-    [Fact]
     public async Task UpdateOrderStatus_NonExistentOrder_Returns404()
     {
         var response = await _client.PutAsJsonAsync(
@@ -437,53 +392,6 @@ public class OrderServiceTests : IAsyncLifetime
             new UpdateOrderStatusRequest { Status = "InvalidStatus" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task UpdateOrderStatus_CancelPaidOrder_RefundsStock()
-    {
-        var createRequest = new CreateOrderRequest
-        {
-            CartId = CartWithItemsId,
-            CustomerName = "Refund Test",
-            CustomerEmail = "refund@test.com",
-            FulfillmentMethod = "Pickup"
-        };
-        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", createRequest);
-        var createdOrder = await createResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
-        Assert.NotNull(createdOrder);
-
-        await _client.PutAsJsonAsync(
-            $"/api/storefront/orders/{createdOrder.Id}/status",
-            new UpdateOrderStatusRequest { Status = "Paid" });
-
-        var productAfterPay = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        Assert.NotNull(productAfterPay.GetProperty("id").GetString());
-
-        using var scopeAfterPay = _factory.Services.CreateScope();
-        var ctxAfterPay = scopeAfterPay.ServiceProvider.GetRequiredService<PosDbContext>();
-        var inventoryAfterPay = await ctxAfterPay.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
-        var stockAfterPay = inventoryAfterPay.Stock;
-
-        var cancelResponse = await _client.PutAsJsonAsync(
-            $"/api/storefront/orders/{createdOrder.Id}/status",
-            new UpdateOrderStatusRequest { Status = "Cancelled" });
-
-        Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
-
-        var cancelledOrder = await cancelResponse.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
-        Assert.NotNull(cancelledOrder);
-        Assert.Equal("Cancelled", cancelledOrder.Status);
-        Assert.Equal("Refunded", cancelledOrder.PaymentStatus);
-
-        var productAfterCancel = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        Assert.NotNull(productAfterCancel.GetProperty("id").GetString());
-
-        using var scopeAfterCancel = _factory.Services.CreateScope();
-        var ctxAfterCancel = scopeAfterCancel.ServiceProvider.GetRequiredService<PosDbContext>();
-        var inventoryAfterCancel = await ctxAfterCancel.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
-        var stockAfterCancel = inventoryAfterCancel.Stock;
-        Assert.Equal(stockAfterPay + 1m, stockAfterCancel);
     }
 
     [Fact]

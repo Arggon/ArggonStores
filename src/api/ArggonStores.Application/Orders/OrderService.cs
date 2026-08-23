@@ -271,58 +271,72 @@ public class OrderService : IOrderService
             }
         }
 
-        order.TransitionTo(newStatus);
-        order.SetProcessedBy(processedByUserId);
-
         if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid)
         {
             stockMutated = true;
 
-            foreach (var item in order.Items)
+            var deductionStoreId = orderStoreId!.Value;
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-                var inventory = inventoryByProduct[item.ProductId];
-                inventory.DeductStock(item.Quantity);
-                _storeInventoryRepository.Update(inventory);
-            }
+                order.TransitionTo(newStatus);
+                order.SetProcessedBy(processedByUserId);
 
-            await _saleService.CreateSaleFromOrderAsync(order, processedByUserId, cancellationToken);
-        }
-        else if (newStatus == EcommerceOrderStatus.Cancelled
-            && (oldStatus == EcommerceOrderStatus.Paid || oldStatus == EcommerceOrderStatus.Fulfilled))
-        {
-            stockMutated = true;
-
-            foreach (var item in order.Items)
-            {
-                var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId, cancellationToken) : null;
-                if (inventory != null && orderStoreId.HasValue)
+                foreach (var item in order.Items.OrderBy(i => i.ProductId))
                 {
-                    inventory.RestoreStock(item.Quantity);
-                    _storeInventoryRepository.Update(inventory);
-
-                    await _stockMovementRepository.AddAsync(new StockMovement
+                    var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(deductionStoreId, item.ProductId, item.Quantity, ct);
+                    if (!deducted)
                     {
-                        Id = Guid.NewGuid(),
-                        ProductId = item.ProductId,
-                        StoreId = orderStoreId.Value,
-                        Quantity = item.Quantity,
-                        Type = MovementType.Inbound,
-                        CreatedAt = now,
-                        UserId = parsedProcessedByUserId,
-                        Notes = $"Order {order.OrderToken} cancelled"
-                    }, cancellationToken);
+                        throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
+                    }
+                }
+
+                await _saleService.CreateSaleFromOrderAsync(order, processedByUserId, ct);
+
+                return true;
+            }, cancellationToken);
+        }
+        else
+        {
+            order.TransitionTo(newStatus);
+            order.SetProcessedBy(processedByUserId);
+
+            if (newStatus == EcommerceOrderStatus.Cancelled
+                && (oldStatus == EcommerceOrderStatus.Paid || oldStatus == EcommerceOrderStatus.Fulfilled))
+            {
+                stockMutated = true;
+
+                foreach (var item in order.Items)
+                {
+                    var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId, cancellationToken) : null;
+                    if (inventory != null && orderStoreId.HasValue)
+                    {
+                        inventory.RestoreStock(item.Quantity);
+                        _storeInventoryRepository.Update(inventory);
+
+                        await _stockMovementRepository.AddAsync(new StockMovement
+                        {
+                            Id = Guid.NewGuid(),
+                            ProductId = item.ProductId,
+                            StoreId = orderStoreId.Value,
+                            Quantity = item.Quantity,
+                            Type = MovementType.Inbound,
+                            CreatedAt = now,
+                            UserId = parsedProcessedByUserId,
+                            Notes = $"Order {order.OrderToken} cancelled"
+                        }, cancellationToken);
+                    }
+                }
+
+                var sale = await _saleRepository.GetByExternalIdAsync(order.Id, cancellationToken);
+                if (sale is not null && sale.Status == SaleStatus.Completed)
+                {
+                    sale.Void();
+                    _saleRepository.Update(sale);
                 }
             }
 
-            var sale = await _saleRepository.GetByExternalIdAsync(order.Id, cancellationToken);
-            if (sale is not null && sale.Status == SaleStatus.Completed)
-            {
-                sale.Void();
-                _saleRepository.Update(sale);
-            }
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
-
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         if (stockMutated && orderStoreId.HasValue && orderStoreId.Value != Guid.Empty)
         {
@@ -365,41 +379,46 @@ public class OrderService : IOrderService
         var wasPaid = order.Status == EcommerceOrderStatus.Paid;
         var stockMutated = false;
 
-        order.ApplyPaymentStatus(mappedPaymentStatus, now);
-
-        paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
-
         if (mappedPaymentStatus == PaymentStatus.Paid && !wasPaid)
         {
             stockMutated = true;
 
             var orderStoreId = order.StoreId;
-
-            foreach (var item in order.Items)
+            if (orderStoreId is null)
             {
-                var inventory = await _storeInventoryRepository
-                    .GetByStoreAndProductAsync(orderStoreId!.Value, item.ProductId, cancellationToken);
-                if (inventory is null || inventory.Stock < item.Quantity)
-                {
-                    throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
-                }
+                throw new DomainValidationException("Order must be associated with a store to be paid.");
             }
 
-            foreach (var item in order.Items)
-            {
-                var inventory = orderStoreId.HasValue ? await _storeInventoryRepository
-                    .GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId, cancellationToken) : null;
-                if (inventory != null && orderStoreId.HasValue)
-                {
-                    inventory.DeductStock(item.Quantity);
-                    _storeInventoryRepository.Update(inventory);
-                }
-            }
+            var deductionStoreId = orderStoreId!.Value;
 
-            await _saleService.CreateSaleFromOrderAsync(order, null, cancellationToken);
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            {
+                order.ApplyPaymentStatus(mappedPaymentStatus, now);
+
+                paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
+
+                foreach (var item in order.Items.OrderBy(i => i.ProductId))
+                {
+                    var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(deductionStoreId, item.ProductId, item.Quantity, ct);
+                    if (!deducted)
+                    {
+                        throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
+                    }
+                }
+
+                await _saleService.CreateSaleFromOrderAsync(order, null, ct);
+
+                return true;
+            }, cancellationToken);
         }
+        else
+        {
+            order.ApplyPaymentStatus(mappedPaymentStatus, now);
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+            paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
 
         if (stockMutated && order.StoreId.HasValue && order.StoreId.Value != Guid.Empty)
         {

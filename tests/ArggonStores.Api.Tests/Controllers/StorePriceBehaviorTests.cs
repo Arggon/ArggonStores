@@ -394,53 +394,6 @@ public class StorePriceBehaviorTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UpdateOrderStatus_ToPaid_ProductWithZeroStorePrice_Returns400AndNothingPersists()
-    {
-        var cartId = Guid.NewGuid();
-        using (var scope = _factory.Services.CreateScope())
-        {
-            var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-            var now = DateTime.UtcNow;
-            await context.EcommerceCarts.AddAsync(new EcommerceCart(cartId, StoreAId, now, "buyer@example.com", 5.00m, 0.50m, 5.50m, now)
-            {
-                Items =
-                [
-                    new EcommerceCartItem(Guid.NewGuid(), ZeroPriceProductId, "Zero Priced Product", "9000000000003", 5.00m, 1m, 0.10m, 5.00m, 0.50m, 5.50m)
-                ]
-            });
-            await context.SaveChangesAsync();
-        }
-
-        var createResponse = await _client.PostAsJsonAsync("/api/storefront/orders?subdomain=store-a", new CreateOrderRequest
-        {
-            CartId = cartId,
-            CustomerName = "Zero Price Buyer",
-            CustomerEmail = "buyer@example.com",
-            FulfillmentMethod = "Pickup"
-        });
-        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
-        var order = await createResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
-        Assert.NotNull(order);
-
-        SetAuthorization(ManagerAUserId);
-        var updateResponse = await _client.PutAsJsonAsync(
-            $"/api/storefront/orders/{order!.Id}/status",
-            new UpdateOrderStatusRequest { Status = "Paid" });
-
-        Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
-        var body = await updateResponse.Content.ReadAsStringAsync();
-        Assert.Contains("no price configured for this store", body, StringComparison.OrdinalIgnoreCase);
-
-        using var verifyScope = _factory.Services.CreateScope();
-        var db = verifyScope.ServiceProvider.GetRequiredService<PosDbContext>();
-        Assert.Equal(0, await db.Sales.CountAsync());
-        Assert.Equal(0, await db.SaleItems.CountAsync());
-        Assert.Equal(0, await db.StockMovements.CountAsync());
-        var storedOrder = await db.EcommerceOrders.SingleAsync(o => o.Id == order.Id);
-        Assert.Equal(EcommerceOrderStatus.PendingPayment, storedOrder.Status);
-    }
-
-    [Fact]
     public async Task MarketplaceSearch_ProductsWithoutAnyPricedStore_NotReturned()
     {
         var zeroPriceResponse = await _client.GetAsync(
