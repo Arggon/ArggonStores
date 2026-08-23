@@ -1,15 +1,9 @@
-using System.Collections.Concurrent;
-using ArggonStores.Application.Orders;
-using ArggonStores.Application.Payments;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
-using ArggonStores.Domain.Enums;
-using DomainPaymentStatus = ArggonStores.Domain.Enums.PaymentStatus;
-using MercadoPago.Client.Payment;
-using MercadoPago.Config;
-using MercadoPago.Resource.Payment;
+using ArggonStores.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,21 +15,17 @@ namespace ArggonStores.Api.Controllers;
 public class MercadoPagoWebhookController : ControllerBase
 {
     private const string MercadoPagoProvider = "MercadoPago";
-    private static readonly ConcurrentDictionary<string, byte> InFlightNotifications = new(StringComparer.Ordinal);
 
-    private readonly IPaymentService _paymentService;
-    private readonly IServiceScopeFactory _serviceScopeFactory;
+    private readonly IWebhookEventRepository _webhookEventRepository;
     private readonly PosSettings _posSettings;
     private readonly ILogger<MercadoPagoWebhookController> _logger;
 
     public MercadoPagoWebhookController(
-        IPaymentService paymentService,
-        IServiceScopeFactory serviceScopeFactory,
+        IWebhookEventRepository webhookEventRepository,
         PosSettings posSettings,
         ILogger<MercadoPagoWebhookController> logger)
     {
-        _paymentService = paymentService;
-        _serviceScopeFactory = serviceScopeFactory;
+        _webhookEventRepository = webhookEventRepository;
         _posSettings = posSettings;
         _logger = logger;
     }
@@ -79,81 +69,25 @@ public class MercadoPagoWebhookController : ControllerBase
             return Ok();
         }
 
-        _ = Task.Run(async () =>
-        {
-            if (!InFlightNotifications.TryAdd(notification.PaymentId, 0))
-            {
-                return;
-            }
+        var webhookEvent = new WebhookEvent(
+            Guid.NewGuid(),
+            MercadoPagoProvider,
+            notification.PaymentId,
+            rawBody,
+            DateTime.UtcNow);
 
-            try
-            {
-                await ProcessNotificationAsync(notification.PaymentId);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to process MercadoPago webhook for payment {PaymentId}.", notification.PaymentId);
-            }
-            finally
-            {
-                InFlightNotifications.TryRemove(notification.PaymentId, out _);
-            }
-        });
+        var stored = await _webhookEventRepository.AddAsync(webhookEvent);
+
+        if (stored)
+        {
+            _logger.LogInformation("Stored MercadoPago webhook event for {ProviderReference}.", notification.PaymentId);
+        }
+        else
+        {
+            _logger.LogDebug("Duplicate MercadoPago webhook event ignored for {ProviderReference}.", notification.PaymentId);
+        }
 
         return Ok();
-    }
-
-    private async Task ProcessNotificationAsync(string paymentId)
-    {
-        var paymentDetails = await GetPaymentDetailsAsync(paymentId);
-        if (paymentDetails is null
-            || string.IsNullOrWhiteSpace(paymentDetails.ExternalReference)
-            || !Guid.TryParse(paymentDetails.ExternalReference, out var orderId)
-            || !TryMapPaymentStatus(paymentDetails.Status, out var mappedPaymentStatus))
-        {
-            return;
-        }
-
-        await using var scope = _serviceScopeFactory.CreateAsyncScope();
-        var orderService = scope.ServiceProvider.GetRequiredService<IOrderService>();
-
-        var order = await orderService.GetOrderEntityByIdAsync(orderId);
-
-        if (order is null)
-        {
-            _logger.LogWarning("MercadoPago webhook referenced unknown order {OrderId} for payment {PaymentId}.", orderId, paymentId);
-            return;
-        }
-
-        var duplicate = order.PaymentTransactions.Any(t =>
-            string.Equals(t.Provider, MercadoPagoProvider, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(t.ProviderReference, paymentId, StringComparison.Ordinal)
-            && t.Status == mappedPaymentStatus);
-
-        if (duplicate)
-        {
-            return;
-        }
-
-        await orderService.UpdatePaymentStatusAsync(orderId, paymentId, mappedPaymentStatus.ToString());
-    }
-
-    private async Task<Payment?> GetPaymentDetailsAsync(string paymentId)
-    {
-        try
-        {
-            MercadoPago.Config.MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
-            var client = new PaymentClient();
-            return await client.GetAsync(Convert.ToInt64(paymentId));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(
-                ex,
-                "MercadoPago payment lookup failed for payment {PaymentId}.",
-                paymentId);
-            return null;
-        }
     }
 
     private bool IsValidSignature(string webhookSecret, string rawBody)
@@ -265,50 +199,6 @@ public class MercadoPagoWebhookController : ControllerBase
     {
         return string.Equals(action, "payment.created", StringComparison.OrdinalIgnoreCase)
             || string.Equals(action, "payment.updated", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool TryMapPaymentStatus(string? mercadoPagoStatus, out DomainPaymentStatus paymentStatus)
-    {
-        switch (mercadoPagoStatus?.Trim().ToLowerInvariant())
-        {
-            case "approved":
-                paymentStatus = DomainPaymentStatus.Paid;
-                return true;
-            case "rejected":
-            case "cancelled":
-                paymentStatus = DomainPaymentStatus.Failed;
-                return true;
-            case "pending":
-            case "in_process":
-            case "in_mediation":
-                paymentStatus = DomainPaymentStatus.Pending;
-                return true;
-            default:
-                paymentStatus = default;
-                return false;
-        }
-    }
-
-    private static string? ExtractSignature(string signatureHeader)
-    {
-        var parts = signatureHeader.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var part in parts)
-        {
-            var separatorIndex = part.IndexOf('=');
-            if (separatorIndex <= 0)
-            {
-                continue;
-            }
-
-            var name = part[..separatorIndex].Trim();
-            if (string.Equals(name, "v1", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "sha256", StringComparison.OrdinalIgnoreCase))
-            {
-                return part[(separatorIndex + 1)..].Trim();
-            }
-        }
-
-        return signatureHeader.Trim();
     }
 
     private static bool FixedTimeEquals(string left, string right)

@@ -76,6 +76,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
 
         services.AddScoped<IMercadoPagoGateway, MercadoPagoGateway>();
+        services.AddScoped<IMercadoPagoPaymentReader, MercadoPagoPaymentReader>();
         services.AddSingleton(_ => new PaymentClient());
         services.AddScoped(_ => new PreferenceClient());
 
@@ -105,6 +106,7 @@ public static class ServiceCollectionExtensions
         services.AddScoped<ISaleItemRepository, SaleItemRepository>();
         services.AddScoped<ICashShiftRepository, CashShiftRepository>();
         services.AddScoped<ICashTransactionRepository, CashTransactionRepository>();
+        services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
 
         // Unit of Work
         services.AddScoped<IUnitOfWork, UnitOfWork>();

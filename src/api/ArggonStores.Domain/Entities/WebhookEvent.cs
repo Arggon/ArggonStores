@@ -1,0 +1,139 @@
+using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
+
+namespace ArggonStores.Domain.Entities;
+
+public class WebhookEvent
+{
+    public WebhookEvent()
+    {
+    }
+
+    public WebhookEvent(Guid id, string provider, string providerReference, string rawPayload, DateTime createdAt)
+    {
+        if (string.IsNullOrWhiteSpace(provider))
+        {
+            throw new DomainValidationException("Provider is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(providerReference))
+        {
+            throw new DomainValidationException("Provider reference is required.");
+        }
+
+        if (string.IsNullOrWhiteSpace(rawPayload))
+        {
+            throw new DomainValidationException("Raw payload is required.");
+        }
+
+        Id = id;
+        Provider = provider;
+        ProviderReference = providerReference;
+        RawPayload = rawPayload;
+        Status = WebhookEventStatus.Pending;
+        CreatedAt = createdAt;
+    }
+
+    public Guid Id { get; private set; }
+    public string Provider { get; private set; } = string.Empty;
+    public string ProviderReference { get; private set; } = string.Empty;
+    public string RawPayload { get; private set; } = string.Empty;
+    public WebhookEventStatus Status { get; private set; }
+    public int RetryCount { get; private set; }
+    public DateTime? NextRetryAt { get; private set; }
+    public DateTime? LockedUntil { get; private set; }
+    public string? LastError { get; private set; }
+    public DateTime CreatedAt { get; private set; }
+    public DateTime? UpdatedAt { get; private set; }
+    public DateTime? ProcessedAt { get; private set; }
+
+    public void MarkProcessing(DateTime lockedUntil)
+    {
+        if (Status != WebhookEventStatus.Pending)
+        {
+            throw new DomainValidationException($"Only pending webhook events can be marked as processing (current status: {Status}).");
+        }
+
+        if (lockedUntil <= DateTime.UtcNow)
+        {
+            throw new DomainValidationException("Lock must be set in the future.");
+        }
+
+        Status = WebhookEventStatus.Processing;
+        LockedUntil = lockedUntil;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void MarkProcessed()
+    {
+        if (Status != WebhookEventStatus.Processing)
+        {
+            throw new DomainValidationException($"Only processing webhook events can be marked as processed (current status: {Status}).");
+        }
+
+        Status = WebhookEventStatus.Processed;
+        LockedUntil = null;
+        LastError = null;
+        ProcessedAt = DateTime.UtcNow;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void MarkFailed(string error)
+    {
+        if (string.IsNullOrWhiteSpace(error))
+        {
+            throw new DomainValidationException("An error message is required to mark a webhook event as failed.");
+        }
+
+        if (Status is WebhookEventStatus.Processed or WebhookEventStatus.Failed)
+        {
+            throw new DomainValidationException($"Webhook events in status {Status} cannot be marked as failed.");
+        }
+
+        Status = WebhookEventStatus.Failed;
+        NextRetryAt = null;
+        LockedUntil = null;
+        LastError = error;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void ScheduleRetry(int retryCount, DateTime nextRetryAt, string error)
+    {
+        if (Status != WebhookEventStatus.Processing)
+        {
+            throw new DomainValidationException($"Only processing webhook events can be scheduled for retry (current status: {Status}).");
+        }
+
+        if (retryCount <= 0)
+        {
+            throw new DomainValidationException("Retry count must be greater than zero.");
+        }
+
+        if (nextRetryAt <= DateTime.UtcNow)
+        {
+            throw new DomainValidationException("Next retry must be scheduled in the future.");
+        }
+
+        Status = WebhookEventStatus.Pending;
+        RetryCount = retryCount;
+        NextRetryAt = nextRetryAt;
+        LockedUntil = null;
+        LastError = error;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void Requeue()
+    {
+        if (Status != WebhookEventStatus.Failed)
+        {
+            throw new DomainValidationException($"Only failed webhook events can be requeued (current status: {Status}).");
+        }
+
+        Status = WebhookEventStatus.Pending;
+        RetryCount = 0;
+        NextRetryAt = null;
+        LockedUntil = null;
+        LastError = null;
+        UpdatedAt = DateTime.UtcNow;
+    }
+}

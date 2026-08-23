@@ -28,6 +28,7 @@ public class PosDbContext : DbContext
     public DbSet<ProductPriceHistory> ProductPriceHistories => Set<ProductPriceHistory>();
     public DbSet<CashShift> CashShifts => Set<CashShift>();
     public DbSet<CashTransaction> CashTransactions => Set<CashTransaction>();
+    public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -749,6 +750,40 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(ct => ct.CashShiftId);
             entity.HasIndex(ct => new { ct.ReferenceType, ct.ReferenceId });
+        });
+
+        // ── WebhookEvent ─────────────────────────────────────────────────────
+        modelBuilder.Entity<WebhookEvent>(entity =>
+        {
+            entity.ToTable("WebhookEvents");
+
+            entity.HasKey(we => we.Id);
+
+            entity.Property(we => we.Provider)
+                .IsRequired()
+                .HasMaxLength(50);
+
+            entity.Property(we => we.ProviderReference)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            // unlimited text (no max length) — raw provider payload
+            entity.Property(we => we.RawPayload)
+                .IsRequired();
+
+            entity.Property(we => we.Status)
+                .HasConversion<int>();
+
+            entity.Property(we => we.LastError)
+                .IsRequired(false);
+
+            // insert-first dedup gate (design D2): duplicates rejected atomically
+            entity.HasIndex(we => new { we.Provider, we.ProviderReference })
+                .IsUnique();
+
+            // partial index for the claim query — only Pending rows carry a retry deadline
+            entity.HasIndex(we => we.NextRetryAt)
+                .HasFilter("\"Status\" = 0");
         });
     }
 }

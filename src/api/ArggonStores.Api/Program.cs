@@ -262,12 +262,26 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddHostedService<RefreshTokenCleanupService>();
 
+var webhookWorkerSection = builder.Configuration.GetSection("WebhookWorker");
+builder.Services.AddHostedService(sp => new WebhookEventProcessingService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<WebhookEventProcessingService>>(),
+    pollInterval: TimeSpan.FromSeconds(webhookWorkerSection.GetValue("PollIntervalSeconds", 3)),
+    leaseDuration: TimeSpan.FromMinutes(webhookWorkerSection.GetValue("LeaseDurationMinutes", 5)),
+    baseBackoff: TimeSpan.FromSeconds(webhookWorkerSection.GetValue("BaseBackoffSeconds", 30)),
+    maxBackoff: TimeSpan.FromMinutes(webhookWorkerSection.GetValue("MaxBackoffMinutes", 15)),
+    retentionCheckInterval: TimeSpan.FromHours(webhookWorkerSection.GetValue("RetentionCheckIntervalHours", 24)),
+    batchSize: webhookWorkerSection.GetValue("BatchSize", 10),
+    maxAttempts: webhookWorkerSection.GetValue("MaxAttempts", 10),
+    retentionDays: webhookWorkerSection.GetValue("RetentionDays", 30)));
+
 // Application services
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IStorefrontProductService, StorefrontProductService>();
 builder.Services.AddScoped<ICartService, CartService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IWebhookEventProcessor, WebhookEventProcessor>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();

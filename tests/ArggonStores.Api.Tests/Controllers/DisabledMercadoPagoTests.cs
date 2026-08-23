@@ -147,6 +147,10 @@ public class DisabledMercadoPagoTests : IAsyncLifetime
         var response = await anonymousClient.PostAsync("/api/webhooks/mercadopago", body);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        Assert.Equal(0, await context.WebhookEvents.CountAsync());
     }
 
     [Fact]
