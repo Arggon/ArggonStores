@@ -2,7 +2,9 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArggonStores.Application.Cart;
+using ArggonStores.Infrastructure.Data;
 using ArggonStores.Tests.Common;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
@@ -185,5 +187,47 @@ public class CartServicePostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixtur
         {
             gate.Disarm();
         }
+    }
+
+    // ── UpsertCart – Concurrency Token ─────────────────────────────
+
+    [Fact]
+    public async Task UpsertCart_UpdateExistingCart_BumpsConcurrencyToken()
+    {
+        var createRequest = new CreateOrUpdateCartRequest
+        {
+            CustomerEmail = "tokenbump@example.com",
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
+        };
+
+        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var createdCart = await createResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
+        Assert.NotNull(createdCart);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        var tokenBefore = await context.EcommerceCarts
+            .Where(c => c.Id == createdCart.Id)
+            .Select(c => c.Version)
+            .SingleAsync();
+
+        var updateRequest = new CreateOrUpdateCartRequest
+        {
+            CartId = createdCart.Id,
+            CustomerEmail = "tokenbump@example.com",
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 2m }]
+        };
+
+        var updateResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", updateRequest);
+        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
+
+        var tokenAfter = await context.EcommerceCarts
+            .Where(c => c.Id == createdCart.Id)
+            .Select(c => c.Version)
+            .SingleAsync();
+
+        Assert.NotEqual(tokenBefore, tokenAfter);
     }
 }

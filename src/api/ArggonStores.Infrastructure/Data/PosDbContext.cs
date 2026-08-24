@@ -336,9 +336,8 @@ public class PosDbContext : DbContext
             entity.Property(c => c.UpdatedAt)
                 .IsRequired();
 
-            entity.Property(c => c.RowVersion)
-                .IsRowVersion()
-                .IsConcurrencyToken();
+            entity.Property(c => c.Version)
+                .IsRowVersion();
 
             entity.HasMany(c => c.Items)
                 .WithOne(i => i.Cart)

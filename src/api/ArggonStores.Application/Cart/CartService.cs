@@ -144,12 +144,8 @@ public class CartService : ICartService
         if (!created)
             _cartRepository.RemoveItems(cart.Items);
 
-        cart.SetTotals(
-            Money.Round(subtotal),
-            Money.Round(taxTotal),
-            Money.Round(subtotal + taxTotal),
-            string.IsNullOrWhiteSpace(request.CustomerEmail) ? null : request.CustomerEmail.Trim(),
-            now);
+        var customerEmail = string.IsNullOrWhiteSpace(request.CustomerEmail) ? null : request.CustomerEmail.Trim();
+        var total = Money.Round(subtotal + taxTotal);
 
         foreach (var item in cartItems)
             item.Cart = cart;
@@ -159,20 +155,68 @@ public class CartService : ICartService
         if (!created)
             await _cartRepository.AddItemsAsync(cartItems, cancellationToken);
 
-        // Optional test seam: when armed, blocks until all concurrent upserts of
-        // this cart have read their (now-stale) RowVersion before any commits,
-        // making the optimistic-concurrency race deterministic. No-op in prod.
+        if (created)
+        {
+            cart.SetTotals(
+                Money.Round(subtotal),
+                Money.Round(taxTotal),
+                total,
+                customerEmail,
+                now);
+
+            // Optional test seam: when armed, blocks until all concurrent upserts of
+            // this cart have read their (now-stale) concurrency token before any
+            // commits, making the optimistic-concurrency race deterministic. No-op in prod.
+            await _upsertBarrier.WaitAsync(cancellationToken);
+
+            try
+            {
+                await _unitOfWork.SaveChangesAsync(cancellationToken);
+            }
+            catch (DbUpdateConcurrencyException ex)
+            {
+                _logger.LogWarning(ex, "Concurrency conflict while saving cart {CartId} for store {StoreId}", cart.Id, storeId);
+                return Error.Conflict(description: "The cart was modified by another operation. Please try again.");
+            }
+
+            return new UpsertCartResult(MapCart(cart), created, true);
+        }
+
+        // The barrier runs BEFORE the guarded write: a retry by the Npgsql
+        // execution strategy must never re-await it (would deadlock the test).
         await _upsertBarrier.WaitAsync(cancellationToken);
 
-        try
+        var conflict = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
         {
-            await _unitOfWork.SaveChangesAsync(cancellationToken);
-        }
-        catch (DbUpdateConcurrencyException ex)
+            if (!await _cartRepository.TryUpdateWithVersionAsync(
+                    cart.Id,
+                    cart.Version,
+                    Money.Round(subtotal),
+                    Money.Round(taxTotal),
+                    total,
+                    customerEmail,
+                    now,
+                    ct))
+            {
+                return true;
+            }
+
+            await _unitOfWork.SaveChangesAsync(ct);
+            return false;
+        }, cancellationToken);
+
+        if (conflict)
         {
-            _logger.LogWarning(ex, "Concurrency conflict while saving cart {CartId} for store {StoreId}", cart.Id, storeId);
+            _logger.LogWarning("Concurrency conflict while saving cart {CartId} for store {StoreId}", cart.Id, storeId);
             return Error.Conflict(description: "The cart was modified by another operation. Please try again.");
         }
+
+        cart.SetTotals(
+            Money.Round(subtotal),
+            Money.Round(taxTotal),
+            total,
+            customerEmail,
+            now);
 
         return new UpsertCartResult(MapCart(cart), created, true);
     }

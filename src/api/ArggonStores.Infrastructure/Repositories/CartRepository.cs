@@ -45,4 +45,28 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
 
         await _context.EcommerceCartItems.AddRangeAsync(items, cancellationToken);
     }
+
+    public async Task<bool> TryUpdateWithVersionAsync(
+        Guid cartId,
+        uint expectedVersion,
+        decimal subTotal,
+        decimal taxTotal,
+        decimal total,
+        string? customerEmail,
+        DateTime updatedAt,
+        CancellationToken cancellationToken = default)
+    {
+        var affected = await _context.EcommerceCarts
+            .Where(c => c.Id == cartId && c.Version == expectedVersion)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(c => c.SubTotal, subTotal)
+                    .SetProperty(c => c.TaxTotal, taxTotal)
+                    .SetProperty(c => c.Total, total)
+                    .SetProperty(c => c.CustomerEmail, customerEmail)
+                    .SetProperty(c => c.UpdatedAt, updatedAt),
+                cancellationToken);
+
+        return affected == 1;
+    }
 }

@@ -5,7 +5,6 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Shared.Products;
 using ErrorOr;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
@@ -39,6 +38,15 @@ public class CartServiceUnitTests
             unitOfWork.Object,
             new NoopCartUpsertBarrier(),
             NullLogger<CartService>.Instance);
+    }
+
+    private static void SetupTransaction(Mock<IUnitOfWork> unitOfWork)
+    {
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(
+                It.IsAny<Func<CancellationToken, Task<bool>>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((Func<CancellationToken, Task<bool>> operation, CancellationToken ct) => operation(ct));
     }
 
     private static Product BuildProduct(Guid id, decimal taxRate = 0.21m, string name = "Milk")
@@ -385,6 +393,11 @@ public class CartServiceUnitTests
             [product],
             [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
 
+        SetupTransaction(unitOfWork);
+        cartRepo
+            .Setup(r => r.TryUpdateWithVersionAsync(It.IsAny<Guid>(), It.IsAny<uint>(), It.IsAny<decimal>(), It.IsAny<decimal>(), It.IsAny<decimal>(), It.IsAny<string?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
         var request = new CreateOrUpdateCartRequest
         {
             CartId = cartId,
@@ -468,9 +481,10 @@ public class CartServiceUnitTests
             [product],
             [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
 
-        unitOfWork
-            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new DbUpdateConcurrencyException("Concurrency conflict"));
+        SetupTransaction(unitOfWork);
+        cartRepo
+            .Setup(r => r.TryUpdateWithVersionAsync(It.IsAny<Guid>(), It.IsAny<uint>(), It.IsAny<decimal>(), It.IsAny<decimal>(), It.IsAny<decimal>(), It.IsAny<string?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
 
         var request = new CreateOrUpdateCartRequest
         {
@@ -484,6 +498,7 @@ public class CartServiceUnitTests
         Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
         Assert.Contains("modified by another operation", result.FirstError.Description);
         Assert.Contains("try again", result.FirstError.Description);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // ── GetCartByIdAsync & DeleteCartAsync ───────────────────────────
