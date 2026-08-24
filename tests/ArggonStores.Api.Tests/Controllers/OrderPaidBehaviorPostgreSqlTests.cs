@@ -6,17 +6,13 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Application.Orders;
-using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
-using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Sales;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
@@ -27,11 +23,9 @@ namespace ArggonStores.Tests.Controllers;
 /// tests that exercised the stock deduction through EF InMemory. The Paid
 /// path now uses <see cref="StoreInventoryRepository.TryDeductStockAtomicallyAsync"/>
 /// (ExecuteUpdateAsync), which EF InMemory does not support, so these tests
-/// run against a real PostgreSQL instance (shared "postgres" collection
-/// fixture).
+/// run against a real PostgreSQL instance (shared per-class fixture + factory).
 /// </summary>
-[Collection(PostgreSqlContainerFixture.CollectionName)]
-public class OrderPaidBehaviorPostgreSqlTests : IAsyncLifetime
+public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<OrderPaidBehaviorPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("dddddddd-0000-0000-0000-000000000001");
     private static readonly Guid CategoryId = Guid.Parse("dddddddd-0000-0000-0000-000000000002");
@@ -41,8 +35,8 @@ public class OrderPaidBehaviorPostgreSqlTests : IAsyncLifetime
     private static readonly Guid CartWithItemsId = Guid.Parse("dddddddd-0000-0000-0000-000000000006");
     private const string StoreSubdomain = "order-paid-test-store";
 
-    private readonly WebApplicationFactory<Program> _factory;
-    private readonly string _connectionString;
+    private readonly PostgreSqlDatabaseFixture<OrderPaidBehaviorPostgreSqlTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -50,57 +44,20 @@ public class OrderPaidBehaviorPostgreSqlTests : IAsyncLifetime
         PropertyNameCaseInsensitive = true
     };
 
-    public OrderPaidBehaviorPostgreSqlTests(PostgreSqlContainerFixture fixture)
+    public OrderPaidBehaviorPostgreSqlTests(PostgreSqlDatabaseFixture<OrderPaidBehaviorPostgreSqlTests> fixture)
     {
-        _connectionString = fixture.GetConnectionString($"order_paid_{Guid.NewGuid():N}");
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = _connectionString
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseNpgsql(_connectionString));
-
-                    services.AddScoped<IStoreRepository, StoreRepository>();
-                    services.AddScoped<IUserRepository, UserRepository>();
-                    services.AddScoped<IProductRepository, ProductRepository>();
-                    services.AddScoped<ICategoryRepository, CategoryRepository>();
-                    services.AddScoped<ISaleRepository, SaleRepository>();
-                    services.AddScoped<IOrderRepository, OrderRepository>();
-                    services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
-                    services.AddScoped<IStockMovementRepository, StockMovementRepository>();
-                    services.AddScoped<ICartRepository, CartRepository>();
-                    services.AddScoped<IStoreProductRepository, StoreProductRepository>();
-                    services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
-                    services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
-                    services.AddScoped<ISaleItemRepository, SaleItemRepository>();
-                    services.AddScoped<IUnitOfWork, UnitOfWork>();
-                    services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
+        await _fixture.ResetDatabaseAsync();
+
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.MigrateAsync();
         await SeedTestDataAsync(context);
     }
 
@@ -357,41 +314,21 @@ public class OrderPaidBehaviorPostgreSqlTests : IAsyncLifetime
 
     private static async Task SeedTestDataAsync(PosDbContext context)
     {
-        if (await context.Stores.AnyAsync()) return;
-
         var now = DateTime.UtcNow;
 
-        await context.Categories.AddAsync(new Category { Id = CategoryId, Name = "Test Category" });
-
-        await context.Stores.AddAsync(new Store(StoreId, "Order Paid Test Store", "123 Test Ave", null, null, null, null, null, null, StoreSubdomain, now));
-
-        await context.Products.AddRangeAsync(
-            new Product(ProductMilkId, "7891234567890", "Whole Milk 1L", null, UnitType.Unit, 0.10m, CategoryId, now, true),
-            new Product(ZeroPriceProductId, "9000000000003", "Zero Priced Product", null, UnitType.Unit, 0.10m, CategoryId, now, true));
-
-        await context.Users.AddAsync(new User
-        {
-            Id = ManagerUserId,
-            Username = $"order-paid-manager{Guid.NewGuid():N}"[..20],
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Manager123!"),
-            FullName = "Order Paid Manager",
-            Role = UserRole.Manager,
-            StoreId = StoreId,
-            IsActive = true,
-            CreatedAt = now
-        });
-
-        await context.StoreProducts.AddRangeAsync(
-            new StoreProduct { Id = Guid.NewGuid(), StoreId = StoreId, ProductId = ProductMilkId, AddedAt = now, IsActive = true },
-            new StoreProduct { Id = Guid.NewGuid(), StoreId = StoreId, ProductId = ZeroPriceProductId, AddedAt = now, IsActive = true });
-
-        await context.StoreInventories.AddRangeAsync(
-            new StoreInventory(Guid.NewGuid(), StoreId, ProductMilkId, 100m, 10, now),
-            new StoreInventory(Guid.NewGuid(), StoreId, ZeroPriceProductId, 50m, 5, now));
-
-        await context.StoreProductPrices.AddRangeAsync(
-            new StoreProductPrice { Id = Guid.NewGuid(), StoreId = StoreId, ProductId = ProductMilkId, Price = 3.99m, UpdatedAt = now },
-            new StoreProductPrice { Id = Guid.NewGuid(), StoreId = StoreId, ProductId = ZeroPriceProductId, Price = 0m, UpdatedAt = now });
+        var builder = new TestDataBuilder()
+            .WithCategory(CategoryId, "Test Category")
+            .WithStore(StoreId, "Order Paid Test Store", "123 Test Ave", StoreSubdomain)
+            .WithProduct(ProductMilkId, "7891234567890", "Whole Milk 1L", UnitType.Unit, 0.10m, CategoryId)
+            .WithProduct(ZeroPriceProductId, "9000000000003", "Zero Priced Product", UnitType.Unit, 0.10m, CategoryId)
+            .WithUser(ManagerUserId, $"order-paid-manager{Guid.NewGuid():N}"[..20], "Manager123!", "Order Paid Manager", UserRole.Manager, StoreId)
+            .WithStoreProduct(StoreId, ProductMilkId)
+            .WithStoreProduct(StoreId, ZeroPriceProductId)
+            .WithInventory(StoreId, ProductMilkId, 100m, 10)
+            .WithInventory(StoreId, ZeroPriceProductId, 50m, 5)
+            .WithPrice(StoreId, ProductMilkId, 3.99m)
+            .WithPrice(StoreId, ZeroPriceProductId, 0m);
+        await builder.SaveAsync(context);
 
         await context.EcommerceCarts.AddAsync(new EcommerceCart(CartWithItemsId, StoreId, now, "john@example.com", 3.99m, 0.40m, 4.39m, now)
         {

@@ -7,21 +7,19 @@ using System.Text;
 using System.Text.Json;
 using ArggonStores.Application.Dashboard;
 using ArggonStores.Domain.Abstractions;
-using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class DashboardControllerTests : IAsyncLifetime
+public class DashboardControllerTests : IClassFixture<PostgreSqlDatabaseFixture<DashboardControllerTests>>, IAsyncLifetime
 {
+    private readonly PostgreSqlDatabaseFixture<DashboardControllerTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private readonly ConcurrentQueue<CapturedLog> _logs = new();
     private readonly DashboardServiceBehavior _serviceBehavior = new();
@@ -34,34 +32,17 @@ public class DashboardControllerTests : IAsyncLifetime
         PropertyNameCaseInsensitive = true
     };
 
-    public DashboardControllerTests()
+    public DashboardControllerTests(PostgreSqlDatabaseFixture<DashboardControllerTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
+        _fixture = fixture;
+
+        _factory = new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((context, config) =>
-                {
-                    var testConfig = new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test_unused;Username=test;Password=test"
-                    };
-                    config.AddInMemoryCollection(testConfig);
-                });
-
                 builder.ConfigureLogging(logging => logging.AddProvider(new CapturingLoggerProvider(_logs)));
 
                 builder.ConfigureServices(services =>
                 {
-                    var dbName = $"DashboardTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-
                     services.AddScoped<IDashboardService>(sp =>
                         _serviceBehavior.Throw
                             ? new ThrowingDashboardService()
@@ -74,11 +55,8 @@ public class DashboardControllerTests : IAsyncLifetime
     {
         _managerClient = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
-
-        await SeedTestDataAsync(context);
+        await _fixture.ResetDatabaseAsync();
+        await SeedTestDataAsync();
 
         _managerClient.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager", StoreId));
@@ -153,32 +131,19 @@ public class DashboardControllerTests : IAsyncLifetime
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private static async Task SeedTestDataAsync(PosDbContext context)
+    private async Task SeedTestDataAsync()
     {
-        if (await context.Stores.AnyAsync()) return;
+        var dairyCategoryId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
 
-        var now = DateTime.UtcNow;
+        var builder = new TestDataBuilder()
+            .WithStore(StoreId, "Dashboard Store", "Addr", "dashboard-store")
+            .WithCategory(dairyCategoryId, "Dairy")
+            .WithProduct(productId, "DASH_TEST_001", "Milk", UnitType.Unit, 0.1m, dairyCategoryId, true)
+            .WithInventory(StoreId, productId, 5m, 10)
+            .WithPrice(StoreId, productId, 10m);
 
-        var store = new Store(StoreId, "Dashboard Store", "Addr", null, null, null, null, null, null, "dashboard-store", now);
-        context.Stores.Add(store);
-
-        var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
-        context.Categories.Add(category);
-
-        var product = new Product(Guid.NewGuid(), "DASH_TEST_001", "Milk", null, UnitType.Unit, 0.1m, category.Id, now, true);
-        context.Products.Add(product);
-
-        context.StoreInventories.Add(new StoreInventory(Guid.NewGuid(), StoreId, product.Id, 5m, 10, now));
-        context.StoreProductPrices.Add(new StoreProductPrice
-        {
-            Id = Guid.NewGuid(),
-            StoreId = StoreId,
-            ProductId = product.Id,
-            Price = 10m,
-            UpdatedAt = now
-        });
-
-        await context.SaveChangesAsync();
+        await builder.SaveAsync(_fixture.ConnectionString);
     }
 
     private sealed class DashboardServiceBehavior

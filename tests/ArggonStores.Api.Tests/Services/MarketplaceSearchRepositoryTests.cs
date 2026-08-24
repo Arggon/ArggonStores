@@ -2,22 +2,27 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
-using Microsoft.EntityFrameworkCore;
+using ArggonStores.Tests.Common;
 
 namespace ArggonStores.Tests.Services;
 
-public class MarketplaceSearchRepositoryTests
+public class MarketplaceSearchRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<MarketplaceSearchRepositoryTests>>
 {
+    private readonly PostgreSqlDatabaseFixture<MarketplaceSearchRepositoryTests> _fixture;
+
+    public MarketplaceSearchRepositoryTests(PostgreSqlDatabaseFixture<MarketplaceSearchRepositoryTests> fixture)
+    {
+        _fixture = fixture;
+    }
+
     private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-0000-0000-0000-aaaaaaaaaaaa");
     private static readonly Guid StoreBId = Guid.Parse("bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb");
 
     [Fact]
     public async Task SearchAsync_PaginatesAtProductLevel_WithTotalCount()
     {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase($"MarketplaceDb_{Guid.NewGuid()}")
-            .Options;
-        using var context = new PosDbContext(options);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         Seed(context);
 
         var repo = new MarketplaceSearchRepository(context);
@@ -38,10 +43,8 @@ public class MarketplaceSearchRepositoryTests
     [Fact]
     public async Task SearchAsync_PagesOneAtATime()
     {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase($"MarketplacePageDb_{Guid.NewGuid()}")
-            .Options;
-        using var context = new PosDbContext(options);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         Seed(context);
 
         var repo = new MarketplaceSearchRepository(context);
@@ -59,10 +62,8 @@ public class MarketplaceSearchRepositoryTests
     [Fact]
     public async Task SearchAsync_ExcludesInactiveAndOutOfStockProducts()
     {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase($"MarketplaceFilterDb_{Guid.NewGuid()}")
-            .Options;
-        using var context = new PosDbContext(options);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         Seed(context);
 
         var repo = new MarketplaceSearchRepository(context);

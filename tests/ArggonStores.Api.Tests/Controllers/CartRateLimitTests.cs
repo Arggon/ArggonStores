@@ -1,20 +1,17 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
 using ArggonStores.Shared.Products;
-using Microsoft.AspNetCore.Hosting;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class CartRateLimitTests : IAsyncLifetime
+public class CartRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<CartRateLimitTests>>, IAsyncLifetime
 {
+    private readonly PostgreSqlDatabaseFixture<CartRateLimitTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
@@ -23,32 +20,19 @@ public class CartRateLimitTests : IAsyncLifetime
     private static readonly Guid DairyCategoryId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private const string StoreSubdomain = "cart-ratelimit-store";
 
-    public CartRateLimitTests()
+    public CartRateLimitTests(PostgreSqlDatabaseFixture<CartRateLimitTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
-
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresTest_SuperSecret_Key_For_JWT_2026_256bit_Min",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
                         ["RateLimiting:Cart:PermitLimit"] = "2",
-                        ["RateLimiting:Cart:WindowMinutes"] = "1",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
+                        ["RateLimiting:Cart:WindowMinutes"] = "1"
                     });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"CartRateLimitTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
                 });
             });
     }
@@ -57,10 +41,8 @@ public class CartRateLimitTests : IAsyncLifetime
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
-        await SeedTestDataAsync(context);
+        await _fixture.ResetDatabaseAsync();
+        await SeedTestDataAsync();
     }
 
     public async Task DisposeAsync()
@@ -223,39 +205,16 @@ public class CartRateLimitTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.TooManyRequests, thirdResponse.StatusCode);
     }
 
-    private static async Task SeedTestDataAsync(PosDbContext context)
+    private async Task SeedTestDataAsync()
     {
-        if (await context.Stores.AnyAsync()) return;
+        var builder = new TestDataBuilder()
+            .WithStore(StoreId, "Cart Rate Limit Store", "123 Storefront Ave", StoreSubdomain)
+            .WithCategory(DairyCategoryId, "Dairy")
+            .WithProduct(ProductId, "7891234567890", "Whole Milk 1L", UnitType.Unit, 0.10m, DairyCategoryId)
+            .WithStoreProduct(StoreId, ProductId)
+            .WithInventory(StoreId, ProductId, 100m, 0)
+            .WithPrice(StoreId, ProductId, 3.99m);
 
-        var now = DateTime.UtcNow;
-
-        var dairy = new Category { Id = DairyCategoryId, Name = "Dairy" };
-        await context.Categories.AddAsync(dairy);
-
-        await context.Stores.AddAsync(new Store(StoreId, "Cart Rate Limit Store", "123 Storefront Ave", null, null, null, null, null, null, StoreSubdomain, now));
-
-        await context.Products.AddAsync(new Product(ProductId, "7891234567890", "Whole Milk 1L", null, UnitType.Unit, 0.10m, DairyCategoryId, now, true));
-
-        await context.StoreProducts.AddAsync(new StoreProduct
-        {
-            Id = Guid.NewGuid(),
-            StoreId = StoreId,
-            ProductId = ProductId,
-            AddedAt = now,
-            IsActive = true
-        });
-
-        await context.StoreInventories.AddAsync(new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 100m, 0, now));
-
-        await context.StoreProductPrices.AddAsync(new StoreProductPrice
-        {
-            Id = Guid.NewGuid(),
-            StoreId = StoreId,
-            ProductId = ProductId,
-            Price = 3.99m,
-            UpdatedAt = now
-        });
-
-        await context.SaveChangesAsync();
+        await builder.SaveAsync(_fixture.ConnectionString);
     }
 }

@@ -3,8 +3,8 @@ using ArggonStores.Application.Orders;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -245,15 +245,13 @@ public class WebhookEventProcessingServiceTests
     }
 }
 
-public class WebhookEventRepositoryRetentionTests
+public class WebhookEventRepositoryRetentionTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookEventRepositoryRetentionTests>>
 {
-    private static PosDbContext CreateContext()
-    {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase($"WebhookRetentionDb_{Guid.NewGuid()}")
-            .Options;
+    private readonly PostgreSqlDatabaseFixture<WebhookEventRepositoryRetentionTests> _fixture;
 
-        return new PosDbContext(options);
+    public WebhookEventRepositoryRetentionTests(PostgreSqlDatabaseFixture<WebhookEventRepositoryRetentionTests> fixture)
+    {
+        _fixture = fixture;
     }
 
     private static WebhookEvent BuildEvent(string reference, WebhookEventStatus finalStatus, DateTime? processedAt)
@@ -278,7 +276,9 @@ public class WebhookEventRepositoryRetentionTests
     [Fact]
     public async Task DeleteProcessedOlderThanAsync_DeletesOnlyAgedProcessedEvents()
     {
-        using var context = CreateContext();
+        await using var scope = await _fixture.BeginScopeAsync();
+        await using var context = scope.CreateContext();
+
         var agedProcessed = BuildEvent("aged-processed", WebhookEventStatus.Processed, DateTime.UtcNow.AddDays(-31));
         var recentProcessed = BuildEvent("recent-processed", WebhookEventStatus.Processed, DateTime.UtcNow.AddDays(-1));
         var failed = BuildEvent("failed", WebhookEventStatus.Failed, null);

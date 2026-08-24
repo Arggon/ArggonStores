@@ -1,5 +1,5 @@
 using ArggonStores.Domain.Entities;
-using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Data;
@@ -8,31 +8,15 @@ namespace ArggonStores.Tests.Data;
 /// PostgreSQL-backed tests for the WebhookEvents unique dedup index
 /// <c>IX_WebhookEvents_Provider_ProviderReference</c>. EF InMemory does not
 /// enforce relational unique indexes, so insert-first deduplication (design D2)
-/// must be proven against a real PostgreSQL instance (shared "postgres"
-/// collection fixture).
+/// must be proven against a real PostgreSQL instance (shared per-class fixture).
 /// </summary>
-[Collection(PostgreSqlContainerFixture.CollectionName)]
-public class WebhookEventUniqueIndexTests : IAsyncLifetime
+public class WebhookEventUniqueIndexTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookEventUniqueIndexTests>>
 {
-    private readonly string _connectionString;
-    private readonly string _databaseName;
+    private readonly PostgreSqlDatabaseFixture<WebhookEventUniqueIndexTests> _fixture;
 
-    public WebhookEventUniqueIndexTests(PostgreSqlContainerFixture fixture)
+    public WebhookEventUniqueIndexTests(PostgreSqlDatabaseFixture<WebhookEventUniqueIndexTests> fixture)
     {
-        _databaseName = $"webhook_events_{Guid.NewGuid():N}";
-        _connectionString = fixture.GetConnectionString(_databaseName);
-    }
-
-    public async Task InitializeAsync()
-    {
-        await using var context = CreateContext();
-        await context.Database.MigrateAsync();
-    }
-
-    public async Task DisposeAsync()
-    {
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
+        _fixture = fixture;
     }
 
     [Fact]
@@ -41,13 +25,15 @@ public class WebhookEventUniqueIndexTests : IAsyncLifetime
         var first = NewWebhookEvent("12345");
         var duplicate = NewWebhookEvent("12345");
 
-        await using (var context = CreateContext())
+        await using var scope = await _fixture.BeginScopeAsync();
+
+        await using (var context = scope.CreateContext())
         {
             context.WebhookEvents.Add(first);
             await context.SaveChangesAsync();
         }
 
-        await using (var context = CreateContext())
+        await using (var context = scope.CreateContext())
         {
             context.WebhookEvents.Add(duplicate);
 
@@ -61,13 +47,15 @@ public class WebhookEventUniqueIndexTests : IAsyncLifetime
         var first = NewWebhookEvent("12345");
         var second = NewWebhookEvent("67890");
 
-        await using (var context = CreateContext())
+        await using var scope = await _fixture.BeginScopeAsync();
+
+        await using (var context = scope.CreateContext())
         {
             context.WebhookEvents.AddRange(first, second);
             await context.SaveChangesAsync();
         }
 
-        await using var verificationContext = CreateContext();
+        await using var verificationContext = scope.CreateContext();
         var stored = await verificationContext.WebhookEvents
             .Where(we => we.Provider == "MercadoPago")
             .ToListAsync();
@@ -76,15 +64,6 @@ public class WebhookEventUniqueIndexTests : IAsyncLifetime
     }
 
     // ── Helpers ──────────────────────────────────────────────────────────────
-
-    private PosDbContext CreateContext()
-    {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseNpgsql(_connectionString)
-            .Options;
-
-        return new PosDbContext(options);
-    }
 
     private static WebhookEvent NewWebhookEvent(string providerReference) =>
         new(Guid.NewGuid(), "MercadoPago", providerReference, "{\"id\":\"" + providerReference + "\"}", DateTime.UtcNow);

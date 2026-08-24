@@ -1,8 +1,7 @@
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
-using Microsoft.EntityFrameworkCore;
+using ArggonStores.Tests.Common;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -10,18 +9,23 @@ using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Services;
 
-public class ProductRepositoryCatalogTests
+public class ProductRepositoryCatalogTests : IClassFixture<PostgreSqlDatabaseFixture<ProductRepositoryCatalogTests>>
 {
+    private readonly PostgreSqlDatabaseFixture<ProductRepositoryCatalogTests> _fixture;
+
+    public ProductRepositoryCatalogTests(PostgreSqlDatabaseFixture<ProductRepositoryCatalogTests> fixture)
+    {
+        _fixture = fixture;
+    }
+
     private static IDistributedCache CreateCache() =>
         new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions()), NullLoggerFactory.Instance);
 
     [Fact]
     public async Task GetCatalogPaginatedAsync_PagesActiveProducts()
     {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase($"CatalogDb_{Guid.NewGuid()}")
-            .Options;
-        using var context = new PosDbContext(options);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var now = DateTime.UtcNow;
         var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
@@ -46,10 +50,8 @@ public class ProductRepositoryCatalogTests
     [Fact]
     public async Task GetCatalogPaginatedAsync_SecondPage_NoOverlap()
     {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase($"CatalogPageDb_{Guid.NewGuid()}")
-            .Options;
-        using var context = new PosDbContext(options);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var now = DateTime.UtcNow;
         var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };

@@ -2,16 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArggonStores.Application.Marketplace;
-using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
-using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Shared.Products;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
@@ -20,18 +16,16 @@ namespace ArggonStores.Tests.Controllers;
 /// PostgreSQL-backed tests for the marketplace search path that exercises
 /// <c>EF.Functions.ILike</c> against the pg_trgm GIN index. EF InMemory cannot
 /// translate ILIKE, so this is the only place the production query shape is
-/// exercised end-to-end. Shares the "postgres" collection fixture with the other
-/// PostgreSQL-backed tests.
+/// exercised end-to-end. Uses the shared per-class PostgreSQL fixture + factory.
 /// </summary>
-[Collection(PostgreSqlContainerFixture.CollectionName)]
-public class MarketplaceSearchPostgreSqlTests : IAsyncLifetime
+public class MarketplaceSearchPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<MarketplaceSearchPostgreSqlTests>>, IAsyncLifetime
 {
     // Quoted in the migration so PostgreSQL preserves the case (migration
     // AddPgTrgmExtension). Looked up case-insensitively in the WHERE clause.
     private const string PgTrgmIndexName = "IX_Products_Name_Trgm";
 
-    private readonly WebApplicationFactory<Program> _factory;
-    private readonly string _connectionString;
+    private readonly PostgreSqlDatabaseFixture<MarketplaceSearchPostgreSqlTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
     private static readonly Guid TestStoreId = Guid.Parse("bbbbbbbb-0000-0000-0000-bbbbbbbbbbbb");
@@ -41,46 +35,20 @@ public class MarketplaceSearchPostgreSqlTests : IAsyncLifetime
         PropertyNameCaseInsensitive = true
     };
 
-    public MarketplaceSearchPostgreSqlTests(PostgreSqlContainerFixture fixture)
+    public MarketplaceSearchPostgreSqlTests(PostgreSqlDatabaseFixture<MarketplaceSearchPostgreSqlTests> fixture)
     {
-        _connectionString = fixture.GetConnectionString($"marketplace_search_{Guid.NewGuid():N}");
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    var testConfig = new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_Minimum",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = _connectionString
-                    };
-                    config.AddInMemoryCollection(testConfig);
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    // In Testing env, AddInfrastructure skips the Npgsql DbContext — register it against the shared PostgreSQL container.
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseNpgsql(_connectionString));
-                    services.AddScoped<IMarketplaceSearchRepository, MarketplaceSearchRepository>();
-                    services.AddScoped<IMarketplaceSearchService, MarketplaceSearchService>();
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
+        await _fixture.ResetDatabaseAsync();
+
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.MigrateAsync();
-
         await SeedTestDataAsync(context);
     }
 

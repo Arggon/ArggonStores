@@ -9,7 +9,7 @@ using ArggonStores.Shared;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
-using Microsoft.AspNetCore.Hosting;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -17,41 +17,28 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class AuthControllerTests : IAsyncLifetime
+public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthControllerTests>>, IAsyncLifetime
 {
+    private readonly PostgreSqlDatabaseFixture<AuthControllerTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
     private const string TestUsername = "testcashier";
     private const string TestPassword = "TestPass123!";
 
-    public AuthControllerTests()
+    public AuthControllerTests(PostgreSqlDatabaseFixture<AuthControllerTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
-
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresTest_SuperSecret_Key_For_JWT_2026_256bit_Min",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test",
                         ["RateLimiting:Login:PermitLimit"] = "3",
                         ["RateLimiting:Login:WindowMinutes"] = "1"
                     });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    // In Testing env, AddInfrastructure skips Npgsql — just register InMemory
-                    var dbName = $"AuthTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
                 });
             });
     }
@@ -60,10 +47,8 @@ public class AuthControllerTests : IAsyncLifetime
     {
         _client = _factory.CreateClient();
 
-        // Seed a test user
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         if (!await context.Users.AnyAsync(u => u.Username == TestUsername))
         {
@@ -449,30 +434,17 @@ public class AuthControllerTests : IAsyncLifetime
     [Fact]
     public async Task Login_RateLimit_WindowResetsAfterExpiry()
     {
-        var dbName = $"RateLimitResetTestDb_{Guid.NewGuid()}";
-
-        using var factory = new WebApplicationFactory<Program>()
+        using var factory = new IntegrationTestFactory(_fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresTest_SuperSecret_Key_For_JWT_2026_256bit_Min",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
                         ["RateLimiting:Login:PermitLimit"] = "3",
                         ["RateLimiting:Login:WindowMinutes"] = "1",
-                        ["RateLimiting:Login:WindowSeconds"] = "2",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
+                        ["RateLimiting:Login:WindowSeconds"] = "10"
                     });
-                });
-                builder.ConfigureServices(services =>
-                {
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
                 });
             });
 
@@ -481,7 +453,6 @@ public class AuthControllerTests : IAsyncLifetime
         using (var scope = factory.Services.CreateScope())
         {
             var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-            await context.Database.EnsureCreatedAsync();
             var user = new User
             {
                 Id = Guid.NewGuid(),
@@ -513,7 +484,7 @@ public class AuthControllerTests : IAsyncLifetime
         });
         Assert.Equal(HttpStatusCode.TooManyRequests, limitedResponse.StatusCode);
 
-        await Task.Delay(TimeSpan.FromSeconds(3));
+        await Task.Delay(TimeSpan.FromSeconds(11));
 
         var afterReset = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {

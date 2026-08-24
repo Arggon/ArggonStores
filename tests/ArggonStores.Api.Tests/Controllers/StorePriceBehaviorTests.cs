@@ -11,21 +11,17 @@ using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
-using ArggonStores.Domain.Abstractions;
 using ArggonStores.Tests.Common;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Sales;
 using ArggonStores.Shared.Store;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class StorePriceBehaviorTests : IAsyncLifetime
+public class StorePriceBehaviorTests : IClassFixture<PostgreSqlDatabaseFixture<StorePriceBehaviorTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid StoreBId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
@@ -38,7 +34,8 @@ public class StorePriceBehaviorTests : IAsyncLifetime
     private static readonly Guid MixedPriceProductId = Guid.Parse("55555555-cccc-cccc-cccc-555555555555");
     private static readonly Guid SelectOnlyProductId = Guid.Parse("55555555-dddd-dddd-dddd-555555555555");
 
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<StorePriceBehaviorTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -46,43 +43,18 @@ public class StorePriceBehaviorTests : IAsyncLifetime
         PropertyNameCaseInsensitive = true
     };
 
-    public StorePriceBehaviorTests()
+    public StorePriceBehaviorTests(PostgreSqlDatabaseFixture<StorePriceBehaviorTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"StorePriceBehaviorDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                    services.AddScoped<IStoreInventoryRepository, InMemoryStoreInventoryRepository>();
-                    services.AddScoped<IUnitOfWork, InMemoryUnitOfWork>();
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         await SeedTestDataAsync(context);
     }
 

@@ -41,6 +41,8 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
 
     public async Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default)
     {
+        cancellationToken.ThrowIfCancellationRequested();
+
         await _context.EcommerceCartItems.AddRangeAsync(items, cancellationToken);
     }
 }

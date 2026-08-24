@@ -8,6 +8,7 @@ using ArggonStores.Shared;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -17,9 +18,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class OrderServiceTests : IAsyncLifetime
+public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderServiceTests>>, IAsyncLifetime
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<OrderServiceTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -41,45 +43,21 @@ public class OrderServiceTests : IAsyncLifetime
     private static readonly Guid CartEmptyId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
     private static readonly Guid SeededOrderId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
     private static readonly Guid StoreId = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
+    private static readonly Guid SeededOrderSourceCartId = Guid.Parse("abababab-abab-abab-abab-abababababab");
     private const string StoreSubdomain = "order-test-store";
 
-    public OrderServiceTests()
+    public OrderServiceTests(PostgreSqlDatabaseFixture<OrderServiceTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"OrderTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options
-                            .UseInMemoryDatabase(dbName)
-                            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         await SeedTestDataAsync(context);
 
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { username = "cashier1", password = "Test123!" });
@@ -477,7 +455,7 @@ public class OrderServiceTests : IAsyncLifetime
 
         await context.EcommerceCarts.AddRangeAsync(cartWithItems, cartEmpty);
 
-        var seededOrder = new EcommerceOrder(SeededOrderId, StoreId, CartWithItemsId, null, "Seeded Customer", "seeded@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 3.99m, 0.40m, 4.39m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
+        var seededOrder = new EcommerceOrder(SeededOrderId, StoreId, SeededOrderSourceCartId, null, "Seeded Customer", "seeded@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 3.99m, 0.40m, 4.39m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
         {
             Items = [
                 new EcommerceOrderItem(Guid.NewGuid(), ProductMilkId, "Whole Milk 1L", "7891234567890", 3.99m, 1m, 0.10m, 3.99m, 0.40m, 4.39m)

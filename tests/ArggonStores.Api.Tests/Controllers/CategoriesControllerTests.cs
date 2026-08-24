@@ -6,77 +6,34 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Shared;
-using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using ArggonStores.Domain.Abstractions;
-using ArggonStores.Infrastructure.Repositories;
-using Microsoft.Extensions.DependencyInjection;
+using ArggonStores.Tests.Common;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class CategoriesControllerTests : IAsyncLifetime
+public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CategoriesControllerTests>>, IAsyncLifetime
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<CategoriesControllerTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _cashierClient = null!;
     private HttpClient _managerClient = null!;
 
-    private static Guid _rootCategoryId;
-    private static Guid _subCategoryId;
-    private static Guid _emptyRootId;
+    // Known IDs seeded via TestDataBuilder
+    private static readonly Guid _rootCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000001");
+    private static readonly Guid _subCategoryId = Guid.Parse("f0000000-0000-0000-0000-000000000002");
+    private static readonly Guid _emptyRootId = Guid.Parse("f0000000-0000-0000-0000-000000000003");
+    private static readonly Guid _seededProductId = Guid.Parse("f0000000-0000-0000-0000-000000000004");
 
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
     };
 
-    public CategoriesControllerTests()
+    public CategoriesControllerTests(PostgreSqlDatabaseFixture<CategoriesControllerTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((context, config) =>
-                {
-                    var testConfig = new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test_unused;Username=test;Password=test"
-                    };
-                    config.AddInMemoryCollection(testConfig);
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"CategoriesTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                    services.AddScoped<IStoreRepository, StoreRepository>();
-                    services.AddScoped<IUserRepository, UserRepository>();
-                    services.AddScoped<IProductRepository, ProductRepository>();
-                    services.AddScoped<ICategoryRepository, CategoryRepository>();
-                    services.AddScoped<ISaleRepository, SaleRepository>();
-                    services.AddScoped<IOrderRepository, OrderRepository>();
-                    services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
-                    services.AddScoped<IStockMovementRepository, StockMovementRepository>();
-                    services.AddScoped<ICartRepository, CartRepository>();
-                    services.AddScoped<IStoreProductRepository, StoreProductRepository>();
-                    services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
-                    services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
-                    services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
-                    services.AddScoped<IUnitOfWork, UnitOfWork>();
-                    services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
@@ -84,11 +41,8 @@ public class CategoriesControllerTests : IAsyncLifetime
         _cashierClient = _factory.CreateClient();
         _managerClient = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
-
-        await SeedTestDataAsync(context);
+        await _fixture.ResetDatabaseAsync();
+        await SeedTestDataAsync();
 
         _cashierClient.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Cashier"));
@@ -227,29 +181,13 @@ public class CategoriesControllerTests : IAsyncLifetime
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private static async Task SeedTestDataAsync(PosDbContext context)
+    private async Task SeedTestDataAsync()
     {
-        if (await context.Categories.AnyAsync()) return;
-
-        var now = DateTime.UtcNow;
-
-        var root = new Category { Id = Guid.NewGuid(), Name = "Food" };
-        _rootCategoryId = root.Id;
-
-        var emptyRoot = new Category { Id = Guid.NewGuid(), Name = "EmptyRoot" };
-        _emptyRootId = emptyRoot.Id;
-
-        await context.Categories.AddRangeAsync(root, emptyRoot);
-        await context.SaveChangesAsync();
-
-        var sub = new Category { Id = Guid.NewGuid(), Name = "Dairy", ParentCategoryId = root.Id };
-        _subCategoryId = sub.Id;
-        await context.Categories.AddAsync(sub);
-        await context.SaveChangesAsync();
-
-        var product = new Product(Guid.NewGuid(), "CAT_TEST_001", "Whole Milk", null, UnitType.Unit, 0.10m, sub.Id, now, true);
-
-        await context.Products.AddAsync(product);
-        await context.SaveChangesAsync();
+        await new TestDataBuilder()
+            .WithCategory(_rootCategoryId, "Food")
+            .WithCategory(_emptyRootId, "EmptyRoot")
+            .WithCategory(_subCategoryId, "Dairy", _rootCategoryId)
+            .WithProduct(_seededProductId, "CAT_TEST_001", "Whole Milk", UnitType.Unit, 0.10m, _subCategoryId)
+            .SaveAsync(_fixture.ConnectionString);
     }
 }

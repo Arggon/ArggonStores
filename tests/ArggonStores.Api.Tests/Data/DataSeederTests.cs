@@ -1,21 +1,29 @@
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Data;
 
-public class DataSeederTests : IAsyncLifetime
+/// <summary>
+/// PostgreSQL-backed tests for the production <see cref="DataSeeder"/>: the seed
+/// is run against a real <see cref="PosDbContext"/> on the shared per-class
+/// fixture, and every test asserts on the committed seed output.
+/// </summary>
+public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeederTests>>, IAsyncLifetime
 {
+    private readonly PostgreSqlDatabaseFixture<DataSeederTests> _fixture;
     private PosDbContext _context = null!;
+
+    public DataSeederTests(PostgreSqlDatabaseFixture<DataSeederTests> fixture)
+    {
+        _fixture = fixture;
+    }
 
     public async Task InitializeAsync()
     {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase(databaseName: $"TestDb_{Guid.NewGuid()}")
-            .Options;
-
-        _context = new PosDbContext(options);
-        await _context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        _context = _fixture.CreateContext();
         await DataSeeder.SeedAsync(_context);
     }
 

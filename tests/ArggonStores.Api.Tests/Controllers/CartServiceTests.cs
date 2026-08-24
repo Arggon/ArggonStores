@@ -1,21 +1,17 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using ArggonStores.Shared;
-using ArggonStores.Domain.Entities;
-using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class CartServiceTests : IAsyncLifetime
+public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServiceTests>>, IAsyncLifetime
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<CartServiceTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -31,46 +27,20 @@ public class CartServiceTests : IAsyncLifetime
     private static readonly Guid StoreId = Guid.Parse("66666666-6666-6666-6666-666666666666");
     private const string StoreSubdomain = "newstore1777320395";
 
-    private static readonly Guid DairyCategoryId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
-    private static readonly Guid ProduceCategoryId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
-    private static readonly Guid BakeryCategoryId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
-
-    public CartServiceTests()
+    public CartServiceTests(PostgreSqlDatabaseFixture<CartServiceTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"CartTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
-        await SeedTestDataAsync(context);
+        await _fixture.ResetDatabaseAsync();
+        await new TestDataBuilder()
+            .WithCartCatalog(StoreId)
+            .SaveAsync(_fixture.ConnectionString);
     }
 
     public async Task DisposeAsync()
@@ -385,70 +355,5 @@ public class CartServiceTests : IAsyncLifetime
         var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    // ── Seed ─────────────────────────────────────────────────────────
-
-    private static async Task SeedTestDataAsync(PosDbContext context)
-    {
-        if (await context.Products.AnyAsync()) return;
-
-        var now = DateTime.UtcNow;
-
-        var dairy = new Category { Id = DairyCategoryId, Name = "Dairy" };
-        var produce = new Category { Id = ProduceCategoryId, Name = "Produce" };
-        var bakery = new Category { Id = BakeryCategoryId, Name = "Bakery" };
-        await context.Categories.AddRangeAsync(dairy, produce, bakery);
-
-        await context.Stores.AddAsync(new Store(StoreId, "New Store", "123 Storefront Ave", null, null, null, null, null, null, StoreSubdomain, now));
-
-        await context.Products.AddRangeAsync(
-            new Product(ProductMilkId, "7891234567890", "Whole Milk 1L", null, UnitType.Unit, 0.10m, DairyCategoryId, now, true),
-            new Product(ProductBananasId, "2001234567890", "Bananas", null, UnitType.Weight, 0.10m, ProduceCategoryId, now, true),
-            new Product(ProductBreadId, "3001234567890", "Sourdough Bread", null, UnitType.Unit, 0.05m, BakeryCategoryId, now, true),
-            new Product(ProductInactiveId, "4001234567890", "Discontinued Cheese", null, UnitType.Unit, 0.10m, DairyCategoryId, now, false),
-            new Product(ProductOutOfStockId, "5001234567890", "Organic Apples", null, UnitType.Weight, 0.05m, ProduceCategoryId, now, true));
-
-        await context.StoreProducts.AddRangeAsync(
-            new StoreProduct
-            {
-                Id = Guid.NewGuid(),
-                StoreId = StoreId,
-                ProductId = ProductMilkId,
-                AddedAt = now,
-                IsActive = true
-            },
-            new StoreProduct
-            {
-                Id = Guid.NewGuid(),
-                StoreId = StoreId,
-                ProductId = ProductBreadId,
-                AddedAt = now,
-                IsActive = true
-            });
-
-        await context.StoreInventories.AddRangeAsync(
-            new StoreInventory(Guid.NewGuid(), StoreId, ProductMilkId, 5m, 10, now),
-            new StoreInventory(Guid.NewGuid(), StoreId, ProductBreadId, 100m, 10, now));
-
-        await context.StoreProductPrices.AddRangeAsync(
-            new StoreProductPrice
-            {
-                Id = Guid.NewGuid(),
-                StoreId = StoreId,
-                ProductId = ProductMilkId,
-                Price = 3.99m,
-                UpdatedAt = now
-            },
-            new StoreProductPrice
-            {
-                Id = Guid.NewGuid(),
-                StoreId = StoreId,
-                ProductId = ProductBreadId,
-                Price = 4.50m,
-                UpdatedAt = now
-            });
-
-        await context.SaveChangesAsync();
     }
 }

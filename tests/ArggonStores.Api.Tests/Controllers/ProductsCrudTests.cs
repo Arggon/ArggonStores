@@ -8,33 +8,26 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Shared;
-using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using ArggonStores.Domain.Abstractions;
-using ArggonStores.Infrastructure.Repositories;
-using Microsoft.Extensions.DependencyInjection;
+using ArggonStores.Tests.Common;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class ProductsCrudTests : IAsyncLifetime
+public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<ProductsCrudTests>>, IAsyncLifetime
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<ProductsCrudTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _cashierClient = null!;
     private HttpClient _managerClient = null!;
 
-    // Known IDs set during SeedTestDataAsync
-    private static Guid _seededStoreId;
-    private static Guid _seededCategoryId;
-    private static Guid _seededProduct1Id;
-    private static Guid _seededProduct2Id;
-    private static Guid _seededCashierUserId;
-    private static Guid _seededManagerUserId;
+    // Known IDs seeded via TestDataBuilder
+    private static readonly Guid _seededStoreId = Guid.Parse("e0000000-0000-0000-0000-000000000001");
+    private static readonly Guid _seededCategoryId = Guid.Parse("e0000000-0000-0000-0000-000000000002");
+    private static readonly Guid _seededProduct1Id = Guid.Parse("e0000000-0000-0000-0000-000000000003");
+    private static readonly Guid _seededProduct2Id = Guid.Parse("e0000000-0000-0000-0000-000000000004");
+    private static readonly Guid _seededCashierUserId = Guid.Parse("e0000000-0000-0000-0000-000000000005");
+    private static readonly Guid _seededManagerUserId = Guid.Parse("e0000000-0000-0000-0000-000000000006");
 
     private const string KnownBarcode = "TEST-BARCODE-001";
     private const string KnownBarcode2 = "TEST-BARCODE-002";
@@ -44,49 +37,10 @@ public class ProductsCrudTests : IAsyncLifetime
         PropertyNameCaseInsensitive = true
     };
 
-    public ProductsCrudTests()
+    public ProductsCrudTests(PostgreSqlDatabaseFixture<ProductsCrudTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((context, config) =>
-                {
-                    var testConfig = new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test_unused;Username=test;Password=test"
-                    };
-                    config.AddInMemoryCollection(testConfig);
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    // Each test class gets its own isolated InMemory database
-                    var dbName = $"ProductsCrudTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                    services.AddScoped<IStoreRepository, StoreRepository>();
-                    services.AddScoped<IUserRepository, UserRepository>();
-                    services.AddScoped<IProductRepository, ProductRepository>();
-                    services.AddScoped<ICategoryRepository, CategoryRepository>();
-                    services.AddScoped<ISaleRepository, SaleRepository>();
-                    services.AddScoped<IOrderRepository, OrderRepository>();
-                    services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
-                    services.AddScoped<IStockMovementRepository, StockMovementRepository>();
-                    services.AddScoped<ICartRepository, CartRepository>();
-                    services.AddScoped<IStoreProductRepository, StoreProductRepository>();
-                    services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
-                    services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
-                    services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
-                    services.AddScoped<IUnitOfWork, UnitOfWork>();
-                    services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
@@ -94,11 +48,8 @@ public class ProductsCrudTests : IAsyncLifetime
         _cashierClient = _factory.CreateClient();
         _managerClient = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
-
-        await SeedTestDataAsync(context);
+        await _fixture.ResetDatabaseAsync();
+        await SeedTestDataAsync();
 
         _cashierClient.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken(_seededCashierUserId, "Cashier", _seededStoreId));
@@ -406,79 +357,17 @@ public class ProductsCrudTests : IAsyncLifetime
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private static async Task SeedTestDataAsync(PosDbContext context)
+    private async Task SeedTestDataAsync()
     {
-        if (await context.Categories.AnyAsync()) return;
-
-        var now = DateTime.UtcNow;
-
-        _seededStoreId = Guid.NewGuid();
-        _seededCashierUserId = Guid.NewGuid();
-        _seededManagerUserId = Guid.NewGuid();
-
-        var store = new Store(_seededStoreId, "Products Test Store", "123 Test Ave", null, null, null, null, null, null, "products-test", now);
-
-        var cashier = new User
-        {
-            Id = _seededCashierUserId,
-            Username = $"cashier_{Guid.NewGuid():N}"[..24],
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
-            FullName = "Test Cashier",
-            Role = UserRole.Cashier,
-            StoreId = _seededStoreId,
-            IsActive = true,
-            CreatedAt = now
-        };
-
-        var manager = new User
-        {
-            Id = _seededManagerUserId,
-            Username = $"manager_{Guid.NewGuid():N}"[..24],
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Manager123!"),
-            FullName = "Test Manager",
-            Role = UserRole.Manager,
-            StoreId = _seededStoreId,
-            IsActive = true,
-            CreatedAt = now
-        };
-
-        await context.Stores.AddAsync(store);
-        await context.Users.AddRangeAsync(cashier, manager);
-
-        // Seed one category used for create/update/filter tests
-        var testCategory = new Category { Id = Guid.NewGuid(), Name = "Test Category" };
-        _seededCategoryId = testCategory.Id;
-        await context.Categories.AddAsync(testCategory);
-        await context.SaveChangesAsync();
-
-        // Seed 2 products in that category
-        // Product 1: known barcode for barcode search + GET/{id} + DELETE tests
-        var product1 = new Product(Guid.NewGuid(), KnownBarcode, "Test Product One", "Seeded test product 1", UnitType.Unit, 0.10m, testCategory.Id, now, true);
-        _seededProduct1Id = product1.Id;
-
-        // Product 2: another product in the same category
-        var product2 = new Product(Guid.NewGuid(), KnownBarcode2, "Test Product Two", "Seeded test product 2", UnitType.Unit, 0.10m, testCategory.Id, now, true);
-        _seededProduct2Id = product2.Id;
-
-        await context.Products.AddRangeAsync(product1, product2);
-        await context.SaveChangesAsync();
-
-        await context.StoreProducts.AddAsync(new StoreProduct
-        {
-            Id = Guid.NewGuid(),
-            StoreId = _seededStoreId,
-            ProductId = product1.Id,
-            IsActive = true,
-            AddedAt = now
-        });
-        await context.StoreProducts.AddAsync(new StoreProduct
-        {
-            Id = Guid.NewGuid(),
-            StoreId = _seededStoreId,
-            ProductId = product2.Id,
-            IsActive = true,
-            AddedAt = now
-        });
-        await context.SaveChangesAsync();
+        await new TestDataBuilder()
+            .WithStore(_seededStoreId, "Products Test Store", "123 Test Ave", "products-test")
+            .WithUser(_seededCashierUserId, "cashier", "Test123!", "Test Cashier", UserRole.Cashier, _seededStoreId)
+            .WithUser(_seededManagerUserId, "manager", "Manager123!", "Test Manager", UserRole.Manager, _seededStoreId)
+            .WithCategory(_seededCategoryId, "Test Category")
+            .WithProduct(_seededProduct1Id, KnownBarcode, "Test Product One", UnitType.Unit, 0.10m, _seededCategoryId)
+            .WithProduct(_seededProduct2Id, KnownBarcode2, "Test Product Two", UnitType.Unit, 0.10m, _seededCategoryId)
+            .WithStoreProduct(_seededStoreId, _seededProduct1Id)
+            .WithStoreProduct(_seededStoreId, _seededProduct2Id)
+            .SaveAsync(_fixture.ConnectionString);
     }
 }

@@ -318,6 +318,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IStorefrontProductService, StorefrontProductService>();
 builder.Services.AddScoped<ICartService, CartService>();
+builder.Services.AddSingleton<ICartUpsertBarrier, NoopCartUpsertBarrier>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IOrderChangedPublisher, SignalROrderChangedPublisher>();
 builder.Services.AddScoped<IWebhookEventProcessor, WebhookEventProcessor>();

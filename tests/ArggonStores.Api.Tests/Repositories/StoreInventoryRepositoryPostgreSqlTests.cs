@@ -2,6 +2,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Repositories;
@@ -12,41 +13,28 @@ namespace ArggonStores.Tests.Repositories;
 /// EF InMemory cannot execute set-based updates (<c>ExecuteUpdateAsync</c>),
 /// so the unconditional increment without a prior tracked read, and the
 /// concurrency-token refresh, must be proven against a real PostgreSQL
-/// instance (shared "postgres" collection fixture).
+/// instance (shared per-class fixture).
 /// </summary>
-[Collection(PostgreSqlContainerFixture.CollectionName)]
-public class StoreInventoryRepositoryPostgreSqlTests : IAsyncLifetime
+public class StoreInventoryRepositoryPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<StoreInventoryRepositoryPostgreSqlTests>>
 {
-    private readonly string _connectionString;
-    private readonly string _databaseName;
+    private readonly PostgreSqlDatabaseFixture<StoreInventoryRepositoryPostgreSqlTests> _fixture;
 
-    public StoreInventoryRepositoryPostgreSqlTests(PostgreSqlContainerFixture fixture)
+    public StoreInventoryRepositoryPostgreSqlTests(PostgreSqlDatabaseFixture<StoreInventoryRepositoryPostgreSqlTests> fixture)
     {
-        _databaseName = $"store_inventory_restore_{Guid.NewGuid():N}";
-        _connectionString = fixture.GetConnectionString(_databaseName);
-    }
-
-    public async Task InitializeAsync()
-    {
-        await using var context = CreateContext();
-        await context.Database.MigrateAsync();
-    }
-
-    public async Task DisposeAsync()
-    {
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
+        _fixture = fixture;
     }
 
     [Fact]
     public async Task Restore_WithoutPriorTrackedRead_IncrementsPersistedStock()
     {
+        await _fixture.ResetDatabaseAsync();
+
         var storeId = Guid.NewGuid();
         var productId = Guid.NewGuid();
 
         await SeedInventoryAsync(storeId, productId, 10m);
 
-        await using (var context = CreateContext())
+        await using (var context = _fixture.CreateContext())
         {
             Assert.Empty(context.StoreInventories.Local);
 
@@ -56,7 +44,7 @@ public class StoreInventoryRepositoryPostgreSqlTests : IAsyncLifetime
             Assert.True(restored);
         }
 
-        await using var verificationContext = CreateContext();
+        await using var verificationContext = _fixture.CreateContext();
         var persisted = await verificationContext.StoreInventories.SingleAsync(si => si.StoreId == storeId && si.ProductId == productId);
 
         Assert.Equal(15m, persisted.Stock);
@@ -65,6 +53,8 @@ public class StoreInventoryRepositoryPostgreSqlTests : IAsyncLifetime
     [Fact]
     public async Task Restore_BumpsRowVersionAndUpdatedAt()
     {
+        await _fixture.ResetDatabaseAsync();
+
         var storeId = Guid.NewGuid();
         var productId = Guid.NewGuid();
         var seededAt = DateTime.UtcNow.AddMinutes(-5);
@@ -72,13 +62,13 @@ public class StoreInventoryRepositoryPostgreSqlTests : IAsyncLifetime
         var seeded = await SeedInventoryAsync(storeId, productId, 10m, seededAt);
         var originalRowVersion = seeded.RowVersion;
 
-        await using (var context = CreateContext())
+        await using (var context = _fixture.CreateContext())
         {
             var repository = new StoreInventoryRepository(context);
             await repository.TryRestoreStockAtomicallyAsync(storeId, productId, 1m);
         }
 
-        await using var verificationContext = CreateContext();
+        await using var verificationContext = _fixture.CreateContext();
         var persisted = await verificationContext.StoreInventories.SingleAsync(si => si.StoreId == storeId && si.ProductId == productId);
 
         Assert.NotEqual(originalRowVersion, persisted.RowVersion);
@@ -88,7 +78,9 @@ public class StoreInventoryRepositoryPostgreSqlTests : IAsyncLifetime
     [Fact]
     public async Task Restore_NonExistentInventory_ReturnsFalseAndPersistsNothing()
     {
-        await using var context = CreateContext();
+        await _fixture.ResetDatabaseAsync();
+
+        await using var context = _fixture.CreateContext();
         Assert.Empty(context.StoreInventories);
 
         var repository = new StoreInventoryRepository(context);
@@ -99,20 +91,11 @@ public class StoreInventoryRepositoryPostgreSqlTests : IAsyncLifetime
 
     // ── Helpers ──────────────────────────────────────────────────────────────
 
-    private PosDbContext CreateContext()
-    {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseNpgsql(_connectionString)
-            .Options;
-
-        return new PosDbContext(options);
-    }
-
     private async Task<StoreInventory> SeedInventoryAsync(Guid storeId, Guid productId, decimal stock, DateTime? createdAt = null)
     {
         var now = DateTime.UtcNow;
 
-        await using var context = CreateContext();
+        await using var context = _fixture.CreateContext();
 
         var categoryId = Guid.NewGuid();
         context.Categories.Add(new Category { Id = categoryId, Name = $"Restore Test Category {categoryId}" });

@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Net;
-using System.Net.Http.Headers;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
@@ -10,10 +9,10 @@ using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -21,9 +20,10 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class MercadoPagoWebhookTests : IAsyncLifetime
+public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoWebhookTests>>, IAsyncLifetime
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<MercadoPagoWebhookTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
     private const string TestWebhookSecret = "test_webhook_secret_key_123";
@@ -31,55 +31,20 @@ public class MercadoPagoWebhookTests : IAsyncLifetime
     private static readonly Guid OrderId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid StoreId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
     private static readonly Guid ProductId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
+    private static readonly Guid CategoryId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
 
-    public MercadoPagoWebhookTests()
+    public MercadoPagoWebhookTests(PostgreSqlDatabaseFixture<MercadoPagoWebhookTests> fixture)
     {
-        var orderIdStr = OrderId.ToString();
-        var paymentResponse = JsonSerializer.Serialize(new
-        {
-            id = 54321L,
-            external_reference = orderIdStr,
-            status = "approved"
-        });
-
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["PosSettings:MercadoPago:AccessToken"] = "TEST_ACCESS_TOKEN",
-                        ["PosSettings:MercadoPago:WebhookSecret"] = TestWebhookSecret,
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"MercadoPagoWebhookTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-
-                    services.AddSingleton(_ => new MercadoPago.Client.Payment.PaymentClient(
-                        new StubWebhookHttpClient(paymentResponse)));
-                });
-            });
+        _fixture = fixture;
+        _factory = new MercadoPagoWebhookTestFactory(fixture.ConnectionString, TestWebhookSecret);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         await SeedTestDataAsync(context);
     }
 
@@ -92,25 +57,7 @@ public class MercadoPagoWebhookTests : IAsyncLifetime
     [Fact]
     public async Task Webhook_WithoutWebhookSecret_Returns503()
     {
-        using var factoryWithoutSecret = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "test",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"WebhookNoSecretDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                });
-            });
+        using var factoryWithoutSecret = new IntegrationTestFactory(_fixture.ConnectionString);
 
         using var client = factoryWithoutSecret.CreateClient();
         var body = new StringContent("{}", Encoding.UTF8, "application/json");
@@ -201,50 +148,6 @@ public class MercadoPagoWebhookTests : IAsyncLifetime
     [Fact]
     public async Task Webhook_WithDuplicateSignedNotification_StoresSingleWebhookEvent()
     {
-        var dbName = $"WebhookDedupDb_{Guid.NewGuid()}";
-
-        using var dedupFactory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["PosSettings:MercadoPago:AccessToken"] = "TEST_ACCESS_TOKEN",
-                        ["PosSettings:MercadoPago:WebhookSecret"] = TestWebhookSecret,
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-                builder.ConfigureServices(services =>
-                {
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-
-                    // EF InMemory does not enforce the unique (Provider, ProviderReference)
-                    // index, so emulate the repository's insert-first dedup gate here.
-                    services.AddSingleton<IWebhookEventRepository>(_ =>
-                    {
-                        var options = new DbContextOptionsBuilder<PosDbContext>()
-                            .UseInMemoryDatabase(dbName)
-                            .Options;
-                        return new DedupingWebhookEventRepository(new PosDbContext(options));
-                    });
-                });
-            });
-
-        using var client = dedupFactory.CreateClient();
-
-        using (var scope = dedupFactory.Services.CreateScope())
-        {
-            var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-            await context.Database.EnsureCreatedAsync();
-        }
-
         for (var attempt = 0; attempt < 2; attempt++)
         {
             var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"54321\"}}";
@@ -255,19 +158,17 @@ public class MercadoPagoWebhookTests : IAsyncLifetime
             request.Headers.Add("x-signature", $"ts={ts},v1={signature}");
             request.Headers.Add("x-request-id", "req-123");
 
-            var response = await client.SendAsync(request);
+            var response = await _client.SendAsync(request);
 
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
-        using (var scope = dedupFactory.Services.CreateScope())
-        {
-            var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-            var webhookEvents = await context.WebhookEvents.ToListAsync();
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var webhookEvents = await context.WebhookEvents.ToListAsync();
 
-            var webhookEvent = Assert.Single(webhookEvents);
-            Assert.Equal(WebhookEventStatus.Pending, webhookEvent.Status);
-        }
+        var webhookEvent = Assert.Single(webhookEvents);
+        Assert.Equal(WebhookEventStatus.Pending, webhookEvent.Status);
     }
 
     [Fact]
@@ -362,7 +263,9 @@ public class MercadoPagoWebhookTests : IAsyncLifetime
         var store = new Store(StoreId, "Webhook Test Store", "321 Webhook Ave", null, null, null, null, null, null, "webhook-test", now);
         await context.Stores.AddAsync(store);
 
-        await context.Products.AddAsync(new Product(ProductId, "WEBHOOKTEST001", "Webhook Test Product", null, UnitType.Unit, 0.10m, Guid.Empty, now, true));
+        await context.Categories.AddAsync(new Category { Id = CategoryId, Name = "Webhook Test Category" });
+
+        await context.Products.AddAsync(new Product(ProductId, "WEBHOOKTEST001", "Webhook Test Product", null, UnitType.Unit, 0.10m, CategoryId, now, true));
 
         await context.StoreInventories.AddAsync(new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 100m, 1, now));
 
@@ -400,49 +303,35 @@ public class MercadoPagoWebhookTests : IAsyncLifetime
         }
     }
 
-    private sealed class DedupingWebhookEventRepository(PosDbContext context) : IWebhookEventRepository
+    private sealed class MercadoPagoWebhookTestFactory(string connectionString, string webhookSecret)
+        : IntegrationTestFactory(connectionString)
     {
-        private readonly HashSet<string> _storedReferences = new(StringComparer.Ordinal);
-
-        public async Task<bool> AddAsync(WebhookEvent webhookEvent, CancellationToken cancellationToken = default)
+        protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
-            if (!_storedReferences.Add($"{webhookEvent.Provider}:{webhookEvent.ProviderReference}"))
+            base.ConfigureWebHost(builder);
+
+            builder.ConfigureAppConfiguration((_, config) =>
             {
-                return false;
-            }
+                config.AddInMemoryCollection(new Dictionary<string, string?>
+                {
+                    ["PosSettings:MercadoPago:AccessToken"] = "TEST_ACCESS_TOKEN",
+                    ["PosSettings:MercadoPago:WebhookSecret"] = webhookSecret
+                });
+            });
 
-            await context.WebhookEvents.AddAsync(webhookEvent, cancellationToken);
-            await context.SaveChangesAsync(cancellationToken);
-            return true;
-        }
+            builder.ConfigureServices(services =>
+            {
+                var orderIdStr = OrderId.ToString();
+                var paymentResponse = JsonSerializer.Serialize(new
+                {
+                    id = 54321L,
+                    external_reference = orderIdStr,
+                    status = "approved"
+                });
 
-        public Task<IReadOnlyList<WebhookEvent>> ClaimPendingAsync(
-            int batchSize,
-            DateTime now,
-            TimeSpan leaseDuration,
-            CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task SaveAsync(CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task<IReadOnlyList<WebhookEvent>> ListFailedAsync(int take, CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task<WebhookEvent?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
-        }
-
-        public Task<int> DeleteProcessedOlderThanAsync(DateTime cutoff, CancellationToken cancellationToken = default)
-        {
-            throw new NotSupportedException();
+                services.AddSingleton(_ => new MercadoPago.Client.Payment.PaymentClient(
+                    new StubWebhookHttpClient(paymentResponse)));
+            });
         }
     }
 

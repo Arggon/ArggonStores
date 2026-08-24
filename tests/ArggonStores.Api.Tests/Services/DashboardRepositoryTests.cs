@@ -1,23 +1,27 @@
-using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
-using Microsoft.EntityFrameworkCore;
+using ArggonStores.Tests.Common;
 
 namespace ArggonStores.Tests.Services;
 
-public class DashboardRepositoryTests
+public class DashboardRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<DashboardRepositoryTests>>
 {
+    private readonly PostgreSqlDatabaseFixture<DashboardRepositoryTests> _fixture;
+
     private static readonly Guid StoreId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+
+    public DashboardRepositoryTests(PostgreSqlDatabaseFixture<DashboardRepositoryTests> fixture)
+    {
+        _fixture = fixture;
+    }
 
     [Fact]
     public async Task GetDashboardStatsAsync_ComputesAggregationsInDatabase()
     {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase($"DashboardDb_{Guid.NewGuid()}")
-            .Options;
-        using var context = new PosDbContext(options);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         Seed(context);
 
         var repo = new DashboardRepository(context);
@@ -38,10 +42,8 @@ public class DashboardRepositoryTests
     [Fact]
     public async Task GetDashboardStatsAsync_GlobalPath_CountsActiveProducts()
     {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase($"DashboardGlobalDb_{Guid.NewGuid()}")
-            .Options;
-        using var context = new PosDbContext(options);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         Seed(context);
 
         var repo = new DashboardRepository(context);
@@ -54,10 +56,8 @@ public class DashboardRepositoryTests
     [Fact]
     public async Task GetCriticalStockAlertsAsync_ReturnsOnlyTopSubset()
     {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase($"DashboardAlertsDb_{Guid.NewGuid()}")
-            .Options;
-        using var context = new PosDbContext(options);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         Seed(context);
 
         var repo = new DashboardRepository(context);
@@ -75,10 +75,8 @@ public class DashboardRepositoryTests
     [Fact]
     public async Task GetRecentMovementsAsync_ReturnsRecentMovementsWithNames()
     {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase($"DashboardMovementsDb_{Guid.NewGuid()}")
-            .Options;
-        using var context = new PosDbContext(options);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         Seed(context);
 
         var repo = new DashboardRepository(context);

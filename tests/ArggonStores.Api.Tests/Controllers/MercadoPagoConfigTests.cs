@@ -1,47 +1,32 @@
 using System.Net;
 using System.Net.Http.Json;
 using ArggonStores.Shared;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.AspNetCore.Hosting;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class MercadoPagoConfigTests : IAsyncLifetime
+public class MercadoPagoConfigTests : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoConfigTests>>, IAsyncLifetime
 {
+    private readonly PostgreSqlDatabaseFixture<MercadoPagoConfigTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
     private const string TestPublicKey = "TEST_PUBLIC_KEY_12345";
 
-    public MercadoPagoConfigTests()
+    public MercadoPagoConfigTests(PostgreSqlDatabaseFixture<MercadoPagoConfigTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
-
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["PosSettings:MercadoPago:PublicKey"] = TestPublicKey,
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
+                        ["PosSettings:MercadoPago:PublicKey"] = TestPublicKey
                     });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"MercadoPagoConfigTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
                 });
             });
     }
@@ -49,6 +34,7 @@ public class MercadoPagoConfigTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+        await _fixture.ResetDatabaseAsync();
     }
 
     public async Task DisposeAsync()

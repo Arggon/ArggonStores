@@ -16,6 +16,7 @@ public class CartService : ICartService
     private readonly IProductRepository _productRepository;
     private readonly IStoreProductPriceRepository _storeProductPriceRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ICartUpsertBarrier _upsertBarrier;
     private readonly ILogger<CartService> _logger;
 
     private sealed record ProductAvailability(
@@ -32,6 +33,7 @@ public class CartService : ICartService
         IProductRepository productRepository,
         IStoreProductPriceRepository storeProductPriceRepository,
         IUnitOfWork unitOfWork,
+        ICartUpsertBarrier upsertBarrier,
         ILogger<CartService> logger)
     {
         _cartRepository = cartRepository;
@@ -39,6 +41,7 @@ public class CartService : ICartService
         _productRepository = productRepository;
         _storeProductPriceRepository = storeProductPriceRepository;
         _unitOfWork = unitOfWork;
+        _upsertBarrier = upsertBarrier;
         _logger = logger;
     }
 
@@ -155,6 +158,11 @@ public class CartService : ICartService
 
         if (!created)
             await _cartRepository.AddItemsAsync(cartItems, cancellationToken);
+
+        // Optional test seam: when armed, blocks until all concurrent upserts of
+        // this cart have read their (now-stale) RowVersion before any commits,
+        // making the optimistic-concurrency race deterministic. No-op in prod.
+        await _upsertBarrier.WaitAsync(cancellationToken);
 
         try
         {

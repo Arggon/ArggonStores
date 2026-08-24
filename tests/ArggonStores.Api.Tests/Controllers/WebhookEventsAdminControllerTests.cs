@@ -7,19 +7,18 @@ using System.Text;
 using System.Text.Json;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.AspNetCore.Hosting;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class WebhookEventsAdminControllerTests : IAsyncLifetime
+public class WebhookEventsAdminControllerTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookEventsAdminControllerTests>>, IAsyncLifetime
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<WebhookEventsAdminControllerTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
 
     private HttpClient _managerClient = null!;
     private HttpClient _anonymousClient = null!;
@@ -28,32 +27,10 @@ public class WebhookEventsAdminControllerTests : IAsyncLifetime
     private static readonly Guid ProcessingEventId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
     private static readonly Guid ProcessedEventId = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
 
-    public WebhookEventsAdminControllerTests()
+    public WebhookEventsAdminControllerTests(PostgreSqlDatabaseFixture<WebhookEventsAdminControllerTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test_unused;Username=test;Password=test"
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"WebhookEventsAdminTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
@@ -64,11 +41,8 @@ public class WebhookEventsAdminControllerTests : IAsyncLifetime
         _managerClient.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken("Manager"));
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
-
-        await SeedTestDataAsync(context);
+        await _fixture.ResetDatabaseAsync();
+        await SeedTestDataAsync();
     }
 
     public async Task DisposeAsync()
@@ -123,7 +97,7 @@ public class WebhookEventsAdminControllerTests : IAsyncLifetime
         Assert.True(response.IsSuccessStatusCode);
 
         using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var context = scope.ServiceProvider.GetRequiredService<ArggonStores.Infrastructure.Data.PosDbContext>();
         var webhookEvent = await context.WebhookEvents.SingleAsync(we => we.Id == FailedEventId);
 
         Assert.Equal(WebhookEventStatus.Pending, webhookEvent.Status);
@@ -181,8 +155,10 @@ public class WebhookEventsAdminControllerTests : IAsyncLifetime
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private static async Task SeedTestDataAsync(PosDbContext context)
+    private async Task SeedTestDataAsync()
     {
+        await using var context = _fixture.CreateContext();
+
         var failedEvent = new WebhookEvent(
             FailedEventId,
             "MercadoPago",

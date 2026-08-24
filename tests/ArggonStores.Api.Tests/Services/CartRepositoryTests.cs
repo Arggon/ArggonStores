@@ -1,20 +1,28 @@
 using ArggonStores.Domain.Entities;
-using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Services;
 
-public class CartRepositoryTests
+public class CartRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<CartRepositoryTests>>
 {
-    [Fact]
-    public void RemoveItems_StagesDeletionInChangeTracker_WithoutSaveChanges()
+    private readonly PostgreSqlDatabaseFixture<CartRepositoryTests> _fixture;
+
+    public CartRepositoryTests(PostgreSqlDatabaseFixture<CartRepositoryTests> fixture)
     {
-        var dbName = $"CartRepositoryTests_Remove_{Guid.NewGuid()}";
-        using var context = CreateContext(dbName);
+        _fixture = fixture;
+    }
+
+    [Fact]
+    public async Task RemoveItems_StagesDeletionInChangeTracker_WithoutSaveChanges()
+    {
+        await using var scope = await _fixture.BeginScopeAsync();
+        await using var context = scope.CreateContext();
+
         var cart = BuildCartWithItems();
         context.EcommerceCarts.Add(cart);
-        context.SaveChanges();
+        await context.SaveChangesAsync();
 
         var repo = new CartRepository(context);
 
@@ -28,14 +36,13 @@ public class CartRepositoryTests
     [Fact]
     public async Task AddItemsAsync_UsesAsyncEfVariant_AndForwardsCancellationToken()
     {
-        // OBSERVED: EF Core's InMemory provider does NOT honor a pre-cancelled token
-        // in AddRangeAsync — the call completes without throwing OperationCanceledException.
-        // A throw-based cancellation assertion is therefore unsupported under InMemory.
-        // The meaningful contract we can assert here: AddItemsAsync is an async EF variant
-        // that accepts and forwards the token, and stages the items in the change tracker.
-        // Real token observance only surfaces against a relational provider (e.g. Postgres).
-        var dbName = $"CartRepositoryTests_Add_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        // STRENGTHENED: EF Core's InMemory provider did NOT honor a pre-cancelled
+        // token in AddRangeAsync (the call completed without throwing), so the test
+        // could only assert that items get staged in the change tracker. Against a
+        // relational provider (PostgreSQL) the pre-cancelled token must abort the
+        // operation, so the contract is asserted as a cancellation.
+        await using var scope = await _fixture.BeginScopeAsync();
+        await using var context = scope.CreateContext();
         var repo = new CartRepository(context);
 
         var items = new[]
@@ -47,10 +54,7 @@ public class CartRepositoryTests
         using var cts = new CancellationTokenSource();
         cts.Cancel();
 
-        await repo.AddItemsAsync(items, cts.Token);
-
-        Assert.All(items, item =>
-            Assert.Equal(EntityState.Added, context.Entry(item).State));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => repo.AddItemsAsync(items, cts.Token));
     }
 
     private static EcommerceCart BuildCartWithItems()
@@ -64,16 +68,5 @@ public class CartRepositoryTests
                 new EcommerceCartItem(Guid.NewGuid(), Guid.NewGuid(), "Bread", "0987654321", 3.50m, 1m, 0.10m, 3.50m, 0.35m, 3.85m)
             ]
         };
-    }
-
-    private static PosDbContext CreateContext(string dbName)
-    {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase(dbName)
-            .Options;
-
-        var context = new PosDbContext(options);
-        context.Database.EnsureCreated();
-        return context;
     }
 }

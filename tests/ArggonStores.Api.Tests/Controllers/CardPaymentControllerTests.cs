@@ -12,6 +12,7 @@ using ArggonStores.Shared;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Shared.Payment;
 using ArggonStores.Shared.Sales;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -20,8 +21,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class CardPaymentControllerTests : IAsyncLifetime
+public class CardPaymentControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CardPaymentControllerTests>>, IAsyncLifetime
 {
+    private readonly PostgreSqlDatabaseFixture<CardPaymentControllerTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private readonly StubMercadoPagoGateway _gateway = new();
     private readonly StubSaleService _saleService = new();
@@ -31,34 +33,24 @@ public class CardPaymentControllerTests : IAsyncLifetime
     private static readonly Guid ProductId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid CashierUserId = Guid.Parse("99999999-9999-9999-9999-999999999999");
 
-    public CardPaymentControllerTests()
+    public CardPaymentControllerTests(PostgreSqlDatabaseFixture<CardPaymentControllerTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
-
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
                         ["PosSettings:MercadoPago:Enabled"] = "true",
                         ["PosSettings:MercadoPago:AccessToken"] = "TEST_ACCESS_TOKEN",
-                        ["PosSettings:MercadoPago:PublicKey"] = "TEST_PUBLIC_KEY",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
+                        ["PosSettings:MercadoPago:PublicKey"] = "TEST_PUBLIC_KEY"
                     });
                 });
 
                 builder.ConfigureServices(services =>
                 {
-                    var dbName = $"CardPaymentControllerTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-
                     services.AddScoped<IMercadoPagoGateway>(_ => _gateway);
                     services.AddScoped<ISaleService>(_ => _saleService);
                 });
@@ -69,9 +61,8 @@ public class CardPaymentControllerTests : IAsyncLifetime
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         await SeedTestDataAsync(context);
 
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest

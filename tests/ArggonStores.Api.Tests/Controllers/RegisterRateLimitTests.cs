@@ -1,9 +1,8 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using ArggonStores.Infrastructure.Data;
 using ArggonStores.Shared.Store;
-using Microsoft.AspNetCore.Hosting;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -11,8 +10,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class RegisterRateLimitTests : IAsyncLifetime
+public class RegisterRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<RegisterRateLimitTests>>, IAsyncLifetime
 {
+    private readonly PostgreSqlDatabaseFixture<RegisterRateLimitTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
@@ -21,32 +21,19 @@ public class RegisterRateLimitTests : IAsyncLifetime
         PropertyNameCaseInsensitive = true
     };
 
-    public RegisterRateLimitTests()
+    public RegisterRateLimitTests(PostgreSqlDatabaseFixture<RegisterRateLimitTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
-
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresTest_SuperSecret_Key_For_JWT_2026_256bit_Min",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
                         ["RateLimiting:Register:PermitLimit"] = "2",
-                        ["RateLimiting:Register:WindowMinutes"] = "1",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
+                        ["RateLimiting:Register:WindowMinutes"] = "1"
                     });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"RegisterRateLimitTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
                 });
             });
     }
@@ -54,9 +41,7 @@ public class RegisterRateLimitTests : IAsyncLifetime
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
     }
 
     public async Task DisposeAsync()
@@ -79,7 +64,7 @@ public class RegisterRateLimitTests : IAsyncLifetime
     private async Task<(int Stores, int Users)> CountRowsAsync()
     {
         using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var context = scope.ServiceProvider.GetRequiredService<ArggonStores.Infrastructure.Data.PosDbContext>();
         return (await context.Stores.CountAsync(), await context.Users.CountAsync());
     }
 

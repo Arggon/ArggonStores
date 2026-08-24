@@ -6,52 +6,41 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Application.Payments;
-using ArggonStores.Infrastructure.Data;
 using ArggonStores.Shared.Payment;
-using Microsoft.AspNetCore.Hosting;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class PaymentPreferenceRateLimitTests : IAsyncLifetime
+public class PaymentPreferenceRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<PaymentPreferenceRateLimitTests>>, IAsyncLifetime
 {
+    private readonly PostgreSqlDatabaseFixture<PaymentPreferenceRateLimitTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
     private static readonly Guid StoreId = Guid.Parse("99999999-9999-9999-9999-999999999999");
     private static readonly Guid CashierUserId = Guid.Parse("88888888-8888-8888-8888-888888888888");
 
-    public PaymentPreferenceRateLimitTests()
+    public PaymentPreferenceRateLimitTests(PostgreSqlDatabaseFixture<PaymentPreferenceRateLimitTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
-
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresTest_SuperSecret_Key_For_JWT_2026_256bit_Min",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
                         ["RateLimiting:PaymentPreference:PermitLimit"] = "2",
-                        ["RateLimiting:PaymentPreference:WindowMinutes"] = "1",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
+                        ["RateLimiting:PaymentPreference:WindowMinutes"] = "1"
                     });
                 });
 
                 builder.ConfigureServices(services =>
                 {
-                    var dbName = $"PaymentPreferenceRateLimitTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-
                     services.AddScoped<IMercadoPagoGateway>(_ => new FakeMercadoPagoGateway());
                 });
             });
@@ -63,9 +52,7 @@ public class PaymentPreferenceRateLimitTests : IAsyncLifetime
         _client.DefaultRequestHeaders.Authorization =
             new AuthenticationHeaderValue("Bearer", GenerateTestToken(CashierUserId, "Cashier", StoreId));
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
     }
 
     public async Task DisposeAsync()
@@ -82,7 +69,7 @@ public class PaymentPreferenceRateLimitTests : IAsyncLifetime
 
     private static string GenerateTestToken(Guid userId, string role, Guid storeId)
     {
-        var secret = "ArggonStoresTest_SuperSecret_Key_For_JWT_2026_256bit_Min";
+        var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
         var issuer = "ArggonStores";
         var audience = "ArggonStores";
 

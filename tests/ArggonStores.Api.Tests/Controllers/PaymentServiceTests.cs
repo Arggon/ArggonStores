@@ -6,17 +6,25 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class PaymentServiceTests
+public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<PaymentServiceTests>>
 {
+    private readonly PostgreSqlDatabaseFixture<PaymentServiceTests> _fixture;
+
+    public PaymentServiceTests(PostgreSqlDatabaseFixture<PaymentServiceTests> fixture)
+    {
+        _fixture = fixture;
+    }
+
     [Fact]
     public async Task CreatePaymentPreferenceAsync_ReturnsInitPoint_AndSetsProviderReference()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         var order = CreateOrder();
         await context.EcommerceOrders.AddAsync(order);
         await context.SaveChangesAsync();
@@ -42,8 +50,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task CreatePosPaymentPreferenceAsync_WithValidData_ReturnsInitPointAndPreferenceId()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         var userId = Guid.NewGuid();
 
         await context.Users.AddAsync(new User
@@ -53,7 +61,7 @@ public class PaymentServiceTests
             PasswordHash = "hash",
             FullName = "Cashier POS",
             Role = UserRole.Cashier,
-            StoreId = Guid.NewGuid(),
+            StoreId = null,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         });
@@ -81,8 +89,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task CreatePosPaymentPreferenceAsync_MissingAccessToken_ThrowsInvalidOperationException()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         var userId = Guid.NewGuid();
 
         var gateway = new FakeMercadoPagoGateway
@@ -106,8 +114,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task CreatePosPaymentPreferenceAsync_AmountZeroOrLess_ThrowsInvalidOperationException()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var service = new PaymentService(
             new PaymentTransactionRepository(context),
@@ -124,8 +132,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task CreatePosPaymentPreferenceAsync_EmptyExternalReference_GeneratesGuid()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         var userId = Guid.NewGuid();
 
         await context.Users.AddAsync(new User
@@ -135,7 +143,7 @@ public class PaymentServiceTests
             PasswordHash = "hash",
             FullName = "Cashier POS 2",
             Role = UserRole.Cashier,
-            StoreId = Guid.NewGuid(),
+            StoreId = null,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         });
@@ -163,8 +171,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task ProcessCardPaymentAsync_MissingAccessToken_ReturnsError()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var gateway = new FakeMercadoPagoGateway
         {
@@ -192,8 +200,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task ProcessCardPaymentAsync_ValidPayment_ReturnsSuccess()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var gateway = new FakeMercadoPagoGateway
         {
@@ -223,8 +231,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task ProcessCardPaymentAsync_RejectedPayment_ReturnsFailureWithDetail()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var gateway = new FakeMercadoPagoGateway
         {
@@ -255,8 +263,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task GetPublicKey_ReturnsConfiguredKey()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var gateway = new FakeMercadoPagoGateway { PublicKey = "MY_PUBLIC_KEY_123" };
 
@@ -278,17 +286,6 @@ public class PaymentServiceTests
             PreferenceId = preferenceId,
             InitId = string.IsNullOrWhiteSpace(sandboxInitPoint) ? initPoint : sandboxInitPoint
         };
-    }
-
-    private static PosDbContext CreateContext(string dbName)
-    {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase(dbName)
-            .Options;
-
-        var context = new PosDbContext(options);
-        context.Database.EnsureCreated();
-        return context;
     }
 
     private static EcommerceOrder CreateOrder(Guid? storeId = null, Guid? productId = null)

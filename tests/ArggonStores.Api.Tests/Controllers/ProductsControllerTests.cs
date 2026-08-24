@@ -7,23 +7,16 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Shared;
-using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using ArggonStores.Domain.Abstractions;
-using ArggonStores.Infrastructure.Repositories;
-using Microsoft.Extensions.DependencyInjection;
+using ArggonStores.Tests.Common;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class ProductsControllerTests : IAsyncLifetime
+public class ProductsControllerTests : IClassFixture<PostgreSqlDatabaseFixture<ProductsControllerTests>>, IAsyncLifetime
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<ProductsControllerTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
     // Known test barcode seeded in InitializeAsync
@@ -31,67 +24,34 @@ public class ProductsControllerTests : IAsyncLifetime
     private static readonly Guid TestStoreId = Guid.Parse("aaaaaaaa-0000-0000-0000-aaaaaaaaaaaa");
     private static readonly Guid TestUserId = Guid.Parse("aaaaaaaa-0000-0000-0000-aaaaaaaaaaab");
 
+    private static readonly Guid DairyCategoryId = Guid.Parse("bbbbbbbb-0000-0000-0000-bbbbbbbbbbb1");
+    private static readonly Guid ProduceCategoryId = Guid.Parse("bbbbbbbb-0000-0000-0000-bbbbbbbbbbb2");
+    private static readonly Guid MilkCategoryId = Guid.Parse("bbbbbbbb-0000-0000-0000-bbbbbbbbbbb3");
+    private static readonly Guid FruitsCategoryId = Guid.Parse("bbbbbbbb-0000-0000-0000-bbbbbbbbbbb4");
+    private static readonly Guid MilkProductId = Guid.Parse("dddddddd-0000-0000-0000-ddddddddddd1");
+    private static readonly Guid SkimMilkProductId = Guid.Parse("dddddddd-0000-0000-0000-ddddddddddd2");
+    private static readonly Guid SemiSkimMilkProductId = Guid.Parse("dddddddd-0000-0000-0000-ddddddddddd3");
+    private static readonly Guid BananasProductId = Guid.Parse("dddddddd-0000-0000-0000-ddddddddddd4");
+    private static readonly Guid RedApplesProductId = Guid.Parse("dddddddd-0000-0000-0000-ddddddddddd5");
+    private static readonly Guid GreenGrapesProductId = Guid.Parse("dddddddd-0000-0000-0000-ddddddddddd6");
+
     private static readonly JsonSerializerOptions JsonOptions = new()
     {
         PropertyNameCaseInsensitive = true
     };
 
-    public ProductsControllerTests()
+    public ProductsControllerTests(PostgreSqlDatabaseFixture<ProductsControllerTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((context, config) =>
-                {
-                    // Provide JWT config for tests (same secret used in GenerateTestToken)
-                    var testConfig = new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_Minimum",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test_unused;Username=test;Password=test"
-                    };
-                    config.AddInMemoryCollection(testConfig);
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    // In Testing env, AddInfrastructure skips Npgsql — just register InMemory
-                    var dbName = $"ProductsTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                    services.AddScoped<IStoreRepository, StoreRepository>();
-                    services.AddScoped<IUserRepository, UserRepository>();
-                    services.AddScoped<IProductRepository, ProductRepository>();
-                    services.AddScoped<ICategoryRepository, CategoryRepository>();
-                    services.AddScoped<ISaleRepository, SaleRepository>();
-                    services.AddScoped<IOrderRepository, OrderRepository>();
-                    services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
-                    services.AddScoped<IStockMovementRepository, StockMovementRepository>();
-                    services.AddScoped<ICartRepository, CartRepository>();
-                    services.AddScoped<IStoreProductRepository, StoreProductRepository>();
-                    services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
-                    services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
-                    services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
-                    services.AddScoped<IUnitOfWork, UnitOfWork>();
-                    services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
-        // Seed test data
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
-
-        await SeedTestDataAsync(context);
+        await _fixture.ResetDatabaseAsync();
+        await SeedTestDataAsync();
 
         // Add JWT auth header using test token
         var token = GenerateTestToken(TestStoreId, "Test Cashier");
@@ -174,7 +134,7 @@ public class ProductsControllerTests : IAsyncLifetime
 
     private static string GenerateTestToken(Guid? storeId = null, string? fullName = null)
     {
-        var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_Minimum";
+        var secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
         var issuer = "ArggonStores";
         var audience = "ArggonStores";
 
@@ -206,63 +166,31 @@ public class ProductsControllerTests : IAsyncLifetime
         return new JwtSecurityTokenHandler().WriteToken(token);
     }
 
-    private static async Task SeedTestDataAsync(PosDbContext context)
+    private async Task SeedTestDataAsync()
     {
-        if (await context.Products.AnyAsync()) return;
+        var builder = new TestDataBuilder()
+            .WithStore(TestStoreId, "Products Test Store", "789 Test Blvd", "products-test")
+            .WithUser(TestUserId, "testcashier", "Test123!", "Test Cashier", UserRole.Cashier, TestStoreId)
+            .WithCategory(DairyCategoryId, "Dairy")
+            .WithCategory(ProduceCategoryId, "Produce")
+            .WithCategory(MilkCategoryId, "Milk", DairyCategoryId)
+            .WithCategory(FruitsCategoryId, "Fruits", ProduceCategoryId)
+            .WithProduct(MilkProductId, KnownBarcode, "Whole Milk 1L", UnitType.Unit, 0.10m, MilkCategoryId)
+            .WithProduct(SkimMilkProductId, "4001234567890", "Skimmed Milk 1L", UnitType.Unit, 0.10m, MilkCategoryId)
+            .WithProduct(SemiSkimMilkProductId, "4001234567891", "Semi-Skimmed Milk 2L", UnitType.Unit, 0.10m, MilkCategoryId)
+            .WithProduct(BananasProductId, "2001234567890", "Bananas", UnitType.Weight, 0.10m, FruitsCategoryId)
+            .WithProduct(RedApplesProductId, "2001234567891", "Red Apples", UnitType.Weight, 0.10m, FruitsCategoryId)
+            .WithProduct(GreenGrapesProductId, "2001234567892", "Green Grapes", UnitType.Weight, 0.10m, FruitsCategoryId);
 
-        var now = DateTime.UtcNow;
-
-        var store = new Store(TestStoreId, "Products Test Store", "789 Test Blvd", null, null, null, null, null, null, "products-test", now);
-
-        var user = new User
+        foreach (var productId in new[]
+                 {
+                     MilkProductId, SkimMilkProductId, SemiSkimMilkProductId,
+                     BananasProductId, RedApplesProductId, GreenGrapesProductId
+                 })
         {
-            Id = TestUserId,
-            Username = $"testcashier_{Guid.NewGuid():N}"[..24],
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
-            FullName = "Test Cashier",
-            Role = UserRole.Cashier,
-            StoreId = TestStoreId,
-            IsActive = true,
-            CreatedAt = now
-        };
+            builder.WithStoreProduct(TestStoreId, productId);
+        }
 
-        await context.Stores.AddAsync(store);
-        await context.Users.AddAsync(user);
-
-        // Root category
-        var dairy = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
-        var produce = new Category { Id = Guid.NewGuid(), Name = "Produce" };
-        await context.Categories.AddRangeAsync(dairy, produce);
-
-        // Sub-categories
-        var milk = new Category { Id = Guid.NewGuid(), Name = "Milk", ParentCategoryId = dairy.Id };
-        var fruits = new Category { Id = Guid.NewGuid(), Name = "Fruits", ParentCategoryId = produce.Id };
-        await context.Categories.AddRangeAsync(milk, fruits);
-
-        // Products
-        var products = new[]
-        {
-            new Product(Guid.NewGuid(), KnownBarcode, "Whole Milk 1L", null, UnitType.Unit, 0.10m, milk.Id, now, true),
-            new Product(Guid.NewGuid(), "4001234567890", "Skimmed Milk 1L", null, UnitType.Unit, 0.10m, milk.Id, now, true),
-            new Product(Guid.NewGuid(), "4001234567891", "Semi-Skimmed Milk 2L", null, UnitType.Unit, 0.10m, milk.Id, now, true),
-            new Product(Guid.NewGuid(), "2001234567890", "Bananas", null, UnitType.Weight, 0.10m, fruits.Id, now, true),
-            new Product(Guid.NewGuid(), "2001234567891", "Red Apples", null, UnitType.Weight, 0.10m, fruits.Id, now, true),
-            new Product(Guid.NewGuid(), "2001234567892", "Green Grapes", null, UnitType.Weight, 0.10m, fruits.Id, now, true)
-        };
-
-        await context.Products.AddRangeAsync(products);
-        await context.SaveChangesAsync();
-
-        var storeProducts = products.Select(p => new StoreProduct
-        {
-            Id = Guid.NewGuid(),
-            StoreId = TestStoreId,
-            ProductId = p.Id,
-            IsActive = true,
-            AddedAt = now
-        }).ToList();
-
-        await context.StoreProducts.AddRangeAsync(storeProducts);
-        await context.SaveChangesAsync();
+        await builder.SaveAsync(_fixture.ConnectionString);
     }
 }

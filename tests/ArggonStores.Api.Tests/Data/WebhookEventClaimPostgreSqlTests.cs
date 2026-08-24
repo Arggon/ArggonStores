@@ -2,6 +2,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Data;
@@ -11,38 +12,25 @@ namespace ArggonStores.Tests.Data;
 /// proving that concurrent claims (design D3, FOR UPDATE SKIP LOCKED) never hand
 /// the same row to two workers and that lease-expired Processing rows are
 /// reclaimed. EF InMemory does not support raw SQL locking semantics, so these
-/// run against a real PostgreSQL instance (shared "postgres" collection fixture).
+/// run against a real PostgreSQL instance (shared per-class fixture).
 /// </summary>
-[Collection(PostgreSqlContainerFixture.CollectionName)]
-public class WebhookEventClaimPostgreSqlTests : IAsyncLifetime
+public class WebhookEventClaimPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookEventClaimPostgreSqlTests>>
 {
-    private readonly string _connectionString;
-    private readonly string _databaseName;
+    private readonly PostgreSqlDatabaseFixture<WebhookEventClaimPostgreSqlTests> _fixture;
 
-    public WebhookEventClaimPostgreSqlTests(PostgreSqlContainerFixture fixture)
+    public WebhookEventClaimPostgreSqlTests(PostgreSqlDatabaseFixture<WebhookEventClaimPostgreSqlTests> fixture)
     {
-        _databaseName = $"webhook_claim_{Guid.NewGuid():N}";
-        _connectionString = fixture.GetConnectionString(_databaseName);
-    }
-
-    public async Task InitializeAsync()
-    {
-        await using var context = CreateContext();
-        await context.Database.MigrateAsync();
-    }
-
-    public async Task DisposeAsync()
-    {
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
+        _fixture = fixture;
     }
 
     [Fact]
     public async Task ClaimPendingAsync_ConcurrentClaims_EachEventClaimedExactlyOnce()
     {
+        await _fixture.ResetDatabaseAsync();
+
         const int seedCount = 6;
         var seededIds = new List<Guid>(seedCount);
-        await using (var seedContext = CreateContext())
+        await using (var seedContext = _fixture.CreateContext())
         {
             for (var i = 0; i < seedCount; i++)
             {
@@ -56,14 +44,14 @@ public class WebhookEventClaimPostgreSqlTests : IAsyncLifetime
 
         var firstClaimsTask = Task.Run(async () =>
         {
-            await using var context = CreateContext();
+            await using var context = _fixture.CreateContext();
             var repository = new WebhookEventRepository(context);
             return await repository.ClaimPendingAsync(3, DateTime.UtcNow, TimeSpan.FromMinutes(5));
         });
 
         var secondClaimsTask = Task.Run(async () =>
         {
-            await using var context = CreateContext();
+            await using var context = _fixture.CreateContext();
             var repository = new WebhookEventRepository(context);
             return await repository.ClaimPendingAsync(3, DateTime.UtcNow, TimeSpan.FromMinutes(5));
         });
@@ -88,12 +76,14 @@ public class WebhookEventClaimPostgreSqlTests : IAsyncLifetime
     [Fact]
     public async Task ClaimPendingAsync_ExpiredProcessingLeaseIsReclaimed_ActiveLeaseIsNot()
     {
+        await _fixture.ResetDatabaseAsync();
+
         var expiredLease = NewWebhookEvent("expired-lease");
         expiredLease.MarkProcessing(DateTime.UtcNow.AddMinutes(10));
         var activeLease = NewWebhookEvent("active-lease");
         activeLease.MarkProcessing(DateTime.UtcNow.AddMinutes(10));
 
-        await using (var seedContext = CreateContext())
+        await using (var seedContext = _fixture.CreateContext())
         {
             seedContext.WebhookEvents.AddRange(expiredLease, activeLease);
             await seedContext.SaveChangesAsync();
@@ -104,7 +94,7 @@ public class WebhookEventClaimPostgreSqlTests : IAsyncLifetime
         }
 
         IReadOnlyList<WebhookEvent> claimed;
-        await using (var claimContext = CreateContext())
+        await using (var claimContext = _fixture.CreateContext())
         {
             var repository = new WebhookEventRepository(claimContext);
             claimed = await repository.ClaimPendingAsync(10, DateTime.UtcNow, TimeSpan.FromMinutes(5));
@@ -113,7 +103,7 @@ public class WebhookEventClaimPostgreSqlTests : IAsyncLifetime
         var reclaimed = Assert.Single(claimed);
         Assert.Equal(expiredLease.Id, reclaimed.Id);
 
-        await using var verificationContext = CreateContext();
+        await using var verificationContext = _fixture.CreateContext();
         var storedExpired = await verificationContext.WebhookEvents.SingleAsync(we => we.Id == expiredLease.Id);
         var storedActive = await verificationContext.WebhookEvents.SingleAsync(we => we.Id == activeLease.Id);
 
@@ -126,6 +116,8 @@ public class WebhookEventClaimPostgreSqlTests : IAsyncLifetime
     [Fact]
     public async Task ClaimPendingAsync_BackoffNotYetDue_IsSkipped_DueEventIsClaimed()
     {
+        await _fixture.ResetDatabaseAsync();
+
         // Drive the state machine so the backoff event ends Pending with a
         // future NextRetryAt (setters are private, like production would leave it).
         var backoffEvent = NewWebhookEvent("backoff-future");
@@ -134,14 +126,14 @@ public class WebhookEventClaimPostgreSqlTests : IAsyncLifetime
 
         var dueEvent = NewWebhookEvent("due-null-retry");
 
-        await using (var seedContext = CreateContext())
+        await using (var seedContext = _fixture.CreateContext())
         {
             seedContext.WebhookEvents.AddRange(backoffEvent, dueEvent);
             await seedContext.SaveChangesAsync();
         }
 
         IReadOnlyList<WebhookEvent> claimed;
-        await using (var claimContext = CreateContext())
+        await using (var claimContext = _fixture.CreateContext())
         {
             var repository = new WebhookEventRepository(claimContext);
             claimed = await repository.ClaimPendingAsync(10, DateTime.UtcNow, TimeSpan.FromMinutes(5));
@@ -150,22 +142,13 @@ public class WebhookEventClaimPostgreSqlTests : IAsyncLifetime
         var onlyClaimed = Assert.Single(claimed);
         Assert.Equal(dueEvent.Id, onlyClaimed.Id);
 
-        await using var verificationContext = CreateContext();
+        await using var verificationContext = _fixture.CreateContext();
         var storedBackoff = await verificationContext.WebhookEvents.SingleAsync(we => we.Id == backoffEvent.Id);
 
         Assert.Equal(WebhookEventStatus.Pending, storedBackoff.Status);
         Assert.NotNull(storedBackoff.NextRetryAt);
         Assert.True(storedBackoff.NextRetryAt > DateTime.UtcNow, "Backoff event's NextRetryAt should still be in the future.");
         Assert.Null(storedBackoff.LockedUntil);
-    }
-
-    private PosDbContext CreateContext()
-    {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseNpgsql(_connectionString)
-            .Options;
-
-        return new PosDbContext(options);
     }
 
     private static WebhookEvent NewWebhookEvent(string providerReference) =>

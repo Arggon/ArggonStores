@@ -1,13 +1,22 @@
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Domain;
 
-public class StoreInventoryBehaviorTests
+public class StoreInventoryBehaviorTests : IClassFixture<PostgreSqlDatabaseFixture<StoreInventoryBehaviorTests>>
 {
+    private readonly PostgreSqlDatabaseFixture<StoreInventoryBehaviorTests> _fixture;
+
+    public StoreInventoryBehaviorTests(PostgreSqlDatabaseFixture<StoreInventoryBehaviorTests> fixture)
+    {
+        _fixture = fixture;
+    }
+
     [Fact]
     public void DeductStock_WithinStock_ReducesStock()
     {
@@ -132,17 +141,19 @@ public class StoreInventoryBehaviorTests
     }
 
     [Fact]
-    public void Update_WithTrackedTwin_MergesStockAndMarksModified()
+    public async Task Update_WithTrackedTwin_MergesStockAndMarksModified()
     {
-        var dbName = $"StoreInventoryUpdate_Merge_{Guid.NewGuid()}";
-        using var context = CreateContext(dbName);
+        await using var scope = await _fixture.BeginScopeAsync();
+        await using var context = scope.CreateContext();
 
         var storeId = Guid.NewGuid();
         var productId = Guid.NewGuid();
+        await SeedStoreAndProductAsync(context, storeId, productId);
+
         var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
 
         context.StoreInventories.Add(inventory);
-        context.SaveChanges();
+        await context.SaveChangesAsync();
 
         var twin = new StoreInventory(inventory.Id, storeId, productId, 80m, 5, DateTime.UtcNow);
 
@@ -161,25 +172,32 @@ public class StoreInventoryBehaviorTests
     [Fact]
     public async Task Update_WithTrackedTwin_PersistsMergedStockAfterSave()
     {
-        var dbName = $"StoreInventoryUpdate_Persist_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await using var scope = await _fixture.BeginScopeAsync();
 
         var storeId = Guid.NewGuid();
         var productId = Guid.NewGuid();
-        var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
+        Guid inventoryId;
 
-        context.StoreInventories.Add(inventory);
-        await context.SaveChangesAsync();
+        await using (var context = scope.CreateContext())
+        {
+            await SeedStoreAndProductAsync(context, storeId, productId);
 
-        var twin = new StoreInventory(inventory.Id, storeId, productId, 80m, 5, DateTime.UtcNow);
+            var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
+            inventoryId = inventory.Id;
 
-        var repo = new StoreInventoryRepository(context);
-        repo.Update(twin);
+            context.StoreInventories.Add(inventory);
+            await context.SaveChangesAsync();
 
-        await context.SaveChangesAsync();
+            var twin = new StoreInventory(inventory.Id, storeId, productId, 80m, 5, DateTime.UtcNow);
 
-        await using var verifyContext = CreateContext(dbName);
-        var persisted = await verifyContext.StoreInventories.FindAsync(inventory.Id);
+            var repo = new StoreInventoryRepository(context);
+            repo.Update(twin);
+
+            await context.SaveChangesAsync();
+        }
+
+        await using var verifyContext = scope.CreateContext();
+        var persisted = await verifyContext.StoreInventories.FindAsync(inventoryId);
 
         Assert.NotNull(persisted);
         Assert.Equal(80m, persisted.Stock);
@@ -187,17 +205,19 @@ public class StoreInventoryBehaviorTests
     }
 
     [Fact]
-    public void Update_WithTrackedTwin_UsesIncomingRowVersionAsConcurrencyToken()
+    public async Task Update_WithTrackedTwin_UsesIncomingRowVersionAsConcurrencyToken()
     {
-        var dbName = $"StoreInventoryUpdate_IncomingToken_{Guid.NewGuid()}";
-        using var context = CreateContext(dbName);
+        await using var scope = await _fixture.BeginScopeAsync();
+        await using var context = scope.CreateContext();
 
         var storeId = Guid.NewGuid();
         var productId = Guid.NewGuid();
+        await SeedStoreAndProductAsync(context, storeId, productId);
+
         var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
 
         context.StoreInventories.Add(inventory);
-        context.SaveChanges();
+        await context.SaveChangesAsync();
 
         var trackedToken = new byte[] { 0x0A, 0x0B, 0x0C, 0x0D };
         context.Entry(inventory).Property(si => si.RowVersion).CurrentValue = trackedToken;
@@ -221,17 +241,19 @@ public class StoreInventoryBehaviorTests
     }
 
     [Fact]
-    public void Update_SameReference_DelegatesToBaseUpdate()
+    public async Task Update_SameReference_DelegatesToBaseUpdate()
     {
-        var dbName = $"StoreInventoryUpdate_SameRef_{Guid.NewGuid()}";
-        using var context = CreateContext(dbName);
+        await using var scope = await _fixture.BeginScopeAsync();
+        await using var context = scope.CreateContext();
 
         var storeId = Guid.NewGuid();
         var productId = Guid.NewGuid();
+        await SeedStoreAndProductAsync(context, storeId, productId);
+
         var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
 
         context.StoreInventories.Add(inventory);
-        context.SaveChanges();
+        await context.SaveChangesAsync();
 
         var repo = new StoreInventoryRepository(context);
         repo.Update(inventory);
@@ -241,10 +263,10 @@ public class StoreInventoryBehaviorTests
     }
 
     [Fact]
-    public void Update_NoTrackedTwin_DelegatesToBaseUpdate()
+    public async Task Update_NoTrackedTwin_DelegatesToBaseUpdate()
     {
-        var dbName = $"StoreInventoryUpdate_NoTwin_{Guid.NewGuid()}";
-        using var context = CreateContext(dbName);
+        await using var scope = await _fixture.BeginScopeAsync();
+        await using var context = scope.CreateContext();
 
         var storeId = Guid.NewGuid();
         var productId = Guid.NewGuid();
@@ -257,13 +279,15 @@ public class StoreInventoryBehaviorTests
         Assert.Equal(EntityState.Modified, entry.State);
     }
 
-    private static PosDbContext CreateContext(string dbName)
+    private static async Task SeedStoreAndProductAsync(PosDbContext context, Guid storeId, Guid productId)
     {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase(dbName)
-            .Options;
-        var context = new PosDbContext(options);
-        context.Database.EnsureCreated();
-        return context;
+        var now = DateTime.UtcNow;
+        var categoryId = Guid.NewGuid();
+
+        context.Categories.Add(new Category { Id = categoryId, Name = $"Category {categoryId}" });
+        context.Stores.Add(new Store(storeId, $"Store {storeId}", "123 Test Ave", null, null, null, null, null, null, $"store-{storeId:N}", now));
+        context.Products.Add(new Product(productId, productId.ToString("N")[..13], $"Product {productId}", null, UnitType.Unit, 0m, categoryId, now, true));
+
+        await context.SaveChangesAsync();
     }
 }

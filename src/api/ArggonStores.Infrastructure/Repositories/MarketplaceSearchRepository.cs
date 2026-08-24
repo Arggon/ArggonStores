@@ -19,9 +19,7 @@ public class MarketplaceSearchRepository : IMarketplaceSearchRepository
     {
         var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
         // Use ILIKE (not LOWER(name) LIKE) on PostgreSQL so the pg_trgm GIN index
-        // (IX_Products_Name_Trgm) is usable. The InMemory provider cannot translate
-        // ILIKE, so tests fall back to a ToLower().Contains() filter.
-        var lowerSearch = query.ToLower();
+        // (IX_Products_Name_Trgm) is usable.
         var searchPattern = $"%{query}%";
 
         // Products available in at least one active store with stock > 0 and price > 0.
@@ -45,7 +43,7 @@ public class MarketplaceSearchRepository : IMarketplaceSearchRepository
         var productQuery = _context.Products
             .AsNoTracking()
             .Where(p => p.IsActive && qualifyingProductIds.Contains(p.Id));
-        productQuery = ApplyNameFilter(productQuery, searchPattern, lowerSearch);
+        productQuery = ApplyNameFilter(productQuery, searchPattern);
 
         var totalCount = await productQuery.CountAsync(cancellationToken);
 
@@ -135,14 +133,10 @@ public class MarketplaceSearchRepository : IMarketplaceSearchRepository
             .ToListAsync(cancellationToken);
     }
 
-    private IQueryable<Product> ApplyNameFilter(IQueryable<Product> query, string searchPattern, string lowerSearch)
+    private IQueryable<Product> ApplyNameFilter(IQueryable<Product> query, string searchPattern)
     {
         // ILIKE translates to PostgreSQL ILIKE so the pg_trgm GIN index
-        // (IX_Products_Name_Trgm) is usable. The InMemory provider cannot translate
-        // ILIKE (throws on client-evaluation), so fall back to a ToLower().Contains()
-        // filter to keep unit/integration tests runnable on InMemory.
-        return _context.Database.IsRelational()
-            ? query.Where(p => EF.Functions.ILike(p.Name, searchPattern))
-            : query.Where(p => p.Name.ToLower().Contains(lowerSearch));
+        // (IX_Products_Name_Trgm) is usable.
+        return query.Where(p => EF.Functions.ILike(p.Name, searchPattern));
     }
 }

@@ -5,6 +5,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -17,30 +18,16 @@ namespace ArggonStores.Tests.Services;
 /// is drained by the next process boot: the real
 /// <see cref="WebhookEventProcessingService"/> claims it from PostgreSQL via
 /// the real <see cref="WebhookEventRepository"/> on a fresh service collection,
-/// mirroring a cold start against an existing database.
+/// mirroring a cold start against an existing database. Uses the shared
+/// per-class PostgreSQL fixture (migrates once per class).
 /// </summary>
-[Collection(PostgreSqlContainerFixture.CollectionName)]
-public class WebhookEventBacklogDrainTests : IAsyncLifetime
+public class WebhookEventBacklogDrainTests : IClassFixture<PostgreSqlDatabaseFixture<WebhookEventBacklogDrainTests>>
 {
-    private readonly string _connectionString;
-    private readonly string _databaseName;
+    private readonly PostgreSqlDatabaseFixture<WebhookEventBacklogDrainTests> _fixture;
 
-    public WebhookEventBacklogDrainTests(PostgreSqlContainerFixture fixture)
+    public WebhookEventBacklogDrainTests(PostgreSqlDatabaseFixture<WebhookEventBacklogDrainTests> fixture)
     {
-        _databaseName = $"webhook_drain_{Guid.NewGuid():N}";
-        _connectionString = fixture.GetConnectionString(_databaseName);
-    }
-
-    public async Task InitializeAsync()
-    {
-        await using var context = CreateContext();
-        await context.Database.MigrateAsync();
-    }
-
-    public async Task DisposeAsync()
-    {
-        await using var context = CreateContext();
-        await context.Database.EnsureDeletedAsync();
+        _fixture = fixture;
     }
 
     [Fact]
@@ -54,7 +41,7 @@ public class WebhookEventBacklogDrainTests : IAsyncLifetime
             DateTime.UtcNow);
 
         // "Previous process": persist the pending event with an isolated context.
-        await using (var seedContext = CreateContext())
+        await using (var seedContext = _fixture.CreateContext())
         {
             seedContext.WebhookEvents.Add(backlogEvent);
             await seedContext.SaveChangesAsync();
@@ -65,7 +52,7 @@ public class WebhookEventBacklogDrainTests : IAsyncLifetime
         var processor = new PermanentFailureProcessor();
 
         var services = new ServiceCollection();
-        services.AddDbContext<PosDbContext>(options => options.UseNpgsql(_connectionString));
+        services.AddDbContext<PosDbContext>(options => options.UseNpgsql(_fixture.ConnectionString));
         services.AddScoped<IWebhookEventRepository>(sp =>
         {
             var context = sp.GetRequiredService<PosDbContext>();
@@ -89,21 +76,12 @@ public class WebhookEventBacklogDrainTests : IAsyncLifetime
 
         // The row written by the "previous process" is no longer Pending in the
         // database: it was claimed (leased) by the new process.
-        await using var verificationContext = CreateContext();
+        await using var verificationContext = _fixture.CreateContext();
         var stored = await verificationContext.WebhookEvents
             .SingleAsync(we => we.ProviderReference == "drain-1");
 
         Assert.NotEqual(WebhookEventStatus.Pending, stored.Status);
         Assert.NotNull(stored.LockedUntil);
-    }
-
-    private PosDbContext CreateContext()
-    {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseNpgsql(_connectionString)
-            .Options;
-
-        return new PosDbContext(options);
     }
 
     private sealed class PermanentFailureProcessor : IWebhookEventProcessor

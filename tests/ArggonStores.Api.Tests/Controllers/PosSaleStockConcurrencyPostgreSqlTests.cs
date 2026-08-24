@@ -5,16 +5,12 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
-using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
-using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Shared.Sales;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
@@ -28,11 +24,9 @@ namespace ArggonStores.Tests.Controllers;
 /// concurrent sales cannot oversell the last unit, a losing sale persists
 /// nothing, and mixed concurrent voids/sales preserve the exact stock balance
 /// (no lost updates). EF InMemory cannot exercise these races, so the tests
-/// run against a real PostgreSQL instance (shared "postgres" collection
-/// fixture).
+/// run against a real PostgreSQL instance (shared per-class fixture + factory).
 /// </summary>
-[Collection(PostgreSqlContainerFixture.CollectionName)]
-public class PosSaleStockConcurrencyPostgreSqlTests : IAsyncLifetime
+public class PosSaleStockConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<PosSaleStockConcurrencyPostgreSqlTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("cccccccc-0000-0000-0000-000000000101");
     private static readonly Guid CategoryId = Guid.Parse("cccccccc-0000-0000-0000-000000000102");
@@ -41,61 +35,24 @@ public class PosSaleStockConcurrencyPostgreSqlTests : IAsyncLifetime
     private const string StoreSubdomain = "pos-sale-concurrency-test-store";
     private const string CardPaymentMethod = "card";
 
-    private readonly WebApplicationFactory<Program> _factory;
-    private readonly string _connectionString;
+    private readonly PostgreSqlDatabaseFixture<PosSaleStockConcurrencyPostgreSqlTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
-    public PosSaleStockConcurrencyPostgreSqlTests(PostgreSqlContainerFixture fixture)
+    public PosSaleStockConcurrencyPostgreSqlTests(PostgreSqlDatabaseFixture<PosSaleStockConcurrencyPostgreSqlTests> fixture)
     {
-        _connectionString = fixture.GetConnectionString($"pos_sale_concurrency_{Guid.NewGuid():N}");
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = _connectionString
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseNpgsql(_connectionString));
-
-                    services.AddScoped<IStoreRepository, StoreRepository>();
-                    services.AddScoped<IUserRepository, UserRepository>();
-                    services.AddScoped<IProductRepository, ProductRepository>();
-                    services.AddScoped<ICategoryRepository, CategoryRepository>();
-                    services.AddScoped<ISaleRepository, SaleRepository>();
-                    services.AddScoped<IOrderRepository, OrderRepository>();
-                    services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
-                    services.AddScoped<IStockMovementRepository, StockMovementRepository>();
-                    services.AddScoped<ICartRepository, CartRepository>();
-                    services.AddScoped<IStoreProductRepository, StoreProductRepository>();
-                    services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
-                    services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
-                    services.AddScoped<ISaleItemRepository, SaleItemRepository>();
-                    services.AddScoped<IUnitOfWork, UnitOfWork>();
-                    services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
+        await _fixture.ResetDatabaseAsync();
+
         using var scope = _factory.Services.CreateScope();
         var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.MigrateAsync();
         await SeedTestDataAsync(context);
     }
 
@@ -293,46 +250,14 @@ public class PosSaleStockConcurrencyPostgreSqlTests : IAsyncLifetime
 
     private static async Task SeedTestDataAsync(PosDbContext context)
     {
-        if (await context.Stores.AnyAsync()) return;
+        var builder = new TestDataBuilder()
+            .WithCategory(CategoryId, "Test Category")
+            .WithStore(StoreId, "POS Sale Concurrency Test Store", "123 Concurrency Ave", StoreSubdomain)
+            .WithProduct(ProductId, "7891234567890", "Whole Milk 1L", UnitType.Unit, 0.10m, CategoryId)
+            .WithUser(ManagerUserId, $"pos-sale-concurrency-manager{Guid.NewGuid():N}"[..20], "Manager123!", "POS Sale Concurrency Manager", UserRole.Manager, StoreId)
+            .WithStoreProduct(StoreId, ProductId)
+            .WithPrice(StoreId, ProductId, 3.99m);
 
-        var now = DateTime.UtcNow;
-
-        await context.Categories.AddAsync(new Category { Id = CategoryId, Name = "Test Category" });
-
-        await context.Stores.AddAsync(new Store(StoreId, "POS Sale Concurrency Test Store", "123 Concurrency Ave", null, null, null, null, null, null, StoreSubdomain, now));
-
-        await context.Products.AddAsync(new Product(ProductId, "7891234567890", "Whole Milk 1L", null, UnitType.Unit, 0.10m, CategoryId, now, true));
-
-        await context.Users.AddAsync(new User
-        {
-            Id = ManagerUserId,
-            Username = $"pos-sale-concurrency-manager{Guid.NewGuid():N}"[..20],
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Manager123!"),
-            FullName = "POS Sale Concurrency Manager",
-            Role = UserRole.Manager,
-            StoreId = StoreId,
-            IsActive = true,
-            CreatedAt = now
-        });
-
-        await context.StoreProducts.AddAsync(new StoreProduct
-        {
-            Id = Guid.NewGuid(),
-            StoreId = StoreId,
-            ProductId = ProductId,
-            AddedAt = now,
-            IsActive = true
-        });
-
-        await context.StoreProductPrices.AddAsync(new StoreProductPrice
-        {
-            Id = Guid.NewGuid(),
-            StoreId = StoreId,
-            ProductId = ProductId,
-            Price = 3.99m,
-            UpdatedAt = now
-        });
-
-        await context.SaveChangesAsync();
+        await builder.SaveAsync(context);
     }
 }

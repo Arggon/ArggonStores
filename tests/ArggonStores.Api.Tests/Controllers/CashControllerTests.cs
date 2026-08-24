@@ -9,16 +9,13 @@ using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
-using Microsoft.AspNetCore.Hosting;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class CashControllerTests : IAsyncLifetime
+public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashControllerTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid StoreBId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
@@ -35,6 +32,7 @@ public class CashControllerTests : IAsyncLifetime
     private static readonly Guid HistoryShiftA2Id = Guid.Parse("dddddddd-0000-0000-0000-dddddddddddd");
     private static readonly Guid ShiftB1Id = Guid.Parse("eeeeeeee-0000-0000-0000-eeeeeeeeeeee");
 
+    private readonly PostgreSqlDatabaseFixture<CashControllerTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
@@ -43,42 +41,15 @@ public class CashControllerTests : IAsyncLifetime
         PropertyNameCaseInsensitive = true
     };
 
-    public CashControllerTests()
+    public CashControllerTests(PostgreSqlDatabaseFixture<CashControllerTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"CashControllerTestsDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
-
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
-        await SeedTestDataAsync(context);
     }
 
     public async Task DisposeAsync()
@@ -90,6 +61,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task GetShiftReport_CashierOwnShift_Returns200WithSummary()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(CashierAUserId, "Cashier", StoreAId);
 
         var response = await _client.GetAsync($"/api/cash/shifts/{OpenShiftAId}/report");
@@ -113,6 +85,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task GetShiftReport_CashierOtherCashiersShift_Returns403()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(CashierAUserId, "Cashier", StoreAId);
 
         var response = await _client.GetAsync($"/api/cash/shifts/{ClosedShiftA1Id}/report");
@@ -123,6 +96,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task GetShifts_NonManagerCashier_Returns403()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(CashierAUserId, "Cashier", StoreAId);
 
         var response = await _client.GetAsync("/api/cash/shifts?page=1&pageSize=20");
@@ -133,6 +107,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task GetShiftReport_ManagerCrossStoreShift_Returns404()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(ManagerAUserId, "Manager", StoreAId);
 
         var response = await _client.GetAsync($"/api/cash/shifts/{ShiftB1Id}/report");
@@ -143,6 +118,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task GetPendingReconciliation_Cashier_Returns403()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(CashierAUserId, "Cashier", StoreAId);
 
         var response = await _client.GetAsync("/api/cash/shifts/pending-reconciliation?page=1&pageSize=20");
@@ -153,6 +129,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task ApproveShift_Cashier_Returns403()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(CashierA2UserId, "Cashier", StoreAId);
 
         var response = await _client.PostAsync($"/api/cash/shifts/{ClosedShiftA1Id}/approve", null);
@@ -163,6 +140,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task AdjustShift_Cashier_Returns403()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(CashierA2UserId, "Cashier", StoreAId);
 
         var response = await _client.PostAsJsonAsync($"/api/cash/shifts/{HistoryShiftA1Id}/adjust", new { });
@@ -173,6 +151,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task GetPendingReconciliation_ManagerOwnStore_ReturnsOnlyPendingClosedShifts()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(ManagerAUserId, "Manager", StoreAId);
 
         var response = await _client.GetAsync("/api/cash/shifts/pending-reconciliation?page=1&pageSize=20");
@@ -199,6 +178,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task ApproveShift_ManagerOwnStore_Returns200WithReconciliationFields()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(ManagerAUserId, "Manager", StoreAId);
 
         var response = await _client.PostAsync($"/api/cash/shifts/{ClosedShiftA1Id}/approve", null);
@@ -216,6 +196,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task AdjustShift_ManagerOwnStore_Returns200WithAdjustedFields()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(ManagerAUserId, "Manager", StoreAId);
 
         var response = await _client.PostAsJsonAsync($"/api/cash/shifts/{HistoryShiftA1Id}/adjust", new
@@ -239,6 +220,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task ApproveShift_ManagerCrossStoreShift_Returns400()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(ManagerAUserId, "Manager", StoreAId);
 
         var response = await _client.PostAsync($"/api/cash/shifts/{ShiftB1Id}/approve", null);
@@ -249,6 +231,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task AdjustShift_ManagerCrossStoreShift_Returns400()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(ManagerAUserId, "Manager", StoreAId);
 
         var response = await _client.PostAsJsonAsync($"/api/cash/shifts/{ShiftB1Id}/adjust", new
@@ -263,6 +246,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task GetPendingReconciliation_MissingStoreClaim_ReturnsBadRequestStoreNotFound()
     {
+        await ResetAndSeedAsync();
         SetAuthorizationWithoutStore(ManagerAUserId, "Manager");
 
         var response = await _client.GetAsync("/api/cash/shifts/pending-reconciliation?page=1&pageSize=20");
@@ -275,6 +259,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task ApproveShift_UserWithoutStore_ReturnsBadRequestStoreNotFound()
     {
+        await ResetAndSeedAsync();
         var unknownUserId = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
         SetAuthorization(unknownUserId, "Manager", StoreAId);
 
@@ -288,6 +273,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task GetShiftReport_ManagerOwnStore_Returns200()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(ManagerAUserId, "Manager", StoreAId);
 
         var response = await _client.GetAsync($"/api/cash/shifts/{ClosedShiftA1Id}/report");
@@ -308,6 +294,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task GetCurrentShift_ReturnsTotalsFromTransactions()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(CashierAUserId, "Cashier", StoreAId);
 
         var response = await _client.GetAsync("/api/cash/current-shift");
@@ -330,6 +317,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task GetCurrentShift_NoOpenShift_Returns404()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(CashierA2UserId, "Cashier", StoreAId);
 
         var response = await _client.GetAsync("/api/cash/current-shift");
@@ -340,6 +328,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task GetShifts_WithCashierFilter_ReturnsOnlyThatCashiersShifts()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(ManagerAUserId, "Manager", StoreAId);
 
         var response = await _client.GetAsync($"/api/cash/shifts?page=1&pageSize=20&cashierId={CashierA2UserId}");
@@ -355,6 +344,7 @@ public class CashControllerTests : IAsyncLifetime
     [Fact]
     public async Task GetShifts_WithDateRangeFilter_ReturnsOnlyShiftsInRange()
     {
+        await ResetAndSeedAsync();
         SetAuthorization(ManagerAUserId, "Manager", StoreAId);
 
         var from = Uri.EscapeDataString(T0.AddDays(-6).ToString("o"));
@@ -373,6 +363,13 @@ public class CashControllerTests : IAsyncLifetime
         Assert.Contains(result.Items, item => item.Id == HistoryShiftA1Id);
         Assert.Contains(result.Items, item => item.Id == HistoryShiftA2Id);
         Assert.DoesNotContain(result.Items, item => item.Id == OpenShiftAId);
+    }
+
+    private async Task ResetAndSeedAsync()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
+        await SeedTestDataAsync(context);
     }
 
     private void SetAuthorization(Guid userId, string role, Guid storeId)
@@ -426,11 +423,6 @@ public class CashControllerTests : IAsyncLifetime
 
     private static async Task SeedTestDataAsync(PosDbContext context)
     {
-        if (await context.Stores.AnyAsync())
-        {
-            return;
-        }
-
         var storeA = new Store(StoreAId, "Store A", "123 Store A Ave", null, null, null, null, null, null, "store-a", T0);
         var storeB = new Store(StoreBId, "Store B", "456 Store B Blvd", null, null, null, null, null, null, "store-b", T0);
 
