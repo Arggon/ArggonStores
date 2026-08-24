@@ -3,8 +3,9 @@ using ArggonStores.Shared.Products;
 using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
-using ArggonStores.Domain.Exceptions;
+using ErrorOr;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Cart;
 
@@ -15,6 +16,7 @@ public class CartService : ICartService
     private readonly IProductRepository _productRepository;
     private readonly IStoreProductPriceRepository _storeProductPriceRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly ILogger<CartService> _logger;
 
     private sealed record ProductAvailability(
         Guid ProductId,
@@ -29,13 +31,15 @@ public class CartService : ICartService
         IStoreInventoryRepository storeInventoryRepository,
         IProductRepository productRepository,
         IStoreProductPriceRepository storeProductPriceRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        ILogger<CartService> logger)
     {
         _cartRepository = cartRepository;
         _storeInventoryRepository = storeInventoryRepository;
         _productRepository = productRepository;
         _storeProductPriceRepository = storeProductPriceRepository;
         _unitOfWork = unitOfWork;
+        _logger = logger;
     }
 
     public async Task<EcommerceCartDto?> GetCartByIdAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
@@ -60,10 +64,10 @@ public class CartService : ICartService
         return true;
     }
 
-    public async Task<UpsertCartResult> UpsertCartAsync(CreateOrUpdateCartRequest request, Guid storeId, CancellationToken cancellationToken = default)
+    public async Task<ErrorOr<UpsertCartResult>> UpsertCartAsync(CreateOrUpdateCartRequest request, Guid storeId, CancellationToken cancellationToken = default)
     {
         if (request.Items.Count == 0)
-            throw new DomainValidationException("At least one item is required.");
+            return Error.Validation(description: "At least one item is required.");
 
         var now = DateTime.UtcNow;
         EcommerceCart cart;
@@ -74,7 +78,7 @@ public class CartService : ICartService
             var existingCart = await _cartRepository.GetWithItemsTrackingAsync(request.CartId.Value, cancellationToken);
 
             if (existingCart is null || existingCart.StoreId != storeId)
-                return UpsertCartResult.NotFound();
+                return Error.NotFound(description: "Cart not found.");
 
             cart = existingCart;
             created = false;
@@ -91,7 +95,7 @@ public class CartService : ICartService
         var products = await GetProductAvailabilityAsync(productIds, storeId, cancellationToken);
 
         if (products.Count != productIds.Count)
-            throw new DomainValidationException("One or more products are unavailable.");
+            return Error.Validation(description: "One or more products are unavailable.");
 
         var cartItems = new List<EcommerceCartItem>();
         decimal subtotal = 0m;
@@ -100,16 +104,16 @@ public class CartService : ICartService
         foreach (var requestItem in request.Items)
         {
             if (requestItem.Quantity <= 0)
-                throw new DomainValidationException("Quantity must be greater than zero.");
+                return Error.Validation(description: "Quantity must be greater than zero.");
 
             if (!products.TryGetValue(requestItem.ProductId, out var product))
-                throw new DomainValidationException("One or more products are unavailable.");
+                return Error.Validation(description: "One or more products are unavailable.");
 
             if (product.AvailableStock < requestItem.Quantity)
-                throw new DomainValidationException($"Insufficient stock for {product.Name}.");
+                return Error.Validation(description: $"Insufficient stock for {product.Name}.");
 
             if (product.Price <= 0)
-                throw new DomainValidationException($"Product {product.Name} has no price configured for this store.");
+                return Error.Validation(description: $"Product {product.Name} has no price configured for this store.");
 
             var lineSubtotal = Money.Round(product.Price * requestItem.Quantity);
             var lineTaxTotal = Money.Round(lineSubtotal * product.TaxRate);
@@ -156,9 +160,10 @@ public class CartService : ICartService
         {
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex)
         {
-            throw new DomainValidationException("The cart was modified by another operation. Please try again.");
+            _logger.LogWarning(ex, "Concurrency conflict while saving cart {CartId} for store {StoreId}", cart.Id, storeId);
+            return Error.Conflict(description: "The cart was modified by another operation. Please try again.");
         }
 
         return new UpsertCartResult(MapCart(cart), created, true);
@@ -224,7 +229,4 @@ public class CartService : ICartService
     }
 }
 
-public sealed record UpsertCartResult(EcommerceCartDto? Cart, bool Created, bool Found)
-{
-    public static UpsertCartResult NotFound() => new(null, false, false);
-}
+public sealed record UpsertCartResult(EcommerceCartDto? Cart, bool Created, bool Found);

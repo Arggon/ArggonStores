@@ -1,8 +1,10 @@
+using ErrorOr;
+
 namespace ArggonStores.Application.Stores;
 
 public interface ICashShiftService
 {
-    Task<CashShiftResponse> StartShiftAsync(Guid storeId, Guid cashierId, StartShiftRequest request, CancellationToken cancellationToken = default);
+    Task<ErrorOr<CashShiftResponse>> StartShiftAsync(Guid storeId, Guid cashierId, StartShiftRequest request, CancellationToken cancellationToken = default);
     Task<CashShiftResponse> EndShiftAsync(Guid cashierId, EndShiftRequest request, CancellationToken cancellationToken = default);
     Task<CashTransactionResponse> PayInAsync(Guid cashierId, PayInRequest request, CancellationToken cancellationToken = default);
     Task<CashTransactionResponse> PayOutAsync(Guid cashierId, PayOutRequest request, CancellationToken cancellationToken = default);

@@ -1,8 +1,11 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ErrorOr;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Application.Stores;
 
@@ -12,27 +15,33 @@ public class CashShiftService : ICashShiftService
     private readonly ICashTransactionRepository _cashTransactionRepository;
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IDbExceptionInspector _dbExceptionInspector;
+    private readonly ILogger<CashShiftService> _logger;
 
     public CashShiftService(
         ICashShiftRepository cashShiftRepository,
         ICashTransactionRepository cashTransactionRepository,
         IUserRepository userRepository,
-        IUnitOfWork unitOfWork)
+        IUnitOfWork unitOfWork,
+        IDbExceptionInspector dbExceptionInspector,
+        ILogger<CashShiftService> logger)
     {
         _cashShiftRepository = cashShiftRepository;
         _cashTransactionRepository = cashTransactionRepository;
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
+        _dbExceptionInspector = dbExceptionInspector;
+        _logger = logger;
     }
 
-    public async Task<CashShiftResponse> StartShiftAsync(Guid storeId, Guid cashierId, StartShiftRequest request, CancellationToken cancellationToken = default)
+    public async Task<ErrorOr<CashShiftResponse>> StartShiftAsync(Guid storeId, Guid cashierId, StartShiftRequest request, CancellationToken cancellationToken = default)
     {
         if (request.OpeningBalance < 0)
-            throw new DomainValidationException("El monto de apertura no puede ser negativo");
+            return Error.Validation(description: "El monto de apertura no puede ser negativo");
 
         var existingShift = await _cashShiftRepository.GetOpenShiftByCashierAsync(cashierId, cancellationToken);
         if (existingShift != null)
-            throw new InvalidOperationException("Ya tienes un turno abierto");
+            return Error.Validation(description: "Ya tienes un turno abierto");
 
         var shift = new CashShift
         {
@@ -63,9 +72,10 @@ public class CashShiftService : ICashShiftService
         {
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
-        catch (DbUpdateException ex) when (IsUniqueViolation(ex))
+        catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
         {
-            throw new DomainValidationException("Ya tienes un turno abierto");
+            _logger.LogWarning(ex, "Unique violation while opening cash shift for cashier {CashierId}", cashierId);
+            return Error.Validation(description: "Ya tienes un turno abierto");
         }
 
         var cashier = await _userRepository.GetByIdAsync(cashierId, cancellationToken);
@@ -637,12 +647,5 @@ public class CashShiftService : ICashShiftService
         var voids = transactions.Where(t => t.Type == CashTransactionType.Void).Sum(t => t.Amount);
 
         return openingBalance + sales + payIns - withdrawals - voids;
-    }
-
-    private static bool IsUniqueViolation(DbUpdateException ex)
-    {
-        var baseException = ex.GetBaseException();
-        return baseException.Message.Contains("23505", StringComparison.Ordinal)
-            || baseException.Message.Contains("duplicate key", StringComparison.OrdinalIgnoreCase);
     }
 }

@@ -144,43 +144,41 @@ public class StorefrontController : ControllerBase
             [FromBody] CreateOrUpdateCartRequest request,
             [FromQuery] string subdomain)
     {
-        try
+        var (storeId, normalizedSubdomain, error) = await ResolveRequiredStoreAsync(subdomain);
+        if (error is not null)
         {
-            var (storeId, normalizedSubdomain, error) = await ResolveRequiredStoreAsync(subdomain);
-            if (error is not null)
-            {
-                return error;
-            }
-
-            var result = await _cartService.UpsertCartAsync(request, storeId!.Value, HttpContext.RequestAborted);
-
-            if (!result.Found || result.Cart is null)
-            {
-                return NotFound();
-            }
-
-            var publicCart = new PublicCartDto
-            {
-                Id = result.Cart.Id,
-                SubTotal = result.Cart.SubTotal,
-                TaxTotal = result.Cart.TaxTotal,
-                Total = result.Cart.Total,
-                CreatedAt = result.Cart.CreatedAt,
-                UpdatedAt = result.Cart.UpdatedAt,
-                Items = result.Cart.Items
-            };
-
-            return result.Created
-                ? CreatedAtAction(nameof(GetCartById), new { id = publicCart.Id, subdomain = normalizedSubdomain }, publicCart)
-                : Ok(publicCart);
+            return error;
         }
-        catch (DomainValidationException ex)
+
+        var result = await _cartService.UpsertCartAsync(request, storeId!.Value, HttpContext.RequestAborted);
+
+        if (result.IsError)
         {
-            _logger.LogWarning(ex, "Error upserting cart for subdomain {Subdomain}", subdomain);
-            if (ex.Message.Contains("modified by another operation"))
-                return Conflict(ex.Message);
-            return BadRequest(ex.Message);
+            _logger.LogWarning("Error upserting cart for subdomain {Subdomain}: {Error}", subdomain, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
+
+        var cartResult = result.Value;
+
+        if (!cartResult.Found || cartResult.Cart is null)
+        {
+            return NotFound();
+        }
+
+        var publicCart = new PublicCartDto
+        {
+            Id = cartResult.Cart.Id,
+            SubTotal = cartResult.Cart.SubTotal,
+            TaxTotal = cartResult.Cart.TaxTotal,
+            Total = cartResult.Cart.Total,
+            CreatedAt = cartResult.Cart.CreatedAt,
+            UpdatedAt = cartResult.Cart.UpdatedAt,
+            Items = cartResult.Cart.Items
+        };
+
+        return cartResult.Created
+            ? CreatedAtAction(nameof(GetCartById), new { id = publicCart.Id, subdomain = normalizedSubdomain }, publicCart)
+            : Ok(publicCart);
     }
 
     [HttpDelete("carts/{id:guid}")]

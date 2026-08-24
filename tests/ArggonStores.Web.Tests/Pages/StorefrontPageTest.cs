@@ -1,3 +1,4 @@
+using System.Net;
 using ArggonStores.Web.Pages;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -110,5 +111,81 @@ public class StorefrontPageTest : BunitContext
         _storefrontService.Verify(
             s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Never);
+    }
+
+    [Fact]
+    public void CartSync_WhenServerReturns404_ResetsCartIdAndRetries()
+    {
+        var product = MakeProduct(name: "Manzanas");
+        SetupProducts(product);
+
+        var staleCartId = Guid.NewGuid();
+        var retryCartId = Guid.NewGuid();
+        _storefrontService
+            .SetupSequence(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublicCartDto { Id = staleCartId })
+            .ThrowsAsync(new ApiException((int)HttpStatusCode.NotFound, null, "Cart not found"))
+            .ReturnsAsync(new PublicCartDto { Id = retryCartId });
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var addButton = () => cut.FindAll("button").First(b => b.TextContent.Contains("Agregar"));
+        addButton().Click();
+        cut.WaitForAssertion(() =>
+            _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
+                It.Is<CreateOrUpdateCartRequest>(r => r.CartId == null),
+                Subdomain, It.IsAny<CancellationToken>()), Times.Once));
+
+        addButton().Click();
+
+        cut.WaitForAssertion(() =>
+            _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
+                It.Is<CreateOrUpdateCartRequest>(r => r.CartId == staleCartId),
+                Subdomain, It.IsAny<CancellationToken>()), Times.Once));
+        _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
+            It.Is<CreateOrUpdateCartRequest>(r => r.CartId == null),
+            Subdomain, It.IsAny<CancellationToken>()), Times.Exactly(2));
+        _storefrontService.Verify(
+            s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(3));
+        Assert.DoesNotContain("Error al sincronizar el carrito", cut.Markup);
+    }
+
+    [Fact]
+    public void CartSync_WhenServerReturnsNon404Error_DoesNotResetOrRetry()
+    {
+        var product = MakeProduct(name: "Manzanas");
+        SetupProducts(product);
+
+        var cartId = Guid.NewGuid();
+        _storefrontService
+            .SetupSequence(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublicCartDto { Id = cartId })
+            .ThrowsAsync(new ApiException((int)HttpStatusCode.InternalServerError, null, "Server error"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var addButton = () => cut.FindAll("button").First(b => b.TextContent.Contains("Agregar"));
+        addButton().Click();
+        cut.WaitForAssertion(() =>
+            _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
+                It.Is<CreateOrUpdateCartRequest>(r => r.CartId == null),
+                Subdomain, It.IsAny<CancellationToken>()), Times.Once));
+
+        addButton().Click();
+
+        cut.WaitForAssertion(() =>
+            _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
+                It.Is<CreateOrUpdateCartRequest>(r => r.CartId == cartId),
+                Subdomain, It.IsAny<CancellationToken>()), Times.Once));
+        cut.WaitForAssertion(() => Assert.Contains("Error al sincronizar el carrito", cut.Markup));
+        _storefrontService.Verify(
+            s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+        _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
+            It.Is<CreateOrUpdateCartRequest>(r => r.CartId == null),
+            Subdomain, It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -50,25 +50,19 @@ public class CashController : ControllerBase
     [Authorize(Roles = "Cashier,Manager")]
     public async Task<ActionResult<CashShiftResponse>> StartShift([FromBody] StartShiftRequest request)
     {
-        try
-        {
-            var storeId = await GetCurrentUserStoreIdAsync();
-            if (storeId == null) return BadRequest("Store not found");
+        var storeId = await GetCurrentUserStoreIdAsync();
+        if (storeId == null) return BadRequest("Store not found");
 
-            var cashierId = await GetCurrentUserIdAsync();
-            var result = await _cashShiftService.StartShiftAsync(storeId.Value, cashierId, request, HttpContext.RequestAborted);
-            return CreatedAtAction(nameof(GetCurrentShift), null, result);
-        }
-        catch (DomainValidationException ex)
+        var cashierId = await GetCurrentUserIdAsync();
+        var result = await _cashShiftService.StartShiftAsync(storeId.Value, cashierId, request, HttpContext.RequestAborted);
+
+        if (result.IsError)
         {
-            _logger.LogWarning(ex, "Error starting cash shift");
-            return BadRequest(ex.Message);
+            _logger.LogWarning("Error starting cash shift: {Error}", result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
-        catch (InvalidOperationException ex)
-        {
-            _logger.LogWarning(ex, "Error starting cash shift");
-            return BadRequest(ex.Message);
-        }
+
+        return CreatedAtAction(nameof(GetCurrentShift), null, result.Value);
     }
 
     [HttpPost("end-shift")]

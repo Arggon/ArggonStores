@@ -410,19 +410,15 @@ public partial class Storefront
             currentCartId = cart.Id;
             PersistCartToStorage();
         }
+        catch (ApiException ex) when (currentCartId.HasValue && ex.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
+        {
+            Console.WriteLine($"Server cart {currentCartId} not found, clearing and retrying.");
+            currentCartId = null;
+            await SyncCartWithServer();
+            return;
+        }
         catch (Exception ex)
         {
-            var message = ex.Message;
-            if (currentCartId.HasValue &&
-                (message.Contains("not found", StringComparison.OrdinalIgnoreCase) ||
-                 message.Contains("404", StringComparison.OrdinalIgnoreCase) ||
-                 message.Contains("Cart not found", StringComparison.OrdinalIgnoreCase)))
-            {
-                Console.WriteLine($"Server cart {currentCartId} not found, clearing and retrying.");
-                currentCartId = null;
-                await SyncCartWithServer();
-                return;
-            }
             checkoutError = "Error al sincronizar el carrito. Tus cambios se guardaron localmente.";
             Console.WriteLine($"Error syncing cart: {ex.Message}");
         }

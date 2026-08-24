@@ -3,8 +3,12 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Infrastructure.Data;
+using ErrorOr;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
+using Npgsql;
 
 namespace ArggonStores.Tests.Services;
 
@@ -25,7 +29,9 @@ public class CashShiftServiceTests
             cashShiftRepository.Object,
             cashTransactionRepository.Object,
             userRepository.Object,
-            unitOfWork.Object);
+            unitOfWork.Object,
+            new NpgsqlDbExceptionInspector(),
+            NullLogger<CashShiftService>.Instance);
     }
 
     private static CashShift BuildOpenShift(Guid cashierId, decimal openingBalance = 100m, Guid? id = null)
@@ -45,18 +51,19 @@ public class CashShiftServiceTests
     // ── StartShiftAsync ─────────────────────────────────────────────
 
     [Fact]
-    public async Task StartShift_NegativeOpeningBalance_ThrowsDomainValidationException()
+    public async Task StartShift_NegativeOpeningBalance_ReturnsValidationError()
     {
         var service = CreateService(out _, out _, out _, out _);
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
-            service.StartShiftAsync(Guid.NewGuid(), Guid.NewGuid(), new StartShiftRequest { OpeningBalance = -1m }));
+        var result = await service.StartShiftAsync(Guid.NewGuid(), Guid.NewGuid(), new StartShiftRequest { OpeningBalance = -1m });
 
-        Assert.Equal("El monto de apertura no puede ser negativo", ex.Message);
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("El monto de apertura no puede ser negativo", result.FirstError.Description);
     }
 
     [Fact]
-    public async Task StartShift_WhenAlreadyHasOpenShift_ThrowsInvalidOperationException()
+    public async Task StartShift_WhenAlreadyHasOpenShift_ReturnsError()
     {
         var service = CreateService(out var cashShiftRepository, out _, out _, out _);
         var cashierId = Guid.NewGuid();
@@ -65,10 +72,10 @@ public class CashShiftServiceTests
             .Setup(r => r.GetOpenShiftByCashierAsync(cashierId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildOpenShift(cashierId));
 
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.StartShiftAsync(Guid.NewGuid(), cashierId, new StartShiftRequest { OpeningBalance = 100m }));
+        var result = await service.StartShiftAsync(Guid.NewGuid(), cashierId, new StartShiftRequest { OpeningBalance = 100m });
 
-        Assert.Equal("Ya tienes un turno abierto", ex.Message);
+        Assert.True(result.IsError);
+        Assert.Equal("Ya tienes un turno abierto", result.FirstError.Description);
     }
 
     [Fact]
@@ -89,6 +96,7 @@ public class CashShiftServiceTests
 
         var result = await service.StartShiftAsync(storeId, cashierId, new StartShiftRequest { OpeningBalance = 100m, Notes = "apertura" });
 
+        Assert.False(result.IsError);
         Assert.NotNull(addedShift);
         Assert.Equal(storeId, addedShift.StoreId);
         Assert.Equal(cashierId, addedShift.CashierId);
@@ -103,24 +111,27 @@ public class CashShiftServiceTests
             t.CashShiftId == addedShift.Id), It.IsAny<CancellationToken>()), Times.Once);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
 
-        Assert.Equal(addedShift.Id, result.Id);
-        Assert.Equal("Open", result.Status);
-        Assert.Equal("Maria Perez", result.CashierName);
+        Assert.Equal(addedShift.Id, result.Value.Id);
+        Assert.Equal("Open", result.Value.Status);
+        Assert.Equal("Maria Perez", result.Value.CashierName);
     }
 
     [Fact]
-    public async Task StartShift_RaceUniqueViolation_ThrowsDomainValidationException()
+    public async Task StartShift_RaceUniqueViolation_ReturnsError()
     {
         var service = CreateService(out _, out _, out _, out var unitOfWork);
 
         unitOfWork
             .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new DbUpdateException("Save failed", new Exception("duplicate key value violates unique constraint")));
+            .ThrowsAsync(new DbUpdateException("Save failed", new PostgresException(
+                "duplicate key value violates unique constraint \"IX_CashShifts_CashierId_OpenedAt\"",
+                "ERROR", "ERROR", "23505")));
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
-            service.StartShiftAsync(Guid.NewGuid(), Guid.NewGuid(), new StartShiftRequest { OpeningBalance = 100m }));
+        var result = await service.StartShiftAsync(Guid.NewGuid(), Guid.NewGuid(), new StartShiftRequest { OpeningBalance = 100m });
 
-        Assert.Equal("Ya tienes un turno abierto", ex.Message);
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Ya tienes un turno abierto", result.FirstError.Description);
     }
 
     // ── EndShiftAsync ───────────────────────────────────────────────

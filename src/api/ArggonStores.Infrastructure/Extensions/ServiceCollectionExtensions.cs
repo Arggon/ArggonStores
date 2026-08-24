@@ -1,4 +1,5 @@
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Common;
 using ArggonStores.Application.Payments;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
@@ -116,6 +117,9 @@ public static class ServiceCollectionExtensions
 
         // Stock version service
         services.AddScoped<IStockVersionService, StockVersionService>();
+
+        // DB exception inspection
+        services.AddScoped<IDbExceptionInspector, NpgsqlDbExceptionInspector>();
 
         return services;
     }
