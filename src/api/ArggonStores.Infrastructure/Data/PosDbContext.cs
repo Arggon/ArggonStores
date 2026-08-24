@@ -29,6 +29,7 @@ public class PosDbContext : DbContext
     public DbSet<CashShift> CashShifts => Set<CashShift>();
     public DbSet<CashTransaction> CashTransactions => Set<CashTransaction>();
     public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
+    public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -613,6 +614,34 @@ public class PosDbContext : DbContext
             entity.HasOne<Product>()
                 .WithMany()
                 .HasForeignKey(si => si.ProductId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── StoreSettings ────────────────────────────────────────────────────
+        modelBuilder.Entity<StoreSettings>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.RequireIndependentApprover)
+                .IsRequired();
+
+            entity.Property(x => x.CreatedAt)
+                .IsRequired();
+
+            entity.Property(x => x.UpdatedAt)
+                .IsRequired();
+
+            entity.Property(x => x.RowVersion)
+                .IsRowVersion()
+                .IsConcurrencyToken();
+
+            entity.HasIndex(x => x.StoreId)
+                .IsUnique();
+
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(x => x.StoreId)
                 .IsRequired()
                 .OnDelete(DeleteBehavior.Cascade);
         });

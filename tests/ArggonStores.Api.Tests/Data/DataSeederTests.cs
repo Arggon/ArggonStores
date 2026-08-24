@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Tests.Common;
@@ -184,6 +185,31 @@ public class DataSeederTests : IClassFixture<PostgreSqlDatabaseFixture<DataSeede
 
         var productCount = await _context.Products.CountAsync();
         Assert.True(productCount >= 50);
+    }
+
+    [Fact]
+    public async Task SeedAsync_Creates_Default_StoreSettings_For_Default_Store()
+    {
+        var store = await _context.Stores.FirstOrDefaultAsync(s => s.Subdomain == "principal");
+        Assert.NotNull(store);
+
+        var settingsCount = await _context.StoreSettings.CountAsync(ss => ss.StoreId == store!.Id);
+        Assert.Equal(1, settingsCount);
+
+        var settings = await _context.StoreSettings.SingleAsync(ss => ss.StoreId == store!.Id);
+        Assert.True(settings.RequireIndependentApprover);
+    }
+
+    [Fact]
+    public async Task SeedAsync_StoreSettings_Not_Duplicated_When_CalledTwice()
+    {
+        await DataSeeder.SeedAsync(_context);
+
+        var store = await _context.Stores.FirstOrDefaultAsync(s => s.Subdomain == "principal");
+        Assert.NotNull(store);
+
+        var settingsCount = await _context.StoreSettings.CountAsync(ss => ss.StoreId == store!.Id);
+        Assert.Equal(1, settingsCount);
     }
 
     [Fact]

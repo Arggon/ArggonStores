@@ -586,6 +586,94 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
         Assert.Equal(HttpStatusCode.OK, storeBBarcode.StatusCode);
     }
 
+    [Fact]
+    public async Task GetSettings_StoreAUser_OwnStore_ReturnsDefaults()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync($"/api/stores/{StoreAId}/settings");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var settings = await response.Content.ReadFromJsonAsync<StoreSettingsDto>(JsonOptions);
+        Assert.NotNull(settings);
+        Assert.Equal(StoreAId, settings!.StoreId);
+        Assert.True(settings.RequireIndependentApprover);
+    }
+
+    [Fact]
+    public async Task GetSettings_StoreAUser_CrossStore_ReturnsForbid()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync($"/api/stores/{StoreBId}/settings");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetSettings_NoStoreClaim_ReturnsForbid()
+    {
+        SetAuthorization(UserWithoutStoreId);
+
+        var response = await _client.GetAsync($"/api/stores/{StoreAId}/settings");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PutSettings_Cashier_ReturnsForbidden()
+    {
+        SetAuthorization(StoreAUserId, role: "Cashier");
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/stores/{StoreAId}/settings",
+            new { requireIndependentApprover = false });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PutSettings_ManagerOwnStore_Persists()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/stores/{StoreAId}/settings",
+            new { requireIndependentApprover = false });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var settings = await response.Content.ReadFromJsonAsync<StoreSettingsDto>(JsonOptions);
+        Assert.NotNull(settings);
+        Assert.False(settings!.RequireIndependentApprover);
+
+        var getResponse = await _client.GetAsync($"/api/stores/{StoreAId}/settings");
+        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
+        var persisted = await getResponse.Content.ReadFromJsonAsync<StoreSettingsDto>(JsonOptions);
+        Assert.NotNull(persisted);
+        Assert.False(persisted!.RequireIndependentApprover);
+    }
+
+    [Fact]
+    public async Task PutSettings_ManagerCrossStore_ReturnsForbid()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/stores/{StoreBId}/settings",
+            new { requireIndependentApprover = false });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        SetAuthorization(StoreBUserId);
+        var storeBResponse = await _client.GetAsync($"/api/stores/{StoreBId}/settings");
+        Assert.Equal(HttpStatusCode.OK, storeBResponse.StatusCode);
+        var storeBSettings = await storeBResponse.Content.ReadFromJsonAsync<StoreSettingsDto>(JsonOptions);
+        Assert.NotNull(storeBSettings);
+        Assert.True(storeBSettings!.RequireIndependentApprover);
+    }
+
     private void SetAuthorization(Guid userId, string role = "Manager")
     {
         Guid? storeId = null;

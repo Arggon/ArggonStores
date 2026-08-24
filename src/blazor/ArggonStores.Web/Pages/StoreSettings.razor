@@ -1,0 +1,118 @@
+@page "/inventory/store-settings"
+@layout Layouts.ManagerLayout
+@inject StoreSettingsService StoreSettingsService
+
+<PageTitle>Configuración de la Tienda - ArggonStores Manager</PageTitle>
+
+<div class="p-6 animate-fade-in">
+    @if (!string.IsNullOrEmpty(toastMessage))
+    {
+        <Toast Message="@toastMessage" Type="@toastType" OnClose="ClearToast" />
+    }
+    <div class="flex justify-between items-center mb-6">
+        <div class="flex items-center gap-3">
+            <span class="material-symbols-outlined text-on-surface-variant">settings</span>
+            <div>
+                <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Configuración de la Tienda</h1>
+                <p class="text-on-surface-variant">Configura las preferencias de gestión de tu tienda.</p>
+            </div>
+        </div>
+    </div>
+
+    @if (settings == null)
+    {
+        <div class="flex justify-center items-center py-12">
+            <LoadingSpinner />
+        </div>
+    }
+    else
+    {
+        <Card Hover="false">
+            <div class="flex items-center justify-between gap-6 p-6">
+                <div class="flex-1">
+                    <h2 class="text-base font-semibold text-on-surface">Exigir aprobador independiente</h2>
+                    <p class="text-sm text-on-surface-variant">Exigir aprobador independiente para reconciliar cierres de caja. Cuando está activado, nadie puede aprobar o ajustar su propio cierre.</p>
+                </div>
+                <button type="button"
+                        role="switch"
+                        aria-checked="@settings.RequireIndependentApprover"
+                        class="relative inline-flex shrink-0 h-8 w-14 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-primary focus:ring-offset-2 focus:ring-offset-surface-container-lowest @(settings.RequireIndependentApprover ? "bg-primary" : "bg-surface-container-high")"
+                        @onclick="ToggleRequireIndependentApprover">
+                    <span class="inline-block h-6 w-6 transform rounded-full bg-white shadow transition-transform @(settings.RequireIndependentApprover ? "translate-x-7" : "translate-x-1")"></span>
+                </button>
+            </div>
+            <div class="flex justify-end px-6 py-4 border-t border-outline-variant/20">
+                <Button Variant="primary" Loading="@saving" OnClick="Save">
+                    <span class="material-symbols-outlined text-[18px] mr-1">save</span>Guardar
+                </Button>
+            </div>
+        </Card>
+    }
+</div>
+
+@code {
+    private StoreSettingsDto? settings;
+    private bool saving;
+    private string? toastMessage;
+    private string toastType = "success";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSettings();
+    }
+
+    private async Task LoadSettings()
+    {
+        try
+        {
+            var result = await StoreSettingsService.GetSettingsAsync();
+            if (!result.IsError)
+            {
+                settings = result.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading store settings: {ex.Message}");
+        }
+    }
+
+    private void ToggleRequireIndependentApprover()
+    {
+        if (settings != null)
+        {
+            settings = settings with { RequireIndependentApprover = !settings.RequireIndependentApprover };
+        }
+    }
+
+    private async Task Save()
+    {
+        if (settings == null)
+        {
+            return;
+        }
+
+        try
+        {
+            saving = true;
+            var request = new UpdateStoreSettingsRequest { RequireIndependentApprover = settings.RequireIndependentApprover };
+            await StoreSettingsService.UpdateSettingsAsync(request);
+            toastMessage = "Configuración guardada";
+            toastType = "success";
+        }
+        catch (Exception ex)
+        {
+            toastMessage = ex.Message;
+            toastType = "error";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private void ClearToast()
+    {
+        toastMessage = null;
+    }
+}

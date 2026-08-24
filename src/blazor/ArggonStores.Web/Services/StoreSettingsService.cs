@@ -1,0 +1,38 @@
+using ArggonStores.Shared.Store;
+using ArggonStores.Web.Services.Abstractions;
+
+namespace ArggonStores.Web.Services;
+
+public class StoreSettingsService
+{
+    private readonly IApiClient _apiClient;
+    private readonly IQueryCacheService _cache;
+    private readonly IAuthState _authState;
+
+    public StoreSettingsService(IApiClient apiClient, IQueryCacheService cache, IAuthState authState)
+    {
+        _apiClient = apiClient;
+        _cache = cache;
+        _authState = authState;
+    }
+
+    private Guid? CurrentStoreId => Guid.TryParse(_authState.StoreId, out var storeId) ? storeId : null;
+
+    public Task<QueryResult<StoreSettingsDto>> GetSettingsAsync(CancellationToken ct = default)
+    {
+        var storeId = CurrentStoreId ?? throw new InvalidOperationException("Store not found");
+        var key = QueryKeys.StoreSettings(storeId);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<StoreSettingsDto>($"/api/stores/{storeId}/settings", ct),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 },
+            ct);
+    }
+
+    public Task<StoreSettingsDto> UpdateSettingsAsync(UpdateStoreSettingsRequest request, CancellationToken ct = default)
+    {
+        var storeId = CurrentStoreId ?? throw new InvalidOperationException("Store not found");
+        _cache.InvalidateByPrefix("store");
+        _cache.Remove(QueryKeys.StoreSettings(storeId));
+        return _apiClient.PutAsync<StoreSettingsDto>($"/api/stores/{storeId}/settings", request, ct);
+    }
+}

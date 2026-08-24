@@ -21,7 +21,7 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
     }
 
     private static StoreService CreateService(PosDbContext context)
-        => new(new StoreRepository(context), new UserRepository(context), new UnitOfWork(context), new BcryptPasswordHasher());
+        => new(new StoreRepository(context), new UserRepository(context), new StoreSettingsRepository(context), new UnitOfWork(context), new BcryptPasswordHasher());
 
     [Fact]
     public async Task GetAll_ReturnsEmptyList_WhenNoStores()

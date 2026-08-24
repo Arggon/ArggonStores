@@ -4,6 +4,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Shared.Store;
 using ErrorOr;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -18,18 +19,31 @@ public class CashShiftServiceTests
         out Mock<ICashShiftRepository> cashShiftRepository,
         out Mock<ICashTransactionRepository> cashTransactionRepository,
         out Mock<IUserRepository> userRepository,
-        out Mock<IUnitOfWork> unitOfWork)
+        out Mock<IUnitOfWork> unitOfWork,
+        out Mock<IStoreSettingsService> settingsService)
     {
         cashShiftRepository = new Mock<ICashShiftRepository>();
         cashTransactionRepository = new Mock<ICashTransactionRepository>();
         userRepository = new Mock<IUserRepository>();
         unitOfWork = new Mock<IUnitOfWork>();
+        settingsService = new Mock<IStoreSettingsService>();
+
+        settingsService
+            .Setup(s => s.GetOrEnsureAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StoreSettingsDto
+            {
+                StoreId = Guid.NewGuid(),
+                RequireIndependentApprover = true,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            });
 
         return new CashShiftService(
             cashShiftRepository.Object,
             cashTransactionRepository.Object,
             userRepository.Object,
             unitOfWork.Object,
+            settingsService.Object,
             new NpgsqlDbExceptionInspector(),
             NullLogger<CashShiftService>.Instance);
     }
@@ -53,7 +67,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task StartShift_NegativeOpeningBalance_ReturnsValidationError()
     {
-        var service = CreateService(out _, out _, out _, out _);
+        var service = CreateService(out _, out _, out _, out _, out _);
 
         var result = await service.StartShiftAsync(Guid.NewGuid(), Guid.NewGuid(), new StartShiftRequest { OpeningBalance = -1m });
 
@@ -65,7 +79,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task StartShift_WhenAlreadyHasOpenShift_ReturnsError()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var cashierId = Guid.NewGuid();
 
         cashShiftRepository
@@ -81,7 +95,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task StartShift_Success_AddsShiftAndOpeningTransactionAndSaves()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out var userRepository, out var unitOfWork);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out var userRepository, out var unitOfWork, out _);
         var storeId = Guid.NewGuid();
         var cashierId = Guid.NewGuid();
 
@@ -119,7 +133,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task StartShift_RaceUniqueViolation_ReturnsError()
     {
-        var service = CreateService(out _, out _, out _, out var unitOfWork);
+        var service = CreateService(out _, out _, out _, out var unitOfWork, out _);
 
         unitOfWork
             .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
@@ -139,7 +153,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task EndShift_WithNoOpenShift_ThrowsInvalidOperationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
 
         cashShiftRepository
             .Setup(r => r.GetOpenShiftByCashierAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -154,7 +168,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task EndShift_NegativeClosingBalance_ThrowsDomainValidationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var cashierId = Guid.NewGuid();
 
         cashShiftRepository
@@ -170,7 +184,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task EndShift_MatchingBalance_ClosesShiftWithNoAdjustment()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork, out _);
         var cashierId = Guid.NewGuid();
         var shift = BuildOpenShift(cashierId);
 
@@ -201,7 +215,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task EndShift_OverBalance_AddsClosingAdjustmentWithSobrante()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _, out _);
         var cashierId = Guid.NewGuid();
         var shift = BuildOpenShift(cashierId, openingBalance: 100m);
 
@@ -230,7 +244,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task EndShift_ShortBalance_AddsClosingAdjustmentWithFaltante()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _, out _);
         var cashierId = Guid.NewGuid();
         var shift = BuildOpenShift(cashierId, openingBalance: 100m);
 
@@ -259,7 +273,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task EndShift_ComputesExpectedBalanceFromTransactions()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _, out _);
         var cashierId = Guid.NewGuid();
         var shift = BuildOpenShift(cashierId, openingBalance: 100m);
         var transactions = new List<CashTransaction>
@@ -287,7 +301,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task EndShift_ConcurrencyRace_ThrowsDomainValidationException()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork, out _);
         var cashierId = Guid.NewGuid();
         var shift = BuildOpenShift(cashierId);
 
@@ -312,7 +326,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task PayIn_WithNoOpenShift_ThrowsInvalidOperationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
 
         cashShiftRepository
             .Setup(r => r.GetOpenShiftByCashierAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -327,7 +341,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task PayIn_WithNonPositiveAmount_ThrowsInvalidOperationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var cashierId = Guid.NewGuid();
 
         cashShiftRepository
@@ -343,7 +357,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task PayIn_Success_AddsTransactionAndIncreasesExpectedBalance()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork, out _);
         var cashierId = Guid.NewGuid();
         var shift = BuildOpenShift(cashierId, openingBalance: 100m);
 
@@ -368,7 +382,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task PayIn_ConcurrencyRace_ThrowsDomainValidationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out var unitOfWork);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out var unitOfWork, out _);
         var cashierId = Guid.NewGuid();
         var shift = BuildOpenShift(cashierId);
 
@@ -390,7 +404,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task PayOut_WithNoOpenShift_ThrowsInvalidOperationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
 
         cashShiftRepository
             .Setup(r => r.GetOpenShiftByCashierAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -405,7 +419,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task PayOut_WithNonPositiveAmount_ThrowsInvalidOperationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var cashierId = Guid.NewGuid();
 
         cashShiftRepository
@@ -421,7 +435,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task PayOut_Success_AddsTransactionAndDecreasesExpectedBalance()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork, out _);
         var cashierId = Guid.NewGuid();
         var shift = BuildOpenShift(cashierId, openingBalance: 100m);
 
@@ -446,7 +460,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task PayOut_ConcurrencyRace_ThrowsDomainValidationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out var unitOfWork);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out var unitOfWork, out _);
         var cashierId = Guid.NewGuid();
         var shift = BuildOpenShift(cashierId);
 
@@ -468,7 +482,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task RecordSale_WithNoOpenShift_ThrowsDomainValidationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
 
         cashShiftRepository
             .Setup(r => r.GetOpenShiftByCashierAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -485,7 +499,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task RecordVoid_WithNoOriginatingShift_ThrowsDomainValidationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
 
         cashShiftRepository
             .Setup(r => r.GetBySaleReferenceAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -500,7 +514,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task RecordVoid_WhenOriginatingShiftOpen_BooksVoidOnThatShift()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _, out _);
         var cashierId = Guid.NewGuid();
         var saleId = Guid.NewGuid();
         var originatingShift = BuildOpenShift(cashierId, openingBalance: 100m);
@@ -524,7 +538,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task RecordVoid_WhenOriginatingShiftClosedAndCurrentOpen_AbsorbsVoidOnCurrentShift()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _, out _);
         var cashierId = Guid.NewGuid();
         var saleId = Guid.NewGuid();
         var originatingShift = BuildOpenShift(cashierId, openingBalance: 100m);
@@ -552,7 +566,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task RecordVoid_WhenOriginatingShiftClosedAndNoCurrentOpen_ThrowsDomainValidationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var cashierId = Guid.NewGuid();
         var saleId = Guid.NewGuid();
         var originatingShift = BuildOpenShift(cashierId, openingBalance: 100m);
@@ -587,7 +601,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task Approve_Success_MarksApprovedAndReturnsSummary()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out var unitOfWork);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out var unitOfWork, out _);
         var cashierId = Guid.NewGuid();
         var approverId = Guid.NewGuid();
         var shift = BuildClosedPendingShift(cashierId);
@@ -615,7 +629,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task Approve_WhenNotPending_ThrowsInvalidOperationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var shift = BuildClosedPendingShift(Guid.NewGuid());
         shift.ReconciliationStatus = CashReconciliationStatus.Approved;
 
@@ -632,7 +646,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task Approve_WhenApproverIsCashier_ThrowsDomainValidationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var cashierId = Guid.NewGuid();
         var shift = BuildClosedPendingShift(cashierId);
 
@@ -647,9 +661,57 @@ public class CashShiftServiceTests
     }
 
     [Fact]
+    public async Task Approve_WhenSeparationDisabled_SelfApprovalSucceeds()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out var unitOfWork, out var settingsService);
+        var cashierId = Guid.NewGuid();
+        var shift = BuildClosedPendingShift(cashierId);
+
+        settingsService
+            .Setup(s => s.GetOrEnsureAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StoreSettingsDto
+            {
+                StoreId = shift.StoreId,
+                RequireIndependentApprover = false,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            });
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+
+        var result = await service.ApproveAsync(shift.Id, shift.StoreId, cashierId);
+
+        cashShiftRepository.Verify(r => r.Update(It.Is<CashShift>(s =>
+            s.ReconciliationStatus == CashReconciliationStatus.Approved &&
+            s.ApprovedByUserId == cashierId)), Times.Once);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(CashReconciliationStatus.Approved.ToString(), result.ReconciliationStatus);
+    }
+
+    [Fact]
+    public async Task Approve_WhenSettingsReadFails_ThrowsInvalidOperationException()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out var settingsService);
+        var shift = BuildClosedPendingShift(Guid.NewGuid());
+
+        settingsService
+            .Setup(s => s.GetOrEnsureAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Error.NotFound());
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ApproveAsync(shift.Id, shift.StoreId, Guid.NewGuid()));
+
+        Assert.Equal("No se pudieron leer los settings de la tienda", ex.Message);
+    }
+
+    [Fact]
     public async Task Approve_WhenShiftNotClosed_ThrowsInvalidOperationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var shift = BuildOpenShift(Guid.NewGuid());
 
         cashShiftRepository
@@ -665,7 +727,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task Approve_WhenShiftNotFound_ThrowsInvalidOperationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
 
         cashShiftRepository
             .Setup(r => r.GetByIdWithCashierAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -680,7 +742,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task Approve_ConcurrencyRace_ThrowsDomainValidationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out var unitOfWork);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out var unitOfWork, out _);
         var shift = BuildClosedPendingShift(Guid.NewGuid());
 
         cashShiftRepository
@@ -699,7 +761,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task Approve_WhenShiftFromAnotherStore_ThrowsInvalidOperationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var shift = BuildClosedPendingShift(Guid.NewGuid());
 
         cashShiftRepository
@@ -717,7 +779,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task Adjust_SobranteToFaltante_AddsInverseAndNewAdjustmentTransactions()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork, out _);
         var cashierId = Guid.NewGuid();
         var managerId = Guid.NewGuid();
         var shift = BuildClosedPendingShift(cashierId);
@@ -768,7 +830,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task Adjust_ToExactExpectedBalance_AddsOnlyInverseTransaction()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _, out _);
         var cashierId = Guid.NewGuid();
         var managerId = Guid.NewGuid();
         var shift = BuildClosedPendingShift(cashierId);
@@ -810,7 +872,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task Adjust_WhenCallerIsCashier_ThrowsDomainValidationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var cashierId = Guid.NewGuid();
         var shift = BuildClosedPendingShift(cashierId);
 
@@ -825,9 +887,42 @@ public class CashShiftServiceTests
     }
 
     [Fact]
+    public async Task Adjust_WhenSeparationDisabled_SelfAdjustmentSucceeds()
+    {
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork, out var settingsService);
+        var cashierId = Guid.NewGuid();
+        var shift = BuildClosedPendingShift(cashierId);
+
+        settingsService
+            .Setup(s => s.GetOrEnsureAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StoreSettingsDto
+            {
+                StoreId = shift.StoreId,
+                RequireIndependentApprover = false,
+                CreatedAt = DateTime.UtcNow,
+                UpdatedAt = DateTime.UtcNow
+            });
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+        cashTransactionRepository
+            .Setup(r => r.GetByShiftAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        var result = await service.AdjustAsync(shift.Id, shift.StoreId, cashierId, new AdjustShiftRequest { NewClosingBalance = 95m });
+
+        cashShiftRepository.Verify(r => r.Update(It.Is<CashShift>(s =>
+            s.AdjustedByUserId == cashierId &&
+            s.AdjustedAt != null)), Times.Once);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        Assert.Equal(cashierId, result.AdjustedByUserId);
+        Assert.NotNull(result.AdjustedAt);
+    }
+
+    [Fact]
     public async Task Adjust_NegativeNewClosingBalance_ThrowsDomainValidationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var shift = BuildClosedPendingShift(Guid.NewGuid());
 
         cashShiftRepository
@@ -843,7 +938,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task Adjust_WhenNotPending_ThrowsInvalidOperationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var shift = BuildClosedPendingShift(Guid.NewGuid());
         shift.ReconciliationStatus = CashReconciliationStatus.Approved;
 
@@ -860,7 +955,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task Adjust_ConcurrencyRace_ThrowsDomainValidationException()
     {
-        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork);
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork, out _);
         var shift = BuildClosedPendingShift(Guid.NewGuid());
 
         cashShiftRepository
@@ -882,7 +977,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task Adjust_WhenShiftFromAnotherStore_ThrowsInvalidOperationException()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var shift = BuildClosedPendingShift(Guid.NewGuid());
 
         cashShiftRepository
@@ -900,7 +995,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task GetShifts_WithPageZero_ClampsToPageOne()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var storeId = Guid.NewGuid();
 
         cashShiftRepository
@@ -915,7 +1010,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task GetShifts_WithPageSizeOver100_ClampsToOneHundred()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var storeId = Guid.NewGuid();
 
         cashShiftRepository
@@ -930,7 +1025,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task GetShifts_WithPageSizeZero_ClampsToOne()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var storeId = Guid.NewGuid();
 
         cashShiftRepository
@@ -945,7 +1040,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task GetShifts_ReturnsPagedResponse()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var storeId = Guid.NewGuid();
         var shiftA = BuildOpenShift(Guid.NewGuid());
         shiftA.Cashier = new User { FullName = "Ana" };
@@ -972,7 +1067,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task GetPendingReconciliation_ReturnsOnlyClosedPendingShiftsOfStore()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var storeId = Guid.NewGuid();
         var shiftA = BuildOpenShift(Guid.NewGuid());
         shiftA.Status = CashShiftStatus.Closed;
@@ -1008,7 +1103,7 @@ public class CashShiftServiceTests
     [Fact]
     public async Task GetPendingReconciliation_WithInvalidPageAndPageSize_ClampsValues()
     {
-        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out _);
         var storeId = Guid.NewGuid();
 
         cashShiftRepository

@@ -15,6 +15,7 @@ public class CashShiftService : ICashShiftService
     private readonly ICashTransactionRepository _cashTransactionRepository;
     private readonly IUserRepository _userRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IStoreSettingsService _storeSettingsService;
     private readonly IDbExceptionInspector _dbExceptionInspector;
     private readonly ILogger<CashShiftService> _logger;
 
@@ -23,6 +24,7 @@ public class CashShiftService : ICashShiftService
         ICashTransactionRepository cashTransactionRepository,
         IUserRepository userRepository,
         IUnitOfWork unitOfWork,
+        IStoreSettingsService storeSettingsService,
         IDbExceptionInspector dbExceptionInspector,
         ILogger<CashShiftService> logger)
     {
@@ -30,6 +32,7 @@ public class CashShiftService : ICashShiftService
         _cashTransactionRepository = cashTransactionRepository;
         _userRepository = userRepository;
         _unitOfWork = unitOfWork;
+        _storeSettingsService = storeSettingsService;
         _dbExceptionInspector = dbExceptionInspector;
         _logger = logger;
     }
@@ -442,7 +445,11 @@ public class CashShiftService : ICashShiftService
         if (shift.ReconciliationStatus != CashReconciliationStatus.Pending)
             throw new InvalidOperationException("El turno ya fue reconciliado");
 
-        if (approverId == shift.CashierId)
+        var settingsResult = await _storeSettingsService.GetOrEnsureAsync(storeId, cancellationToken);
+        if (settingsResult.IsError)
+            throw new InvalidOperationException("No se pudieron leer los settings de la tienda");
+
+        if (settingsResult.Value.RequireIndependentApprover && approverId == shift.CashierId)
             throw new DomainValidationException("No puedes reconciliar tu propio turno");
 
         shift.ReconciliationStatus = CashReconciliationStatus.Approved;
@@ -492,7 +499,11 @@ public class CashShiftService : ICashShiftService
         if (shift.ReconciliationStatus != CashReconciliationStatus.Pending)
             throw new InvalidOperationException("El turno ya fue reconciliado");
 
-        if (userId == shift.CashierId)
+        var settingsResult = await _storeSettingsService.GetOrEnsureAsync(storeId, cancellationToken);
+        if (settingsResult.IsError)
+            throw new InvalidOperationException("No se pudieron leer los settings de la tienda");
+
+        if (settingsResult.Value.RequireIndependentApprover && userId == shift.CashierId)
             throw new DomainValidationException("No puedes reconciliar tu propio turno");
 
         if (request.NewClosingBalance < 0)

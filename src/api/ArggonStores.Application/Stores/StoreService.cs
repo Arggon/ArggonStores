@@ -17,13 +17,15 @@ public class StoreService : IStoreService
 
     private readonly IStoreRepository _storeRepository;
     private readonly IUserRepository _userRepository;
+    private readonly IStoreSettingsRepository _storeSettingsRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IPasswordHasher _passwordHasher;
 
-    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher)
+    public StoreService(IStoreRepository storeRepository, IUserRepository userRepository, IStoreSettingsRepository storeSettingsRepository, IUnitOfWork unitOfWork, IPasswordHasher passwordHasher)
     {
         _storeRepository = storeRepository;
         _userRepository = userRepository;
+        _storeSettingsRepository = storeSettingsRepository;
         _unitOfWork = unitOfWork;
         _passwordHasher = passwordHasher;
     }
@@ -125,6 +127,8 @@ public class StoreService : IStoreService
 
         await _storeRepository.AddAsync(store, cancellationToken);
 
+        await _storeSettingsRepository.AddAsync(new StoreSettings(Guid.NewGuid(), store.Id), cancellationToken);
+
         if (shouldCreateOwner)
         {
             await _userRepository.AddAsync(CreateOwnerUser(request, store.Id), cancellationToken);
@@ -180,6 +184,8 @@ public class StoreService : IStoreService
             DateTime.UtcNow);
 
         await _storeRepository.AddAsync(store, cancellationToken);
+
+        await _storeSettingsRepository.AddAsync(new StoreSettings(Guid.NewGuid(), store.Id), cancellationToken);
 
         var owner = CreateOwnerUser(request, store.Id);
 

@@ -76,6 +76,8 @@ public static class QueryKeys
     public static string StoreInventory(Guid storeId, string? version = null)
         => !string.IsNullOrEmpty(version) ? $"store:{storeId}:inventory:{version}" : $"store:{storeId}:inventory";
 
+    public static string StoreSettings(Guid storeId) => $"store:{storeId}:settings";
+
     public static string PublicStores() => "stores:public";
 
     public static string PublicStore(string subdomain) => $"store:public:{subdomain}";

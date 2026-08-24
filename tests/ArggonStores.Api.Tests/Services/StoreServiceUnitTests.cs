@@ -14,11 +14,13 @@ public class StoreServiceUnitTests
     private static StoreService CreateService(
         out Mock<IStoreRepository> storeRepository,
         out Mock<IUserRepository> userRepository,
+        out Mock<IStoreSettingsRepository> settingsRepository,
         out Mock<IUnitOfWork> unitOfWork,
         out Mock<IPasswordHasher> passwordHasher)
     {
         storeRepository = new Mock<IStoreRepository>();
         userRepository = new Mock<IUserRepository>();
+        settingsRepository = new Mock<IStoreSettingsRepository>();
         unitOfWork = new Mock<IUnitOfWork>();
         passwordHasher = new Mock<IPasswordHasher>();
 
@@ -27,6 +29,7 @@ public class StoreServiceUnitTests
         return new StoreService(
             storeRepository.Object,
             userRepository.Object,
+            settingsRepository.Object,
             unitOfWork.Object,
             passwordHasher.Object);
     }
@@ -50,7 +53,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Register_MissingName_Throws()
     {
-        var service = CreateService(out _, out _, out _, out _);
+        var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest();
         request.Name = "";
@@ -62,7 +65,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Register_MissingAddress_Throws()
     {
-        var service = CreateService(out _, out _, out _, out _);
+        var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest();
         request.Address = "   ";
@@ -74,7 +77,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Register_MissingSubdomain_Throws()
     {
-        var service = CreateService(out _, out _, out _, out _);
+        var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest(subdomain: null);
 
@@ -90,7 +93,7 @@ public class StoreServiceUnitTests
     [InlineData("abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789a")]
     public async Task Register_InvalidSubdomain_Throws(string subdomain)
     {
-        var service = CreateService(out _, out _, out _, out _);
+        var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest(subdomain: subdomain);
 
@@ -101,7 +104,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Register_InvalidEmail_Throws()
     {
-        var service = CreateService(out _, out _, out _, out _);
+        var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest();
         request.Email = "invalid-email";
@@ -113,7 +116,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Register_InvalidPhone_Throws()
     {
-        var service = CreateService(out _, out _, out _, out _);
+        var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest();
         request.Phone = "abc123";
@@ -127,7 +130,7 @@ public class StoreServiceUnitTests
     [InlineData("owner", null)]
     public async Task Register_MissingOwnerCredentials_Throws(string? username, string? password)
     {
-        var service = CreateService(out _, out _, out _, out _);
+        var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest(username: username, password: password);
 
@@ -138,7 +141,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Register_DuplicateSubdomain_Throws()
     {
-        var service = CreateService(out var storeRepository, out _, out _, out _);
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
         storeRepository
             .Setup(r => r.GetBySubdomainAsync("mystore", It.IsAny<CancellationToken>()))
@@ -151,7 +154,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Register_DuplicateUsername_Throws()
     {
-        var service = CreateService(out _, out var userRepository, out _, out _);
+        var service = CreateService(out _, out var userRepository, out _, out _, out _);
 
         userRepository
             .Setup(r => r.GetByUsernameAsync("owner", It.IsAny<CancellationToken>()))
@@ -166,7 +169,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Register_Success_NormalizesSubdomainAndCreatesStoreAndOwner()
     {
-        var service = CreateService(out var storeRepository, out var userRepository, out var unitOfWork, out var passwordHasher);
+        var service = CreateService(out var storeRepository, out var userRepository, out _, out var unitOfWork, out var passwordHasher);
 
         var request = BuildRequest(subdomain: "  My-Store  ");
 
@@ -199,7 +202,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Create_WithoutOwnerCredentials_DoesNotCreateUser()
     {
-        var service = CreateService(out var storeRepository, out var userRepository, out _, out _);
+        var service = CreateService(out var storeRepository, out var userRepository, out _, out _, out _);
 
         var request = BuildRequest(username: null, password: null);
 
@@ -213,7 +216,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Create_WithOwnerCredentials_CreatesOwnerUser()
     {
-        var service = CreateService(out _, out var userRepository, out _, out _);
+        var service = CreateService(out _, out var userRepository, out _, out _, out _);
 
         var result = await service.CreateAsync(BuildRequest());
 
@@ -225,7 +228,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Create_DuplicateSubdomain_Throws()
     {
-        var service = CreateService(out var storeRepository, out _, out _, out _);
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
         storeRepository
             .Setup(r => r.GetBySubdomainAsync("mystore", It.IsAny<CancellationToken>()))
@@ -238,7 +241,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Create_DuplicateUsername_Throws()
     {
-        var service = CreateService(out _, out var userRepository, out _, out _);
+        var service = CreateService(out _, out var userRepository, out _, out _, out _);
 
         userRepository
             .Setup(r => r.GetByUsernameAsync("owner", It.IsAny<CancellationToken>()))
@@ -253,7 +256,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task GetBySubdomain_InactiveStore_ReturnsNull()
     {
-        var service = CreateService(out var storeRepository, out _, out _, out _);
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
         var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
         store.Deactivate();
@@ -269,7 +272,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task GetBySubdomain_ActiveStore_ReturnsDto()
     {
-        var service = CreateService(out var storeRepository, out _, out _, out _);
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
         var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
         storeRepository
@@ -287,7 +290,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task GetById_Missing_ReturnsNull()
     {
-        var service = CreateService(out var storeRepository, out _, out _, out _);
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
         storeRepository
             .Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -299,7 +302,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Delete_Missing_ReturnsFalse()
     {
-        var service = CreateService(out var storeRepository, out _, out _, out _);
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
         storeRepository
             .Setup(r => r.GetByIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -311,7 +314,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task Delete_Existing_DeactivatesStoreAndSaves()
     {
-        var service = CreateService(out var storeRepository, out _, out var unitOfWork, out _);
+        var service = CreateService(out var storeRepository, out _, out _, out var unitOfWork, out _);
 
         var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
         storeRepository
@@ -329,7 +332,7 @@ public class StoreServiceUnitTests
     [Fact]
     public async Task GetActiveStores_ReturnsOnlyActiveStoresSortedByName()
     {
-        var service = CreateService(out var storeRepository, out _, out _, out _);
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
         var inactive = new Store(Guid.NewGuid(), "Zulu", "1 St", null, null, null, null, null, null, "zulu", DateTime.UtcNow);
         inactive.Deactivate();

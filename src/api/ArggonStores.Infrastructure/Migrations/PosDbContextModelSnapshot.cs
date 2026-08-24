@@ -869,6 +869,38 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.ToTable("StoreProductPrices");
                 });
 
+            modelBuilder.Entity("ArggonStores.Domain.Entities.StoreSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("RequireIndependentApprover")
+                        .HasColumnType("boolean");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("bytea");
+
+                    b.Property<Guid>("StoreId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("StoreId")
+                        .IsUnique();
+
+                    b.ToTable("StoreSettings");
+                });
+
             modelBuilder.Entity("ArggonStores.Domain.Entities.User", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1166,6 +1198,15 @@ namespace ArggonStores.Infrastructure.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired();
 
+                    b.HasOne("ArggonStores.Domain.Entities.Store", null)
+                        .WithMany()
+                        .HasForeignKey("StoreId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+                });
+
+            modelBuilder.Entity("ArggonStores.Domain.Entities.StoreSettings", b =>
+                {
                     b.HasOne("ArggonStores.Domain.Entities.Store", null)
                         .WithMany()
                         .HasForeignKey("StoreId")

@@ -11,4 +11,10 @@ public class NpgsqlDbExceptionInspector : IDbExceptionInspector
         return exception.GetBaseException() is PostgresException postgresException
             && postgresException.SqlState == PostgresErrorCodes.UniqueViolation;
     }
+
+    public bool IsForeignKeyViolation(DbUpdateException exception)
+    {
+        return exception.GetBaseException() is PostgresException postgresException
+            && postgresException.SqlState == PostgresErrorCodes.ForeignKeyViolation;
+    }
 }

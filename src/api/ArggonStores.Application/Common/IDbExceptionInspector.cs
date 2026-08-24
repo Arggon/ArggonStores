@@ -5,4 +5,5 @@ namespace ArggonStores.Application.Common;
 public interface IDbExceptionInspector
 {
     bool IsUniqueViolation(DbUpdateException exception);
+    bool IsForeignKeyViolation(DbUpdateException exception);
 }

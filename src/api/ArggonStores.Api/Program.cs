@@ -332,6 +332,7 @@ builder.Services.AddScoped<IStoreInventoryService, StoreInventoryService>();
 builder.Services.AddScoped<IMarketplaceSearchService, MarketplaceSearchService>();
 builder.Services.AddScoped<IStoreProductPriceService, StoreProductPriceService>();
 builder.Services.AddScoped<ICashShiftService, CashShiftService>();
+builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();
 builder.Services.AddScoped<IReceiptService, ReceiptService>();
 
 var mercadoPagoSettings = builder.Configuration.GetSection("PosSettings:MercadoPago");

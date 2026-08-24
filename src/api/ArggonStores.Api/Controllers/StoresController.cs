@@ -26,6 +26,7 @@ public class StoresController : ControllerBase
     private readonly IStoreInventoryService _storeInventoryService;
     private readonly IStoreProductPriceService _storeProductPriceService;
     private readonly IStockVersionService _stockVersionService;
+    private readonly IStoreSettingsService _storeSettingsService;
     private readonly ILogger<StoresController> _logger;
 
     public StoresController(
@@ -34,6 +35,7 @@ public class StoresController : ControllerBase
         IStoreInventoryService storeInventoryService,
         IStoreProductPriceService storeProductPriceService,
         IStockVersionService stockVersionService,
+        IStoreSettingsService storeSettingsService,
         ILogger<StoresController> logger)
     {
         _storeService = storeService;
@@ -41,6 +43,7 @@ public class StoresController : ControllerBase
         _storeInventoryService = storeInventoryService;
         _storeProductPriceService = storeProductPriceService;
         _stockVersionService = stockVersionService;
+        _storeSettingsService = storeSettingsService;
         _logger = logger;
     }
 
@@ -60,6 +63,33 @@ public class StoresController : ControllerBase
             return NotFound();
 
         return Ok(store);
+    }
+
+    [HttpGet("{id:guid}/settings")]
+    [RequireStore(ParameterName = "id")]
+    public async Task<ActionResult<StoreSettingsDto>> GetSettings(Guid id)
+    {
+        var result = await _storeSettingsService.GetOrEnsureAsync(id, HttpContext.RequestAborted);
+        if (result.IsError)
+        {
+            _logger.LogWarning("Error reading settings for store {StoreId}: {Error}", id, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
+        }
+        return Ok(result.Value);
+    }
+
+    [HttpPut("{id:guid}/settings")]
+    [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
+    public async Task<ActionResult<StoreSettingsDto>> UpdateSettings(Guid id, [FromBody] UpdateStoreSettingsRequest request)
+    {
+        var result = await _storeSettingsService.UpdateAsync(id, request, HttpContext.RequestAborted);
+        if (result.IsError)
+        {
+            _logger.LogWarning("Error updating settings for store {StoreId}: {Error}", id, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
+        }
+        return Ok(result.Value);
     }
 
     [HttpGet("subdomain/{subdomain}")]

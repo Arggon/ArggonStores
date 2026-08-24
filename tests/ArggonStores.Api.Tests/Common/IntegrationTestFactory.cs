@@ -71,6 +71,7 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
             services.AddScoped<ISaleItemRepository, SaleItemRepository>();
             services.AddScoped<ICashShiftRepository, CashShiftRepository>();
             services.AddScoped<ICashTransactionRepository, CashTransactionRepository>();
+            services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
             services.AddScoped<IUnitOfWork, UnitOfWork>();
             services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
             services.AddSingleton<ICartUpsertBarrier, CartUpsertGate>();
