@@ -129,8 +129,10 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
         context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString();
 
-        var minutes = retryAfterSeconds / 60;
-        var response = new { error = $"Demasiados intentos. Intente nuevamente en {minutes} {(minutes == 1 ? "minuto" : "minutos")}", retryAfter = retryAfterSeconds };
+        var waitText = retryAfterSeconds < 60
+            ? $"{retryAfterSeconds} segundos"
+            : $"{retryAfterSeconds / 60} {(retryAfterSeconds / 60 == 1 ? "minuto" : "minutos")}";
+        var response = new { error = $"Demasiados intentos. Intente nuevamente en {waitText}", retryAfter = retryAfterSeconds };
         await context.HttpContext.Response.WriteAsJsonAsync(response, cancellationToken);
     };
 });

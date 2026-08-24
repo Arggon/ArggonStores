@@ -1,5 +1,5 @@
-using System.Net;
 using ArggonStores.Shared.Products;
+using ArggonStores.Web.Models;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
@@ -221,7 +221,7 @@ public class PendingOrdersPoller : IPendingOrdersPoller
     }
 
     private static bool IsUnauthorized(Exception ex) =>
-        ex is InvalidOperationException { InnerException: HttpRequestException { StatusCode: HttpStatusCode.Unauthorized } };
+        ex is ApiException { StatusCode: 401 };
 
     private static TimeSpan NextBackoff(TimeSpan current)
     {

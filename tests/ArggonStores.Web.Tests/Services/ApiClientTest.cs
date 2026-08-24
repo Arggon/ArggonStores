@@ -333,6 +333,23 @@ public class ApiClientTest
     }
 
     [Fact]
+    public async Task GetRawAsync_429_SurfacesErrorBodyTextAsMessage()
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+        {
+            Content = new StringContent("{\"error\":\"Demasiados intentos. Intente nuevamente en 15 minutos\",\"retryAfter\":900}", System.Text.Encoding.UTF8, "application/json")
+        };
+        response.Headers.Add("Retry-After", "900");
+        _handler.AddResponse(response);
+
+        var ex = await Assert.ThrowsAsync<ApiException>(() => _apiClient.GetRawAsync("/test"));
+
+        Assert.Equal(429, ex.StatusCode);
+        Assert.Equal("Demasiados intentos. Intente nuevamente en 15 minutos", ex.Message);
+        Assert.Equal("900", ex.RetryAfter);
+    }
+
+    [Fact]
     public async Task PostRawAsync_NonSuccessStatus_ThrowsApiExceptionNotInvalidOperationException()
     {
         _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.InternalServerError)

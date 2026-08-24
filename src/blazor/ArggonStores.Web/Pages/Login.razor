@@ -93,11 +93,9 @@
         }
         catch (ApiException ex) when (ex.StatusCode == 429)
         {
-            error = string.IsNullOrEmpty(ex.RetryAfter)
+            error = string.IsNullOrEmpty(ex.Message)
                 ? "Demasiados intentos. Intente nuevamente más tarde."
-                : int.TryParse(ex.RetryAfter, out var seconds)
-                    ? $"Demasiados intentos. Intente nuevamente en {FormatRetryAfter(seconds)}."
-                    : $"Demasiados intentos. Intente nuevamente en {ex.RetryAfter}.";
+                : ex.Message;
         }
         catch (ApiException)
         {
@@ -112,16 +110,6 @@
         {
             isLoading = false;
         }
-    }
-
-    private static string FormatRetryAfter(int seconds)
-    {
-        if (seconds < 60) return $"{seconds} segundos";
-        var minutes = seconds / 60;
-        var remainingSeconds = seconds % 60;
-        return remainingSeconds > 0
-            ? $"{minutes} minuto(s) y {remainingSeconds} segundos"
-            : $"{minutes} minuto(s)";
     }
 
     private async void StartHideTimer()

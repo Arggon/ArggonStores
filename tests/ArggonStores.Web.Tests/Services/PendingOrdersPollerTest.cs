@@ -1,4 +1,3 @@
-using System.Net;
 using ArggonStores.Shared.Products;
 using Microsoft.Extensions.Time.Testing;
 
@@ -29,16 +28,17 @@ public class PendingOrdersPollerTest
     {
         _apiClient
             .Setup(c => c.GetAsync<PaginatedResponse<EcommerceOrderDto>>(It.IsAny<string>()))
-            .ThrowsAsync(new InvalidOperationException("boom"));
+            .ThrowsAsync(new ApiException(500, "Server error", "boom"));
     }
 
     private void SetupUnauthorized()
     {
         _apiClient
             .Setup(c => c.GetAsync<PaginatedResponse<EcommerceOrderDto>>(It.IsAny<string>()))
-            .ThrowsAsync(new InvalidOperationException(
-                "GET /api/storefront/orders failed",
-                new HttpRequestException("Unauthorized", null, HttpStatusCode.Unauthorized)));
+            .ThrowsAsync(new ApiException(
+                401,
+                "Unauthorized",
+                "GET /api/storefront/orders failed"));
     }
 
     private void VerifyRequestCount(int expected)
@@ -176,6 +176,31 @@ public class PendingOrdersPollerTest
 
         await AdvanceAsync(_time, TimeSpan.FromSeconds(30));
         VerifyRequestCount(2);
+    }
+
+    [Fact]
+    public async Task Logout_DuringInFlightPoll_LoopStops_NoFurtherRequests()
+    {
+        var tcs = new TaskCompletionSource<PaginatedResponse<EcommerceOrderDto>>(
+            TaskCreationOptions.RunContinuationsAsynchronously);
+        _apiClient
+            .Setup(c => c.GetAsync<PaginatedResponse<EcommerceOrderDto>>(It.IsAny<string>()))
+            .Returns(tcs.Task);
+
+        await using var poller = CreatePoller();
+        poller.Start();
+
+        await AdvanceAsync(_time, TimeSpan.FromSeconds(30));
+        VerifyRequestCount(1);
+
+        _authState.SetupGet(a => a.IsAuthenticated).Returns(false);
+        _authState.Raise(a => a.OnChange += null);
+
+        tcs.SetResult(new PaginatedResponse<EcommerceOrderDto>());
+        await Task.Delay(50);
+
+        await AdvanceAsync(_time, TimeSpan.FromMinutes(5));
+        VerifyRequestCount(1);
     }
 
     [Fact]
