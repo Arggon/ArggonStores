@@ -80,6 +80,12 @@ public class CashShiftService : ICashShiftService
             OpeningBalance = shift.OpeningBalance,
             ExpectedBalance = shift.ExpectedBalance,
             Status = shift.Status.ToString(),
+            ReconciliationStatus = shift.ReconciliationStatus.ToString(),
+            ApprovedByUserId = shift.ApprovedByUserId,
+            ApprovedAt = shift.ApprovedAt,
+            AdjustedByUserId = shift.AdjustedByUserId,
+            AdjustedAt = shift.AdjustedAt,
+            AdjustmentNote = shift.AdjustmentNote,
             Notes = shift.Notes
         };
     }
@@ -100,6 +106,7 @@ public class CashShiftService : ICashShiftService
         shift.ClosingBalance = request.ClosingBalance;
         shift.Difference = request.ClosingBalance - shift.ExpectedBalance;
         shift.Status = CashShiftStatus.Closed;
+        shift.ReconciliationStatus = shift.Difference == 0 ? CashReconciliationStatus.Approved : CashReconciliationStatus.Pending;
         shift.Notes = request.Notes;
 
         _cashShiftRepository.Update(shift);
@@ -142,6 +149,12 @@ public class CashShiftService : ICashShiftService
             ExpectedBalance = shift.ExpectedBalance,
             Difference = shift.Difference,
             Status = shift.Status.ToString(),
+            ReconciliationStatus = shift.ReconciliationStatus.ToString(),
+            ApprovedByUserId = shift.ApprovedByUserId,
+            ApprovedAt = shift.ApprovedAt,
+            AdjustedByUserId = shift.AdjustedByUserId,
+            AdjustedAt = shift.AdjustedAt,
+            AdjustmentNote = shift.AdjustmentNote,
             Notes = shift.Notes
         };
     }
@@ -252,6 +265,12 @@ public class CashShiftService : ICashShiftService
             OpeningBalance = shift.OpeningBalance,
             ExpectedBalance = shift.ExpectedBalance,
             Status = shift.Status.ToString(),
+            ReconciliationStatus = shift.ReconciliationStatus.ToString(),
+            ApprovedByUserId = shift.ApprovedByUserId,
+            ApprovedAt = shift.ApprovedAt,
+            AdjustedByUserId = shift.AdjustedByUserId,
+            AdjustedAt = shift.AdjustedAt,
+            AdjustmentNote = shift.AdjustmentNote,
             Notes = shift.Notes,
             TransactionCount = transactions.Count,
             TotalSales = transactions.Where(t => t.Type == CashTransactionType.Sale).Sum(t => t.Amount),
@@ -281,7 +300,49 @@ public class CashShiftService : ICashShiftService
             ClosingBalance = s.ClosingBalance,
             ExpectedBalance = s.ExpectedBalance,
             Difference = s.Difference,
-            Status = s.Status.ToString()
+            Status = s.Status.ToString(),
+            ReconciliationStatus = s.ReconciliationStatus.ToString(),
+            ApprovedByUserId = s.ApprovedByUserId,
+            ApprovedAt = s.ApprovedAt,
+            AdjustedByUserId = s.AdjustedByUserId,
+            AdjustedAt = s.AdjustedAt,
+            AdjustmentNote = s.AdjustmentNote
+        }).ToList();
+
+        return new PaginatedResponse<CashShiftSummaryResponse>
+        {
+            Items = items,
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount
+        };
+    }
+
+    public async Task<PaginatedResponse<CashShiftSummaryResponse>> GetPendingReconciliationAsync(Guid storeId, ShiftQueryParameters query, CancellationToken cancellationToken = default)
+    {
+        var page = Math.Max(query.Page, 1);
+        var pageSize = Math.Clamp(query.PageSize, 1, 100);
+
+        var shifts = await _cashShiftRepository.GetPendingReconciliationByStoreAsync(storeId, page, pageSize, cancellationToken);
+        var totalCount = await _cashShiftRepository.GetPendingReconciliationCountByStoreAsync(storeId, cancellationToken);
+
+        var items = shifts.Select(s => new CashShiftSummaryResponse
+        {
+            Id = s.Id,
+            CashierName = s.Cashier?.FullName ?? "Unknown",
+            OpenedAt = s.OpenedAt,
+            ClosedAt = s.ClosedAt,
+            OpeningBalance = s.OpeningBalance,
+            ClosingBalance = s.ClosingBalance,
+            ExpectedBalance = s.ExpectedBalance,
+            Difference = s.Difference,
+            Status = s.Status.ToString(),
+            ReconciliationStatus = s.ReconciliationStatus.ToString(),
+            ApprovedByUserId = s.ApprovedByUserId,
+            ApprovedAt = s.ApprovedAt,
+            AdjustedByUserId = s.AdjustedByUserId,
+            AdjustedAt = s.AdjustedAt,
+            AdjustmentNote = s.AdjustmentNote
         }).ToList();
 
         return new PaginatedResponse<CashShiftSummaryResponse>
@@ -336,6 +397,12 @@ public class CashShiftService : ICashShiftService
                 ExpectedBalance = shift.ExpectedBalance,
                 Difference = shift.Difference,
                 Status = shift.Status.ToString(),
+                ReconciliationStatus = shift.ReconciliationStatus.ToString(),
+                ApprovedByUserId = shift.ApprovedByUserId,
+                ApprovedAt = shift.ApprovedAt,
+                AdjustedByUserId = shift.AdjustedByUserId,
+                AdjustedAt = shift.AdjustedAt,
+                AdjustmentNote = shift.AdjustmentNote,
                 Notes = shift.Notes
             },
             Summary = summary,
@@ -350,6 +417,150 @@ public class CashShiftService : ICashShiftService
                 CreatedAt = t.CreatedAt,
                 Notes = t.Notes
             }).ToList()
+        };
+    }
+
+    public async Task<CashShiftSummaryResponse> ApproveAsync(Guid shiftId, Guid storeId, Guid approverId, CancellationToken cancellationToken = default)
+    {
+        var shift = await _cashShiftRepository.GetByIdWithCashierAsync(shiftId, cancellationToken);
+        if (shift == null || shift.StoreId != storeId)
+            throw new InvalidOperationException("Turno no encontrado");
+
+        if (shift.Status != CashShiftStatus.Closed)
+            throw new InvalidOperationException("El turno no está cerrado");
+
+        if (shift.ReconciliationStatus != CashReconciliationStatus.Pending)
+            throw new InvalidOperationException("El turno ya fue reconciliado");
+
+        if (approverId == shift.CashierId)
+            throw new DomainValidationException("No puedes reconciliar tu propio turno");
+
+        shift.ReconciliationStatus = CashReconciliationStatus.Approved;
+        shift.ApprovedByUserId = approverId;
+        shift.ApprovedAt = DateTime.UtcNow;
+
+        _cashShiftRepository.Update(shift);
+
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new DomainValidationException("El turno fue modificado por otra operación");
+        }
+
+        return new CashShiftSummaryResponse
+        {
+            Id = shift.Id,
+            CashierName = shift.Cashier?.FullName ?? "Unknown",
+            OpenedAt = shift.OpenedAt,
+            ClosedAt = shift.ClosedAt,
+            OpeningBalance = shift.OpeningBalance,
+            ClosingBalance = shift.ClosingBalance,
+            ExpectedBalance = shift.ExpectedBalance,
+            Difference = shift.Difference,
+            Status = shift.Status.ToString(),
+            ReconciliationStatus = shift.ReconciliationStatus.ToString(),
+            ApprovedByUserId = shift.ApprovedByUserId,
+            ApprovedAt = shift.ApprovedAt,
+            AdjustedByUserId = shift.AdjustedByUserId,
+            AdjustedAt = shift.AdjustedAt,
+            AdjustmentNote = shift.AdjustmentNote
+        };
+    }
+
+    public async Task<CashShiftSummaryResponse> AdjustAsync(Guid shiftId, Guid storeId, Guid userId, AdjustShiftRequest request, CancellationToken cancellationToken = default)
+    {
+        var shift = await _cashShiftRepository.GetByIdWithCashierAsync(shiftId, cancellationToken);
+        if (shift == null || shift.StoreId != storeId)
+            throw new InvalidOperationException("Turno no encontrado");
+
+        if (shift.Status != CashShiftStatus.Closed)
+            throw new InvalidOperationException("El turno no está cerrado");
+
+        if (shift.ReconciliationStatus != CashReconciliationStatus.Pending)
+            throw new InvalidOperationException("El turno ya fue reconciliado");
+
+        if (userId == shift.CashierId)
+            throw new DomainValidationException("No puedes reconciliar tu propio turno");
+
+        if (request.NewClosingBalance < 0)
+            throw new DomainValidationException("El monto de cierre no puede ser negativo");
+
+        var transactions = await _cashTransactionRepository.GetByShiftAsync(shift.Id, cancellationToken);
+        var originalAdjustment = transactions
+            .Where(t => t.Type == CashTransactionType.ClosingAdjustment && t.Amount > 0)
+            .OrderByDescending(t => t.CreatedAt)
+            .FirstOrDefault();
+
+        if (originalAdjustment != null)
+        {
+            await _cashTransactionRepository.AddAsync(new CashTransaction
+            {
+                Id = Guid.NewGuid(),
+                CashShiftId = shift.Id,
+                Type = CashTransactionType.ClosingAdjustment,
+                Amount = -originalAdjustment.Amount,
+                CreatedAt = DateTime.UtcNow,
+                Notes = $"Reversión de ajuste de cierre ({originalAdjustment.Notes ?? "ajuste"})"
+            }, cancellationToken);
+        }
+
+        var newDifference = request.NewClosingBalance - shift.ExpectedBalance;
+
+        if (newDifference != 0)
+        {
+            var notes = newDifference > 0 ? "Sobrante" : "Faltante";
+            if (!string.IsNullOrWhiteSpace(request.Note))
+                notes = $"{notes} - {request.Note}";
+
+            await _cashTransactionRepository.AddAsync(new CashTransaction
+            {
+                Id = Guid.NewGuid(),
+                CashShiftId = shift.Id,
+                Type = CashTransactionType.ClosingAdjustment,
+                Amount = Math.Abs(newDifference),
+                CreatedAt = DateTime.UtcNow,
+                Notes = notes
+            }, cancellationToken);
+        }
+
+        shift.ClosingBalance = request.NewClosingBalance;
+        shift.Difference = newDifference;
+        shift.AdjustmentNote = request.Note;
+        shift.AdjustedByUserId = userId;
+        shift.AdjustedAt = DateTime.UtcNow;
+        shift.ReconciliationStatus = CashReconciliationStatus.Pending;
+
+        _cashShiftRepository.Update(shift);
+
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateConcurrencyException)
+        {
+            throw new DomainValidationException("El turno fue modificado por otra operación");
+        }
+
+        return new CashShiftSummaryResponse
+        {
+            Id = shift.Id,
+            CashierName = shift.Cashier?.FullName ?? "Unknown",
+            OpenedAt = shift.OpenedAt,
+            ClosedAt = shift.ClosedAt,
+            OpeningBalance = shift.OpeningBalance,
+            ClosingBalance = shift.ClosingBalance,
+            ExpectedBalance = shift.ExpectedBalance,
+            Difference = shift.Difference,
+            Status = shift.Status.ToString(),
+            ReconciliationStatus = shift.ReconciliationStatus.ToString(),
+            ApprovedByUserId = shift.ApprovedByUserId,
+            ApprovedAt = shift.ApprovedAt,
+            AdjustedByUserId = shift.AdjustedByUserId,
+            AdjustedAt = shift.AdjustedAt,
+            AdjustmentNote = shift.AdjustmentNote
         };
     }
 

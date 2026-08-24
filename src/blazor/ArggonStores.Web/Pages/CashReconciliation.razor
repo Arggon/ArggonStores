@@ -1,0 +1,241 @@
+@page "/inventory/cash-reconciliation"
+@layout Layouts.ManagerLayout
+@using ArggonStores.Web.Models
+@inject CashShiftService CashShiftService
+
+<PageTitle>Reconciliación de Caja - ArggonStores Manager</PageTitle>
+
+<div class="p-6 animate-fade-in">
+    @if (!string.IsNullOrEmpty(toastMessage))
+    {
+        <Toast Message="@toastMessage" Type="@toastType" OnClose="ClearToast" />
+    }
+    <div class="flex justify-between items-center mb-6">
+        <div>
+            <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Reconciliación de Caja</h1>
+            <p class="text-on-surface-variant">Aprueba o ajusta los cierres de caja pendientes.</p>
+        </div>
+    </div>
+
+    @if (shifts == null)
+    {
+        <div class="flex justify-center items-center py-12">
+            <LoadingSpinner />
+        </div>
+    }
+    else if (shifts.Items.Count == 0)
+    {
+        <EmptyState Icon="fact_check" Title="Sin pendientes" Description="No hay cierres pendientes de reconciliación." />
+    }
+    else
+    {
+        <Card Hover="false" Class="overflow-hidden">
+            <div class="overflow-x-auto">
+                <table class="w-full">
+                    <thead>
+                        <tr class="border-b border-outline-variant/20">
+                            <th class="text-left px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cajero</th>
+                            <th class="text-left px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Abierto</th>
+                            <th class="text-left px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Cerrado</th>
+                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Saldo Esperado</th>
+                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Declarado</th>
+                            <th class="text-right px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Diferencia</th>
+                            <th class="text-center px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Estado</th>
+                            <th class="text-center px-6 py-4 text-xs font-semibold text-on-surface-variant uppercase tracking-wider">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var shift in shifts.Items)
+                        {
+                            <tr class="border-b border-outline-variant/10 hover:bg-surface-container-low/50 transition-colors">
+                                <td class="px-6 py-4">
+                                    <div class="flex items-center gap-3">
+                                        <div class="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-xs font-bold">
+                                            @(shift.CashierName.Length >= 2 ? shift.CashierName[..2].ToUpper() : "??")
+                                        </div>
+                                        <span class="text-sm font-medium text-on-surface">@shift.CashierName</span>
+                                    </div>
+                                </td>
+                                <td class="px-6 py-4 text-sm text-on-surface">@shift.OpenedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="px-6 py-4 text-sm text-on-surface">
+                                    @(shift.ClosedAt?.ToString("dd/MM/yyyy HH:mm") ?? "-")
+                                </td>
+                                <td class="px-6 py-4 text-sm text-on-surface text-right font-medium">$@shift.ExpectedBalance.ToString("N2")</td>
+                                <td class="px-6 py-4 text-sm text-on-surface text-right font-medium">
+                                    @(shift.ClosingBalance?.ToString("N2") ?? "-")
+                                </td>
+                                <td class="px-6 py-4 text-right">
+                                    @if (shift.Difference.HasValue)
+                                    {
+                                        <span class="text-sm font-bold @(shift.Difference.Value > 0 ? "text-primary" : shift.Difference.Value < 0 ? "text-error" : "text-on-surface")">
+                                            @(shift.Difference.Value > 0 ? "+" : "")$@shift.Difference.Value.ToString("N2")
+                                        </span>
+                                    }
+                                    else
+                                    {
+                                        <span class="text-sm text-on-surface/40">-</span>
+                                    }
+                                </td>
+                                <td class="px-6 py-4 text-center">
+                                    <Badge Variant="primary" Size="sm">Pendiente</Badge>
+                                </td>
+                                <td class="px-6 py-4">
+                                    @if (confirmingApproveId == shift.Id)
+                                    {
+                                        <div class="flex items-center justify-center gap-2">
+                                            <span class="text-sm text-on-surface-variant">¿Aprobar este cierre?</span>
+                                            <Button Variant="ghost" Size="sm" OnClick="CancelApprove">No</Button>
+                                            <Button Variant="primary" Size="sm" Loading="@approving" OnClick="ConfirmApprove">Sí</Button>
+                                        </div>
+                                    }
+                                    else
+                                    {
+                                        <div class="flex items-center justify-center gap-2">
+                                            <Button Variant="secondary" Size="sm" OnClick="() => StartApprove(shift.Id)">
+                                                <span class="material-symbols-outlined text-[18px] mr-1">check_circle</span>Aprobar
+                                            </Button>
+                                            <Button Variant="primary" Size="sm" OnClick="() => OnAdjust(shift.Id)">
+                                                <span class="material-symbols-outlined text-[18px] mr-1">edit</span>Ajustar
+                                            </Button>
+                                        </div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+
+            @if (shifts.TotalPages > 1)
+            {
+                <div class="flex justify-between items-center px-6 py-4 border-t border-outline-variant/20">
+                    <span class="text-sm text-on-surface-variant">
+                        Mostrando @((shifts.Page - 1) * shifts.PageSize + 1) - @(Math.Min(shifts.Page * shifts.PageSize, shifts.TotalCount)) de @shifts.TotalCount
+                    </span>
+                    <div class="flex gap-2">
+                        <button @onclick="PreviousPage"
+                                disabled="@(shifts.Page <= 1)"
+                                class="px-3 py-1.5 text-sm border border-outline-variant/20 rounded-lg hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                            Anterior
+                        </button>
+                        <span class="px-3 py-1.5 text-sm text-on-surface-variant">
+                            Página @shifts.Page de @shifts.TotalPages
+                        </span>
+                        <button @onclick="NextPage"
+                                disabled="@(shifts.Page >= shifts.TotalPages)"
+                                class="px-3 py-1.5 text-sm border border-outline-variant/20 rounded-lg hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                            Siguiente
+                        </button>
+                    </div>
+                </div>
+            }
+        </Card>
+    }
+
+    @if (shifts != null && shifts.Items.FirstOrDefault(s => s.Id == adjustingShiftId) is { } adjusting)
+    {
+        <AdjustShiftModal Shift="adjusting" OnAdjusted="OnShiftAdjusted" />
+    }
+</div>
+
+@code {
+    private PaginatedResponse<CashShiftSummary>? shifts;
+    private int currentPage = 1;
+    private Guid? adjustingShiftId;
+    private Guid? confirmingApproveId;
+    private bool approving;
+    private string? toastMessage;
+    private string toastType = "success";
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadShifts();
+    }
+
+    private async Task LoadShifts()
+    {
+        try
+        {
+            var result = await CashShiftService.GetPendingReconciliationAsync(currentPage, 20);
+            if (!result.IsError)
+            {
+                shifts = result.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Console.WriteLine($"Error loading pending reconciliation shifts: {ex.Message}");
+        }
+    }
+
+    private async Task PreviousPage()
+    {
+        if (currentPage > 1)
+        {
+            currentPage--;
+            await LoadShifts();
+        }
+    }
+
+    private async Task NextPage()
+    {
+        if (shifts != null && currentPage < shifts.TotalPages)
+        {
+            currentPage++;
+            await LoadShifts();
+        }
+    }
+
+    private void StartApprove(Guid shiftId)
+    {
+        confirmingApproveId = shiftId;
+    }
+
+    private void CancelApprove()
+    {
+        confirmingApproveId = null;
+    }
+
+    private async Task ConfirmApprove()
+    {
+        if (confirmingApproveId is not { } shiftId)
+        {
+            return;
+        }
+
+        try
+        {
+            approving = true;
+            await CashShiftService.ApproveAsync(shiftId);
+            toastMessage = "Cierre aprobado";
+            toastType = "success";
+            confirmingApproveId = null;
+            await LoadShifts();
+        }
+        catch (Exception ex)
+        {
+            toastMessage = ex.Message;
+            toastType = "error";
+        }
+        finally
+        {
+            approving = false;
+        }
+    }
+
+    private void ClearToast()
+    {
+        toastMessage = null;
+    }
+
+    private void OnAdjust(Guid shiftId)
+    {
+        adjustingShiftId = shiftId;
+    }
+
+    private async Task OnShiftAdjusted()
+    {
+        adjustingShiftId = null;
+        await LoadShifts();
+    }
+}

@@ -158,6 +158,67 @@ public class CashController : ControllerBase
         return Ok(result);
     }
 
+    [HttpGet("shifts/pending-reconciliation")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<PaginatedResponse<CashShiftSummaryResponse>>> GetPendingReconciliation([FromQuery] ShiftQueryParameters query)
+    {
+        var storeId = User.GetStoreId();
+        if (storeId == null) return BadRequest("Store not found");
+
+        var result = await _cashShiftService.GetPendingReconciliationAsync(storeId.Value, query, HttpContext.RequestAborted);
+        return Ok(result);
+    }
+
+    [HttpPost("shifts/{id}/approve")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<CashShiftSummaryResponse>> ApproveShift(Guid id)
+    {
+        try
+        {
+            var storeId = await GetCurrentUserStoreIdAsync();
+            if (storeId == null) return BadRequest("Store not found");
+
+            var callerId = await GetCurrentUserIdAsync();
+            var result = await _cashShiftService.ApproveAsync(id, storeId.Value, callerId, HttpContext.RequestAborted);
+            return Ok(result);
+        }
+        catch (DomainValidationException ex)
+        {
+            _logger.LogWarning(ex, "Error approving cash shift {ShiftId}", id);
+            return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "Error approving cash shift {ShiftId}", id);
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPost("shifts/{id}/adjust")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<CashShiftSummaryResponse>> AdjustShift(Guid id, [FromBody] AdjustShiftRequest request)
+    {
+        try
+        {
+            var storeId = await GetCurrentUserStoreIdAsync();
+            if (storeId == null) return BadRequest("Store not found");
+
+            var callerId = await GetCurrentUserIdAsync();
+            var result = await _cashShiftService.AdjustAsync(id, storeId.Value, callerId, request, HttpContext.RequestAborted);
+            return Ok(result);
+        }
+        catch (DomainValidationException ex)
+        {
+            _logger.LogWarning(ex, "Error adjusting cash shift {ShiftId}", id);
+            return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "Error adjusting cash shift {ShiftId}", id);
+            return BadRequest(ex.Message);
+        }
+    }
+
     [HttpGet("shifts/{id}/report")]
     [Authorize(Roles = "Cashier,Manager")]
     public async Task<ActionResult<CashShiftReportResponse>> GetShiftReport(Guid id)

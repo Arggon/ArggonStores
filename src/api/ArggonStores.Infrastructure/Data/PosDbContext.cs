@@ -701,6 +701,12 @@ public class PosDbContext : DbContext
             entity.Property(cs => cs.Status)
                 .HasConversion<int>();
 
+            entity.Property(cs => cs.ReconciliationStatus)
+                .HasConversion<int>();
+
+            entity.Property(cs => cs.AdjustmentNote)
+                .HasMaxLength(500);
+
             entity.Property(cs => cs.Notes)
                 .HasMaxLength(500);
 

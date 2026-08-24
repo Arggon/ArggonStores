@@ -141,6 +141,151 @@ public class CashControllerTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task GetPendingReconciliation_Cashier_Returns403()
+    {
+        SetAuthorization(CashierAUserId, "Cashier", StoreAId);
+
+        var response = await _client.GetAsync("/api/cash/shifts/pending-reconciliation?page=1&pageSize=20");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task ApproveShift_Cashier_Returns403()
+    {
+        SetAuthorization(CashierA2UserId, "Cashier", StoreAId);
+
+        var response = await _client.PostAsync($"/api/cash/shifts/{ClosedShiftA1Id}/approve", null);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AdjustShift_Cashier_Returns403()
+    {
+        SetAuthorization(CashierA2UserId, "Cashier", StoreAId);
+
+        var response = await _client.PostAsJsonAsync($"/api/cash/shifts/{HistoryShiftA1Id}/adjust", new { });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetPendingReconciliation_ManagerOwnStore_ReturnsOnlyPendingClosedShifts()
+    {
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var response = await _client.GetAsync("/api/cash/shifts/pending-reconciliation?page=1&pageSize=20");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummaryResponse>>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(3, result!.TotalCount);
+        Assert.Equal(3, result.Items.Count);
+        Assert.All(result.Items, item =>
+        {
+            Assert.Equal("Pending", item.ReconciliationStatus);
+            Assert.Equal("Closed", item.Status);
+            Assert.Null(item.ApprovedByUserId);
+            Assert.Null(item.AdjustedByUserId);
+        });
+        Assert.Contains(result.Items, item => item.Id == ClosedShiftA1Id);
+        Assert.Contains(result.Items, item => item.Id == HistoryShiftA1Id);
+        Assert.Contains(result.Items, item => item.Id == HistoryShiftA2Id);
+        Assert.DoesNotContain(result.Items, item => item.Id == OpenShiftAId);
+        Assert.DoesNotContain(result.Items, item => item.Id == ShiftB1Id);
+    }
+
+    [Fact]
+    public async Task ApproveShift_ManagerOwnStore_Returns200WithReconciliationFields()
+    {
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var response = await _client.PostAsync($"/api/cash/shifts/{ClosedShiftA1Id}/approve", null);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var shift = await response.Content.ReadFromJsonAsync<CashShiftSummaryResponse>(JsonOptions);
+        Assert.NotNull(shift);
+        Assert.Equal(ClosedShiftA1Id, shift!.Id);
+        Assert.Equal("Approved", shift.ReconciliationStatus);
+        Assert.Equal(ManagerAUserId, shift.ApprovedByUserId);
+        Assert.NotNull(shift.ApprovedAt);
+        Assert.Equal("Cashier A2", shift.CashierName);
+    }
+
+    [Fact]
+    public async Task AdjustShift_ManagerOwnStore_Returns200WithAdjustedFields()
+    {
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var response = await _client.PostAsJsonAsync($"/api/cash/shifts/{HistoryShiftA1Id}/adjust", new
+        {
+            newClosingBalance = 85m,
+            note = "Sobrante de caja"
+        });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var shift = await response.Content.ReadFromJsonAsync<CashShiftSummaryResponse>(JsonOptions);
+        Assert.NotNull(shift);
+        Assert.Equal(HistoryShiftA1Id, shift!.Id);
+        Assert.Equal(85m, shift.ClosingBalance);
+        Assert.Equal(5m, shift.Difference);
+        Assert.Equal("Sobrante de caja", shift.AdjustmentNote);
+        Assert.Equal(ManagerAUserId, shift.AdjustedByUserId);
+        Assert.NotNull(shift.AdjustedAt);
+        Assert.Equal("Pending", shift.ReconciliationStatus);
+    }
+
+    [Fact]
+    public async Task ApproveShift_ManagerCrossStoreShift_Returns400()
+    {
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var response = await _client.PostAsync($"/api/cash/shifts/{ShiftB1Id}/approve", null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task AdjustShift_ManagerCrossStoreShift_Returns400()
+    {
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var response = await _client.PostAsJsonAsync($"/api/cash/shifts/{ShiftB1Id}/adjust", new
+        {
+            newClosingBalance = 95m,
+            note = "Ajuste"
+        });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetPendingReconciliation_MissingStoreClaim_ReturnsBadRequestStoreNotFound()
+    {
+        SetAuthorizationWithoutStore(ManagerAUserId, "Manager");
+
+        var response = await _client.GetAsync("/api/cash/shifts/pending-reconciliation?page=1&pageSize=20");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Equal("Store not found", body);
+    }
+
+    [Fact]
+    public async Task ApproveShift_UserWithoutStore_ReturnsBadRequestStoreNotFound()
+    {
+        var unknownUserId = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
+        SetAuthorization(unknownUserId, "Manager", StoreAId);
+
+        var response = await _client.PostAsync($"/api/cash/shifts/{ClosedShiftA1Id}/approve", null);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Equal("Store not found", body);
+    }
+
+    [Fact]
     public async Task GetShiftReport_ManagerOwnStore_Returns200()
     {
         SetAuthorization(ManagerAUserId, "Manager", StoreAId);
@@ -232,11 +377,21 @@ public class CashControllerTests : IAsyncLifetime
 
     private void SetAuthorization(Guid userId, string role, Guid storeId)
     {
+        SetAuthorization(userId, role, (Guid?)storeId);
+    }
+
+    private void SetAuthorization(Guid userId, string role, Guid? storeId)
+    {
         var token = GenerateTestToken(userId, role, storeId);
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
 
-    private static string GenerateTestToken(Guid userId, string role, Guid storeId)
+    private void SetAuthorizationWithoutStore(Guid userId, string role)
+    {
+        SetAuthorization(userId, role, (Guid?)null);
+    }
+
+    private static string GenerateTestToken(Guid userId, string role, Guid? storeId)
     {
         const string secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
         const string issuer = "ArggonStores";
@@ -250,10 +405,14 @@ public class CashControllerTests : IAsyncLifetime
             new("UserId", userId.ToString()),
             new("Username", $"test-{userId:N}"),
             new(ClaimTypes.Role, role),
-            new("StoreId", storeId.ToString()),
             new(JwtRegisteredClaimNames.Sub, userId.ToString()),
             new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
         };
+
+        if (storeId.HasValue)
+        {
+            claims.Add(new Claim("StoreId", storeId.Value.ToString()));
+        }
 
         var token = new JwtSecurityToken(
             issuer: issuer,

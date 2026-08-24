@@ -21,6 +21,9 @@ public static class AppRoutes
     /// <summary>POS home page.</summary>
     public const string Home = "./";
 
+    /// <summary>Cash reconciliation page.</summary>
+    public const string CashReconciliation = "inventory/cash-reconciliation";
+
     /// <summary>Marketplace stores listing page.</summary>
     public const string MarketplaceStores = "marketplace/stores";
 

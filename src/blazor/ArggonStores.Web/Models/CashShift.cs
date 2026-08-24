@@ -24,6 +24,12 @@ public class PayOutRequest
     public string? Notes { get; set; }
 }
 
+public class AdjustShiftRequest
+{
+    public decimal NewClosingBalance { get; set; }
+    public string? Note { get; set; }
+}
+
 public class CashShiftResponse
 {
     public Guid Id { get; set; }
@@ -45,6 +51,12 @@ public class CashShiftResponse
     public decimal TotalPayIns { get; set; }
     public decimal TotalPayOuts { get; set; }
     public decimal TotalVoids { get; set; }
+    public string ReconciliationStatus { get; set; } = string.Empty;
+    public Guid? ApprovedByUserId { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    public Guid? AdjustedByUserId { get; set; }
+    public DateTime? AdjustedAt { get; set; }
+    public string? AdjustmentNote { get; set; }
 }
 
 public class CashShiftSummary
@@ -58,6 +70,12 @@ public class CashShiftSummary
     public decimal ExpectedBalance { get; set; }
     public decimal? Difference { get; set; }
     public string Status { get; set; } = string.Empty;
+    public string ReconciliationStatus { get; set; } = string.Empty;
+    public Guid? ApprovedByUserId { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    public Guid? AdjustedByUserId { get; set; }
+    public DateTime? AdjustedAt { get; set; }
+    public string? AdjustmentNote { get; set; }
 }
 
 public class CashTransactionResponse

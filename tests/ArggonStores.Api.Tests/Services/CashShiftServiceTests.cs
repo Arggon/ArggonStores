@@ -174,6 +174,7 @@ public class CashShiftServiceTests
 
         cashShiftRepository.Verify(r => r.Update(It.Is<CashShift>(s =>
             s.Status == CashShiftStatus.Closed &&
+            s.ReconciliationStatus == CashReconciliationStatus.Approved &&
             s.ExpectedBalance == 100m &&
             s.Difference == 0m &&
             s.ClosingBalance == 100m)), Times.Once);
@@ -183,6 +184,7 @@ public class CashShiftServiceTests
 
         Assert.Equal(CashShiftStatus.Closed.ToString(), result.Status);
         Assert.Equal(0m, result.Difference);
+        Assert.Equal(CashReconciliationStatus.Approved.ToString(), result.ReconciliationStatus);
     }
 
     [Fact]
@@ -202,7 +204,8 @@ public class CashShiftServiceTests
         var result = await service.EndShiftAsync(cashierId, new EndShiftRequest { ClosingBalance = 150m });
 
         cashShiftRepository.Verify(r => r.Update(It.Is<CashShift>(s =>
-            s.ExpectedBalance == 100m && s.Difference == 50m)), Times.Once);
+            s.ExpectedBalance == 100m && s.Difference == 50m &&
+            s.ReconciliationStatus == CashReconciliationStatus.Pending)), Times.Once);
         cashTransactionRepository.Verify(r => r.AddAsync(It.Is<CashTransaction>(t =>
             t.Type == CashTransactionType.ClosingAdjustment &&
             t.Amount == 50m &&
@@ -210,6 +213,7 @@ public class CashShiftServiceTests
             t.CashShiftId == shift.Id), It.IsAny<CancellationToken>()), Times.Once);
 
         Assert.Equal(50m, result.Difference);
+        Assert.Equal(CashReconciliationStatus.Pending.ToString(), result.ReconciliationStatus);
     }
 
     [Fact]
@@ -229,7 +233,8 @@ public class CashShiftServiceTests
         var result = await service.EndShiftAsync(cashierId, new EndShiftRequest { ClosingBalance = 50m });
 
         cashShiftRepository.Verify(r => r.Update(It.Is<CashShift>(s =>
-            s.ExpectedBalance == 100m && s.Difference == -50m)), Times.Once);
+            s.ExpectedBalance == 100m && s.Difference == -50m &&
+            s.ReconciliationStatus == CashReconciliationStatus.Pending)), Times.Once);
         cashTransactionRepository.Verify(r => r.AddAsync(It.Is<CashTransaction>(t =>
             t.Type == CashTransactionType.ClosingAdjustment &&
             t.Amount == 50m &&
@@ -237,6 +242,7 @@ public class CashShiftServiceTests
             t.CashShiftId == shift.Id), It.IsAny<CancellationToken>()), Times.Once);
 
         Assert.Equal(-50m, result.Difference);
+        Assert.Equal(CashReconciliationStatus.Pending.ToString(), result.ReconciliationStatus);
     }
 
     [Fact]
@@ -554,6 +560,330 @@ public class CashShiftServiceTests
         Assert.Equal("No hay turno de caja abierto", ex.Message);
     }
 
+    // ── ApproveAsync ────────────────────────────────────────────────
+
+    private static CashShift BuildClosedPendingShift(Guid cashierId, decimal openingBalance = 100m)
+    {
+        var shift = BuildOpenShift(cashierId, openingBalance);
+        shift.Status = CashShiftStatus.Closed;
+        shift.ReconciliationStatus = CashReconciliationStatus.Pending;
+        shift.ClosedAt = DateTime.UtcNow;
+        shift.ClosingBalance = openingBalance + 10m;
+        shift.Difference = 10m;
+        return shift;
+    }
+
+    [Fact]
+    public async Task Approve_Success_MarksApprovedAndReturnsSummary()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out var unitOfWork);
+        var cashierId = Guid.NewGuid();
+        var approverId = Guid.NewGuid();
+        var shift = BuildClosedPendingShift(cashierId);
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+        shift.Cashier = new User { FullName = "Maria Perez" };
+
+        var result = await service.ApproveAsync(shift.Id, shift.StoreId, approverId);
+
+        cashShiftRepository.Verify(r => r.Update(It.Is<CashShift>(s =>
+            s.ReconciliationStatus == CashReconciliationStatus.Approved &&
+            s.ApprovedByUserId == approverId &&
+            s.ApprovedAt != null)), Times.Once);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+
+        Assert.Equal(CashReconciliationStatus.Approved.ToString(), result.ReconciliationStatus);
+        Assert.Equal(approverId, result.ApprovedByUserId);
+        Assert.NotNull(result.ApprovedAt);
+        Assert.Equal("Maria Perez", result.CashierName);
+        Assert.Equal(10m, result.Difference);
+    }
+
+    [Fact]
+    public async Task Approve_WhenNotPending_ThrowsInvalidOperationException()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var shift = BuildClosedPendingShift(Guid.NewGuid());
+        shift.ReconciliationStatus = CashReconciliationStatus.Approved;
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ApproveAsync(shift.Id, shift.StoreId, Guid.NewGuid()));
+
+        Assert.Equal("El turno ya fue reconciliado", ex.Message);
+    }
+
+    [Fact]
+    public async Task Approve_WhenApproverIsCashier_ThrowsDomainValidationException()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var cashierId = Guid.NewGuid();
+        var shift = BuildClosedPendingShift(cashierId);
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            service.ApproveAsync(shift.Id, shift.StoreId, cashierId));
+
+        Assert.Equal("No puedes reconciliar tu propio turno", ex.Message);
+    }
+
+    [Fact]
+    public async Task Approve_WhenShiftNotClosed_ThrowsInvalidOperationException()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var shift = BuildOpenShift(Guid.NewGuid());
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ApproveAsync(shift.Id, shift.StoreId, Guid.NewGuid()));
+
+        Assert.Equal("El turno no está cerrado", ex.Message);
+    }
+
+    [Fact]
+    public async Task Approve_WhenShiftNotFound_ThrowsInvalidOperationException()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((CashShift?)null);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ApproveAsync(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid()));
+
+        Assert.Equal("Turno no encontrado", ex.Message);
+    }
+
+    [Fact]
+    public async Task Approve_ConcurrencyRace_ThrowsDomainValidationException()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out var unitOfWork);
+        var shift = BuildClosedPendingShift(Guid.NewGuid());
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+        unitOfWork
+            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("Concurrency conflict"));
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            service.ApproveAsync(shift.Id, shift.StoreId, Guid.NewGuid()));
+
+        Assert.Equal("El turno fue modificado por otra operación", ex.Message);
+    }
+
+    [Fact]
+    public async Task Approve_WhenShiftFromAnotherStore_ThrowsInvalidOperationException()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var shift = BuildClosedPendingShift(Guid.NewGuid());
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.ApproveAsync(shift.Id, Guid.NewGuid(), Guid.NewGuid()));
+
+        Assert.Equal("Turno no encontrado", ex.Message);
+    }
+
+    // ── AdjustAsync ─────────────────────────────────────────────────
+
+    [Fact]
+    public async Task Adjust_SobranteToFaltante_AddsInverseAndNewAdjustmentTransactions()
+    {
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork);
+        var cashierId = Guid.NewGuid();
+        var managerId = Guid.NewGuid();
+        var shift = BuildClosedPendingShift(cashierId);
+        shift.ClosingBalance = 110m;
+        shift.Difference = 10m;
+        var originalAdjustment = new CashTransaction
+        {
+            Id = Guid.NewGuid(),
+            CashShiftId = shift.Id,
+            Type = CashTransactionType.ClosingAdjustment,
+            Amount = 10m,
+            CreatedAt = DateTime.UtcNow.AddMinutes(-5),
+            Notes = "Sobrante"
+        };
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+        cashTransactionRepository
+            .Setup(r => r.GetByShiftAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([originalAdjustment]);
+
+        var result = await service.AdjustAsync(shift.Id, shift.StoreId, managerId, new AdjustShiftRequest { NewClosingBalance = 95m, Note = "conteo físico" });
+
+        cashTransactionRepository.Verify(r => r.AddAsync(It.Is<CashTransaction>(t =>
+            t.Type == CashTransactionType.ClosingAdjustment &&
+            t.Amount == -10m &&
+            t.Notes == "Reversión de ajuste de cierre (Sobrante)" &&
+            t.CashShiftId == shift.Id), It.IsAny<CancellationToken>()), Times.Once);
+        cashTransactionRepository.Verify(r => r.AddAsync(It.Is<CashTransaction>(t =>
+            t.Type == CashTransactionType.ClosingAdjustment &&
+            t.Amount == 5m &&
+            t.Notes!.StartsWith("Faltante")), It.IsAny<CancellationToken>()), Times.Once);
+        cashShiftRepository.Verify(r => r.Update(It.Is<CashShift>(s =>
+            s.ClosingBalance == 95m &&
+            s.Difference == -5m &&
+            s.ReconciliationStatus == CashReconciliationStatus.Pending &&
+            s.AdjustedByUserId == managerId &&
+            s.AdjustedAt != null)), Times.Once);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+
+        Assert.Equal(-5m, result.Difference);
+        Assert.Equal(managerId, result.AdjustedByUserId);
+        Assert.NotNull(result.AdjustedAt);
+        Assert.Equal("conteo físico", result.AdjustmentNote);
+    }
+
+    [Fact]
+    public async Task Adjust_ToExactExpectedBalance_AddsOnlyInverseTransaction()
+    {
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out _);
+        var cashierId = Guid.NewGuid();
+        var managerId = Guid.NewGuid();
+        var shift = BuildClosedPendingShift(cashierId);
+        shift.ExpectedBalance = 100m;
+        shift.ClosingBalance = 110m;
+        shift.Difference = 10m;
+        var originalAdjustment = new CashTransaction
+        {
+            Id = Guid.NewGuid(),
+            CashShiftId = shift.Id,
+            Type = CashTransactionType.ClosingAdjustment,
+            Amount = 10m,
+            CreatedAt = DateTime.UtcNow.AddMinutes(-5),
+            Notes = "Sobrante"
+        };
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+        cashTransactionRepository
+            .Setup(r => r.GetByShiftAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([originalAdjustment]);
+
+        var result = await service.AdjustAsync(shift.Id, shift.StoreId, managerId, new AdjustShiftRequest { NewClosingBalance = 100m });
+
+        cashTransactionRepository.Verify(r => r.AddAsync(It.Is<CashTransaction>(t =>
+            t.Type == CashTransactionType.ClosingAdjustment &&
+            t.Amount == -10m), It.IsAny<CancellationToken>()), Times.Once);
+        cashTransactionRepository.Verify(r => r.AddAsync(It.Is<CashTransaction>(t =>
+            t.Amount > 0), It.IsAny<CancellationToken>()), Times.Never);
+        cashShiftRepository.Verify(r => r.Update(It.Is<CashShift>(s =>
+            s.ClosingBalance == 100m &&
+            s.Difference == 0m &&
+            s.ReconciliationStatus == CashReconciliationStatus.Pending)), Times.Once);
+
+        Assert.Equal(0m, result.Difference);
+    }
+
+    [Fact]
+    public async Task Adjust_WhenCallerIsCashier_ThrowsDomainValidationException()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var cashierId = Guid.NewGuid();
+        var shift = BuildClosedPendingShift(cashierId);
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            service.AdjustAsync(shift.Id, shift.StoreId, cashierId, new AdjustShiftRequest { NewClosingBalance = 95m }));
+
+        Assert.Equal("No puedes reconciliar tu propio turno", ex.Message);
+    }
+
+    [Fact]
+    public async Task Adjust_NegativeNewClosingBalance_ThrowsDomainValidationException()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var shift = BuildClosedPendingShift(Guid.NewGuid());
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            service.AdjustAsync(shift.Id, shift.StoreId, Guid.NewGuid(), new AdjustShiftRequest { NewClosingBalance = -1m }));
+
+        Assert.Equal("El monto de cierre no puede ser negativo", ex.Message);
+    }
+
+    [Fact]
+    public async Task Adjust_WhenNotPending_ThrowsInvalidOperationException()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var shift = BuildClosedPendingShift(Guid.NewGuid());
+        shift.ReconciliationStatus = CashReconciliationStatus.Approved;
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.AdjustAsync(shift.Id, shift.StoreId, Guid.NewGuid(), new AdjustShiftRequest { NewClosingBalance = 95m }));
+
+        Assert.Equal("El turno ya fue reconciliado", ex.Message);
+    }
+
+    [Fact]
+    public async Task Adjust_ConcurrencyRace_ThrowsDomainValidationException()
+    {
+        var service = CreateService(out var cashShiftRepository, out var cashTransactionRepository, out _, out var unitOfWork);
+        var shift = BuildClosedPendingShift(Guid.NewGuid());
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+        cashTransactionRepository
+            .Setup(r => r.GetByShiftAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        unitOfWork
+            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new DbUpdateConcurrencyException("Concurrency conflict"));
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            service.AdjustAsync(shift.Id, shift.StoreId, Guid.NewGuid(), new AdjustShiftRequest { NewClosingBalance = 95m }));
+
+        Assert.Equal("El turno fue modificado por otra operación", ex.Message);
+    }
+
+    [Fact]
+    public async Task Adjust_WhenShiftFromAnotherStore_ThrowsInvalidOperationException()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var shift = BuildClosedPendingShift(Guid.NewGuid());
+
+        cashShiftRepository
+            .Setup(r => r.GetByIdWithCashierAsync(shift.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(shift);
+
+        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.AdjustAsync(shift.Id, Guid.NewGuid(), Guid.NewGuid(), new AdjustShiftRequest { NewClosingBalance = 95m }));
+
+        Assert.Equal("Turno no encontrado", ex.Message);
+    }
+
     // ── GetShiftsAsync ──────────────────────────────────────────────
 
     [Fact]
@@ -624,5 +954,66 @@ public class CashShiftServiceTests
         Assert.Equal(20, result.PageSize);
         Assert.Equal(2, result.TotalCount);
         Assert.Equal("Ana", result.Items[0].CashierName);
+    }
+
+    // ── GetPendingReconciliationAsync ───────────────────────────────
+
+    [Fact]
+    public async Task GetPendingReconciliation_ReturnsOnlyClosedPendingShiftsOfStore()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var storeId = Guid.NewGuid();
+        var shiftA = BuildOpenShift(Guid.NewGuid());
+        shiftA.Status = CashShiftStatus.Closed;
+        shiftA.ReconciliationStatus = CashReconciliationStatus.Pending;
+        shiftA.Cashier = new User { FullName = "Ana" };
+        var shiftB = BuildOpenShift(Guid.NewGuid());
+        shiftB.Status = CashShiftStatus.Closed;
+        shiftB.ReconciliationStatus = CashReconciliationStatus.Pending;
+        shiftB.Cashier = new User { FullName = "Luis" };
+
+        cashShiftRepository
+            .Setup(r => r.GetPendingReconciliationByStoreAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([shiftA, shiftB]);
+        cashShiftRepository
+            .Setup(r => r.GetPendingReconciliationCountByStoreAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(2);
+
+        var result = await service.GetPendingReconciliationAsync(storeId, new ShiftQueryParameters { Page = 1, PageSize = 20 });
+
+        Assert.Equal(2, result.Items.Count);
+        Assert.All(result.Items, i =>
+        {
+            Assert.Equal(CashShiftStatus.Closed.ToString(), i.Status);
+            Assert.Equal(CashReconciliationStatus.Pending.ToString(), i.ReconciliationStatus);
+        });
+        Assert.Equal("Ana", result.Items[0].CashierName);
+        Assert.Equal("Luis", result.Items[1].CashierName);
+
+        cashShiftRepository.Verify(r => r.GetPendingReconciliationByStoreAsync(storeId, 1, 20, It.IsAny<CancellationToken>()), Times.Once);
+        cashShiftRepository.Verify(r => r.GetPendingReconciliationCountByStoreAsync(storeId, It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task GetPendingReconciliation_WithInvalidPageAndPageSize_ClampsValues()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _);
+        var storeId = Guid.NewGuid();
+
+        cashShiftRepository
+            .Setup(r => r.GetPendingReconciliationByStoreAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        cashShiftRepository
+            .Setup(r => r.GetPendingReconciliationCountByStoreAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(0);
+
+        var result = await service.GetPendingReconciliationAsync(storeId, new ShiftQueryParameters { Page = -1, PageSize = 500 });
+
+        Assert.Empty(result.Items);
+        Assert.Equal(1, result.Page);
+        Assert.Equal(100, result.PageSize);
+        Assert.Equal(0, result.TotalCount);
+
+        cashShiftRepository.Verify(r => r.GetPendingReconciliationByStoreAsync(storeId, 1, 100, It.IsAny<CancellationToken>()), Times.Once);
     }
 }

@@ -16,6 +16,12 @@ public class CashShift
     public decimal ExpectedBalance { get; set; }
     public decimal? Difference { get; set; }
     public CashShiftStatus Status { get; set; }
+    public CashReconciliationStatus ReconciliationStatus { get; set; }
+    public Guid? ApprovedByUserId { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    public Guid? AdjustedByUserId { get; set; }
+    public DateTime? AdjustedAt { get; set; }
+    public string? AdjustmentNote { get; set; }
     public string? Notes { get; set; }
     public ICollection<CashTransaction> Transactions { get; set; } = [];
 }

@@ -40,6 +40,27 @@ public class CashShiftRepository : Repository<CashShift>, ICashShiftRepository
                 && (!to.HasValue || cs.OpenedAt <= to.Value), cancellationToken);
     }
 
+    public async Task<List<CashShift>> GetPendingReconciliationByStoreAsync(Guid storeId, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        return await _context.CashShifts
+            .Include(cs => cs.Cashier)
+            .Where(cs => cs.StoreId == storeId
+                && cs.Status == CashShiftStatus.Closed
+                && cs.ReconciliationStatus == CashReconciliationStatus.Pending)
+            .OrderByDescending(cs => cs.OpenedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<int> GetPendingReconciliationCountByStoreAsync(Guid storeId, CancellationToken cancellationToken = default)
+    {
+        return await _context.CashShifts
+            .CountAsync(cs => cs.StoreId == storeId
+                && cs.Status == CashShiftStatus.Closed
+                && cs.ReconciliationStatus == CashReconciliationStatus.Pending, cancellationToken);
+    }
+
     public async Task<CashShift?> GetBySaleReferenceAsync(Guid saleId, CancellationToken cancellationToken = default)
     {
         return await _context.CashTransactions
@@ -47,5 +68,12 @@ public class CashShiftRepository : Repository<CashShift>, ICashShiftRepository
             .Where(ct => ct.ReferenceType == "Sale" && ct.ReferenceId == saleId)
             .Select(ct => ct.CashShift)
             .FirstOrDefaultAsync(cancellationToken);
+    }
+
+    public async Task<CashShift?> GetByIdWithCashierAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return await _context.CashShifts
+            .Include(cs => cs.Cashier)
+            .FirstOrDefaultAsync(cs => cs.Id == id, cancellationToken);
     }
 }

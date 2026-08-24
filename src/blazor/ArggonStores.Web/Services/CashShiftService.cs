@@ -71,4 +71,27 @@ public class CashShiftService
             new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 },
             ct);
     }
+
+    public async Task<QueryResult<PaginatedResponse<CashShiftSummary>>> GetPendingReconciliationAsync(
+        int page = 1, int pageSize = 20, CancellationToken ct = default)
+    {
+        var key = $"cash-pending-reconciliation:{page}:{pageSize}";
+        return await _cache.GetOrFetchAsync(key,
+            () => _apiClient.GetAsync<PaginatedResponse<CashShiftSummary>>(
+                $"/api/cash/shifts/pending-reconciliation?page={page}&pageSize={pageSize}", ct),
+            new QueryOptions { StaleTime = TimeSpan.FromSeconds(30), RetryCount = 2 },
+            ct);
+    }
+
+    public async Task<CashShiftResponse> ApproveAsync(Guid shiftId, CancellationToken ct = default)
+    {
+        _cache.InvalidateByPrefix("cash");
+        return await _apiClient.PostAsync<CashShiftResponse>($"/api/cash/shifts/{shiftId}/approve", new { }, ct);
+    }
+
+    public async Task<CashShiftResponse> AdjustAsync(Guid shiftId, AdjustShiftRequest request, CancellationToken ct = default)
+    {
+        _cache.InvalidateByPrefix("cash");
+        return await _apiClient.PostAsync<CashShiftResponse>($"/api/cash/shifts/{shiftId}/adjust", request, ct);
+    }
 }
