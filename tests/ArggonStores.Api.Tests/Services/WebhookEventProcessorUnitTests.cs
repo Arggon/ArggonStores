@@ -275,7 +275,8 @@ public class WebhookEventProcessorUnitTests
             unitOfWork.Object,
             cartRepository.Object,
             saleService.Object,
-            stockVersionService.Object);
+            stockVersionService.Object,
+            new Mock<IOrderChangedPublisher>().Object);
 
         var processor = new WebhookEventProcessor(
             paymentReader.Object,

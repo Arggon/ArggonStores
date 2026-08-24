@@ -18,6 +18,7 @@ public class OrderService : IOrderService
     private readonly ICartRepository _cartRepository;
     private readonly ISaleService _saleService;
     private readonly IStockVersionService _stockVersionService;
+    private readonly IOrderChangedPublisher _orderChangedPublisher;
 
     private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
 
@@ -29,7 +30,8 @@ public class OrderService : IOrderService
         IUnitOfWork unitOfWork,
         ICartRepository cartRepository,
         ISaleService saleService,
-        IStockVersionService stockVersionService)
+        IStockVersionService stockVersionService,
+        IOrderChangedPublisher orderChangedPublisher)
     {
         _orderRepository = orderRepository;
         _saleRepository = saleRepository;
@@ -39,6 +41,7 @@ public class OrderService : IOrderService
         _cartRepository = cartRepository;
         _saleService = saleService;
         _stockVersionService = stockVersionService;
+        _orderChangedPublisher = orderChangedPublisher;
     }
 
     public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, Guid storeId, CancellationToken cancellationToken = default)
@@ -121,6 +124,8 @@ public class OrderService : IOrderService
         await _orderRepository.AddAsync(order, cancellationToken);
         _cartRepository.Remove(cart);
         await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
 
         return MapOrder(order);
     }
@@ -343,6 +348,8 @@ public class OrderService : IOrderService
             await _stockVersionService.BumpAsync(orderStoreId.Value, cancellationToken);
         }
 
+        await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
+
         return MapOrder(order);
     }
 
@@ -424,6 +431,8 @@ public class OrderService : IOrderService
         {
             await _stockVersionService.BumpAsync(order.StoreId.Value, cancellationToken);
         }
+
+        await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
 
         return MapOrder(order);
     }

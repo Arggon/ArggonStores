@@ -44,6 +44,9 @@ var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl")
     ?? Environment.GetEnvironmentVariable("services__api__http__0")
     ?? builder.HostEnvironment.BaseAddress;
 
+// Feeds the SignalR adapter registration in task 4.4.
+var ordersHubUrl = $"{apiBaseUrl.TrimEnd('/')}/hubs/orders";
+
 var jsonOptions = new JsonSerializerOptions
 {
     PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -74,7 +77,13 @@ builder.Services.AddScoped<IKeyboardShortcutService, KeyboardShortcutService>();
 builder.Services.AddScoped<CashShiftService>();
 builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<IPendingOrdersPoller, PendingOrdersPoller>();
+builder.Services.AddScoped<IOrdersHubClient, OrdersHubClient>();
+builder.Services.AddScoped<IPendingOrdersPoller>(sp =>
+    new PendingOrdersHubAdapter(
+        sp.GetRequiredService<IOrdersHubClient>(),
+        sp.GetRequiredService<IApiClient>(),
+        sp.GetRequiredService<IAuthState>(),
+        ordersHubUrl));
 
 var host = builder.Build();
 
