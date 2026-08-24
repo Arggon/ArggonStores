@@ -67,11 +67,6 @@ public class SalesController : ControllerBase
 
             return CreatedAtAction(nameof(GetSaleById), new { id = result.Sale.Id }, result.Sale);
         }
-        catch (StockConcurrencyException ex)
-        {
-            _logger.LogWarning(ex, "Stock conflict creating sale for store {StoreId}", storeId);
-            return Conflict(ex.Message);
-        }
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error creating sale for store {StoreId}", storeId);
@@ -217,11 +212,6 @@ public class SalesController : ControllerBase
             var result = await _saleService.VoidSaleAsync(id, userId.Value, HttpContext.RequestAborted);
             return Ok(result);
         }
-        catch (StockConcurrencyException ex)
-        {
-            _logger.LogWarning(ex, "Stock conflict voiding sale {SaleId}", id);
-            return Conflict(ex.Message);
-        }
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error voiding sale {SaleId}", id);
@@ -289,10 +279,10 @@ public class SalesController : ControllerBase
                 StatusDetail = statusDetail
             });
         }
-        catch (StockConcurrencyException ex)
+        catch (InsufficientStockException ex)
         {
-            _logger.LogWarning(ex, "Stock conflict processing card payment for store {StoreId}", storeId);
-            return Conflict(ex.Message);
+            _logger.LogWarning(ex, "Insufficient stock creating sale from card payment for store {StoreId}", storeId);
+            return BadRequest(ex.Message);
         }
         catch (DomainValidationException ex)
         {

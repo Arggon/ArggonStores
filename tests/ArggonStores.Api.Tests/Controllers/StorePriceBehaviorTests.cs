@@ -11,6 +11,8 @@ using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Tests.Common;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Sales;
 using ArggonStores.Shared.Store;
@@ -68,6 +70,8 @@ public class StorePriceBehaviorTests : IAsyncLifetime
                     var dbName = $"StorePriceBehaviorDb_{Guid.NewGuid()}";
                     services.AddDbContext<PosDbContext>(options =>
                         options.UseInMemoryDatabase(dbName));
+                    services.AddScoped<IStoreInventoryRepository, InMemoryStoreInventoryRepository>();
+                    services.AddScoped<IUnitOfWork, InMemoryUnitOfWork>();
                 });
             });
     }

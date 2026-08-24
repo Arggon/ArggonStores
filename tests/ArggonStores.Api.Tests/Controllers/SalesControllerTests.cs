@@ -8,6 +8,8 @@ using ArggonStores.Shared;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -58,6 +60,8 @@ public class SalesControllerTests : IAsyncLifetime
                     var dbName = $"SalesTestDb_{Guid.NewGuid()}";
                     services.AddDbContext<PosDbContext>(options =>
                         options.UseInMemoryDatabase(dbName));
+                    services.AddScoped<IStoreInventoryRepository, InMemoryStoreInventoryRepository>();
+                    services.AddScoped<IUnitOfWork, InMemoryUnitOfWork>();
                 });
             });
     }
@@ -560,6 +564,70 @@ public class SalesControllerTests : IAsyncLifetime
 
         Assert.Equal(5m, stock);
         Assert.Empty(await context.StockMovements.Where(sm => sm.StoreId == StoreId && sm.ProductId == productId).ToListAsync());
+    }
+
+    [Fact]
+    public async Task PostSales_MultiItemWithOneInsufficientStock_FailsAndPersistsNothing()
+    {
+        var availableProductId = await CreateTestProductAsync(stock: 10m);
+        var insufficientProductId = await CreateTestProductAsync(stock: 1m);
+
+        using (var priceScope = _factory.Services.CreateScope())
+        {
+            var priceContext = priceScope.ServiceProvider.GetRequiredService<PosDbContext>();
+            await priceContext.StoreProductPrices.AddRangeAsync(
+                new StoreProductPrice { Id = Guid.NewGuid(), StoreId = StoreId, ProductId = availableProductId, Price = 5.00m, UpdatedAt = DateTime.UtcNow },
+                new StoreProductPrice { Id = Guid.NewGuid(), StoreId = StoreId, ProductId = insufficientProductId, Price = 3.00m, UpdatedAt = DateTime.UtcNow });
+            await priceContext.SaveChangesAsync();
+        }
+
+        using (var beforeScope = _factory.Services.CreateScope())
+        {
+            var beforeContext = beforeScope.ServiceProvider.GetRequiredService<PosDbContext>();
+            var salesBefore = await beforeContext.Sales.CountAsync();
+            var movementsBefore = await beforeContext.StockMovements.CountAsync();
+
+            var response = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+            {
+                ExternalId = Guid.NewGuid(),
+                CashTendered = 50m,
+                Items =
+                [
+                    new SaleItemRequest
+                    {
+                        ProductId = availableProductId,
+                        Quantity = 2m
+                    },
+                    new SaleItemRequest
+                    {
+                        ProductId = insufficientProductId,
+                        Quantity = 5m
+                    }
+                ]
+            });
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.Contains("Insufficient stock", body, StringComparison.OrdinalIgnoreCase);
+
+            var afterContext = beforeScope.ServiceProvider.GetRequiredService<PosDbContext>();
+            afterContext.ChangeTracker.Clear();
+
+            Assert.Equal(salesBefore, await afterContext.Sales.CountAsync());
+            Assert.Equal(movementsBefore, await afterContext.StockMovements.CountAsync());
+
+            var availableStock = await afterContext.StoreInventories
+                .Where(si => si.StoreId == StoreId && si.ProductId == availableProductId)
+                .Select(si => si.Stock)
+                .SingleAsync();
+            Assert.Equal(10m, availableStock);
+
+            var insufficientStock = await afterContext.StoreInventories
+                .Where(si => si.StoreId == StoreId && si.ProductId == insufficientProductId)
+                .Select(si => si.Stock)
+                .SingleAsync();
+            Assert.Equal(1m, insufficientStock);
+        }
     }
 
     [Fact]

@@ -83,7 +83,7 @@ public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInvent
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<bool> TryDeductStockAtomicallyAsync(Guid storeId, Guid productId, decimal quantity, CancellationToken cancellationToken = default)
+    public virtual async Task<bool> TryDeductStockAtomicallyAsync(Guid storeId, Guid productId, decimal quantity, CancellationToken cancellationToken = default)
     {
         var newRowVersion = Guid.NewGuid().ToByteArray();
         var affected = await _context.StoreInventories
@@ -91,6 +91,21 @@ public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInvent
             .ExecuteUpdateAsync(
                 setters => setters
                     .SetProperty(si => si.Stock, si => si.Stock - quantity)
+                    .SetProperty(si => si.UpdatedAt, si => DateTime.UtcNow)
+                    .SetProperty(si => si.RowVersion, _ => newRowVersion),
+                cancellationToken);
+
+        return affected == 1;
+    }
+
+    public virtual async Task<bool> TryRestoreStockAtomicallyAsync(Guid storeId, Guid productId, decimal quantity, CancellationToken cancellationToken = default)
+    {
+        var newRowVersion = Guid.NewGuid().ToByteArray();
+        var affected = await _context.StoreInventories
+            .Where(si => si.StoreId == storeId && si.ProductId == productId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(si => si.Stock, si => si.Stock + quantity)
                     .SetProperty(si => si.UpdatedAt, si => DateTime.UtcNow)
                     .SetProperty(si => si.RowVersion, _ => newRowVersion),
                 cancellationToken);

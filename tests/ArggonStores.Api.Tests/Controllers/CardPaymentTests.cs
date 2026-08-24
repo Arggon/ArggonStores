@@ -8,6 +8,8 @@ using ArggonStores.Shared;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -63,6 +65,8 @@ public class CardPaymentTests : IAsyncLifetime
                     var dbName = $"CardPaymentTestDb_{Guid.NewGuid()}";
                     services.AddDbContext<PosDbContext>(options =>
                         options.UseInMemoryDatabase(dbName));
+                    services.AddScoped<IStoreInventoryRepository, InMemoryStoreInventoryRepository>();
+                    services.AddScoped<IUnitOfWork, InMemoryUnitOfWork>();
 
                     services.AddSingleton(_ => new MercadoPago.Client.Payment.PaymentClient(
                         new StubMercadoPagoPaymentHttpClient(approvedPaymentResponse)));
@@ -315,7 +319,7 @@ public class CardPaymentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CardPayment_WithInsufficientStock_Returns422()
+    public async Task CardPayment_WithInsufficientStock_Returns400()
     {
         Guid lowStockProductId;
         using (var scope = _factory.Services.CreateScope())
@@ -347,12 +351,8 @@ public class CardPaymentTests : IAsyncLifetime
 
         var response = await _client.PostAsJsonAsync("/api/sales/card-payment", request);
 
-        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
-
-        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var root = json.RootElement;
-        Assert.Equal(422, root.GetProperty("status").GetInt32());
-        Assert.Contains("Insufficient stock", root.GetProperty("detail").GetString(), StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Insufficient stock", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task SeedTestDataAsync(PosDbContext context)

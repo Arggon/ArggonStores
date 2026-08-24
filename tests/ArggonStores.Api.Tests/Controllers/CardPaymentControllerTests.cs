@@ -164,7 +164,7 @@ public class CardPaymentControllerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CardPayment_StockConflict_Returns409()
+    public async Task CardPayment_InsufficientStock_Returns400WithDescriptiveMessage()
     {
         _gateway.CardPaymentResult = new MercadoPagoCardPaymentResult
         {
@@ -172,12 +172,50 @@ public class CardPaymentControllerTests : IAsyncLifetime
             PaymentId = 12345678L,
             StatusDetail = "accredited"
         };
-        _saleService.CreateSale = () => throw new StockConcurrencyException("The product stock was modified by another transaction. Please try again.");
+        _saleService.CreateSale = () => throw new InsufficientStockException("Insufficient stock for product Yerba Mate.");
 
         var response = await _client.PostAsJsonAsync("/api/sales/card-payment", ValidRequest());
 
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Equal("The product stock was modified by another transaction. Please try again.", await response.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Insufficient stock for product Yerba Mate.", await response.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public async Task CardPayment_InsufficientStockWithDifferentMessage_Returns400()
+    {
+        _gateway.CardPaymentResult = new MercadoPagoCardPaymentResult
+        {
+            Success = true,
+            PaymentId = 12345678L,
+            StatusDetail = "accredited"
+        };
+        _saleService.CreateSale = () => throw new InsufficientStockException("No hay stock suficiente para completar la venta.");
+
+        var response = await _client.PostAsJsonAsync("/api/sales/card-payment", ValidRequest());
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task CardPayment_OtherSaleValidationError_Returns422ProblemDetails()
+    {
+        _gateway.CardPaymentResult = new MercadoPagoCardPaymentResult
+        {
+            Success = true,
+            PaymentId = 12345678L,
+            StatusDetail = "accredited"
+        };
+        _saleService.CreateSale = () => throw new DomainValidationException("Product not found.");
+
+        var response = await _client.PostAsJsonAsync("/api/sales/card-payment", ValidRequest());
+
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.Equal(422, root.GetProperty("status").GetInt32());
+        Assert.Equal("Product not found.", root.GetProperty("detail").GetString());
+        Assert.Equal(12345678L, root.GetProperty("paymentId").GetInt64());
     }
 
     [Fact]

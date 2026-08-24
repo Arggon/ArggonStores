@@ -7,7 +7,9 @@ using System.Text;
 using System.Text.Json;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Payment;
 using ArggonStores.Shared.Sales;
@@ -71,6 +73,9 @@ public class StockMutationBumpsVersionTests : IAsyncLifetime
                     var dbName = $"StockMutationVersionTestDb_{Guid.NewGuid()}";
                     services.AddDbContext<PosDbContext>(options =>
                         options.UseInMemoryDatabase(dbName));
+
+                    services.AddScoped<IStoreInventoryRepository, InMemoryStoreInventoryRepository>();
+                    services.AddScoped<IUnitOfWork, InMemoryUnitOfWork>();
 
                     services.AddSingleton(_ => new MercadoPago.Client.Payment.PaymentClient(
                         new StubMercadoPagoPaymentHttpClient(approvedPaymentResponse)));
