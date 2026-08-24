@@ -144,20 +144,18 @@ public class StoreInventoryBehaviorTests
         context.StoreInventories.Add(inventory);
         context.SaveChanges();
 
-        context.Entry(inventory).State = EntityState.Detached;
-
         var twin = new StoreInventory(inventory.Id, storeId, productId, 80m, 5, DateTime.UtcNow);
 
         var repo = new StoreInventoryRepository(context);
-        var originalRowVersion = inventory.RowVersion;
 
         repo.Update(twin);
 
         var tracked = context.StoreInventories.Local.First(si => si.Id == inventory.Id);
+        Assert.Same(inventory, tracked);
         Assert.Equal(80m, tracked.Stock);
         Assert.Equal(5, tracked.MinStock);
         Assert.Equal(EntityState.Modified, context.Entry(tracked).State);
-        Assert.Equal(originalRowVersion, tracked.RowVersion);
+        Assert.Equal(twin.RowVersion, context.Entry(tracked).Property(si => si.RowVersion).OriginalValue);
     }
 
     [Fact]
@@ -173,8 +171,6 @@ public class StoreInventoryBehaviorTests
         context.StoreInventories.Add(inventory);
         await context.SaveChangesAsync();
 
-        context.Entry(inventory).State = EntityState.Detached;
-
         var twin = new StoreInventory(inventory.Id, storeId, productId, 80m, 5, DateTime.UtcNow);
 
         var repo = new StoreInventoryRepository(context);
@@ -188,6 +184,40 @@ public class StoreInventoryBehaviorTests
         Assert.NotNull(persisted);
         Assert.Equal(80m, persisted.Stock);
         Assert.Equal(5, persisted.MinStock);
+    }
+
+    [Fact]
+    public void Update_WithTrackedTwin_UsesIncomingRowVersionAsConcurrencyToken()
+    {
+        var dbName = $"StoreInventoryUpdate_IncomingToken_{Guid.NewGuid()}";
+        using var context = CreateContext(dbName);
+
+        var storeId = Guid.NewGuid();
+        var productId = Guid.NewGuid();
+        var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
+
+        context.StoreInventories.Add(inventory);
+        context.SaveChanges();
+
+        var trackedToken = new byte[] { 0x0A, 0x0B, 0x0C, 0x0D };
+        context.Entry(inventory).Property(si => si.RowVersion).CurrentValue = trackedToken;
+
+        var twin = new StoreInventory(inventory.Id, storeId, productId, 80m, 5, DateTime.UtcNow);
+        var twinToken = twin.RowVersion;
+
+        Assert.NotEqual(trackedToken, twinToken);
+
+        var repo = new StoreInventoryRepository(context);
+
+        repo.Update(twin);
+
+        var tracked = context.StoreInventories.Local.Single(si => si.Id == inventory.Id);
+        Assert.Same(inventory, tracked);
+        Assert.Equal(80m, tracked.Stock);
+        Assert.Equal(5, tracked.MinStock);
+        Assert.Equal(EntityState.Modified, context.Entry(tracked).State);
+        Assert.Equal(twinToken, context.Entry(tracked).Property(si => si.RowVersion).OriginalValue);
+        Assert.Equal(trackedToken, context.Entry(tracked).Property(si => si.RowVersion).CurrentValue);
     }
 
     [Fact]

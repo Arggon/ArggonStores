@@ -17,8 +17,10 @@ public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInvent
 
         if (tracked is not null && !ReferenceEquals(tracked, entity))
         {
+            var entry = _context.Entry(tracked);
             tracked.SetStock(entity.Stock, entity.MinStock);
-            _context.Entry(tracked).State = EntityState.Modified;
+            entry.Property(si => si.RowVersion).OriginalValue = entity.RowVersion;
+            entry.State = EntityState.Modified;
             return;
         }
 
