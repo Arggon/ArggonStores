@@ -113,4 +113,19 @@ public class CheckoutPanelTest : BunitContext
 
         cartState.VerifyAdd(m => m.OnChange += It.IsAny<Action>(), Times.Once);
     }
+
+    [Fact]
+    public async Task UnsubscribesFromOnChange_OnDispose()
+    {
+        var items = new List<CartItem>();
+        var cartState = SetupCart(items);
+
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<CheckoutPanel>();
+
+        await DisposeComponentsAsync();
+
+        cartState.VerifyRemove(m => m.OnChange -= It.IsAny<Action>(), Times.Once);
+    }
 }

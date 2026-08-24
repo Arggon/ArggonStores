@@ -425,6 +425,22 @@ public class CartTest : BunitContext
     }
 
     [Fact]
+    public async Task UnsubscribesFromOnChange_OnDispose()
+    {
+        var cartState = new Mock<ICartState>();
+        cartState.SetupGet(x => x.Items).Returns(new List<CartItem>().AsReadOnly());
+        cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+
+        Services.AddSingleton(cartState.Object);
+
+        Render<Cart>();
+
+        await DisposeComponentsAsync();
+
+        cartState.VerifyRemove(m => m.OnChange -= It.IsAny<Action>(), Times.Once);
+    }
+
+    [Fact]
     public void Dispose_RaisesOnChange_ComponentRendersCorrectly()
     {
         var items = new List<CartItem> { MakeItem() }.AsReadOnly();

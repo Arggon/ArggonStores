@@ -1,5 +1,6 @@
 @using ArggonStores.Web.Models
 @inject ICartState CartState
+@implements IDisposable
 
 @if (CartState.Items.Count == 0)
 {
