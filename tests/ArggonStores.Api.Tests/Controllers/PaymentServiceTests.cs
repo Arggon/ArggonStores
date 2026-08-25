@@ -15,6 +15,8 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
 {
     private readonly PostgreSqlDatabaseFixture<PaymentServiceTests> _fixture;
 
+    private static readonly Guid StoreId = Guid.NewGuid();
+
     public PaymentServiceTests(PostgreSqlDatabaseFixture<PaymentServiceTests> fixture)
     {
         _fixture = fixture;
@@ -25,7 +27,7 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
     {
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
-        var order = CreateOrder();
+        var order = CreateOrder(StoreId);
         await context.EcommerceOrders.AddAsync(order);
         await context.SaveChangesAsync();
 
@@ -80,7 +82,7 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
             gateway);
 
         var (initPoint, preferenceId) = await service.CreatePosPaymentPreferenceAsync(
-            100.50m, "ext-ref-123", userId);
+            StoreId, 100.50m, "ext-ref-123", userId);
 
         Assert.Equal("https://sandbox.mercadopago.com/init", initPoint);
         Assert.Equal("pref_pos_123", preferenceId);
@@ -106,7 +108,7 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
             gateway);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.CreatePosPaymentPreferenceAsync(100m, "ext-ref", userId));
+            service.CreatePosPaymentPreferenceAsync(StoreId, 100m, "ext-ref", userId));
 
         Assert.Contains("access token", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -124,7 +126,7 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
             new FakeMercadoPagoGateway());
 
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
-            service.CreatePosPaymentPreferenceAsync(0m, "ext-ref", Guid.NewGuid()));
+            service.CreatePosPaymentPreferenceAsync(StoreId, 0m, "ext-ref", Guid.NewGuid()));
 
         Assert.Contains("Amount must be greater than zero", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -162,7 +164,7 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
             gateway);
 
         var (initPoint, preferenceId) = await service.CreatePosPaymentPreferenceAsync(
-            50m, "", userId);
+            StoreId, 50m, "", userId);
 
         Assert.Equal("https://sandbox.mercadopago.com/init", initPoint);
         Assert.Equal("pref_auto_ref", preferenceId);
@@ -189,7 +191,7 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
             gateway);
 
         var (success, paymentId, statusDetail, errorMessage) = await service.ProcessCardPaymentAsync(
-            "token", "visa", 1, null, "test@test.com", 100m, "ref-123");
+            StoreId, "token", "visa", 1, null, "test@test.com", 100m, "ref-123");
 
         Assert.False(success);
         Assert.Null(paymentId);
@@ -220,7 +222,7 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
             gateway);
 
         var (success, paymentId, statusDetail, errorMessage) = await service.ProcessCardPaymentAsync(
-            "valid_token", "visa", 3, "issuer_123", "cliente@test.com", 150.75m, "ext-ref-card");
+            StoreId, "valid_token", "visa", 3, "issuer_123", "cliente@test.com", 150.75m, "ext-ref-card");
 
         Assert.True(success);
         Assert.Equal(98765L, paymentId);
@@ -251,7 +253,7 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
             gateway);
 
         var (success, paymentId, statusDetail, errorMessage) = await service.ProcessCardPaymentAsync(
-            "rejected_token", "master", 1, null, "cliente@test.com", 50m, "ext-ref-rejected");
+            StoreId, "rejected_token", "master", 1, null, "cliente@test.com", 50m, "ext-ref-rejected");
 
         Assert.False(success);
         Assert.Equal(54321L, paymentId);
@@ -315,7 +317,7 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
 
         public string GetPublicKey() => PublicKey;
 
-        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
+        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(Guid storeId, MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
         {
             if (ThrowOnPreference)
                 throw new InvalidOperationException(ThrowMessage);
@@ -327,7 +329,7 @@ public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<Payme
             });
         }
 
-        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
+        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(Guid storeId, MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(CardResult);
         }

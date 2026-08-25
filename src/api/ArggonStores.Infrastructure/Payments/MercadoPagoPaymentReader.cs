@@ -1,29 +1,31 @@
 using ArggonStores.Application.Payments;
-using ArggonStores.Domain.Configuration;
+using ArggonStores.Domain.Abstractions;
+using MercadoPago.Client;
 using MercadoPago.Client.Payment;
-using MercadoPago.Config;
 using Microsoft.Extensions.Logging;
-using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Infrastructure.Payments;
 
 public class MercadoPagoPaymentReader : IMercadoPagoPaymentReader
 {
-    private readonly PosSettings _posSettings;
+    private readonly IStoreMercadoPagoResolver _resolver;
     private readonly PaymentClient _paymentClient;
     private readonly ILogger<MercadoPagoPaymentReader> _logger;
 
     public MercadoPagoPaymentReader(
-        IOptions<PosSettings> posSettings,
+        IStoreMercadoPagoResolver resolver,
         PaymentClient paymentClient,
         ILogger<MercadoPagoPaymentReader> logger)
     {
-        _posSettings = posSettings.Value;
+        _resolver = resolver;
         _paymentClient = paymentClient;
         _logger = logger;
     }
 
-    public async Task<MercadoPagoPaymentDetails?> GetPaymentAsync(string paymentId, CancellationToken cancellationToken = default)
+    public async Task<MercadoPagoPaymentDetails?> GetPaymentAsync(
+        Guid storeId,
+        string paymentId,
+        CancellationToken cancellationToken = default)
     {
         if (!long.TryParse(paymentId, out var parsedPaymentId))
         {
@@ -31,9 +33,18 @@ public class MercadoPagoPaymentReader : IMercadoPagoPaymentReader
             return null;
         }
 
-        MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
+        var credentials = await _resolver.ResolveAsync(storeId, cancellationToken);
+        if (credentials is null)
+        {
+            _logger.LogWarning(
+                "MercadoPago is not configured for store {StoreId}; skipping payment lookup for {PaymentId}.",
+                storeId, paymentId);
+            return null;
+        }
 
-        var payment = await _paymentClient.GetAsync(parsedPaymentId);
+        var requestOptions = new RequestOptions { AccessToken = credentials.AccessToken };
+
+        var payment = await _paymentClient.GetAsync(parsedPaymentId, requestOptions, cancellationToken);
 
         if (payment is null)
         {

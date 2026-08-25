@@ -1,9 +1,10 @@
 using ArggonStores.Application.Payments;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
+using MercadoPago.Client;
 using MercadoPago.Client.Common;
 using MercadoPago.Client.Payment;
 using MercadoPago.Client.Preference;
-using MercadoPago.Config;
 using MercadoPago.Error;
 using MercadoPago.Resource.Preference;
 using Microsoft.Extensions.Logging;
@@ -15,17 +16,20 @@ public class MercadoPagoGateway : IMercadoPagoGateway
 {
     private const string DefaultApiBaseUrl = "http://localhost:5000";
 
+    private readonly IStoreMercadoPagoResolver _resolver;
     private readonly PosSettings _posSettings;
     private readonly PreferenceClient _preferenceClient;
     private readonly PaymentClient _paymentClient;
     private readonly ILogger<MercadoPagoGateway> _logger;
 
     public MercadoPagoGateway(
+        IStoreMercadoPagoResolver resolver,
         IOptions<PosSettings> posSettings,
         PreferenceClient preferenceClient,
         PaymentClient paymentClient,
         ILogger<MercadoPagoGateway> logger)
     {
+        _resolver = resolver;
         _posSettings = posSettings.Value;
         _preferenceClient = preferenceClient;
         _paymentClient = paymentClient;
@@ -34,14 +38,18 @@ public class MercadoPagoGateway : IMercadoPagoGateway
 
     public string GetPublicKey() => _posSettings.MercadoPago.PublicKey ?? string.Empty;
 
-    public async Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
+    public async Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(
+        Guid storeId,
+        MercadoPagoPreferenceRequest request,
+        CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(_posSettings.MercadoPago.AccessToken))
+        var credentials = await _resolver.ResolveAsync(storeId, cancellationToken);
+        if (credentials is null)
         {
             throw new InvalidOperationException("MercadoPago access token is not configured.");
         }
 
-        MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
+        var requestOptions = new RequestOptions { AccessToken = credentials.AccessToken };
 
         var paymentRequest = new PreferenceRequest
         {
@@ -62,17 +70,17 @@ public class MercadoPagoGateway : IMercadoPagoGateway
                     Surname = request.PayerSurname
                 },
             ExternalReference = request.ExternalReference,
-            NotificationUrl = BuildWebhookUrl()
+            NotificationUrl = BuildWebhookUrl(storeId)
         };
 
         Preference preferenceResponse;
 
         try
         {
-            preferenceResponse = await _preferenceClient.CreateAsync(paymentRequest);
+            preferenceResponse = await _preferenceClient.CreateAsync(paymentRequest, requestOptions, cancellationToken);
             _logger.LogInformation(
-                "MercadoPago preference created. ExternalRef: {ExternalRef}, PreferenceId: {PreferenceId}",
-                request.ExternalReference, preferenceResponse?.Id);
+                "MercadoPago preference created. ExternalRef: {ExternalRef}, PreferenceId: {PreferenceId}, StoreId: {StoreId}",
+                request.ExternalReference, preferenceResponse?.Id, storeId);
         }
         catch (MercadoPagoApiException ex)
         {
@@ -89,19 +97,23 @@ public class MercadoPagoGateway : IMercadoPagoGateway
 
         return new MercadoPagoPreferenceResult
         {
-            InitPoint = SelectInitPoint(preferenceResponse),
+            InitPoint = SelectInitPoint(preferenceResponse, credentials.Mode),
             PreferenceId = preferenceResponse.Id
         };
     }
 
-    public async Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
+    public async Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(
+        Guid storeId,
+        MercadoPagoCardPaymentRequest request,
+        CancellationToken cancellationToken = default)
     {
-        if (string.IsNullOrWhiteSpace(_posSettings.MercadoPago.AccessToken))
+        var credentials = await _resolver.ResolveAsync(storeId, cancellationToken);
+        if (credentials is null)
         {
             return new MercadoPagoCardPaymentResult { ErrorMessage = "MercadoPago access token is not configured." };
         }
 
-        MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
+        var requestOptions = new RequestOptions { AccessToken = credentials.AccessToken };
 
         try
         {
@@ -117,11 +129,11 @@ public class MercadoPagoGateway : IMercadoPagoGateway
                 BinaryMode = true,
                 Payer = new PaymentPayerRequest
                 {
-                    Email = request.PayerEmail ?? "cliente@pos.arggonstores.com",
+                    Email = ResolvePayerEmail(request.PayerEmail, credentials),
                 }
             };
 
-            var payment = await _paymentClient.CreateAsync(paymentRequest);
+            var payment = await _paymentClient.CreateAsync(paymentRequest, requestOptions, cancellationToken);
 
             if (payment is null)
             {
@@ -163,9 +175,29 @@ public class MercadoPagoGateway : IMercadoPagoGateway
             : _posSettings.CurrencyCode.Trim().ToUpperInvariant();
     }
 
-    private string BuildWebhookUrl()
+    // MercadoPago rejects payments mixing test and real users (statusDetail 145 /
+    // "Invalid users involved"): the card token is created against the sandbox public
+    // key, so the payer email must also belong to a test user. In sandbox the store's
+    // seller email (a @testuser.com address) is authoritative and the brick-supplied
+    // email is ignored; in prod the brick email (or seller email fallback) is used.
+    private static string ResolvePayerEmail(string? payerEmail, StoreMercadoPagoCredentials credentials)
     {
-        return $"{ResolveApiBaseUrl()}/api/webhooks/mercadopago";
+        var isSandboxMode = string.Equals(credentials.Mode, "sandbox", StringComparison.OrdinalIgnoreCase);
+
+        if (isSandboxMode)
+        {
+            return string.IsNullOrWhiteSpace(credentials.SellerEmail)
+                ? "cliente@pos.arggonstores.com"
+                : credentials.SellerEmail;
+        }
+
+        return payerEmail
+            ?? (string.IsNullOrWhiteSpace(credentials.SellerEmail) ? "cliente@pos.arggonstores.com" : credentials.SellerEmail);
+    }
+
+    private string BuildWebhookUrl(Guid storeId)
+    {
+        return $"{ResolveApiBaseUrl()}/api/webhooks/mercadopago?cliente={storeId}";
     }
 
     private string ResolveApiBaseUrl()
@@ -181,9 +213,9 @@ public class MercadoPagoGateway : IMercadoPagoGateway
             : configuredValue.Trim().TrimEnd('/');
     }
 
-    private string SelectInitPoint(Preference preferenceResponse)
+    private string SelectInitPoint(Preference preferenceResponse, string mode)
     {
-        var isSandboxMode = string.Equals(_posSettings.MercadoPago.Mode, "sandbox", StringComparison.OrdinalIgnoreCase);
+        var isSandboxMode = string.Equals(mode, "sandbox", StringComparison.OrdinalIgnoreCase);
 
         var initPoint = isSandboxMode && !string.IsNullOrWhiteSpace(preferenceResponse.SandboxInitPoint)
             ? preferenceResponse.SandboxInitPoint

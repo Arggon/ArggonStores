@@ -4,6 +4,7 @@ using System.Net.Http.Json;
 using System.Text.Json;
 using ArggonStores.Application.Payments;
 using ArggonStores.Application.Sales;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
@@ -64,6 +65,7 @@ public class CardPaymentControllerTests : IClassFixture<PostgreSqlDatabaseFixtur
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
         await SeedTestDataAsync(context);
+        await SeedStoreCredentialsAsync(context);
 
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {
@@ -377,18 +379,40 @@ public class CardPaymentControllerTests : IClassFixture<PostgreSqlDatabaseFixtur
         await context.SaveChangesAsync();
     }
 
+    private async Task SeedStoreCredentialsAsync(PosDbContext context)
+    {
+        using var scope = _factory.Services.CreateScope();
+        var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
+        var encryptedToken = await protector.EncryptAsync("TEST_ACCESS_TOKEN");
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateMercadoPagoCredentials(
+            enabled: true,
+            accessTokenEncrypted: encryptedToken,
+            publicKey: "TEST_PUBLIC_KEY",
+            webhookSecretEncrypted: null,
+            mode: "prod",
+            collectorId: null,
+            userId: null,
+            refreshTokenEncrypted: null,
+            authorizedAt: DateTime.UtcNow);
+
+        context.StoreSettings.Add(settings);
+        await context.SaveChangesAsync();
+    }
+
     private sealed class StubMercadoPagoGateway : IMercadoPagoGateway
     {
         public MercadoPagoCardPaymentResult? CardPaymentResult { get; set; }
 
         public string GetPublicKey() => "TEST_PUBLIC_KEY";
 
-        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
+        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(Guid storeId, MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
         {
             throw new NotImplementedException();
         }
 
-        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
+        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(Guid storeId, MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(CardPaymentResult ?? throw new InvalidOperationException("CardPaymentResult is not configured for this test."));
         }

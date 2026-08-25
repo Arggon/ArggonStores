@@ -35,4 +35,11 @@ public class StoreSettingsService
         _cache.Remove(QueryKeys.StoreSettings(storeId));
         return _apiClient.PutAsync<StoreSettingsDto>($"/api/stores/{storeId}/settings", request, ct);
     }
+
+    public Task<MercadoPagoOAuthAuthorizationUrlDto> GetMercadoPagoAuthorizationUrlAsync(CancellationToken ct = default)
+    {
+        var storeId = CurrentStoreId ?? throw new InvalidOperationException("Store not found");
+        return _apiClient.GetAsync<MercadoPagoOAuthAuthorizationUrlDto>(
+            $"/api/stores/{storeId}/settings/mercadopago/oauth/authorize", ct);
+    }
 }

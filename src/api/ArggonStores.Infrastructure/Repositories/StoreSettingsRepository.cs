@@ -16,4 +16,17 @@ public class StoreSettingsRepository : Repository<StoreSettings>, IStoreSettings
         return await _context.StoreSettings
             .FirstOrDefaultAsync(ss => ss.StoreId == storeId, cancellationToken);
     }
+
+    public async Task<Guid?> FindStoreIdByMercadoPagoUserAsync(string? userIdentifier, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(userIdentifier))
+        {
+            return null;
+        }
+
+        return await _context.StoreSettings
+            .Where(ss => ss.MercadoPagoUserId == userIdentifier || ss.MercadoPagoCollectorId == userIdentifier)
+            .Select(ss => (Guid?)ss.StoreId)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
 }

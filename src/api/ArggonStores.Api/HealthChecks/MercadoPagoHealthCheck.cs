@@ -1,41 +1,92 @@
-using ArggonStores.Domain.Configuration;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Infrastructure.Data;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 namespace ArggonStores.Api.HealthChecks;
 
+/// <summary>
+/// Per-store aggregate MercadoPago health check. Reports <c>Healthy</c> when no store
+/// has configured MercadoPago credentials (the whole provider behaves as disabled),
+/// <c>Degraded</c> when one or more enabled stores are misconfigured (enabled without a
+/// token, placeholder token, or an undecryptable stored token), and <c>Healthy</c> when
+/// every enabled store is properly configured. A store without credentials never takes
+/// the readiness endpoint down.
+/// </summary>
 public class MercadoPagoHealthCheck : IHealthCheck
 {
-    private readonly PosSettings _posSettings;
+    private readonly IServiceScopeFactory _scopeFactory;
 
-    public MercadoPagoHealthCheck(PosSettings posSettings)
+    public MercadoPagoHealthCheck(IServiceScopeFactory scopeFactory)
     {
-        _posSettings = posSettings;
+        _scopeFactory = scopeFactory;
     }
 
-    public Task<HealthCheckResult> CheckHealthAsync(
+    public async Task<HealthCheckResult> CheckHealthAsync(
         HealthCheckContext context,
         CancellationToken cancellationToken = default)
     {
-        if (!_posSettings.MercadoPago.Enabled)
+        try
         {
-            return Task.FromResult(HealthCheckResult.Healthy("MercadoPago disabled by configuration."));
+            await using var scope = _scopeFactory.CreateAsyncScope();
+            var dbContext = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+            var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
+
+            var enabledStores = await dbContext.StoreSettings
+                .Where(settings => settings.MercadoPagoEnabled == true)
+                .Select(settings => new
+                {
+                    settings.StoreId,
+                    settings.MercadoPagoAccessTokenEncrypted
+                })
+                .ToListAsync(cancellationToken);
+
+            if (enabledStores.Count == 0)
+            {
+                return HealthCheckResult.Healthy("MercadoPago disabled by per-store configuration.");
+            }
+
+            var misconfiguredStores = new List<string>();
+            var configuredCount = 0;
+
+            foreach (var store in enabledStores)
+            {
+                if (string.IsNullOrWhiteSpace(store.MercadoPagoAccessTokenEncrypted))
+                {
+                    misconfiguredStores.Add($"Store {store.StoreId}: enabled but no access token is configured.");
+                    continue;
+                }
+
+                try
+                {
+                    var token = await protector.DecryptAsync(store.MercadoPagoAccessTokenEncrypted, cancellationToken);
+
+                    if (IsPlaceholderValue(token))
+                    {
+                        misconfiguredStores.Add($"Store {store.StoreId}: access token has a placeholder value.");
+                        continue;
+                    }
+
+                    configuredCount++;
+                }
+                catch (Exception)
+                {
+                    misconfiguredStores.Add($"Store {store.StoreId}: stored access token cannot be decrypted.");
+                }
+            }
+
+            if (misconfiguredStores.Count > 0)
+            {
+                return HealthCheckResult.Degraded(
+                    $"MercadoPago is misconfigured for {misconfiguredStores.Count} store(s): {string.Join("; ", misconfiguredStores)}");
+            }
+
+            return HealthCheckResult.Healthy($"MercadoPago is configured for {configuredCount} store(s).");
         }
-
-        var token = MercadoPago.Config.MercadoPagoConfig.AccessToken;
-
-        if (string.IsNullOrWhiteSpace(token))
+        catch (Exception ex)
         {
-            return Task.FromResult(HealthCheckResult.Degraded(
-                "MercadoPago AccessToken is not configured."));
+            return HealthCheckResult.Unhealthy($"MercadoPago health check failed: {ex.Message}");
         }
-
-        if (IsPlaceholderValue(token))
-        {
-            return Task.FromResult(HealthCheckResult.Degraded(
-                "MercadoPago AccessToken has a placeholder value."));
-        }
-
-        return Task.FromResult(HealthCheckResult.Healthy("MercadoPago is configured."));
     }
 
     private static bool IsPlaceholderValue(string value)

@@ -6,6 +6,8 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Application.Payments;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
 using ArggonStores.Shared.Payment;
 using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -53,6 +55,7 @@ public class PaymentPreferenceRateLimitTests : IClassFixture<PostgreSqlDatabaseF
             new AuthenticationHeaderValue("Bearer", GenerateTestToken(CashierUserId, "Cashier", StoreId));
 
         await _fixture.ResetDatabaseAsync();
+        await SeedStoreCredentialsAsync();
     }
 
     public async Task DisposeAsync()
@@ -66,6 +69,32 @@ public class PaymentPreferenceRateLimitTests : IClassFixture<PostgreSqlDatabaseF
         Amount = 100m,
         ExternalReference = $"ext-{index}"
     };
+
+    private async Task SeedStoreCredentialsAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
+        var encryptedToken = await protector.EncryptAsync("TEST_ACCESS_TOKEN");
+
+        await using var context = _fixture.CreateContext();
+        var now = DateTime.UtcNow;
+        context.Stores.Add(new Store(StoreId, "Rate Limit Test Store", "999 Rate St", null, null, null, null, null, null, "rate-limit-test", now));
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateMercadoPagoCredentials(
+            enabled: true,
+            accessTokenEncrypted: encryptedToken,
+            publicKey: "TEST_PUBLIC_KEY",
+            webhookSecretEncrypted: null,
+            mode: "prod",
+            collectorId: null,
+            userId: null,
+            refreshTokenEncrypted: null,
+            authorizedAt: now);
+
+        context.StoreSettings.Add(settings);
+        await context.SaveChangesAsync();
+    }
 
     private static string GenerateTestToken(Guid userId, string role, Guid storeId)
     {
@@ -129,7 +158,7 @@ public class PaymentPreferenceRateLimitTests : IClassFixture<PostgreSqlDatabaseF
     {
         public string GetPublicKey() => "TEST_PUBLIC_KEY";
 
-        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
+        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(Guid storeId, MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(new MercadoPagoPreferenceResult
             {
@@ -138,7 +167,7 @@ public class PaymentPreferenceRateLimitTests : IClassFixture<PostgreSqlDatabaseF
             });
         }
 
-        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
+        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(Guid storeId, MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(new MercadoPagoCardPaymentResult { Success = false, ErrorMessage = "Not implemented." });
         }

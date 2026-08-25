@@ -8,5 +8,5 @@ public sealed class MercadoPagoPaymentDetails
 
 public interface IMercadoPagoPaymentReader
 {
-    Task<MercadoPagoPaymentDetails?> GetPaymentAsync(string paymentId, CancellationToken cancellationToken = default);
+    Task<MercadoPagoPaymentDetails?> GetPaymentAsync(Guid storeId, string paymentId, CancellationToken cancellationToken = default);
 }

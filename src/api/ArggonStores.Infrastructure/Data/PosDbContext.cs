@@ -632,9 +632,54 @@ public class PosDbContext : DbContext
             entity.Property(x => x.UpdatedAt)
                 .IsRequired();
 
-            entity.Property(x => x.RowVersion)
-                .IsRowVersion()
-                .IsConcurrencyToken();
+            // Optimistic concurrency via the PostgreSQL `xmin` system column (the same
+            // pattern as EcommerceCart/CashShift, issue #211): the database bumps the token
+            // on every row write, so a stale token makes the guarded UPDATE match 0 rows and
+            // EF raises DbUpdateConcurrencyException -> Error.Conflict in StoreSettingsService.
+            entity.Property(x => x.Version)
+                .IsRowVersion();
+
+            // MercadoPago per-store credentials (all nullable until a Manager configures them).
+            entity.Property(x => x.MercadoPagoEnabled)
+                .IsRequired(false);
+
+            entity.Property(x => x.MercadoPagoAccessTokenEncrypted)
+                .IsRequired(false)
+                .HasMaxLength(2000);
+
+            entity.Property(x => x.MercadoPagoPublicKey)
+                .IsRequired(false)
+                .HasMaxLength(500);
+
+            entity.Property(x => x.MercadoPagoWebhookSecretEncrypted)
+                .IsRequired(false)
+                .HasMaxLength(2000);
+
+            entity.Property(x => x.MercadoPagoMode)
+                .IsRequired(false)
+                .HasMaxLength(20);
+
+            entity.Property(x => x.MercadoPagoCollectorId)
+                .IsRequired(false)
+                .HasMaxLength(100);
+
+            entity.Property(x => x.MercadoPagoUserId)
+                .IsRequired(false)
+                .HasMaxLength(100);
+
+            entity.Property(x => x.MercadoPagoRefreshTokenEncrypted)
+                .IsRequired(false)
+                .HasMaxLength(2000);
+
+            entity.Property(x => x.MercadoPagoSellerEmail)
+                .IsRequired(false)
+                .HasMaxLength(320);
+
+            entity.Property(x => x.MercadoPagoUpdatedAt)
+                .IsRequired(false);
+
+            entity.Property(x => x.MercadoPagoAuthorizedAt)
+                .IsRequired(false);
 
             entity.HasIndex(x => x.StoreId)
                 .IsUnique();
@@ -811,12 +856,14 @@ public class PosDbContext : DbContext
             entity.Property(we => we.LastError)
                 .IsRequired(false);
 
-            // insert-first dedup gate (design D2): duplicates rejected atomically
-            entity.HasIndex(we => new { we.Provider, we.ProviderReference })
+            // insert-first dedup gate (design D4): per-store uniqueness so the same
+            // provider reference for two different stores never collides
+            entity.HasIndex(we => new { we.Provider, we.StoreId, we.ProviderReference })
                 .IsUnique();
 
-            // partial index for the claim query — only Pending rows carry a retry deadline
-            entity.HasIndex(we => we.NextRetryAt)
+            // partial index for the claim query — only Pending rows carry a retry deadline,
+            // scoped per store to match the store-centric dedup semantics
+            entity.HasIndex(we => new { we.StoreId, we.NextRetryAt })
                 .HasFilter("\"Status\" = 0");
         });
     }

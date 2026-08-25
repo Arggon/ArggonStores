@@ -5,7 +5,6 @@ using System.Text;
 using System.Text.Json;
 using ArggonStores.Api.Controllers;
 using ArggonStores.Domain.Abstractions;
-using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
@@ -14,9 +13,9 @@ using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Moq;
 
 namespace ArggonStores.Tests.Controllers;
 
@@ -27,16 +26,24 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     private HttpClient _client = null!;
 
     private const string TestWebhookSecret = "test_webhook_secret_key_123";
+    private const string TestAccessToken = "TEST_ACCESS_TOKEN";
+    private const string TestUserId = "987654321";
+    private const string TestCollectorId = "123456789";
+
+    private const string StoreBWebhookSecret = "store_b_webhook_secret_456";
+    private const string StoreBAccessToken = "TEST_ACCESS_TOKEN_B";
+    private const string StoreBUserId = "555666777";
 
     private static readonly Guid OrderId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid StoreId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
+    private static readonly Guid StoreBId = Guid.Parse("b0b0b0b0-b0b0-b0b0-b0b0-b0b0b0b0b0b0");
     private static readonly Guid ProductId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
     private static readonly Guid CategoryId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
 
     public MercadoPagoWebhookTests(PostgreSqlDatabaseFixture<MercadoPagoWebhookTests> fixture)
     {
         _fixture = fixture;
-        _factory = new MercadoPagoWebhookTestFactory(fixture.ConnectionString, TestWebhookSecret);
+        _factory = new MercadoPagoWebhookTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
@@ -46,6 +53,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
         await SeedTestDataAsync(context);
+        await SeedStoreCredentialsAsync();
     }
 
     public async Task DisposeAsync()
@@ -55,22 +63,30 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     }
 
     [Fact]
-    public async Task Webhook_WithoutWebhookSecret_Returns503()
+    public async Task Webhook_ForUnconfiguredStore_Returns503NoEvent()
     {
-        using var factoryWithoutSecret = new IntegrationTestFactory(_fixture.ConnectionString);
+        var unconfiguredStoreId = Guid.NewGuid();
+        var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"12345\"}}";
 
-        using var client = factoryWithoutSecret.CreateClient();
-        var body = new StringContent("{}", Encoding.UTF8, "application/json");
-        var response = await client.PostAsync("/api/webhooks/mercadopago", body);
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=12345&cliente={unconfiguredStoreId}");
+        request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        request.Headers.Add("x-signature", "ts=1234567890,v1=somesignature");
+        request.Headers.Add("x-request-id", "req-123");
+
+        var response = await _client.SendAsync(request);
 
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        Assert.Equal(0, await context.WebhookEvents.CountAsync());
     }
 
     [Fact]
     public async Task Webhook_WithoutSignature_Returns403()
     {
         var body = new StringContent("{}", Encoding.UTF8, "application/json");
-        var response = await _client.PostAsync("/api/webhooks/mercadopago", body);
+        var response = await _client.PostAsync($"/api/webhooks/mercadopago?cliente={StoreId}", body);
 
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
@@ -78,7 +94,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     [Fact]
     public async Task Webhook_WithInvalidSignature_Returns403()
     {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago?data.id=12345");
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=12345&cliente={StoreId}");
         request.Content = new StringContent("{\"topic\":\"payment\"}", Encoding.UTF8, "application/json");
         request.Headers.Add("x-signature", "ts=1234567890,v1=invalidsignature");
         request.Headers.Add("x-request-id", "req-123");
@@ -94,7 +110,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         var body = "{\"topic\":\"payment\",\"action\":\"payment.refunded\",\"data\":{\"id\":\"12345\"}}";
         var (ts, signature) = ComputeSignature(body, dataId: "12345");
 
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago?data.id=12345");
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=12345&cliente={StoreId}");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         request.Headers.Add("x-signature", $"ts={ts},v1={signature}");
         request.Headers.Add("x-request-id", "req-123");
@@ -110,7 +126,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"12345\"}}";
         var (ts, signature) = ComputeSignature(body, dataId: null);
 
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago");
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?cliente={StoreId}");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         request.Headers.Add("x-signature", $"ts={ts},v1={signature}");
         request.Headers.Add("x-request-id", "req-123");
@@ -121,12 +137,12 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     }
 
     [Fact]
-    public async Task Webhook_WithValidSignatureAndNotification_Returns200AndPersistsWebhookEvent()
+    public async Task Webhook_WithValidSignatureAndNotification_Returns200AndPersistsWebhookEventWithStoreId()
     {
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"54321\"}}";
         var (ts, signature) = ComputeSignature(body);
 
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago?data.id=54321");
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
         request.Content = new StringContent(body, Encoding.UTF8, "application/json");
         request.Headers.Add("x-signature", $"ts={ts},v1={signature}");
         request.Headers.Add("x-request-id", "req-123");
@@ -142,7 +158,66 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         var webhookEvent = Assert.Single(webhookEvents);
         Assert.Equal("MercadoPago", webhookEvent.Provider);
         Assert.Equal("54321", webhookEvent.ProviderReference);
+        Assert.Equal(StoreId, webhookEvent.StoreId);
         Assert.Equal(WebhookEventStatus.Pending, webhookEvent.Status);
+    }
+
+    [Fact]
+    public async Task Webhook_StoreResolvedFromUserIdFallback_Returns200AndPersistsWithStoreId()
+    {
+        var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"778899\"},\"user_id\":\"987654321\"}";
+        var (ts, signature) = ComputeSignature(body, dataId: "778899");
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago?data.id=778899");
+        request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        request.Headers.Add("x-signature", $"ts={ts},v1={signature}");
+        request.Headers.Add("x-request-id", "req-123");
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var webhookEvent = await context.WebhookEvents.SingleAsync();
+        Assert.Equal(StoreId, webhookEvent.StoreId);
+        Assert.Equal("778899", webhookEvent.ProviderReference);
+    }
+
+    [Fact]
+    public async Task Webhook_ResolvedStore_SignatureWithDifferentSecret_Returns403()
+    {
+        var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"112233\"},\"user_id\":\"987654321\"}";
+        var (ts, signature) = ComputeSignature(body, dataId: "112233", secret: "wrong_store_secret");
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago?data.id=112233");
+        request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        request.Headers.Add("x-signature", $"ts={ts},v1={signature}");
+        request.Headers.Add("x-request-id", "req-123");
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        Assert.Equal(0, await context.WebhookEvents.CountAsync());
+    }
+
+    [Fact]
+    public async Task Webhook_UnknownUserIdFallback_Returns503()
+    {
+        var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"445566\"},\"user_id\":\"999999999\"}";
+        var (ts, signature) = ComputeSignature(body, dataId: "445566");
+
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago?data.id=445566");
+        request.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        request.Headers.Add("x-signature", $"ts={ts},v1={signature}");
+        request.Headers.Add("x-request-id", "req-123");
+
+        var response = await _client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
     }
 
     [Fact]
@@ -153,7 +228,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"54321\"}}";
             var (ts, signature) = ComputeSignature(body);
 
-            var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago?data.id=54321");
+            var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
             request.Content = new StringContent(body, Encoding.UTF8, "application/json");
             request.Headers.Add("x-signature", $"ts={ts},v1={signature}");
             request.Headers.Add("x-request-id", "req-123");
@@ -172,6 +247,51 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     }
 
     [Fact]
+    public async Task Webhook_SamePaymentReferenceForTwoStores_CreatesOneRowPerStore()
+    {
+        const string paymentReference = "889900";
+
+        // Deliver the same payment reference to Store A, signed with Store A's secret.
+        var bodyA = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"889900\"}}";
+        var (tsA, signatureA) = ComputeSignature(bodyA, dataId: paymentReference, secret: TestWebhookSecret);
+
+        var requestA = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id={paymentReference}&cliente={StoreId}");
+        requestA.Content = new StringContent(bodyA, Encoding.UTF8, "application/json");
+        requestA.Headers.Add("x-signature", $"ts={tsA},v1={signatureA}");
+        requestA.Headers.Add("x-request-id", "req-123");
+
+        var responseA = await _client.SendAsync(requestA);
+        Assert.Equal(HttpStatusCode.OK, responseA.StatusCode);
+
+        // Deliver the same reference to Store B, signed with Store B's secret.
+        var bodyB = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"889900\"}}";
+        var (tsB, signatureB) = ComputeSignature(bodyB, dataId: paymentReference, secret: StoreBWebhookSecret);
+
+        var requestB = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id={paymentReference}&cliente={StoreBId}");
+        requestB.Content = new StringContent(bodyB, Encoding.UTF8, "application/json");
+        requestB.Headers.Add("x-signature", $"ts={tsB},v1={signatureB}");
+        requestB.Headers.Add("x-request-id", "req-123");
+
+        var responseB = await _client.SendAsync(requestB);
+        Assert.Equal(HttpStatusCode.OK, responseB.StatusCode);
+
+        // Dedup is per (StoreId, Provider, ProviderReference): same reference for two
+        // different stores creates two inbox rows.
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var events = await context.WebhookEvents
+            .Where(we => we.ProviderReference == paymentReference)
+            .OrderBy(we => we.StoreId)
+            .ToListAsync();
+
+        Assert.Equal(2, events.Count);
+        Assert.Equal(
+            new Guid?[] { StoreId, StoreBId }.OrderBy(id => id),
+            events.Select(e => e.StoreId).OrderBy(id => id));
+        Assert.All(events, e => Assert.Equal(WebhookEventStatus.Pending, e.Status));
+    }
+
+    [Fact]
     public async Task Webhook_ConcurrentSignedNotifications_AllRespondQuicklyWithinTimeoutBudget()
     {
         const int concurrentRequests = 10;
@@ -182,7 +302,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
                 var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"54321\"}}";
                 var (ts, signature) = ComputeSignature(body);
 
-                var request = new HttpRequestMessage(HttpMethod.Post, "/api/webhooks/mercadopago?data.id=54321");
+                var request = new HttpRequestMessage(HttpMethod.Post, $"/api/webhooks/mercadopago?data.id=54321&cliente={StoreId}");
                 request.Content = new StringContent(body, Encoding.UTF8, "application/json");
                 request.Headers.Add("x-signature", $"ts={ts},v1={signature}");
                 request.Headers.Add("x-request-id", "req-123");
@@ -209,16 +329,22 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
     [Fact]
     public async Task Receive_WhenRepositoryThrows_PropagatesException()
     {
+        var resolver = new Mock<IStoreMercadoPagoResolver>();
+        resolver.Setup(r => r.ResolveAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StoreMercadoPagoCredentials
+            {
+                AccessToken = TestAccessToken,
+                PublicKey = "TEST_PUBLIC_KEY",
+                WebhookSecret = TestWebhookSecret,
+                Mode = "sandbox",
+                CollectorId = TestCollectorId,
+                UserId = TestUserId
+            });
+
         var controller = new MercadoPagoWebhookController(
             new ThrowingWebhookEventRepository(),
-            new PosSettings
-            {
-                MercadoPago = new PosSettings.MercadoPagoSettings
-                {
-                    Enabled = true,
-                    WebhookSecret = TestWebhookSecret
-                }
-            },
+            resolver.Object,
+            new Mock<IStoreSettingsRepository>().Object,
             NullLogger<MercadoPagoWebhookController>.Instance);
 
         var body = "{\"topic\":\"payment\",\"action\":\"payment.created\",\"data\":{\"id\":\"99999\"}}";
@@ -230,13 +356,13 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         httpContext.Request.ContentType = "application/json";
         httpContext.Request.Headers["x-signature"] = $"ts={ts},v1={signature}";
         httpContext.Request.Headers["x-request-id"] = "req-123";
-        httpContext.Request.QueryString = new QueryString("?data.id=99999");
+        httpContext.Request.QueryString = new QueryString($"?data.id=99999&cliente={StoreId}");
         controller.ControllerContext = new ControllerContext { HttpContext = httpContext };
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => controller.Receive());
     }
 
-    private (string ts, string signature) ComputeSignature(string rawBody, string? dataId = "54321")
+    private (string ts, string signature) ComputeSignature(string rawBody, string? dataId = "54321", string secret = TestWebhookSecret)
     {
         var ts = DateTimeOffset.UtcNow.ToUnixTimeSeconds().ToString();
         var requestId = "req-123";
@@ -249,11 +375,45 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
         var manifest = string.Join(';', parts) + ";";
 
-        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(TestWebhookSecret));
+        using var hmac = new HMACSHA256(Encoding.UTF8.GetBytes(secret));
         var signature = Convert.ToHexString(hmac.ComputeHash(Encoding.UTF8.GetBytes(manifest)))
             .ToLowerInvariant();
 
         return (ts, signature);
+    }
+
+    private async Task SeedStoreCredentialsAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateMercadoPagoCredentials(
+            enabled: true,
+            accessTokenEncrypted: await protector.EncryptAsync(TestAccessToken),
+            publicKey: "TEST_PUBLIC_KEY",
+            webhookSecretEncrypted: await protector.EncryptAsync(TestWebhookSecret),
+            mode: "sandbox",
+            collectorId: TestCollectorId,
+            userId: TestUserId,
+            refreshTokenEncrypted: null);
+
+        context.StoreSettings.Add(settings);
+
+        var storeBSettings = new StoreSettings(Guid.NewGuid(), StoreBId);
+        storeBSettings.UpdateMercadoPagoCredentials(
+            enabled: true,
+            accessTokenEncrypted: await protector.EncryptAsync(StoreBAccessToken),
+            publicKey: "TEST_PUBLIC_KEY_B",
+            webhookSecretEncrypted: await protector.EncryptAsync(StoreBWebhookSecret),
+            mode: "sandbox",
+            collectorId: null,
+            userId: StoreBUserId,
+            refreshTokenEncrypted: null);
+
+        context.StoreSettings.Add(storeBSettings);
+        await context.SaveChangesAsync();
     }
 
     private static async Task SeedTestDataAsync(PosDbContext context)
@@ -262,6 +422,9 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
 
         var store = new Store(StoreId, "Webhook Test Store", "321 Webhook Ave", null, null, null, null, null, null, "webhook-test", now);
         await context.Stores.AddAsync(store);
+
+        var storeB = new Store(StoreBId, "Webhook Test Store B", "654 Webhook Ave", null, null, null, null, null, null, "webhook-test-b", now);
+        await context.Stores.AddAsync(storeB);
 
         await context.Categories.AddAsync(new Category { Id = CategoryId, Name = "Webhook Test Category" });
 
@@ -303,21 +466,12 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
         }
     }
 
-    private sealed class MercadoPagoWebhookTestFactory(string connectionString, string webhookSecret)
+    private sealed class MercadoPagoWebhookTestFactory(string connectionString)
         : IntegrationTestFactory(connectionString)
     {
         protected override void ConfigureWebHost(IWebHostBuilder builder)
         {
             base.ConfigureWebHost(builder);
-
-            builder.ConfigureAppConfiguration((_, config) =>
-            {
-                config.AddInMemoryCollection(new Dictionary<string, string?>
-                {
-                    ["PosSettings:MercadoPago:AccessToken"] = "TEST_ACCESS_TOKEN",
-                    ["PosSettings:MercadoPago:WebhookSecret"] = webhookSecret
-                });
-            });
 
             builder.ConfigureServices(services =>
             {

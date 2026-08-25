@@ -878,20 +878,61 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<bool>("RequireIndependentApprover")
+                    b.Property<string>("MercadoPagoAccessTokenEncrypted")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<DateTime?>("MercadoPagoAuthorizedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MercadoPagoCollectorId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<bool?>("MercadoPagoEnabled")
                         .HasColumnType("boolean");
 
-                    b.Property<byte[]>("RowVersion")
-                        .IsConcurrencyToken()
-                        .IsRequired()
-                        .ValueGeneratedOnAddOrUpdate()
-                        .HasColumnType("bytea");
+                    b.Property<string>("MercadoPagoMode")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<string>("MercadoPagoPublicKey")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<string>("MercadoPagoRefreshTokenEncrypted")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<string>("MercadoPagoSellerEmail")
+                        .HasMaxLength(320)
+                        .HasColumnType("character varying(320)");
+
+                    b.Property<DateTime?>("MercadoPagoUpdatedAt")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("MercadoPagoUserId")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("MercadoPagoWebhookSecretEncrypted")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)");
+
+                    b.Property<bool>("RequireIndependentApprover")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("StoreId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<uint>("Version")
+                        .IsConcurrencyToken()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("xid")
+                        .HasColumnName("xmin");
 
                     b.HasKey("Id");
 
@@ -986,15 +1027,18 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
+                    b.Property<Guid?>("StoreId")
+                        .HasColumnType("uuid");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("timestamp with time zone");
 
                     b.HasKey("Id");
 
-                    b.HasIndex("NextRetryAt")
+                    b.HasIndex("StoreId", "NextRetryAt")
                         .HasFilter("\"Status\" = 0");
 
-                    b.HasIndex("Provider", "ProviderReference")
+                    b.HasIndex("Provider", "StoreId", "ProviderReference")
                         .IsUnique();
 
                     b.ToTable("WebhookEvents", (string)null);

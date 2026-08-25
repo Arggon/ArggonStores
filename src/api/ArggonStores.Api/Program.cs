@@ -192,24 +192,39 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
+builder.Services.Configure<ArggonStores.Domain.Configuration.MercadoPagoApplicationSettings>(
+    builder.Configuration.GetSection("MercadoPagoApplication"));
+var mercadopagoFallbackEnabled = builder.Configuration.GetValue<bool>("PosSettings:MercadoPago:FallbackEnabled", false);
+
 builder.Services.AddSingleton(sp =>
 {
     var posSettings = sp.GetRequiredService<IOptions<PosSettings>>().Value;
-    var mercadoPagoSection = builder.Configuration.GetSection("PosSettings:MercadoPago");
-    var envAccessToken = Environment.GetEnvironmentVariable("MERCADOPAGO_ACCESS_TOKEN")
-        ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__AccessToken");
-    var envPublicKey = Environment.GetEnvironmentVariable("MERCADOPAGO_PUBLIC_KEY")
-        ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__PublicKey");
+
+    // The deprecated global PosSettings.MercadoPago block is only honored as an explicit
+    // rollback fallback (design D6). In per-store mode the env-var credentials are not
+    // injected into the global block; store credentials come from StoreSettings.
+    if (mercadopagoFallbackEnabled)
+    {
+        var envAccessToken = Environment.GetEnvironmentVariable("MERCADOPAGO_ACCESS_TOKEN")
+            ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__AccessToken");
+        var envPublicKey = Environment.GetEnvironmentVariable("MERCADOPAGO_PUBLIC_KEY")
+            ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__PublicKey");
+        if (!string.IsNullOrWhiteSpace(envAccessToken))
+            posSettings.MercadoPago.AccessToken = envAccessToken;
+        if (!string.IsNullOrWhiteSpace(envPublicKey))
+            posSettings.MercadoPago.PublicKey = envPublicKey;
+    }
+
+    // The webhook secret is application-level (the signature MercadoPago attaches to
+    // every marketplace notification), so it is always fed from configuration — in
+    // per-store mode it is the fallback for stores that have no per-store secret.
     var envWebhookSecret = Environment.GetEnvironmentVariable("MERCADOPAGO_WEBHOOK_SECRET")
         ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__WebhookSecret");
-    var envApiBaseUrl = Environment.GetEnvironmentVariable("ARGGONSTORES_API_BASE_URL")
-        ?? Environment.GetEnvironmentVariable("PosSettings__ApiBaseUrl");
-    if (!string.IsNullOrWhiteSpace(envAccessToken))
-        posSettings.MercadoPago.AccessToken = envAccessToken;
-    if (!string.IsNullOrWhiteSpace(envPublicKey))
-        posSettings.MercadoPago.PublicKey = envPublicKey;
     if (!string.IsNullOrWhiteSpace(envWebhookSecret))
         posSettings.MercadoPago.WebhookSecret = envWebhookSecret;
+
+    var envApiBaseUrl = Environment.GetEnvironmentVariable("ARGGONSTORES_API_BASE_URL")
+        ?? Environment.GetEnvironmentVariable("PosSettings__ApiBaseUrl");
     if (!string.IsNullOrWhiteSpace(envApiBaseUrl))
         posSettings.ApiBaseUrl = envApiBaseUrl;
     return posSettings;
@@ -300,6 +315,14 @@ builder.Services.AddAuthorization();
 
 builder.Services.AddHostedService<RefreshTokenCleanupService>();
 
+var oauthRefreshSection = builder.Configuration.GetSection("OAuthTokenRefresh");
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService>>(),
+    initialDelay: TimeSpan.FromSeconds(oauthRefreshSection.GetValue("InitialDelaySeconds", 60)),
+    period: TimeSpan.FromSeconds(oauthRefreshSection.GetValue("RefreshIntervalSeconds", 3600)),
+    refreshBeforeDays: oauthRefreshSection.GetValue("RefreshBeforeDays", 150)));
+
 var webhookWorkerSection = builder.Configuration.GetSection("WebhookWorker");
 builder.Services.AddHostedService(sp => new WebhookEventProcessingService(
     sp.GetRequiredService<IServiceScopeFactory>(),
@@ -350,9 +373,14 @@ var mercadoPagoAccessToken = !string.IsNullOrWhiteSpace(envAccessToken) ? envAcc
 var mercadoPagoPublicKey = !string.IsNullOrWhiteSpace(envPublicKey) ? envPublicKey : configPublicKey;
 var mercadoPagoWebhookSecret = !string.IsNullOrWhiteSpace(envWebhookSecret) ? envWebhookSecret : configWebhookSecret;
 
-// Validate MercadoPago configuration - fail fast in production
+// Validate MercadoPago configuration - fail fast in production. The deprecated global
+// PosSettings.MercadoPago block is validated and fed to the global static
+// MercadoPagoConfig.AccessToken only when the rollback fallback flag is enabled
+// (design D6). In per-store mode the global block is not read for payment runtime, so no
+// global credentials are required and the static is never mutated.
 var isProduction = !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing");
-var isMercadoPagoEnabled = builder.Configuration.GetValue<bool>("PosSettings:MercadoPago:Enabled", true);
+var isMercadoPagoEnabled = mercadopagoFallbackEnabled
+    && builder.Configuration.GetValue<bool>("PosSettings:MercadoPago:Enabled", true);
 
 if (isMercadoPagoEnabled)
 {

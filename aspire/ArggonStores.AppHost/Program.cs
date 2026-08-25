@@ -5,14 +5,43 @@ var builder = DistributedApplication.CreateBuilder(args);
 
 // ═══════════════════════════════════════════
 // Parameters (secrets and seed config, supplied at deploy time)
-// Env-var keys (Jwt__Secret, SEED_*, PosSettings__MercadoPago__*) are mapped
+// Env-var keys (Jwt__Secret, SEED_*, MercadoPagoApplication__*, ...) are mapped
 // onto these parameters via WithEnvironment(...)
 // ═══════════════════════════════════════════
 var jwtSecret = builder.AddParameter("jwt-secret", secret: true);
-var mercadopagoAccessToken = builder.AddParameter("mercadopago-access-token", secret: true);
-var mercadopagoPublicKey = builder.AddParameter("mercadopago-public-key", secret: true);
+// Platform-wide MercadoPago marketplace application credentials for the OAuth
+// onboarding flow (design D2). Supplied at deploy time / via AppHost user-secrets
+// (Parameters:mercadopago-client-id, ...); empty placeholders do not block startup.
+var mercadopagoClientId = builder.AddParameter("mercadopago-client-id", secret: true);
+var mercadopagoClientSecret = builder.AddParameter("mercadopago-client-secret", secret: true);
+var mercadopagoRedirectUri = builder.AddParameter("mercadopago-redirect-uri");
+var mercadopagoPlatformAccessToken = builder.AddParameter("mercadopago-platform-access-token", secret: true);
+// Application-level webhook secret (Tus integraciones → Webhooks → Configurar
+// notificaciones): signs every marketplace notification, so it is platform-wide and is
+// the fallback for stores without a per-store secret. Optional in dev (empty = webhook
+// signature validation disabled); required in production.
 var mercadopagoWebhookSecret = builder.AddParameter("mercadopago-webhook-secret", secret: true);
-var mercadopagoEnabled = builder.AddParameter("mercadopago-enabled");
+// Rollback flag (design D6, Migration Plan step 6): the global
+// PosSettings__MercadoPago__* credential parameters were removed from the payment
+// runtime (per-store credentials via IStoreMercadoPagoResolver are the only path by
+// default). Set mercadopago-global-fallback to true to fall back to the deprecated
+// global PosSettings.MercadoPago block (re-injecting the credential env vars) while
+// per-store rollout is incomplete. Defaults to false.
+var mercadopagoGlobalFallback = builder.AddParameter("mercadopago-global-fallback");
+// Data Protection key-ring persistence (design Risk 1): ACA containers have an
+// ephemeral filesystem, so the IStoreCredentialProtector key ring is persisted to an
+// Azure Blob Storage URI and encrypted with an Azure Key Vault key. Both parameters
+// are OPTIONAL and only needed for ACA/deploy: the API already falls back to the
+// default in-memory/file-system key ring (no Azure dependency) when the
+// DataProtection:* env vars are empty. Aspire treats an empty parameter value as
+// "not configured" and the dashboard prompts for it, so when the value is unset here
+// no parameter is added and no env var is injected — no prompt in dev.
+var dataProtectionBlobUri = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:dataprotection-blob-uri"])
+    ? builder.AddParameter("dataprotection-blob-uri")
+    : null;
+var dataProtectionKeyVaultKeyId = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:dataprotection-keyvault-key-id"])
+    ? builder.AddParameter("dataprotection-keyvault-key-id")
+    : null;
 var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: true);
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
@@ -25,6 +54,17 @@ var dbSeedData = builder.AddParameter("db-seeddata");
 // Dev value lives in AppHost user-secrets (Parameters:pos-origin); production
 // is supplied at deploy time via Parameters__pos_origin=...
 var posOrigin = builder.AddParameter("pos-origin");
+// Absolute POS SPA URL for the OAuth callback redirect. The parameter is a bare
+// host:port (localhost:8080 in dev, SWA hostname in prod), so the scheme is
+// derived from the environment: http in Development, https elsewhere.
+var posScheme = builder.Environment.EnvironmentName == "Development" ? "http" : "https";
+// UseTestToken is always false: OAuth must return the credentials of the seller that
+// authorized, not the app's. test_token=true would hand back the app owner's sandbox
+// token (design D2 amendment regression), which mixes a real collector with test buyers
+// and produces "Invalid users involved" (145) in sandbox card payments. In dev, linking
+// a MercadoPago test seller account (logged in as such) already yields sandbox
+// credentials through the standard SDK path, so no test_token override is needed.
+var mercadopagoUseTestToken = "false";
 
 // ═══════════════════════════════════════════
 // Database
@@ -64,11 +104,31 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     .WithEnvironment("SEED_DEFAULT_ROLE", seedDefaultRole)
     .WithEnvironment("Database__AutoMigrate", dbAutoMigrate)
     .WithEnvironment("Database__SeedData", dbSeedData)
-    .WithEnvironment("PosSettings__MercadoPago__AccessToken", mercadopagoAccessToken)
-    .WithEnvironment("PosSettings__MercadoPago__PublicKey", mercadopagoPublicKey)
+    .WithEnvironment("PosSettings__MercadoPago__FallbackEnabled", mercadopagoGlobalFallback)
+    .WithEnvironment("MercadoPagoApplication__ClientId", mercadopagoClientId)
+    .WithEnvironment("MercadoPagoApplication__ClientSecret", mercadopagoClientSecret)
+    .WithEnvironment("MercadoPagoApplication__RedirectUri", mercadopagoRedirectUri)
+    .WithEnvironment("MercadoPagoApplication__AccessToken", mercadopagoPlatformAccessToken)
+    .WithEnvironment("MercadoPagoApplication__UseTestToken", mercadopagoUseTestToken)
     .WithEnvironment("PosSettings__MercadoPago__WebhookSecret", mercadopagoWebhookSecret)
-    .WithEnvironment("PosSettings__MercadoPago__Enabled", mercadopagoEnabled)
+    // The OAuth callback redirects the Manager's browser back to the POS SPA. The
+    // URI must be absolute: a relative path would resolve against the callback host
+    // (the public API tunnel in local dev), not against the POS origin.
+    .WithEnvironment("MercadoPagoApplication__OAuthSuccessRedirectUri", $"{posScheme}://{posOrigin.Resource}/inventory/store-settings")
+    .WithEnvironment("MercadoPagoApplication__OAuthFailureRedirectUri", $"{posScheme}://{posOrigin.Resource}/inventory/store-settings")
     .WithExternalHttpEndpoints();
+
+// Data Protection persistence is optional (only ACA/deploy): inject the env vars only
+// when the corresponding parameter was configured, so local dev never prompts.
+if (dataProtectionBlobUri is not null)
+{
+    api.WithEnvironment("DataProtection__AzureBlobStorage__Uri", dataProtectionBlobUri);
+}
+
+if (dataProtectionKeyVaultKeyId is not null)
+{
+    api.WithEnvironment("DataProtection__AzureKeyVault__KeyIdentifier", dataProtectionKeyVaultKeyId);
+}
 
 // ═══════════════════════════════════════════
 // Blazor WASM POS

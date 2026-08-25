@@ -37,7 +37,8 @@ public class DisabledMercadoPagoTests : IClassFixture<PostgreSqlDatabaseFixture<
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["PosSettings:MercadoPago:Enabled"] = "false"
+                        ["PosSettings:MercadoPago:Enabled"] = "false",
+                        ["PosSettings:MercadoPago:FallbackEnabled"] = "true"
                     });
                 });
             });
@@ -111,9 +112,7 @@ public class DisabledMercadoPagoTests : IClassFixture<PostgreSqlDatabaseFixture<
     [Fact]
     public async Task MercadoPagoConfig_WhenDisabled_Returns200WithEnabledFalse()
     {
-        using var anonymousClient = _factory.CreateClient();
-
-        var response = await anonymousClient.GetAsync("/api/sales/mercadopago-config");
+        var response = await _client.GetAsync("/api/sales/mercadopago-config");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 

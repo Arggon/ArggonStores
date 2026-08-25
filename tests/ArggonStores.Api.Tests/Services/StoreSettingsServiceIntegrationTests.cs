@@ -21,7 +21,16 @@ public class StoreSettingsServiceIntegrationTests : IClassFixture<PostgreSqlData
     }
 
     private static StoreSettingsService CreateService(PosDbContext context)
-        => new(new StoreSettingsRepository(context), new UnitOfWork(context), new NpgsqlDbExceptionInspector(), NullLogger<StoreSettingsService>.Instance);
+        => new(new StoreSettingsRepository(context), new UnitOfWork(context), new NpgsqlDbExceptionInspector(), new TestCredentialProtector(), NullLogger<StoreSettingsService>.Instance);
+
+    private sealed class TestCredentialProtector : IStoreCredentialProtector
+    {
+        public Task<string> EncryptAsync(string plaintext, CancellationToken cancellationToken = default)
+            => Task.FromResult(plaintext);
+
+        public Task<string> DecryptAsync(string encryptedValue, CancellationToken cancellationToken = default)
+            => Task.FromResult(encryptedValue);
+    }
 
     [Fact]
     public async Task GetOrEnsure_WhenNoSettings_CreatesDefaults()
@@ -128,5 +137,43 @@ public class StoreSettingsServiceIntegrationTests : IClassFixture<PostgreSqlData
         await using var verifyContext = _fixture.CreateContext();
         var settings = await verifyContext.StoreSettings.SingleAsync(ss => ss.StoreId == storeId);
         Assert.False(settings.RequireIndependentApprover);
+    }
+
+    [Fact]
+    public async Task Update_StaleRowVersion_ReturnsConflict_AndDoesNotModifyStoredValues()
+    {
+        await _fixture.ResetDatabaseAsync();
+        var storeId = Guid.NewGuid();
+
+        using (var seedContext = _fixture.CreateContext())
+        {
+            seedContext.Stores.Add(new Store(storeId, "Test", "...", null, null, null, null, null, null, "testsub2", DateTime.UtcNow));
+            var settings = new StoreSettings(Guid.NewGuid(), storeId);
+            settings.UpdateRequireIndependentApprover(true);
+            seedContext.StoreSettings.Add(settings);
+            await seedContext.SaveChangesAsync();
+        }
+
+        // Load the row into a first (tracked) context — this captures the original RowVersion.
+        using var staleContext = _fixture.CreateContext();
+        var tracked = await staleContext.StoreSettings.SingleAsync(ss => ss.StoreId == storeId);
+
+        // A concurrent update wins and bumps the row's RowVersion out from under the first context.
+        using (var winningContext = _fixture.CreateContext())
+        {
+            var winner = await winningContext.StoreSettings.SingleAsync(ss => ss.StoreId == storeId);
+            winner.UpdateRequireIndependentApprover(false);
+            await winningContext.SaveChangesAsync();
+        }
+
+        var service = CreateService(staleContext);
+        var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest { RequireIndependentApprover = true });
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
+
+        await using var verifyContext = _fixture.CreateContext();
+        var stored = await verifyContext.StoreSettings.SingleAsync(ss => ss.StoreId == storeId);
+        Assert.False(stored.RequireIndependentApprover);
     }
 }

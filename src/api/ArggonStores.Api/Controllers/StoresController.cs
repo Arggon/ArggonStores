@@ -1,10 +1,12 @@
 using ArggonStores.Api.Extensions;
 using ArggonStores.Api.Filters;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Configuration;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Store;
 using ArggonStores.Application.Inventory;
+using ArggonStores.Application.MercadoPago;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Exceptions;
@@ -12,6 +14,7 @@ using ArggonStores.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -27,6 +30,8 @@ public class StoresController : ControllerBase
     private readonly IStoreProductPriceService _storeProductPriceService;
     private readonly IStockVersionService _stockVersionService;
     private readonly IStoreSettingsService _storeSettingsService;
+    private readonly IMercadoPagoOAuthService _mercadoPagoOAuthService;
+    private readonly IOptions<MercadoPagoApplicationSettings> _mercadoPagoApplicationOptions;
     private readonly ILogger<StoresController> _logger;
 
     public StoresController(
@@ -36,6 +41,8 @@ public class StoresController : ControllerBase
         IStoreProductPriceService storeProductPriceService,
         IStockVersionService stockVersionService,
         IStoreSettingsService storeSettingsService,
+        IMercadoPagoOAuthService mercadoPagoOAuthService,
+        IOptions<MercadoPagoApplicationSettings> mercadoPagoApplicationOptions,
         ILogger<StoresController> logger)
     {
         _storeService = storeService;
@@ -44,6 +51,8 @@ public class StoresController : ControllerBase
         _storeProductPriceService = storeProductPriceService;
         _stockVersionService = stockVersionService;
         _storeSettingsService = storeSettingsService;
+        _mercadoPagoOAuthService = mercadoPagoOAuthService;
+        _mercadoPagoApplicationOptions = mercadoPagoApplicationOptions;
         _logger = logger;
     }
 
@@ -90,6 +99,59 @@ public class StoresController : ControllerBase
             return this.ToActionResult(result.FirstError);
         }
         return Ok(result.Value);
+    }
+
+    [HttpGet("{id:guid}/settings/mercadopago/oauth/authorize")]
+    [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
+    public async Task<ActionResult<MercadoPagoOAuthAuthorizationUrlDto>> GetMercadoPagoAuthorizationUrl(Guid id)
+    {
+        var result = await _mercadoPagoOAuthService.GetAuthorizationUrlAsync(id, HttpContext.RequestAborted);
+        if (result.IsError)
+        {
+            _logger.LogWarning("Error building MercadoPago authorization URL for store {StoreId}: {Error}", id, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
+        }
+        return Ok(result.Value);
+    }
+
+    [HttpGet("settings/mercadopago/oauth/callback")]
+    [AllowAnonymous]
+    public async Task<IActionResult> MercadoPagoOAuthCallback(
+        [FromQuery] string? state,
+        [FromQuery] string? code,
+        [FromQuery] string? error,
+        [FromQuery] string? error_description)
+    {
+        var redirectUri = _mercadoPagoApplicationOptions.Value.OAuthFailureRedirectUri;
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            _logger.LogWarning(
+                "MercadoPago OAuth callback rejected. Error: {Error}, Description: {Description}",
+                error, error_description);
+            return Redirect(AppendQuery(redirectUri, "oauth", "error"));
+        }
+
+        // MercadoPago echoes back the `state` parameter we sent on the authorize
+        // URL; it carries the storeId because the redirect_uri must stay static.
+        if (!Guid.TryParse(state, out var storeId))
+        {
+            _logger.LogWarning(
+                "MercadoPago OAuth callback missing or invalid storeId in state. State: {State}",
+                state);
+            return Redirect(AppendQuery(redirectUri, "oauth", "error"));
+        }
+
+        var result = await _mercadoPagoOAuthService.HandleAuthorizationCallbackAsync(storeId, code ?? string.Empty, HttpContext.RequestAborted);
+        if (result.IsError)
+        {
+            _logger.LogWarning("MercadoPago OAuth callback failed for store {StoreId}: {Error}", storeId, result.FirstError.Description);
+            return Redirect(AppendQuery(redirectUri, "oauth", "error"));
+        }
+
+        redirectUri = _mercadoPagoApplicationOptions.Value.OAuthSuccessRedirectUri;
+        return Redirect(AppendQuery(redirectUri, "oauth", "success"));
     }
 
     [HttpGet("subdomain/{subdomain}")]
@@ -280,5 +342,11 @@ public class StoresController : ControllerBase
     {
         var history = await _storeProductPriceService.GetPriceHistoryAsync(storeId, productId, HttpContext.RequestAborted);
         return Ok(history);
+    }
+
+    private static string AppendQuery(string uri, string key, string value)
+    {
+        var separator = uri.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+        return $"{uri}{separator}{key}={Uri.EscapeDataString(value)}";
     }
 }

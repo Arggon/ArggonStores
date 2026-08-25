@@ -80,6 +80,7 @@ public class StockMutationBumpsVersionTests : IClassFixture<PostgreSqlDatabaseFi
         await _fixture.ResetDatabaseAsync();
         await using var context = _fixture.CreateContext();
         await SeedTestDataAsync(context);
+        await SeedStoreCredentialsAsync();
     }
 
     public async Task DisposeAsync()
@@ -313,6 +314,29 @@ public class StockMutationBumpsVersionTests : IClassFixture<PostgreSqlDatabaseFi
             Status = CashShiftStatus.Open,
             Notes = "Seeded for tests"
         });
+        await context.SaveChangesAsync();
+    }
+
+    private async Task SeedStoreCredentialsAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
+        var encryptedToken = await protector.EncryptAsync("TEST_ACCESS_TOKEN");
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateMercadoPagoCredentials(
+            enabled: true,
+            accessTokenEncrypted: encryptedToken,
+            publicKey: "TEST_PUBLIC_KEY",
+            webhookSecretEncrypted: null,
+            mode: "prod",
+            collectorId: null,
+            userId: null,
+            refreshTokenEncrypted: null,
+            authorizedAt: DateTime.UtcNow);
+
+        context.StoreSettings.Add(settings);
         await context.SaveChangesAsync();
     }
 

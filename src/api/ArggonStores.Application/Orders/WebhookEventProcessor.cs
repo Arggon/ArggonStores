@@ -65,7 +65,14 @@ public class WebhookEventProcessor : IWebhookEventProcessor
             "Fetching MercadoPago payment truth for {ProviderReference}.",
             webhookEvent.ProviderReference);
 
-        var payment = await _paymentReader.GetPaymentAsync(webhookEvent.ProviderReference, cancellationToken);
+        if (webhookEvent.StoreId is not { } storeId)
+        {
+            var reason = "Webhook event has no associated store; cannot resolve MercadoPago credentials.";
+            await MarkFailedPermanentlyAsync(webhookEvent, reason, cancellationToken);
+            return WebhookEventProcessingResult.PermanentFailure(reason);
+        }
+
+        var payment = await _paymentReader.GetPaymentAsync(storeId, webhookEvent.ProviderReference, cancellationToken);
 
         if (payment is null || !TryMapPaymentStatus(payment.Status, out var mappedPaymentStatus))
         {

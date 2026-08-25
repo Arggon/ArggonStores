@@ -4,6 +4,7 @@ using ArggonStores.Api.Filters;
 using ArggonStores.Application.Payments;
 using ArggonStores.Application.Sales;
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
 using ArggonStores.Domain.Configuration;
@@ -22,6 +23,7 @@ public class SalesController : ControllerBase
     private readonly ISaleService _saleService;
     private readonly IPaymentService _paymentService;
     private readonly IReceiptService _receiptService;
+    private readonly IStoreMercadoPagoResolver _mercadoPagoResolver;
     private readonly PosSettings _posSettings;
     private readonly ILogger<SalesController> _logger;
 
@@ -29,12 +31,14 @@ public class SalesController : ControllerBase
         ISaleService saleService,
         IPaymentService paymentService,
         IReceiptService receiptService,
+        IStoreMercadoPagoResolver mercadoPagoResolver,
         PosSettings posSettings,
         ILogger<SalesController> logger)
     {
         _saleService = saleService;
         _paymentService = paymentService;
         _receiptService = receiptService;
+        _mercadoPagoResolver = mercadoPagoResolver;
         _posSettings = posSettings;
         _logger = logger;
     }
@@ -222,7 +226,9 @@ public class SalesController : ControllerBase
     [HttpPost("card-payment")]
     public async Task<ActionResult<CardPaymentResponse>> ProcessCardPayment([FromBody] CardPaymentRequest request)
     {
-        if (!_posSettings.MercadoPago.Enabled)
+        // The global PosSettings.MercadoPago block only gates payments behind the rollback
+        // fallback flag (design D6); in per-store mode availability is resolved per store.
+        if (_posSettings.MercadoPago.FallbackEnabled && !_posSettings.MercadoPago.Enabled)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
         }
@@ -237,9 +243,20 @@ public class SalesController : ControllerBase
             return Unauthorized();
         }
 
+        // Per-store availability (spec pos-mercadopago-availability): a store without
+        // configured credentials behaves exactly as MercadoPago disabled. The resolver
+        // returns null when the store has no per-store credentials and the global fallback
+        // does not apply, so the request is rejected before any SDK call is made.
+        var credentials = await _mercadoPagoResolver.ResolveAsync(storeId.Value, HttpContext.RequestAborted);
+        if (credentials is null)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
+        }
+
         var externalRef = request.ExternalId == Guid.Empty ? Guid.NewGuid().ToString() : request.ExternalId.ToString();
 
         var (success, paymentId, statusDetail, errorMessage) = await _paymentService.ProcessCardPaymentAsync(
+            storeId.Value,
             request.Token,
             request.PaymentMethodId,
             request.Installments,
@@ -319,7 +336,9 @@ public class SalesController : ControllerBase
     [EnableRateLimiting("PaymentPreferencePolicy")]
     public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference([FromBody] PaymentPreferenceRequest request)
     {
-        if (!_posSettings.MercadoPago.Enabled)
+        // Global PosSettings.MercadoPago block is honored only behind the rollback fallback
+        // flag (design D6); in per-store mode availability is resolved per store.
+        if (_posSettings.MercadoPago.FallbackEnabled && !_posSettings.MercadoPago.Enabled)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
         }
@@ -330,9 +349,26 @@ public class SalesController : ControllerBase
             return Unauthorized();
         }
 
+        var storeId = User.GetStoreId();
+        if (storeId is null)
+        {
+            return Forbid();
+        }
+
+        // Per-store availability (spec pos-mercadopago-availability): a store without
+        // configured credentials behaves exactly as MercadoPago disabled. The resolver
+        // returns null when the store has no per-store credentials and the global fallback
+        // does not apply, so the request is rejected before any SDK call is made.
+        var credentials = await _mercadoPagoResolver.ResolveAsync(storeId.Value, HttpContext.RequestAborted);
+        if (credentials is null)
+        {
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
+        }
+
         try
         {
             var (initPoint, preferenceId) = await _paymentService.CreatePosPaymentPreferenceAsync(
+                storeId.Value,
                 request.Amount,
                 request.ExternalReference ?? Guid.NewGuid().ToString(),
                 cashierId.Value,
@@ -343,7 +379,7 @@ public class SalesController : ControllerBase
             {
                 InitPoint = initPoint,
                 PreferenceId = preferenceId,
-                PublicKey = _paymentService.GetPublicKey()
+                PublicKey = credentials.PublicKey
             });
         }
         catch (DomainValidationException ex)
@@ -359,13 +395,21 @@ public class SalesController : ControllerBase
     }
 
     [HttpGet("mercadopago-config")]
-    [AllowAnonymous]
-    public ActionResult<MercadoPagoConfig> GetMercadoPagoConfig()
+    [Authorize]
+    public async Task<ActionResult<MercadoPagoConfig>> GetMercadoPagoConfig()
     {
+        var storeId = User.GetStoreId();
+        if (storeId is null)
+        {
+            return Forbid();
+        }
+
+        var credentials = await _mercadoPagoResolver.ResolveAsync(storeId.Value, HttpContext.RequestAborted);
+
         return Ok(new MercadoPagoConfig
         {
-            Enabled = _posSettings.MercadoPago.Enabled,
-            PublicKey = _posSettings.MercadoPago.Enabled ? _paymentService.GetPublicKey() : string.Empty
+            Enabled = credentials is not null,
+            PublicKey = credentials?.PublicKey ?? string.Empty
         });
     }
 }

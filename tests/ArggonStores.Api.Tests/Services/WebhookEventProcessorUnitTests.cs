@@ -41,7 +41,8 @@ public class WebhookEventProcessorUnitTests
             "MercadoPago",
             providerReference,
             "{}",
-            DateTime.UtcNow);
+            DateTime.UtcNow,
+            StoreId);
         webhookEvent.MarkProcessing(DateTime.UtcNow.AddMinutes(5));
         return webhookEvent;
     }
@@ -62,7 +63,7 @@ public class WebhookEventProcessorUnitTests
         var orderId = Guid.NewGuid();
 
         paymentReader
-            .Setup(r => r.GetPaymentAsync(PaymentReference, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildPayment("approved", orderId));
         orderService
             .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
@@ -90,7 +91,7 @@ public class WebhookEventProcessorUnitTests
         var webhookEvent = BuildClaimedWebhookEvent();
 
         paymentReader
-            .Setup(r => r.GetPaymentAsync(PaymentReference, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildPayment(providerStatus, Guid.NewGuid()));
 
         var result = await processor.ProcessAsync(webhookEvent);
@@ -110,7 +111,7 @@ public class WebhookEventProcessorUnitTests
         var webhookEvent = BuildClaimedWebhookEvent();
 
         paymentReader
-            .Setup(r => r.GetPaymentAsync(PaymentReference, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
             .ReturnsAsync((MercadoPagoPaymentDetails?)null);
 
         var result = await processor.ProcessAsync(webhookEvent);
@@ -129,7 +130,7 @@ public class WebhookEventProcessorUnitTests
         var webhookEvent = BuildClaimedWebhookEvent();
 
         paymentReader
-            .Setup(r => r.GetPaymentAsync(PaymentReference, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildPayment("approved", null));
 
         var result = await processor.ProcessAsync(webhookEvent);
@@ -149,7 +150,7 @@ public class WebhookEventProcessorUnitTests
         var orderId = Guid.NewGuid();
 
         paymentReader
-            .Setup(r => r.GetPaymentAsync(PaymentReference, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildPayment("approved", orderId));
         orderService
             .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
@@ -175,7 +176,7 @@ public class WebhookEventProcessorUnitTests
         var webhookEvent = BuildClaimedWebhookEvent();
 
         paymentReader
-            .Setup(r => r.GetPaymentAsync(PaymentReference, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
             .ThrowsAsync(exception);
 
         var result = await processor.ProcessAsync(webhookEvent);
@@ -204,7 +205,7 @@ public class WebhookEventProcessorUnitTests
         var orderId = Guid.NewGuid();
 
         paymentReader
-            .Setup(r => r.GetPaymentAsync(PaymentReference, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildPayment("approved", orderId));
         orderService
             .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
@@ -233,7 +234,7 @@ public class WebhookEventProcessorUnitTests
         var orderId = Guid.NewGuid();
 
         paymentReader
-            .Setup(r => r.GetPaymentAsync(PaymentReference, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildPayment("approved", orderId));
         orderService
             .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
@@ -300,7 +301,7 @@ public class WebhookEventProcessorUnitTests
             .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()))
             .ReturnsAsync(true);
         paymentReader
-            .Setup(r => r.GetPaymentAsync(PaymentReference, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildPayment("approved", orderId));
 
         var firstEvent = BuildClaimedWebhookEvent();

@@ -9,7 +9,7 @@ public class WebhookEvent
     {
     }
 
-    public WebhookEvent(Guid id, string provider, string providerReference, string rawPayload, DateTime createdAt)
+    public WebhookEvent(Guid id, string provider, string providerReference, string rawPayload, DateTime createdAt, Guid? storeId = null)
     {
         if (string.IsNullOrWhiteSpace(provider))
         {
@@ -29,6 +29,7 @@ public class WebhookEvent
         Id = id;
         Provider = provider;
         ProviderReference = providerReference;
+        StoreId = storeId;
         RawPayload = rawPayload;
         Status = WebhookEventStatus.Pending;
         CreatedAt = createdAt;
@@ -37,6 +38,7 @@ public class WebhookEvent
     public Guid Id { get; private set; }
     public string Provider { get; private set; } = string.Empty;
     public string ProviderReference { get; private set; } = string.Empty;
+    public Guid? StoreId { get; private set; }
     public string RawPayload { get; private set; } = string.Empty;
     public WebhookEventStatus Status { get; private set; }
     public int RetryCount { get; private set; }

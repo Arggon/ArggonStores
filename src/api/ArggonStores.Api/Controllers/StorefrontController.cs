@@ -7,13 +7,12 @@ using ArggonStores.Application.Orders;
 using ArggonStores.Application.Payments;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Exceptions;
-using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
-using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -26,7 +25,7 @@ public class StorefrontController : ControllerBase
     private readonly IOrderService _orderService;
     private readonly IPaymentService _paymentService;
     private readonly IStoreService _storeService;
-    private readonly IOptions<PosSettings> _posSettings;
+    private readonly IStoreMercadoPagoResolver _mercadoPagoResolver;
     private readonly ILogger<StorefrontController> _logger;
 
     public StorefrontController(
@@ -35,7 +34,7 @@ public class StorefrontController : ControllerBase
         IOrderService orderService,
         IPaymentService paymentService,
         IStoreService storeService,
-        IOptions<PosSettings> posSettings,
+        IStoreMercadoPagoResolver mercadoPagoResolver,
         ILogger<StorefrontController> logger)
     {
         _productService = productService;
@@ -43,7 +42,7 @@ public class StorefrontController : ControllerBase
         _orderService = orderService;
         _paymentService = paymentService;
         _storeService = storeService;
-        _posSettings = posSettings;
+        _mercadoPagoResolver = mercadoPagoResolver;
         _logger = logger;
     }
 
@@ -336,7 +335,14 @@ public class StorefrontController : ControllerBase
                 "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
                 orderId, !string.IsNullOrWhiteSpace(initPoint), preferenceId);
 
-            return Ok(new { init_point = initPoint, preference_id = preferenceId, public_key = _posSettings.Value.MercadoPago.PublicKey });
+            var storePublicKey = string.Empty;
+            if (order.StoreId is { } storeId)
+            {
+                var credentials = await _mercadoPagoResolver.ResolveAsync(storeId, HttpContext.RequestAborted);
+                storePublicKey = credentials?.PublicKey ?? string.Empty;
+            }
+
+            return Ok(new { init_point = initPoint, preference_id = preferenceId, public_key = storePublicKey });
         }
         catch (DomainValidationException ex)
         {
