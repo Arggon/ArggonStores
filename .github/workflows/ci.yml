@@ -28,7 +28,9 @@ jobs:
         run: dotnet build
 
       - name: Test
-        run: dotnet test --settings coverlet.runsettings
+        run: |
+          dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings
+          dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings
 
       - name: Coverage gate
         run: |
@@ -91,6 +93,47 @@ jobs:
 
       - name: Format
         run: dotnet format ArggonStores.slnx --verify-no-changes --no-restore
+
+  e2e:
+    needs: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Build
+        run: dotnet build
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        continue-on-error: true
+        with:
+          path: ~/.cache/ms-playwright
+          key: ms-playwright-${{ runner.os }}-${{ hashFiles('Directory.Packages.props') }}
+
+      - name: Install Playwright browsers
+        run: pwsh tests/ArggonStores.E2E.Tests/bin/Debug/net10.0/playwright.ps1 install --with-deps chromium
+
+      - name: Pre-pull Postgres image
+        run: docker pull postgres:18.3
+
+      - name: Run E2E tests
+        timeout-minutes: 30
+        run: dotnet test tests/ArggonStores.E2E.Tests --no-build
+
+      - name: Upload Playwright traces
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e-traces
+          path: |
+            tests/ArggonStores.E2E.Tests/**/trace*.zip
+            tests/ArggonStores.E2E.Tests/**/TestResults/**/*
+          if-no-files-found: ignore
 
   deploy:
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'

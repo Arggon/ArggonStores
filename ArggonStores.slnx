@@ -10,4 +10,5 @@
   <Project Path="aspire/ArggonStores.AppHost/AppHost.csproj" />
   <Project Path="tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj" />
   <Project Path="tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj" />
+  <Project Path="tests/ArggonStores.E2E.Tests/ArggonStores.E2E.Tests.csproj" />
 </Solution>
