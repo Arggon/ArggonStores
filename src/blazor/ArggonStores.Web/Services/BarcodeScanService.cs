@@ -6,17 +6,15 @@ using ArggonStores.Web.Services.Abstractions;
 namespace ArggonStores.Web.Services;
 
 /// <summary>
-/// Captures barcode scanner input (keyboard buffer with rapid keypress detection)
-/// and fires events when a barcode is scanned. Physical barcode scanners send
-/// keypresses that look like keyboard input — this service distinguishes them
-/// from normal typing via timing, then calls the backend to look up the product.
+/// Captures barcode scanner input from HID scanners via the JS module in
+/// js/barcode.js. The module listens to global keydown events and distinguishes
+/// scanner bursts (rapid keystrokes terminated by Enter) from normal human
+/// typing using timing heuristics; scans are captured even when focus is on an
+/// input, textarea or contentEditable element.
 ///
-/// Register as Scoped in Program.cs. Subscribe to BarcodeScanned in any page
-/// or component that needs to react to scans.
-///
-/// For the POS page (Checkout.razor / PosLayout), a dedicated JS snippet in
-/// PosLayout already handles barcode scanning and fills the product-search input.
-/// That pattern is kept to avoid interfering with focus management there.
+/// Register as Scoped in Program.cs. Subscribe to <see cref="BarcodeScanned"/>
+/// in any page or component that needs to react to scans;
+/// <see cref="ScanSucceeded"/> fires after each successfully decoded scan.
 /// </summary>
 public class BarcodeScanService : IBarcodeScanService
 {
@@ -37,14 +35,14 @@ public class BarcodeScanService : IBarcodeScanService
         _navigation = navigation;
     }
 
-    public async Task StartListeningAsync(int keyGapMs = 50, int bufferTimeoutMs = 150, CancellationToken ct = default)
+    public async Task StartListeningAsync(int keyGapMs = 50, int bufferTimeoutMs = 150, int dupCooldownMs = 1500, CancellationToken ct = default)
     {
         if (_isListening) return;
 
         try
         {
             _module = await _js.InvokeAsync<IJSObjectReference>("import", ct, "./js/barcode.js");
-            await _module.InvokeVoidAsync("startListening", ct, DotNetObjectReference.Create(this), keyGapMs, bufferTimeoutMs);
+            await _module.InvokeVoidAsync("startListening", ct, DotNetObjectReference.Create(this), keyGapMs, bufferTimeoutMs, dupCooldownMs);
             _isListening = true;
         }
         catch

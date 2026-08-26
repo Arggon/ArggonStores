@@ -49,6 +49,7 @@ public partial class Checkout
     private bool showPaymentModal;
     private bool cardPaymentInProgress;
     private bool isLoadingShift;
+    private bool _isProcessingScan;
     private ProductDto? selectedProduct;
     private SaleResponse? completedSale;
     private CashShiftResponse? currentShift;
@@ -403,6 +404,12 @@ public partial class Checkout
 
     private async void OnBarcodeScanned(object? sender, string barcode)
     {
+        if (_isProcessingScan)
+        {
+            return;
+        }
+
+        _isProcessingScan = true;
         try
         {
             var result = await ProductService.GetProductByBarcodeAsync(barcode);
@@ -430,6 +437,10 @@ public partial class Checkout
         {
             statusMessage = $"Error al buscar producto: {ex.Message}";
             await InvokeAsync(StateHasChanged);
+        }
+        finally
+        {
+            _isProcessingScan = false;
         }
     }
 
