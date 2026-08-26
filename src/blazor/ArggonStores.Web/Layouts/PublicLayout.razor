@@ -16,7 +16,7 @@
         }
 
         <nav class="hidden md:flex items-center gap-2">
-            @if (FeatureFlags.IsMarketplaceEnabled)
+            @if (FeatureFlags.IsMarketplaceEnabled && !_isStoresPage)
             {
                 <a href="/marketplace/stores" class="text-sm text-white/60 hover:text-white transition-colors px-3 py-2">Tiendas</a>
             }
@@ -43,7 +43,7 @@
                     </button>
                 </div>
                 <nav class="flex flex-col gap-1 px-4 py-4">
-                    @if (FeatureFlags.IsMarketplaceEnabled)
+                    @if (FeatureFlags.IsMarketplaceEnabled && !_isStoresPage)
                     {
                         <a href="/marketplace" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Inicio</a>
                         <a href="/marketplace/stores" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Tiendas</a>
@@ -82,7 +82,10 @@
                         @if (FeatureFlags.IsMarketplaceEnabled)
                         {
                             <li><a href="/marketplace" class="text-sm text-white/40 hover:text-white/80 transition-colors">Marketplace</a></li>
-                            <li><a href="/marketplace/stores" class="text-sm text-white/40 hover:text-white/80 transition-colors">Tiendas</a></li>
+                            @if (!_isStoresPage)
+                            {
+                                <li><a href="/marketplace/stores" class="text-sm text-white/40 hover:text-white/80 transition-colors">Tiendas</a></li>
+                            }
                         }
                         <li><a href="/login" class="text-sm text-white/40 hover:text-white/80 transition-colors">Iniciar Sesión</a></li>
                     </ul>
@@ -124,21 +127,27 @@
     private string _drawerAnimation = "animate-drawer-in";
     private string _backdropAnimation = "animate-backdrop-in";
     private bool _isLoginPage;
+    private bool _isStoresPage;
 
     protected override void OnInitialized()
     {
         _isLoginPage = IsLoginPage(Navigation.Uri);
+        _isStoresPage = IsStoresPage(Navigation.Uri);
         Navigation.LocationChanged += OnLocationChanged;
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
     {
         _isLoginPage = IsLoginPage(e.Location);
+        _isStoresPage = IsStoresPage(e.Location);
         StateHasChanged();
     }
 
     private static bool IsLoginPage(string uri) =>
         new Uri(uri).AbsolutePath.TrimEnd('/').Equals("/login", StringComparison.OrdinalIgnoreCase);
+
+    private static bool IsStoresPage(string uri) =>
+        new Uri(uri).AbsolutePath.TrimEnd('/').Equals("/marketplace/stores", StringComparison.OrdinalIgnoreCase);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
