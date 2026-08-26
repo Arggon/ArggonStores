@@ -164,10 +164,10 @@ public class ReceiptService : IReceiptService
                     col.Item().Text(text =>
                     {
                         text.Span("Método de pago: ").Bold().FontSize(7);
-                        text.Span(sale.PaymentMethod ?? "Efectivo").FontSize(7);
+                        text.Span(sale.PaymentMethod.ToString()).FontSize(7);
                     });
 
-                    if (sale.PaymentMethod is null or "Cash" or "Efectivo" or "cash")
+                    if (sale.PaymentMethod == PaymentMethod.Cash)
                     {
                         col.Item().Text(text =>
                         {
@@ -267,11 +267,16 @@ public class ReceiptService : IReceiptService
             changeGiven,
             SaleStatus.Completed,
             DateTime.UtcNow,
-            paymentMethod: request.PaymentMethod ?? "cash");
+            paymentMethod: ParsePaymentMethod(request.PaymentMethod));
         previewSale.Items = saleItems;
 
         return BuildReceiptPdf(previewSale, store);
     }
+
+    private static PaymentMethod ParsePaymentMethod(string? value) =>
+        Enum.TryParse<PaymentMethod>(value, ignoreCase: true, out var parsed)
+            ? parsed
+            : PaymentMethod.Cash;
 
     private static byte[]? GenerateQrCode(string data)
     {

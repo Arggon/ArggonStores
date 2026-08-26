@@ -215,15 +215,15 @@ public partial class Checkout
         statusMessage = $"Error: {error}";
     }
 
-    private async Task CompleteSale(decimal cashTendered)
+    private async Task CompleteSale((decimal CashTendered, string PaymentMethod) payment)
     {
         try
         {
             var request = new CreateSaleRequest
             {
                 ExternalId = Guid.NewGuid(),
-                CashTendered = cashTendered,
-                PaymentMethod = "cash",
+                CashTendered = payment.CashTendered,
+                PaymentMethod = payment.PaymentMethod,
                 Items = CartState.Items.Select(i => new SaleItemRequest
                 {
                     ProductId = i.ProductId,

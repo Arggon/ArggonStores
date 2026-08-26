@@ -146,6 +146,22 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
         return (stats.TotalSales, stats.TotalRevenue, stats.AverageTicket);
     }
 
+    public async Task<List<(PaymentMethod Method, int Count, decimal Revenue)>> GetStatsByPaymentMethodForPeriodAsync(
+        Guid? storeId, DateTime from, DateTime to, CancellationToken cancellationToken = default)
+    {
+        var query = _context.Sales
+            .AsNoTracking()
+            .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= from && s.CreatedAt < to);
+
+        if (storeId.HasValue)
+            query = query.Where(s => s.StoreId == storeId.Value);
+
+        return await query
+            .GroupBy(s => s.PaymentMethod)
+            .Select(g => new ValueTuple<PaymentMethod, int, decimal>(g.Key, g.Count(), g.Sum(s => s.Total)))
+            .ToListAsync(cancellationToken);
+    }
+
     private static DateTime EnsureUtc(DateTime value)
     {
         if (value.Kind == DateTimeKind.Utc)

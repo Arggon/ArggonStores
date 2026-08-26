@@ -95,7 +95,7 @@ public class SalesController : ControllerBase
     }
 
     [HttpGet("stats")]
-    [Authorize(Roles = "Manager")]
+    [Authorize(Roles = "Manager,Cashier")]
     public async Task<ActionResult<SalesStatsResponse>> GetStats()
     {
         var storeId = User.GetStoreId();

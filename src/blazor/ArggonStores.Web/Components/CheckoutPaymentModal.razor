@@ -134,7 +134,7 @@
     public bool CardPaymentEnabled { get; set; }
 
     [Parameter]
-    public EventCallback<decimal> OnComplete { get; set; }
+    public EventCallback<(decimal CashTendered, string PaymentMethod)> OnComplete { get; set; }
 
     [Parameter]
     public EventCallback OnCancel { get; set; }
@@ -236,7 +236,7 @@
         {
             isSubmitting = true;
             errorMsg = null;
-            await OnComplete.InvokeAsync(CashTendered);
+            await OnComplete.InvokeAsync((CashTendered, "Cash"));
         }
         catch (Exception ex)
         {

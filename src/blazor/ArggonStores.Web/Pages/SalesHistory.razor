@@ -123,6 +123,7 @@
                         <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Recibo</th>
                         <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cajero</th>
                         <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
+                        <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Método de pago</th>
                         <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
                         <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Fecha</th>
                         <th class="p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
@@ -138,6 +139,13 @@
                                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @(sale.Status == "Voided" ? "bg-error-container text-error" : "bg-primary/10 text-primary")">
                                     @(sale.Status == "Voided" ? "Anulada" : "Completada")
                                 </span>
+                            </td>
+                            <td class="p-2 lg:p-4 text-sm">
+                                @{
+                                    var methodLabel = PaymentMethodHelper.GetSpanishLabel(sale.PaymentMethod);
+                                    var methodVariant = sale.PaymentMethod?.Equals("Card", StringComparison.OrdinalIgnoreCase) == true ? "secondary" : "primary";
+                                }
+                                <Badge Variant="@methodVariant" Size="sm">@methodLabel</Badge>
                             </td>
                             <td class="p-2 lg:p-4 text-sm font-medium @(sale.Status == "Voided" ? "line-through" : "")">@FormatMoney(sale.Total)</td>
                             <td class="p-2 lg:p-4 text-sm text-on-surface-variant">@FormatCreatedAt(sale.CreatedAt)</td>

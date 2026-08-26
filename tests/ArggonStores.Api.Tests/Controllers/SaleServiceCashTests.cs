@@ -318,7 +318,7 @@ public class SaleServiceCashTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
                 0.10m)
         ];
         sale.CalculateTotals();
-        sale.Complete("cash", 11m);
+        sale.Complete(PaymentMethod.Cash, 11m);
         return sale;
     }
 

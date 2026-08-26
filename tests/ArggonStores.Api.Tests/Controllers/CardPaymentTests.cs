@@ -124,7 +124,7 @@ public class CardPaymentTests : IClassFixture<PostgreSqlDatabaseFixture<CardPaym
         Assert.Equal(12345678L, result.PaymentId);
         Assert.Equal("accredited", result.StatusDetail);
         Assert.Null(result.ErrorMessage);
-        Assert.Equal("card", result.Sale.PaymentMethod);
+        Assert.Equal("Card", result.Sale.PaymentMethod);
     }
 
     [Fact]

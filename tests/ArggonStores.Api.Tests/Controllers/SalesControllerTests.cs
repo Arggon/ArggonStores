@@ -335,7 +335,7 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
 
         var sale = await response.Content.ReadFromJsonAsync<SaleResponse>();
         Assert.NotNull(sale);
-        Assert.Equal("card", sale.PaymentMethod);
+        Assert.Equal("Card", sale.PaymentMethod);
         Assert.Equal(0, sale.CashTendered);
         Assert.Equal(0, sale.ChangeGiven);
         Assert.Equal("Completed", sale.Status);
@@ -1395,11 +1395,11 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     }
 
     [Fact]
-    public async Task GetStats_WithCashierToken_Returns403()
+    public async Task GetStats_WithCashierToken_Returns200()
     {
         // _client already has cashier token
         var response = await _client.GetAsync("/api/sales/stats");
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]

@@ -36,6 +36,15 @@
             }
             <div class="@(pdfUrl != null ? "" : "hidden") flex-1 min-h-0 overflow-y-auto bg-white rounded-md" @ref="_pdfContainer"></div>
 
+            @if (Sale?.PaymentMethod is not null)
+            {
+                var label = PaymentMethodHelper.GetSpanishLabel(Sale.PaymentMethod);
+                var variant = Sale.PaymentMethod.Equals("Card", StringComparison.OrdinalIgnoreCase) ? "secondary" : "primary";
+                <div class="mt-2 flex justify-center">
+                    <Badge Variant="@variant" Size="sm">@label</Badge>
+                </div>
+            }
+
             <div class="mt-4 flex flex-col gap-3">
                 <button type="button" class="w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high gap-2" @onclick="PrintThermalAsync" disabled="@pdfLoading">
                     <span class="material-symbols-outlined text-lg">print</span>

@@ -117,4 +117,41 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains(expected, cut.Markup));
     }
+
+    [Theory]
+    [InlineData("Cash", "Efectivo")]
+    [InlineData("Card", "Tarjeta")]
+    public void ListRow_RendersPaymentMethodBadge(string paymentMethod, string expectedLabel)
+    {
+        // Arrange
+        _saleService
+            .Setup(s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<SaleResponse>>(
+                new PaginatedResponse<SaleResponse>
+                {
+                    Items = new List<SaleResponse>
+                    {
+                        new()
+                        {
+                            ReceiptNumber = "REC-001",
+                            CashierName = "cajero",
+                            Status = "Completed",
+                            Total = 150m,
+                            CreatedAt = SaleCreatedAtUtc,
+                            PaymentMethod = paymentMethod,
+                        },
+                    },
+                    Page = 1,
+                    PageSize = 10,
+                    TotalCount = 1,
+                }, false, false, null, false));
+
+        // Act
+        var cut = Render<SalesHistory>();
+
+        // Assert
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+        Assert.Contains(expectedLabel, cut.Markup);
+    }
 }

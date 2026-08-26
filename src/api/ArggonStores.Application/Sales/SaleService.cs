@@ -56,7 +56,8 @@ public class SaleService : ISaleService
             return new CreateSaleResult(existingSale, false);
         }
 
-        var isCashPayment = request.PaymentMethod is null or "cash";
+        var paymentMethod = ParsePaymentMethod(request.PaymentMethod);
+        var isCashPayment = paymentMethod == PaymentMethod.Cash;
         if (isCashPayment)
         {
             var hasOpenShift = await _cashShiftService.HasOpenShiftAsync(cashierId, cancellationToken);
@@ -210,7 +211,7 @@ public class SaleService : ISaleService
                                 now);
                 newSale.Items = saleItems;
                 newSale.CalculateTotals();
-                newSale.Complete(request.PaymentMethod ?? "cash", request.CashTendered);
+                newSale.Complete(paymentMethod, request.CashTendered);
 
                 await _saleRepository.AddAsync(newSale, ct);
 
@@ -288,7 +289,7 @@ public class SaleService : ISaleService
 
                 _saleRepository.Update(sale);
 
-                if (sale.PaymentMethod is "cash")
+                if (sale.PaymentMethod == PaymentMethod.Cash)
                 {
                     await _cashShiftService.RecordVoidAsync(sale.Id, sale.Total, ct);
                 }
@@ -356,6 +357,16 @@ public class SaleService : ISaleService
         var lowStockItems = await _storeInventoryRepository.GetLowStockAsync(storeId, 10, cancellationToken);
         var lowStockCount = lowStockItems.Count(si => si.Stock > 0);
 
+        var byMethod = await _saleRepository.GetStatsByPaymentMethodForPeriodAsync(storeId, currentStart, now, cancellationToken);
+        var byPaymentMethod = byMethod
+            .Select(m => new PaymentMethodStatsItem
+            {
+                PaymentMethod = m.Method.ToString(),
+                Revenue = m.Revenue,
+                TransactionCount = m.Count
+            })
+            .ToList();
+
         return new SalesStatsResponse
         {
             TotalRevenue = currentRevenue,
@@ -364,7 +375,8 @@ public class SaleService : ISaleService
             RevenueChangePercent = revenueChange,
             TransactionChangePercent = transactionChange,
             AvgSaleChangePercent = avgChange,
-            LowStockCount = lowStockCount
+            LowStockCount = lowStockCount,
+            ByPaymentMethod = byPaymentMethod
         };
     }
 
@@ -445,7 +457,7 @@ public class SaleService : ISaleService
             SaleStatus.Completed,
             now,
             "Ecommerce",
-            "MercadoPago");
+            PaymentMethod.Card);
         sale.Items = saleItems;
 
         await _saleRepository.AddAsync(sale, cancellationToken);
@@ -528,6 +540,11 @@ public class SaleService : ISaleService
             : TimeZoneInfo.ConvertTimeToUtc(unspecified, storeTimeZone);
     }
 
+    private static PaymentMethod ParsePaymentMethod(string? value) =>
+        Enum.TryParse<PaymentMethod>(value, ignoreCase: true, out var parsed)
+            ? parsed
+            : throw new DomainValidationException($"Unsupported payment method: {value}");
+
     private static SaleResponse MapSaleResponse(Sale sale)
     {
         return new SaleResponse
@@ -558,7 +575,7 @@ public class SaleService : ISaleService
             Status = sale.Status.ToString(),
             CreatedAt = sale.CreatedAt,
             Source = sale.Source,
-            PaymentMethod = sale.PaymentMethod,
+            PaymentMethod = sale.PaymentMethod.ToString(),
             StoreId = sale.StoreId
         };
     }

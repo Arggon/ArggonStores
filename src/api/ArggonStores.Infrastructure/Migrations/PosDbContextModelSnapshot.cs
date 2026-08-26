@@ -577,8 +577,9 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<string>("PaymentMethod")
-                        .HasMaxLength(50)
-                        .HasColumnType("character varying(50)");
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
 
                     b.Property<string>("ReceiptNumber")
                         .IsRequired()
