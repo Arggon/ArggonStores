@@ -40,17 +40,21 @@ public partial class Inventory
 
     private System.Timers.Timer? searchTimer;
 
-    // Inline editing state
-    private Guid? editingStockId;
-    private string editStockInput = "";
-    private Guid? editingPriceId;
-    private decimal editPriceValue;
-
     // Product Modal state
     private bool showProductModal = false;
     private bool isEditingProduct = false;
     private Guid? editingProductId;
     private ProductFormData productForm = new();
+    private bool showDeleteConfirm = false;
+    private string editModalStockInput = "";
+    private decimal editModalOriginalStock;
+    private int editModalMinStock;
+
+    // Description Modal state
+    private bool showDescriptionModal = false;
+    private string descriptionDraft = "";
+    private ElementReference descModalInputRef;
+    private bool shouldFocusDescInput;
 
     // Category Modal state
     private bool showCategoryModal = false;
@@ -78,6 +82,8 @@ public partial class Inventory
     private ProductDto? editingPriceProduct;
     private decimal modalPriceValue;
     private bool isSavingPrice = false;
+    private ElementReference priceModalInputRef;
+    private bool shouldFocusPriceInput;
 
     protected override async Task OnInitializedAsync()
     {
@@ -219,106 +225,8 @@ public partial class Inventory
         }
     }
 
-    // --- Inline Stock Editing ---
-    private void StartEditStock(ProductDto product)
-    {
-        editingStockId = product.Id;
-        editStockInput = Formatting.FormatQuantityInput(product.Stock, product.UnitType);
-    }
-
-    private async Task SaveStock(ProductDto product)
-    {
-        if (editingStockId == product.Id)
-        {
-            try
-            {
-                if (!decimal.TryParse(editStockInput, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedStock))
-                {
-                    editStockInput = Formatting.FormatQuantityInput(product.Stock, product.UnitType);
-                    ShowToast("Valor de stock inválido", true);
-                    return;
-                }
-
-                var normalizedStock = NormalizeStock(parsedStock, product.UnitType);
-                if (normalizedStock != product.Stock)
-                {
-                    var existingMinStock = product.MinStock;
-                    var idx = products.IndexOf(product);
-                    await StoreService.UpdateInventoryAsync(Guid.Parse(AuthState.StoreId!), product.Id, new UpdateInventoryDto { Stock = normalizedStock, MinStock = existingMinStock });
-                    if (idx >= 0) products[idx] = product with { Stock = normalizedStock };
-                    ShowToast("Stock actualizado");
-                }
-            }
-            catch
-            {
-                ShowToast("Error al actualizar stock", true);
-            }
-            finally
-            {
-                editingStockId = null;
-            }
-        }
-    }
-
-    private async Task HandleStockKey(KeyboardEventArgs e, ProductDto product)
-    {
-        if (e.Key == "Enter")
-        {
-            await SaveStock(product);
-        }
-        else if (e.Key == "Escape")
-        {
-            editingStockId = null;
-        }
-    }
-
     private static decimal NormalizeStock(decimal value, string unitType)
         => unitType == "Weight" ? Math.Round(value, 3, MidpointRounding.AwayFromZero) : Math.Round(value, 0, MidpointRounding.AwayFromZero);
-
-    // --- Inline Price Editing ---
-    private void StartEditPrice(ProductDto product)
-    {
-        editingPriceId = product.Id;
-        editPriceValue = product.Price;
-    }
-
-    private async Task SavePrice(ProductDto product)
-    {
-        if (editingPriceId == product.Id)
-        {
-            try
-            {
-                var currentPrice = product.Price;
-                if (editPriceValue != currentPrice)
-                {
-                    var idx = products.IndexOf(product);
-                    await StoreService.UpdateStoreProductPriceAsync(Guid.Parse(AuthState.StoreId!), product.Id, new UpdateStoreProductPriceRequest { Price = editPriceValue });
-                    if (idx >= 0) products[idx] = product with { Price = editPriceValue };
-                    ShowToast("Precio actualizado");
-                }
-            }
-            catch
-            {
-                ShowToast("Error al actualizar precio", true);
-            }
-            finally
-            {
-                editingPriceId = null;
-            }
-        }
-    }
-
-    private async Task HandlePriceKey(KeyboardEventArgs e, ProductDto product)
-    {
-        if (e.Key == "Enter")
-        {
-            await SavePrice(product);
-        }
-        else if (e.Key == "Escape")
-        {
-            editingPriceId = null;
-        }
-    }
 
     // --- Product Modal ---
     private void OpenCreateProductModal()
@@ -326,6 +234,9 @@ public partial class Inventory
         isEditingProduct = false;
         editingProductId = null;
         productForm = new ProductFormData { UnitType = "Unit" };
+        editModalStockInput = "";
+        editModalOriginalStock = 0;
+        editModalMinStock = 0;
         showProductModal = true;
     }
 
@@ -343,6 +254,9 @@ public partial class Inventory
             UnitType = product.UnitType,
             CategoryId = product.CategoryId.ToString()
         };
+        editModalStockInput = Formatting.FormatQuantityInput(product.Stock, product.UnitType);
+        editModalOriginalStock = product.Stock;
+        editModalMinStock = product.MinStock;
         showProductModal = true;
     }
 
@@ -357,8 +271,20 @@ public partial class Inventory
         {
             if (isEditingProduct && editingProductId != null)
             {
-                var updateReq = productForm.ToUpdateRequest();
-                await ProductService.UpdateProductAsync(editingProductId.Value, updateReq);
+                if (!decimal.TryParse(editModalStockInput, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedStock))
+                {
+                    ShowToast("Valor de stock inválido", true);
+                    return;
+                }
+
+                await ProductService.UpdateProductAsync(editingProductId.Value, productForm.ToUpdateRequest());
+
+                var normalizedStock = NormalizeStock(parsedStock, productForm.UnitType);
+                if (normalizedStock != editModalOriginalStock)
+                {
+                    await StoreService.UpdateInventoryAsync(Guid.Parse(AuthState.StoreId!), editingProductId.Value, new UpdateInventoryDto { Stock = normalizedStock, MinStock = editModalMinStock });
+                }
+
                 ShowToast("Producto actualizado");
             }
             else
@@ -422,6 +348,18 @@ public partial class Inventory
             shouldFocusStockInput = false;
             await stockModalInputRef.FocusAsync();
         }
+
+        if (shouldFocusPriceInput)
+        {
+            shouldFocusPriceInput = false;
+            await priceModalInputRef.FocusAsync();
+        }
+
+        if (shouldFocusDescInput)
+        {
+            shouldFocusDescInput = false;
+            await descModalInputRef.FocusAsync();
+        }
     }
 
     private async Task HandleStockModalKeyDown(KeyboardEventArgs e)
@@ -433,6 +371,18 @@ public partial class Inventory
         else if (e.Key == "Escape")
         {
             CloseStockModal();
+        }
+    }
+
+    private async Task HandlePriceModalKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await SavePriceFromModal();
+        }
+        else if (e.Key == "Escape")
+        {
+            ClosePriceModal();
         }
     }
 
@@ -454,7 +404,11 @@ public partial class Inventory
             if (normalizedStock != editingStockProduct.Stock)
             {
                 await StoreService.UpdateInventoryAsync(Guid.Parse(AuthState.StoreId!), editingStockProduct.Id, new UpdateInventoryDto { Stock = normalizedStock, MinStock = editingStockProduct.MinStock });
-                editingStockProduct = editingStockProduct with { Stock = normalizedStock };
+                var idx = products.FindIndex(p => p.Id == editingStockProduct.Id);
+                if (idx >= 0)
+                    products[idx] = editingStockProduct with { Stock = normalizedStock };
+                else
+                    editingStockProduct = editingStockProduct with { Stock = normalizedStock };
                 ShowToast("Stock actualizado");
             }
             CloseStockModal();
@@ -475,6 +429,7 @@ public partial class Inventory
     {
         editingPriceProduct = product;
         modalPriceValue = product.Price;
+        shouldFocusPriceInput = true;
         showPriceModal = true;
     }
 
@@ -495,7 +450,11 @@ public partial class Inventory
             if (modalPriceValue != currentPrice)
             {
                 await StoreService.UpdateStoreProductPriceAsync(Guid.Parse(AuthState.StoreId!), editingPriceProduct.Id, new UpdateStoreProductPriceRequest { Price = modalPriceValue });
-                editingPriceProduct = editingPriceProduct with { Price = modalPriceValue };
+                var idx = products.FindIndex(p => p.Id == editingPriceProduct.Id);
+                if (idx >= 0)
+                    products[idx] = editingPriceProduct with { Price = modalPriceValue };
+                else
+                    editingPriceProduct = editingPriceProduct with { Price = modalPriceValue };
                 ShowToast("Precio actualizado");
             }
             ClosePriceModal();
@@ -609,6 +568,44 @@ public partial class Inventory
         {
             ShowToast("Error al eliminar producto", true);
         }
+    }
+
+    private void OpenDeleteConfirm()
+    {
+        showDeleteConfirm = true;
+    }
+
+    private void CancelDeleteConfirm()
+    {
+        showDeleteConfirm = false;
+    }
+
+    private async Task ConfirmDeleteProduct()
+    {
+        if (editingProductId == null) return;
+
+        await DeleteProduct(editingProductId.Value);
+        showDeleteConfirm = false;
+        CloseProductModal();
+    }
+
+    // --- Description Modal ---
+    private void OpenDescriptionModal()
+    {
+        descriptionDraft = productForm.Description ?? string.Empty;
+        shouldFocusDescInput = true;
+        showDescriptionModal = true;
+    }
+
+    private void CloseDescriptionModal()
+    {
+        showDescriptionModal = false;
+    }
+
+    private void SaveDescription()
+    {
+        productForm.Description = string.IsNullOrWhiteSpace(descriptionDraft) ? null : descriptionDraft.Trim();
+        showDescriptionModal = false;
     }
 
     private class ProductFormData
