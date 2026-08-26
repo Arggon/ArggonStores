@@ -1,6 +1,8 @@
 @inject IOrderService OrderService
 @inject ISaleService SaleService
 @inject IPendingOrdersPoller Poller
+@inject IAuthState AuthState
+@inject IDateTimeZoneService DateTimeZone
 @implements IDisposable
 
 <div id="pos-pending-orders-sidebar" class="flex flex-col h-full">
@@ -179,6 +181,7 @@
 
     private bool showDetailModal = false;
     private EcommerceOrderDto? detailOrder = null;
+    private TimeZoneInfo? displayZone;
 
     private class ConfirmAction
     {
@@ -188,6 +191,8 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await ResolveDisplayZoneAsync();
+
         loadError = !await Poller.RefreshAsync();
         isLoading = false;
         orders = Poller.GetPending();
@@ -281,9 +286,22 @@ var saleResult = await SaleService.GetSaleByExternalIdAsync(orderId.ToString());
 
     private static string FormatMoney(decimal value) => $"${value:N2}";
 
-    private static string FormatTime(DateTimeOffset dateTime)
+    private async Task ResolveDisplayZoneAsync()
     {
-        return dateTime.ToString("HH:mm");
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
+        }
+        catch
+        {
+            // Zone resolution failure: Format falls back to the service default (UTC).
+        }
+    }
+
+    private string FormatTime(DateTimeOffset dateTime)
+    {
+        return DateTimeZone.Format(dateTime, DateTimeFormats.TimeOnly, displayZone);
     }
 
     public void Dispose()

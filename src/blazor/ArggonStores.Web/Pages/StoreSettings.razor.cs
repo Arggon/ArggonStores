@@ -1,17 +1,26 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using ArggonStores.Shared.Store;
 using ArggonStores.Web.Models;
 using ArggonStores.Web.Services;
+using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Pages;
 
 public partial class StoreSettings
 {
     private const int ConflictStatusCode = 409;
+    private const int ValidationStatusCode = 400;
 
     [Inject]
     private StoreSettingsService StoreSettingsService { get; set; } = default!;
+
+    [Inject]
+    private IDateTimeZoneService DateTimeZone { get; set; } = default!;
+
+    [Inject]
+    private IAuthState AuthState { get; set; } = default!;
 
     [Inject]
     private NavigationManager Navigation { get; set; } = default!;
@@ -24,6 +33,9 @@ public partial class StoreSettings
     private bool connectingOAuth;
     private string? toastMessage;
     private string toastType = "success";
+
+    private TimeZoneInfo? displayZone;
+    private string? selectedTimezone;
 
     private bool mercadoPagoEnabled;
     private bool showManualForm;
@@ -60,6 +72,7 @@ public partial class StoreSettings
                 settings = result.Data;
                 mercadoPagoEnabled = settings.MercadoPagoEnabled ?? false;
                 manualMode = settings.MercadoPagoMode;
+                await InitializeTimezoneSelectionAsync();
                 formError = null;
             }
         }
@@ -67,6 +80,45 @@ public partial class StoreSettings
         {
             Console.WriteLine($"Error loading store settings: {ex.Message}");
         }
+    }
+
+    /// <summary>
+    /// Pre-selects the stored timezone; when the store has none, proposes the
+    /// browser-detected zone if it is among the curated options (task 6.1).
+    /// </summary>
+    private async Task InitializeTimezoneSelectionAsync()
+    {
+        validationErrors.Remove(nameof(selectedTimezone));
+        selectedTimezone = TimezoneCatalog.ContainsId(settings!.Timezone) ? settings.Timezone : null;
+
+        if (selectedTimezone != null)
+        {
+            return;
+        }
+
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            var zone = await DateTimeZone.GetTargetZoneAsync(storeId);
+            displayZone = zone;
+
+            // With no store override, the fallback chain resolves to the browser zone
+            // (or UTC); propose it only when it is an option in the curated list.
+            if (TimezoneCatalog.ContainsId(zone.Id))
+            {
+                selectedTimezone = zone.Id;
+            }
+        }
+        catch
+        {
+            // Detection unavailable (old browser / JS interop failure): leave unconfigured.
+        }
+    }
+
+    private void OnTimezoneChanged(ChangeEventArgs e)
+    {
+        selectedTimezone = e.Value?.ToString();
+        validationErrors.Remove(nameof(selectedTimezone));
     }
 
     private void ToggleRequireIndependentApprover()
@@ -149,6 +201,7 @@ public partial class StoreSettings
             var request = new UpdateStoreSettingsRequest
             {
                 RequireIndependentApprover = settings.RequireIndependentApprover,
+                Timezone = string.IsNullOrWhiteSpace(selectedTimezone) ? null : selectedTimezone!.Trim(),
                 MercadoPagoEnabled = mercadoPagoEnabled,
                 MercadoPagoAccessToken = manualAccessToken,
                 MercadoPagoPublicKey = manualPublicKey,
@@ -160,6 +213,15 @@ public partial class StoreSettings
             toastType = "success";
             ClearManualForm();
             await LoadSettings();
+        }
+        catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode)
+        {
+            // Server-side validation (e.g. invalid timezone): mirror the panel's
+            // inline field-error pattern plus the error toast.
+            var message = ExtractValidationError(ex, "timezone") ?? ex.Message;
+            validationErrors[nameof(selectedTimezone)] = message;
+            toastMessage = message;
+            toastType = "error";
         }
         catch (ApiException ex) when (ex.StatusCode == ConflictStatusCode)
         {
@@ -219,6 +281,40 @@ public partial class StoreSettings
     {
         return validationErrors.TryGetValue(field, out var error) ? error : null;
     }
+
+    private static string? ExtractValidationError(ApiException ex, string fieldFragment)
+    {
+        if (!ex.TryGetProblemDetails(out var problem))
+        {
+            return null;
+        }
+
+        if (problem!.Errors != null)
+        {
+            var match = problem.Errors.FirstOrDefault(kv =>
+                kv.Key.Contains(fieldFragment, StringComparison.OrdinalIgnoreCase));
+            if (match.Value.ValueKind == JsonValueKind.Array && match.Value.GetArrayLength() > 0)
+            {
+                var first = match.Value[0];
+                if (first.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(first.GetString()))
+                {
+                    return first.GetString();
+                }
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(problem.Detail) ? null : problem.Detail;
+    }
+
+    private string FormatUpdatedAt(DateTime updatedAt)
+        => DateTimeZone.Format(ToUtc(updatedAt), DateTimeFormats.General, displayZone);
+
+    private static DateTimeOffset ToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Local => new DateTimeOffset(value.ToUniversalTime()),
+        DateTimeKind.Utc => new DateTimeOffset(value, TimeSpan.Zero),
+        _ => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc)),
+    };
 
     private void ClearManualForm()
     {

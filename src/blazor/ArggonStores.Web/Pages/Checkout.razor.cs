@@ -43,6 +43,9 @@ public partial class Checkout
     [Inject]
     private CashShiftService CashShiftService { get; set; } = default!;
 
+    [Inject]
+    private IDateTimeZoneService DateTimeZone { get; set; } = default!;
+
     private string? statusMessage;
     private bool showWeightModal;
     private bool showUnitModal;
@@ -59,6 +62,8 @@ public partial class Checkout
 
     private SaleResponse? receiptPreviewSale;
     private byte[]? receiptPreviewPdf;
+
+    private TimeZoneInfo? displayZone;
 
     private void HandleUnitProduct(ProductDto product)
     {
@@ -349,8 +354,32 @@ public partial class Checkout
     protected override async Task OnInitializedAsync()
     {
         BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
+        await ResolveDisplayZoneAsync();
         await LoadCurrentShift();
     }
+
+    private async Task ResolveDisplayZoneAsync()
+    {
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
+        }
+        catch
+        {
+            // Zone resolution failure: Format falls back to the service default (UTC).
+        }
+    }
+
+    private string FormatOpenedAt(DateTime openedAt)
+        => DateTimeZone.Format(ToUtc(openedAt), DateTimeFormats.TimeOnly, displayZone);
+
+    private static DateTimeOffset ToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Local => new DateTimeOffset(value.ToUniversalTime()),
+        DateTimeKind.Utc => new DateTimeOffset(value, TimeSpan.Zero),
+        _ => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc)),
+    };
 
     private async Task LoadCurrentShift()
     {

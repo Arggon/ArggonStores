@@ -5,6 +5,7 @@ using ArggonStores.Shared.Store;
 using ErrorOr;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
+using TimeZoneConverter;
 
 namespace ArggonStores.Application.Stores;
 
@@ -82,6 +83,10 @@ public class StoreSettingsService : IStoreSettingsService
 
         settings.UpdateRequireIndependentApprover(request.RequireIndependentApprover);
 
+        var timezoneResult = ApplyTimezone(settings, request);
+        if (timezoneResult.IsError)
+            return timezoneResult.Errors;
+
         await ApplyMercadoPagoChangesAsync(settings, request, cancellationToken);
 
         _storeSettingsRepository.Update(settings);
@@ -96,6 +101,43 @@ public class StoreSettingsService : IStoreSettingsService
         }
 
         return ToDto(settings);
+    }
+
+    // Returns Result.Updated on success; otherwise the validation Error.
+    private ErrorOr<Updated> ApplyTimezone(StoreSettings settings, UpdateStoreSettingsRequest request)
+    {
+        var requestedTimezone = request.Timezone;
+
+        // Null/empty clears the override (the store falls back to UTC downstream).
+        if (string.IsNullOrWhiteSpace(requestedTimezone))
+        {
+            settings.UpdateTimezone(null);
+            return Result.Updated;
+        }
+
+        TimeZoneInfo timeZone;
+        try
+        {
+            timeZone = TZConvert.GetTimeZoneInfo(requestedTimezone);
+        }
+        catch (Exception ex) when (ex is TimeZoneNotFoundException or InvalidTimeZoneException)
+        {
+            _logger.LogWarning(ex, "Rejected unknown timezone identifier {Timezone}", requestedTimezone);
+            return Error.Validation(description: $"La zona horaria \"{requestedTimezone}\" no es válida.");
+        }
+
+        // Normalize Windows-format identifiers ("Argentina Standard Time") to their
+        // canonical IANA equivalent so the stored value is always IANA.
+        if (requestedTimezone.Contains('/') || !TZConvert.TryWindowsToIana(requestedTimezone, out var ianaId))
+        {
+            settings.UpdateTimezone(timeZone.Id);
+        }
+        else
+        {
+            settings.UpdateTimezone(ianaId);
+        }
+
+        return Result.Updated;
     }
 
     private async Task ApplyMercadoPagoChangesAsync(StoreSettings settings, UpdateStoreSettingsRequest request, CancellationToken cancellationToken)
@@ -155,6 +197,7 @@ public class StoreSettingsService : IStoreSettingsService
         {
             StoreId = settings.StoreId,
             RequireIndependentApprover = settings.RequireIndependentApprover,
+            Timezone = settings.Timezone,
             CreatedAt = settings.CreatedAt,
             UpdatedAt = settings.UpdatedAt,
             MercadoPagoEnabled = settings.MercadoPagoEnabled,

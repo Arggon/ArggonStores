@@ -1,0 +1,393 @@
+using ArggonStores.Application.Sales;
+using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Shared.Sales;
+using Moq;
+
+namespace ArggonStores.Tests.Services;
+
+public class SaleServiceReceiptNumberUnitTests
+{
+    private static readonly Guid StoreId = Guid.NewGuid();
+    private static readonly Guid ProductId = Guid.NewGuid();
+
+    [Fact]
+    public void BuildReceiptNumber_WithUtcPositiveStoreTimezone_UsesNextDayStoreLocalDate()
+    {
+        var utcNow = new DateTime(2026, 3, 2, 22, 30, 0, DateTimeKind.Utc);
+        var timeZone = SaleService.TryResolveTimeZone("Australia/Sydney");
+
+        var receiptNumber = SaleService.BuildReceiptNumber(utcNow, timeZone, receiptSequence: 7);
+
+        Assert.NotNull(timeZone);
+        Assert.Equal("T001-20260303-0007", receiptNumber);
+    }
+
+    [Fact]
+    public void BuildReceiptNumber_WithUtcNegativeStoreTimezone_UsesPreviousDayStoreLocalDate()
+    {
+        // America/Argentina/Buenos_Aires is UTC-3: 01:30 UTC on March 3rd
+        // is still 22:30 on March 2nd store-local.
+        var utcNow = new DateTime(2026, 3, 3, 1, 30, 0, DateTimeKind.Utc);
+        var timeZone = SaleService.TryResolveTimeZone("America/Argentina/Buenos_Aires");
+
+        var receiptNumber = SaleService.BuildReceiptNumber(utcNow, timeZone, receiptSequence: 7);
+
+        Assert.NotNull(timeZone);
+        Assert.Equal("T001-20260302-0007", receiptNumber);
+    }
+
+    [Fact]
+    public void BuildReceiptNumber_NoTimezoneConfigured_FallsBackToUtcDate()
+    {
+        var utcNow = new DateTime(2026, 3, 2, 22, 30, 0, DateTimeKind.Utc);
+
+        var receiptNumber = SaleService.BuildReceiptNumber(utcNow, null, receiptSequence: 7);
+
+        Assert.Equal("T001-20260302-0007", receiptNumber);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("   ")]
+    [InlineData("Not/AZone")]
+    public void TryResolveTimeZone_MissingOrInvalid_ReturnsNull(string? configuredTimezone)
+    {
+        Assert.Null(SaleService.TryResolveTimeZone(configuredTimezone));
+    }
+
+    [Fact]
+    public async Task CreateSaleAsync_WithStore_ResolvesStoreSettingsAndKeepsCreatedAtUtc()
+    {
+        var saleRepository = new Mock<ISaleRepository>();
+        var storeInventoryRepository = new Mock<IStoreInventoryRepository>();
+        var stockMovementRepository = new Mock<IStockMovementRepository>();
+        var priceResolver = new Mock<IStoreProductPriceResolver>();
+        var unitOfWork = new Mock<IUnitOfWork>();
+        var userRepository = new Mock<IUserRepository>();
+        var productRepository = new Mock<IProductRepository>();
+        var cashShiftService = new Mock<ICashShiftService>();
+        var stockVersionService = new Mock<IStockVersionService>();
+        var storeSettingsRepository = new Mock<IStoreSettingsRepository>();
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateTimezone("America/Argentina/Buenos_Aires");
+        storeSettingsRepository
+            .Setup(r => r.GetByStoreIdAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+
+        Sale? storedSale = null;
+        saleRepository
+            .Setup(r => r.GetByExternalIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Sale?)null);
+        saleRepository
+            .Setup(r => r.GetDailyReceiptCountAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(0);
+        saleRepository
+            .Setup(r => r.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Callback<Sale, CancellationToken>((sale, _) => storedSale = sale)
+            .Returns(Task.CompletedTask);
+        saleRepository
+            .Setup(r => r.GetWithItemsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid id, CancellationToken _) => storedSale);
+
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns((Func<CancellationToken, Task<bool>> operation, CancellationToken _) => operation(_));
+
+        var product = new Product(ProductId, "7700000000001", "Test Product", null, UnitType.Unit, 0.21m, Guid.NewGuid(), DateTime.UtcNow, true);
+        productRepository
+            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([product]);
+
+        priceResolver
+            .Setup(r => r.GetPricesAsync(It.IsAny<List<Guid>>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m });
+
+        storeInventoryRepository
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 100m, 5, DateTime.UtcNow)]);
+        storeInventoryRepository
+            .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        stockVersionService
+            .Setup(s => s.BumpAsync(StoreId, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var service = new SaleService(
+            saleRepository.Object,
+            storeInventoryRepository.Object,
+            stockMovementRepository.Object,
+            priceResolver.Object,
+            unitOfWork.Object,
+            userRepository.Object,
+            productRepository.Object,
+            cashShiftService.Object,
+            stockVersionService.Object,
+            storeSettingsRepository.Object);
+
+        var result = await service.CreateSaleAsync(
+            StoreId,
+            new CreateSaleRequest
+            {
+                ExternalId = Guid.NewGuid(),
+                PaymentMethod = "card",
+                Items = [new SaleItemRequest { ProductId = ProductId, Quantity = 1m }]
+            },
+            cashierId: Guid.NewGuid());
+
+        Assert.True(result.Created);
+        Assert.NotNull(result.Sale.ReceiptNumber);
+        Assert.Matches(@"^T001-\d{8}-0001$", result.Sale.ReceiptNumber);
+
+        storeSettingsRepository.Verify(
+            r => r.GetByStoreIdAsync(StoreId, It.IsAny<CancellationToken>()),
+            Times.Once);
+        Assert.Equal(DateTimeKind.Utc, storedSale!.CreatedAt.Kind);
+        Assert.Contains(result.Sale.ReceiptNumber.Split('-')[1], storedSale!.ReceiptNumber);
+    }
+
+    [Fact]
+    public void GetReceiptDayBounds_WithSydneyTimezone_MorningAfterUtcMidnight_CoversStoreLocalDay()
+    {
+        // 2026-03-02 21:00 UTC is 2026-03-03 08:00 in Sydney (UTC+11 before DST
+        // ends on the first Sunday of April): the UTC day already rolled over,
+        // but the store-local receipt day is still March 3rd.
+        var utcNow = new DateTime(2026, 3, 2, 21, 0, 0, DateTimeKind.Utc);
+        var timeZone = SaleService.TryResolveTimeZone("Australia/Sydney");
+
+        var (fromUtc, toUtcExclusive) = SaleService.GetReceiptDayBounds(utcNow, timeZone);
+
+        Assert.NotNull(timeZone);
+        Assert.Equal(new DateTime(2026, 3, 2, 13, 0, 0, DateTimeKind.Utc), fromUtc);
+        Assert.Equal(new DateTime(2026, 3, 3, 13, 0, 0, DateTimeKind.Utc), toUtcExclusive);
+    }
+
+    [Fact]
+    public void GetReceiptDayBounds_NoTimezone_FallsBackToUtcDay()
+    {
+        var utcNow = new DateTime(2026, 3, 2, 21, 0, 0, DateTimeKind.Utc);
+
+        var (fromUtc, toUtcExclusive) = SaleService.GetReceiptDayBounds(utcNow, null);
+
+        Assert.Equal(new DateTime(2026, 3, 2, 0, 0, 0, DateTimeKind.Utc), fromUtc);
+        Assert.Equal(new DateTime(2026, 3, 3, 0, 0, 0, DateTimeKind.Utc), toUtcExclusive);
+    }
+
+    [Fact]
+    public async Task CreateSaleAsync_SydneyMorningAfterUtcMidnight_SequenceBucketsOnStoreLocalDayWithoutCollision()
+    {
+        var saleRepository = new Mock<ISaleRepository>();
+        var storeInventoryRepository = new Mock<IStoreInventoryRepository>();
+        var stockMovementRepository = new Mock<IStockMovementRepository>();
+        var priceResolver = new Mock<IStoreProductPriceResolver>();
+        var unitOfWork = new Mock<IUnitOfWork>();
+        var userRepository = new Mock<IUserRepository>();
+        var productRepository = new Mock<IProductRepository>();
+        var cashShiftService = new Mock<ICashShiftService>();
+        var stockVersionService = new Mock<IStockVersionService>();
+        var storeSettingsRepository = new Mock<IStoreSettingsRepository>();
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateTimezone("Australia/Sydney");
+        storeSettingsRepository
+            .Setup(r => r.GetByStoreIdAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+
+        var timeZone = SaleService.TryResolveTimeZone("Australia/Sydney");
+        var capturedBounds = new List<(DateTime FromUtc, DateTime ToUtcExclusive)>();
+        var receiptCountCalls = 0;
+
+        Sale? firstSale = null;
+        Sale? secondSale = null;
+        saleRepository
+            .Setup(r => r.GetByExternalIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Sale?)null);
+        saleRepository
+            .Setup(r => r.GetDailyReceiptCountAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, DateTime, DateTime, CancellationToken>((_, fromUtc, toUtc, _) =>
+            {
+                capturedBounds.Add((fromUtc, toUtc));
+                receiptCountCalls++;
+            })
+            .ReturnsAsync(() => receiptCountCalls - 1);
+        saleRepository
+            .Setup(r => r.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Callback<Sale, CancellationToken>((sale, _) =>
+            {
+                if (firstSale is null)
+                {
+                    firstSale = sale;
+                }
+                else
+                {
+                    secondSale = sale;
+                }
+            })
+            .Returns(Task.CompletedTask);
+        saleRepository
+            .Setup(r => r.GetWithItemsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid id, CancellationToken _) => id == firstSale!.Id ? firstSale : secondSale);
+
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns((Func<CancellationToken, Task<bool>> operation, CancellationToken _) => operation(_));
+
+        var product = new Product(ProductId, "7700000000001", "Test Product", null, UnitType.Unit, 0.10m, Guid.NewGuid(), DateTime.UtcNow, true);
+        productRepository
+            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([product]);
+
+        priceResolver
+            .Setup(r => r.GetPricesAsync(It.IsAny<List<Guid>>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m });
+
+        storeInventoryRepository
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 100m, 5, DateTime.UtcNow)]);
+        storeInventoryRepository
+            .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        stockVersionService
+            .Setup(s => s.BumpAsync(StoreId, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var service = new SaleService(
+            saleRepository.Object,
+            storeInventoryRepository.Object,
+            stockMovementRepository.Object,
+            priceResolver.Object,
+            unitOfWork.Object,
+            userRepository.Object,
+            productRepository.Object,
+            cashShiftService.Object,
+            stockVersionService.Object,
+            storeSettingsRepository.Object);
+
+        CreateSaleRequest NewRequest() => new()
+        {
+            ExternalId = Guid.NewGuid(),
+            PaymentMethod = "card",
+            Items = [new SaleItemRequest { ProductId = ProductId, Quantity = 1m }]
+        };
+
+        var firstResult = await service.CreateSaleAsync(StoreId, NewRequest(), cashierId: Guid.NewGuid());
+        var secondResult = await service.CreateSaleAsync(StoreId, NewRequest(), cashierId: Guid.NewGuid());
+
+        Assert.Matches(@"^T001-\d{8}-0001$", firstResult.Sale.ReceiptNumber);
+        Assert.Matches(@"^T001-\d{8}-0002$", secondResult.Sale.ReceiptNumber);
+
+        var localFirstDate = TimeZoneInfo.ConvertTimeFromUtc(firstSale!.CreatedAt, timeZone!).ToString("yyyyMMdd");
+        var localSecondDate = TimeZoneInfo.ConvertTimeFromUtc(secondSale!.CreatedAt, timeZone!).ToString("yyyyMMdd");
+
+        Assert.EndsWith($"-{localFirstDate}-0001", firstResult.Sale.ReceiptNumber);
+        Assert.EndsWith($"-{localSecondDate}-0002", secondResult.Sale.ReceiptNumber);
+
+        for (var i = 0; i < 2; i++)
+        {
+            var (fromUtc, toUtcExclusive) = capturedBounds[i];
+            Assert.Equal(DateTimeKind.Utc, fromUtc.Kind);
+            Assert.Equal(TimeSpan.FromDays(1), toUtcExclusive - fromUtc);
+        }
+    }
+
+    [Fact]
+    public async Task CreateSaleFromOrderAsync_WithStoreTimezone_UsesStoreLocalDateSegment()
+    {
+        var saleRepository = new Mock<ISaleRepository>();
+        var stockMovementRepository = new Mock<IStockMovementRepository>();
+        var priceResolver = new Mock<IStoreProductPriceResolver>();
+        var unitOfWork = new Mock<IUnitOfWork>();
+        var userRepository = new Mock<IUserRepository>();
+        var storeSettingsRepository = new Mock<IStoreSettingsRepository>();
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateTimezone("Australia/Sydney");
+        storeSettingsRepository
+            .Setup(r => r.GetByStoreIdAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(settings);
+
+        var capturedBounds = new List<(DateTime FromUtc, DateTime ToUtcExclusive)>();
+        Sale? storedSale = null;
+        saleRepository
+            .Setup(r => r.GetDailyReceiptCountAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, DateTime, DateTime, CancellationToken>((_, fromUtc, toUtc, _) => capturedBounds.Add((fromUtc, toUtc)))
+            .ReturnsAsync(4);
+        saleRepository
+            .Setup(r => r.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Callback<Sale, CancellationToken>((sale, _) => storedSale = sale)
+            .Returns(Task.CompletedTask);
+
+        unitOfWork
+            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(1);
+
+        var product = new Product(ProductId, "7700000000002", "Order Product", null, UnitType.Unit, 0.10m, Guid.NewGuid(), DateTime.UtcNow, true);
+        priceResolver
+            .Setup(r => r.GetPricesAsync(It.IsAny<List<Guid>>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 15m });
+
+        var order = new EcommerceOrder(
+            Guid.NewGuid(),
+            StoreId,
+            Guid.NewGuid(),
+            "order-token-tz",
+            "Jane Doe",
+            "jane@example.com",
+            null,
+            FulfillmentMethod.Pickup,
+            null, null, null, null, null, null,
+            15m,
+            1.5m,
+            16.5m,
+            DateTime.UtcNow,
+            EcommerceOrderStatus.Paid,
+            PaymentStatus.Paid,
+            DateTime.UtcNow,
+            DateTime.UtcNow);
+        order.Items.Add(new EcommerceOrderItem(
+            Guid.NewGuid(),
+            ProductId,
+            "Order Product",
+            "7700000000002",
+            15m,
+            1m,
+            0.10m,
+            15m,
+            1.5m,
+            16.5m));
+
+        var service = new SaleService(
+            saleRepository.Object,
+            new Mock<IStoreInventoryRepository>().Object,
+            stockMovementRepository.Object,
+            priceResolver.Object,
+            unitOfWork.Object,
+            userRepository.Object,
+            new Mock<IProductRepository>().Object,
+            new Mock<ICashShiftService>().Object,
+            new Mock<IStockVersionService>().Object,
+            storeSettingsRepository.Object);
+
+        var response = await service.CreateSaleFromOrderAsync(order, processedByUserId: null);
+
+        var timeZone = SaleService.TryResolveTimeZone("Australia/Sydney")!;
+        var expectedLocalSegment = TimeZoneInfo.ConvertTimeFromUtc(storedSale!.CreatedAt, timeZone).ToString("yyyyMMdd");
+
+        Assert.Equal($"T001-{expectedLocalSegment}-0005", response.ReceiptNumber);
+        Assert.Equal(storedSale.ReceiptNumber, response.ReceiptNumber);
+
+        var (fromUtc, toUtcExclusive) = Assert.Single(capturedBounds);
+        Assert.Equal(DateTimeKind.Utc, fromUtc.Kind);
+        Assert.True(fromUtc <= storedSale.CreatedAt && storedSale.CreatedAt < toUtcExclusive);
+
+        storeSettingsRepository.Verify(
+            r => r.GetByStoreIdAsync(StoreId, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+}

@@ -60,7 +60,9 @@ public class StoreSettingsServiceTests
         Assert.NotNull(added);
         Assert.Equal(storeId, added.StoreId);
         Assert.True(added.RequireIndependentApprover);
+        Assert.Null(added.Timezone);
         Assert.True(result.Value.RequireIndependentApprover);
+        Assert.Null(result.Value.Timezone);
         repository.Verify(r => r.AddAsync(It.IsAny<StoreSettings>(), It.IsAny<CancellationToken>()), Times.Once);
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
@@ -367,5 +369,99 @@ public class StoreSettingsServiceTests
         // Credentials remain persisted (enabled is the availability gate).
         Assert.Equal("enc:existing-access-token", existing.MercadoPagoAccessTokenEncrypted);
         protector.Verify(p => p.EncryptAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // ── Timezone validation (spec display-sales-in-user-timezone) ──
+
+    [Fact]
+    public async Task Update_WithValidIanaTimezone_PersistsValue()
+    {
+        var service = CreateService(out var repository, out var unitOfWork, out _);
+        var storeId = Guid.NewGuid();
+        var existing = new StoreSettings(Guid.NewGuid(), storeId);
+
+        repository
+            .Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            Timezone = "America/Argentina/Buenos_Aires"
+        });
+
+        Assert.False(result.IsError);
+        Assert.Equal("America/Argentina/Buenos_Aires", existing.Timezone);
+        Assert.Equal("America/Argentina/Buenos_Aires", result.Value.Timezone);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Update_WithUnknownTimezone_ReturnsValidation_AndLeavesStoredValueUnchanged()
+    {
+        var service = CreateService(out var repository, out var unitOfWork, out _);
+        var storeId = Guid.NewGuid();
+        var existing = new StoreSettings(Guid.NewGuid(), storeId);
+        existing.UpdateTimezone("America/Argentina/Buenos_Aires");
+
+        repository
+            .Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            Timezone = "Not/AZone"
+        });
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("America/Argentina/Buenos_Aires", existing.Timezone);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Update_WithWindowsTimezoneId_NormalizesToIana()
+    {
+        var service = CreateService(out var repository, out _, out _);
+        var storeId = Guid.NewGuid();
+        var existing = new StoreSettings(Guid.NewGuid(), storeId);
+
+        repository
+            .Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            Timezone = "Argentina Standard Time"
+        });
+
+        Assert.False(result.IsError);
+        Assert.Equal("America/Argentina/Buenos_Aires", existing.Timezone);
+        Assert.Equal("America/Argentina/Buenos_Aires", result.Value.Timezone);
+    }
+
+    [Fact]
+    public async Task Update_WithEmptyTimezone_ClearsOverride()
+    {
+        var service = CreateService(out var repository, out _, out _);
+        var storeId = Guid.NewGuid();
+        var existing = new StoreSettings(Guid.NewGuid(), storeId);
+        existing.UpdateTimezone("America/Argentina/Buenos_Aires");
+
+        repository
+            .Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            Timezone = "  "
+        });
+
+        Assert.False(result.IsError);
+        Assert.Null(existing.Timezone);
+        Assert.Null(result.Value.Timezone);
     }
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using ArggonStores.Web.Pages;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -5,11 +6,34 @@ namespace ArggonStores.Web.Tests.Pages;
 
 public class DashboardPageTest : BunitContext
 {
+    private static readonly TimeZoneInfo BuenosAires =
+        TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
+
+    private const string FormattedBuenosAires = "08/01/2026 00:00";
+    private static readonly DateTimeOffset MovementCreatedAtUtc =
+        new(2026, 8, 1, 3, 0, 0, TimeSpan.Zero);
+
     private readonly Mock<IDashboardService> _dashboardService;
+    private readonly Mock<IAuthState> _authState = new();
+    private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
+    private readonly Guid _storeId = Guid.NewGuid();
 
     public DashboardPageTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
+
+        _authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
+        Services.AddSingleton(_authState.Object);
+        Services.AddSingleton(_dateTimeZoneService.Object);
+
+        _dateTimeZoneService
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuenosAires);
+        _dateTimeZoneService
+            .Setup(s => s.Format(It.IsAny<DateTimeOffset>(), It.IsAny<string?>(), It.IsAny<TimeZoneInfo>()))
+            .Returns<DateTimeOffset, string?, TimeZoneInfo?>((utc, format, zone) =>
+                (zone is null ? utc : TimeZoneInfo.ConvertTime(utc, zone))
+                    .ToString(format ?? DateTimeFormats.General, CultureInfo.InvariantCulture));
 
         _dashboardService = new Mock<IDashboardService>();
         Services.AddSingleton(_dashboardService.Object);
@@ -28,7 +52,7 @@ public class DashboardPageTest : BunitContext
         },
         RecentMovements = new List<RecentMovementDto>
         {
-            new() { ProductName = "Plátanos", Type = "Inbound", Quantity = 20, UserName = "gerente", CreatedAt = DateTimeOffset.Now },
+            new() { ProductName = "Plátanos", Type = "Inbound", Quantity = 20, UserName = "gerente", CreatedAt = MovementCreatedAtUtc },
         },
         StockByCategory = new List<CategoryStockDto>
         {
@@ -36,6 +60,37 @@ public class DashboardPageTest : BunitContext
             new() { CategoryName = "Lácteos", TotalStock = 30, Percentage = 40m },
         },
     };
+
+    [Fact]
+    public void ResolvesTargetZone_WithCurrentStoreId()
+    {
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(MakeStats(), false, false, null, false));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
+
+        _dateTimeZoneService.Verify(
+            s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public void MovementsTable_RendersConvertedFormattedTimestamp_NotRawUtc()
+    {
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(MakeStats(), false, false, null, false));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains(FormattedBuenosAires, cut.Markup));
+
+        Assert.DoesNotContain("08/01/2026 03:00", cut.Markup);
+        Assert.DoesNotContain("+00:00", cut.Markup);
+    }
 
     [Fact]
     public void Renders_MetricsFromMockedService()

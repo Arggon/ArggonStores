@@ -2,6 +2,8 @@
 @layout Layouts.ManagerLayout
 @using ArggonStores.Web.Models
 @inject CashShiftService CashShiftService
+@inject IAuthState AuthState
+@inject IDateTimeZoneService DateTimeZone
 
 <PageTitle>Reconciliación de Caja - ArggonStores Manager</PageTitle>
 
@@ -56,9 +58,9 @@
                                         <span class="text-sm font-medium text-on-surface">@shift.CashierName</span>
                                     </div>
                                 </td>
-                                <td class="px-6 py-4 text-sm text-on-surface">@shift.OpenedAt.ToString("dd/MM/yyyy HH:mm")</td>
+                                <td class="px-6 py-4 text-sm text-on-surface">@FormatShiftTime(shift.OpenedAt, DateTimeFormats.ListDateTime)</td>
                                 <td class="px-6 py-4 text-sm text-on-surface">
-                                    @(shift.ClosedAt?.ToString("dd/MM/yyyy HH:mm") ?? "-")
+                                    @(shift.ClosedAt is { } closedAt ? FormatShiftTime(closedAt, DateTimeFormats.ListDateTime) : "-")
                                 </td>
                                 <td class="px-6 py-4 text-sm text-on-surface text-right font-medium">$@shift.ExpectedBalance.ToString("N2")</td>
                                 <td class="px-6 py-4 text-sm text-on-surface text-right font-medium">
@@ -140,6 +142,7 @@
 
 @code {
     private PaginatedResponse<CashShiftSummary>? shifts;
+    private TimeZoneInfo? displayZone;
     private int currentPage = 1;
     private Guid? adjustingShiftId;
     private Guid? confirmingApproveId;
@@ -149,8 +152,32 @@
 
     protected override async Task OnInitializedAsync()
     {
+        await ResolveDisplayZoneAsync();
         await LoadShifts();
     }
+
+    private async Task ResolveDisplayZoneAsync()
+    {
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
+        }
+        catch
+        {
+            // Zone resolution failure: Format falls back to the service default (UTC).
+        }
+    }
+
+    private string FormatShiftTime(DateTime value, string format)
+        => DateTimeZone.Format(ToUtc(value), format, displayZone);
+
+    private static DateTimeOffset ToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Local => new DateTimeOffset(value.ToUniversalTime()),
+        DateTimeKind.Utc => new DateTimeOffset(value, TimeSpan.Zero),
+        _ => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc)),
+    };
 
     private async Task LoadShifts()
     {

@@ -2,6 +2,7 @@
 @layout Layouts.ManagerLayout
 @inject IOrderService OrderService
 @inject IAuthState AuthState
+@inject IDateTimeZoneService DateTimeZone
 
 <PageTitle>Pedidos - ArggonStores Manager</PageTitle>
 
@@ -211,7 +212,7 @@
                         <span class="text-sm font-medium text-on-surface">@selectedOrder.PaymentStatus</span>
                     </div>
                     <div class="mt-2 text-xs text-on-surface-variant">
-                        Creado: @selectedOrder.CreatedAt
+                        Creado: @FormatCreatedAt(selectedOrder.CreatedAt)
                     </div>
                 </div>
                 <div class="text-right">
@@ -231,11 +232,29 @@
     private int pageSize = 10;
     private int totalPages = 1;
     private EcommerceOrderDto? selectedOrder;
+    private TimeZoneInfo? displayZone;
 
     protected override async Task OnInitializedAsync()
     {
+        await ResolveDisplayZoneAsync();
         await LoadOrders();
     }
+
+    private async Task ResolveDisplayZoneAsync()
+    {
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
+        }
+        catch
+        {
+            // Zone resolution failure: Format falls back to the service default (UTC).
+        }
+    }
+
+    private string FormatCreatedAt(DateTimeOffset utc)
+        => DateTimeZone.Format(utc, DateTimeFormats.ListDateTime, displayZone);
 
     private async Task LoadOrders()
     {

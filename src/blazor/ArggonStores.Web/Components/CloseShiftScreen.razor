@@ -3,6 +3,8 @@
 @using ArggonStores.Web.Components.UI
 @inject CashShiftService CashShiftService
 @inject NavigationManager Navigation
+@inject IAuthState AuthState
+@inject IDateTimeZoneService DateTimeZone
 
 @if (successMessage != null)
 {
@@ -60,7 +62,7 @@
                         </div>
                         <div>
                             <span class="text-base text-on-surface/60">Inicio</span>
-                            <p class="text-xl font-semibold text-on-surface">@currentShift.OpenedAt.ToString("HH:mm")</p>
+                            <p class="text-xl font-semibold text-on-surface">@FormatShiftTime(currentShift.OpenedAt, DateTimeFormats.TimeOnly)</p>
                         </div>
                     </div>
 
@@ -146,9 +148,38 @@
     private bool isVisible;
     private bool isLoading;
     private CashShiftResponse? currentShift;
+    private TimeZoneInfo? displayZone;
     private decimal declaredBalance;
     private string? successMessage;
     private string? errorMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ResolveDisplayZoneAsync();
+    }
+
+    private async Task ResolveDisplayZoneAsync()
+    {
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
+        }
+        catch
+        {
+            // Zone resolution failure: Format falls back to the service default (UTC).
+        }
+    }
+
+    private string FormatShiftTime(DateTime value, string format)
+        => DateTimeZone.Format(ToUtc(value), format, displayZone);
+
+    private static DateTimeOffset ToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Local => new DateTimeOffset(value.ToUniversalTime()),
+        DateTimeKind.Utc => new DateTimeOffset(value, TimeSpan.Zero),
+        _ => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc)),
+    };
 
     public async Task Show()
     {

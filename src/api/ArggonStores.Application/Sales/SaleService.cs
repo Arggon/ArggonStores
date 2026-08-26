@@ -7,6 +7,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using TimeZoneConverter;
 
 namespace ArggonStores.Application.Sales;
 
@@ -21,6 +22,7 @@ public class SaleService : ISaleService
     private readonly IProductRepository _productRepository;
     private readonly ICashShiftService _cashShiftService;
     private readonly IStockVersionService _stockVersionService;
+    private readonly IStoreSettingsRepository _storeSettingsRepository;
 
     public SaleService(
         ISaleRepository saleRepository,
@@ -31,7 +33,8 @@ public class SaleService : ISaleService
         IUserRepository userRepository,
         IProductRepository productRepository,
         ICashShiftService cashShiftService,
-        IStockVersionService stockVersionService)
+        IStockVersionService stockVersionService,
+        IStoreSettingsRepository storeSettingsRepository)
     {
         _saleRepository = saleRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -42,6 +45,7 @@ public class SaleService : ISaleService
         _productRepository = productRepository;
         _cashShiftService = cashShiftService;
         _stockVersionService = stockVersionService;
+        _storeSettingsRepository = storeSettingsRepository;
     }
 
     public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId, CancellationToken cancellationToken = default)
@@ -63,6 +67,11 @@ public class SaleService : ISaleService
         }
 
         var now = DateTime.UtcNow;
+
+        var storeSettings = storeId != Guid.Empty
+            ? await _storeSettingsRepository.GetByStoreIdAsync(storeId, cancellationToken)
+            : null;
+        var storeTimeZone = TryResolveTimeZone(storeSettings?.Timezone);
 
         var user = await _userRepository.GetByIdAsync(cashierId, cancellationToken);
         var cashierName = user?.FullName ?? "Unknown";
@@ -163,8 +172,9 @@ public class SaleService : ISaleService
                 // committed receipts and yields distinct sequences. Residual gap:
                 // same-store sales on different products are not serialized and can
                 // still collide on (StoreId, ReceiptNumber) — tracked as known debt.
-                var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(storeId, now, ct) + 1;
-                var receiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}";
+                var (receiptDayStartUtc, receiptDayEndUtc) = GetReceiptDayBounds(now, storeTimeZone);
+                var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(storeId, receiptDayStartUtc, receiptDayEndUtc, ct) + 1;
+                var receiptNumber = BuildReceiptNumber(now, storeTimeZone, receiptSequence);
 
                 if (storeId != Guid.Empty)
                 {
@@ -375,10 +385,16 @@ public class SaleService : ISaleService
     public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
-        var startOfDay = now.Date;
-        var endOfDay = startOfDay.AddDays(1);
 
-        var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(order.StoreId ?? Guid.Empty, now, cancellationToken) + 1;
+        var orderStoreId = order.StoreId ?? Guid.Empty;
+        var storeSettings = orderStoreId != Guid.Empty
+            ? await _storeSettingsRepository.GetByStoreIdAsync(orderStoreId, cancellationToken)
+            : null;
+        var storeTimeZone = TryResolveTimeZone(storeSettings?.Timezone);
+
+        var (receiptDayStartUtc, receiptDayEndUtc) = GetReceiptDayBounds(now, storeTimeZone);
+        var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(orderStoreId, receiptDayStartUtc, receiptDayEndUtc, cancellationToken) + 1;
+        var receiptNumber = BuildReceiptNumber(now, storeTimeZone, receiptSequence);
 
         var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
         var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, order.StoreId, cancellationToken);
@@ -418,7 +434,7 @@ public class SaleService : ISaleService
             Guid.NewGuid(),
             order.Id,
             order.StoreId,
-            $"T001-{now:yyyyMMdd}-{receiptSequence:D4}",
+            receiptNumber,
             cashierId,
             cashierName ?? "Unknown",
             order.SubTotal,
@@ -457,6 +473,59 @@ public class SaleService : ISaleService
         }
 
         return MapSaleResponse(sale);
+    }
+
+    internal static TimeZoneInfo? TryResolveTimeZone(string? configuredTimezone)
+    {
+        if (string.IsNullOrWhiteSpace(configuredTimezone))
+        {
+            return null;
+        }
+
+        try
+        {
+            return TZConvert.GetTimeZoneInfo(configuredTimezone);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    internal static string BuildReceiptNumber(DateTime utcNow, TimeZoneInfo? storeTimeZone, int receiptSequence)
+    {
+        var receiptDate = storeTimeZone is null
+            ? utcNow
+            : TimeZoneInfo.ConvertTimeFromUtc(utcNow, storeTimeZone);
+        return $"T001-{receiptDate:yyyyMMdd}-{receiptSequence:D4}";
+    }
+
+    // Returns the UTC instants bounding the calendar day used for the receipt
+    // number's date segment: the store-local day when a timezone resolves,
+    // otherwise the UTC day (legacy fallback). Keeping both bounds in UTC lets
+    // the sequence count query hit the CreatedAt index directly.
+    internal static (DateTime FromUtc, DateTime ToUtcExclusive) GetReceiptDayBounds(DateTime utcNow, TimeZoneInfo? storeTimeZone)
+    {
+        if (storeTimeZone is null)
+        {
+            var utcDayStart = utcNow.Date;
+            return (utcDayStart, utcDayStart.AddDays(1));
+        }
+
+        var localDate = TimeZoneInfo.ConvertTimeFromUtc(utcNow, storeTimeZone).Date;
+        var fromUtc = ConvertLocalToUtc(localDate, storeTimeZone);
+        var toUtc = ConvertLocalToUtc(localDate.AddDays(1), storeTimeZone);
+        return (fromUtc, toUtc);
+    }
+
+    private static DateTime ConvertLocalToUtc(DateTime localDate, TimeZoneInfo storeTimeZone)
+    {
+        var unspecified = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
+        // Midnight can only fall inside a DST gap in exotic zones; treat the
+        // gap start's offset as authoritative so we still get a valid instant.
+        return storeTimeZone.IsInvalidTime(unspecified)
+            ? unspecified - storeTimeZone.GetUtcOffset(unspecified)
+            : TimeZoneInfo.ConvertTimeToUtc(unspecified, storeTimeZone);
     }
 
     private static SaleResponse MapSaleResponse(Sale sale)

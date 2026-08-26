@@ -1,11 +1,13 @@
 @using ArggonStores.Web.Models
+@inject IAuthState AuthState
+@inject IDateTimeZoneService DateTimeZone
 
 <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4" @onclick="OnClose">
     <div class="bg-surface-container-lowest rounded-2xl max-w-2xl w-full max-h-[90vh] overflow-y-auto shadow-xl animate-scale-in" @onclick:stopPropagation>
         <div class="flex items-center justify-between p-6 border-b border-outline-variant/20">
             <div>
                 <h2 class="text-xl font-bold text-on-surface">Reporte de Turno</h2>
-                <p class="text-sm text-on-surface-variant mt-1">Turno de @Report.Shift.CashierName - @Report.Shift.OpenedAt.ToString("dd/MM/yyyy")</p>
+                <p class="text-sm text-on-surface-variant mt-1">Turno de @Report.Shift.CashierName - @FormatShiftTime(Report.Shift.OpenedAt, DateTimeFormats.DateOnly)</p>
             </div>
             <button @onclick="OnClose" class="p-2 hover:bg-surface-container-high rounded-lg transition-colors">
                 <span class="material-symbols-outlined text-on-surface-variant">close</span>
@@ -16,12 +18,12 @@
             <div class="grid grid-cols-2 gap-4 mb-6">
                 <div class="bg-surface-container rounded-xl p-4">
                     <p class="text-sm text-on-surface-variant mb-1">Apertura</p>
-                    <p class="text-lg font-bold text-on-surface">@Report.Shift.OpenedAt.ToString("HH:mm")</p>
+                    <p class="text-lg font-bold text-on-surface">@FormatShiftTime(Report.Shift.OpenedAt, DateTimeFormats.TimeOnly)</p>
                     <p class="text-sm text-on-surface-variant">Monto: $@Report.Shift.OpeningBalance.ToString("N2")</p>
                 </div>
                 <div class="bg-surface-container rounded-xl p-4">
                     <p class="text-sm text-on-surface-variant mb-1">Cierre</p>
-                    <p class="text-lg font-bold text-on-surface">@(Report.Shift.ClosedAt?.ToString("HH:mm") ?? "En curso")</p>
+                    <p class="text-lg font-bold text-on-surface">@(Report.Shift.ClosedAt is { } closedAt ? FormatShiftTime(closedAt, DateTimeFormats.TimeOnly) : "En curso")</p>
                     <p class="text-sm text-on-surface-variant">Final: @(Report.Shift.ClosingBalance?.ToString("N2") ?? "-")</p>
                 </div>
             </div>
@@ -92,4 +94,29 @@
 @code {
     [Parameter] public CashShiftReport Report { get; set; } = default!;
     [Parameter] public EventCallback OnClose { get; set; }
+
+    private TimeZoneInfo? displayZone;
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
+        }
+        catch
+        {
+            // Zone resolution failure: Format falls back to the service default (UTC).
+        }
+    }
+
+    private string FormatShiftTime(DateTime value, string format)
+        => DateTimeZone.Format(ToUtc(value), format, displayZone);
+
+    private static DateTimeOffset ToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Local => new DateTimeOffset(value.ToUniversalTime()),
+        DateTimeKind.Utc => new DateTimeOffset(value, TimeSpan.Zero),
+        _ => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc)),
+    };
 }

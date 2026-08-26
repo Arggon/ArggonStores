@@ -7,12 +7,14 @@ namespace ArggonStores.Web.Services;
 public class ReceiptPrintService : IReceiptPrintService
 {
     private readonly IJSRuntime _js;
+    private readonly IDateTimeZoneService _dateTimeZone;
     private IJSObjectReference? _module;
     private bool _webUsbSupported;
 
-    public ReceiptPrintService(IJSRuntime js)
+    public ReceiptPrintService(IJSRuntime js, IDateTimeZoneService dateTimeZone)
     {
         _js = js;
+        _dateTimeZone = dateTimeZone;
     }
 
     public bool CanPrintThermally()
@@ -43,13 +45,15 @@ public class ReceiptPrintService : IReceiptPrintService
             if (device is null)
                 throw new InvalidOperationException("No se encontró ninguna impresora térmica compatible.");
 
+            var displayZone = await ResolveZoneAsync(store.Id);
+
             var receiptData = new
             {
                 storeName = store.Name,
                 storeAddress = store.Address,
                 storePhone = store.Phone,
                 receiptNumber = sale.ReceiptNumber,
-                date = sale.CreatedAt.ToString("yyyy-MM-dd HH:mm"),
+                date = FormatReceiptDate(sale.CreatedAt, displayZone),
                 cashierName = sale.CashierName,
                 paymentMethod = sale.PaymentMethod,
                 cashTendered = sale.CashTendered,
@@ -85,4 +89,22 @@ public class ReceiptPrintService : IReceiptPrintService
             }
         }
     }
+
+    private async Task<TimeZoneInfo> ResolveZoneAsync(Guid storeId)
+    {
+        try
+        {
+            return await _dateTimeZone.GetTargetZoneAsync(storeId);
+        }
+        catch
+        {
+            // Zone resolution failure: Format falls back to the service default (UTC).
+            return TimeZoneInfo.Utc;
+        }
+    }
+
+    private string FormatReceiptDate(DateTimeOffset createdAt, TimeZoneInfo zone)
+        => _dateTimeZone.Format(ToUtc(createdAt), DateTimeFormats.ReceiptDateTime, zone);
+
+    private static DateTimeOffset ToUtc(DateTimeOffset value) => value.ToUniversalTime();
 }

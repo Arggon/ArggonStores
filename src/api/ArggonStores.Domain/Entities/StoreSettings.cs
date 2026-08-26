@@ -22,6 +22,8 @@ public class StoreSettings
     public DateTime UpdatedAt { get; private set; }
     public uint Version { get; private set; }
 
+    public string? Timezone { get; private set; }
+
     public bool? MercadoPagoEnabled { get; private set; }
     public string? MercadoPagoAccessTokenEncrypted { get; private set; }
     public string? MercadoPagoPublicKey { get; private set; }
@@ -37,6 +39,12 @@ public class StoreSettings
     public void UpdateRequireIndependentApprover(bool value)
     {
         RequireIndependentApprover = value;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void UpdateTimezone(string? value)
+    {
+        Timezone = value;
         UpdatedAt = DateTime.UtcNow;
     }
 

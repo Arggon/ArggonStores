@@ -12,6 +12,11 @@
     <PackageReference Include="Microsoft.Extensions.Http" />
     <PackageReference Include="QRCoder" />
     <PackageReference Include="QuestPDF" />
+    <PackageReference Include="TimeZoneConverter" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Tests" />
   </ItemGroup>
 
   <PropertyGroup>

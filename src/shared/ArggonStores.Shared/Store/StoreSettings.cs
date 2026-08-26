@@ -4,6 +4,7 @@ public record StoreSettingsDto
 {
     public Guid StoreId { get; init; }
     public bool RequireIndependentApprover { get; init; }
+    public string? Timezone { get; init; }
     public DateTime CreatedAt { get; init; }
     public DateTime UpdatedAt { get; init; }
 
@@ -20,6 +21,7 @@ public record StoreSettingsDto
 public record UpdateStoreSettingsRequest
 {
     public bool RequireIndependentApprover { get; set; }
+    public string? Timezone { get; set; }
 
     public bool? MercadoPagoEnabled { get; set; }
     public string? MercadoPagoAccessToken { get; set; }

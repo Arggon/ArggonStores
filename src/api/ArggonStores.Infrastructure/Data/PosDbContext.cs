@@ -632,6 +632,10 @@ public class PosDbContext : DbContext
             entity.Property(x => x.UpdatedAt)
                 .IsRequired();
 
+            entity.Property(x => x.Timezone)
+                .IsRequired(false)
+                .HasMaxLength(64);
+
             // Optimistic concurrency via the PostgreSQL `xmin` system column (the same
             // pattern as EcommerceCart/CashShift, issue #211): the database bumps the token
             // on every row write, so a stale token makes the guarded UPDATE match 0 rows and

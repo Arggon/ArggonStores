@@ -76,6 +76,7 @@ builder.Services.AddScoped<IBarcodeScanService, BarcodeScanService>();
 builder.Services.AddScoped<IKeyboardShortcutService, KeyboardShortcutService>();
 builder.Services.AddScoped<CashShiftService>();
 builder.Services.AddScoped<StoreSettingsService>();
+builder.Services.AddScoped<IDateTimeZoneService, DateTimeZoneService>();
 builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IOrdersHubClient, OrdersHubClient>();

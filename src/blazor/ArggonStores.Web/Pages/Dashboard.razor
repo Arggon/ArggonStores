@@ -1,6 +1,8 @@
 @page "/inventory"
 @layout Layouts.ManagerLayout
 @inject IDashboardService DashboardService
+@inject IAuthState AuthState
+@inject IDateTimeZoneService DateTimeZone
 @inject NavigationManager Navigation
 
 <PageTitle>Panel - ArggonStores Manager</PageTitle>
@@ -192,7 +194,7 @@
                                         @(mov.Quantity > 0 ? "+" : "")@Formatting.FormatQuantityValue(mov.Quantity)
                                     </td>
                                     <td class="p-2 lg:p-4 text-xs lg:text-sm text-on-surface-variant">@mov.UserName</td>
-                                    <td class="p-2 lg:p-4 text-xs lg:text-sm text-on-surface-variant">@mov.CreatedAt.ToString("g")</td>
+                                    <td class="p-2 lg:p-4 text-xs lg:text-sm text-on-surface-variant">@FormatCreatedAt(mov.CreatedAt)</td>
                                 </tr>
                             }
                             @if (!stats.RecentMovements.Any())
@@ -219,9 +221,11 @@
 
 @code {
     private DashboardStatsResponse? stats;
+    private TimeZoneInfo? displayZone;
 
     protected override async Task OnInitializedAsync()
     {
+        await ResolveDisplayZoneAsync();
         try
         {
             stats = (await DashboardService.GetStatsAsync()).Data;
@@ -230,6 +234,22 @@
         {
         }
     }
+
+    private async Task ResolveDisplayZoneAsync()
+    {
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
+        }
+        catch
+        {
+            // Zone resolution failure: Format falls back to the service default (UTC).
+        }
+    }
+
+    private string FormatCreatedAt(DateTimeOffset utc)
+        => DateTimeZone.Format(utc, DateTimeFormats.General, displayZone);
 
     private static string FormatMoney(decimal value) => $"${value:N2}";
 }

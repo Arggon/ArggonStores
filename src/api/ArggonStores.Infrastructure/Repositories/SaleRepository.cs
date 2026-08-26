@@ -107,10 +107,13 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
             .CountAsync(cancellationToken) + 1;
     }
 
-    public async Task<int> GetDailyReceiptCountAsync(Guid storeId, DateTime date, CancellationToken cancellationToken = default)
+    // Counts sales in [fromUtc, toUtcExclusive). Callers pass the UTC instants
+    // bounding the store-local receipt calendar day so the sequence bucket
+    // matches the store-local date segment of the receipt number.
+    public async Task<int> GetDailyReceiptCountAsync(Guid storeId, DateTime fromUtc, DateTime toUtcExclusive, CancellationToken cancellationToken = default)
     {
-        var startOfDay = date.Date;
-        var endOfDay = startOfDay.AddDays(1);
+        var startOfDay = EnsureUtc(fromUtc);
+        var endOfDay = EnsureUtc(toUtcExclusive);
         return await _context.Sales
             .AsNoTracking()
             .Where(s => s.StoreId == storeId && s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay)

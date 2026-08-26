@@ -52,6 +52,7 @@ public class StoreSettingsServiceIntegrationTests : IClassFixture<PostgreSqlData
         Assert.Equal(1, await verifyContext.StoreSettings.CountAsync(ss => ss.StoreId == storeId));
         var settings = await verifyContext.StoreSettings.SingleAsync(ss => ss.StoreId == storeId);
         Assert.True(settings.RequireIndependentApprover);
+        Assert.Null(settings.Timezone);
     }
 
     [Fact]
@@ -175,5 +176,65 @@ public class StoreSettingsServiceIntegrationTests : IClassFixture<PostgreSqlData
         await using var verifyContext = _fixture.CreateContext();
         var stored = await verifyContext.StoreSettings.SingleAsync(ss => ss.StoreId == storeId);
         Assert.False(stored.RequireIndependentApprover);
+    }
+
+    [Fact]
+    public async Task Update_WithValidTimezone_PersistsStoredValue()
+    {
+        await _fixture.ResetDatabaseAsync();
+        var storeId = Guid.NewGuid();
+
+        using (var seedContext = _fixture.CreateContext())
+        {
+            seedContext.Stores.Add(new Store(storeId, "Test", "...", null, null, null, null, null, null, "tzvalid", DateTime.UtcNow));
+            seedContext.StoreSettings.Add(new StoreSettings(Guid.NewGuid(), storeId));
+            await seedContext.SaveChangesAsync();
+        }
+
+        using var context = _fixture.CreateContext();
+        var service = CreateService(context);
+        var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            Timezone = "America/Argentina/Buenos_Aires"
+        });
+
+        Assert.False(result.IsError);
+        Assert.Equal("America/Argentina/Buenos_Aires", result.Value.Timezone);
+
+        await using var verifyContext = _fixture.CreateContext();
+        var stored = await verifyContext.StoreSettings.SingleAsync(ss => ss.StoreId == storeId);
+        Assert.Equal("America/Argentina/Buenos_Aires", stored.Timezone);
+    }
+
+    [Fact]
+    public async Task Update_WithUnknownTimezone_ReturnsValidation_AndKeepsStoredValueUnchanged()
+    {
+        await _fixture.ResetDatabaseAsync();
+        var storeId = Guid.NewGuid();
+
+        using (var seedContext = _fixture.CreateContext())
+        {
+            seedContext.Stores.Add(new Store(storeId, "Test", "...", null, null, null, null, null, null, "tzinvalid", DateTime.UtcNow));
+            var settings = new StoreSettings(Guid.NewGuid(), storeId);
+            settings.UpdateTimezone("America/Argentina/Buenos_Aires");
+            seedContext.StoreSettings.Add(settings);
+            await seedContext.SaveChangesAsync();
+        }
+
+        using var context = _fixture.CreateContext();
+        var service = CreateService(context);
+        var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            Timezone = "Not/AZone"
+        });
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+
+        await using var verifyContext = _fixture.CreateContext();
+        var stored = await verifyContext.StoreSettings.SingleAsync(ss => ss.StoreId == storeId);
+        Assert.Equal("America/Argentina/Buenos_Aires", stored.Timezone);
     }
 }
