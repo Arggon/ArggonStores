@@ -1,5 +1,5 @@
 using ArggonStores.Shared;
-using ArggonStores.Web.Models;
+using ArggonStores.Shared.CashShift;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;

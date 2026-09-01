@@ -5,10 +5,10 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
-using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Shared.CashShift;
 using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.IdentityModel.Tokens;
@@ -67,7 +67,7 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         var response = await _client.GetAsync($"/api/cash/shifts/{OpenShiftAId}/report");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var report = await response.Content.ReadFromJsonAsync<CashShiftReportResponse>(JsonOptions);
+        var report = await response.Content.ReadFromJsonAsync<CashShiftReport>(JsonOptions);
         Assert.NotNull(report);
         Assert.Equal(OpenShiftAId, report!.Shift.Id);
         Assert.Equal("Open", report.Shift.Status);
@@ -157,7 +157,7 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         var response = await _client.GetAsync("/api/cash/shifts/pending-reconciliation?page=1&pageSize=20");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummaryResponse>>(JsonOptions);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummary>>(JsonOptions);
         Assert.NotNull(result);
         Assert.Equal(3, result!.TotalCount);
         Assert.Equal(3, result.Items.Count);
@@ -184,7 +184,7 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         var response = await _client.PostAsync($"/api/cash/shifts/{ClosedShiftA1Id}/approve", null);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var shift = await response.Content.ReadFromJsonAsync<CashShiftSummaryResponse>(JsonOptions);
+        var shift = await response.Content.ReadFromJsonAsync<CashShiftSummary>(JsonOptions);
         Assert.NotNull(shift);
         Assert.Equal(ClosedShiftA1Id, shift!.Id);
         Assert.Equal("Approved", shift.ReconciliationStatus);
@@ -206,7 +206,7 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var shift = await response.Content.ReadFromJsonAsync<CashShiftSummaryResponse>(JsonOptions);
+        var shift = await response.Content.ReadFromJsonAsync<CashShiftSummary>(JsonOptions);
         Assert.NotNull(shift);
         Assert.Equal(HistoryShiftA1Id, shift!.Id);
         Assert.Equal(85m, shift.ClosingBalance);
@@ -279,7 +279,7 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         var response = await _client.GetAsync($"/api/cash/shifts/{ClosedShiftA1Id}/report");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var report = await response.Content.ReadFromJsonAsync<CashShiftReportResponse>(JsonOptions);
+        var report = await response.Content.ReadFromJsonAsync<CashShiftReport>(JsonOptions);
         Assert.NotNull(report);
         Assert.Equal(ClosedShiftA1Id, report!.Shift.Id);
         Assert.Equal("Closed", report.Shift.Status);
@@ -334,7 +334,7 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         var response = await _client.GetAsync($"/api/cash/shifts?page=1&pageSize=20&cashierId={CashierA2UserId}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummaryResponse>>(JsonOptions);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummary>>(JsonOptions);
         Assert.NotNull(result);
         Assert.Equal(2, result!.TotalCount);
         Assert.Equal(2, result.Items.Count);
@@ -352,7 +352,7 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         var response = await _client.GetAsync($"/api/cash/shifts?page=1&pageSize=20&from={from}&to={to}");
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummaryResponse>>(JsonOptions);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummary>>(JsonOptions);
         Assert.NotNull(result);
         Assert.Equal(2, result!.TotalCount);
         Assert.All(result.Items, item =>

@@ -3,6 +3,7 @@ using ArggonStores.Api.Extensions;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Shared.CashShift;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -143,7 +144,7 @@ public class CashController : ControllerBase
 
     [HttpGet("shifts")]
     [Authorize(Roles = "Manager")]
-    public async Task<ActionResult<PaginatedResponse<CashShiftSummaryResponse>>> GetShifts([FromQuery] ShiftQueryParameters query)
+    public async Task<ActionResult<PaginatedResponse<CashShiftSummary>>> GetShifts([FromQuery] ShiftQueryParameters query)
     {
         var storeId = User.GetStoreId();
         if (storeId == null) return BadRequest("Store not found");
@@ -154,7 +155,7 @@ public class CashController : ControllerBase
 
     [HttpGet("shifts/pending-reconciliation")]
     [Authorize(Roles = "Manager")]
-    public async Task<ActionResult<PaginatedResponse<CashShiftSummaryResponse>>> GetPendingReconciliation([FromQuery] ShiftQueryParameters query)
+    public async Task<ActionResult<PaginatedResponse<CashShiftSummary>>> GetPendingReconciliation([FromQuery] ShiftQueryParameters query)
     {
         var storeId = User.GetStoreId();
         if (storeId == null) return BadRequest("Store not found");
@@ -165,7 +166,7 @@ public class CashController : ControllerBase
 
     [HttpPost("shifts/{id}/approve")]
     [Authorize(Roles = "Manager")]
-    public async Task<ActionResult<CashShiftSummaryResponse>> ApproveShift(Guid id)
+    public async Task<ActionResult<CashShiftSummary>> ApproveShift(Guid id)
     {
         try
         {
@@ -190,7 +191,7 @@ public class CashController : ControllerBase
 
     [HttpPost("shifts/{id}/adjust")]
     [Authorize(Roles = "Manager")]
-    public async Task<ActionResult<CashShiftSummaryResponse>> AdjustShift(Guid id, [FromBody] AdjustShiftRequest request)
+    public async Task<ActionResult<CashShiftSummary>> AdjustShift(Guid id, [FromBody] AdjustShiftRequest request)
     {
         try
         {
@@ -215,7 +216,7 @@ public class CashController : ControllerBase
 
     [HttpGet("shifts/{id}/report")]
     [Authorize(Roles = "Cashier,Manager")]
-    public async Task<ActionResult<CashShiftReportResponse>> GetShiftReport(Guid id)
+    public async Task<ActionResult<CashShiftReport>> GetShiftReport(Guid id)
     {
         try
         {

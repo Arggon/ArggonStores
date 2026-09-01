@@ -3,6 +3,7 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Shared.CashShift;
 using ErrorOr;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
@@ -295,7 +296,7 @@ public class CashShiftService : ICashShiftService
         };
     }
 
-    public async Task<PaginatedResponse<CashShiftSummaryResponse>> GetShiftsAsync(Guid storeId, ShiftQueryParameters query, CancellationToken cancellationToken = default)
+    public async Task<PaginatedResponse<CashShiftSummary>> GetShiftsAsync(Guid storeId, ShiftQueryParameters query, CancellationToken cancellationToken = default)
     {
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
@@ -303,7 +304,7 @@ public class CashShiftService : ICashShiftService
         var shifts = await _cashShiftRepository.GetShiftsByStoreAsync(storeId, page, pageSize, query.CashierId, query.From, query.To, cancellationToken);
         var totalCount = await _cashShiftRepository.GetShiftCountByStoreAsync(storeId, query.CashierId, query.From, query.To, cancellationToken);
 
-        var items = shifts.Select(s => new CashShiftSummaryResponse
+        var items = shifts.Select(s => new CashShiftSummary
         {
             Id = s.Id,
             CashierName = s.Cashier?.FullName ?? "Unknown",
@@ -322,7 +323,7 @@ public class CashShiftService : ICashShiftService
             AdjustmentNote = s.AdjustmentNote
         }).ToList();
 
-        return new PaginatedResponse<CashShiftSummaryResponse>
+        return new PaginatedResponse<CashShiftSummary>
         {
             Items = items,
             Page = page,
@@ -331,7 +332,7 @@ public class CashShiftService : ICashShiftService
         };
     }
 
-    public async Task<PaginatedResponse<CashShiftSummaryResponse>> GetPendingReconciliationAsync(Guid storeId, ShiftQueryParameters query, CancellationToken cancellationToken = default)
+    public async Task<PaginatedResponse<CashShiftSummary>> GetPendingReconciliationAsync(Guid storeId, ShiftQueryParameters query, CancellationToken cancellationToken = default)
     {
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
@@ -339,7 +340,7 @@ public class CashShiftService : ICashShiftService
         var shifts = await _cashShiftRepository.GetPendingReconciliationByStoreAsync(storeId, page, pageSize, cancellationToken);
         var totalCount = await _cashShiftRepository.GetPendingReconciliationCountByStoreAsync(storeId, cancellationToken);
 
-        var items = shifts.Select(s => new CashShiftSummaryResponse
+        var items = shifts.Select(s => new CashShiftSummary
         {
             Id = s.Id,
             CashierName = s.Cashier?.FullName ?? "Unknown",
@@ -358,7 +359,7 @@ public class CashShiftService : ICashShiftService
             AdjustmentNote = s.AdjustmentNote
         }).ToList();
 
-        return new PaginatedResponse<CashShiftSummaryResponse>
+        return new PaginatedResponse<CashShiftSummary>
         {
             Items = items,
             Page = page,
@@ -367,7 +368,7 @@ public class CashShiftService : ICashShiftService
         };
     }
 
-    public async Task<CashShiftReportResponse?> GetShiftReportAsync(Guid shiftId, Guid storeId, Guid callerId, bool isManager, CancellationToken cancellationToken = default)
+    public async Task<CashShiftReport?> GetShiftReportAsync(Guid shiftId, Guid storeId, Guid callerId, bool isManager, CancellationToken cancellationToken = default)
     {
         var shift = await _cashShiftRepository.GetByIdAsync(shiftId, cancellationToken);
         if (shift == null || shift.StoreId != storeId) return null;
@@ -383,7 +384,7 @@ public class CashShiftService : ICashShiftService
         var payOutTransactions = transactions.Where(t => t.Type == CashTransactionType.Withdrawal).ToList();
         var voidTransactions = transactions.Where(t => t.Type == CashTransactionType.Void).ToList();
 
-        var summary = new CashShiftSummary
+        var summary = new CashShiftReportSummary
         {
             TotalSales = salesTransactions.Sum(t => t.Amount),
             TotalCardPayments = 0,
@@ -395,7 +396,7 @@ public class CashShiftService : ICashShiftService
             AverageSale = salesTransactions.Count > 0 ? salesTransactions.Average(t => t.Amount) : 0
         };
 
-        return new CashShiftReportResponse
+        return new CashShiftReport
         {
             Shift = new CashShiftResponse
             {
@@ -433,7 +434,7 @@ public class CashShiftService : ICashShiftService
         };
     }
 
-    public async Task<CashShiftSummaryResponse> ApproveAsync(Guid shiftId, Guid storeId, Guid approverId, CancellationToken cancellationToken = default)
+    public async Task<CashShiftSummary> ApproveAsync(Guid shiftId, Guid storeId, Guid approverId, CancellationToken cancellationToken = default)
     {
         var shift = await _cashShiftRepository.GetByIdWithCashierAsync(shiftId, cancellationToken);
         if (shift == null || shift.StoreId != storeId)
@@ -467,7 +468,7 @@ public class CashShiftService : ICashShiftService
             throw new DomainValidationException("El turno fue modificado por otra operación");
         }
 
-        return new CashShiftSummaryResponse
+        return new CashShiftSummary
         {
             Id = shift.Id,
             CashierName = shift.Cashier?.FullName ?? "Unknown",
@@ -487,7 +488,7 @@ public class CashShiftService : ICashShiftService
         };
     }
 
-    public async Task<CashShiftSummaryResponse> AdjustAsync(Guid shiftId, Guid storeId, Guid userId, AdjustShiftRequest request, CancellationToken cancellationToken = default)
+    public async Task<CashShiftSummary> AdjustAsync(Guid shiftId, Guid storeId, Guid userId, AdjustShiftRequest request, CancellationToken cancellationToken = default)
     {
         var shift = await _cashShiftRepository.GetByIdWithCashierAsync(shiftId, cancellationToken);
         if (shift == null || shift.StoreId != storeId)
@@ -565,7 +566,7 @@ public class CashShiftService : ICashShiftService
             throw new DomainValidationException("El turno fue modificado por otra operación");
         }
 
-        return new CashShiftSummaryResponse
+        return new CashShiftSummary
         {
             Id = shift.Id,
             CashierName = shift.Cashier?.FullName ?? "Unknown",

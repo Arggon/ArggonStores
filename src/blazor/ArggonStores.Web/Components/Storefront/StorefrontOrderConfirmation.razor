@@ -1,0 +1,72 @@
+<div id="page-storefront" class="min-h-screen bg-surface px-6 md:px-8 py-10 text-on-surface">
+    <div class="mx-auto max-w-3xl rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-8 shadow-[0_24px_60px_rgba(15,23,42,0.08)]">
+        <p class="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
+            @(ReturningFromPayment ? "Estado del Pedido" : "Pedido Creado")
+        </p>
+        <h1 class="mt-3 text-4xl font-headline font-extrabold">
+            @if (ReturningFromPayment && (PaymentReturnStatus == "paid" || PaymentReturnStatus == "success"))
+            {
+                <span>Orden Pagada. ¡Gracias!</span>
+            }
+            else if (ReturningFromPayment && (PaymentReturnStatus == "failed" || PaymentReturnStatus == "failure"))
+            {
+                <span>Pago Fallido.</span>
+            }
+            else
+            {
+                <span>Tu pedido está en espera de pago.</span>
+            }
+        </h1>
+        <p class="mt-4 max-w-2xl text-on-surface-variant">
+            @if (ReturningFromPayment && (PaymentReturnStatus == "paid" || PaymentReturnStatus == "success"))
+            {
+                <span>Tu pago ha sido procesado exitosamente y tu pedido está siendo preparado.</span>
+            }
+            else if (ReturningFromPayment && (PaymentReturnStatus == "failed" || PaymentReturnStatus == "failure"))
+            {
+                <span>Hubo un problema procesando tu pago. Por favor intenta de nuevo.</span>
+            }
+            else
+            {
+                <span>Puedes proceder al pago de tu pedido ahora mismo a través de Mercado Pago.</span>
+            }
+        </p>
+
+        <div class="mt-8 grid gap-4 rounded-3xl bg-surface p-6 md:grid-cols-2">
+            <div>
+                <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pedido</p>
+                <p class="mt-1 text-sm font-semibold">@(OrderConfirmation?.Id.ToString().Substring(0, Math.Min(8, OrderConfirmation.Id.ToString().Length)) ?? "")</p>
+            </div>
+            <div>
+                <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Total</p>
+                <p class="mt-1 text-sm font-semibold">@FormatMoney(OrderConfirmation?.Total ?? 0)</p>
+            </div>
+            <div>
+                <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Estado</p>
+                <p class="mt-1 text-sm font-semibold">@OrderConfirmation?.Status</p>
+            </div>
+            <div>
+                <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pago</p>
+                <p class="mt-1 text-sm font-semibold text-secondary">@OrderConfirmation?.PaymentStatus</p>
+            </div>
+        </div>
+
+        @if (!string.IsNullOrEmpty(CheckoutError))
+        {
+            <p class="mt-4 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@CheckoutError</p>
+        }
+
+        <div class="mt-8 flex flex-col gap-4 sm:flex-row">
+            @if (OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending")
+            {
+                <button type="button" @onclick="OnPayNow" disabled="@IsRedirecting" class="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0">
+                    @(IsRedirecting ? "Redirigiendo a Mercado Pago..." : "Pagar Ahora")
+                </button>
+            }
+
+            <button type="button" @onclick="OnCreateAnother" class="rounded-full border border-outline-variant/40 bg-surface px-6 py-3 text-sm font-semibold transition-colors hover:bg-surface-container-low">
+                Crear Otro Pedido
+            </button>
+        </div>
+    </div>
+</div>

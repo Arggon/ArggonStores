@@ -109,147 +109,30 @@
     </div>
 </div>
 
-@if (showProductModal)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20">
-        <div class="glass-modal rounded-3xl p-4 w-full max-w-md">
-            <h2 class="text-xl font-bold text-on-surface mb-4">@(isEditingProduct ? "Editar Producto" : "Agregar Producto")</h2>
-            
-            <div class="flex flex-col gap-4">
-                <div>
-                    <label class="block text-sm font-medium text-on-surface-variant mb-1">Nombre</label>
-                    <input type="text" @bind="productForm.Name" class="w-full rounded-xl bg-surface-container-low p-2 lg:p-4 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-on-surface-variant mb-1">Código de Barras</label>
-                    <input type="text" @bind="productForm.Barcode" class="w-full rounded-xl bg-surface-container-low p-2 lg:p-4 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
-                </div>
-                <button type="button" @onclick="OpenDescriptionModal" class="w-full flex items-center justify-between gap-3 rounded-xl bg-surface-container-low px-4 py-3 min-h-[44px] text-left hover:bg-surface-container focus:outline-none focus:ring-primary focus:ring-2 transition-colors">
-                    <span class="text-sm font-medium text-on-surface">Descripción</span>
-                    <span class="material-symbols-outlined text-on-surface-variant shrink-0">edit_note</span>
-                </button>
-                <div class="flex gap-4">
-                    <div class="flex-1">
-                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Precio</label>
-                        <input type="number" step="0.01" @bind="productForm.Price" class="w-full rounded-xl bg-surface-container-low p-2 lg:p-4 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
-                    </div>
-                    <div class="flex-1">
-                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de Impuesto (%)</label>
-                        <input type="number" step="0.01" @bind="productForm.TaxRate" class="w-full rounded-xl bg-surface-container-low p-2 lg:p-4 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
-                    </div>
-                </div>
-                @if (isEditingProduct)
-                {
-                    <div>
-                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Stock</label>
-                        <input type="number" min="0" step="@(productForm.UnitType == "Weight" ? 0.1m : 1m)" @bind="editModalStockInput" class="w-full rounded-xl bg-surface-container-low p-2 lg:p-4 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
-                    </div>
-                }
-                <div class="flex gap-4">
-                    <div class="flex-1">
-                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Tipo de Unidad</label>
-                        <select @bind="productForm.UnitType" class="w-full rounded-xl bg-surface-container-low p-2 lg:p-4 text-base min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2">
-                            <option value="Unit">Unidad</option>
-                            <option value="Weight">Peso</option>
-                        </select>
-                    </div>
-                    <div class="flex-1">
-                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Categoría</label>
-                        <select @bind="productForm.CategoryId" class="w-full rounded-xl bg-surface-container-low p-2 lg:p-4 text-base min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2">
-                            <option value="">Sin categoría</option>
-                            @foreach (var category in categories)
-                            {
-                                <option value="@category.Id">@category.Name</option>
-                            }
-                        </select>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="flex flex-col gap-3 mt-6">
-                @if (isEditingProduct)
-                {
-                    <button type="button" @onclick="OpenDeleteConfirm" class="w-full px-4 py-2 bg-error text-white rounded-lg font-medium hover:bg-error/90 transition-colors">Eliminar Producto</button>
-                }
-                <div class="flex justify-end gap-3">
-                    <button @onclick="CloseProductModal" class="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container transition-colors">Cancelar</button>
-                    <button @onclick="SaveProduct" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Guardar</button>
-                </div>
-            </div>
-        </div>
-    </div>
-}
+<ProductFormModal
+    IsOpen="showProductModal"
+    Mode="@(isEditingProduct ? ProductFormModal.FormMode.Edit : ProductFormModal.FormMode.Add)"
+    EditingProduct="editingProductForModal"
+    OnClose="CloseProductModal"
+    OnSuccess="HandleProductSaved"
+    StoreId="@(AuthState.StoreId != null ? Guid.Parse(AuthState.StoreId) : null)" />
 
-@if (showDescriptionModal)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20">
-        <div class="glass-modal rounded-3xl p-6 w-full max-w-md max-h-[80vh] flex flex-col">
-            <h2 class="text-xl font-bold text-on-surface mb-4">Descripción</h2>
-            <textarea @bind="descriptionDraft" rows="8" @ref="descModalInputRef" onfocus="this.select()" class="w-full flex-1 rounded-xl bg-surface-container-low px-4 py-3 text-base min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2 resize-none mb-4"></textarea>
-            <div class="flex justify-end gap-3">
-                <button type="button" @onclick="CloseDescriptionModal" class="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container transition-colors">Cancelar</button>
-                <button type="button" @onclick="SaveDescription" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Guardar</button>
-            </div>
-        </div>
-    </div>
-}
+<InventoryDescriptionModal
+    IsOpen="showDescriptionModal"
+    Description="descriptionDraft"
+    OnClose="CloseDescriptionModal"
+    OnDescriptionSaved="SaveDescription" />
 
-@if (showDeleteConfirm)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20">
-        <div class="glass-modal rounded-2xl border border-outline-variant/20 w-full max-w-sm p-6">
-            <p class="text-on-surface">Eliminarás este producto permanentemente de tu registro de inventario</p>
-            <div class="flex gap-3 justify-end mt-6">
-                <button type="button" @onclick="CancelDeleteConfirm" class="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container transition-colors">Cancelar</button>
-                <button type="button" @onclick="ConfirmDeleteProduct" class="px-4 py-2 bg-error text-white rounded-lg font-medium hover:bg-error/90 transition-colors">Eliminar</button>
-            </div>
-        </div>
-    </div>
-}
+<InventoryDeleteConfirmation
+    IsOpen="showDeleteConfirm"
+    OnClose="CancelDeleteConfirm"
+    OnConfirmDelete="ConfirmDeleteProduct" />
 
-@if (showCategoryModal)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20">
-        <div class="glass-modal rounded-3xl p-6 w-full max-w-md max-h-[80vh] flex flex-col">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-bold text-on-surface">Gestionar Categorías</h2>
-                <button @onclick="CloseCategoryModal" class="text-on-surface-variant hover:text-on-surface">
-                    <span class="material-symbols-outlined">close</span>
-                </button>
-            </div>
-            
-            <div class="flex gap-2 mb-4">
-                <input type="text" @bind="newCategoryName" placeholder="Nueva categoría..." class="flex-1 rounded-xl bg-surface-container-low px-4 py-2 focus:outline-none focus:ring-primary focus:ring-2" />
-                <button @onclick="CreateCategory" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Agregar</button>
-            </div>
-            
-            <div class="overflow-y-auto flex-1 pr-2">
-                @foreach (var category in categories)
-                {
-                    <div class="flex items-center justify-between py-2 border-b border-outline-variant/10 last:border-0">
-                        @if (editingCategoryId == category.Id)
-                        {
-                            <input type="text" @bind="editCategoryName" @onblur="() => SaveCategory(category)" @onkeyup="@(e => HandleCategoryKey(e, category))" class="flex-1 rounded bg-surface-container px-2 py-1 focus:outline-none border border-primary mr-2" autofocus />
-                        }
-                        else
-                        {
-                            <span class="text-on-surface font-medium">@category.Name</span>
-                        }
-                        
-                        <div class="flex gap-1">
-                            <button @onclick="() => StartEditCategory(category)" class="p-1 text-on-surface-variant hover:text-primary rounded hover:bg-primary/10">
-                                <span class="material-symbols-outlined text-[18px]">edit</span>
-                            </button>
-                            <button @onclick="() => DeleteCategory(category.Id)" class="p-1 text-on-surface-variant hover:text-error rounded hover:bg-error/10">
-                                <span class="material-symbols-outlined text-[18px]">delete</span>
-                            </button>
-                        </div>
-                    </div>
-                }
-            </div>
-        </div>
-    </div>
-}
+<InventoryCategoryModal
+    IsOpen="showCategoryModal"
+    Categories="categories"
+    OnClose="CloseCategoryModal"
+    OnSuccess="HandleCategorySuccess" />
 
 <ProductPicker
     IsOpen="showProductPicker"
@@ -258,41 +141,19 @@
     OnProductsAdded="HandleProductsAdded"
     StoreId="@(AuthState.StoreId != null ? Guid.Parse(AuthState.StoreId) : null)" />
 
-@if (showStockModal && editingStockProduct != null)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseStockModal">
-        <div class="glass-modal rounded-2xl border border-outline-variant/20 w-full max-w-sm p-6" @onclick:stopPropagation="true">
-            <h3 class="text-lg font-bold mb-4">Editar Stock: @editingStockProduct.Name</h3>
-            <input type="number" min="0" step="@(editingStockProduct.UnitType == "Weight" ? 0.1m : 1m)" @bind="modalStockInput" @bind:event="oninput" @ref="stockModalInputRef" @onkeydown="HandleStockModalKeyDown" onfocus="this.select()" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface mb-4 focus:outline-none focus:border-primary/50" />
-            <div class="flex gap-3 justify-end">
-                <button type="button" @onclick="CloseStockModal" class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container">Cancelar</button>
-                <button type="button" @onclick="SaveStockFromModal" disabled="@isSavingStock" class="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary/90 disabled:opacity-50">@(isSavingStock ? "Guardando..." : "Guardar")</button>
-            </div>
-        </div>
-    </div>
-}
+<InventoryStockModal
+    IsOpen="showStockModal"
+    Product="editingStockProduct"
+    OnClose="CloseStockModal"
+    OnStockSaved="HandleStockSaved" />
 
-@if (showPriceModal && editingPriceProduct != null)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="ClosePriceModal">
-        <div class="glass-modal rounded-2xl border border-outline-variant/20 w-full max-w-sm p-6" @onclick:stopPropagation="true">
-            <h3 class="text-lg font-bold mb-4">Editar Precio: @editingPriceProduct.Name</h3>
-            <input type="number" min="0" step="0.01" @bind="modalPriceValue" @bind:event="oninput" @ref="priceModalInputRef" @onkeydown="HandlePriceModalKeyDown" onfocus="this.select()" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface mb-4 focus:outline-none focus:border-primary/50" />
-            <div class="flex gap-3 justify-end">
-                <button type="button" @onclick="ClosePriceModal" class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container">Cancelar</button>
-                <button type="button" @onclick="SavePriceFromModal" disabled="@isSavingPrice" class="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary/90 disabled:opacity-50">@(isSavingPrice ? "Guardando..." : "Guardar")</button>
-            </div>
-        </div>
-    </div>
-}
+<InventoryPriceModal
+    IsOpen="showPriceModal"
+    Product="editingPriceProduct"
+    OnClose="ClosePriceModal"
+    OnPriceSaved="HandlePriceSaved" />
 
 @if (!string.IsNullOrEmpty(toastMessage))
 {
-    <div class="fixed bottom-4 right-4 bg-inverse-surface text-inverse-on-surface px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 z-50 animate-fade-in">
-        <span class="material-symbols-outlined @(toastIsError ? "text-error" : "text-primary")">
-            @(toastIsError ? "error" : "check_circle")
-        </span>
-        <span>@toastMessage</span>
-    </div>
+    <Toast Message="@toastMessage" Type="@(toastIsError ? "error" : "success")" OnClose="ClearToast" />
 }
-

@@ -1,3 +1,4 @@
+using ArggonStores.Shared.CashShift;
 using System.Globalization;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -40,7 +41,7 @@ public class ShiftReportModalTest : BunitContext
 
     private CashShiftReport CreateReport(bool withClosedAt = true) => new()
     {
-        Shift = new CashShiftResponse
+        Shift = new ArggonStores.Shared.CashShift.CashShiftResponse
         {
             CashierName = "cajero",
             Status = "Closed",

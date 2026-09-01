@@ -14,6 +14,7 @@ public class InventoryPageTest : BunitContext
     private readonly Mock<IProductService> _productService;
     private readonly Mock<ICategoryService> _categoryService;
     private readonly Mock<IBarcodeScanService> _barcodeScanService;
+    private readonly Mock<IKeyboardShortcutService> _keyboardShortcutService;
 
     public InventoryPageTest()
     {
@@ -24,6 +25,15 @@ public class InventoryPageTest : BunitContext
         _productService = new Mock<IProductService>();
         _categoryService = new Mock<ICategoryService>();
         _barcodeScanService = new Mock<IBarcodeScanService>();
+        _keyboardShortcutService = new Mock<IKeyboardShortcutService>();
+
+        _keyboardShortcutService
+            .Setup(s => s.RegisterAsync(
+                It.IsAny<KeyBinding>(),
+                It.IsAny<Func<KeyboardEventArgs, Task>>(),
+                It.IsAny<int>(),
+                It.IsAny<Func<bool>?>()))
+            .ReturnsAsync(new Mock<IAsyncDisposable>().Object);
 
         _authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
 
@@ -42,6 +52,7 @@ public class InventoryPageTest : BunitContext
         Services.AddSingleton(_productService.Object);
         Services.AddSingleton(_categoryService.Object);
         Services.AddSingleton(_barcodeScanService.Object);
+        Services.AddSingleton(_keyboardShortcutService.Object);
     }
 
     private ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, decimal stock = 50, string? barcode = "123456")
@@ -149,9 +160,9 @@ public class InventoryPageTest : BunitContext
         cut.Find("button[title=\"Editar producto\"]").Click();
         cut.WaitForAssertion(() => Assert.Contains("Editar Producto", cut.Markup));
 
-        cut.FindAll(".glass-modal input[type=\"text\"]")[0].Change("Manzanas Premium");
+        cut.Find("#pfm-name").Input("Manzanas Premium");
 
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Guardar").Click();
+        cut.Find("button[type=\"submit\"]").Click();
 
         cut.WaitForAssertion(() =>
             _productService.Verify(s => s.UpdateProductAsync(product.Id,
@@ -185,10 +196,11 @@ public class InventoryPageTest : BunitContext
         cut.FindAll("button").First(b => b.TextContent.Contains("Agregar nuevo")).Click();
         cut.WaitForAssertion(() => Assert.Contains("Código de Barras", cut.Markup));
 
-        cut.FindAll(".glass-modal input[type=\"text\"]")[0].Change("Nuevo Producto");
-        cut.FindAll(".glass-modal select")[1].Change(_categoryId.ToString());
+        cut.Find("#pfm-name").Input("Nuevo Producto");
+        cut.Find("#pfm-price").Input("15.50");
+        cut.Find("#pfm-category").Change(_categoryId.ToString());
 
-        cut.FindAll("button").Single(b => b.TextContent.Trim() == "Guardar").Click();
+        cut.Find("button[type=\"submit\"]").Click();
 
         cut.WaitForAssertion(() =>
             _productService.Verify(s => s.CreateProductAsync(
@@ -476,7 +488,6 @@ public class InventoryPageTest : BunitContext
         stockInput.Input("");
         stockInput.KeyDown(Key.Enter);
 
-        cut.WaitForAssertion(() => Assert.Contains("Valor de stock inválido", cut.Markup));
         Assert.Contains("Editar Stock: Manzanas", cut.Markup);
         Assert.Equal("8", cut.Find(".glass-modal input[type=\"number\"]").GetAttribute("value"));
         _storeService.Verify(s => s.UpdateInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),

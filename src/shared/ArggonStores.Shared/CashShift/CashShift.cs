@@ -1,4 +1,4 @@
-namespace ArggonStores.Application.Stores;
+namespace ArggonStores.Shared.CashShift;
 
 public class StartShiftRequest
 {
@@ -30,15 +30,6 @@ public class AdjustShiftRequest
     public string? Note { get; set; }
 }
 
-public class ShiftQueryParameters
-{
-    public int Page { get; set; } = 1;
-    public int PageSize { get; set; } = 20;
-    public Guid? CashierId { get; set; }
-    public DateTime? From { get; set; }
-    public DateTime? To { get; set; }
-}
-
 public class CashShiftResponse
 {
     public Guid Id { get; set; }
@@ -52,12 +43,6 @@ public class CashShiftResponse
     public decimal ExpectedBalance { get; set; }
     public decimal? Difference { get; set; }
     public string Status { get; set; } = string.Empty;
-    public string ReconciliationStatus { get; set; } = string.Empty;
-    public Guid? ApprovedByUserId { get; set; }
-    public DateTime? ApprovedAt { get; set; }
-    public Guid? AdjustedByUserId { get; set; }
-    public DateTime? AdjustedAt { get; set; }
-    public string? AdjustmentNote { get; set; }
     public string? Notes { get; set; }
     public int TransactionCount { get; set; }
     public decimal TotalSales { get; set; }
@@ -66,9 +51,15 @@ public class CashShiftResponse
     public decimal TotalPayIns { get; set; }
     public decimal TotalPayOuts { get; set; }
     public decimal TotalVoids { get; set; }
+    public string ReconciliationStatus { get; set; } = string.Empty;
+    public Guid? ApprovedByUserId { get; set; }
+    public DateTime? ApprovedAt { get; set; }
+    public Guid? AdjustedByUserId { get; set; }
+    public DateTime? AdjustedAt { get; set; }
+    public string? AdjustmentNote { get; set; }
 }
 
-public class CashShiftSummaryResponse
+public class CashShiftSummary
 {
     public Guid Id { get; set; }
     public string CashierName { get; set; } = string.Empty;
@@ -99,14 +90,14 @@ public class CashTransactionResponse
     public string? Notes { get; set; }
 }
 
-public class CashShiftReportResponse
+public class CashShiftReport
 {
     public CashShiftResponse Shift { get; set; } = new();
-    public CashShiftSummary Summary { get; set; } = new();
+    public CashShiftReportSummary Summary { get; set; } = new();
     public List<CashTransactionResponse> Transactions { get; set; } = [];
 }
 
-public class CashShiftSummary
+public class CashShiftReportSummary
 {
     public decimal TotalSales { get; set; }
     public decimal TotalCardPayments { get; set; }
