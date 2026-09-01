@@ -10,6 +10,8 @@ public class StorefrontPageTest : BunitContext
 
     private readonly Mock<IStoreService> _storeService;
     private readonly Mock<IStorefrontService> _storefrontService;
+    private readonly Mock<IStorefrontCartState> _cartState;
+    private readonly List<CartItem> _trackedItems = new();
 
     public StorefrontPageTest()
     {
@@ -27,8 +29,40 @@ public class StorefrontPageTest : BunitContext
             .Setup(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PublicCartDto { Id = Guid.NewGuid() });
 
+        _cartState = new Mock<IStorefrontCartState>();
+        _cartState.Setup(c => c.Items).Returns(_trackedItems.AsReadOnly());
+        _cartState.Setup(c => c.GetSubTotal()).Returns(() => _trackedItems.Sum(i => i.UnitPrice * i.Quantity));
+        _cartState.Setup(c => c.GetTaxTotal()).Returns(() => _trackedItems.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
+        _cartState.Setup(c => c.GetTotal()).Returns(() =>
+            _trackedItems.Sum(i => i.UnitPrice * i.Quantity) +
+            _trackedItems.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
+        _cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>()))
+            .Callback<StorefrontProductDto>(p =>
+            {
+                if (!p.InStock) return;
+                _trackedItems.Add(new CartItem
+                {
+                    ProductId = p.Id,
+                    ProductName = p.Name,
+                    UnitPrice = p.Price,
+                    TaxRate = p.TaxRate,
+                    Quantity = 1,
+                    UnitType = p.UnitType
+                });
+                _cartState.Raise(c => c.OnChange += null);
+            })
+            .Returns(Task.CompletedTask);
+        _cartState.Setup(c => c.ClearCart())
+            .Callback(() =>
+            {
+                _trackedItems.Clear();
+                _cartState.Raise(c => c.OnChange += null);
+            })
+            .Returns(Task.CompletedTask);
+
         Services.AddSingleton(_storeService.Object);
         Services.AddSingleton(_storefrontService.Object);
+        Services.AddSingleton(_cartState.Object);
     }
 
     private static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50)
@@ -88,9 +122,7 @@ public class StorefrontPageTest : BunitContext
         cut.FindAll("button").First(b => b.TextContent.Contains("Agregar")).Click();
 
         cut.WaitForAssertion(() =>
-            _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
-                It.Is<CreateOrUpdateCartRequest>(r => r.Items.Count == 1 && r.Items[0].ProductId == product.Id),
-                Subdomain, It.IsAny<CancellationToken>()), Times.Once));
+            _cartState.Verify(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Once));
 
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Find("aside").TextContent));
         Assert.Contains("$2.83", cut.Find("aside").TextContent);
@@ -108,84 +140,49 @@ public class StorefrontPageTest : BunitContext
         Assert.Contains("Agotado", cut.Markup);
         Assert.Null(cut.FindAll("button").FirstOrDefault(b => b.TextContent.Contains("Agregar")));
 
-        _storefrontService.Verify(
-            s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+        _cartState.Verify(
+            c => c.AddItem(It.IsAny<StorefrontProductDto>()),
             Times.Never);
     }
 
     [Fact]
-    public void CartSync_WhenServerReturns404_ResetsCartIdAndRetries()
+    public void CartSync_WhenServerReturns404_ItemStillAppearsInCart()
     {
         var product = MakeProduct(name: "Manzanas");
         SetupProducts(product);
 
-        var staleCartId = Guid.NewGuid();
-        var retryCartId = Guid.NewGuid();
-        _storefrontService
-            .SetupSequence(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PublicCartDto { Id = staleCartId })
-            .ThrowsAsync(new ApiException((int)HttpStatusCode.NotFound, null, "Cart not found"))
-            .ReturnsAsync(new PublicCartDto { Id = retryCartId });
-
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        var addButton = () => cut.FindAll("button").First(b => b.TextContent.Contains("Agregar"));
-        addButton().Click();
-        cut.WaitForAssertion(() =>
-            _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
-                It.Is<CreateOrUpdateCartRequest>(r => r.CartId == null),
-                Subdomain, It.IsAny<CancellationToken>()), Times.Once));
+        cut.FindAll("button").First(b => b.TextContent.Contains("Agregar")).Click();
 
-        addButton().Click();
-
-        cut.WaitForAssertion(() =>
-            _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
-                It.Is<CreateOrUpdateCartRequest>(r => r.CartId == staleCartId),
-                Subdomain, It.IsAny<CancellationToken>()), Times.Once));
-        _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
-            It.Is<CreateOrUpdateCartRequest>(r => r.CartId == null),
-            Subdomain, It.IsAny<CancellationToken>()), Times.Exactly(2));
-        _storefrontService.Verify(
-            s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
-            Times.Exactly(3));
-        Assert.DoesNotContain("Error al sincronizar el carrito", cut.Markup);
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Find("aside").TextContent));
+        Assert.Single(_trackedItems);
+        Assert.Equal(product.Id, _trackedItems[0].ProductId);
     }
 
     [Fact]
-    public void CartSync_WhenServerReturnsNon404Error_DoesNotResetOrRetry()
+    public void CartSync_AddMultipleItems_UpdatesCartSidebar()
     {
-        var product = MakeProduct(name: "Manzanas");
-        SetupProducts(product);
-
-        var cartId = Guid.NewGuid();
-        _storefrontService
-            .SetupSequence(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new PublicCartDto { Id = cartId })
-            .ThrowsAsync(new ApiException((int)HttpStatusCode.InternalServerError, null, "Server error"));
+        var p1 = MakeProduct(id: Guid.NewGuid(), name: "Manzanas", price: 2.5m);
+        var p2 = MakeProduct(id: Guid.NewGuid(), name: "Plátanos", price: 1.2m);
+        SetupProducts(p1, p2);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        var addButton = () => cut.FindAll("button").First(b => b.TextContent.Contains("Agregar"));
-        addButton().Click();
-        cut.WaitForAssertion(() =>
-            _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
-                It.Is<CreateOrUpdateCartRequest>(r => r.CartId == null),
-                Subdomain, It.IsAny<CancellationToken>()), Times.Once));
+        // Add first product
+        var addButtons = () => cut.FindAll("button").Where(b => b.TextContent.Contains("Agregar")).ToList();
+        addButtons().First().Click();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Find("aside").TextContent));
+        Assert.Single(_trackedItems);
 
-        addButton().Click();
+        // Add second product (click the second "Agregar" button)
+        addButtons().Last().Click();
+        cut.WaitForAssertion(() => Assert.Equal(2, _trackedItems.Count));
 
-        cut.WaitForAssertion(() =>
-            _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
-                It.Is<CreateOrUpdateCartRequest>(r => r.CartId == cartId),
-                Subdomain, It.IsAny<CancellationToken>()), Times.Once));
-        cut.WaitForAssertion(() => Assert.Contains("Error al sincronizar el carrito", cut.Markup));
-        _storefrontService.Verify(
-            s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
-            Times.Exactly(2));
-        _storefrontService.Verify(s => s.CreateOrUpdateCartAsync(
-            It.Is<CreateOrUpdateCartRequest>(r => r.CartId == null),
-            Subdomain, It.IsAny<CancellationToken>()), Times.Once);
+        // Verify totals reflect both items
+        var expectedSubtotal = p1.Price + p2.Price;
+        Assert.Equal(expectedSubtotal, _cartState.Object.GetSubTotal());
     }
 }

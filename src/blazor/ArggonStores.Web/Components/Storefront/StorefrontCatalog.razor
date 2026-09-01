@@ -80,7 +80,7 @@
                                     <span class="text-xl font-bold font-headline text-primary">@FormatMoney(product.Price)/@GetUnitLabel(product.UnitType)</span>
                                     @if (product.InStock)
                                     {
-                                        <button type="button" data-testid="storefront-add-@product.Id" @onclick="() => AddToCart(product)" @onclick:stopPropagation class="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-300 hover:scale-105" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                                        <button type="button" data-testid="storefront-add-@product.Id" @onclick="() => CartState.AddItem(product)" @onclick:stopPropagation class="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-300 hover:scale-105" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
                                             <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
                                             Agregar
                                         </button>
@@ -104,26 +104,26 @@
                     <div class="flex items-center gap-3 border-b border-outline-variant pb-4 mb-4">
                         <span class="material-symbols-outlined text-on-surface">shopping_cart</span>
                         <h2 class="text-xl font-bold font-headline">Tu Carrito</h2>
-                        <span class="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-on-primary">@cartItems.Count</span>
+                        <span class="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-on-primary">@CartState.Items.Count</span>
                     </div>
 
                     <div class="mb-6 flex flex-col gap-4">
-                        @if (cartItems.Count == 0)
+                        @if (CartState.Items.Count == 0)
                         {
                             <p class="rounded-2xl bg-surface px-4 py-5 text-sm text-on-surface-variant">
                                 Tu carrito está vacío. Agrega productos para comenzar un pedido.
                             </p>
                         }
 
-                        @foreach (var item in cartItems)
+                        @foreach (var item in CartState.Items)
                         {
                             <div class="flex items-center gap-3">
-                                <span class="text-2xl">@GetProductEmoji(item.Product)</span>
+                                <span class="text-2xl">🛒</span>
                                 <div class="flex-1 min-w-0">
-                                    <p class="text-[0.9375rem] font-medium truncate">@item.Product.Name</p>
+                                    <p class="text-[0.9375rem] font-medium truncate">@item.ProductName</p>
                                     <p class="text-xs text-on-surface-variant">x@(item.Quantity)</p>
                                 </div>
-                                <span class="font-semibold font-headline text-on-surface">@FormatMoney(item.Product.Price * item.Quantity * (1 + item.Product.TaxRate))</span>
+                                <span class="font-semibold font-headline text-on-surface">@FormatMoney(item.UnitPrice * item.Quantity * (1 + item.TaxRate))</span>
                             </div>
                         }
                     </div>
@@ -131,15 +131,15 @@
                     <div class="mb-6 flex flex-col gap-3 border-t border-outline-variant pt-6">
                         <div class="flex items-center justify-between text-[0.9375rem]">
                             <span class="text-on-surface-variant">Subtotal</span>
-                            <span>@FormatMoney(cartSubtotal)</span>
+                            <span>@FormatMoney(CartState.GetSubTotal())</span>
                         </div>
                         <div class="flex items-center justify-between text-[0.9375rem]">
                             <span class="text-on-surface-variant">IVA 13%</span>
-                            <span>@FormatMoney(cartTax)</span>
+                            <span>@FormatMoney(CartState.GetTaxTotal())</span>
                         </div>
                         <div class="flex items-center justify-between border-t border-outline-variant pt-3 font-bold font-headline text-lg">
                             <span>Total</span>
-                            <span>@FormatMoney(cartTotal)</span>
+                            <span>@FormatMoney(CartState.GetTotal())</span>
                         </div>
                     </div>
 
@@ -148,7 +148,7 @@
                         <p class="mb-4 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@checkoutError</p>
                     }
 
-                    <button type="button" @onclick="HandleCheckout" disabled="@(cartItems.Count == 0)" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-4 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(26,111,255,0.3)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                    <button type="button" @onclick="HandleCheckout" disabled="@(CartState.Items.Count == 0)" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-4 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(26,111,255,0.3)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
                         Finalizar Compra
                         <span class="material-symbols-outlined">arrow_forward</span>
                     </button>

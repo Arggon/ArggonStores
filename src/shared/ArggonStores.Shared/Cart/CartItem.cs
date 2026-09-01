@@ -1,8 +1,9 @@
-namespace ArggonStores.Web.Models;
+namespace ArggonStores.Shared.Cart;
 
 public class CartItem
 {
     public const string UnitTypeUnit = "Unit";
+    public const string UnitTypeWeight = "Weight";
 
     public Guid ProductId { get; set; }
     public string ProductName { get; set; } = string.Empty;

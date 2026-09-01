@@ -9,7 +9,7 @@ public class CartStateTest
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
     private readonly Mock<IJSObjectReference> _module;
-    private readonly CartState _cartState;
+    private readonly PosCartState _cartState;
 
     public CartStateTest()
     {
@@ -28,7 +28,7 @@ public class CartStateTest
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
             .ReturnsAsync(_module.Object);
 
-        _cartState = new CartState(_jsRuntime.Object);
+        _cartState = new PosCartState(_jsRuntime.Object);
     }
 
     private static void ResetLocalStorageModule()
@@ -62,10 +62,10 @@ public class CartStateTest
         };
         var json = JsonSerializer.Serialize(items);
         _module
-            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
             .ReturnsAsync(json);
 
-        var field = typeof(CartState).GetField("_items",
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
             BindingFlags.Instance | BindingFlags.NonPublic);
         field?.SetValue(_cartState, new List<CartItem>());
 
@@ -502,7 +502,7 @@ public class CartStateTest
             new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 10m, Quantity = 2, LineTotal = 20m },
             new() { ProductId = Guid.NewGuid(), ProductName = "B", UnitPrice = 5m, Quantity = 3, LineTotal = 15m },
         };
-        var field = typeof(CartState).GetField("_items",
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
             BindingFlags.Instance | BindingFlags.NonPublic);
         field?.SetValue(_cartState, items);
 
@@ -519,7 +519,7 @@ public class CartStateTest
             new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 10m, Quantity = 2, LineTotal = 20m, TaxRate = 0.21m },
             new() { ProductId = Guid.NewGuid(), ProductName = "B", UnitPrice = 5m, Quantity = 3, LineTotal = 15m, TaxRate = 0.10m },
         };
-        var field = typeof(CartState).GetField("_items",
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
             BindingFlags.Instance | BindingFlags.NonPublic);
         field?.SetValue(_cartState, items);
 
@@ -535,7 +535,7 @@ public class CartStateTest
         {
             new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 10m, Quantity = 2, LineTotal = 20m, TaxRate = 0.21m },
         };
-        var field = typeof(CartState).GetField("_items",
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
             BindingFlags.Instance | BindingFlags.NonPublic);
         field?.SetValue(_cartState, items);
 

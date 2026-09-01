@@ -8,6 +8,7 @@ global using ArggonStores.Web.Models;
 global using ArggonStores.Web.Services;
 global using ArggonStores.Web.Services.Abstractions;
 global using ArggonStores.Shared;
+global using ArggonStores.Shared.Cart;
 global using ArggonStores.Shared.Auth;
 global using ArggonStores.Shared.CashShift;
 global using ArggonStores.Shared.Inventory;

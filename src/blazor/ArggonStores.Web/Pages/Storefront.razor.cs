@@ -1,6 +1,5 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
-using ArggonStores.Web.Components.Storefront;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Store;
@@ -8,19 +7,46 @@ using ArggonStores.Shared.Payment;
 
 namespace ArggonStores.Web.Pages;
 
-public partial class Storefront
+public partial class Storefront : IDisposable
 {
-    [Inject] private IStoreService StoreService { get; set; } = default!;
-    [Inject] private IStorefrontService StorefrontService { get; set; } = default!;
-    [Inject] private NavigationManager NavigationManager { get; set; } = default!;
-    [Inject] private IJSRuntime JSRuntime { get; set; } = default!;
-    [Parameter] public string Subdomain { get; set; } = string.Empty;
+    [Inject]
+    private IStoreService StoreService { get; set; } = default!;
 
-    private StorefrontCatalog? catalogRef;
+    [Inject]
+    private IStorefrontService StorefrontService { get; set; } = default!;
+
+    [Inject]
+    private IStorefrontCartState CartState { get; set; } = default!;
+
+    [Inject]
+    private NavigationManager NavigationManager { get; set; } = default!;
+
+    [Inject]
+    private IJSRuntime JSRuntime { get; set; } = default!;
+
+    [Parameter]
+    public string Subdomain { get; set; } = string.Empty;
+
     private PublicStoreDto? store;
-    private bool isRedirecting, returningFromPayment;
-    private string? checkoutError, paymentPreferenceUrl, paymentReturnOrderId, paymentReturnStatus;
+    private List<StorefrontProductDto> products = new();
+    private bool isLoadingProducts = true;
+
+    private bool isRedirecting = false;
+    private bool returningFromPayment = false;
+    private CreateOrderRequest checkoutModel = new() { FulfillmentMethod = "Delivery" };
+
     private EcommerceOrderDto? orderConfirmation;
+    private string? paymentPreferenceUrl;
+    private string? productsLoadError;
+    private string? checkoutError;
+
+    private string? paymentReturnOrderId;
+    private string? paymentReturnStatus;
+
+    protected override void OnInitialized()
+    {
+        CartState.OnChange += StateHasChanged;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -67,10 +93,259 @@ public partial class Storefront
             }
         }
 
-        var storeResult = await StoreService.GetPublicStoreAsync(Subdomain);
-        if (storeResult.Data != null)
+        searchTimer = new System.Timers.Timer(500);
+        searchTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadProducts);
+        searchTimer.AutoReset = false;
+
+        CartState.SetSubdomain(Subdomain);
+        await CartState.InitializeAsync();
+        await LoadProducts();
+    }
+
+    private async Task LoadProducts()
+    {
+        try
         {
-            store = storeResult.Data;
+            isLoadingProducts = true;
+            productsLoadError = null;
+            var storeResult = await StoreService.GetPublicStoreAsync(Subdomain);
+            if (storeResult.Data != null)
+            {
+                store = storeResult.Data;
+            }
+            var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize);
+            if (productResponse.Data != null)
+            {
+                products = productResponse.Data.Items.ToList();
+                totalPages = productResponse.Data.TotalPages;
+            }
+        }
+        catch
+        {
+            productsLoadError = "No se pudieron cargar los productos. Intenta de nuevo más tarde.";
+        }
+        finally
+        {
+            isLoadingProducts = false;
+        }
+    }
+
+    private void HandleSearchInput(ChangeEventArgs e)
+    {
+        searchTerm = e.Value?.ToString() ?? "";
+        currentPage = 1;
+        searchTimer?.Stop();
+        searchTimer?.Start();
+    }
+
+    private static string FormatMoney(decimal value) => $"${value:N2}";
+
+    private static string GetUnitLabel(string unitType) => unitType switch
+    {
+        "Weight" => "kg",
+        "Volume" => "lt",
+        _ => "und"
+    };
+
+    private static string GetProductEmoji(Shared.Cart.CartItem item)
+    {
+        var name = item.ProductName.ToLowerInvariant();
+
+        if (name.Contains("manzana")) return "🍎";
+        if (name.Contains("naranja")) return "🍊";
+        if (name.Contains("plátano") || name.Contains("banana")) return "🍌";
+        if (name.Contains("uva")) return "🍇";
+        if (name.Contains("fresa") || name.Contains("frutilla")) return "🍓";
+        if (name.Contains("sandía")) return "🍉";
+        if (name.Contains("melón")) return "🍈";
+        if (name.Contains("pera")) return "🍐";
+        if (name.Contains("durazno") || name.Contains("melocotón")) return "🍑";
+        if (name.Contains("cereza")) return "🍒";
+        if (name.Contains("mango")) return "🥭";
+        if (name.Contains("piña") || name.Contains("ananá")) return "🍍";
+        if (name.Contains("limón")) return "🍋";
+        if (name.Contains("tomate")) return "🍅";
+        if (name.Contains("aguacate") || name.Contains("palta")) return "🥑";
+        if (name.Contains("lechuga")) return "🥬";
+        if (name.Contains("brócoli") || name.Contains("brocoli")) return "🥦";
+        if (name.Contains("zanahoria")) return "🥕";
+        if (name.Contains("maíz") || name.Contains("choclo")) return "🌽";
+        if (name.Contains("papa") || name.Contains("patata")) return "🥔";
+        if (name.Contains("cebolla")) return "🧅";
+        if (name.Contains("ajo")) return "🧄";
+        if (name.Contains("pimiento") || name.Contains("ají")) return "🫑";
+        if (name.Contains("pepino")) return "🥒";
+        if (name.Contains("pan")) return "🥖";
+        if (name.Contains("croissant")) return "🥐";
+        if (name.Contains("leche")) return "🥛";
+        if (name.Contains("queso")) return "🧀";
+        if (name.Contains("huevo")) return "🥚";
+        if (name.Contains("pollo") || name.Contains("gallina")) return "🍗";
+        if (name.Contains("carne") || name.Contains("res") || name.Contains("vacuno")) return "🥩";
+        if (name.Contains("cerdo")) return "🥓";
+        if (name.Contains("pescado") || name.Contains("salmón")) return "🐟";
+        if (name.Contains("camarón") || name.Contains("langostino")) return "🦐";
+        if (name.Contains("arroz")) return "🍚";
+        if (name.Contains("pasta") || name.Contains("fideo")) return "🍝";
+        if (name.Contains("café") || name.Contains("coffee")) return "☕";
+        if (name.Contains("té") || name.Contains("te ")) return "🍵";
+        if (name.Contains("jugo") || name.Contains("zumo")) return "🧃";
+        if (name.Contains("cerveza")) return "🍺";
+        if (name.Contains("vino")) return "🍷";
+        if (name.Contains("agua")) return "💧";
+        if (name.Contains("chocolate")) return "🍫";
+        if (name.Contains("helado")) return "🍦";
+        if (name.Contains("galleta")) return "🍪";
+        if (name.Contains("miel")) return "🍯";
+
+        return "🛒";
+    }
+
+    private static string GetProductEmoji(StorefrontProductDto product)
+    {
+        var name = product.Name.ToLowerInvariant();
+        var category = product.CategoryName?.ToLowerInvariant() ?? "";
+
+        if (name.Contains("manzana") || category.Contains("fruta")) return "🍎";
+        if (name.Contains("naranja")) return "🍊";
+        if (name.Contains("plátano") || name.Contains("banana")) return "🍌";
+        if (name.Contains("uva")) return "🍇";
+        if (name.Contains("fresa") || name.Contains("frutilla")) return "🍓";
+        if (name.Contains("sandía")) return "🍉";
+        if (name.Contains("melón")) return "🍈";
+        if (name.Contains("pera")) return "🍐";
+        if (name.Contains("durazno") || name.Contains("melocotón")) return "🍑";
+        if (name.Contains("cereza")) return "🍒";
+        if (name.Contains("mango")) return "🥭";
+        if (name.Contains("piña") || name.Contains("ananá")) return "🍍";
+        if (name.Contains("limón")) return "🍋";
+        if (name.Contains("tomate")) return "🍅";
+        if (name.Contains("aguacate") || name.Contains("palta")) return "🥑";
+        if (name.Contains("lechuga")) return "🥬";
+        if (name.Contains("brócoli") || name.Contains("brocoli")) return "🥦";
+        if (name.Contains("zanahoria")) return "🥕";
+        if (name.Contains("maíz") || name.Contains("choclo")) return "🌽";
+        if (name.Contains("papa") || name.Contains("patata")) return "🥔";
+        if (name.Contains("cebolla")) return "🧅";
+        if (name.Contains("ajo")) return "🧄";
+        if (name.Contains("pimiento") || name.Contains("ají")) return "🫑";
+        if (name.Contains("pepino")) return "🥒";
+        if (name.Contains("pan") || category.Contains("panadería") || category.Contains("panaderia")) return "🥖";
+        if (name.Contains("croissant")) return "🥐";
+        if (name.Contains("leche") || category.Contains("lácteo") || category.Contains("lacteo")) return "🥛";
+        if (name.Contains("queso")) return "🧀";
+        if (name.Contains("huevo")) return "🥚";
+        if (name.Contains("pollo") || name.Contains("gallina")) return "🍗";
+        if (name.Contains("carne") || name.Contains("res") || name.Contains("vacuno")) return "🥩";
+        if (name.Contains("cerdo")) return "🥓";
+        if (name.Contains("pescado") || name.Contains("salmón")) return "🐟";
+        if (name.Contains("camarón") || name.Contains("langostino")) return "🦐";
+        if (name.Contains("arroz")) return "🍚";
+        if (name.Contains("pasta") || name.Contains("fideo")) return "🍝";
+        if (name.Contains("café") || name.Contains("coffee")) return "☕";
+        if (name.Contains("té") || name.Contains("te ")) return "🍵";
+        if (name.Contains("jugo") || name.Contains("zumo") || category.Contains("bebida")) return "🧃";
+        if (name.Contains("cerveza")) return "🍺";
+        if (name.Contains("vino")) return "🍷";
+        if (name.Contains("agua")) return "💧";
+        if (name.Contains("chocolate")) return "🍫";
+        if (name.Contains("helado")) return "🍦";
+        if (name.Contains("galleta")) return "🍪";
+        if (name.Contains("miel")) return "🍯";
+
+        return category switch
+        {
+            "carnicería" or "carniceria" => "🥩",
+            "verduras" or "vegetales" => "🥬",
+            "frutas" => "🍎",
+            "lácteos" or "lacteos" => "🥛",
+            "bebidas" => "🧃",
+            "panadería" or "panaderia" => "🥖",
+            "snacks" or "golosinas" => "🍪",
+            "congelados" => "🧊",
+            "limpieza" => "🧴",
+            "higiene" => "🧼",
+            _ => "🛒"
+        };
+    }
+
+    private async Task HandleCheckout()
+    {
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("alert", "Checkout flow to be implemented");
+        }
+        catch
+        {
+        }
+    }
+
+    private string searchTerm = "";
+    private int currentPage = 1;
+    private int pageSize = 24;
+    private int totalPages = 1;
+    private System.Timers.Timer? searchTimer;
+
+    private async Task SubmitOrder()
+    {
+        checkoutError = null;
+
+        if (CartState.Items.Count == 0)
+        {
+            checkoutError = "Agrega al menos un producto antes de crear un pedido.";
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(checkoutModel.CustomerName) || string.IsNullOrWhiteSpace(checkoutModel.CustomerEmail))
+        {
+            checkoutError = "El nombre y email del cliente son requeridos.";
+            return;
+        }
+
+        if (checkoutModel.FulfillmentMethod == "Delivery" &&
+            (string.IsNullOrWhiteSpace(checkoutModel.ShippingAddressLine1) ||
+             string.IsNullOrWhiteSpace(checkoutModel.City) ||
+             string.IsNullOrWhiteSpace(checkoutModel.StateOrProvince)))
+        {
+            checkoutError = "Los pedidos con delivery requieren dirección, ciudad y provincia.";
+            return;
+        }
+
+        try
+        {
+            await CartState.SyncCartWithServer();
+            if (!CartState.CurrentCartId.HasValue)
+            {
+                checkoutError = "Error al sincronizar el carrito. Tus cambios se guardaron localmente.";
+                return;
+            }
+
+            var order = await StorefrontService.CreateOrderAsync(checkoutModel with { CartId = CartState.CurrentCartId.Value }, Subdomain);
+            orderConfirmation = order;
+
+            if (!string.IsNullOrEmpty(order.OrderToken))
+            {
+                await JSRuntime.InvokeVoidAsync("localStorage.setItem", $"order_token_{order.Id}", order.OrderToken);
+            }
+
+            try
+            {
+                var prefResponse = (PaymentPreferenceResponse)await StorefrontService.CreatePaymentPreferenceAsync(order.Id, order.OrderToken);
+                paymentPreferenceUrl = prefResponse.InitPoint;
+            }
+            catch (Exception ex)
+            {
+                checkoutError = "La orden se creó pero hubo un error al generar el enlace de pago. Contacta al vendedor.";
+                Console.WriteLine($"Error creating payment preference: {ex.Message}");
+            }
+
+            await CartState.ClearCart();
+            CartState.ClearServerCartId();
+        }
+        catch (Exception ex)
+        {
+            checkoutError = "Error al crear la orden. Intenta de nuevo más tarde.";
+            Console.WriteLine($"Error creating order: {ex.Message}");
         }
     }
 
@@ -104,17 +379,22 @@ public partial class Storefront
         }
     }
 
-    private void ResetStore()
+    private async Task ResetStore()
     {
         orderConfirmation = null;
         paymentPreferenceUrl = null;
         paymentReturnOrderId = null;
         paymentReturnStatus = null;
         returningFromPayment = false;
-        checkoutError = null;
-        catalogRef?.ClearCart();
+        await CartState.ClearCart();
+        CartState.ClearServerCartId();
+        checkoutModel = new CreateOrderRequest { FulfillmentMethod = "Delivery" };
         NavigationManager.NavigateTo(AppRoutes.MarketplaceStoreDetail(Subdomain), forceLoad: false);
     }
 
-    public void Dispose() => catalogRef?.Dispose();
+    public void Dispose()
+    {
+        CartState.OnChange -= StateHasChanged;
+        searchTimer?.Dispose();
+    }
 }

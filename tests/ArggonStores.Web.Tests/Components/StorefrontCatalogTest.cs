@@ -7,6 +7,7 @@ public class StorefrontCatalogTest : BunitContext
 {
     private readonly Mock<IStoreService> _storeService;
     private readonly Mock<IStorefrontService> _storefrontService;
+    private readonly Mock<IStorefrontCartState> _cartState;
     private readonly Mock<IJSRuntime> _jsRuntime;
 
     public StorefrontCatalogTest()
@@ -16,6 +17,23 @@ public class StorefrontCatalogTest : BunitContext
         _storeService = new Mock<IStoreService>();
         _storefrontService = new Mock<IStorefrontService>();
         _jsRuntime = new Mock<IJSRuntime>();
+        _cartState = new Mock<IStorefrontCartState>();
+
+        _cartState
+            .Setup(s => s.Items)
+            .Returns(new List<CartItem>());
+
+        _cartState
+            .Setup(s => s.GetSubTotal())
+            .Returns(0m);
+
+        _cartState
+            .Setup(s => s.GetTaxTotal())
+            .Returns(0m);
+
+        _cartState
+            .Setup(s => s.GetTotal())
+            .Returns(0m);
 
         _storefrontService
             .Setup(s => s.GetStorefrontProductsAsync(
@@ -33,6 +51,7 @@ public class StorefrontCatalogTest : BunitContext
 
         Services.AddSingleton(_storeService.Object);
         Services.AddSingleton(_storefrontService.Object);
+        Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_jsRuntime.Object);
     }
 

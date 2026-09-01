@@ -1,37 +1,33 @@
 using System.Text.Json;
+using ArggonStores.Shared.Cart;
 using ArggonStores.Shared.Products;
-using Microsoft.JSInterop;
-using ArggonStores.Web.Models;
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Services;
 
-public class CartState : ICartState
+public class PosCartState : CartStateBase<CartItem>, ICartState
 {
-    private readonly IJSRuntime _jsRuntime;
     private const string StorageKey = "pos_cart";
-    private List<CartItem> _items = new();
 
-    public IReadOnlyList<CartItem> Items => _items;
     public int SelectedIndex { get; set; } = -1;
-    public event Action? OnChange;
 
-    public CartState(IJSRuntime jsRuntime)
+    public PosCartState(IJSRuntime jsRuntime) : base(jsRuntime)
     {
-        _jsRuntime = jsRuntime;
     }
 
-    public async Task InitializeAsync()
+    public override async Task InitializeAsync()
     {
         try
         {
-            var stored = await LocalStorage.GetItemAsStringAsync(_jsRuntime, StorageKey);
+            var stored = await LocalStorage.GetItemAsStringAsync(JsRuntime, StorageKey);
             if (!string.IsNullOrEmpty(stored))
             {
                 var items = JsonSerializer.Deserialize<List<CartItem>>(stored, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                 if (items != null)
                 {
-                    _items = items;
+                    MutableItems.Clear();
+                    MutableItems.AddRange(items);
                     NotifyStateChanged();
                 }
             }
@@ -47,10 +43,10 @@ public class CartState : ICartState
 
         if (product.UnitType == CartItem.UnitTypeUnit)
         {
-            var existingIndex = _items.FindIndex(i => i.ProductId == product.Id && i.UnitType == CartItem.UnitTypeUnit);
+            var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id && i.UnitType == CartItem.UnitTypeUnit);
             if (existingIndex >= 0)
             {
-                var item = _items[existingIndex];
+                var item = MutableItems[existingIndex];
                 item.Stock = product.Stock;
                 var maxQuantity = Math.Max(item.Quantity, (int)Math.Floor(product.Stock));
                 var newQuantity = Math.Min(item.Quantity + quantity, maxQuantity);
@@ -63,10 +59,10 @@ public class CartState : ICartState
         }
         else if (product.UnitType == "Weight")
         {
-            var existingIndex = _items.FindIndex(i => i.ProductId == product.Id && i.UnitType == "Weight");
+            var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id && i.UnitType == "Weight");
             if (existingIndex >= 0)
             {
-                var item = _items[existingIndex];
+                var item = MutableItems[existingIndex];
                 item.Stock = product.Stock;
                 var newWeight = Math.Min((item.Weight ?? 0m) + (weight ?? 0m), product.Stock);
                 item.Weight = newWeight;
@@ -80,7 +76,7 @@ public class CartState : ICartState
         var clampedWeight = product.UnitType == "Weight" ? Math.Min(weight ?? 0m, product.Stock) : (decimal?)null;
         var lineQuantity = product.UnitType == "Weight" ? clampedWeight ?? 0m : quantity;
 
-        _items.Add(new CartItem
+        MutableItems.Add(new CartItem
         {
             ProductId = product.Id,
             ProductName = product.Name,
@@ -100,19 +96,19 @@ public class CartState : ICartState
 
     public async Task SelectNext()
     {
-        if (_items.Count == 0)
+        if (MutableItems.Count == 0)
         {
             SelectedIndex = -1;
             return;
         }
-        SelectedIndex = Math.Min(SelectedIndex + 1, _items.Count - 1);
+        SelectedIndex = Math.Min(SelectedIndex + 1, MutableItems.Count - 1);
         NotifyStateChanged();
         await Task.Yield();
     }
 
     public async Task SelectPrevious()
     {
-        if (_items.Count == 0)
+        if (MutableItems.Count == 0)
         {
             SelectedIndex = -1;
             return;
@@ -124,7 +120,7 @@ public class CartState : ICartState
 
     public Task RemoveSelected()
     {
-        if (SelectedIndex >= 0 && SelectedIndex < _items.Count)
+        if (SelectedIndex >= 0 && SelectedIndex < MutableItems.Count)
         {
             return RemoveItem(SelectedIndex);
         }
@@ -135,11 +131,11 @@ public class CartState : ICartState
 
     public async Task RemoveItem(int index)
     {
-        if (index >= 0 && index < _items.Count)
+        if (index >= 0 && index < MutableItems.Count)
         {
-            _items.RemoveAt(index);
-            if (SelectedIndex >= _items.Count)
-                SelectedIndex = _items.Count - 1;
+            MutableItems.RemoveAt(index);
+            if (SelectedIndex >= MutableItems.Count)
+                SelectedIndex = MutableItems.Count - 1;
             await PersistAsync();
             NotifyStateChanged();
         }
@@ -147,7 +143,7 @@ public class CartState : ICartState
 
     public async Task UpdateQuantity(int index, decimal qty)
     {
-        if (index < 0 || index >= _items.Count) return;
+        if (index < 0 || index >= MutableItems.Count) return;
 
         if (qty <= 0)
         {
@@ -155,7 +151,7 @@ public class CartState : ICartState
             return;
         }
 
-        var item = _items[index];
+        var item = MutableItems[index];
         if (item.UnitType == "Weight")
         {
             var maxWeight = Math.Max(item.Weight ?? 0m, item.Stock);
@@ -187,15 +183,15 @@ public class CartState : ICartState
 
     public async Task ClearCart()
     {
-        _items.Clear();
+        MutableItems.Clear();
         SelectedIndex = -1;
         await PersistAsync();
         NotifyStateChanged();
     }
 
-    public decimal GetSubTotal() => RoundMoney(_items.Sum(i => i.LineTotal));
+    public decimal GetSubTotal() => RoundMoney(MutableItems.Sum(i => i.LineTotal));
 
-    public decimal GetTaxTotal() => RoundMoney(_items.Sum(i => CalculateLineTotal(i.LineTotal, i.TaxRate)));
+    public decimal GetTaxTotal() => RoundMoney(MutableItems.Sum(i => CalculateLineTotal(i.LineTotal, i.TaxRate)));
 
     public decimal GetTotal() => RoundMoney(GetSubTotal() + GetTaxTotal());
 
@@ -203,10 +199,8 @@ public class CartState : ICartState
 
     private static decimal RoundMoney(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
 
-    private async Task PersistAsync()
+    protected override async Task PersistAsync()
     {
-        await LocalStorage.SetItemAsync(_jsRuntime, StorageKey, JsonSerializer.Serialize(_items));
+        await LocalStorage.SetItemAsync(JsRuntime, StorageKey, JsonSerializer.Serialize(Items));
     }
-
-    private void NotifyStateChanged() => OnChange?.Invoke();
 }
