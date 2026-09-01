@@ -353,10 +353,13 @@ public partial class Checkout
 
     protected override async Task OnInitializedAsync()
     {
+        CartState.OnChange += OnCartStateChanged;
         BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
         await ResolveDisplayZoneAsync();
         await LoadCurrentShift();
     }
+
+    private void OnCartStateChanged() => InvokeAsync(StateHasChanged);
 
     private async Task ResolveDisplayZoneAsync()
     {
@@ -475,6 +478,7 @@ public partial class Checkout
 
     public async ValueTask DisposeAsync()
     {
+        CartState.OnChange -= OnCartStateChanged;
         BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
     }
 }

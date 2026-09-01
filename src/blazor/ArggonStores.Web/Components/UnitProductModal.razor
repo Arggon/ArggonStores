@@ -147,8 +147,11 @@
         }
     }
 
+    private void OnCartStateChanged() => InvokeAsync(StateHasChanged);
+
     protected override async Task OnInitializedAsync()
     {
+        CartState.OnChange += OnCartStateChanged;
         _shortcutHandle = await KeyboardShortcutService.RegisterAsync(
             new KeyBinding("Escape"),
             async _ => await OnCancelInternal(),
@@ -158,6 +161,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        CartState.OnChange -= OnCartStateChanged;
         if (_shortcutHandle != null)
             await _shortcutHandle.DisposeAsync();
     }

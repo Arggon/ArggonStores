@@ -32,7 +32,18 @@ public abstract class CartStateBase<TItem> : IDisposable
     protected abstract Task PersistAsync();
 
     /// <summary>Notifies listeners that the cart state has changed.</summary>
-    protected void NotifyStateChanged() => OnChange?.Invoke();
+    protected void NotifyStateChanged()
+    {
+        try
+        {
+            OnChange?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            // Error isolation: a failing subscriber must not crash the state container.
+            System.Diagnostics.Debug.WriteLine($"[CartState] OnChange subscriber error: {ex}");
+        }
+    }
 
     /// <summary>Provides mutable access to the items list for derived classes.</summary>
     protected List<TItem> MutableItems => _items;
