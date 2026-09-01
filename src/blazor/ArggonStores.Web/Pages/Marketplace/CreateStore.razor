@@ -1,7 +1,8 @@
 @attribute [MarketplaceRoute]
 @page "/marketplace/create-store"
 @layout Layouts.PublicLayout
-@inject IStoreService StoreService
+@inject IStoreCrudService StoreService
+@inject IMarketplaceClientService MarketplaceService
 @inject NavigationManager Navigation
 
 <PageTitle>Crear Tienda - ArggonStores</PageTitle>

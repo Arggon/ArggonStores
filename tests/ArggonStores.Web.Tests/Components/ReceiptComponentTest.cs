@@ -22,7 +22,7 @@ public class ReceiptComponentTest : BunitContext
         Services.AddSingleton(_shortcuts.Object);
 
         Services.AddSingleton(new Mock<IReceiptPrintService>().Object);
-        Services.AddSingleton(new Mock<IStoreService>().Object);
+        Services.AddSingleton(new Mock<IStoreCrudService>().Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);
     }
 

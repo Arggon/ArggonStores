@@ -17,8 +17,8 @@ public class StockVersionInvalidationTests
     private static ProductService CreateProductService((Guid StoreId, Mock<IApiClient> Api, Mock<IQueryCacheService> Cache, Mock<IStockVersionService> Version, Mock<IBroadcastChannelService> Broadcast, Mock<IAuthState> Auth) h)
         => new(h.Api.Object, h.Cache.Object, h.Version.Object, h.Auth.Object, h.Broadcast.Object);
 
-    private static StoreService CreateStoreService(Mock<IApiClient> api, Mock<IQueryCacheService> cache, Mock<IStockVersionService> version, Mock<IBroadcastChannelService> broadcast)
-        => new(api.Object, cache.Object, version.Object, broadcast.Object);
+    private static StoreCacheService CreateStoreCacheService(Mock<IQueryCacheService> cache, Mock<IStockVersionService> version, Mock<IBroadcastChannelService> broadcast)
+        => new(cache.Object, version.Object, broadcast.Object);
 
     private static SaleService CreateSaleService(Guid storeId, Mock<IApiClient> api, Mock<IQueryCacheService> cache, Mock<IStockVersionService> version, Mock<IBroadcastChannelService> broadcast)
     {
@@ -129,7 +129,8 @@ public class StockVersionInvalidationTests
         var version = new Mock<IStockVersionService>();
         var broadcast = new Mock<IBroadcastChannelService>();
         api.Setup(a => a.PostAsync<object>(It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>())).ReturnsAsync(new object());
-        var service = CreateStoreService(api, cache, version, broadcast);
+        var storeCache = CreateStoreCacheService(cache, version, broadcast);
+        var service = new StoreProductClientService(api.Object, storeCache);
 
         await service.AddStoreProductAsync(storeId, Guid.NewGuid());
 
@@ -148,7 +149,8 @@ public class StockVersionInvalidationTests
         var version = new Mock<IStockVersionService>();
         var broadcast = new Mock<IBroadcastChannelService>();
         api.Setup(a => a.PostAsync<List<ProductDto>>(It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>())).ReturnsAsync(new List<ProductDto>());
-        var service = CreateStoreService(api, cache, version, broadcast);
+        var storeCache = CreateStoreCacheService(cache, version, broadcast);
+        var service = new StoreProductClientService(api.Object, storeCache);
 
         var result = await service.AddStoreProductsAsync(storeId, new List<Guid>());
 
@@ -167,7 +169,8 @@ public class StockVersionInvalidationTests
         var version = new Mock<IStockVersionService>();
         var broadcast = new Mock<IBroadcastChannelService>();
         api.Setup(a => a.DeleteAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())).Returns(Task.CompletedTask);
-        var service = CreateStoreService(api, cache, version, broadcast);
+        var storeCache = CreateStoreCacheService(cache, version, broadcast);
+        var service = new StoreProductClientService(api.Object, storeCache);
 
         await service.RemoveStoreProductAsync(storeId, Guid.NewGuid());
 
@@ -185,7 +188,8 @@ public class StockVersionInvalidationTests
         var version = new Mock<IStockVersionService>();
         var broadcast = new Mock<IBroadcastChannelService>();
         api.Setup(a => a.PutAsync<object>(It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>())).ReturnsAsync(new object());
-        var service = CreateStoreService(api, cache, version, broadcast);
+        var storeCache = CreateStoreCacheService(cache, version, broadcast);
+        var service = new StoreInventoryClientService(api.Object, storeCache);
 
         await service.UpdateInventoryAsync(storeId, Guid.NewGuid(), new UpdateInventoryDto());
 
@@ -203,7 +207,8 @@ public class StockVersionInvalidationTests
         var version = new Mock<IStockVersionService>();
         var broadcast = new Mock<IBroadcastChannelService>();
         api.Setup(a => a.PutAsync<object>(It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>())).ReturnsAsync(new object());
-        var service = CreateStoreService(api, cache, version, broadcast);
+        var storeCache = CreateStoreCacheService(cache, version, broadcast);
+        var service = new StorePricingClientService(api.Object, storeCache);
 
         await service.UpdateStoreProductPriceAsync(storeId, Guid.NewGuid(), new UpdateStoreProductPriceRequest());
 
@@ -221,7 +226,8 @@ public class StockVersionInvalidationTests
         var version = new Mock<IStockVersionService>();
         var broadcast = new Mock<IBroadcastChannelService>();
         api.Setup(a => a.PostAsync<object>(It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("boom"));
-        var service = CreateStoreService(api, cache, version, broadcast);
+        var storeCache = CreateStoreCacheService(cache, version, broadcast);
+        var service = new StoreProductClientService(api.Object, storeCache);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.AddStoreProductAsync(storeId, Guid.NewGuid()));
 
@@ -239,7 +245,8 @@ public class StockVersionInvalidationTests
         var version = new Mock<IStockVersionService>();
         var broadcast = new Mock<IBroadcastChannelService>();
         api.Setup(a => a.PutAsync<object>(It.IsAny<string>(), It.IsAny<object>(), It.IsAny<CancellationToken>())).ThrowsAsync(new InvalidOperationException("boom"));
-        var service = CreateStoreService(api, cache, version, broadcast);
+        var storeCache = CreateStoreCacheService(cache, version, broadcast);
+        var service = new StorePricingClientService(api.Object, storeCache);
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => service.UpdateStoreProductPriceAsync(storeId, Guid.NewGuid(), new UpdateStoreProductPriceRequest()));
 

@@ -5,18 +5,18 @@ namespace ArggonStores.Web.Tests.Components;
 
 public class InventoryStockModalTest : BunitContext
 {
-    private readonly Mock<IStoreService> _storeService;
+    private readonly Mock<IStoreInventoryClientService> _inventoryService;
     private readonly Mock<IAuthState> _authState;
 
     public InventoryStockModalTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        _storeService = new Mock<IStoreService>();
+        _inventoryService = new Mock<IStoreInventoryClientService>();
         _authState = new Mock<IAuthState>();
         _authState.SetupGet(x => x.StoreId).Returns("11111111-1111-1111-1111-111111111111");
 
-        Services.AddSingleton(_storeService.Object);
+        Services.AddSingleton(_inventoryService.Object);
         Services.AddSingleton(_authState.Object);
     }
 
@@ -64,7 +64,7 @@ public class InventoryStockModalTest : BunitContext
         var storeId = Guid.Parse("11111111-1111-1111-1111-111111111111");
         var product = MakeProduct(stock: 10m) with { Id = productId };
 
-        _storeService
+        _inventoryService
             .Setup(s => s.UpdateInventoryAsync(storeId, productId, It.IsAny<UpdateInventoryDto>()))
             .Returns(Task.CompletedTask);
 
@@ -77,7 +77,7 @@ public class InventoryStockModalTest : BunitContext
         cut.Find("input[type='number']").Input("20");
         cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
 
-        _storeService.Verify(s => s.UpdateInventoryAsync(storeId, productId, It.IsAny<UpdateInventoryDto>()), Times.Once);
+        _inventoryService.Verify(s => s.UpdateInventoryAsync(storeId, productId, It.IsAny<UpdateInventoryDto>()), Times.Once);
         Assert.True(saved);
     }
 }

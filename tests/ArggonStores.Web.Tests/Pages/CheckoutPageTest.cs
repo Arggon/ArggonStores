@@ -1,5 +1,6 @@
 using System.Globalization;
 using ArggonStores.Web.Pages;
+using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Products;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
@@ -41,7 +42,7 @@ public class CheckoutPageTest : BunitContext
         Services.AddSingleton(new Mock<IBarcodeScanService>().Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);
         Services.AddSingleton(new Mock<IReceiptPrintService>().Object);
-        Services.AddSingleton(new Mock<IStoreService>().Object);
+        Services.AddSingleton(new Mock<IStoreCrudService>().Object);
         Services.AddSingleton(new Mock<IStorefrontService>().Object);
 
         var shortcuts = new Mock<IKeyboardShortcutService>();

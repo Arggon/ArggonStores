@@ -232,7 +232,8 @@ public class StockCacheKeyVersionTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResult<List<ProductDto>>.FromCache(new List<ProductDto>(), isStale: false));
 
-        var service = new StoreService(new Mock<IApiClient>().Object, cache.Object, version.Object, new Mock<IBroadcastChannelService>().Object);
+        var storeCache = new StoreCacheService(cache.Object, version.Object, new Mock<IBroadcastChannelService>().Object);
+        var service = new StoreProductClientService(new Mock<IApiClient>().Object, storeCache);
 
         await service.GetStoreProductsAsync(storeId);
 
@@ -258,7 +259,8 @@ public class StockCacheKeyVersionTests
                 It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResult<List<InventoryDto>>.FromCache(new List<InventoryDto>(), isStale: false));
 
-        var service = new StoreService(new Mock<IApiClient>().Object, cache.Object, version.Object, new Mock<IBroadcastChannelService>().Object);
+        var storeCache = new StoreCacheService(cache.Object, version.Object, new Mock<IBroadcastChannelService>().Object);
+        var service = new StoreInventoryClientService(new Mock<IApiClient>().Object, storeCache);
 
         await service.GetStoreInventoryAsync(storeId);
 

@@ -5,18 +5,18 @@ namespace ArggonStores.Web.Tests.Components;
 
 public class InventoryPriceModalTest : BunitContext
 {
-    private readonly Mock<IStoreService> _storeService;
+    private readonly Mock<IStorePricingClientService> _pricingService;
     private readonly Mock<IAuthState> _authState;
 
     public InventoryPriceModalTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        _storeService = new Mock<IStoreService>();
+        _pricingService = new Mock<IStorePricingClientService>();
         _authState = new Mock<IAuthState>();
         _authState.SetupGet(x => x.StoreId).Returns("11111111-1111-1111-1111-111111111111");
 
-        Services.AddSingleton(_storeService.Object);
+        Services.AddSingleton(_pricingService.Object);
         Services.AddSingleton(_authState.Object);
     }
 
@@ -64,7 +64,7 @@ public class InventoryPriceModalTest : BunitContext
         var storeId = Guid.Parse("11111111-1111-1111-1111-111111111111");
         var product = MakeProduct(price: 10m) with { Id = productId };
 
-        _storeService
+        _pricingService
             .Setup(s => s.UpdateStoreProductPriceAsync(storeId, productId, It.IsAny<UpdateStoreProductPriceRequest>()))
             .Returns(Task.CompletedTask);
 
@@ -77,7 +77,7 @@ public class InventoryPriceModalTest : BunitContext
         cut.Find("input[type='number']").Input("20");
         cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
 
-        _storeService.Verify(s => s.UpdateStoreProductPriceAsync(storeId, productId, It.IsAny<UpdateStoreProductPriceRequest>()), Times.Once);
+        _pricingService.Verify(s => s.UpdateStoreProductPriceAsync(storeId, productId, It.IsAny<UpdateStoreProductPriceRequest>()), Times.Once);
         Assert.True(saved);
     }
 }

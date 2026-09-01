@@ -8,7 +8,7 @@ namespace ArggonStores.Web.Components.Inventory;
 
 public partial class InventoryPriceModal : ComponentBase
 {
-    [Inject] private IStoreService StoreService { get; set; } = default!;
+    [Inject] private IStorePricingClientService StoreService { get; set; } = default!;
     [Inject] private IAuthState AuthState { get; set; } = default!;
 
     [Parameter] public bool IsOpen { get; set; }

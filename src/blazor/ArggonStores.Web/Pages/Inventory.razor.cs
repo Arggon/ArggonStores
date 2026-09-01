@@ -8,7 +8,7 @@ namespace ArggonStores.Web.Pages;
 public partial class Inventory
 {
     [Inject]
-    private IStoreService StoreService { get; set; } = default!;
+    private IStoreInventoryClientService StoreService { get; set; } = default!;
 
     [Inject]
     private IAuthState AuthState { get; set; } = default!;

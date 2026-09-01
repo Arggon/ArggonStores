@@ -1,4 +1,5 @@
 using ArggonStores.Web.Pages;
+using ArggonStores.Web.Services.Abstractions;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -9,7 +10,9 @@ public class InventoryPageTest : BunitContext
     private readonly Guid _storeId = Guid.NewGuid();
     private readonly Guid _categoryId = Guid.NewGuid();
 
-    private readonly Mock<IStoreService> _storeService;
+    private readonly Mock<IStoreInventoryClientService> _inventoryService;
+    private readonly Mock<IStoreProductClientService> _productClientService;
+    private readonly Mock<IStorePricingClientService> _pricingService;
     private readonly Mock<IAuthState> _authState;
     private readonly Mock<IProductService> _productService;
     private readonly Mock<ICategoryService> _categoryService;
@@ -20,7 +23,9 @@ public class InventoryPageTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        _storeService = new Mock<IStoreService>();
+        _inventoryService = new Mock<IStoreInventoryClientService>();
+        _productClientService = new Mock<IStoreProductClientService>();
+        _pricingService = new Mock<IStorePricingClientService>();
         _authState = new Mock<IAuthState>();
         _productService = new Mock<IProductService>();
         _categoryService = new Mock<ICategoryService>();
@@ -43,11 +48,13 @@ public class InventoryPageTest : BunitContext
                 new List<CategoryListDto> { new() { Id = _categoryId, Name = "Frutas" } },
                 isLoading: false, isError: false, error: null, isStale: false));
 
-        _storeService
+        _inventoryService
             .Setup(s => s.GetStoreInventoryAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<InventoryDto>>(new List<InventoryDto>(), false, false, null, false));
 
-        Services.AddSingleton(_storeService.Object);
+        Services.AddSingleton(_inventoryService.Object);
+        Services.AddSingleton(_productClientService.Object);
+        Services.AddSingleton(_pricingService.Object);
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_productService.Object);
         Services.AddSingleton(_categoryService.Object);
@@ -184,7 +191,7 @@ public class InventoryPageTest : BunitContext
         _productService
             .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new ProductDetailDto { Id = createdId, Name = "Nuevo Producto" });
-        _storeService
+        _productClientService
             .Setup(s => s.AddStoreProductAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
@@ -205,7 +212,7 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() =>
             _productService.Verify(s => s.CreateProductAsync(
                 It.Is<CreateProductRequest>(r => r.Name == "Nuevo Producto" && r.CategoryId == _categoryId), It.IsAny<CancellationToken>()), Times.Once));
-        _storeService.Verify(s => s.AddStoreProductAsync(_storeId, createdId, It.IsAny<CancellationToken>()), Times.Once);
+        _productClientService.Verify(s => s.AddStoreProductAsync(_storeId, createdId, It.IsAny<CancellationToken>()), Times.Once);
 
         Assert.Contains("Producto creado", cut.Markup);
     }
@@ -297,7 +304,7 @@ public class InventoryPageTest : BunitContext
     {
         var product = MakeProduct(name: "Manzanas", stock: 8);
         SetupProducts(product);
-        _storeService
+        _inventoryService
             .Setup(s => s.UpdateInventoryAsync(_storeId, product.Id, It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
@@ -312,7 +319,7 @@ public class InventoryPageTest : BunitContext
         stockInput.KeyDown(Key.Enter);
 
         cut.WaitForAssertion(() =>
-            _storeService.Verify(s => s.UpdateInventoryAsync(_storeId, product.Id,
+            _inventoryService.Verify(s => s.UpdateInventoryAsync(_storeId, product.Id,
                 It.Is<UpdateInventoryDto>(d => d.Stock == 15), It.IsAny<CancellationToken>()), Times.Once));
 
         Assert.DoesNotContain("Editar Stock:", cut.Markup);
@@ -325,7 +332,7 @@ public class InventoryPageTest : BunitContext
     {
         var product = MakeProduct(name: "Manzanas", stock: 8);
         SetupProducts(product);
-        _storeService
+        _inventoryService
             .Setup(s => s.UpdateInventoryAsync(_storeId, product.Id, It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
@@ -340,7 +347,7 @@ public class InventoryPageTest : BunitContext
         stockInput.KeyDown(Key.Enter);
 
         cut.WaitForAssertion(() =>
-            _storeService.Verify(s => s.UpdateInventoryAsync(_storeId, product.Id,
+            _inventoryService.Verify(s => s.UpdateInventoryAsync(_storeId, product.Id,
                 It.Is<UpdateInventoryDto>(d => d.Stock == 15), It.IsAny<CancellationToken>()), Times.Once));
     }
 
@@ -349,7 +356,7 @@ public class InventoryPageTest : BunitContext
     {
         var product = MakeProduct(name: "Manzanas", price: 10m);
         SetupProducts(product);
-        _storeService
+        _pricingService
             .Setup(s => s.UpdateStoreProductPriceAsync(_storeId, product.Id, It.IsAny<UpdateStoreProductPriceRequest>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
@@ -364,7 +371,7 @@ public class InventoryPageTest : BunitContext
         cut.FindAll("button").Single(b => b.TextContent.Trim() == "Guardar").Click();
 
         cut.WaitForAssertion(() =>
-            _storeService.Verify(s => s.UpdateStoreProductPriceAsync(_storeId, product.Id,
+            _pricingService.Verify(s => s.UpdateStoreProductPriceAsync(_storeId, product.Id,
                 It.Is<UpdateStoreProductPriceRequest>(r => r.Price == 12.50m), It.IsAny<CancellationToken>()), Times.Once));
 
         Assert.DoesNotContain("Editar Precio:", cut.Markup);
@@ -377,7 +384,7 @@ public class InventoryPageTest : BunitContext
     {
         var product = MakeProduct(name: "Manzanas", price: 10m);
         SetupProducts(product);
-        _storeService
+        _pricingService
             .Setup(s => s.UpdateStoreProductPriceAsync(_storeId, product.Id, It.IsAny<UpdateStoreProductPriceRequest>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
@@ -392,7 +399,7 @@ public class InventoryPageTest : BunitContext
         priceInput.KeyDown(Key.Enter);
 
         cut.WaitForAssertion(() =>
-            _storeService.Verify(s => s.UpdateStoreProductPriceAsync(_storeId, product.Id,
+            _pricingService.Verify(s => s.UpdateStoreProductPriceAsync(_storeId, product.Id,
                 It.Is<UpdateStoreProductPriceRequest>(r => r.Price == 12.50m), It.IsAny<CancellationToken>()), Times.Once));
 
         Assert.DoesNotContain("Editar Precio:", cut.Markup);
@@ -413,7 +420,7 @@ public class InventoryPageTest : BunitContext
         cut.Find(".glass-modal input[type=\"number\"]").KeyDown(Key.Escape);
 
         Assert.DoesNotContain("Editar Precio:", cut.Markup);
-        _storeService.Verify(s => s.UpdateStoreProductPriceAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
+        _pricingService.Verify(s => s.UpdateStoreProductPriceAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
             It.IsAny<UpdateStoreProductPriceRequest>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -432,7 +439,7 @@ public class InventoryPageTest : BunitContext
         cut.Find(".glass-modal input[type=\"number\"]").KeyDown(Key.Escape);
 
         Assert.DoesNotContain("Editar Stock:", cut.Markup);
-        _storeService.Verify(s => s.UpdateInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
+        _inventoryService.Verify(s => s.UpdateInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
             It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
@@ -474,7 +481,7 @@ public class InventoryPageTest : BunitContext
     {
         var product = MakeProduct(name: "Manzanas", stock: 8);
         SetupProducts(product);
-        _storeService
+        _inventoryService
             .Setup(s => s.UpdateInventoryAsync(_storeId, product.Id, It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
 
@@ -490,7 +497,7 @@ public class InventoryPageTest : BunitContext
 
         Assert.Contains("Editar Stock: Manzanas", cut.Markup);
         Assert.Equal("8", cut.Find(".glass-modal input[type=\"number\"]").GetAttribute("value"));
-        _storeService.Verify(s => s.UpdateInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
+        _inventoryService.Verify(s => s.UpdateInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
             It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 

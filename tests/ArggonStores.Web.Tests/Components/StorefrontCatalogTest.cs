@@ -5,7 +5,6 @@ namespace ArggonStores.Web.Tests.Components;
 
 public class StorefrontCatalogTest : BunitContext
 {
-    private readonly Mock<IStoreService> _storeService;
     private readonly Mock<IStorefrontService> _storefrontService;
     private readonly Mock<IStorefrontCartState> _cartState;
     private readonly Mock<IJSRuntime> _jsRuntime;
@@ -14,7 +13,6 @@ public class StorefrontCatalogTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        _storeService = new Mock<IStoreService>();
         _storefrontService = new Mock<IStorefrontService>();
         _jsRuntime = new Mock<IJSRuntime>();
         _cartState = new Mock<IStorefrontCartState>();
@@ -49,7 +47,6 @@ public class StorefrontCatalogTest : BunitContext
             .Setup(s => s.InvokeAsync<string?>(It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<object[]>()))
             .ReturnsAsync((string identifier, CancellationToken ct, object[] args) => default(string));
 
-        Services.AddSingleton(_storeService.Object);
         Services.AddSingleton(_storefrontService.Object);
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_jsRuntime.Object);

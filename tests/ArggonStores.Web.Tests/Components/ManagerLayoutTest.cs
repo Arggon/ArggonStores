@@ -1,4 +1,5 @@
 using ArggonStores.Web.Layouts;
+using ArggonStores.Web.Services.Abstractions;
 using Bunit.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -20,9 +21,9 @@ public class ManagerLayoutTest : BunitContext
         return auth;
     }
 
-    private static Mock<IStoreService> StoreMock(string? subdomain)
+    private static Mock<IStoreCrudService> StoreMock(string? subdomain)
     {
-        var store = new Mock<IStoreService>();
+        var store = new Mock<IStoreCrudService>();
         var data = subdomain is null
             ? null
             : new StoreDto { Id = Guid.NewGuid(), Name = "Test Store", Subdomain = subdomain };

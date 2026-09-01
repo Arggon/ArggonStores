@@ -10,9 +10,6 @@ namespace ArggonStores.Web.Components.Storefront;
 public partial class StorefrontCatalog : ComponentBase, IDisposable
 {
     [Inject]
-    private IStoreService StoreService { get; set; } = default!;
-
-    [Inject]
     private IStorefrontService StorefrontService { get; set; } = default!;
 
     [Inject]

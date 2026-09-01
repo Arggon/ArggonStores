@@ -10,7 +10,7 @@ namespace ArggonStores.Web.Pages;
 public partial class Storefront : IDisposable
 {
     [Inject]
-    private IStoreService StoreService { get; set; } = default!;
+    private IMarketplaceClientService StoreService { get; set; } = default!;
 
     [Inject]
     private IStorefrontService StorefrontService { get; set; } = default!;

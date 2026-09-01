@@ -1,5 +1,6 @@
 using System.Net;
 using ArggonStores.Web.Pages;
+using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
@@ -8,7 +9,7 @@ public class StorefrontPageTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
 
-    private readonly Mock<IStoreService> _storeService;
+    private readonly Mock<IMarketplaceClientService> _marketplaceService;
     private readonly Mock<IStorefrontService> _storefrontService;
     private readonly Mock<IStorefrontCartState> _cartState;
     private readonly List<CartItem> _trackedItems = new();
@@ -17,8 +18,8 @@ public class StorefrontPageTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        _storeService = new Mock<IStoreService>();
-        _storeService
+        _marketplaceService = new Mock<IMarketplaceClientService>();
+        _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
                 new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
@@ -60,7 +61,7 @@ public class StorefrontPageTest : BunitContext
             })
             .Returns(Task.CompletedTask);
 
-        Services.AddSingleton(_storeService.Object);
+        Services.AddSingleton(_marketplaceService.Object);
         Services.AddSingleton(_storefrontService.Object);
         Services.AddSingleton(_cartState.Object);
     }
