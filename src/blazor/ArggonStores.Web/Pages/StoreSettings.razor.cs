@@ -14,7 +14,7 @@ public partial class StoreSettings
     private const int ValidationStatusCode = 400;
 
     [Inject]
-    private StoreSettingsService StoreSettingsService { get; set; } = default!;
+    private IStoreSettingsService StoreSettingsService { get; set; } = default!;
 
     [Inject]
     private IDateTimeZoneService DateTimeZone { get; set; } = default!;

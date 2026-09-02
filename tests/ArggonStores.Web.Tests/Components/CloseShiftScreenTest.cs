@@ -49,7 +49,7 @@ public class CloseShiftScreenTest : BunitContext
                     ExpectedBalance = 100m,
                 },
                 false, false, null, false));
-        Services.AddSingleton(new CashShiftService(new Mock<IApiClient>().Object, _cache.Object));
+        Services.AddSingleton<ICashShiftService>(new CashShiftService(new Mock<IApiClient>().Object, _cache.Object));
     }
 
     private async Task<IRenderedComponent<CloseShiftScreen>> RenderAndShowAsync()

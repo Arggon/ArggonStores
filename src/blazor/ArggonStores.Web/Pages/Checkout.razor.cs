@@ -2,7 +2,6 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Components;
 using ArggonStores.Shared.CashShift;
-using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Sales;
@@ -41,7 +40,7 @@ public partial class Checkout
     private IApiClient ApiClient { get; set; } = default!;
 
     [Inject]
-    private CashShiftService CashShiftService { get; set; } = default!;
+    private ICashShiftService CashShiftService { get; set; } = default!;
 
     [Inject]
     private IDateTimeZoneService DateTimeZone { get; set; } = default!;

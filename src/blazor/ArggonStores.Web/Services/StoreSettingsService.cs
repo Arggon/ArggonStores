@@ -3,7 +3,7 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class StoreSettingsService
+public class StoreSettingsService : IStoreSettingsService
 {
     private readonly IApiClient _apiClient;
     private readonly IQueryCacheService _cache;

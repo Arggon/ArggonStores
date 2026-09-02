@@ -62,7 +62,7 @@ public class CashShiftsPageTest : BunitContext
                     PageSize = 20,
                     TotalCount = 1,
                 }, false, false, null, false));
-        Services.AddSingleton(new CashShiftService(new Mock<IApiClient>().Object, _cache.Object));
+        Services.AddSingleton<ICashShiftService>(new CashShiftService(new Mock<IApiClient>().Object, _cache.Object));
     }
 
     [Fact]

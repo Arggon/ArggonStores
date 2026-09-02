@@ -4,7 +4,7 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class CashShiftService
+public class CashShiftService : ICashShiftService
 {
     private readonly IApiClient _apiClient;
     private readonly IQueryCacheService _cache;

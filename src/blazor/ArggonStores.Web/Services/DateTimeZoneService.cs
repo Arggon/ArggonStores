@@ -14,7 +14,7 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
 {
     private static readonly TimeSpan ZoneCacheTtl = TimeSpan.FromMinutes(5);
 
-    private readonly StoreSettingsService _storeSettings;
+    private readonly IStoreSettingsService _storeSettings;
     private readonly IJSRuntime _jsRuntime;
     private readonly TimeProvider _timeProvider;
 
@@ -24,7 +24,7 @@ public sealed class DateTimeZoneService : IDateTimeZoneService
     private Task<string?>? _browserZoneTask;
     private bool _browserZoneResolved;
 
-    public DateTimeZoneService(StoreSettingsService storeSettings, IJSRuntime jsRuntime, TimeProvider timeProvider)
+    public DateTimeZoneService(IStoreSettingsService storeSettings, IJSRuntime jsRuntime, TimeProvider timeProvider)
     {
         _storeSettings = storeSettings;
         _jsRuntime = jsRuntime;

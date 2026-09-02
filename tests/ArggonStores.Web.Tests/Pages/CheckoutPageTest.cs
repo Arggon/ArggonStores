@@ -75,7 +75,7 @@ public class CheckoutPageTest : BunitContext
             .ReturnsAsync(new QueryResult<CashShiftResponse>(
                 new CashShiftResponse { OpenedAt = ShiftOpenedAtUtc, Status = "Open" },
                 false, false, null, false));
-        Services.AddSingleton(new CashShiftService(new Mock<IApiClient>().Object, _cache.Object));
+        Services.AddSingleton<ICashShiftService>(new CashShiftService(new Mock<IApiClient>().Object, _cache.Object));
     }
 
     [Fact]

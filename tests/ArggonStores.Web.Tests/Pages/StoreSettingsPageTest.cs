@@ -64,7 +64,7 @@ public class StoreSettingsPageTest : BunitContext
         Services.AddSingleton(_cache.Object);
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_dateTimeZone.Object);
-        Services.AddSingleton(new StoreSettingsService(_apiClient.Object, _cache.Object, _authState.Object));
+        Services.AddSingleton<IStoreSettingsService>(new StoreSettingsService(_apiClient.Object, _cache.Object, _authState.Object));
     }
 
     [Fact]
