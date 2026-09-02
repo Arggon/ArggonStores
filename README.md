@@ -51,6 +51,40 @@ Unblock-File .\install.ps1
 
 ---
 
+[sentrux](https://github.com/sentrux/sentrux)
+
+Architectural quality sensor for AI agents (MCP). Already wired at project level in `.opencode/opencode.json` (`sentrux --mcp`) — only the binary needs to be installed:
+
+macOS:
+
+```bash
+brew install sentrux/tap/sentrux
+```
+
+Linux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sentrux/sentrux/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+# 1. Download the binary
+Invoke-WebRequest -Uri https://github.com/sentrux/sentrux/releases/latest/download/sentrux-windows-x86_64.exe -OutFile sentrux.exe
+
+# 2. Move it to a folder that is in your PATH
+Move-Item .\sentrux.exe "$env:USERPROFILE\bin\sentrux.exe"
+```
+
+Verify:
+
+```bash
+sentrux --version
+```
+
+---
+
 ## Quick Start (Windows)
 
 Ejecutar **siempre desde PowerShell o CMD** (NO desde WSL/bash).
