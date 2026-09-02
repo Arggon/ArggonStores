@@ -54,13 +54,26 @@ var jsonOptions = new JsonSerializerOptions
 };
 builder.Services.AddSingleton(jsonOptions);
 
-builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
-builder.Services.AddScoped<IBroadcastChannelService, BroadcastChannelService>();
-builder.Services.AddScoped<IAuthState, AuthState>();
+// Singleton: consumed by singleton AuthState (see note above). BaseAddress is
+// fixed, so a shared instance is safe.
+builder.Services.AddSingleton(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
+// Raw (unauthenticated) HttpClient for TokenManager's refresh call — never
+// goes through ApiClient (circular dependency) and carries no auth handler.
+builder.Services.AddSingleton(_ => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
+builder.Services.AddSingleton<ITokenManager, TokenManager>();
+// Singleton: AuthState (singleton) consumes it, and WASM has one app-wide
+// scope — the BroadcastChannel is inherently app-global.
+builder.Services.AddSingleton<IBroadcastChannelService, BroadcastChannelService>();
+// Singleton (not scoped): TokenManager is a singleton that resolves IAuthState
+// from the root provider, and Blazor WASM forbids resolving scoped services
+// directly from the root (DirectScopedResolvedFromRootException). WASM runs a
+// single app-wide scope, so the singleton lifetime is equivalent.
+builder.Services.AddSingleton<IAuthState, AuthState>();
 builder.Services.AddScoped<IApiClient, ApiClient>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IFeatureFlags, FeatureFlags>();
-builder.Services.AddScoped<IQueryCacheService, QueryCacheService>();
+// Singleton: consumed by singleton AuthState (see note above).
+builder.Services.AddSingleton<IQueryCacheService, QueryCacheService>();
 builder.Services.AddScoped<IStockVersionService, StockVersionService>();
 builder.Services.AddScoped<StoreCacheService>();
 builder.Services.AddScoped<IStoreCrudService, StoreCrudService>();

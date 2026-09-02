@@ -53,10 +53,11 @@ public class AuthStateGetRefreshDelayTest
         var auth = new AuthState(
             Mock.Of<IJSRuntime>(),
             new HttpClient(),
+            Mock.Of<ITokenManager>(),
             Mock.Of<IBroadcastChannelService>(),
             Mock.Of<NavigationManager>(),
             Mock.Of<IQueryCacheService>());
-        auth.AccessToken = accessToken;
+        ((IAuthStateTokenMutator)auth).SetTokens(accessToken, null);
         return auth;
     }
 

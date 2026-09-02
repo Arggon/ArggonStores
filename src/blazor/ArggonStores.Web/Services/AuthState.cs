@@ -8,10 +8,11 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class AuthState : IAuthState
+public class AuthState : IAuthState, IAuthStateTokenMutator
 {
     private readonly IJSRuntime _jsRuntime;
     private readonly HttpClient _httpClient;
+    private readonly ITokenManager _tokenManager;
     private readonly IBroadcastChannelService _broadcastChannel;
     private readonly NavigationManager _navigation;
     private readonly IQueryCacheService _queryCache;
@@ -20,20 +21,28 @@ public class AuthState : IAuthState
     private static readonly JsonWebTokenHandler _jwtHandler = new();
 
     public UserDto? User { get; private set; }
-    public string? AccessToken { get; set; }
-    public string? RefreshToken { get; set; }
+    public string? AccessToken { get; private set; }
+    public string? RefreshToken { get; private set; }
     public string? StoreId { get; private set; }
 
     public event Action? OnChange;
     public event Action? OnRefreshNeeded;
 
-    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, IBroadcastChannelService broadcastChannel, NavigationManager navigation, IQueryCacheService queryCache)
+    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, ITokenManager tokenManager, IBroadcastChannelService broadcastChannel, NavigationManager navigation, IQueryCacheService queryCache)
     {
         _jsRuntime = jsRuntime;
         _httpClient = httpClient;
+        _tokenManager = tokenManager;
         _broadcastChannel = broadcastChannel;
         _navigation = navigation;
         _queryCache = queryCache;
+    }
+
+    /// <inheritdoc cref="IAuthStateTokenMutator" />
+    void IAuthStateTokenMutator.SetTokens(string? accessToken, string? refreshToken)
+    {
+        AccessToken = accessToken;
+        RefreshToken = refreshToken;
     }
 
     private bool _initialized;
@@ -79,8 +88,7 @@ public class AuthState : IAuthState
                         var refreshResponse = await response.Content.ReadFromJsonAsync<RefreshResponse>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                         if (refreshResponse != null)
                         {
-                            AccessToken = refreshResponse.AccessToken;
-                            RefreshToken = refreshResponse.RefreshToken;
+                            _tokenManager.UpdateTokens(refreshResponse.AccessToken, refreshResponse.RefreshToken);
                             User = refreshResponse.User;
                             StoreId = User.StoreId?.ToString();
                             await PersistRefreshTokenAsync(refreshResponse.RefreshToken);
@@ -116,8 +124,7 @@ public class AuthState : IAuthState
     {
         _queryCache.ClearAll();
 
-        AccessToken = response.AccessToken;
-        RefreshToken = response.RefreshToken;
+        _tokenManager.UpdateTokens(response.AccessToken, response.RefreshToken);
         User = response.User;
         StoreId = response.User.StoreId?.ToString();
 
@@ -149,8 +156,8 @@ public class AuthState : IAuthState
 
         _queryCache.ClearAll();
 
-        AccessToken = null;
-        RefreshToken = null;
+        await _tokenManager.InvalidateSessionAsync();
+        _tokenManager.UpdateTokens(null, null);
         User = null;
         StoreId = null;
 
@@ -208,8 +215,8 @@ public class AuthState : IAuthState
     {
         _queryCache.ClearAll();
 
-        AccessToken = null;
-        RefreshToken = null;
+        await _tokenManager.InvalidateSessionAsync();
+        _tokenManager.UpdateTokens(null, null);
         User = null;
         StoreId = null;
 

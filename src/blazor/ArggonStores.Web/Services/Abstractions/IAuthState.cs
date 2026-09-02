@@ -9,10 +9,10 @@ public interface IAuthState : IDisposable, IAsyncDisposable
 {
     /// <summary>Gets the currently authenticated user, or <c>null</c> if not authenticated.</summary>
     UserDto? User { get; }
-    /// <summary>Gets or sets the current JWT access token.</summary>
-    string? AccessToken { get; set; }
-    /// <summary>Gets or sets the current refresh token.</summary>
-    string? RefreshToken { get; set; }
+    /// <summary>Gets the current JWT access token.</summary>
+    string? AccessToken { get; }
+    /// <summary>Gets the current refresh token.</summary>
+    string? RefreshToken { get; }
     /// <summary>Gets the store ID associated with the current user.</summary>
     string? StoreId { get; }
     /// <summary>Gets whether the user is currently authenticated.</summary>

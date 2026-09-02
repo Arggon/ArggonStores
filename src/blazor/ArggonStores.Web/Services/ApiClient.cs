@@ -13,11 +13,10 @@ public class ApiClient(
     HttpClient http,
     JsonSerializerOptions jsonOptions,
     IAuthState authState,
-    NavigationManager navigation
+    NavigationManager navigation,
+    ITokenManager tokenManager
 ) : IApiClient
 {
-    private readonly SemaphoreSlim _refreshLock = new(1, 1);
-    private string? _lastRefreshToken;
 
     public async Task<T> GetAsync<T>(string endpoint, CancellationToken ct = default)
     {
@@ -126,42 +125,10 @@ public class ApiClient(
 
     private async Task<bool> TryRefreshAsync()
     {
-        await _refreshLock.WaitAsync();
-        try
-        {
-            if (_lastRefreshToken == authState.RefreshToken)
-                return true;
-
-            var refreshToken = authState.RefreshToken;
-            if (string.IsNullOrEmpty(refreshToken))
-                return false;
-
-            var refreshRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh")
-            {
-                Content = JsonContent.Create(new { refreshToken })
-            };
-            var refreshResponse = await http.SendAsync(refreshRequest);
-
-            if (refreshResponse.IsSuccessStatusCode)
-            {
-                var result = await refreshResponse.Content.ReadFromJsonAsync<RefreshResponse>(jsonOptions);
-                if (result != null)
-                {
-                    authState.AccessToken = result.AccessToken;
-                    authState.RefreshToken = result.RefreshToken;
-                    await authState.PersistRefreshTokenAsync(result.RefreshToken);
-                    _lastRefreshToken = result.RefreshToken;
-                    authState.ScheduleRefresh(authState.GetRefreshDelay());
-                    return true;
-                }
-            }
-
-            return false;
-        }
-        finally
-        {
-            _refreshLock.Release();
-        }
+        // Single-flight, post-lock re-validation, and token mutation all live
+        // in the singleton TokenManager (own raw HttpClient for the refresh
+        // call); ApiClient only reacts to the outcome.
+        return await tokenManager.RefreshAsync();
     }
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, string endpoint, HttpContent? content)
@@ -237,6 +204,5 @@ public class ApiClient(
 
     public void Dispose()
     {
-        _refreshLock.Dispose();
     }
 }
