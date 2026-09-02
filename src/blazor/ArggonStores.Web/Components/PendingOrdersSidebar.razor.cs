@@ -120,8 +120,6 @@ public partial class PendingOrdersSidebar
         _ => "bg-surface-container text-on-surface-variant"
     };
 
-    private static string FormatMoney(decimal value) => $"${value:N2}";
-
     private async Task ResolveDisplayZoneAsync()
     {
         try

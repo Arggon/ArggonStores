@@ -395,8 +395,6 @@ public partial class Inventory
         toastMessage = null;
     }
 
-    private static string FormatMoney(decimal value) => $"${value:N2}";
-
     public void Dispose()
     {
         searchTimer?.Stop();

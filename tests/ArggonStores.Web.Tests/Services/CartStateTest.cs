@@ -5,6 +5,8 @@ using System.Text.Json;
 
 namespace ArggonStores.Web.Tests.Services;
 
+// Shares the static LocalStorage module cache with StorefrontCartStateTest — must not run in parallel with it.
+[Collection("LocalStorage")]
 public class CartStateTest
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
@@ -542,6 +544,82 @@ public class CartStateTest
         var result = _cartState.GetTotal();
 
         Assert.Equal(24.20m, result);
+    }
+
+    [Fact]
+    public async Task GetStockCap_UnitItem_EqualsFlooredStock()
+    {
+        var product = MakeProduct(stock: 5m);
+        await _cartState.AddItem(product);
+
+        var cap = _cartState.GetStockCap(_cartState.Items[0]);
+
+        Assert.Equal(5m, cap);
+    }
+
+    [Fact]
+    public async Task GetStockCap_UnitItem_FloorsFractionalStock()
+    {
+        var product = MakeProduct(stock: 5.7m);
+        await _cartState.AddItem(product);
+
+        var cap = _cartState.GetStockCap(_cartState.Items[0]);
+
+        Assert.Equal(5m, cap);
+    }
+
+    [Fact]
+    public void GetStockCap_ZeroStock_ReturnsZero()
+    {
+        var item = new CartItem { ProductName = "A", UnitType = "Unit", Quantity = 0, Stock = 0m };
+
+        var cap = _cartState.GetStockCap(item);
+
+        Assert.Equal(0m, cap);
+    }
+
+    [Fact]
+    public async Task GetStockCap_UnitItem_MatchesClampAtCap()
+    {
+        var product = MakeProduct(stock: 5m);
+        await _cartState.AddItem(product, quantity: 3);
+
+        var cap = _cartState.GetStockCap(_cartState.Items[0]);
+        Assert.Equal(5m, cap);
+        Assert.True(_cartState.Items[0].Quantity < cap);
+
+        await _cartState.UpdateQuantity(0, 10);
+
+        Assert.Equal(5, _cartState.Items[0].Quantity);
+        Assert.Equal(cap, _cartState.GetStockCap(_cartState.Items[0]));
+    }
+
+    [Fact]
+    public async Task GetStockCap_WeightItem_MatchesClampAtCap()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 5m, stock: 5.7m);
+        await _cartState.AddItem(product, weight: 1m);
+
+        var cap = _cartState.GetStockCap(_cartState.Items[0]);
+        Assert.Equal(5.7m, cap);
+        Assert.True((_cartState.Items[0].Weight ?? 0m) < cap);
+
+        await _cartState.UpdateQuantity(0, 10);
+
+        Assert.Equal(5.7m, _cartState.Items[0].Weight);
+        Assert.Equal(cap, _cartState.GetStockCap(_cartState.Items[0]));
+    }
+
+    [Fact]
+    public async Task GetStockCap_WeightItem_WeightAboveStock_ReturnsWeight()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 5m, stock: 5m);
+        await _cartState.AddItem(product, weight: 3m);
+        _cartState.Items[0].Weight = 6m;
+
+        var cap = _cartState.GetStockCap(_cartState.Items[0]);
+
+        Assert.Equal(6m, cap);
     }
 
     [Fact]

@@ -48,7 +48,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
             {
                 var item = MutableItems[existingIndex];
                 item.Stock = product.Stock;
-                var maxQuantity = Math.Max(item.Quantity, (int)Math.Floor(product.Stock));
+                var maxQuantity = (int)GetStockCap(item);
                 var newQuantity = Math.Min(item.Quantity + quantity, maxQuantity);
                 item.Quantity = newQuantity;
                 item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
@@ -64,6 +64,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
             {
                 var item = MutableItems[existingIndex];
                 item.Stock = product.Stock;
+                // Clamps to raw stock, not GetStockCap: merging has always clamped at the product's current stock, even below the weight already in the cart.
                 var newWeight = Math.Min((item.Weight ?? 0m) + (weight ?? 0m), product.Stock);
                 item.Weight = newWeight;
                 item.LineTotal = CalculateLineTotal(item.UnitPrice, newWeight);
@@ -154,7 +155,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         var item = MutableItems[index];
         if (item.UnitType == "Weight")
         {
-            var maxWeight = Math.Max(item.Weight ?? 0m, item.Stock);
+            var maxWeight = GetStockCap(item);
             var newWeight = Math.Min(qty, maxWeight);
             if (newWeight <= 0)
             {
@@ -166,7 +167,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         }
         else
         {
-            var maxQuantity = Math.Max(item.Quantity, (int)Math.Floor(item.Stock));
+            var maxQuantity = (int)GetStockCap(item);
             var newQuantity = Math.Min((int)qty, maxQuantity);
             if (newQuantity <= 0)
             {
@@ -195,9 +196,12 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     public decimal GetTotal() => RoundMoney(GetSubTotal() + GetTaxTotal());
 
-    private static decimal CalculateLineTotal(decimal unitPrice, decimal quantity) => RoundMoney(unitPrice * quantity);
+    public decimal GetStockCap(CartItem item) =>
+        item.UnitType == "Weight"
+            ? Math.Max(item.Weight ?? 0m, item.Stock)
+            : Math.Max(item.Quantity, (int)Math.Floor(item.Stock));
 
-    private static decimal RoundMoney(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+    private static decimal CalculateLineTotal(decimal unitPrice, decimal quantity) => RoundMoney(unitPrice * quantity);
 
     protected override async Task PersistAsync()
     {

@@ -253,8 +253,6 @@
         await OnCancel.InvokeAsync();
     }
 
-    private static string FormatMoney(decimal value) => $"${value:N2}";
-
     protected override async Task OnInitializedAsync()
     {
         _shortcutHandle = await KeyboardShortcutService.RegisterAsync(

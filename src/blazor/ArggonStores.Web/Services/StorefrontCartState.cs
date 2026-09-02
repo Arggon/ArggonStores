@@ -225,8 +225,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         await LocalStorage.SetItemAsync(JsRuntime, StorageKey, JsonSerializer.Serialize(data));
     }
 
-    private static decimal RoundMoney(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
-
     private class StorefrontCartData
     {
         public List<StorefrontCartItemData> Items { get; set; } = new();

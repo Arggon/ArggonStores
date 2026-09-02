@@ -13,6 +13,4 @@ public partial class StorefrontOrderConfirmation : ComponentBase
     [Parameter] public bool IsRedirecting { get; set; }
     [Parameter] public EventCallback OnPayNow { get; set; }
     [Parameter] public EventCallback OnCreateAnother { get; set; }
-
-    private static string FormatMoney(decimal value) => $"${value:N2}";
 }

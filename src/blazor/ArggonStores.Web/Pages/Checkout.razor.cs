@@ -349,8 +349,6 @@ public partial class Checkout
         statusMessage = null;
     }
 
-    private static string FormatMoney(decimal value) => $"${value:N2}";
-
     protected override async Task OnInitializedAsync()
     {
         CartState.OnChange += OnCartStateChanged;

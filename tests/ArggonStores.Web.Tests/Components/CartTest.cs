@@ -103,6 +103,7 @@ public class CartTest : BunitContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(100m);
 
         Services.AddSingleton(cartState.Object);
 
@@ -122,6 +123,7 @@ public class CartTest : BunitContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
         Services.AddSingleton(cartState.Object);
 
@@ -141,6 +143,7 @@ public class CartTest : BunitContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
         Services.AddSingleton(cartState.Object);
 
@@ -160,6 +163,7 @@ public class CartTest : BunitContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
         Services.AddSingleton(cartState.Object);
 
@@ -178,6 +182,7 @@ public class CartTest : BunitContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
         Services.AddSingleton(cartState.Object);
 
@@ -194,6 +199,7 @@ public class CartTest : BunitContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
         Services.AddSingleton(cartState.Object);
 
@@ -210,6 +216,7 @@ public class CartTest : BunitContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
         Services.AddSingleton(cartState.Object);
 
@@ -229,6 +236,7 @@ public class CartTest : BunitContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
         Services.AddSingleton(cartState.Object);
 
@@ -248,6 +256,7 @@ public class CartTest : BunitContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(100m);
 
         Services.AddSingleton(cartState.Object);
 

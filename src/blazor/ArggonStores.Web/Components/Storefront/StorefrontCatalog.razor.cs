@@ -80,15 +80,6 @@ public partial class StorefrontCatalog : ComponentBase, IDisposable
         searchTimer?.Start();
     }
 
-    private static string FormatMoney(decimal value) => $"${value:N2}";
-
-    private static string GetUnitLabel(string unitType) => unitType switch
-    {
-        "Weight" => "kg",
-        "Volume" => "lt",
-        _ => "und"
-    };
-
     private static string GetProductEmoji(StorefrontProductDto product)
     {
         var name = product.Name.ToLowerInvariant();

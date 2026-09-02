@@ -48,6 +48,9 @@ public abstract class CartStateBase<TItem> : IDisposable
     /// <summary>Provides mutable access to the items list for derived classes.</summary>
     protected List<TItem> MutableItems => _items;
 
+    /// <summary>Rounds a money amount to two decimal places, away from zero.</summary>
+    protected static decimal RoundMoney(decimal value) => Math.Round(value, 2, MidpointRounding.AwayFromZero);
+
     public void Dispose()
     {
         Dispose(disposing: true);

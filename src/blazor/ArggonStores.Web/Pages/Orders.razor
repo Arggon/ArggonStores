@@ -331,6 +331,4 @@ orders = result.Data?.Items.ToList() ?? new List<EcommerceOrderDto>();
         "Fulfilled" => "bg-primary-fixed-dim text-primary",
         _ => "bg-surface-container text-on-surface-variant"
     };
-
-    private static string FormatMoney(decimal value) => $"${value:N2}";
 }

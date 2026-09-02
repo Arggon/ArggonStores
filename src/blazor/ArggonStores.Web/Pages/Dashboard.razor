@@ -250,6 +250,4 @@
 
     private string FormatCreatedAt(DateTimeOffset utc)
         => DateTimeZone.Format(utc, DateTimeFormats.General, displayZone);
-
-    private static string FormatMoney(decimal value) => $"${value:N2}";
 }

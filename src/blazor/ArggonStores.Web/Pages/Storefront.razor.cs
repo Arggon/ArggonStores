@@ -138,15 +138,6 @@ public partial class Storefront : IDisposable
         searchTimer?.Start();
     }
 
-    private static string FormatMoney(decimal value) => $"${value:N2}";
-
-    private static string GetUnitLabel(string unitType) => unitType switch
-    {
-        "Weight" => "kg",
-        "Volume" => "lt",
-        _ => "und"
-    };
-
     private static string GetProductEmoji(Shared.Cart.CartItem item)
     {
         var name = item.ProductName.ToLowerInvariant();

@@ -5,6 +5,8 @@ using System.Reflection;
 
 namespace ArggonStores.Web.Tests.Services;
 
+// Shares the static LocalStorage module cache with CartStateTest — must not run in parallel with it.
+[Collection("LocalStorage")]
 public class StorefrontCartStateTest : IDisposable
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;

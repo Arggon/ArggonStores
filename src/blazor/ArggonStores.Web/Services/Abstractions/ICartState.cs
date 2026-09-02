@@ -40,4 +40,9 @@ public interface ICartState
     decimal GetTaxTotal();
     /// <summary>Calculates the grand total (subtotal + tax).</summary>
     decimal GetTotal();
+    /// <summary>
+    /// Gets the maximum quantity or weight the item can reach given its stock snapshot:
+    /// floored stock for unit items, or the greater of the current weight and stock for weight items.
+    /// </summary>
+    decimal GetStockCap(CartItem item);
 }
