@@ -77,21 +77,37 @@ public partial class Checkout
         showWeightModal = true;
     }
 
-    private void ConfirmWeight(decimal weight)
+    private async Task ConfirmWeight(decimal weight)
     {
         if (selectedProduct != null)
         {
-            CartState.AddItem(selectedProduct, weight);
+            try
+            {
+                await CartState.AddItem(selectedProduct, weight);
+            }
+            catch (Exception ex)
+            {
+                await DispatchExceptionAsync(ex);
+                return;
+            }
         }
         showWeightModal = false;
         selectedProduct = null;
     }
 
-    private void ConfirmUnit(int quantity)
+    private async Task ConfirmUnit(int quantity)
     {
         if (selectedProduct != null)
         {
-            CartState.AddItem(selectedProduct, null, quantity);
+            try
+            {
+                await CartState.AddItem(selectedProduct, null, quantity);
+            }
+            catch (Exception ex)
+            {
+                await DispatchExceptionAsync(ex);
+                return;
+            }
         }
         showUnitModal = false;
         selectedProduct = null;

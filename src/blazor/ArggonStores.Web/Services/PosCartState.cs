@@ -18,81 +18,87 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     public override async Task InitializeAsync()
     {
-        try
+        await RunGatedAsync(async () =>
         {
-            var stored = await LocalStorage.GetItemAsStringAsync(JsRuntime, StorageKey);
-            if (!string.IsNullOrEmpty(stored))
+            try
             {
-                var items = JsonSerializer.Deserialize<List<CartItem>>(stored, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
-                if (items != null)
+                var stored = await LocalStorage.GetItemAsStringAsync(JsRuntime, StorageKey);
+                if (!string.IsNullOrEmpty(stored))
                 {
-                    MutableItems.Clear();
-                    MutableItems.AddRange(items);
-                    NotifyStateChanged();
+                    var items = JsonSerializer.Deserialize<List<CartItem>>(stored, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (items != null)
+                    {
+                        MutableItems.Clear();
+                        MutableItems.AddRange(items);
+                        NotifyStateChanged();
+                    }
                 }
             }
-        }
-        catch
-        {
-        }
+            catch
+            {
+            }
+        });
     }
 
     public async Task AddItem(ProductDto product, decimal? weight = null, int quantity = 1)
     {
-        var unitPrice = product.Price;
-
-        if (product.UnitType == CartItem.UnitTypeUnit)
+        await RunGatedAsync(async () =>
         {
-            var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id && i.UnitType == CartItem.UnitTypeUnit);
-            if (existingIndex >= 0)
+            var unitPrice = product.Price;
+
+            if (product.UnitType == CartItem.UnitTypeUnit)
             {
-                var item = MutableItems[existingIndex];
-                item.Stock = product.Stock;
-                var maxQuantity = (int)GetStockCap(item);
-                var newQuantity = Math.Min(item.Quantity + quantity, maxQuantity);
-                item.Quantity = newQuantity;
-                item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
-                await PersistAsync();
-                NotifyStateChanged();
-                return;
+                var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id && i.UnitType == CartItem.UnitTypeUnit);
+                if (existingIndex >= 0)
+                {
+                    var item = MutableItems[existingIndex];
+                    item.Stock = product.Stock;
+                    var maxQuantity = (int)GetStockCap(item);
+                    var newQuantity = Math.Min(item.Quantity + quantity, maxQuantity);
+                    item.Quantity = newQuantity;
+                    item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
+                    await PersistAsync();
+                    NotifyStateChanged();
+                    return;
+                }
             }
-        }
-        else if (product.UnitType == "Weight")
-        {
-            var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id && i.UnitType == "Weight");
-            if (existingIndex >= 0)
+            else if (product.UnitType == "Weight")
             {
-                var item = MutableItems[existingIndex];
-                item.Stock = product.Stock;
-                // Clamps to raw stock, not GetStockCap: merging has always clamped at the product's current stock, even below the weight already in the cart.
-                var newWeight = Math.Min((item.Weight ?? 0m) + (weight ?? 0m), product.Stock);
-                item.Weight = newWeight;
-                item.LineTotal = CalculateLineTotal(item.UnitPrice, newWeight);
-                await PersistAsync();
-                NotifyStateChanged();
-                return;
+                var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id && i.UnitType == "Weight");
+                if (existingIndex >= 0)
+                {
+                    var item = MutableItems[existingIndex];
+                    item.Stock = product.Stock;
+                    // Clamps to raw stock, not GetStockCap: merging has always clamped at the product's current stock, even below the weight already in the cart.
+                    var newWeight = Math.Min((item.Weight ?? 0m) + (weight ?? 0m), product.Stock);
+                    item.Weight = newWeight;
+                    item.LineTotal = CalculateLineTotal(item.UnitPrice, newWeight);
+                    await PersistAsync();
+                    NotifyStateChanged();
+                    return;
+                }
             }
-        }
 
-        var clampedWeight = product.UnitType == "Weight" ? Math.Min(weight ?? 0m, product.Stock) : (decimal?)null;
-        var lineQuantity = product.UnitType == "Weight" ? clampedWeight ?? 0m : quantity;
+            var clampedWeight = product.UnitType == "Weight" ? Math.Min(weight ?? 0m, product.Stock) : (decimal?)null;
+            var lineQuantity = product.UnitType == "Weight" ? clampedWeight ?? 0m : quantity;
 
-        MutableItems.Add(new CartItem
-        {
-            ProductId = product.Id,
-            ProductName = product.Name,
-            Barcode = product.Barcode,
-            UnitType = product.UnitType,
-            UnitPrice = unitPrice,
-            TaxRate = product.TaxRate,
-            Quantity = product.UnitType == "Weight" ? 1 : quantity,
-            Weight = clampedWeight,
-            Stock = product.Stock,
-            LineTotal = CalculateLineTotal(unitPrice, lineQuantity)
+            MutableItems.Add(new CartItem
+            {
+                ProductId = product.Id,
+                ProductName = product.Name,
+                Barcode = product.Barcode,
+                UnitType = product.UnitType,
+                UnitPrice = unitPrice,
+                TaxRate = product.TaxRate,
+                Quantity = product.UnitType == "Weight" ? 1 : quantity,
+                Weight = clampedWeight,
+                Stock = product.Stock,
+                LineTotal = CalculateLineTotal(unitPrice, lineQuantity)
+            });
+
+            await PersistAsync();
+            NotifyStateChanged();
         });
-
-        await PersistAsync();
-        NotifyStateChanged();
     }
 
     public async Task SelectNext()
@@ -131,6 +137,10 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
     }
 
     public async Task RemoveItem(int index)
+        => await RunGatedAsync(() => RemoveItemCoreAsync(index));
+
+    // Shared mutation core; must only run while holding the mutation gate (from RunGatedAsync).
+    private async Task RemoveItemCoreAsync(int index)
     {
         if (index >= 0 && index < MutableItems.Count)
         {
@@ -143,12 +153,17 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
     }
 
     public async Task UpdateQuantity(int index, decimal qty)
+        => await RunGatedAsync(() => UpdateQuantityCoreAsync(index, qty));
+
+    // Shared mutation core; must only run while holding the mutation gate. Removes via
+    // RemoveItemCoreAsync — the public RemoveItem would re-enter the gate and deadlock.
+    private async Task UpdateQuantityCoreAsync(int index, decimal qty)
     {
         if (index < 0 || index >= MutableItems.Count) return;
 
         if (qty <= 0)
         {
-            await RemoveItem(index);
+            await RemoveItemCoreAsync(index);
             return;
         }
 
@@ -159,7 +174,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
             var newWeight = Math.Min(qty, maxWeight);
             if (newWeight <= 0)
             {
-                await RemoveItem(index);
+                await RemoveItemCoreAsync(index);
                 return;
             }
             item.Weight = newWeight;
@@ -171,7 +186,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
             var newQuantity = Math.Min((int)qty, maxQuantity);
             if (newQuantity <= 0)
             {
-                await RemoveItem(index);
+                await RemoveItemCoreAsync(index);
                 return;
             }
             item.Quantity = newQuantity;
@@ -184,10 +199,13 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     public async Task ClearCart()
     {
-        MutableItems.Clear();
-        SelectedIndex = -1;
-        await PersistAsync();
-        NotifyStateChanged();
+        await RunGatedAsync(async () =>
+        {
+            MutableItems.Clear();
+            SelectedIndex = -1;
+            await PersistAsync();
+            NotifyStateChanged();
+        });
     }
 
     public decimal GetSubTotal() => RoundMoney(MutableItems.Sum(i => i.LineTotal));

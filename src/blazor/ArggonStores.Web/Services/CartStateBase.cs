@@ -10,6 +10,7 @@ namespace ArggonStores.Web.Services;
 public abstract class CartStateBase<TItem> : IDisposable
 {
     private readonly List<TItem> _items = new();
+    private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _disposed;
 
     protected readonly IJSRuntime JsRuntime;
@@ -30,6 +31,24 @@ public abstract class CartStateBase<TItem> : IDisposable
 
     /// <summary>Persists the current cart state to storage.</summary>
     protected abstract Task PersistAsync();
+
+    /// <summary>
+    /// Serializes a full cart mutation sequence (mutate → persist → notify) so concurrent
+    /// callers cannot interleave. Not reentrant: an operation that itself calls
+    /// <see cref="RunGatedAsync"/> will deadlock.
+    /// </summary>
+    protected async Task RunGatedAsync(Func<Task> operation)
+    {
+        await _gate.WaitAsync();
+        try
+        {
+            await operation();
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
     /// <summary>Notifies listeners that the cart state has changed.</summary>
     protected void NotifyStateChanged()

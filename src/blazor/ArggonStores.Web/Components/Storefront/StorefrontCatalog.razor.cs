@@ -162,9 +162,13 @@ public partial class StorefrontCatalog : ComponentBase, IDisposable
     [Inject]
     private IJSRuntime JSRuntime { get; set; } = default!;
 
-    public void ClearCart()
+    // Awaited (OpenSpec 227 sweep, task 6.1): the gated ClearCart syncs with the server and
+    // deletes the server-side cart while _currentCartId is still known. The previous
+    // fire-and-forget cleared the id first, so the sync saw no identity and never deleted
+    // the server cart (orphan). Clearing the id afterwards only mops up a failed delete.
+    public async Task ClearCart()
     {
-        _ = CartState.ClearCart();
+        await CartState.ClearCart();
         CartState.ClearServerCartId();
     }
 

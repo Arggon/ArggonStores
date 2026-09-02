@@ -18,6 +18,7 @@ public class CheckoutPageTest : BunitContext
 
     private readonly Mock<IQueryCacheService> _cache = new();
     private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
+    private readonly Mock<ICartState> _cartState = new();
     private readonly Guid _storeId = Guid.NewGuid();
 
     public CheckoutPageTest()
@@ -28,12 +29,11 @@ public class CheckoutPageTest : BunitContext
         authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
         Services.AddSingleton(authState.Object);
 
-        var cartState = new Mock<ICartState>();
-        cartState.SetupGet(x => x.Items).Returns(new List<CartItem>().AsReadOnly());
-        cartState.Setup(x => x.GetSubTotal()).Returns(0m);
-        cartState.Setup(x => x.GetTaxTotal()).Returns(0m);
-        cartState.Setup(x => x.GetTotal()).Returns(0m);
-        Services.AddSingleton(cartState.Object);
+        _cartState.SetupGet(x => x.Items).Returns(new List<CartItem>().AsReadOnly());
+        _cartState.Setup(x => x.GetSubTotal()).Returns(0m);
+        _cartState.Setup(x => x.GetTaxTotal()).Returns(0m);
+        _cartState.Setup(x => x.GetTotal()).Returns(0m);
+        Services.AddSingleton(_cartState.Object);
 
         Services.AddSingleton(new Mock<ISaleService>().Object);
         Services.AddSingleton(new Mock<IPaymentPreferenceService>().Object);
@@ -129,5 +129,70 @@ public class CheckoutPageTest : BunitContext
         var cut = Render<Checkout>();
 
         cut.WaitForAssertion(() => Assert.Contains(expected, cut.Markup));
+    }
+
+    // The checkout page opens the unit/weight modals through ProductSearch's
+    // OnProductSelect, which is behind a 300 ms real-timer debounce. Driving the
+    // search UI in bUnit would be flaky, so the modal flow is exercised by
+    // invoking the same EventCallbacks the components invoke, verifying the
+    // Checkout page wiring end to end (modal → handler → CartState.AddItem).
+
+    private static ProductDto UnitProduct() => new()
+    {
+        Id = Guid.NewGuid(),
+        Name = "Unidad de prueba",
+        UnitType = "Unit",
+        Price = 5m,
+        Stock = 10
+    };
+
+    private async Task<IRenderedComponent<UnitProductModal>> OpenUnitModalAsync(IRenderedComponent<Checkout> cut, ProductDto product)
+    {
+        var search = cut.FindComponent<ProductSearch>();
+        await Renderer.Dispatcher.InvokeAsync(() => search.Instance.OnProductSelect.InvokeAsync(product));
+        return cut.FindComponent<UnitProductModal>();
+    }
+
+    [Fact]
+    public async Task ConfirmUnit_AwaitsAddItem_AddsLineAndClosesModal()
+    {
+        var product = UnitProduct();
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+
+        var modal = await OpenUnitModalAsync(cut, product);
+        Assert.True(modal.Instance.Show);
+
+        await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnConfirm.InvokeAsync(2));
+
+        _cartState.Verify(x => x.AddItem(product, null, 2), Times.Once);
+        Assert.False(cut.FindComponent<UnitProductModal>().Instance.Show);
+    }
+
+    [Fact]
+    public async Task ConfirmUnit_AddItemFault_SurfacesThroughComponentErrorPath()
+    {
+        var failure = new InvalidOperationException("cart add failed");
+        _cartState
+            .Setup(x => x.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()))
+            .ThrowsAsync(failure);
+        var product = UnitProduct();
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+
+        var modal = await OpenUnitModalAsync(cut, product);
+
+        await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnConfirm.InvokeAsync(2));
+
+        _cartState.Verify(x => x.AddItem(product, null, 2), Times.Once);
+        var dispatched = await Task.WhenAny(
+            Renderer.UnhandledException,
+            Task.Delay(TimeSpan.FromSeconds(5)));
+        Assert.Same(Renderer.UnhandledException, dispatched);
+        var dispatchedException = await Renderer.UnhandledException;
+        Assert.Same(failure, dispatchedException);
+        // Failure path keeps the modal open so the error boundary/crash takes over
+        // the UI with the user's selection context preserved.
+        Assert.True(cut.FindComponent<UnitProductModal>().Instance.Show);
     }
 }

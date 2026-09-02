@@ -110,48 +110,51 @@
 
     private decimal? GetInputMax(CartItem item) => CartState.GetStockCap(item);
 
-    private void Increment(int index)
+    // User-action handlers awaiting the gated mutations (OpenSpec 227 sweep, task 6.1):
+    // EventCallback awaits the returned Task, so concurrent clicks serialize on the cart
+    // gate instead of racing as dropped fire-and-forget tasks.
+    private async Task Increment(int index)
     {
         var item = CartState.Items[index];
         if (item.UnitType == "Weight")
         {
             if ((item.Weight ?? 0m) < CartState.GetStockCap(item))
             {
-                CartState.UpdateQuantity(index, (item.Weight ?? 0) + 0.5m);
+                await CartState.UpdateQuantity(index, (item.Weight ?? 0) + 0.5m);
             }
         }
         else if (item.Quantity < CartState.GetStockCap(item))
         {
-            CartState.UpdateQuantity(index, item.Quantity + 1);
+            await CartState.UpdateQuantity(index, item.Quantity + 1);
         }
     }
 
-    private void Decrement(int index)
+    private async Task Decrement(int index)
     {
         var item = CartState.Items[index];
         if (item.UnitType == "Weight")
         {
             var newWeight = Math.Max(0.1m, (item.Weight ?? 0) - 0.5m);
-            CartState.UpdateQuantity(index, newWeight);
+            await CartState.UpdateQuantity(index, newWeight);
         }
         else
         {
             var newQty = item.Quantity - 1;
             if (newQty <= 0)
-                CartState.RemoveItem(index);
+                await CartState.RemoveItem(index);
             else
-                CartState.UpdateQuantity(index, newQty);
+                await CartState.UpdateQuantity(index, newQty);
         }
     }
 
-    private void UpdateQuantity(int index, ChangeEventArgs e)
+    private async Task UpdateQuantity(int index, ChangeEventArgs e)
     {
         if (decimal.TryParse(e.Value?.ToString(), out var val))
         {
             if (val <= 0)
-                CartState.RemoveItem(index);
+                await CartState.RemoveItem(index);
             else
-                CartState.UpdateQuantity(index, val);
+                await CartState.UpdateQuantity(index, val);
         }
     }
 }

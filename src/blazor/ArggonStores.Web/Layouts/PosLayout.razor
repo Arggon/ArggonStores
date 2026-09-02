@@ -86,16 +86,34 @@
         mobileSidebarOpen = !mobileSidebarOpen;
     }
 
+    // KeyboardShortcutService exposes EventHandler delegates, so void-returning (async void)
+    // handlers are framework-forced here. A throw escaping async void is unobservable and
+    // crashes the WASM app (no ErrorBoundary), so every gated mutation below is guarded and
+    // logged instead of silently lost (OpenSpec 227 sweep, task 6.1).
     private async void OnCtrlNumber(object? sender, int number)
     {
-        await QuickAdd.AddByIndexAsync(number);
+        try
+        {
+            await QuickAdd.AddByIndexAsync(number);
+        }
+        catch (Exception ex)
+        {
+            // AddByIndexAsync already swallows+logs its own failures; this guard is the
+            // last line of defense for the async void boundary.
+            Console.Error.WriteLine($"[PosLayout] Quick-add shortcut Ctrl+{number} failed: {ex}");
+        }
     }
 
+    // Fire-and-forget is intentional: SelectPrevious/SelectNext are NOT gated cart
+    // mutations — they only flip SelectedIndex and notify (subscriber errors are isolated
+    // by CartStateBase), so they cannot throw and need no ordering guarantee. Converting
+    // these discards to an awaiting async void would only add crash risk.
     private void OnArrowUp(object? sender, EventArgs e)
     {
         _ = QuickAdd.SelectPreviousAsync();
     }
 
+    // See OnArrowUp: same intentional, failure-safe discard.
     private void OnArrowDown(object? sender, EventArgs e)
     {
         _ = QuickAdd.SelectNextAsync();
@@ -103,7 +121,16 @@
 
     private async void OnDelete(object? sender, EventArgs e)
     {
-        await QuickAdd.RemoveSelectedAsync();
+        try
+        {
+            await QuickAdd.RemoveSelectedAsync();
+        }
+        catch (Exception ex)
+        {
+            // RemoveSelectedAsync reaches the gated PosCartState.RemoveItem and can throw
+            // from persistence (JS interop); log instead of losing the exception.
+            Console.Error.WriteLine($"[PosLayout] Delete shortcut failed: {ex}");
+        }
     }
 
     private string GetUserInitials()
