@@ -166,6 +166,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
     }
 
+    // Quantities are intentionally NOT clamped client-side in the storefront. The
+    // authoritative overselling gates are server-side: CartService upsert validation
+    // (SyncCartWithServer) and SaleService fulfillment enforcement at checkout.
     public async Task UpdateQuantity(Guid productId, decimal quantity)
         => await RunGatedAsync(() => UpdateQuantityCoreAsync(productId, quantity));
 

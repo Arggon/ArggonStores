@@ -1,11 +1,13 @@
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Options;
 using QRCoder;
 using QuestPDF.Fluent;
 using QuestPDF.Helpers;
@@ -21,19 +23,22 @@ public class ReceiptService : IReceiptService
     private readonly IProductRepository _productRepository;
     private readonly IStoreProductPriceResolver _priceResolver;
     private readonly IMemoryCache _cache;
+    private readonly string _currencySymbol;
 
     public ReceiptService(
         ISaleRepository saleRepository,
         IStoreRepository storeRepository,
         IProductRepository productRepository,
         IStoreProductPriceResolver priceResolver,
-        IMemoryCache cache)
+        IMemoryCache cache,
+        IOptions<PosSettings> posSettings)
     {
         _saleRepository = saleRepository;
         _storeRepository = storeRepository;
         _productRepository = productRepository;
         _priceResolver = priceResolver;
         _cache = cache;
+        _currencySymbol = posSettings.Value.CurrencySymbol;
     }
 
     public async Task<byte[]> GenerateReceiptPdfAsync(Guid saleId, Guid storeId, CancellationToken cancellationToken = default)
@@ -50,7 +55,7 @@ public class ReceiptService : IReceiptService
         if (store is null)
             return [];
 
-        var pdf = BuildReceiptPdf(sale, store);
+        var pdf = BuildReceiptPdf(sale, store, _currencySymbol);
 
         _cache.Set(cacheKey, pdf, TimeSpan.FromHours(24));
         return pdf;
@@ -61,7 +66,7 @@ public class ReceiptService : IReceiptService
         _cache.Remove($"receipt-pdf-{saleId}");
     }
 
-    private static byte[] BuildReceiptPdf(Domain.Entities.Sale sale, Domain.Entities.Store store)
+    private static byte[] BuildReceiptPdf(Domain.Entities.Sale sale, Domain.Entities.Store store, string currencySymbol)
     {
         var isPreview = sale.ReceiptNumber == "PREVIEW";
 
@@ -136,8 +141,8 @@ public class ReceiptService : IReceiptService
 
                             table.Cell().Text(item.Quantity.ToString("0.###", CultureInfo.InvariantCulture)).FontSize(7);
                             table.Cell().AlignLeft().Text(desc).FontSize(7);
-                            table.Cell().AlignRight().Text($"${item.UnitPrice:N2}").FontSize(7);
-                            table.Cell().AlignRight().Text($"${item.LineTotal:N2}").FontSize(7);
+                            table.Cell().AlignRight().Text(ReceiptFormatting.FormatMoney(item.UnitPrice, currencySymbol)).FontSize(7);
+                            table.Cell().AlignRight().Text(ReceiptFormatting.FormatMoney(item.LineTotal, currencySymbol)).FontSize(7);
                         }
                     });
 
@@ -146,17 +151,17 @@ public class ReceiptService : IReceiptService
                     col.Item().AlignRight().Text(text =>
                     {
                         text.Span("Subtotal:     ").FontSize(8);
-                        text.Span($"${sale.SubTotal:N2}").FontSize(8);
+                        text.Span(ReceiptFormatting.FormatMoney(sale.SubTotal, currencySymbol)).FontSize(8);
                     });
                     col.Item().AlignRight().Text(text =>
                     {
                         text.Span("Impuesto:     ").FontSize(8);
-                        text.Span($"${sale.TaxTotal:N2}").FontSize(8);
+                        text.Span(ReceiptFormatting.FormatMoney(sale.TaxTotal, currencySymbol)).FontSize(8);
                     });
                     col.Item().AlignRight().Text(text =>
                     {
                         text.Span("TOTAL:        ").Bold().FontSize(10);
-                        text.Span($"${sale.Total:N2}").Bold().FontSize(10);
+                        text.Span(ReceiptFormatting.FormatMoney(sale.Total, currencySymbol)).Bold().FontSize(10);
                     });
 
                     col.Item().LineHorizontal(0.5f);
@@ -172,12 +177,12 @@ public class ReceiptService : IReceiptService
                         col.Item().Text(text =>
                         {
                             text.Span("Efectivo:     ").FontSize(7);
-                            text.Span($"${sale.CashTendered:N2}").FontSize(7);
+                            text.Span(ReceiptFormatting.FormatMoney(sale.CashTendered, currencySymbol)).FontSize(7);
                         });
                         col.Item().Text(text =>
                         {
                             text.Span("Cambio:       ").FontSize(7);
-                            text.Span($"${sale.ChangeGiven:N2}").FontSize(7);
+                            text.Span(ReceiptFormatting.FormatMoney(sale.ChangeGiven, currencySymbol)).FontSize(7);
                         });
                     }
 
@@ -270,7 +275,7 @@ public class ReceiptService : IReceiptService
             paymentMethod: ParsePaymentMethod(request.PaymentMethod));
         previewSale.Items = saleItems;
 
-        return BuildReceiptPdf(previewSale, store);
+        return BuildReceiptPdf(previewSale, store, _currencySymbol);
     }
 
     private static PaymentMethod ParsePaymentMethod(string? value) =>

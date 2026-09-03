@@ -52,6 +52,38 @@ public class StorefrontCatalogTest : BunitContext
         Services.AddSingleton(_jsRuntime.Object);
     }
 
+    private void SetupProducts(params StorefrontProductDto[] products)
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(
+                It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                new PaginatedResponse<StorefrontProductDto>
+                {
+                    Items = products.ToList().AsReadOnly(),
+                    TotalCount = products.Length,
+                    PageSize = 24,
+                },
+                false, false, null, false));
+    }
+
+    [Fact]
+    public void ProductPriceLabels_CompositeMoneyAndUnitFormat()
+    {
+        var weight = new StorefrontProductDto { Id = Guid.NewGuid(), Name = "Manzanas", Price = 15.5m, TaxRate = 0.21m, UnitType = "Weight", InStock = true, AvailableStock = 50 };
+        var volume = new StorefrontProductDto { Id = Guid.NewGuid(), Name = "Agua", Price = 8m, TaxRate = 0.21m, UnitType = "Volume", InStock = true, AvailableStock = 50 };
+        var unit = new StorefrontProductDto { Id = Guid.NewGuid(), Name = "Pan", Price = 4.9m, TaxRate = 0.21m, UnitType = "Unit", InStock = true, AvailableStock = 50 };
+        SetupProducts(weight, volume, unit);
+
+        var cut = Render<StorefrontCatalog>(p => p
+            .Add(c => c.Subdomain, "test-store"));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Contains("$15.50/kg", cut.Find($"article[data-testid='storefront-product-{weight.Id}']").TextContent);
+        Assert.Contains("$8.00/lt", cut.Find($"article[data-testid='storefront-product-{volume.Id}']").TextContent);
+        Assert.Contains("$4.90/und", cut.Find($"article[data-testid='storefront-product-{unit.Id}']").TextContent);
+    }
+
     [Fact]
     public void RendersProductGrid()
     {

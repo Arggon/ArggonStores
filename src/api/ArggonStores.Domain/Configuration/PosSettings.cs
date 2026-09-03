@@ -2,9 +2,12 @@ namespace ArggonStores.Domain.Configuration;
 
 public class PosSettings
 {
+    /// <summary>Single source of truth for the default currency symbol.</summary>
+    public const string DefaultCurrencySymbol = "$";
+
     public string StoreName { get; set; } = string.Empty;
     public string StoreAddress { get; set; } = string.Empty;
-    public string CurrencySymbol { get; set; } = "$";
+    public string CurrencySymbol { get; set; } = DefaultCurrencySymbol;
     public string CurrencyCode { get; set; } = "USD";
     public decimal DefaultTaxRate { get; set; } = 0.08m;
     public string TerminalId { get; set; } = "T001";

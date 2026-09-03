@@ -77,8 +77,10 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                 {
                     var item = MutableItems[existingIndex];
                     item.Stock = product.Stock;
-                    // Clamps to raw stock, not GetStockCap: merging has always clamped at the product's current stock, even below the weight already in the cart.
-                    var newWeight = Math.Min((item.Weight ?? 0m) + (weight ?? 0m), product.Stock);
+                    // Cap semantics aligned with GetStockCap (Max(existing weight, stock)): if the
+                    // line already holds a weight above current stock (legacy/diverged state), the
+                    // merge preserves it rather than shrinking it — same policy as UpdateQuantity.
+                    var newWeight = Math.Min((item.Weight ?? 0m) + (weight ?? 0m), GetStockCap(item));
                     item.Weight = newWeight;
                     item.LineTotal = CalculateLineTotal(item.UnitPrice, newWeight);
                     SchedulePersist();

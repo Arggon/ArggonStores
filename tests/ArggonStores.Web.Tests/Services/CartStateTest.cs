@@ -239,6 +239,33 @@ public class CartStateTest
     }
 
     [Fact]
+    public async Task AddItem_WeightMerge_ExistingWeightExceedsStock_RetainsExistingWeight()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeProduct(id: productId, unitType: "Weight", price: 5m, stock: 5m);
+        await _cartState.AddItem(product, weight: 3m);
+        // Stock drops to 0 after the first add; the refreshed snapshot carries it into the merge.
+        var outOfStock = MakeProduct(id: productId, unitType: "Weight", price: 5m, stock: 0m);
+
+        await _cartState.AddItem(outOfStock, weight: 0.5m);
+
+        Assert.Single(_cartState.Items);
+        Assert.Equal(3m, _cartState.Items[0].Weight);
+    }
+
+    [Fact]
+    public async Task AddItem_WeightMerge_NormalSum_NotClamped()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 5m, stock: 5m);
+        await _cartState.AddItem(product, weight: 1.5m);
+
+        await _cartState.AddItem(product, weight: 0.5m);
+
+        Assert.Single(_cartState.Items);
+        Assert.Equal(2.0m, _cartState.Items[0].Weight);
+    }
+
+    [Fact]
     public async Task AddItem_WeightMerge_RefreshesStockSnapshot()
     {
         var productId = Guid.NewGuid();

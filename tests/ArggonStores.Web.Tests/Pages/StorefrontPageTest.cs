@@ -66,7 +66,7 @@ public class StorefrontPageTest : BunitContext
         Services.AddSingleton(_cartState.Object);
     }
 
-    private static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50)
+    private static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50, string unitType = "Unit")
     {
         return new StorefrontProductDto
         {
@@ -75,7 +75,7 @@ public class StorefrontPageTest : BunitContext
             Barcode = "123456",
             Price = price,
             TaxRate = 0.13m,
-            UnitType = "Unit",
+            UnitType = unitType,
             CategoryName = "Frutas",
             InStock = inStock,
             AvailableStock = availableStock,
@@ -94,6 +94,22 @@ public class StorefrontPageTest : BunitContext
                     PageSize = 24,
                 },
                 false, false, null, false));
+    }
+
+    [Fact]
+    public void ProductPriceLabels_CompositeMoneyAndUnitFormat()
+    {
+        var weight = MakeProduct(name: "Manzanas", price: 15.5m, unitType: "Weight");
+        var volume = MakeProduct(name: "Agua", price: 8m, unitType: "Volume");
+        var unit = MakeProduct(name: "Pan", price: 4.9m);
+        SetupProducts(weight, volume, unit);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Contains("$15.50/kg", cut.Find($"article[data-testid='storefront-product-{weight.Id}']").TextContent);
+        Assert.Contains("$8.00/lt", cut.Find($"article[data-testid='storefront-product-{volume.Id}']").TextContent);
+        Assert.Contains("$4.90/und", cut.Find($"article[data-testid='storefront-product-{unit.Id}']").TextContent);
     }
 
     [Fact]
