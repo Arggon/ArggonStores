@@ -1,5 +1,5 @@
-using System.Reflection;
 using ArggonStores.Web.Components.Storefront;
+using ArggonStores.Web.Tests;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop.Infrastructure;
@@ -12,7 +12,7 @@ namespace ArggonStores.Web.Tests.Components;
 // Awaiting ClearCart before clearing the id deletes the server cart while its identity is
 // still known. Uses the REAL StorefrontCartState so the delete is actually observed.
 // Shares the static LocalStorage module cache with CartStateTest — must not run in parallel with it.
-[Collection("LocalStorage")]
+[Collection(nameof(LocalStorageCollection))]
 public class StorefrontCatalogClearCartTest : BunitContext
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
@@ -21,7 +21,7 @@ public class StorefrontCatalogClearCartTest : BunitContext
 
     public StorefrontCatalogClearCartTest()
     {
-        ResetLocalStorageModule();
+        LocalStorageTestReset.Reset();
 
         var module = new Mock<IJSObjectReference>();
         module
@@ -153,12 +153,5 @@ public class StorefrontCatalogClearCartTest : BunitContext
             Times.Once);
         Assert.Null(_cartState.CurrentCartId);
         await _cartState.FlushPendingPersistAsync();
-    }
-
-    private static void ResetLocalStorageModule()
-    {
-        var field = typeof(LocalStorage).GetField("_module",
-            BindingFlags.Static | BindingFlags.NonPublic);
-        field?.SetValue(null, null);
     }
 }

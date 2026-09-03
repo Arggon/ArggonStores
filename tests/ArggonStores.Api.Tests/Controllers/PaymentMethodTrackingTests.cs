@@ -197,7 +197,14 @@ public class PaymentMethodTrackingTests : IClassFixture<PostgreSqlDatabaseFixtur
         await using var context = _fixture.CreateContext();
 
         var now = DateTime.UtcNow;
-        var saleTime = new DateTime(now.Year, now.Month, 15, 12, 0, 0, DateTimeKind.Utc);
+        // Stats window is [month start, now): the sale time must always land
+        // strictly inside it. Normal case: 5 minutes ago. Month-boundary edge
+        // (first minutes of day 1): use the midpoint of the elapsed month time,
+        // which is always strictly between month start and now.
+        var monthStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+        var saleTime = now.AddMinutes(-5) >= monthStart
+            ? now.AddMinutes(-5)
+            : monthStart + TimeSpan.FromSeconds((now - monthStart).TotalSeconds / 2);
 
         var sale1 = BuildSale(Guid.NewGuid(), PaymentMethod.Cash, 11m, 11m, saleTime);
         var sale2 = BuildSale(Guid.NewGuid(), PaymentMethod.Cash, 11m, 11m, saleTime);

@@ -3,11 +3,12 @@ using Microsoft.Extensions.Logging;
 using ArggonStores.Shared.Products;
 using System.Reflection;
 using System.Text.Json;
+using ArggonStores.Web.Tests;
 
 namespace ArggonStores.Web.Tests.Services;
 
 // Shares the static LocalStorage module cache with StorefrontCartStateTest — must not run in parallel with it.
-[Collection("LocalStorage")]
+[Collection(nameof(LocalStorageCollection))]
 public class CartStateTest
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
@@ -28,7 +29,7 @@ public class CartStateTest
 
     public CartStateTest()
     {
-        ResetLocalStorageModule();
+        LocalStorageTestReset.Reset();
 
         _module = new Mock<IJSObjectReference>();
         _module
@@ -44,13 +45,6 @@ public class CartStateTest
             .ReturnsAsync(_module.Object);
 
         _cartState = new PosCartState(_jsRuntime.Object, Mock.Of<ILogger<PosCartState>>());
-    }
-
-    private static void ResetLocalStorageModule()
-    {
-        var field = typeof(LocalStorage).GetField("_module",
-            BindingFlags.Static | BindingFlags.NonPublic);
-        field?.SetValue(null, null);
     }
 
     // Arms the storage seam for the current test: the next setItem call freezes until

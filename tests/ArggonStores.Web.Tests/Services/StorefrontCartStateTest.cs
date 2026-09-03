@@ -3,11 +3,12 @@ using ArggonStores.Shared.Cart;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop.Infrastructure;
 using System.Reflection;
+using ArggonStores.Web.Tests;
 
 namespace ArggonStores.Web.Tests.Services;
 
 // Shares the static LocalStorage module cache with CartStateTest — must not run in parallel with it.
-[Collection("LocalStorage")]
+[Collection(nameof(LocalStorageCollection))]
 public class StorefrontCartStateTest : IDisposable
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
@@ -36,7 +37,7 @@ public class StorefrontCartStateTest : IDisposable
 
     public StorefrontCartStateTest()
     {
-        ResetLocalStorageModule();
+        LocalStorageTestReset.Reset();
 
         _serverCart = new PublicCartDto { Id = Guid.NewGuid() };
 
@@ -73,13 +74,6 @@ public class StorefrontCartStateTest : IDisposable
     public void Dispose()
     {
         _cart.Dispose();
-    }
-
-    private static void ResetLocalStorageModule()
-    {
-        var field = typeof(LocalStorage).GetField("_module",
-            BindingFlags.Static | BindingFlags.NonPublic);
-        field?.SetValue(null, null);
     }
 
     // Arms the server-sync seam: the next CreateOrUpdateCartAsync call freezes until
