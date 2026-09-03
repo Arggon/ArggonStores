@@ -2,6 +2,7 @@ using System.Text.Json;
 using ArggonStores.Shared.Cart;
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Services;
@@ -10,14 +11,20 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 {
     private const string StorageKey = "pos_cart";
 
+    private readonly ILogger<PosCartState> _logger;
+
     public int SelectedIndex { get; set; } = -1;
 
-    public PosCartState(IJSRuntime jsRuntime) : base(jsRuntime)
+    public PosCartState(IJSRuntime jsRuntime, ILogger<PosCartState> logger) : base(jsRuntime, logger)
     {
+        _logger = logger;
     }
 
     public override async Task InitializeAsync()
     {
+        // Flush-before-read (design D3): see StorefrontCartState for rationale.
+        await FlushPendingPersistAsync();
+
         await RunGatedAsync(async () =>
         {
             try
@@ -34,8 +41,9 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                     }
                 }
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogWarning(ex, "Failed to load persisted POS cart");
             }
         });
     }
@@ -57,7 +65,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                     var newQuantity = Math.Min(item.Quantity + quantity, maxQuantity);
                     item.Quantity = newQuantity;
                     item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
-                    await PersistAsync();
+                    SchedulePersist();
                     NotifyStateChanged();
                     return;
                 }
@@ -73,7 +81,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                     var newWeight = Math.Min((item.Weight ?? 0m) + (weight ?? 0m), product.Stock);
                     item.Weight = newWeight;
                     item.LineTotal = CalculateLineTotal(item.UnitPrice, newWeight);
-                    await PersistAsync();
+                    SchedulePersist();
                     NotifyStateChanged();
                     return;
                 }
@@ -96,7 +104,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                 LineTotal = CalculateLineTotal(unitPrice, lineQuantity)
             });
 
-            await PersistAsync();
+            SchedulePersist();
             NotifyStateChanged();
         });
     }
@@ -147,7 +155,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
             MutableItems.RemoveAt(index);
             if (SelectedIndex >= MutableItems.Count)
                 SelectedIndex = MutableItems.Count - 1;
-            await PersistAsync();
+            SchedulePersist();
             NotifyStateChanged();
         }
     }
@@ -193,7 +201,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
             item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
         }
 
-        await PersistAsync();
+        SchedulePersist();
         NotifyStateChanged();
     }
 
@@ -203,7 +211,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         {
             MutableItems.Clear();
             SelectedIndex = -1;
-            await PersistAsync();
+            SchedulePersist();
             NotifyStateChanged();
         });
     }

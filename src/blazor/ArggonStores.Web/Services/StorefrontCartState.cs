@@ -4,6 +4,7 @@ using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Store;
 using ArggonStores.Web.Models;
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Services;
@@ -11,6 +12,7 @@ namespace ArggonStores.Web.Services;
 public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 {
     private readonly IStorefrontService _storefrontService;
+    private readonly ILogger<StorefrontCartState> _logger;
     private string _subdomain = string.Empty;
     private Guid? _currentCartId;
     private const string StorageKeyPrefix = "storefront_cart_";
@@ -32,10 +34,11 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // SyncCartWithServerCoreAsync instead.
     public void ClearServerCartId() => _currentCartId = null;
 
-    public StorefrontCartState(IJSRuntime jsRuntime, IStorefrontService storefrontService)
-        : base(jsRuntime)
+    public StorefrontCartState(IJSRuntime jsRuntime, IStorefrontService storefrontService, ILogger<StorefrontCartState> logger)
+        : base(jsRuntime, logger)
     {
         _storefrontService = storefrontService;
+        _logger = logger;
     }
 
     public void SetSubdomain(string subdomain) => _subdomain = subdomain;
@@ -51,6 +54,10 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // previous storefront never survive (kept inside the shared mutation gate).
     public override async Task InitializeAsync()
     {
+        // Flush-before-read (design D3): a pending debounced write must land before we
+        // read storage back, or the load could observe a stale snapshot.
+        await FlushPendingPersistAsync();
+
         await RunGatedAsync(async () =>
         {
             if (_initializedForSubdomain == _subdomain)
@@ -95,8 +102,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 if (!string.IsNullOrEmpty(_subdomain))
                     _initializedForSubdomain = _subdomain;
             }
-            catch
+            catch (Exception ex)
             {
+                _logger.LogWarning(ex, "Failed to load persisted cart for storefront {Subdomain}", _subdomain);
             }
 
             // A re-initialization that dropped in-memory lines (previous storefront had
@@ -136,7 +144,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 });
             }
 
-            await PersistAsync();
+            SchedulePersist();
             await SyncCartWithServerCoreAsync();
             NotifyStateChanged();
         });
@@ -152,7 +160,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         if (existingIndex >= 0)
         {
             MutableItems.RemoveAt(existingIndex);
-            await PersistAsync();
+            SchedulePersist();
             await SyncCartWithServerCoreAsync();
             NotifyStateChanged();
         }
@@ -176,7 +184,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         {
             var item = MutableItems[existingIndex];
             item.Quantity = (int)quantity;
-            await PersistAsync();
+            SchedulePersist();
             await SyncCartWithServerCoreAsync();
             NotifyStateChanged();
         }
@@ -187,7 +195,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         await RunGatedAsync(async () =>
         {
             MutableItems.Clear();
-            await PersistAsync();
+            SchedulePersist();
             await SyncCartWithServerCoreAsync();
             NotifyStateChanged();
         });
@@ -211,7 +219,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // 409 version conflicts resolve through one bounded refresh → re-apply → retry round (D3).
     private async Task SyncCartWithServerCoreAsync()
     {
-        await PersistAsync();
+        SchedulePersist();
 
         if (MutableItems.Count == 0)
         {
@@ -225,7 +233,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error clearing cart: {ex.Message}");
+                _logger.LogWarning(ex, "Error clearing cart on the server");
             }
 
             return;
@@ -244,14 +252,14 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
         catch (ApiException ex) when (_currentCartId.HasValue && ex.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
         {
-            Console.WriteLine($"Server cart {_currentCartId} not found, clearing and retrying.");
+            _logger.LogWarning(ex, "Server cart {CartId} not found, clearing and retrying.", _currentCartId);
             _currentCartId = null;
             await SyncCartWithServerCoreAsync();
             return;
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error syncing cart: {ex.Message}");
+            _logger.LogWarning(ex, "Error syncing cart with the server");
         }
     }
 
@@ -261,7 +269,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     {
         var cart = await _storefrontService.CreateOrUpdateCartAsync(BuildUpsertRequest(), _subdomain);
         _currentCartId = cart.Id;
-        await PersistAsync();
+        SchedulePersist();
     }
 
     private CreateOrUpdateCartRequest BuildUpsertRequest() => new()
@@ -286,14 +294,14 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         {
             // No server truth available (read failed): keep the local intent unsynced; the
             // next mutation re-attempts the whole sync through the ordinary path.
-            Console.WriteLine("Could not refresh server cart after conflict; keeping local cart.");
+            _logger.LogWarning("Could not refresh server cart after conflict; keeping local cart.");
             return;
         }
 
         // The merged list becomes both the displayed cart and the retried payload, so the
         // visitor always sees exactly what was sent to the server.
         ReplaceItems(MergeServerCartWithLocalItems(MapServerCartItems(refreshed), MutableItems));
-        await PersistAsync();
+        SchedulePersist();
 
         try
         {
@@ -308,7 +316,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             var adopted = await TryReadServerCartAsync() ?? refreshed;
             ReplaceItems(MapServerCartItems(adopted));
             _currentCartId = adopted.Id;
-            await PersistAsync();
+            SchedulePersist();
         }
         catch (ApiException ex) when (ex.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
         {
@@ -320,7 +328,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error re-syncing cart after conflict: {ex.Message}");
+            _logger.LogWarning(ex, "Error re-syncing cart after conflict");
         }
     }
 
@@ -340,7 +348,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error refreshing server cart {_currentCartId}: {ex.Message}");
+            _logger.LogWarning(ex, "Error refreshing server cart {CartId}", _currentCartId);
             return null;
         }
     }

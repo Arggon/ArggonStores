@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Services;
@@ -7,13 +8,24 @@ namespace ArggonStores.Web.Services;
 /// and reactive notifications via <see cref="OnChange"/>.
 /// </summary>
 /// <typeparam name="TItem">The type of item stored in the cart.</typeparam>
-public abstract class CartStateBase<TItem> : IDisposable
+public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
 {
     private readonly List<TItem> _items = new();
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _disposed;
 
+    // Debounced persistence (design D3, OpenSpec 231): mutations schedule a save instead
+    // of writing to storage on every change, so a burst of rapid mutations coalesces into
+    // a single serialize + JS interop write. AutoReset=false → each (re)start arms exactly
+    // one trailing-edge write after DebounceDelayMilliseconds of quiet. The pending save
+    // is flushed on dispose and before storage reads (InitializeAsync), so the last
+    // mutation is never lost.
+    private const double DebounceDelayMilliseconds = 500;
+    private readonly System.Timers.Timer _persistTimer;
+    private bool _persistPending;
+
     protected readonly IJSRuntime JsRuntime;
+    protected readonly ILogger Logger;
 
     /// <summary>Gets the current list of items in the cart.</summary>
     public IReadOnlyList<TItem> Items => _items;
@@ -21,9 +33,22 @@ public abstract class CartStateBase<TItem> : IDisposable
     /// <summary>Fires when the cart state changes.</summary>
     public event Action? OnChange;
 
-    protected CartStateBase(IJSRuntime jsRuntime)
+    protected CartStateBase(IJSRuntime jsRuntime, ILogger logger)
     {
         JsRuntime = jsRuntime;
+        Logger = logger;
+        _persistTimer = new System.Timers.Timer(DebounceDelayMilliseconds) { AutoReset = false };
+        _persistTimer.Elapsed += (_, _) =>
+        {
+            try
+            {
+                _ = FlushPendingPersistAsync();
+            }
+            catch
+            {
+                // never let the timer handler crash the app
+            }
+        };
     }
 
     /// <summary>Loads the persisted cart from storage on app startup.</summary>
@@ -31,6 +56,61 @@ public abstract class CartStateBase<TItem> : IDisposable
 
     /// <summary>Persists the current cart state to storage.</summary>
     protected abstract Task PersistAsync();
+
+    /// <summary>
+    /// Schedules a debounced persistence of the current cart (design D3): the write runs
+    /// once the cart has been quiet for the debounce window, coalescing rapid mutations
+    /// into a single storage write. Must be called instead of <see cref="PersistAsync"/>
+    /// from mutation paths.
+    /// </summary>
+    protected void SchedulePersist()
+    {
+        if (_disposed)
+            return;
+
+        _persistPending = true;
+        try
+        {
+            _persistTimer.Stop();
+            _persistTimer.Start();
+        }
+        catch (ObjectDisposedException)
+        {
+            // Disposal raced this mutation (teardown only); the pending flag
+            // ensures the dispose-time flush still persists the cart.
+        }
+    }
+
+    /// <summary>
+    /// Writes the cart immediately if a debounced save is still pending (flush-on-dispose,
+    /// design D3). Also called before storage reads so a read can never race an unwritten
+    /// mutation. Persistence failures are logged; the in-memory cart stays usable.
+    /// </summary>
+    public async Task FlushPendingPersistAsync()
+    {
+        if (_disposed)
+            return;
+
+        await RunGatedAsync(async () =>
+        {
+            if (!_persistPending)
+                return;
+
+            _persistPending = false;
+            try
+            {
+                await PersistAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Circuit/app teardown mid-write: nothing to persist to anymore.
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Failed to persist cart to storage; keeping in-memory cart");
+            }
+        });
+    }
 
     /// <summary>
     /// Serializes a full cart mutation sequence (mutate → persist → notify) so concurrent
@@ -60,7 +140,7 @@ public abstract class CartStateBase<TItem> : IDisposable
         catch (Exception ex)
         {
             // Error isolation: a failing subscriber must not crash the state container.
-            System.Diagnostics.Debug.WriteLine($"[CartState] OnChange subscriber error: {ex}");
+            Logger.LogDebug(ex, "Cart state OnChange subscriber threw");
         }
     }
 
@@ -72,6 +152,37 @@ public abstract class CartStateBase<TItem> : IDisposable
 
     public void Dispose()
     {
+        // Synchronous teardown: stops the debounce timer only. The pending save cannot be
+        // awaited here — async flushing goes through <see cref="DisposeAsync"/> (the DI
+        // container calls it for IAsyncDisposable services).
+        if (!_disposed)
+        {
+            _persistTimer.Stop();
+            _persistTimer.Dispose();
+        }
+
+        Dispose(disposing: true);
+        GC.SuppressFinalize(this);
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (!_disposed)
+        {
+            _persistTimer.Stop();
+            _persistTimer.Dispose();
+
+            try
+            {
+                // Flush-on-dispose (design D3): the last mutation must never be lost.
+                await FlushPendingPersistAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Flush itself tolerates this; kept defensive for teardown races.
+            }
+        }
+
         Dispose(disposing: true);
         GC.SuppressFinalize(this);
     }

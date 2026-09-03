@@ -1,5 +1,6 @@
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Cart;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop.Infrastructure;
 using System.Reflection;
 
@@ -12,17 +13,15 @@ public class StorefrontCartStateTest : IDisposable
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
     private readonly Mock<IJSObjectReference> _module;
     private readonly Mock<IStorefrontService> _mockStorefrontService;
+    private readonly Mock<ILogger<StorefrontCartState>> _logger;
     private readonly StorefrontCartState _cart;
 
-    // Concurrency seam (OpenSpec 227, task 2.1): when armed, the FIRST setItem write and
-    // the FIRST CreateOrUpdateCartAsync call do not complete until the test releases
-    // their TCS — the same pattern as
+    // Concurrency seam (OpenSpec 227, task 2.1): when armed, the FIRST CreateOrUpdateCartAsync
+    // call does not complete until the test releases its TCS — the same pattern as
     // PosQuickAddServiceTest.AddByIndexAsync_ConcurrentTriggers_ShareSingleFetch.
     // TaskCreationOptions.RunContinuationsAsynchronously (see QueryCacheServiceRefreshTest)
     // keeps releasing a gate from inlining the parked mutation's continuation on the
     // releasing thread, so interleavings stay deterministic — no Task.Delay anywhere.
-    private TaskCompletionSource? _setItemGate;
-    private bool _setItemGateConsumed;
     private TaskCompletionSource? _syncGate;
     private bool _syncGateConsumed;
 
@@ -66,7 +65,8 @@ public class StorefrontCartStateTest : IDisposable
             .Returns((CreateOrUpdateCartRequest request, string? subdomain, CancellationToken ct) =>
                 HandleCreateOrUpdateCartAsync(request));
 
-        _cart = new StorefrontCartState(_jsRuntime.Object, _mockStorefrontService.Object);
+        _logger = new Mock<ILogger<StorefrontCartState>>();
+        _cart = new StorefrontCartState(_jsRuntime.Object, _mockStorefrontService.Object, _logger.Object);
         _cart.SetSubdomain("test-store");
     }
 
@@ -82,15 +82,6 @@ public class StorefrontCartStateTest : IDisposable
         field?.SetValue(null, null);
     }
 
-    // Arms the storage seam for the current test: the next setItem call freezes until
-    // SetResult() is called on the gate (first write only, so a caller reaching storage
-    // while the gate is closed is proof it bypassed the mutation gate).
-    private void ArmSetItemGate()
-    {
-        _setItemGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _setItemGateConsumed = false;
-    }
-
     // Arms the server-sync seam: the next CreateOrUpdateCartAsync call freezes until
     // SetResult() is called on the gate (first call only); _syncStarted completes as
     // soon as that call is reached.
@@ -103,14 +94,6 @@ public class StorefrontCartStateTest : IDisposable
     private ValueTask<IJSVoidResult> HandleSetItem(object?[]? args)
     {
         _setItemWrites.Add(args);
-
-        if (_setItemGate is { Task.IsCompleted: false } && !_setItemGateConsumed)
-        {
-            _setItemGateConsumed = true;
-            var gate = _setItemGate;
-            return new ValueTask<IJSVoidResult>(
-                gate.Task.ContinueWith<IJSVoidResult>(_ => Mock.Of<IJSVoidResult>(), TaskScheduler.Default));
-        }
 
         return new ValueTask<IJSVoidResult>();
     }
@@ -313,8 +296,9 @@ public class StorefrontCartStateTest : IDisposable
 
     // Spec: "Initialization runs while a mutation is in progress" — initialization must
     // queue on the shared mutation gate, apply only after the in-flight mutation
-    // completes, and leave the cart consistent with storage (the mutation's own
-    // persisted snapshot). Deterministic via the group-2 setItem gate.
+    // completes, and leave the cart consistent with storage. Deterministic via the
+    // group-2 sync gate (persistence itself is debounced, design D3, so the mutation
+    // parks on its server sync instead of a storage write).
     [Fact]
     public async Task InitializeAsync_WhileMutationInProgress_WaitsAndMatchesStorage()
     {
@@ -325,17 +309,18 @@ public class StorefrontCartStateTest : IDisposable
             .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
             .Returns((string methodName, object?[]? args) => HandleGetItem(args));
 
-        ArmSetItemGate();
+        ArmSyncGate();
 
-        // Mutation in progress: AddItem parks on the gated setItem inside PersistAsync.
+        // Mutation in progress: AddItem parks on the gated CreateOrUpdateCartAsync.
         var mutation = _cart.AddItem(product);
-        Assert.False(mutation.IsCompleted);
+        await _syncStarted.Task;
 
-        // Initialization arrives mid-mutation and must queue behind it on the gate.
+        // Initialization arrives mid-mutation and must queue behind it on the gate
+        // (its flush-before-read and its storage read both serialize on the gate).
         var init = _cart.InitializeAsync();
         Assert.False(init.IsCompleted);
 
-        _setItemGate!.SetResult();
+        _syncGate!.SetResult();
         await Task.WhenAll(mutation, init);
 
         // Cart is consistent with storage: the persisted line, exactly once.
@@ -344,6 +329,50 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(product.Name, _cart.Items[0].ProductName);
         Assert.Equal(1, _cart.Items[0].Quantity);
         Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+    }
+
+    // Task 1.3, spec: corrupted stored value → empty cart + warning logged (no crash, the
+    // swallowed read failure must surface through the injected ILogger instead).
+    [Fact]
+    public async Task InitializeAsync_CorruptedStoredValue_EmptyCartAndLogsWarning()
+    {
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync("{ this is not valid json");
+
+        await _cart.InitializeAsync();
+
+        Assert.Empty(_cart.Items);
+        _logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => true),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    // Task 1.3, spec: missing value → empty cart, no warning (absence of a stored cart is
+    // a normal first-visit condition, not an error).
+    [Fact]
+    public async Task InitializeAsync_MissingStoredValue_EmptyCartAndNoWarning()
+    {
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync((string?)null);
+
+        await _cart.InitializeAsync();
+
+        Assert.Empty(_cart.Items);
+        _logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => true),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Never);
     }
 
     // ── AddItem ────────────────────────────────────────────────────
@@ -398,24 +427,22 @@ public class StorefrontCartStateTest : IDisposable
 
     // Spec: "Cart mutations execute one at a time → Storefront add arrives while server
     // sync is in flight": the second AddItem waits for the first one's full ordered
-    // sequence (local persist → server sync → server cart identity tracking) before it
-    // reads or modifies cart state.
+    // sequence (server sync → server cart identity tracking) before it reads or modifies
+    // cart state. Local persistence is debounced (design D3, OpenSpec 231) and lands via
+    // an explicit flush at the end. Deterministic via the group-2 sync gate.
     [Fact]
     public async Task AddItem_Concurrent_SecondWaitsForServerSync()
     {
         var product = MakeStorefrontProduct();
 
-        ArmSetItemGate();
         ArmSyncGate();
 
-        // First add: local persist freezes on the gated setItem ...
+        // First add: parks on the gated CreateOrUpdateCartAsync before we continue.
         var first = _cart.AddItem(product);
-        _setItemGate!.SetResult();
-        // ... and parks on the gated CreateOrUpdateCartAsync before we continue.
         await _syncStarted.Task;
 
-        // Second add arrives while the persist + server sync of the first are in flight;
-        // without the mutation gate it would complete here (both gates were consumed).
+        // Second add arrives while the server sync of the first is in flight;
+        // without the mutation gate it would complete here.
         var second = _cart.AddItem(product);
         Assert.False(second.IsCompleted);
 
@@ -439,7 +466,10 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Single(_cart.Items);
         Assert.Equal(2, _cart.Items[0].Quantity);
 
-        // Local storage ends on a write of the final merged state — no stale snapshot.
+        // Local storage ends on a single debounced write of the final merged state —
+        // the two mutations coalesced, no stale snapshot overwrites it.
+        await _cart.FlushPendingPersistAsync();
+        Assert.Single(_setItemWrites);
         using var stored = System.Text.Json.JsonDocument.Parse(PayloadOf(_setItemWrites[^1]));
         var line = stored.RootElement.GetProperty("Items").EnumerateArray().Single();
         Assert.Equal(2m, line.GetProperty("Quantity").GetDecimal());
@@ -781,6 +811,8 @@ public class StorefrontCartStateTest : IDisposable
         // Identity tracks the last server response (the adopted cart).
         Assert.Equal(adoptedCart.Id, _cart.CurrentCartId);
 
+        await _cart.FlushPendingPersistAsync(); // debounced write lands (design D3)
+
         // Storage ends on the adopted snapshot.
         using var stored = System.Text.Json.JsonDocument.Parse(PayloadOf(_setItemWrites[^1]));
         var storedLines = stored.RootElement.GetProperty("Items").EnumerateArray().ToList();
@@ -831,6 +863,7 @@ public class StorefrontCartStateTest : IDisposable
     public async Task StorageKey_IncludesSubdomain()
     {
         await _cart.AddItem(MakeStorefrontProduct());
+        await _cart.FlushPendingPersistAsync(); // debounced write lands (design D3)
 
         _module.Verify(
             m => m.InvokeAsync<IJSVoidResult>(

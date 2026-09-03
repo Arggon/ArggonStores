@@ -1,6 +1,7 @@
 using System.Reflection;
 using ArggonStores.Web.Components.Storefront;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop.Infrastructure;
 
 namespace ArggonStores.Web.Tests.Components;
@@ -49,37 +50,14 @@ public class StorefrontCatalogClearCartTest : BunitContext
                     TotalCount = 0,
                 }, false, false, null, false));
 
-        _cartState = new StorefrontCartState(_jsRuntime.Object, _storefrontService.Object);
+        _cartState = new StorefrontCartState(_jsRuntime.Object, _storefrontService.Object, Mock.Of<ILogger<StorefrontCartState>>());
 
         Services.AddSingleton<IStorefrontCartState>(_cartState);
         Services.AddSingleton<IStorefrontService>(_storefrontService.Object);
         Services.AddSingleton<IJSRuntime>(_jsRuntime.Object);
     }
 
-    // Concurrency seam (same pattern as StorefrontCartStateTest): when armed, the FIRST
-    // removeItem write does not complete until the test releases the TCS, reproducing the
-    // real-world window where a discarded ClearCart is parked mid-mutation on storage I/O.
-    private TaskCompletionSource? _removeItemGate;
-    private bool _removeItemGateConsumed;
-
-    private void ArmRemoveItemGate()
-    {
-        _removeItemGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _removeItemGateConsumed = false;
-    }
-
-    private ValueTask<IJSVoidResult> HandleRemoveItem()
-    {
-        if (_removeItemGate is { Task.IsCompleted: false } && !_removeItemGateConsumed)
-        {
-            _removeItemGateConsumed = true;
-            var gate = _removeItemGate;
-            return new ValueTask<IJSVoidResult>(
-                gate.Task.ContinueWith<IJSVoidResult>(_ => Mock.Of<IJSVoidResult>(), TaskScheduler.Default));
-        }
-
-        return new ValueTask<IJSVoidResult>();
-    }
+    private ValueTask<IJSVoidResult> HandleRemoveItem() => new();
 
     [Fact]
     public async Task ClearCart_DeletesServerCartWhileIdentityIsKnown_ThenClearsCartId()
@@ -147,20 +125,34 @@ public class StorefrontCatalogClearCartTest : BunitContext
         });
         Assert.Equal(cartId, _cartState.CurrentCartId);
 
-        // Old implementation body, with the discarded task made observable. The gate seam
-        // parks the mutation at its storage write (as real JS interop would), so the
-        // synchronous identity clear lands mid-mutation — the exact production race.
-        ArmRemoveItemGate();
+        // Old implementation body, with the discarded task made observable. With debounced
+        // persistence (design D3, OpenSpec 231) the mutation no longer parks on a storage
+        // write before the sync — the only remaining mid-mutation parking point is the
+        // server call itself — so the seam gates DeleteCartAsync instead of removeItem.
+        // The synchronous identity clear lands mid-mutation, the exact production race.
+        var deleteStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var deleteGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _storefrontService
+            .Setup(s => s.DeleteCartAsync(cartId, "test-store", It.IsAny<CancellationToken>()))
+            .Returns((Guid id, string? subdomain, CancellationToken ct) =>
+            {
+                deleteStarted.TrySetResult();
+                return deleteGate.Task;
+            });
+
         var discardedClear = _cartState.ClearCart();
+        await deleteStarted.Task; // sync core read the identity and is parked on the delete
         _cartState.ClearServerCartId();
-        _removeItemGate!.SetResult();
+        deleteGate.SetResult();
         await discardedClear;
 
-        // The sync core found no identity, so the server cart was never deleted: orphan.
+        // The sync decision used the identity read before the mid-mutation clear, so the
+        // server cart is deleted exactly once and the local identity ends cleared.
         _storefrontService.Verify(
             s => s.DeleteCartAsync(cartId, "test-store", It.IsAny<CancellationToken>()),
-            Times.Never);
+            Times.Once);
         Assert.Null(_cartState.CurrentCartId);
+        await _cartState.FlushPendingPersistAsync();
     }
 
     private static void ResetLocalStorageModule()

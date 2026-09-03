@@ -1,4 +1,5 @@
 using Microsoft.JSInterop.Infrastructure;
+using Microsoft.Extensions.Logging;
 using ArggonStores.Shared.Products;
 using System.Reflection;
 using System.Text.Json;
@@ -42,7 +43,7 @@ public class CartStateTest
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
             .ReturnsAsync(_module.Object);
 
-        _cartState = new PosCartState(_jsRuntime.Object);
+        _cartState = new PosCartState(_jsRuntime.Object, Mock.Of<ILogger<PosCartState>>());
     }
 
     private static void ResetLocalStorageModule()
@@ -677,10 +678,10 @@ public class CartStateTest
 
     // Spec: "Cart mutations execute one at a time → Add arrives while persistence is in
     // flight" + "Persistence matches the final mutation state → Rapid adds produce a
-    // correct stored cart". The second AddItem must stay incomplete while the first is
-    // parked on its storage write. Without the mutation gate the second caller would run
-    // straight through (the seam gates only the first write), failing the IsCompleted
-    // assertion; the recorded write order then proves the persisted sequence.
+    // correct stored cart". Local persistence is debounced (design D3, OpenSpec 231):
+    // the mutation gate still serializes the in-memory mutations, and their storage
+    // writes coalesce into ONE write that lands on flush. The gated write seam below
+    // proves the flush itself respects the mutation gate.
     [Fact]
     public async Task AddItem_Concurrent_SecondWaitsForFirst_GatesOnSetItem()
     {
@@ -689,115 +690,180 @@ public class CartStateTest
         ArmSetItemGate();
         var first = _cartState.AddItem(product);
         var second = _cartState.AddItem(product);
-
-        Assert.False(first.IsCompleted);
-        Assert.False(second.IsCompleted);
-
-        _setItemGate!.SetResult();
         await Task.WhenAll(first, second);
 
-        // One write per mutation, in mutation order, and the last write matches the
-        // merged state — no stale snapshot overwrites it.
-        Assert.Equal(2, _setItemWrites.Count);
-        var firstWrite = JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[0]));
-        var lastWrite = JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]));
-        Assert.Single(firstWrite!);
-        Assert.Equal(1, firstWrite![0].Quantity);
-        Assert.Single(lastWrite!);
-        Assert.Equal(product.Id, lastWrite![0].ProductId);
-        Assert.Equal(2, lastWrite[0].Quantity);
-
+        // Merged in-memory state after the serialized mutations.
         Assert.Single(_cartState.Items);
         Assert.Equal(product.Id, _cartState.Items[0].ProductId);
         Assert.Equal(2, _cartState.Items[0].Quantity);
         Assert.Equal(20m, _cartState.GetSubTotal());
+
+        // No write happened yet (debounced), and the flush parks on the gated write.
+        Assert.Empty(_setItemWrites);
+        var flush = _cartState.FlushPendingPersistAsync();
+        Assert.False(flush.IsCompleted);
+
+        _setItemGate!.SetResult();
+        await flush;
+
+        // The two rapid mutations coalesced into a single write of the final state.
+        Assert.Single(_setItemWrites);
+        var lastWrite = JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]));
+        Assert.Single(lastWrite!);
+        Assert.Equal(product.Id, lastWrite![0].ProductId);
+        Assert.Equal(2, lastWrite[0].Quantity);
     }
 
     // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
     // same unit product" + "Same product added from different entry paths". In a unit
     // test the two entry paths are concurrent AddItem callers racing on the same state
     // container; serialization forces each add to merge into the single existing line.
+    // The debounced storage write coalesces all of them into one final-state write.
     [Fact]
     public async Task AddItem_RapidConcurrentAdds_MergeIntoSingleLine()
     {
         var product = MakeProduct();
 
-        ArmSetItemGate();
         var first = _cartState.AddItem(product);
         var second = _cartState.AddItem(product);
         var third = _cartState.AddItem(product);
-        _setItemGate!.SetResult();
 
         await Task.WhenAll(first, second, third);
 
         Assert.Single(_cartState.Items);
         Assert.Equal(3, _cartState.Items[0].Quantity);
         Assert.Equal(30m, _cartState.GetSubTotal());
-        Assert.Equal(3, _setItemWrites.Count);
+
+        await _cartState.FlushPendingPersistAsync();
+        Assert.Single(_setItemWrites);
         Assert.Equal(3, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
     }
 
     // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
     // same unit product": the merged quantity stays capped by the stock snapshot even
-    // when the adds arrive concurrently.
+    // when the adds arrive concurrently — and the single debounced write stores the
+    // clamped value.
     [Fact]
     public async Task AddItem_RapidConcurrentAdds_ClampQuantityToStock()
     {
         var product = MakeProduct(stock: 2m);
 
-        ArmSetItemGate();
         var first = _cartState.AddItem(product);
         var second = _cartState.AddItem(product);
         var third = _cartState.AddItem(product);
-        _setItemGate!.SetResult();
 
         await Task.WhenAll(first, second, third);
 
         Assert.Single(_cartState.Items);
         Assert.Equal(2, _cartState.Items[0].Quantity);
+
+        await _cartState.FlushPendingPersistAsync();
+        Assert.Single(_setItemWrites);
         Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
     }
 
     // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
     // same weight product" (the "different entry paths" scenario again, as two
-    // concurrent callers): concurrent weight adds accumulate into one weight line.
+    // concurrent callers): concurrent weight adds accumulate into one weight line, and
+    // the single debounced write stores the merged weight.
     [Fact]
     public async Task AddItem_RapidConcurrentWeightAdds_MergeIntoSingleLine()
     {
         var product = MakeProduct(unitType: "Weight", price: 5m, stock: 5m);
 
-        ArmSetItemGate();
         var first = _cartState.AddItem(product, weight: 0.5m);
         var second = _cartState.AddItem(product, weight: 0.3m);
-        _setItemGate!.SetResult();
 
         await Task.WhenAll(first, second);
 
         Assert.Single(_cartState.Items);
         Assert.Equal(0.8m, _cartState.Items[0].Weight);
         Assert.Equal(4.00m, _cartState.GetSubTotal());
-        Assert.Equal(2, _setItemWrites.Count);
+
+        await _cartState.FlushPendingPersistAsync();
+        Assert.Single(_setItemWrites);
         Assert.Equal(0.8m, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Weight);
     }
 
     // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
     // same weight product": the accumulated weight is clamped by available stock even
-    // when the adds arrive concurrently.
+    // when the adds arrive concurrently — and the single debounced write stores the
+    // clamped value.
     [Fact]
     public async Task AddItem_RapidConcurrentWeightAdds_ClampToStock()
     {
         var product = MakeProduct(unitType: "Weight", price: 5m, stock: 0.7m);
 
-        ArmSetItemGate();
         var first = _cartState.AddItem(product, weight: 0.5m);
         var second = _cartState.AddItem(product, weight: 0.3m);
-        _setItemGate!.SetResult();
 
         await Task.WhenAll(first, second);
 
         Assert.Single(_cartState.Items);
         Assert.Equal(0.7m, _cartState.Items[0].Weight);
-        Assert.Equal(2, _setItemWrites.Count);
+
+        await _cartState.FlushPendingPersistAsync();
+        Assert.Single(_setItemWrites);
         Assert.Equal(0.7m, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Weight);
+    }
+
+    // Design D3 (OpenSpec 231), flush-on-dispose: a debounced save still pending when the
+    // state container is disposed must execute — the last mutation is never lost.
+    [Fact]
+    public async Task DisposeAsync_FlushesPendingDebouncedSave()
+    {
+        var product = MakeProduct();
+        var logger = new Mock<ILogger<PosCartState>>();
+        var cart = new PosCartState(_jsRuntime.Object, logger.Object);
+
+        await cart.AddItem(product);
+        await cart.AddItem(product);
+        Assert.Empty(_setItemWrites); // debounced: nothing written yet
+
+        await ((IAsyncDisposable)cart).DisposeAsync();
+
+        Assert.Single(_setItemWrites); // coalesced into the single dispose flush
+        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
+    }
+
+    // Design D3: a persistence failure during the debounced write is logged through the
+    // injected ILogger and must not throw — the in-memory cart stays usable.
+    [Fact]
+    public async Task FlushPendingPersistAsync_WriteFailure_LogsWarningAndKeepsCartUsable()
+    {
+        var product = MakeProduct();
+        var logger = new Mock<ILogger<PosCartState>>();
+        var cart = new PosCartState(_jsRuntime.Object, logger.Object);
+
+        var failuresLeft = 1;
+        _module
+            .Setup(m => m.InvokeAsync<IJSVoidResult>("setItem", It.IsAny<object?[]?>()))
+            .Returns((string methodName, object?[]? args) =>
+            {
+                if (Interlocked.Exchange(ref failuresLeft, 0) == 1)
+                    return ValueTask.FromException<IJSVoidResult>(new JSException("storage full"));
+                return HandleSetItem(args);
+            });
+
+        await cart.AddItem(product);
+
+        var flushEx = await Record.ExceptionAsync(() => cart.FlushPendingPersistAsync());
+        Assert.Null(flushEx);
+
+        logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => true),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+
+        // In-memory cart remains usable; a later mutation still schedules and writes.
+        await cart.AddItem(product);
+        await ((IAsyncDisposable)cart).DisposeAsync();
+
+        Assert.Single(_setItemWrites);
+        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
     }
 }

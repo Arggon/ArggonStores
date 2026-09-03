@@ -214,10 +214,24 @@ public partial class MercadoPagoPaymentBrick
         }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
-        _dotNetRef?.Dispose();
-        _ = JSRuntime.InvokeVoidAsync("MercadoPagoInterop.unmount");
+        try
+        {
+            await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.unmount");
+        }
+        catch (JSDisconnectedException)
+        {
+            // Circuit/WebView is gone during disposal — nothing to unmount.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to unmount Mercado Pago payment brick during disposal.");
+        }
+        finally
+        {
+            _dotNetRef?.Dispose();
+        }
     }
 
     public class PaymentSubmitResult
