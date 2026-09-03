@@ -1,11 +1,8 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.JSInterop;
 using ArggonStores.Web.Components;
 using ArggonStores.Shared.CashShift;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Products;
-using ArggonStores.Shared.Sales;
-using ArggonStores.Shared.Payment;
 
 namespace ArggonStores.Web.Pages;
 
@@ -16,19 +13,10 @@ public partial class Checkout
     private ICartState CartState { get; set; } = default!;
 
     [Inject]
-    private ISaleService SaleService { get; set; } = default!;
+    private ICheckoutFacade CheckoutFacade { get; set; } = default!;
 
     [Inject]
     private IAuthState AuthState { get; set; } = default!;
-
-    [Inject]
-    private NavigationManager Navigation { get; set; } = default!;
-
-    [Inject]
-    private IPaymentPreferenceService PaymentPreferenceService { get; set; } = default!;
-
-    [Inject]
-    private IJSRuntime JSRuntime { get; set; } = default!;
 
     [Inject]
     private IProductService ProductService { get; set; } = default!;
@@ -36,20 +24,11 @@ public partial class Checkout
     [Inject]
     private IBarcodeScanService BarcodeScanService { get; set; } = default!;
 
-    [Inject]
-    private IApiClient ApiClient { get; set; } = default!;
-
-    [Inject]
-    private ICashShiftService CashShiftService { get; set; } = default!;
-
-    [Inject]
-    private IDateTimeZoneService DateTimeZone { get; set; } = default!;
-
     private string? statusMessage;
     private bool showWeightModal;
     private bool showUnitModal;
     private bool showPaymentModal;
-    private bool cardPaymentInProgress;
+    private bool showCardPayment;
     private bool isLoadingShift;
     private bool _isProcessingScan;
     private ProductDto? selectedProduct;
@@ -58,11 +37,12 @@ public partial class Checkout
     private OpenShiftModal? openShiftModal;
     private CloseShiftScreen? closeShiftScreen;
     private CashMovementModal? cashMovementModal;
+    private CheckoutCardPayment? cardPayment;
 
     private SaleResponse? receiptPreviewSale;
     private byte[]? receiptPreviewPdf;
 
-    private TimeZoneInfo? displayZone;
+    private bool cardPaymentEnabled;
 
     private void HandleUnitProduct(ProductDto product)
     {
@@ -112,185 +92,73 @@ public partial class Checkout
         selectedProduct = null;
     }
 
-    private bool cardPaymentEnabled;
-
     private async Task ShowPaymentOptions()
     {
         if (CartState.Items.Count == 0) return;
-        try
+        // Card-availability gate lives in the card payment component
+        // (IPaymentPreferenceService); a failure disables the card option.
+        if (cardPayment is not null)
         {
-            var config = await PaymentPreferenceService.GetMercadoPagoConfigAsync();
-            cardPaymentEnabled = config.Enabled;
-        }
-        catch
-        {
-            cardPaymentEnabled = false;
+            cardPaymentEnabled = await cardPayment.CheckAvailabilityAsync();
         }
         showPaymentModal = true;
     }
 
-    private void HandleBrickReady()
+    private void SelectCard()
     {
-        // Brick is ready - could show success notification
+        showPaymentModal = false;
+        showCardPayment = true;
     }
 
-    private async Task HandleCardPaymentSubmit(MercadoPagoPaymentBrick.PaymentSubmitResult result)
+    private void BackToPaymentOptions()
     {
-        if (cardPaymentInProgress) return;
-
-        cardPaymentInProgress = true;
-        try
-        {
-            var formData = result.FormData;
-            var token = formData?.TryGetProperty("token", out var t) == true ? t.GetString() : null;
-            var paymentMethodId = formData?.TryGetProperty("payment_method_id", out var pm) == true ? pm.GetString() : null;
-            var installments = formData?.TryGetProperty("installments", out var inst) == true ? inst.GetInt32() : 1;
-            var issuerId = formData?.TryGetProperty("issuer_id", out var iss) == true ? iss.GetString() : null;
-            string? payerEmail = null;
-            if (formData?.TryGetProperty("payer", out var payer) == true && payer.TryGetProperty("email", out var email))
-            {
-                payerEmail = email.GetString();
-            }
-
-            var externalId = Guid.NewGuid();
-            var cardRequest = new CardPaymentRequest
-            {
-                Token = token ?? string.Empty,
-                PaymentMethodId = paymentMethodId ?? "card",
-                Installments = installments,
-                IssuerId = issuerId,
-                PayerEmail = payerEmail,
-                Amount = CartState.GetTotal(),
-                ExternalId = externalId,
-                Items = CartState.Items.Select(i => new SaleItemRequest
-                {
-                    ProductId = i.ProductId,
-                    Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity
-                }).ToList()
-            };
-
-            var resultData = await SaleService.ProcessCardPaymentAsync(cardRequest);
-
-            if (resultData.Data is { Success: true, Sale: not null } cardResult)
-            {
-                var response = cardResult.Sale;
-                completedSale = new SaleResponse
-                {
-                    Id = response.Id,
-                    ExternalId = response.ExternalId,
-                    ReceiptNumber = response.ReceiptNumber,
-                    CashierName = response.CashierName,
-                    SubTotal = response.SubTotal,
-                    TaxTotal = response.TaxTotal,
-                    Total = response.Total,
-                    CashTendered = response.CashTendered,
-                    ChangeGiven = response.ChangeGiven,
-                    CreatedAt = response.CreatedAt,
-                    Items = response.Items.Select(i => new SaleItemResponse
-                    {
-                        ProductId = i.ProductId,
-                        ProductName = i.ProductName,
-                        Barcode = i.Barcode,
-                        UnitPrice = i.UnitPrice,
-                        Quantity = i.Quantity,
-                        Weight = i.Weight,
-                        TaxRate = i.TaxRate,
-                        LineTotal = i.LineTotal
-                    }).ToList(),
-                    Status = "Completed",
-                    PaymentMethod = response.PaymentMethod,
-                    StoreId = response.StoreId
-                };
-                statusMessage = $"Venta #{response.ReceiptNumber} completada (Tarjeta)";
-                await CartState.ClearCart();
-                showPaymentModal = false;
-                await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", true);
-            }
-            else
-            {
-                var errorMsg = resultData.Data?.ErrorMessage ?? resultData.Error ?? "Error desconocido";
-                statusMessage = $"Error en pago con tarjeta: {errorMsg}";
-                showPaymentModal = false;
-                await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", false);
-            }
-        }
-        catch (Exception ex)
-        {
-            statusMessage = $"Error en pago con tarjeta: {ex.Message}";
-            try { await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", false); } catch { }
-        }
-        finally
-        {
-            cardPaymentInProgress = false;
-        }
+        showCardPayment = false;
+        showPaymentModal = true;
     }
 
-    private void HandleCardPaymentError(string error)
+    private void CloseCardPayment()
+    {
+        showCardPayment = false;
+    }
+
+    private void HandleCardPaymentSuccess(CheckoutCardPayment.CardPaymentOutcome outcome)
+    {
+        // Cart clearing happens in the facade (ProcessCardPaymentAsync).
+        completedSale = outcome.Sale;
+        statusMessage = $"Venta #{outcome.ReceiptNumber} completada (Tarjeta)";
+        showCardPayment = false;
+    }
+
+    private void HandleCardPaymentFailure(string error)
+    {
+        statusMessage = $"Error en pago con tarjeta: {error}";
+        showCardPayment = false;
+    }
+
+    private void HandleCardBrickError(string error)
     {
         statusMessage = $"Error: {error}";
     }
 
     private async Task CompleteSale((decimal CashTendered, string PaymentMethod) payment)
     {
-        try
+        var result = await CheckoutFacade.CompleteCashSaleAsync(payment.CashTendered, payment.PaymentMethod);
+        if (result.Success && result.Sale is not null)
         {
-            var request = new CreateSaleRequest
-            {
-                ExternalId = Guid.NewGuid(),
-                CashTendered = payment.CashTendered,
-                PaymentMethod = payment.PaymentMethod,
-                Items = CartState.Items.Select(i => new SaleItemRequest
-                {
-                    ProductId = i.ProductId,
-                    Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity
-                }).ToList()
-            };
-
-            var saleResult = await SaleService.CreateSaleAsync(request);
-            if (saleResult.Data != null)
-            {
-                var response = saleResult.Data;
-                completedSale = new SaleResponse
-                {
-                    Id = response.Id,
-                    ExternalId = response.ExternalId,
-                    ReceiptNumber = response.ReceiptNumber,
-                    CashierName = response.CashierName,
-                    SubTotal = response.SubTotal,
-                    TaxTotal = response.TaxTotal,
-                    Total = response.Total,
-                    CashTendered = response.CashTendered,
-                    ChangeGiven = response.ChangeGiven,
-                    CreatedAt = response.CreatedAt,
-                    Items = response.Items.Select(i => new SaleItemResponse
-                    {
-                        ProductId = i.ProductId,
-                        ProductName = i.ProductName,
-                        Barcode = i.Barcode,
-                        UnitPrice = i.UnitPrice,
-                        Quantity = i.Quantity,
-                        Weight = i.Weight,
-                        TaxRate = i.TaxRate,
-                        LineTotal = i.LineTotal
-                    }).ToList(),
-                    Status = "Completed",
-                    PaymentMethod = response.PaymentMethod,
-                    StoreId = response.StoreId
-                };
-                statusMessage = $"Venta #{response.ReceiptNumber} completada";
-            }
-            else
-            {
-                statusMessage = $"Error en venta: {saleResult.Error ?? "Error desconocido"}";
-            }
-            await CartState.ClearCart();
-            showPaymentModal = false;
-            await LoadCurrentShift();
+            completedSale = result.Sale;
+            statusMessage = $"Venta #{result.ReceiptNumber} completada";
         }
-        catch
+        else
         {
-            throw;
+            // Documented deviation: on failure the cart is intentionally NOT
+            // cleared (the facade preserves it) so the cashier can retry.
+            statusMessage = $"Error en venta: {result.ErrorMessage ?? "Error desconocido"}";
         }
+        if (result.CurrentShift is not null)
+        {
+            currentShift = result.CurrentShift;
+        }
+        showPaymentModal = false;
     }
 
     private async Task ShowReceiptPreviewAsync()
@@ -298,53 +166,18 @@ public partial class Checkout
         if (CartState.Items.Count == 0) return;
         try
         {
-            var request = new CreateSaleRequest
-            {
-                ExternalId = Guid.NewGuid(),
-                CashTendered = 0,
-                PaymentMethod = "preview",
-                Items = CartState.Items.Select(i => new SaleItemRequest
-                {
-                    ProductId = i.ProductId,
-                    Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity
-                }).ToList()
-            };
+            var result = await CheckoutFacade.GetReceiptPreviewAsync(new ReceiptPreviewContext(
+                AuthState.User?.FullName ?? "Cajero",
+                AuthState.StoreId is not null ? Guid.Parse(AuthState.StoreId) : null));
 
-            var pdfBytes = await ApiClient.PostRawAsync("/api/sales/receipt-preview", request);
-            if (pdfBytes.Length == 0)
+            if (!result.Success || result.Sale is null)
             {
-                statusMessage = "Error al generar la vista previa.";
+                statusMessage = result.ErrorMessage ?? "Error al generar la vista previa.";
                 return;
             }
 
-            Guid? storeId = AuthState.StoreId is not null ? Guid.Parse(AuthState.StoreId) : null;
-            receiptPreviewSale = new SaleResponse
-            {
-                Id = Guid.Empty,
-                StoreId = storeId,
-                ReceiptNumber = "PREVIEW",
-                CashierName = AuthState.User?.FullName ?? "Cajero",
-                SubTotal = CartState.GetSubTotal(),
-                TaxTotal = CartState.GetTaxTotal(),
-                Total = CartState.GetTotal(),
-                CashTendered = 0,
-                ChangeGiven = 0,
-                CreatedAt = DateTime.UtcNow,
-                Status = "Preview",
-                PaymentMethod = "preview",
-                Items = CartState.Items.Select(i => new SaleItemResponse
-                {
-                    ProductId = i.ProductId,
-                    ProductName = i.ProductName,
-                    Barcode = i.Barcode ?? string.Empty,
-                    UnitPrice = i.UnitPrice,
-                    Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity,
-                    Weight = i.Weight,
-                    TaxRate = i.TaxRate,
-                    LineTotal = i.LineTotal
-                }).ToList()
-            };
-            receiptPreviewPdf = pdfBytes;
+            receiptPreviewSale = result.Sale;
+            receiptPreviewPdf = result.PdfBytes;
         }
         catch (Exception ex)
         {
@@ -368,34 +201,10 @@ public partial class Checkout
     {
         CartState.OnChange += OnCartStateChanged;
         BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
-        await ResolveDisplayZoneAsync();
         await LoadCurrentShift();
     }
 
     private void OnCartStateChanged() => InvokeAsync(StateHasChanged);
-
-    private async Task ResolveDisplayZoneAsync()
-    {
-        try
-        {
-            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
-            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
-        }
-        catch
-        {
-            // Zone resolution failure: Format falls back to the service default (UTC).
-        }
-    }
-
-    private string FormatOpenedAt(DateTime openedAt)
-        => DateTimeZone.Format(ToUtc(openedAt), DateTimeFormats.TimeOnly, displayZone);
-
-    private static DateTimeOffset ToUtc(DateTime value) => value.Kind switch
-    {
-        DateTimeKind.Local => new DateTimeOffset(value.ToUniversalTime()),
-        DateTimeKind.Utc => new DateTimeOffset(value, TimeSpan.Zero),
-        _ => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc)),
-    };
 
     private async Task LoadCurrentShift()
     {
@@ -403,7 +212,7 @@ public partial class Checkout
         StateHasChanged();
         try
         {
-            var result = await CashShiftService.GetCurrentShiftAsync();
+            var result = await CheckoutFacade.GetCurrentShiftAsync();
             if (!result.IsError)
             {
                 currentShift = result.Data;

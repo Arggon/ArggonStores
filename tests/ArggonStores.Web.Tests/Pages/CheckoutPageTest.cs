@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Reflection;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Products;
@@ -16,7 +17,6 @@ public class CheckoutPageTest : BunitContext
     private static readonly DateTime ShiftOpenedAtUtc =
         new(2026, 8, 1, 3, 0, 0, 0, DateTimeKind.Utc);
 
-    private readonly Mock<IQueryCacheService> _cache = new();
     private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
     private readonly Mock<ICartState> _cartState = new();
     private readonly Guid _storeId = Guid.NewGuid();
@@ -35,12 +35,21 @@ public class CheckoutPageTest : BunitContext
         _cartState.Setup(x => x.GetTotal()).Returns(0m);
         Services.AddSingleton(_cartState.Object);
 
+        var checkoutFacade = new Mock<ICheckoutFacade>();
+        checkoutFacade
+            .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<CashShiftResponse>(
+                new CashShiftResponse { OpenedAt = ShiftOpenedAtUtc, Status = "Open" },
+                false, false, null, false));
+        Services.AddSingleton(checkoutFacade.Object);
         Services.AddSingleton(new Mock<ISaleService>().Object);
         Services.AddSingleton(new Mock<IPaymentPreferenceService>().Object);
         Services.AddSingleton(new Mock<IProductService>().Object);
         Services.AddSingleton(new Mock<ICategoryService>().Object);
         Services.AddSingleton(new Mock<IBarcodeScanService>().Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);
+        // Shift modals self-inject ICashShiftService directly (repo pattern).
+        Services.AddSingleton(new Mock<ICashShiftService>().Object);
         Services.AddSingleton(new Mock<IReceiptPrintService>().Object);
         Services.AddSingleton(new Mock<IStoreCrudService>().Object);
         Services.AddSingleton(new Mock<IStorefrontService>().Object);
@@ -66,16 +75,6 @@ public class CheckoutPageTest : BunitContext
                 (zone is null ? utc : TimeZoneInfo.ConvertTime(utc, zone))
                     .ToString(format ?? DateTimeFormats.TimeOnly, CultureInfo.InvariantCulture));
 
-        _cache
-            .Setup(c => c.GetOrFetchAsync(
-                It.IsAny<string>(),
-                It.IsAny<Func<Task<CashShiftResponse>>>(),
-                It.IsAny<QueryOptions?>(),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<CashShiftResponse>(
-                new CashShiftResponse { OpenedAt = ShiftOpenedAtUtc, Status = "Open" },
-                false, false, null, false));
-        Services.AddSingleton<ICashShiftService>(new CashShiftService(new Mock<IApiClient>().Object, _cache.Object));
     }
 
     [Fact]
@@ -114,6 +113,27 @@ public class CheckoutPageTest : BunitContext
                 DateTimeFormats.TimeOnly,
                 BuenosAires),
             Times.Once);
+    }
+
+    [Fact]
+    public void Page_Injects_Exactly_Five_Services()
+    {
+        // openspec checkout-facade-and-card-payment-extraction: after the card
+        // and shift-status extractions the page must keep exactly these 5
+        // injections and no more (IJSRuntime and IPaymentPreferenceService
+        // moved into CheckoutCardPayment; IDateTimeZoneService into
+        // CheckoutShiftStatus).
+        var injections = typeof(Checkout)
+            .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Where(p => p.GetCustomAttributes(typeof(InjectAttribute), true).Any())
+            .Select(p => p.PropertyType.Name)
+            .OrderBy(n => n)
+            .ToList();
+
+        Assert.Equal(5, injections.Count);
+        Assert.Equal(
+            new[] { nameof(IBarcodeScanService), nameof(ICartState), nameof(ICheckoutFacade), nameof(IAuthState), nameof(IProductService) }.OrderBy(n => n),
+            injections);
     }
 
     [Theory]
@@ -194,5 +214,33 @@ public class CheckoutPageTest : BunitContext
         // Failure path keeps the modal open so the error boundary/crash takes over
         // the UI with the user's selection context preserved.
         Assert.True(cut.FindComponent<UnitProductModal>().Instance.Show);
+    }
+
+    // Documented deviation: a failed cash sale must NOT clear the cart — the
+    // facade preserves it so the cashier can retry without re-scanning items.
+    [Fact]
+    public async Task CompleteSale_Failure_RetainsCart()
+    {
+        var facade = new Mock<ICheckoutFacade>();
+        facade
+            .Setup(f => f.CompleteCashSaleAsync(It.IsAny<decimal>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CheckoutSaleResult { Success = false, ErrorMessage = "boom" });
+        facade
+            .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<CashShiftResponse>(
+                new CashShiftResponse { OpenedAt = ShiftOpenedAtUtc, Status = "Open" },
+                false, false, null, false));
+        Services.AddSingleton(facade.Object);
+
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+
+        var modal = cut.FindComponent<CheckoutPaymentModal>();
+        await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnComplete.InvokeAsync((0m, "efectivo")));
+
+        facade.Verify(f => f.CompleteCashSaleAsync(0m, "efectivo", It.IsAny<CancellationToken>()), Times.Once);
+        _cartState.Verify(x => x.ClearCart(), Times.Never);
+        cut.WaitForAssertion(() => Assert.Contains("Error en venta: boom", cut.Markup));
+        Assert.DoesNotContain("Venta #", cut.Markup);
     }
 }

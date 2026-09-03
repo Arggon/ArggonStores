@@ -58,22 +58,17 @@ public class CheckoutPaymentModalTest : BunitContext
     }
 
     [Fact]
-    public void EnabledStore_SelectingCard_MountsSdkBrick()
+    public async Task EnabledStore_SelectingCard_RaisesOnSelectCard()
     {
-        var paymentPreferenceService = new Mock<IPaymentPreferenceService>();
-        paymentPreferenceService
-            .Setup(s => s.GetMercadoPagoConfigAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new MercadoPagoConfig { Enabled = true, PublicKey = "APP_USR-PUBLIC_KEY_A" });
-        Services.AddSingleton(paymentPreferenceService.Object);
-
+        var selected = false;
         var cut = Render<CheckoutPaymentModal>(p => p
             .Add(c => c.Show, true)
             .Add(c => c.Total, 100m)
-            .Add(c => c.CardPaymentEnabled, true));
+            .Add(c => c.CardPaymentEnabled, true)
+            .Add(c => c.OnSelectCard, () => selected = true));
 
         cut.FindAll("button").First(b => b.TextContent.Contains("Tarjeta")).Click();
 
-        cut.WaitForAssertion(() => Assert.Contains("Pago con Tarjeta", cut.Markup));
-        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#pos-mercadopago-brick-container")));
+        Assert.True(selected);
     }
 }

@@ -94,6 +94,7 @@ builder.Services.AddScoped<IPaymentPreferenceService, PaymentPreferenceService>(
 builder.Services.AddScoped<IBarcodeScanService, BarcodeScanService>();
 builder.Services.AddScoped<IKeyboardShortcutService, KeyboardShortcutService>();
 builder.Services.AddScoped<ICashShiftService, CashShiftService>();
+builder.Services.AddScoped<ICheckoutFacade, CheckoutFacade>();
 builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();
 builder.Services.AddScoped<IDateTimeZoneService, DateTimeZoneService>();
 builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();

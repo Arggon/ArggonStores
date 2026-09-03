@@ -31,52 +31,9 @@ else
         <div class="lg:col-span-4 flex flex-col gap-4 h-full overflow-hidden">
             <CheckoutPanel OnPayClick="ShowPaymentOptions" OnPreviewClick="ShowReceiptPreviewAsync" />
 
-            <div class="bg-surface-container-lowest rounded-xl p-3">
-                @if (isLoadingShift)
-                {
-                    <div class="flex items-center justify-center py-2">
-                        <span class="material-symbols-outlined animate-spin text-on-surface/30 text-base">progress_activity</span>
-                    </div>
-                }
-                else if (currentShift != null)
-                {
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="flex items-center gap-2">
-                            <span class="w-2 h-2 bg-primary rounded-full animate-pulse"></span>
-                            <span class="text-sm font-medium text-on-surface">Turno Abierto</span>
-                        </div>
-                        <span class="text-xs text-on-surface/60">@FormatOpenedAt(currentShift.OpenedAt)</span>
-                    </div>
-                    <div class="text-sm text-on-surface/60 mb-3">
-                        Esperado: $@currentShift.ExpectedBalance.ToString("N2")
-                    </div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <button @onclick="ShowPayInModal"
-                                class="px-3 py-2 bg-primary/10 text-primary rounded-xl text-sm font-medium hover:bg-primary/20 transition-colors">
-                            Ingreso
-                        </button>
-                        <button @onclick="ShowPayOutModal"
-                                class="px-3 py-2 bg-error/10 text-error rounded-xl text-sm font-medium hover:bg-error/20 transition-colors">
-                            Retiro
-                        </button>
-                    </div>
-                    <button @onclick="ShowCloseShiftScreen"
-                            class="w-full mt-2 px-3 py-2 bg-primary/10 text-primary rounded-xl text-sm font-medium hover:bg-primary/20 transition-colors">
-                        Corte de Caja
-                    </button>
-                }
-                else
-                {
-                    <div class="text-center">
-                        <span class="material-symbols-outlined text-on-surface/30 text-2xl mb-2">lock</span>
-                        <p class="text-sm text-on-surface/60 mb-2">Sin turno abierto</p>
-                        <button @onclick="ShowOpenShiftModal"
-                                class="w-full px-3 py-2 bg-primary text-on-primary rounded-xl text-sm font-medium hover:bg-primary-container transition-colors">
-                            Abrir Caja
-                        </button>
-                    </div>
-                }
-            </div>
+            <CheckoutShiftStatus Shift="currentShift" IsLoading="isLoadingShift"
+                                 OnOpenShift="ShowOpenShiftModal" OnCloseShift="ShowCloseShiftScreen"
+                                 OnPayIn="ShowPayInModal" OnPayOut="ShowPayOutModal" />
         </div>
     </div>
 }
@@ -84,9 +41,17 @@ else
 <WeightEntryModal Show="showWeightModal" Product="selectedProduct" OnConfirm="ConfirmWeight" OnCancel="() => showWeightModal = false" />
 <UnitProductModal Show="showUnitModal" Product="selectedProduct" OnConfirm="ConfirmUnit" OnCancel="() => showUnitModal = false" />
 
-<CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" CardPaymentEnabled="cardPaymentEnabled" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnCardPaymentSubmit="HandleCardPaymentSubmit" OnCardPaymentError="HandleCardPaymentError" OnBrickReady="HandleBrickReady" />
+<CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" CardPaymentEnabled="cardPaymentEnabled" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnSelectCard="SelectCard" />
+
+<CheckoutCardPayment @ref="cardPayment"
+                     Show="showCardPayment"
+                     Amount="CartState.GetTotal()"
+                     OnSuccess="HandleCardPaymentSuccess"
+                     OnFailure="HandleCardPaymentFailure"
+                     OnBrickError="HandleCardBrickError"
+                     OnBack="BackToPaymentOptions"
+                     OnCancel="CloseCardPayment" />
 
 <OpenShiftModal @ref="openShiftModal" OnShiftOpened="LoadCurrentShift" />
 <CloseShiftScreen @ref="closeShiftScreen" OnShiftClosed="LoadCurrentShift" />
 <CashMovementModal @ref="cashMovementModal" OnCompleted="LoadCurrentShift" />
-

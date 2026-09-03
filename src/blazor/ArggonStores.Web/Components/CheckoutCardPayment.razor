@@ -1,0 +1,41 @@
+@if (Show)
+{
+    <div class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
+        <div class="w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] animate-modal-in">
+
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-xl font-headline font-bold text-on-surface">Pago con Tarjeta</h2>
+                <button type="button"
+                    class="p-2 rounded-full hover:bg-surface-container-high transition-colors"
+                    @onclick="OnCancelInternal">
+                    <span class="material-symbols-outlined text-on-surface-variant">close</span>
+                </button>
+            </div>
+
+            <div class="text-center mb-4">
+                <p class="text-sm text-on-surface-variant">Total a pagar</p>
+                <p class="text-3xl font-headline font-black text-primary">@FormatMoney(Amount)</p>
+            </div>
+
+            <MercadoPagoPaymentBrick
+                Amount="@Amount"
+                MaxInstallments="12"
+                OnPaymentSubmit="HandlePaymentSubmit"
+                OnError="HandleBrickError" />
+
+            <button type="button"
+                class="w-full mt-4 text-on-surface-variant inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-transparent hover:bg-surface-container-high"
+                @onclick="OnBackInternal">
+                Volver
+            </button>
+        </div>
+    </div>
+}
+
+@implements IAsyncDisposable
+
+@code {
+    private async Task OnCancelInternal() => await OnCancel.InvokeAsync();
+
+    private async Task OnBackInternal() => await OnBack.InvokeAsync();
+}
