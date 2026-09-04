@@ -18,15 +18,9 @@ public class JwtTokenGenerator : ITokenGenerator
 
     public string GenerateAccessToken(Guid userId, string username, string role, Guid? storeId, string? fullName)
     {
-        var secret = _jwtSettings.Secret
-            ?? throw new InvalidOperationException("Jwt:Secret is not configured.");
-
-        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
-        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
-
         var claims = new List<Claim>
         {
-            new("UserId", userId.ToString()),
+            new(CustomClaims.UserId, userId.ToString()),
             new("Username", username),
             new(ClaimTypes.Role, role),
             new(JwtRegisteredClaimNames.Sub, username),
@@ -38,6 +32,34 @@ public class JwtTokenGenerator : ITokenGenerator
 
         if (fullName is not null)
             claims.Add(new Claim("FullName", fullName));
+
+        return BuildToken(claims);
+    }
+
+    public string GenerateCustomerAccessToken(Guid customerId, string email, string fullName)
+    {
+        var claims = new List<Claim>
+        {
+            new(CustomClaims.UserId, customerId.ToString()),
+            new("Username", email),
+            new(CustomClaims.SubjectType, CustomClaims.CustomerSubjectType),
+            new(JwtRegisteredClaimNames.Sub, email),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+        };
+
+        if (!string.IsNullOrEmpty(fullName))
+            claims.Add(new Claim("FullName", fullName));
+
+        return BuildToken(claims);
+    }
+
+    private string BuildToken(IEnumerable<Claim> claims)
+    {
+        var secret = _jwtSettings.Secret
+            ?? throw new InvalidOperationException("Jwt:Secret is not configured.");
+
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
+        var credentials = new SigningCredentials(key, SecurityAlgorithms.HmacSha256);
 
         var token = new JwtSecurityToken(
             issuer: _jwtSettings.Issuer,

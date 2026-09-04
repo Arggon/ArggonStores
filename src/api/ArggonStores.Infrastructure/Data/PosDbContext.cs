@@ -1,4 +1,5 @@
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -30,6 +31,8 @@ public class PosDbContext : DbContext
     public DbSet<CashTransaction> CashTransactions => Set<CashTransaction>();
     public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
     public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -210,9 +213,22 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(rt => rt.UserId);
 
+            entity.HasIndex(rt => new { rt.UserId, rt.SubjectType });
+
+            entity.HasIndex(rt => new { rt.CustomerId, rt.SubjectType });
+
+            // staff tokens reference Users; customer tokens reference Customers.
+            // Exactly one side must be set — enforced in application code (task 2.4).
             entity.HasOne(rt => rt.User)
                 .WithMany()
                 .HasForeignKey(rt => rt.UserId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(rt => rt.Customer)
+                .WithMany()
+                .HasForeignKey(rt => rt.CustomerId)
+                .IsRequired(false)
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.Property(rt => rt.CreatedAt)
@@ -220,6 +236,113 @@ public class PosDbContext : DbContext
 
             entity.Property(rt => rt.ExpiresAt)
                 .IsRequired();
+
+            entity.Property(rt => rt.SubjectType)
+                .HasConversion<int>()
+                .HasDefaultValue(RefreshTokenSubjectType.Staff);
+        });
+
+        // ── Customer ─────────────────────────────────────────────────────────
+        modelBuilder.Entity<Customer>(entity =>
+        {
+            entity.HasKey(c => c.Id);
+
+            entity.Property(c => c.Email)
+                .IsRequired()
+                .HasMaxLength(320);
+
+            // entity normalizes to trimmed lowercase on write, so a plain unique
+            // index gives case-insensitive uniqueness without an expression/filter
+            entity.HasIndex(c => c.Email)
+                .IsUnique();
+
+            entity.Property(c => c.PasswordHash)
+                .IsRequired()
+                .HasMaxLength(500);
+
+            entity.Property(c => c.FullName)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(c => c.Phone)
+                .HasMaxLength(50);
+
+            entity.Property(c => c.IsActive)
+                .HasDefaultValue(true);
+
+            entity.Property(c => c.CreatedAt)
+                .IsRequired();
+
+            // Password reset: only the token hash is stored; raw token is delivered out of band.
+            entity.Property(c => c.PasswordResetTokenHash)
+                .HasMaxLength(64);
+
+            entity.Property(c => c.PasswordResetTokenExpiresAt);
+
+            entity.HasMany(c => c.Addresses)
+                .WithOne(a => a.Customer)
+                .HasForeignKey(a => a.CustomerId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── CustomerAddress ──────────────────────────────────────────────────
+        modelBuilder.Entity<CustomerAddress>(entity =>
+        {
+            entity.HasKey(a => a.Id);
+
+            entity.Property(a => a.Label)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.Property(a => a.Line1)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(a => a.Line2)
+                .HasMaxLength(200);
+
+            entity.Property(a => a.City)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.Property(a => a.StateOrProvince)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.Property(a => a.PostalCode)
+                .HasMaxLength(50);
+
+            entity.HasIndex(a => a.CustomerId);
+
+            // only one default address per customer
+            entity.HasIndex(a => new { a.CustomerId, a.IsDefault })
+                .IsUnique()
+                .HasFilter("\"IsDefault\" = true");
+        });
+
+        // EcommerceOrder.CustomerId is nullable — guest orders never carry a customer
+        modelBuilder.Entity<EcommerceOrder>(entity =>
+        {
+            entity.HasIndex(o => o.CustomerId);
+
+            entity.HasOne(o => o.Customer)
+                .WithMany()
+                .HasForeignKey(o => o.CustomerId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // EcommerceCart.CustomerId is nullable — guest carts never carry a customer
+        modelBuilder.Entity<EcommerceCart>(entity =>
+        {
+            entity.HasIndex(c => c.CustomerId);
+
+            entity.HasOne(c => c.Customer)
+                .WithMany()
+                .HasForeignKey(c => c.CustomerId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         // ── Sale ─────────────────────────────────────────────────────────────

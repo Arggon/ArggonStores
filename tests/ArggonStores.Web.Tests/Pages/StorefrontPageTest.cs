@@ -1,6 +1,7 @@
 using System.Net;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
@@ -64,6 +65,9 @@ public class StorefrontPageTest : BunitContext
         Services.AddSingleton(_marketplaceService.Object);
         Services.AddSingleton(_storefrontService.Object);
         Services.AddSingleton(_cartState.Object);
+        Services.AddSingleton<ICustomerSessionState>(Mock.Of<ICustomerSessionState>());
+        Services.AddSingleton<IAddressService>(Mock.Of<IAddressService>());
+        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
     }
 
     private static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50, string unitType = "Unit")

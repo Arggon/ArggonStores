@@ -1,7 +1,9 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Configuration;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
+using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Store;
 using ArggonStores.Shared.Payment;
 using Microsoft.Extensions.Logging;
@@ -23,6 +25,12 @@ public partial class Storefront : IDisposable
     private IStorefrontCartState CartState { get; set; } = default!;
 
     [Inject]
+    private ICustomerSessionState CustomerSession { get; set; } = default!;
+
+    [Inject]
+    private IConfiguration Configuration { get; set; } = default!;
+
+    [Inject]
     private NavigationManager NavigationManager { get; set; } = default!;
 
     [Inject]
@@ -37,7 +45,50 @@ public partial class Storefront : IDisposable
 
     private bool isRedirecting = false;
     private bool returningFromPayment = false;
-    private CreateOrderRequest checkoutModel = new() { FulfillmentMethod = "Delivery" };
+    private CheckoutFormModel checkoutModel = new() { FulfillmentMethod = "Delivery" };
+
+    // Central accounts host links render only when configured (task 2.1): in dev the
+    // accounts host runs separately (appsettings.Development.json `Accounts:BaseUrl`);
+    // unset in an environment means the storefront hides them rather than guessing.
+    private string? accountsBaseUrl;
+
+    // Checkout detail form is revealed by "Finalizar Compra" (task 2.2); pre-fill happens
+    // when the customer session is authenticated.
+    private bool showCheckoutForm = false;
+
+    /// <summary>
+    /// Order-local, mutable checkout form state. Edits here NEVER write back to the
+    /// customer profile — the only profile write from checkout is the explicit
+    /// save-address action in <see cref="AddressSelector"/> (task 2.2).
+    /// </summary>
+    private sealed class CheckoutFormModel
+    {
+        public string CustomerName { get; set; } = string.Empty;
+        public string CustomerEmail { get; set; } = string.Empty;
+        public string? CustomerPhone { get; set; }
+        public string FulfillmentMethod { get; set; } = "Delivery";
+        public string? ShippingAddressLine1 { get; set; }
+        public string? ShippingAddressLine2 { get; set; }
+        public string? City { get; set; }
+        public string? StateOrProvince { get; set; }
+        public string? PostalCode { get; set; }
+        public string? Notes { get; set; }
+
+        public CreateOrderRequest ToRequest(Guid cartId) => new()
+        {
+            CartId = cartId,
+            CustomerName = CustomerName,
+            CustomerEmail = CustomerEmail,
+            CustomerPhone = CustomerPhone,
+            FulfillmentMethod = FulfillmentMethod,
+            ShippingAddressLine1 = ShippingAddressLine1,
+            ShippingAddressLine2 = ShippingAddressLine2,
+            City = City,
+            StateOrProvince = StateOrProvince,
+            PostalCode = PostalCode,
+            Notes = Notes
+        };
+    }
 
     private EcommerceOrderDto? orderConfirmation;
     private string? paymentPreferenceUrl;
@@ -50,6 +101,7 @@ public partial class Storefront : IDisposable
     protected override void OnInitialized()
     {
         CartState.OnChange += StateHasChanged;
+        CustomerSession.OnChange += OnCustomerSessionChanged;
     }
 
     protected override async Task OnInitializedAsync()
@@ -104,7 +156,60 @@ public partial class Storefront : IDisposable
         CartState.SetSubdomain(Subdomain);
         await CartState.InitializeAsync();
         await LoadProducts();
+
+        accountsBaseUrl = Configuration.GetValue<string?>("Accounts:BaseUrl");
+        await CustomerSession.InitializeAsync();
+        ApplyAuthenticatedSession();
     }
+
+    /// <summary>
+    /// Pre-fills the checkout form from the customer profile (task 2.2). Only empty
+    /// fields are filled, so edits the shopper already made are never clobbered.
+    /// </summary>
+    private void ApplyAuthenticatedSession()
+    {
+        if (!CustomerSession.IsAuthenticated || CustomerSession.Customer is null)
+            return;
+
+        // Design D3: hand the customer token to the cart sync so the next server upsert
+        // stamps the cart with the customer id.
+        CartState.SetCustomerToken(CustomerSession.AccessToken);
+
+        var customer = CustomerSession.Customer;
+        if (string.IsNullOrWhiteSpace(checkoutModel.CustomerName))
+            checkoutModel.CustomerName = customer.FullName;
+        if (string.IsNullOrWhiteSpace(checkoutModel.CustomerEmail))
+            checkoutModel.CustomerEmail = customer.Email;
+        if (string.IsNullOrWhiteSpace(checkoutModel.CustomerPhone))
+            checkoutModel.CustomerPhone = customer.Phone;
+    }
+
+    // Session became authenticated mid-session (e.g. login on the accounts host, then
+    // return to the storefront): pre-fill, rebind the cart, and re-sync so the server
+    // cart gets stamped with the customer id — localStorage items survive untouched.
+    private void OnCustomerSessionChanged()
+    {
+        ApplyAuthenticatedSession();
+        if (CustomerSession.IsAuthenticated)
+        {
+            _ = SyncCartForCustomerAsync();
+        }
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private async Task SyncCartForCustomerAsync()
+    {
+        try
+        {
+            await CartState.SyncCartWithServer();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Post-login cart sync failed for storefront {Subdomain}", Subdomain);
+        }
+    }
+
+    private string CustomerFirstName => CustomerSession.Customer?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var first, ..] ? first : (CustomerSession.Customer?.FullName ?? string.Empty);
 
     private async Task LoadProducts()
     {
@@ -266,20 +371,38 @@ public partial class Storefront : IDisposable
         };
     }
 
-    private async Task HandleCheckout()
+    private void HandleCheckout()
     {
-        try
-        {
-            await JSRuntime.InvokeVoidAsync("alert", "Checkout flow to be implemented");
-        }
-        catch
-        {
-            // Deliberate swallow: the alert() is a placeholder for the not-yet-implemented
-            // checkout flow; JS interop failures here are expected on teardown or in tests
-            // and carry no recoverable state (see ASP.NET Core guidance on JS interop
-            // failures during rendering: https://learn.microsoft.com/en-us/aspnet/core/blazor/javascript-interoperability/call-javascript-from-dotnet).
-        }
+        showCheckoutForm = true;
     }
+
+    private void CancelCheckout()
+    {
+        showCheckoutForm = false;
+    }
+
+    private void HandleFulfillmentChange(ChangeEventArgs e)
+    {
+        checkoutModel.FulfillmentMethod = e.Value?.ToString() ?? "Delivery";
+    }
+
+    private void HandleAddressSelected(CustomerAddressDto address)
+    {
+        checkoutModel.ShippingAddressLine1 = address.Line1;
+        checkoutModel.ShippingAddressLine2 = address.Line2;
+        checkoutModel.City = address.City;
+        checkoutModel.StateOrProvince = address.StateOrProvince;
+        checkoutModel.PostalCode = address.PostalCode;
+    }
+
+    private CustomerAddressRequest BuildCurrentAddressRequest() => new()
+    {
+        Line1 = checkoutModel.ShippingAddressLine1 ?? string.Empty,
+        Line2 = checkoutModel.ShippingAddressLine2,
+        City = checkoutModel.City ?? string.Empty,
+        StateOrProvince = checkoutModel.StateOrProvince ?? string.Empty,
+        PostalCode = checkoutModel.PostalCode
+    };
 
     private string searchTerm = "";
     private int currentPage = 1;
@@ -321,7 +444,7 @@ public partial class Storefront : IDisposable
                 return;
             }
 
-            var order = await StorefrontService.CreateOrderAsync(checkoutModel with { CartId = CartState.CurrentCartId.Value }, Subdomain);
+            var order = await StorefrontService.CreateOrderAsync(checkoutModel.ToRequest(CartState.CurrentCartId.Value), Subdomain);
             orderConfirmation = order;
 
             if (!string.IsNullOrEmpty(order.OrderToken))
@@ -396,13 +519,14 @@ public partial class Storefront : IDisposable
         // A cross-store mismatch would surface as a scoped 404, which the sync already
         // treats as a confirmed delete and releases the identity.
         await CartState.ClearCart();
-        checkoutModel = new CreateOrderRequest { FulfillmentMethod = "Delivery" };
+        checkoutModel = new CheckoutFormModel { FulfillmentMethod = "Delivery" };
         NavigationManager.NavigateTo(AppRoutes.MarketplaceStoreDetail(Subdomain), forceLoad: false);
     }
 
     public void Dispose()
     {
         CartState.OnChange -= StateHasChanged;
+        CustomerSession.OnChange -= OnCustomerSessionChanged;
         searchTimer?.Dispose();
     }
 }

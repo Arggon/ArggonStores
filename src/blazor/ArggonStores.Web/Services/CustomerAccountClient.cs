@@ -1,0 +1,49 @@
+using System.Net.Http.Json;
+using System.Text.Json;
+using ArggonStores.Shared.Account;
+using ArggonStores.Shared.Products;
+using ArggonStores.Web.Services.Abstractions;
+using Microsoft.Extensions.Logging;
+
+namespace ArggonStores.Web.Services;
+
+/// <summary>
+/// Client for the customer account endpoints used by the accounts-host pages (openspec
+/// add-customer-checkout-profile, tasks 3.1–3.4). Request building (browser credentials,
+/// bearer token, antiforgery header) and error surfacing (<see cref="CustomerApiException"/>)
+/// are shared through <see cref="CustomerHttpService"/>.
+/// </summary>
+public class CustomerAccountClient(
+    HttpClient httpClient,
+    ICustomerSessionState customerSession,
+    JsonSerializerOptions jsonOptions,
+    ILogger<CustomerAccountClient> logger
+) : CustomerHttpService(httpClient, jsonOptions, logger), ICustomerAccountClient
+{
+    protected override string? GetBearerToken() => customerSession.AccessToken;
+
+    protected override Task<string?> ResolveCsrfTokenAsync(CancellationToken ct)
+        => customerSession.GetAntiforgeryTokenAsync(ct);
+
+    public Task<CustomerDto> UpdateProfileAsync(CustomerProfileUpdateRequest request, CancellationToken ct = default)
+        => SendAndReadOkAsync<CustomerDto>(HttpMethod.Put, "api/account/profile", JsonContent.Create(request, options: JsonOptions), "No se pudo actualizar el perfil.", ct);
+
+    public async Task ChangePasswordAsync(CustomerChangePasswordRequest request, CancellationToken ct = default)
+    {
+        var response = await SendAsync(HttpMethod.Post, "api/account/change-password", JsonContent.Create(request, options: JsonOptions), ct);
+        if (!response.IsSuccessStatusCode)
+            throw new CustomerApiException(await ReadServerErrorMessageAsync(response, ct) ?? "No se pudo cambiar la contraseña.");
+    }
+
+    public Task<CustomerAuthResponse> LoginAsync(CustomerLoginRequest request, CancellationToken ct = default)
+        => SendAndReadOkAsync<CustomerAuthResponse>(HttpMethod.Post, "api/account/login", JsonContent.Create(request, options: JsonOptions), "Email o contraseña incorrectos.", ct);
+
+    public Task<PaginatedResponse<CustomerOrderDto>> GetOrdersAsync(int page, int pageSize = 10, CancellationToken ct = default)
+        => SendAndReadOkAsync<PaginatedResponse<CustomerOrderDto>>(HttpMethod.Get, $"api/account/orders?page={page}&pageSize={pageSize}", content: null, "No se pudo cargar el historial de pedidos.", ct);
+
+    private async Task<T> SendAndReadOkAsync<T>(HttpMethod method, string endpoint, HttpContent? content, string fallbackError, CancellationToken ct)
+    {
+        var response = await SendAsync(method, endpoint, content, ct);
+        return await ReadOkAsync<T>(response, fallbackError, ct, endpoint);
+    }
+}

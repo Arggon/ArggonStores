@@ -19,4 +19,10 @@ public interface IStorefrontCartState
     decimal GetTaxTotal();
     decimal GetTotal();
     Task SyncCartWithServer();
+    /// <summary>
+    /// Supplies the customer access token used by the server-cart sync so the API can
+    /// stamp the upserted cart with the customer id (openspec
+    /// add-customer-checkout-profile, design D3). Null/empty restores guest sync.
+    /// </summary>
+    void SetCustomerToken(string? accessToken);
 }

@@ -76,6 +76,15 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
     public void SetSubdomain(string subdomain) => _subdomain = subdomain;
 
+    // Customer bearer token for the server-cart sync (openspec
+    // add-customer-checkout-profile, design D3): when present, the upsert carries the
+    // Authorization header so the API stamps EcommerceCart with the customer id. The
+    // localStorage items themselves survive login untouched — this only rebinds identity
+    // of the server-side cart on the next sync.
+    private string? _customerAccessToken;
+
+    public void SetCustomerToken(string? accessToken) => _customerAccessToken = accessToken;
+
     private string StorageKey => $"{StorageKeyPrefix}{_subdomain}";
 
     // Idempotent per storage key (design D4, OpenSpec 227): the storefront page
@@ -359,11 +368,16 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
     }
 
+    private async Task<PublicCartDto> UpsertAsync()
+        => string.IsNullOrEmpty(_customerAccessToken)
+            ? await _storefrontService.CreateOrUpdateCartAsync(BuildUpsertRequest(), _subdomain)
+            : await _storefrontService.CreateOrUpdateCartAsCustomerAsync(BuildUpsertRequest(), _customerAccessToken, _subdomain);
+
     // One upsert of the current local items; runs under the gate. Updates the server cart
     // identity from the response and re-persists so the stored snapshot is the last write.
     private async Task UpsertLocalItemsAsync()
     {
-        var cart = await _storefrontService.CreateOrUpdateCartAsync(BuildUpsertRequest(), _subdomain);
+        var cart = await UpsertAsync();
         _currentCartId = cart.Id;
         // A successful upsert means the cart lives again; drop any stale pending-delete
         // flag so the next empty-cart sync doesn't log a spurious retry for this cart.

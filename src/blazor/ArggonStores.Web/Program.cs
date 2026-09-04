@@ -89,6 +89,17 @@ builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IStorefrontService, StorefrontService>();
 builder.Services.AddScoped<IStorefrontCartState, StorefrontCartState>();
+// Customer (shopper) session + address book (openspec add-customer-checkout-profile,
+// tasks 2.1/2.3). The raw HttpClient singleton (no auth handler) is shared with
+// TokenManager: CustomerSessionState/AddressService build their own requests because
+// they must include browser credentials (session/antiforgery cookies) and the customer
+// bearer token, which the POS-oriented ApiClient does not manage.
+builder.Services.AddScoped<ICustomerSessionState, CustomerSessionState>();
+builder.Services.AddScoped<IAddressService, AddressService>();
+// Accounts-host pages (openspec add-customer-checkout-profile, group 3): profile,
+// password change, sign-in and order history share the raw HttpClient with
+// CustomerSessionState/AddressService for the same credentials reasons.
+builder.Services.AddScoped<ICustomerAccountClient, CustomerAccountClient>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IPaymentPreferenceService, PaymentPreferenceService>();
 builder.Services.AddScoped<IBarcodeScanService, BarcodeScanService>();

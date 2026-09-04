@@ -87,6 +87,8 @@ public class EcommerceOrder
     public DateTime UpdatedAt { get; private set; }
     public DateTime? PaidAt { get; private set; }
     public string? ProcessedBy { get; private set; }
+    public Guid? CustomerId { get; private set; }
+    public Customer? Customer { get; set; }
     public ICollection<EcommerceOrderItem> Items { get; set; } = [];
     public ICollection<PaymentTransaction> PaymentTransactions { get; set; } = [];
 
@@ -159,6 +161,16 @@ public class EcommerceOrder
     public void SetProcessedBy(string? processedBy)
     {
         ProcessedBy = processedBy;
+    }
+
+    public void SetCustomer(Guid customerId)
+    {
+        if (customerId == Guid.Empty)
+        {
+            throw new DomainValidationException("Customer id must not be empty.");
+        }
+
+        CustomerId = customerId;
     }
 
     private static bool IsValidOrderStatusTransition(EcommerceOrderStatus currentStatus, EcommerceOrderStatus newStatus)

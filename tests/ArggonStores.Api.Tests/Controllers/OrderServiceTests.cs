@@ -120,6 +120,36 @@ public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderSe
         Assert.Single(storedOrder.Items);
     }
 
+    /// <summary>
+    /// Spec customer-accounts "Guest checkout remains supported": an unauthenticated
+    /// shopper can still create an order, which must have no customer association.
+    /// </summary>
+    [Fact]
+    public async Task CreateOrder_WithoutAuthentication_CreatesOrderWithoutCustomer()
+    {
+        // a client with NO Authorization header — guest checkout requires no auth
+        using var guestClient = _factory.CreateClient();
+        var request = new CreateOrderRequest
+        {
+            CartId = CartWithItemsId,
+            CustomerName = "Guest Shopper",
+            CustomerEmail = "guest@example.com",
+            FulfillmentMethod = "Pickup"
+        };
+
+        var response = await guestClient.PostAsJsonAsync(
+            $"/api/storefront/orders?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var order = await response.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
+        Assert.NotNull(order);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var storedOrder = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
+        Assert.Null(storedOrder.CustomerId);
+    }
+
     [Fact]
     public async Task CreateOrder_WithNonExistentCart_Returns404()
     {

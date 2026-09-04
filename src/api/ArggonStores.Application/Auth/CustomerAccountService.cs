@@ -1,0 +1,546 @@
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Exceptions;
+using ArggonStores.Shared.Account;
+using ArggonStores.Shared.Auth;
+using ArggonStores.Shared.Products;
+using ErrorOr;
+
+namespace ArggonStores.Application.Auth;
+
+public class CustomerAccountService : ICustomerAccountService
+{
+    public const int MaxFailedAccessCount = 5;
+    public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+    public static readonly TimeSpan PasswordResetTokenLifetime = TimeSpan.FromMinutes(15);
+
+    private const string GenericInvalidCredentialsError = "Invalid email or password.";
+    private const string AccountLockedError = "This account is temporarily locked. Please try again later.";
+
+    private static readonly System.Text.RegularExpressions.Regex EmailRegex =
+        new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", System.Text.RegularExpressions.RegexOptions.Compiled);
+
+    // Precomputed bcrypt hash of a fixed dummy password. Verifying against it when the
+    // email is unknown keeps the response time symmetric with the known-email path, so
+    // login timing cannot be used to enumerate registered emails (security H2).
+    private const string DummyPasswordHash = "$2a$12$/b7Atg1nrsMcV.Bixj1oUe6I5FjViH9OPmadHabGqcQONUExo4Oym";
+
+    private readonly ICustomerRepository _customerRepository;
+    private readonly IOrderRepository _orderRepository;
+    private readonly IStoreRepository _storeRepository;
+    private readonly IPasswordHasher _passwordHasher;
+    private readonly ITokenGenerator _tokenGenerator;
+    private readonly IRefreshTokenService _refreshTokenService;
+    private readonly IUnitOfWork _unitOfWork;
+
+    public CustomerAccountService(
+        ICustomerRepository customerRepository,
+        IOrderRepository orderRepository,
+        IStoreRepository storeRepository,
+        IPasswordHasher passwordHasher,
+        ITokenGenerator tokenGenerator,
+        IRefreshTokenService refreshTokenService,
+        IUnitOfWork unitOfWork)
+    {
+        _customerRepository = customerRepository;
+        _orderRepository = orderRepository;
+        _storeRepository = storeRepository;
+        _passwordHasher = passwordHasher;
+        _tokenGenerator = tokenGenerator;
+        _refreshTokenService = refreshTokenService;
+        _unitOfWork = unitOfWork;
+    }
+
+    public async Task<ErrorOr<CustomerAuthResult>> RegisterAsync(CustomerRegisterRequest request, string? deviceFingerprint = null, CancellationToken cancellationToken = default)
+    {
+        var email = NormalizeEmail(request.Email);
+        var fullName = request.FullName?.Trim() ?? string.Empty;
+
+        if (email.Length == 0 || !EmailRegex.IsMatch(email))
+            return Error.Validation("Customer.Email", "A valid email address is required.");
+
+        if (string.IsNullOrWhiteSpace(request.Password) || !IsPasswordStrongEnough(request.Password))
+            return Error.Validation("Customer.Password", "Password must be at least 8 characters long and contain at least one letter and one digit.");
+
+        if (fullName.Length == 0)
+            return Error.Validation("Customer.FullName", "Full name is required.");
+
+        var existing = await _customerRepository.GetByEmailAsync(email, cancellationToken);
+        if (existing is not null)
+            // Deliberate trade-off (spec customer-session): a 409 here is allowed and
+            // accepted — registration inherently reveals existing emails, and the
+            // password-reset/login paths are the enumeration-hardened surfaces.
+            return Error.Conflict("Customer.Email", "An account with this email already exists.");
+
+        var customer = new Customer(
+            Guid.NewGuid(),
+            email,
+            _passwordHasher.Hash(request.Password),
+            fullName,
+            string.IsNullOrWhiteSpace(request.Phone) ? null : request.Phone.Trim());
+
+        await _customerRepository.AddAsync(customer, cancellationToken);
+
+        // Claim the most recent unclaimed guest order with a matching email (design D7):
+        // the order's customer-data snapshot stays untouched, only CustomerId is linked.
+        var guestOrder = await _orderRepository.GetLatestUnclaimedByEmailAsync(email, cancellationToken);
+        guestOrder?.SetCustomer(customer.Id);
+
+        var response = await IssueSessionAsync(customer, deviceFingerprint, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return response;
+    }
+
+    public async Task<ErrorOr<CustomerAuthResult>> LoginAsync(CustomerLoginRequest request, string? deviceFingerprint = null, CancellationToken cancellationToken = default)
+    {
+        var email = NormalizeEmail(request.Email);
+        var now = DateTime.UtcNow;
+
+        var customer = await _customerRepository.GetByEmailAsync(email, cancellationToken);
+
+        if (customer is null || !customer.IsActive)
+        {
+            // Symmetric dummy verification so timing does not reveal whether the email
+            // exists (security H2). Note: the inactive-account branch shares the same
+            // generic error on purpose — no extra work is done there because the
+            // lockout/credential path is not taken for inactive accounts.
+            if (customer is null)
+                _passwordHasher.Verify(request.Password, DummyPasswordHash);
+
+            return Error.Failure("Customer.InvalidCredentials", GenericInvalidCredentialsError);
+        }
+
+        // A locked account is rejected before any credential check (design D2 — Identity-style lockout).
+        if (customer.IsLockedOut(now))
+            return Error.Failure("Customer.LockedOut", AccountLockedError);
+
+        if (!_passwordHasher.Verify(request.Password, customer.PasswordHash))
+        {
+            customer.RecordFailedAccess(now, MaxFailedAccessCount, LockoutDuration);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+            return Error.Failure("Customer.InvalidCredentials", GenericInvalidCredentialsError);
+        }
+
+        customer.RecordSuccessfulLogin();
+
+        var response = await IssueSessionAsync(customer, deviceFingerprint, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return response;
+    }
+
+    public async Task LogoutAsync(string refreshToken, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(refreshToken))
+            return;
+
+        await _refreshTokenService.RevokeFamilyAsync(refreshToken, cancellationToken);
+    }
+
+    public async Task<ErrorOr<CustomerDto>> GetProfileAsync(Guid customerId, CancellationToken cancellationToken = default)
+    {
+        var customer = await _customerRepository.GetByIdAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        return ToDto(customer);
+    }
+
+    public async Task<ErrorOr<CustomerDto>> UpdateProfileAsync(Guid customerId, CustomerProfileUpdateRequest request, CancellationToken cancellationToken = default)
+    {
+        var customer = await _customerRepository.GetByIdAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        try
+        {
+            customer.UpdateProfile(request.FullName, request.Phone);
+        }
+        catch (DomainValidationException ex)
+        {
+            return Error.Validation("Customer.FullName", ex.Message);
+        }
+
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return ToDto(customer);
+    }
+
+    public async Task<string?> RequestPasswordResetAsync(string email, CancellationToken cancellationToken = default)
+    {
+        var normalized = NormalizeEmail(email);
+        var customer = await _customerRepository.GetByEmailAsync(normalized, cancellationToken);
+
+        if (customer is null)
+        {
+            // Symmetric dummy work (security H2): perform the same token generation and
+            // SHA-256 hashing the known-email path does, then discard everything, so
+            // response timing does not reveal whether the email is registered.
+            var dummyToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+            _ = HashToken(dummyToken);
+            return null;
+        }
+
+        // Opaque single-use token: only its SHA-256 hash is persisted.
+        var rawToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
+        var tokenHash = HashToken(rawToken);
+
+        customer.SetPasswordResetToken(tokenHash, DateTime.UtcNow.Add(PasswordResetTokenLifetime), DateTime.UtcNow);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return rawToken;
+    }
+
+    public async Task<ErrorOr<Success>> ConfirmPasswordResetAsync(CustomerPasswordResetConfirmRequest request, CancellationToken cancellationToken = default)
+    {
+        var email = NormalizeEmail(request.Email);
+        var now = DateTime.UtcNow;
+
+        if (string.IsNullOrWhiteSpace(request.Token))
+            return Error.Validation("Customer.Token", "A reset token is required.");
+
+        if (string.IsNullOrWhiteSpace(request.NewPassword) || !IsPasswordStrongEnough(request.NewPassword))
+            return Error.Validation("Customer.Password", "Password must be at least 8 characters long and contain at least one letter and one digit.");
+
+        var customer = await _customerRepository.GetByEmailAsync(email, cancellationToken);
+        if (customer is null)
+            return Error.Failure("Customer.InvalidResetToken", "This password reset link is invalid or has expired.");
+
+        // Constant-time hash comparison, single use (cleared together with the new password).
+        if (!customer.IsPasswordResetTokenValid(HashToken(request.Token), now))
+            return Error.Failure("Customer.InvalidResetToken", "This password reset link is invalid or has expired.");
+
+        customer.SetPassword(_passwordHasher.Hash(request.NewPassword));
+
+        // Any session established with the old password is invalidated.
+        await _refreshTokenService.RevokeAllForCustomerAsync(customer.Id, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result.Success;
+    }
+
+    /// <summary>
+    /// Authenticated password change: unlike the reset flow the current password is
+    /// verified first, and only the OTHER refresh families are revoked — the session
+    /// that performed the change (identified by its raw refresh cookie token) survives.
+    /// </summary>
+    public async Task<ErrorOr<Success>> ChangePasswordAsync(Guid customerId, CustomerChangePasswordRequest request, string? currentRefreshToken, CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(request.CurrentPassword))
+            return Error.Validation("Customer.CurrentPassword", "The current password is required.");
+
+        if (string.IsNullOrWhiteSpace(request.NewPassword) || !IsPasswordStrongEnough(request.NewPassword))
+            return Error.Validation("Customer.Password", "Password must be at least 8 characters long and contain at least one letter and one digit.");
+
+        var customer = await _customerRepository.GetByIdAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        if (!_passwordHasher.Verify(request.CurrentPassword, customer.PasswordHash))
+            return Error.Validation("Customer.CurrentPassword", "The current password is incorrect.");
+
+        customer.SetPassword(_passwordHasher.Hash(request.NewPassword));
+
+        // Spec: other sessions are signed out — every refresh family except the
+        // initiating one is revoked.
+        await _refreshTokenService.RevokeAllForCustomerExceptFamilyAsync(customer.Id, currentRefreshToken ?? string.Empty, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result.Success;
+    }
+
+    // ── Address book (design D2) ──
+    //
+    // The methods below are the SINGLE HOME of the address-book invariants:
+    //   * at most one default address (unique filtered index enforces it at the DB), and
+    //   * the first saved address is always the default (an address book must not stay
+    //     headless).
+    // They cannot live on the Customer aggregate because the unique index forces a
+    // two-phase save (clear the old default → persist → write the new one) — EF applies
+    // inserts before updates within a single SaveChanges, so a single atomic aggregate
+    // mutation would violate the index.
+
+    /// <summary>Upper bound on saved addresses per customer (cheap abuse guard).</summary>
+    public const int MaxSavedAddresses = 20;
+
+    public async Task<ErrorOr<IReadOnlyList<CustomerAddressDto>>> GetAddressesAsync(Guid customerId, CancellationToken cancellationToken = default)
+    {
+        var customer = await _customerRepository.GetWithAddressesAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        // Default first, then most recently created (Guid v7/random: stable enough by id).
+        var addresses = customer.Addresses
+            .OrderByDescending(a => a.IsDefault)
+            .ThenBy(a => a.Id)
+            .Select(ToDto)
+            .ToList();
+
+        return addresses;
+    }
+
+    public async Task<ErrorOr<CustomerAddressDto>> CreateAddressAsync(Guid customerId, CustomerAddressRequest request, CancellationToken cancellationToken = default)
+    {
+        var customer = await _customerRepository.GetWithAddressesAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        if (customer.Addresses.Count >= MaxSavedAddresses)
+            return Error.Validation(
+                "CustomerAddress.Limit",
+                $"No se pueden guardar más de {MaxSavedAddresses} direcciones.");
+
+        // The first saved address always becomes the default (see invariants above).
+        var isDefault = request.IsDefault || customer.Addresses.Count == 0;
+
+        try
+        {
+            // Atomicity: the two-phase save below (required by the unique filtered index
+            // on the default address) must not leave the book headless if it fails after
+            // the intermediate save — the whole switch runs in a single DB transaction
+            // via the unit of work.
+            var address = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            {
+                // Phase 1: clear + persist the old default BEFORE inserting the new
+                // default row (EF applies inserts before updates in one SaveChanges).
+                if (isDefault && customer.Addresses.Any(a => a.IsDefault))
+                {
+                    foreach (var existing in customer.Addresses.Where(a => a.IsDefault))
+                    {
+                        existing.SetDefault(false);
+                    }
+
+                    await _unitOfWork.SaveChangesAsync(ct);
+                }
+
+                var created = new CustomerAddress(
+                    Guid.NewGuid(),
+                    customer.Id,
+                    request.Label?.Trim() ?? string.Empty,
+                    request.Line1?.Trim() ?? string.Empty,
+                    string.IsNullOrWhiteSpace(request.Line2) ? null : request.Line2.Trim(),
+                    request.City?.Trim() ?? string.Empty,
+                    request.StateOrProvince?.Trim() ?? string.Empty,
+                    string.IsNullOrWhiteSpace(request.PostalCode) ? null : request.PostalCode.Trim(),
+                    isDefault);
+
+                // Explicit Add through the repository: the address has a client-generated
+                // key, so attaching via the navigation collection would track it as Modified.
+                await _customerRepository.AddAddressAsync(created, ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+                return created;
+            }, cancellationToken);
+
+            return ToDto(address);
+        }
+        catch (DomainValidationException ex)
+        {
+            return Error.Validation("CustomerAddress.Invalid", ex.Message);
+        }
+    }
+
+    public async Task<ErrorOr<CustomerAddressDto>> UpdateAddressAsync(Guid customerId, Guid addressId, CustomerAddressRequest request, CancellationToken cancellationToken = default)
+    {
+        var customer = await _customerRepository.GetWithAddressesAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        var address = customer.Addresses.FirstOrDefault(a => a.Id == addressId);
+        if (address is null)
+            return Error.NotFound("CustomerAddress.NotFound", "Address not found.");
+
+        try
+        {
+            // Atomicity: same single-transaction two-phase save as CreateAddressAsync —
+            // a failure after the intermediate save must not leave the book headless.
+            var updated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            {
+                address.Update(
+                    request.Label?.Trim() ?? string.Empty,
+                    request.Line1?.Trim() ?? string.Empty,
+                    string.IsNullOrWhiteSpace(request.Line2) ? null : request.Line2.Trim(),
+                    request.City?.Trim() ?? string.Empty,
+                    request.StateOrProvince?.Trim() ?? string.Empty,
+                    string.IsNullOrWhiteSpace(request.PostalCode) ? null : request.PostalCode.Trim());
+
+                if (request.IsDefault && !address.IsDefault)
+                {
+                    // Phase 1: clear + persist the old default first (unique index on the
+                    // default address; EF applies inserts before updates in one save).
+                    foreach (var existing in customer.Addresses.Where(a => a.IsDefault))
+                    {
+                        existing.SetDefault(false);
+                    }
+
+                    await _unitOfWork.SaveChangesAsync(ct);
+
+                    // Phase 2: promote this address.
+                    address.SetDefault(true);
+                }
+
+                await _unitOfWork.SaveChangesAsync(ct);
+                return address;
+            }, cancellationToken);
+
+            return ToDto(updated);
+        }
+        catch (DomainValidationException ex)
+        {
+            return Error.Validation("CustomerAddress.Invalid", ex.Message);
+        }
+    }
+
+    public async Task<ErrorOr<Success>> DeleteAddressAsync(Guid customerId, Guid addressId, CancellationToken cancellationToken = default)
+    {
+        var customer = await _customerRepository.GetWithAddressesAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        var address = customer.Addresses.FirstOrDefault(a => a.Id == addressId);
+        if (address is null)
+            return Error.NotFound("CustomerAddress.NotFound", "Address not found.");
+
+        customer.Addresses.Remove(address);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        return Result.Success;
+    }
+
+    public async Task<ErrorOr<CustomerAddressDto>> SetDefaultAddressAsync(Guid customerId, Guid addressId, CancellationToken cancellationToken = default)
+    {
+        var customer = await _customerRepository.GetWithAddressesAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        var address = customer.Addresses.FirstOrDefault(a => a.Id == addressId);
+        if (address is null)
+            return Error.NotFound("CustomerAddress.NotFound", "Address not found.");
+
+        // Same single-transaction two-phase save as CreateAddressAsync (unique index on
+        // the default address; atomic so the book can never be left headless).
+        var updated = await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+        {
+            foreach (var existing in customer.Addresses.Where(a => a.IsDefault))
+            {
+                existing.SetDefault(false);
+            }
+
+            await _unitOfWork.SaveChangesAsync(ct);
+            address.SetDefault(true);
+
+            await _unitOfWork.SaveChangesAsync(ct);
+            return address;
+        }, cancellationToken);
+
+        return ToDto(updated);
+    }
+
+    // ── Cross-store order history (design D4) ──
+
+    public async Task<ErrorOr<PaginatedResponse<CustomerOrderDto>>> GetOrdersAsync(Guid customerId, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        var customer = await _customerRepository.GetByIdAsync(customerId, cancellationToken);
+        if (customer is null || !customer.IsActive)
+            return Error.NotFound("Customer.NotFound", "Customer not found.");
+
+        page = Math.Max(1, page);
+        pageSize = Math.Clamp(pageSize, 1, 100);
+
+        var (items, totalCount) = await _orderRepository.GetByCustomerPaginatedAsync(customerId, page, pageSize, cancellationToken);
+
+        // Resolve the store identity for the page's distinct stores (bounded by pageSize,
+        // so per-id lookups stay small and avoid a Store navigation on EcommerceOrder).
+        var storeIds = items.Where(o => o.StoreId.HasValue).Select(o => o.StoreId!.Value).Distinct().ToList();
+        var storesById = new Dictionary<Guid, Store>();
+        foreach (var storeId in storeIds)
+        {
+            var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
+            if (store is not null)
+            {
+                storesById[storeId] = store;
+            }
+        }
+
+        return new PaginatedResponse<CustomerOrderDto>
+        {
+            Items = items.Select(o => ToDto(o, storesById)).ToList(),
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount
+        };
+    }
+
+    private static CustomerAddressDto ToDto(CustomerAddress address)
+    {
+        return new CustomerAddressDto
+        {
+            Id = address.Id,
+            Label = address.Label,
+            Line1 = address.Line1,
+            Line2 = address.Line2,
+            City = address.City,
+            StateOrProvince = address.StateOrProvince,
+            PostalCode = address.PostalCode,
+            IsDefault = address.IsDefault
+        };
+    }
+
+    private static CustomerOrderDto ToDto(EcommerceOrder order, IReadOnlyDictionary<Guid, Store> storesById)
+    {
+        var store = order.StoreId.HasValue && storesById.TryGetValue(order.StoreId.Value, out var resolved)
+            ? resolved
+            : null;
+
+        return new CustomerOrderDto
+        {
+            Id = order.Id,
+            StoreId = order.StoreId,
+            StoreName = store?.Name ?? string.Empty,
+            StoreSubdomain = store?.Subdomain ?? string.Empty,
+            Status = order.Status.ToString(),
+            PaymentStatus = order.PaymentStatus.ToString(),
+            Total = order.Total,
+            CreatedAt = order.CreatedAt
+        };
+    }
+
+    private async Task<CustomerAuthResult> IssueSessionAsync(Customer customer, string? deviceFingerprint, CancellationToken cancellationToken)
+    {
+        var issued = await _refreshTokenService.IssueCustomerRefreshTokenAsync(customer.Id, deviceFingerprint, cancellationToken);
+
+        return new CustomerAuthResult
+        {
+            AccessToken = _tokenGenerator.GenerateCustomerAccessToken(customer.Id, customer.Email, customer.FullName),
+            RawRefreshToken = issued.RawToken,
+            Customer = ToDto(customer)
+        };
+    }
+
+    private static CustomerDto ToDto(Customer customer)
+    {
+        return new CustomerDto
+        {
+            Id = customer.Id,
+            Email = customer.Email,
+            FullName = customer.FullName,
+            Phone = customer.Phone
+        };
+    }
+
+    private static string NormalizeEmail(string? email)
+    {
+        return (email ?? string.Empty).Trim().ToLowerInvariant();
+    }
+
+    private static bool IsPasswordStrongEnough(string password)
+    {
+        return password.Length >= 8
+            && password.Any(char.IsLetter)
+            && password.Any(char.IsDigit);
+    }
+
+    private static string HashToken(string rawToken)
+    {
+        return Convert.ToHexString(
+            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawToken)));
+    }
+}

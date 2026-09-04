@@ -10,6 +10,7 @@ using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
@@ -202,6 +203,24 @@ public class StorefrontController : ControllerBase
         }
     }
 
+    /// <summary>
+    /// Resolves the authenticated customer identity from the request's bearer access
+    /// token (openspec add-customer-checkout-profile, task 1.3). Returns null for guest
+    /// checkout — the endpoint stays [AllowAnonymous] and the id is never read from the
+    /// request body. Only customer-subject tokens are honored (staff tokens ignored).
+    /// </summary>
+    private Guid? TryGetCustomerId()
+    {
+        if (User.FindFirst(CustomClaims.SubjectType)?.Value != CustomClaims.CustomerSubjectType)
+        {
+            return null;
+        }
+
+        return Guid.TryParse(User.FindFirst(CustomClaims.UserId)?.Value, out var customerId) && customerId != Guid.Empty
+            ? customerId
+            : null;
+    }
+
     private async Task<(Guid? StoreId, string? NormalizedSubdomain, ActionResult? Error)> ResolveRequiredStoreAsync(string? subdomain)
     {
         if (string.IsNullOrWhiteSpace(subdomain))
@@ -232,7 +251,11 @@ public class StorefrontController : ControllerBase
                 return error;
             }
 
-            var order = await _orderService.CreateOrderAsync(request, storeId!.Value, HttpContext.RequestAborted);
+            var order = await _orderService.CreateOrderAsync(
+                request,
+                storeId!.Value,
+                TryGetCustomerId(),
+                HttpContext.RequestAborted);
 
             var response = new AnonymousOrderResponseDto
             {

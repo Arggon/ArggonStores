@@ -61,6 +61,7 @@ public class IntegrationTestFactory : WebApplicationFactory<Program>
             services.AddScoped<ICategoryRepository, CategoryRepository>();
             services.AddScoped<ISaleRepository, SaleRepository>();
             services.AddScoped<IOrderRepository, OrderRepository>();
+            services.AddScoped<ICustomerRepository, CustomerRepository>();
             services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
             services.AddScoped<IStockMovementRepository, StockMovementRepository>();
             services.AddScoped<ICartRepository, CartRepository>();

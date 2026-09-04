@@ -44,7 +44,7 @@ public class OrderService : IOrderService
         _orderChangedPublisher = orderChangedPublisher;
     }
 
-    public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, Guid storeId, CancellationToken cancellationToken = default)
+    public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, Guid storeId, Guid? customerId = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(request.CustomerName))
         {
@@ -99,6 +99,15 @@ public class OrderService : IOrderService
             cart.TaxTotal,
             cart.Total,
             now);
+
+        // Customer linkage (openspec add-customer-checkout-profile): stamped from the
+        // controller's authenticated claims, never from client-supplied request data.
+        // Guest checkout (customerId null) is unchanged.
+        if (customerId.HasValue)
+        {
+            order.SetCustomer(customerId.Value);
+        }
+
         order.Items = cart.Items.Select(item => new EcommerceOrderItem(
             Guid.NewGuid(),
             item.ProductId,

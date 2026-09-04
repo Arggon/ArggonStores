@@ -50,7 +50,11 @@ public class AuthController : ControllerBase
         if (result == null)
             return Unauthorized(new { error = "Invalid refresh token" });
 
-        var user = await _userRepository.GetByIdAsync(result.Token.UserId);
+        // staff tokens always carry a UserId; customer tokens (group 2/3) have none
+        // and are rejected here until the customer refresh endpoint exists
+        var user = result.Token.UserId is { } userId
+            ? await _userRepository.GetByIdAsync(userId)
+            : null;
         if (user == null || !user.IsActive)
             return Unauthorized();
 

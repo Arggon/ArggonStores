@@ -18,6 +18,11 @@ public interface IStorefrontService
     Task<QueryResult<PublicCartDto>> GetCartAsync(Guid cartId, CancellationToken ct = default);
     /// <summary>Creates a new cart or updates an existing one. Uses <c>subdomain</c> to scope the store.</summary>
     Task<PublicCartDto> CreateOrUpdateCartAsync(CreateOrUpdateCartRequest request, string? subdomain = null, CancellationToken ct = default);
+    /// <summary>
+    /// Same upsert but carrying the customer's bearer token, so the API stamps the server
+    /// cart with the customer id (openspec add-customer-checkout-profile, design D3).
+    /// </summary>
+    Task<PublicCartDto> CreateOrUpdateCartAsCustomerAsync(CreateOrUpdateCartRequest request, string accessToken, string? subdomain = null, CancellationToken ct = default);
     /// <summary>Deletes a storefront cart by its ID.</summary>
     Task DeleteCartAsync(Guid cartId, string? subdomain = null, CancellationToken ct = default);
     /// <summary>Converts a cart into an order. Uses <c>subdomain</c> to scope the store.</summary>

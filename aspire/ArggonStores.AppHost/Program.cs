@@ -172,6 +172,14 @@ if (builder.Environment.EnvironmentName != "Development")
 {
     api.WithEnvironment("ASPNETCORE_URLS", "http://+:8080");
 }
+else
+{
+    // Dev-only: the API's hardened antiforgery default (Cookie.SecurePolicy = Always,
+    // see src/api/ArggonStores.Api/Program.cs) rejects every /api/account mutation over
+    // the HTTP-only local endpoint. Relax the cookie policy just for local development;
+    // production/deployed environments keep the secure default.
+    api.WithEnvironment("Antiforgery__CookieSecurePolicy", "None");
+}
 
 builder.AddAzureContainerAppEnvironment("aca-env");
 

@@ -1,0 +1,585 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Infrastructure.Data;
+using ArggonStores.Shared.Account;
+using ArggonStores.Shared.Auth;
+using ArggonStores.Shared.Products;
+using ArggonStores.Tests.Common;
+using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Hosting;
+using Microsoft.Extensions.Configuration;
+using Microsoft.EntityFrameworkCore;
+
+namespace ArggonStores.Tests.Controllers;
+
+/// <summary>
+/// Integration tests for the customer checkout/profile API surface (openspec change
+/// add-customer-checkout-profile, group 1): saved-address CRUD + one-default invariant,
+/// the customer-scoped cross-store order history and CustomerId stamping on checkout
+/// order creation (guest path unchanged).
+/// </summary>
+public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixture<CustomerCheckoutProfileTests>>, IAsyncLifetime
+{
+    private const string AntiforgeryHeader = "X-CSRF-TOKEN";
+    private const string StrongPassword = "Passw0rd1!";
+    private const string StaffUsername = "checkout-tests-staff";
+    private const string StaffPassword = "StaffPass123!";
+
+    private static readonly JsonSerializerOptions JsonOptions = new() { PropertyNameCaseInsensitive = true };
+
+    private static readonly Guid StoreId = Guid.Parse("c0000000-0000-0000-0000-000000000001");
+    private static readonly Guid OtherStoreId = Guid.Parse("c0000000-0000-0000-0000-000000000002");
+    private const string StoreSubdomain = "checkout-store";
+    private const string OtherStoreSubdomain = "other-checkout-store";
+    private static readonly Guid ProductMilkId = Guid.Parse("c0000000-0000-0000-0000-000000000003");
+    private static readonly Guid CategoryId = Guid.Parse("c0000000-0000-0000-0000-000000000004");
+
+    private readonly PostgreSqlDatabaseFixture<CustomerCheckoutProfileTests> _fixture;
+    private readonly WebApplicationFactory<Program> _factory;
+    private HttpClient _client = null!;
+
+    public CustomerCheckoutProfileTests(PostgreSqlDatabaseFixture<CustomerCheckoutProfileTests> fixture)
+    {
+        _fixture = fixture;
+        // Antiforgery cookies are Always-secure in every real environment; tests over
+        // plain HTTP override the policy (same test-side-only override as the
+        // AccountControllerTests factory).
+        _factory = CreateFactory();
+    }
+
+    private WebApplicationFactory<Program> CreateFactory()
+    {
+        // Antiforgery cookies are Always-secure in every real environment; tests over
+        // plain HTTP override the policy (same test-side-only override as the
+        // AccountControllerTests factory).
+        return new IntegrationTestFactory(_fixture.ConnectionString)
+            .WithWebHostBuilder(builder =>
+            {
+                builder.ConfigureAppConfiguration((_, config) =>
+                {
+                    config.AddInMemoryCollection(new Dictionary<string, string?>
+                    {
+                        ["Antiforgery:CookieSecurePolicy"] = "SameAsRequest"
+                    });
+                });
+            });
+    }
+
+    public async Task InitializeAsync()
+    {
+        _client = _factory.CreateClient();
+
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
+
+        if (!await context.Users.AnyAsync(u => u.Username == StaffUsername))
+        {
+            context.Users.Add(new User
+            {
+                Id = Guid.NewGuid(),
+                Username = StaffUsername,
+                PasswordHash = BCrypt.Net.BCrypt.HashPassword(StaffPassword),
+                FullName = "Staff Subject",
+                Role = UserRole.Cashier,
+                IsActive = true,
+                CreatedAt = DateTime.UtcNow
+            });
+            await context.SaveChangesAsync();
+        }
+    }
+
+    public async Task DisposeAsync()
+    {
+        _client.Dispose();
+        await _factory.DisposeAsync();
+    }
+
+    // ── 1.1 address CRUD + one-default invariant ──
+
+    [Fact]
+    public async Task AddressCrud_CreateUpdateListDelete_Succeeds()
+    {
+        var auth = await RegisterAsync($"addr_{Guid.NewGuid():N}@test.com");
+
+        // create
+        var create = new HttpRequestMessage(HttpMethod.Post, "/api/account/addresses")
+        {
+            Content = JsonContent.Create(new CustomerAddressRequest
+            {
+                Label = "Home",
+                Line1 = "Calle Falsa 123",
+                City = "Springfield",
+                StateOrProvince = "BSAS"
+            })
+        };
+        Authorize(create, auth.AccessToken);
+        var createResponse = await SendWithFreshAntiforgeryTokenAsync(create, auth.AccessToken);
+        var createBody = await createResponse.Content.ReadAsStringAsync();
+        Assert.True(createResponse.StatusCode == HttpStatusCode.Created, $"POST addresses → {createResponse.StatusCode}: {createBody}");
+        var created = await createResponse.Content.ReadFromJsonAsync<CustomerAddressDto>(JsonOptions);
+        Assert.NotNull(created);
+        Assert.True(created.IsDefault); // first address always becomes default
+
+        // update
+        var update = new HttpRequestMessage(HttpMethod.Put, $"/api/account/addresses/{created.Id}")
+        {
+            Content = JsonContent.Create(new CustomerAddressRequest
+            {
+                Label = "Home (edited)",
+                Line1 = "Calle Verdadera 456",
+                Line2 = "Piso 2",
+                City = "Springfield",
+                StateOrProvince = "BSAS",
+                PostalCode = "1234"
+            })
+        };
+        Authorize(update, auth.AccessToken);
+        var updateResponse = await SendWithFreshAntiforgeryTokenAsync(update, auth.AccessToken);
+        var updateBody = await updateResponse.Content.ReadAsStringAsync();
+        Assert.True(updateResponse.StatusCode == HttpStatusCode.OK, $"PUT addresses → {updateResponse.StatusCode}: {updateBody}");
+        var updated = await updateResponse.Content.ReadFromJsonAsync<CustomerAddressDto>(JsonOptions);
+        Assert.Equal("Home (edited)", updated!.Label);
+        Assert.Equal("Piso 2", updated.Line2);
+        Assert.Equal("1234", updated.PostalCode);
+
+        // list
+        var listResponse = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/addresses", auth.AccessToken);
+        listResponse.EnsureSuccessStatusCode();
+        var list = await listResponse.Content.ReadFromJsonAsync<List<CustomerAddressDto>>(JsonOptions);
+        Assert.Single(list!);
+        Assert.Equal(created.Id, list[0].Id);
+
+        // delete
+        var delete = new HttpRequestMessage(HttpMethod.Delete, $"/api/account/addresses/{created.Id}");
+        Authorize(delete, auth.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, (await SendWithFreshAntiforgeryTokenAsync(delete, auth.AccessToken)).StatusCode);
+
+        var listAfterDelete = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/addresses", auth.AccessToken);
+        var empty = await listAfterDelete.Content.ReadFromJsonAsync<List<CustomerAddressDto>>(JsonOptions);
+        Assert.Empty(empty!);
+
+        // deleting an unknown address is a 404
+        var deleteUnknown = new HttpRequestMessage(HttpMethod.Delete, $"/api/account/addresses/{Guid.NewGuid()}");
+        Authorize(deleteUnknown, auth.AccessToken);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendWithFreshAntiforgeryTokenAsync(deleteUnknown, auth.AccessToken)).StatusCode);
+    }
+
+    [Fact]
+    public async Task SetDefault_ClearsPreviousDefault()
+    {
+        var auth = await RegisterAsync($"default_{Guid.NewGuid():N}@test.com");
+
+        var first = await CreateAddressAsync(auth.AccessToken, "First", "Line 1", isDefault: true);
+        var second = await CreateAddressAsync(auth.AccessToken, "Second", "Line 2", isDefault: true);
+
+        // creating the second as default must have cleared the first
+        var list = await ListAddressesAsync(auth.AccessToken);
+        Assert.Equal(2, list.Count);
+        Assert.False(list.Single(a => a.Id == first.Id).IsDefault);
+        Assert.True(list.Single(a => a.Id == second.Id).IsDefault);
+
+        // the explicit set-default endpoint moves the default back to the first
+        var setDefault = new HttpRequestMessage(HttpMethod.Put, $"/api/account/addresses/{first.Id}/default");
+        Authorize(setDefault, auth.AccessToken);
+        var response = await SendWithFreshAntiforgeryTokenAsync(setDefault, auth.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var after = await ListAddressesAsync(auth.AccessToken);
+        Assert.True(after.Single(a => a.Id == first.Id).IsDefault);
+        Assert.False(after.Single(a => a.Id == second.Id).IsDefault);
+
+        // set-default with an unknown address is a 404, never corrupts the invariant
+        var unknown = new HttpRequestMessage(HttpMethod.Put, $"/api/account/addresses/{Guid.NewGuid()}/default");
+        Authorize(unknown, auth.AccessToken);
+        Assert.Equal(HttpStatusCode.NotFound, (await SendWithFreshAntiforgeryTokenAsync(unknown, auth.AccessToken)).StatusCode);
+        var stillOne = await ListAddressesAsync(auth.AccessToken);
+        Assert.Single(stillOne, a => a.IsDefault);
+    }
+
+    [Fact]
+    public async Task AddressEndpoints_RequireCustomerSession()
+    {
+        // anonymous → 401
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/account/addresses")).StatusCode);
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.GetAsync("/api/account/orders")).StatusCode);
+
+        var auth = await RegisterAsync($"noauth_{Guid.NewGuid():N}@test.com");
+
+        // no antiforgery token on a mutation → 400
+        var noAf = new HttpRequestMessage(HttpMethod.Post, "/api/account/addresses")
+        {
+            Content = JsonContent.Create(new CustomerAddressRequest { Label = "X", Line1 = "Y", City = "Z", StateOrProvince = "W" })
+        };
+        noAf.Headers.Authorization = new("Bearer", auth.AccessToken);
+        Assert.Equal(HttpStatusCode.BadRequest, (await _client.SendAsync(noAf)).StatusCode);
+
+        // a staff token must NOT satisfy the Customer policy → 403
+        var staffToken = await LoginStaffAsync();
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAuthorizedAsync(HttpMethod.Get, "/api/account/addresses", staffToken)).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await SendAuthorizedAsync(HttpMethod.Get, "/api/account/orders", staffToken)).StatusCode);
+    }
+
+    // ── 1.2 customer-scoped, paginated order history ──
+
+    [Fact]
+    public async Task Orders_ReturnsOnlySessionCustomerOrders_WithStoreIdentity_AndClaimedGuestOrder()
+    {
+        var email = $"orders_{Guid.NewGuid():N}@test.com";
+        var now = DateTime.UtcNow;
+
+        // One unclaimed guest order with this email (claimed at registration), plus a
+        // second order in another vendor store already linked to the customer (as if
+        // placed authenticated); plus one order of ANOTHER customer that must never leak.
+        Guid customerAndStoreOrderId;
+        await using (var context = _fixture.CreateContext())
+        {
+            await SeedStoresAsync(context);
+            var claimed = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null, "Guest Snapshot", email, null,
+                FulfillmentMethod.Delivery, "Line1", null, "City", "State", null, null, 1m, 0.1m, 1.1m, now);
+            var stranger = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null, "Stranger", "stranger@test.com", null,
+                FulfillmentMethod.Pickup, null, null, null, null, null, null, 3m, 0.3m, 3.3m, now);
+            await context.EcommerceOrders.AddRangeAsync(claimed, stranger);
+            await context.SaveChangesAsync();
+        }
+
+        var auth = await RegisterAsync(email); // registration claims the matching guest order
+
+        await using (var context = _fixture.CreateContext())
+        {
+            var customerId = await context.Customers.AsNoTracking()
+                .Where(c => c.Email == email)
+                .Select(c => c.Id)
+                .SingleAsync();
+            var otherStoreOrder = new EcommerceOrder(Guid.NewGuid(), OtherStoreId, Guid.NewGuid(), null, "Guest Snapshot 2", email, null,
+                FulfillmentMethod.Pickup, null, null, null, null, null, null, 2m, 0.2m, 2.2m, now.AddMinutes(-1));
+            otherStoreOrder.SetCustomer(customerId);
+            await context.EcommerceOrders.AddAsync(otherStoreOrder);
+            await context.SaveChangesAsync();
+            customerAndStoreOrderId = otherStoreOrder.Id;
+        }
+
+        var response = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/orders", auth.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var page = await response.Content.ReadFromJsonAsync<PaginatedResponse<CustomerOrderDto>>(JsonOptions);
+        Assert.NotNull(page);
+        Assert.Equal(2, page.TotalCount);
+        Assert.Equal(2, page.Items.Count);
+
+        // store identity is present and correct per row (cross-store grouping, spec
+        // customer-profile-pages); the stranger's order is not included.
+        var storeRows = page.Items.Where(o => o.StoreSubdomain == StoreSubdomain).ToList();
+        var otherRows = page.Items.Where(o => o.StoreSubdomain == OtherStoreSubdomain).ToList();
+        Assert.Single(storeRows);
+        Assert.Single(otherRows);
+        Assert.Equal("Checkout Store", storeRows[0].StoreName);
+        Assert.Equal("Other Checkout Store", otherRows[0].StoreName);
+        // the stranger's order (total 3.30) is never included
+        Assert.All(page.Items, o => Assert.NotEqual(3.3m, o.Total));
+        Assert.Contains(customerAndStoreOrderId, page.Items.Select(o => o.Id));
+    }
+
+    [Fact]
+    public async Task Orders_Pagination_Works()
+    {
+        var email = $"paging_{Guid.NewGuid():N}@test.com";
+        var customer = new Customer(Guid.NewGuid(), email, BCrypt.Net.BCrypt.HashPassword(StrongPassword), "Paging Customer");
+        var now = DateTime.UtcNow;
+
+        await using (var context = _fixture.CreateContext())
+        {
+            await SeedStoresAsync(context);
+            await context.Customers.AddAsync(customer);
+            for (var i = 0; i < 3; i++)
+            {
+                var order = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null, "Paging Customer", email, null,
+                    FulfillmentMethod.Pickup, null, null, null, null, null, null, 1m, 0.1m, 1.1m, now.AddMinutes(-i));
+                order.SetCustomer(customer.Id);
+                await context.EcommerceOrders.AddAsync(order);
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        var auth = await LoginAsync(email);
+
+        var page1Response = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/orders?page=1&pageSize=2", auth.AccessToken);
+        var page1 = await page1Response.Content.ReadFromJsonAsync<PaginatedResponse<CustomerOrderDto>>(JsonOptions);
+        Assert.NotNull(page1);
+        Assert.Equal(1, page1.Page);
+        Assert.Equal(2, page1.PageSize);
+        Assert.Equal(3, page1.TotalCount);
+        Assert.Equal(2, page1.TotalPages);
+        Assert.Equal(2, page1.Items.Count);
+
+        var page2Response = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/orders?page=2&pageSize=2", auth.AccessToken);
+        var page2 = await page2Response.Content.ReadFromJsonAsync<PaginatedResponse<CustomerOrderDto>>(JsonOptions);
+        Assert.NotNull(page2);
+        Assert.Single(page2.Items);
+        Assert.NotEqual(page1.Items[0].Id, page2.Items[0].Id);
+        Assert.All(page1.Items, o => Assert.Equal(StoreSubdomain, o.StoreSubdomain));
+    }
+
+    // ── 1.3 checkout stamps CustomerId; guest path unchanged ──
+
+    [Fact]
+    public async Task Checkout_WithCustomerToken_StampsCustomerId_WithRequestSnapshot()
+    {
+        var auth = await RegisterAsync($"checkout_{Guid.NewGuid():N}@test.com");
+        await using (var context = _fixture.CreateContext())
+        {
+            await SeedCheckoutCatalogAsync(context);
+        }
+
+        var cartId = await CreateCartAsync();
+
+        var orderRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/orders?subdomain={StoreSubdomain}")
+        {
+            Content = JsonContent.Create(new CreateOrderRequest
+            {
+                CartId = cartId,
+                CustomerName = "Snapshot Name",
+                CustomerEmail = "snapshot@test.com",
+                CustomerPhone = "+5491100000001",
+                FulfillmentMethod = "Delivery",
+                ShippingAddressLine1 = "Saved Line 1",
+                City = "Saved City",
+                StateOrProvince = "Saved State"
+            })
+        };
+        orderRequest.Headers.Authorization = new("Bearer", auth.AccessToken);
+        var response = await _client.SendAsync(orderRequest);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        // CustomerId comes from the session (not from the request body), while the
+        // customer data snapshot comes from the (possibly edited) request values.
+        await using var verification = _fixture.CreateContext();
+        var order = await verification.EcommerceOrders.AsNoTracking()
+            .SingleAsync(o => o.CustomerName == "Snapshot Name");
+        Assert.Equal(auth.Customer.Id, order.CustomerId);
+        Assert.Equal("snapshot@test.com", order.CustomerEmail);
+        Assert.Equal("Saved Line 1", order.ShippingAddressLine1);
+    }
+
+    [Fact]
+    public async Task GuestCheckout_LeavesCustomerIdNull()
+    {
+        await using (var context = _fixture.CreateContext())
+        {
+            await SeedCheckoutCatalogAsync(context);
+        }
+
+        var cartId = await CreateCartAsync();
+
+        var response = await _client.PostAsJsonAsync(
+            $"/api/storefront/orders?subdomain={StoreSubdomain}",
+            new CreateOrderRequest
+            {
+                CartId = cartId,
+                CustomerName = "Guest Name",
+                CustomerEmail = "guest@test.com",
+                FulfillmentMethod = "Pickup"
+            });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        await using var verification = _fixture.CreateContext();
+        var order = await verification.EcommerceOrders.AsNoTracking()
+            .SingleAsync(o => o.CustomerEmail == "guest@test.com");
+        Assert.Null(order.CustomerId);
+    }
+
+    // ── helpers ──
+
+    private static void Authorize(HttpRequestMessage request, string bearerToken)
+    {
+        request.Headers.Authorization = new("Bearer", bearerToken);
+        request.Headers.Add(AntiforgeryHeader, "pending"); // replaced per-send
+    }
+
+    private async Task<CustomerAuthResponse> RegisterAsync(string email)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/account/register")
+        {
+            Content = JsonContent.Create(new CustomerRegisterRequest
+            {
+                Email = email,
+                Password = StrongPassword,
+                FullName = "Test Customer"
+            })
+        };
+        Authorize(request, string.Empty);
+        var response = await SendWithFreshAntiforgeryTokenAsync(request);
+        response.EnsureSuccessStatusCode();
+        var auth = await response.Content.ReadFromJsonAsync<CustomerAuthResponse>();
+        Assert.NotNull(auth);
+        return auth;
+    }
+
+    private async Task<CustomerAuthResponse> LoginAsync(string email)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/account/login")
+        {
+            Content = JsonContent.Create(new CustomerLoginRequest { Email = email, Password = StrongPassword })
+        };
+        Authorize(request, string.Empty);
+        var response = await SendWithFreshAntiforgeryTokenAsync(request);
+        response.EnsureSuccessStatusCode();
+        var auth = await response.Content.ReadFromJsonAsync<CustomerAuthResponse>();
+        Assert.NotNull(auth);
+        return auth;
+    }
+
+    private async Task<HttpResponseMessage> SendWithFreshAntiforgeryTokenAsync(HttpRequestMessage request, string? bearerToken = null)
+    {
+        var token = await GetAntiforgeryTokenAsync(bearerToken);
+        request.Headers.Remove(AntiforgeryHeader);
+        request.Headers.Add(AntiforgeryHeader, token);
+        return await _client.SendAsync(request);
+    }
+
+    private async Task<string> GetAntiforgeryTokenAsync(string? bearerToken = null)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Get, "/api/account/antiforgery/token");
+        if (!string.IsNullOrEmpty(bearerToken))
+        {
+            // The antiforgery token is bound to the authenticated user, so mutations sent
+            // with a customer bearer token need a token fetched under the same identity.
+            request.Headers.Authorization = new("Bearer", bearerToken);
+        }
+
+        var response = await _client.SendAsync(request);
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<AntiforgeryTokenResponse>();
+        Assert.NotNull(body);
+        return body.Token;
+    }
+
+    private async Task<HttpResponseMessage> SendAuthorizedAsync(HttpMethod method, string url, string bearerToken)
+    {
+        using var request = new HttpRequestMessage(method, url);
+        request.Headers.Authorization = new("Bearer", bearerToken);
+        return await _client.SendAsync(request);
+    }
+
+    private async Task<CustomerAddressDto> CreateAddressAsync(string bearerToken, string label, string line1, bool isDefault)
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/account/addresses")
+        {
+            Content = JsonContent.Create(new CustomerAddressRequest
+            {
+                Label = label,
+                Line1 = line1,
+                City = "Springfield",
+                StateOrProvince = "BSAS",
+                IsDefault = isDefault
+            })
+        };
+        Authorize(request, bearerToken);
+        var response = await SendWithFreshAntiforgeryTokenAsync(request, bearerToken);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var dto = await response.Content.ReadFromJsonAsync<CustomerAddressDto>(JsonOptions);
+        Assert.NotNull(dto);
+        return dto;
+    }
+
+    private async Task<List<CustomerAddressDto>> ListAddressesAsync(string bearerToken)
+    {
+        var response = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/addresses", bearerToken);
+        response.EnsureSuccessStatusCode();
+        return await response.Content.ReadFromJsonAsync<List<CustomerAddressDto>>(JsonOptions) ?? [];
+    }
+
+    private async Task<string> LoginStaffAsync()
+    {
+        var response = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+        {
+            Username = StaffUsername,
+            Password = StaffPassword
+        });
+        response.EnsureSuccessStatusCode();
+        var body = await response.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(body);
+        return body.AccessToken;
+    }
+
+    private static async Task SeedStoresAsync(PosDbContext context)
+    {
+        var now = DateTime.UtcNow;
+        if (!await context.Stores.AnyAsync(s => s.Id == StoreId))
+        {
+            await context.Stores.AddAsync(new Store(StoreId, "Checkout Store", "1 Main St", null, null, null, null, null, null, StoreSubdomain, now));
+        }
+
+        if (!await context.Stores.AnyAsync(s => s.Id == OtherStoreId))
+        {
+            await context.Stores.AddAsync(new Store(OtherStoreId, "Other Checkout Store", "2 Main St", null, null, null, null, null, null, OtherStoreSubdomain, now));
+        }
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task SeedCheckoutCatalogAsync(PosDbContext context)
+    {
+        var now = DateTime.UtcNow;
+        await SeedStoresAsync(context);
+
+        if (!await context.Categories.AnyAsync(c => c.Id == CategoryId))
+        {
+            await context.Categories.AddAsync(new Category { Id = CategoryId, Name = "Dairy" });
+        }
+
+        if (!await context.Products.AnyAsync(p => p.Id == ProductMilkId))
+        {
+            await context.Products.AddAsync(new Product(ProductMilkId, "7891234567890", "Whole Milk 1L", null, UnitType.Unit, 0.10m, CategoryId, now, true));
+        }
+
+        if (!await context.StoreProducts.AnyAsync(sp => sp.StoreId == StoreId && sp.ProductId == ProductMilkId))
+        {
+            await context.StoreProducts.AddAsync(new StoreProduct
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductMilkId,
+                AddedAt = now,
+                IsActive = true
+            });
+        }
+
+        if (!await context.StoreInventories.AnyAsync(si => si.StoreId == StoreId && si.ProductId == ProductMilkId))
+        {
+            await context.StoreInventories.AddAsync(new StoreInventory(Guid.NewGuid(), StoreId, ProductMilkId, 100m, 10, now));
+        }
+
+        if (!await context.StoreProductPrices.AnyAsync(p => p.StoreId == StoreId && p.ProductId == ProductMilkId))
+        {
+            await context.StoreProductPrices.AddAsync(new StoreProductPrice
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreId,
+                ProductId = ProductMilkId,
+                Price = 3.99m,
+                UpdatedAt = now
+            });
+        }
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<Guid> CreateCartAsync()
+    {
+        var response = await _client.PostAsJsonAsync(
+            $"/api/storefront/carts?subdomain={StoreSubdomain}",
+            new CreateOrUpdateCartRequest
+            {
+                Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
+            });
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var cart = await response.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
+        Assert.NotNull(cart);
+        return cart.Id;
+    }
+}

@@ -34,4 +34,12 @@ public static class AppRoutes
     /// <summary>Individual marketplace store page.</summary>
     public static string MarketplaceStoreDetail(string subdomain) =>
         $"{MarketplaceStores}/{subdomain}";
+
+    /// <summary>Accounts-host sign-in page (customer/shopper accounts, task 3.4). Consumers: Pages/Account/AccountLogin.razor route.</summary>
+
+    /// <summary>"My profile" page (customer/shopper accounts, tasks 3.1/3.2).</summary>
+    public const string AccountProfile = "account/profile";
+
+    /// <summary>"My orders" page (customer/shopper accounts, task 3.3).</summary>
+    public const string AccountOrders = "account/orders";
 }

@@ -1,0 +1,114 @@
+@page "/account/orders"
+@layout Layouts.PublicLayout
+@using ArggonStores.Shared.Account
+@using ArggonStores.Web.Services.Abstractions
+@inject ICustomerAccountClient AccountClient
+@inject ICustomerSessionState CustomerSession
+
+<CustomerAuthGate>
+    <div class="mx-auto flex max-w-3xl flex-col gap-4 p-6" data-testid="account-orders-page">
+        <header>
+            <h1 class="font-headline text-3xl font-bold tracking-tight text-on-surface">Mis pedidos</h1>
+            <p class="mt-1 text-sm text-on-surface-variant">Tu historial en todas las tiendas.</p>
+        </header>
+
+        @if (isLoading && orders.Count == 0)
+        {
+            <p data-testid="orders-loading" class="text-sm text-on-surface-variant">Cargando pedidos...</p>
+        }
+        else if (orders.Count == 0)
+        {
+            <p data-testid="orders-empty" class="rounded-2xl bg-surface-container-low px-4 py-6 text-sm text-on-surface-variant">
+                Todavía no tienes pedidos. ¡Explora las tiendas del marketplace!
+            </p>
+        }
+        else
+        {
+            <ul class="flex flex-col gap-2">
+                @foreach (var order in orders)
+                {
+                    <li data-testid="order-row-@order.Id"
+                        class="flex flex-wrap items-center gap-3 rounded-2xl border border-outline-variant bg-surface-container-lowest px-4 py-3 shadow-sm">
+                        <div class="min-w-0 flex-1">
+                            <span class="block text-sm font-semibold text-on-surface">
+                                Pedido @order.Id.ToString("N")[..8].ToUpperInvariant()
+                            </span>
+                            <span class="block text-xs text-on-surface-variant">
+                                @order.StoreName @StoreSuffix(order)
+                                · @order.CreatedAt.ToString("dd MMM yyyy")
+                            </span>
+                        </div>
+                        <span data-testid="order-status-@order.Id"
+                              class="rounded-full bg-primary/10 px-2.5 py-1 text-xs font-medium text-primary">@order.Status</span>
+                        <span class="text-sm font-bold text-on-surface">@order.Total.ToString("N2")</span>
+                    </li>
+                }
+            </ul>
+
+            @if (orders.Count < totalCount)
+            {
+                <button type="button" data-testid="orders-load-more" @onclick="LoadMoreAsync" disabled="@isLoading"
+                        class="self-center rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-200 hover:scale-[1.03] disabled:opacity-60"
+                        style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                    @(isLoading ? "Cargando..." : "Cargar más")
+                </button>
+            }
+        }
+
+        @if (!string.IsNullOrEmpty(loadError))
+        {
+            <p data-testid="orders-error" class="rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@loadError</p>
+        }
+    </div>
+</CustomerAuthGate>
+
+@code {
+    private const int PageSize = 10;
+
+    private static string StoreSuffix(CustomerOrderDto order)
+        => string.IsNullOrEmpty(order.StoreSubdomain) ? "" : $"({order.StoreSubdomain})";
+
+    private readonly List<CustomerOrderDto> orders = [];
+    private int totalCount;
+    private int currentPage;
+    private bool isLoading = true;
+    private string? loadError;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Guests only ever see the auth gate; do not hit the API on their behalf.
+        if (!CustomerSession.IsAuthenticated)
+            return;
+
+        await LoadFirstPageAsync();
+    }
+
+    private async Task LoadFirstPageAsync()
+    {
+        orders.Clear();
+        await LoadPageAsync(1);
+    }
+
+    private async Task LoadMoreAsync() => await LoadPageAsync(currentPage + 1);
+
+    private async Task LoadPageAsync(int page)
+    {
+        isLoading = true;
+        loadError = null;
+        try
+        {
+            var response = await AccountClient.GetOrdersAsync(page, PageSize);
+            orders.AddRange(response.Items);
+            totalCount = response.TotalCount;
+            currentPage = page;
+        }
+        catch (Exception)
+        {
+            loadError = "No se pudieron cargar los pedidos.";
+        }
+        finally
+        {
+            isLoading = false;
+        }
+    }
+}

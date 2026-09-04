@@ -16,6 +16,8 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using ArggonStores.Api.HealthChecks;
+using ArggonStores.Api.Auth;
+using ArggonStores.Api.Controllers;
 using ArggonStores.Api.Hubs;
 using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Observability;
@@ -27,6 +29,8 @@ using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Extensions;
 using MercadoPago.Config;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
@@ -65,6 +69,28 @@ builder.Services.AddControllers()
 
 builder.Services.AddSignalR();
 
+// ── Customer session (design D3/D4/D5) ──
+builder.Services.Configure<CustomerSessionCookieOptions>(
+    builder.Configuration.GetSection(CustomerSessionCookieOptions.SectionName));
+
+// Antiforgery for /api/account mutations: double-submit cookie + X-CSRF-TOKEN header
+// fetched by the WASM client from GET /api/account/antiforgery/token.
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = AccountController.AntiforgeryHeaderName;
+    options.Cookie.Name = "arggonstores.antiforgery";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    // Always secure in every real environment; tests over plain HTTP override this
+    // through configuration (Antiforgery:CookieSecurePolicy), test-side only.
+    options.Cookie.SecurePolicy = builder.Configuration.GetValue("Antiforgery:CookieSecurePolicy", CookieSecurePolicy.Always);
+});
+// NOTE: the framework binds antiforgery tokens to the authenticated user's
+// NameIdentifier claim. The WASM client must therefore fetch the token from
+// GET /api/account/antiforgery/token *with its Authorization header* when calling
+// customer-authenticated mutations (login/register/reset fetch anonymously).
+
+
 builder.Services.AddHttpLogging(_ => { });
 
 builder.Services.AddCors(options =>
@@ -74,9 +100,13 @@ builder.Services.AddCors(options =>
         var corsSection = builder.Configuration.GetSection("Cors");
         var allowAnyOrigin = corsSection.GetValue<bool>("AllowAnyOrigin");
 
+        // AllowCredentials is required: the storefront WASM origins are cross-origin to
+        // the API and the customer session cookie/antiforgery cookie must flow on XHR.
+        // AllowAnyOrigin cannot be combined with AllowCredentials, so dev "any origin"
+        // mode echoes the request origin instead.
         if (allowAnyOrigin && (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")))
         {
-            policy.AllowAnyOrigin();
+            policy.SetIsOriginAllowed(_ => true).AllowCredentials();
         }
         else
         {
@@ -92,7 +122,7 @@ builder.Services.AddCors(options =>
             }
             else
             {
-                policy.WithOrigins(allowedOrigins);
+                policy.WithOrigins(allowedOrigins).AllowCredentials();
             }
         }
         policy.AllowAnyHeader().AllowAnyMethod();
@@ -116,6 +146,11 @@ builder.Services.AddRateLimiter(options =>
 
     options.AddPolicy("CartPolicy", context =>
         CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Cart", 60, 15));
+
+    // Generous budget for authenticated customer API usage (address book, orders):
+    // protects the endpoints from runaway clients without disturbing normal shoppers.
+    options.AddPolicy("AuthenticatedApiPolicy", context =>
+        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "AuthenticatedApi", 100, 15));
 
     options.OnRejected = async (context, cancellationToken) =>
     {
@@ -311,7 +346,22 @@ else
 }
 
 builder.Services.AddMemoryCache();
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    // Customer subject (design D6): the JWT SubjectType claim issued by
+    // JwtTokenGenerator.GenerateCustomerAccessToken. Applied to /api/account endpoints
+    // that require an authenticated customer.
+    options.AddPolicy("Customer", policy => policy.RequireClaim(CustomClaims.SubjectType, CustomClaims.CustomerSubjectType));
+
+    // Bare [Authorize] (staff controllers) must reject customer-subject tokens: a customer
+    // JWT has no Role claim, so role-checked endpoints already fail; this extends the
+    // protection to endpoints that only require authentication. Staff tokens carry no
+    // SubjectType claim and are unaffected.
+    options.DefaultPolicy = new AuthorizationPolicyBuilder(JwtBearerDefaults.AuthenticationScheme)
+        .RequireAuthenticatedUser()
+        .RequireAssertion(ctx => ctx.User.FindFirst(CustomClaims.SubjectType)?.Value != CustomClaims.CustomerSubjectType)
+        .Build();
+});
 
 builder.Services.AddHostedService<RefreshTokenCleanupService>();
 

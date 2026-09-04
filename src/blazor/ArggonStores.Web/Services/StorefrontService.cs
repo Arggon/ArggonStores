@@ -73,6 +73,14 @@ public class StorefrontService : IStorefrontService
         return _apiClient.PublicPostAsync<PublicCartDto>("/api/storefront/carts" + query, request, ct);
     }
 
+    public Task<PublicCartDto> CreateOrUpdateCartAsCustomerAsync(CreateOrUpdateCartRequest request, string accessToken, string? subdomain = null, CancellationToken ct = default)
+    {
+        _cache.InvalidateByPrefix("cart");
+        var query = !string.IsNullOrEmpty(subdomain) ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
+        var headers = new Dictionary<string, string> { ["Authorization"] = $"Bearer {accessToken}" };
+        return _apiClient.PublicPostWithHeadersAsync<PublicCartDto>("/api/storefront/carts" + query, request, headers, ct);
+    }
+
     public Task DeleteCartAsync(Guid cartId, string? subdomain = null, CancellationToken ct = default)
     {
         _cache.Remove(QueryKeys.Cart(cartId));
