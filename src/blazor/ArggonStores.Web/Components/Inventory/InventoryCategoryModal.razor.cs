@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Logging;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Products;
 
@@ -8,6 +9,7 @@ namespace ArggonStores.Web.Components.Inventory;
 public partial class InventoryCategoryModal : ComponentBase
 {
     [Inject] private ICategoryService CategoryService { get; set; } = default!;
+    [Inject] private ILogger<InventoryCategoryModal> Logger { get; set; } = default!;
 
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public List<CategoryListDto> Categories { get; set; } = new();
@@ -35,9 +37,9 @@ public partial class InventoryCategoryModal : ComponentBase
             newCategoryName = "";
             await OnSuccess.InvokeAsync();
         }
-        catch
+        catch (Exception ex)
         {
-            // Error handled by parent
+            Logger.LogWarning(ex, "Failed to create category {CategoryName}", newCategoryName);
         }
     }
 
@@ -59,9 +61,9 @@ public partial class InventoryCategoryModal : ComponentBase
                     await OnSuccess.InvokeAsync();
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Error handled by parent
+                Logger.LogWarning(ex, "Failed to update category {CategoryId}", editingCategoryId);
             }
             finally
             {
@@ -89,9 +91,9 @@ public partial class InventoryCategoryModal : ComponentBase
             await CategoryService.DeleteCategoryAsync(id);
             await OnSuccess.InvokeAsync();
         }
-        catch
+        catch (Exception ex)
         {
-            // Error handled by parent
+            Logger.LogWarning(ex, "Failed to delete category {CategoryId}", id);
         }
     }
 }

@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using ArggonStores.Shared.Auth;
 using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -16,6 +17,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     private readonly IBroadcastChannelService _broadcastChannel;
     private readonly NavigationManager _navigation;
     private readonly IQueryCacheService _queryCache;
+    private readonly ILogger<AuthState> _logger;
     private Timer? _refreshTimer;
     private Action<string>? _onBroadcastMessage;
     private static readonly JsonWebTokenHandler _jwtHandler = new();
@@ -28,7 +30,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     public event Action? OnChange;
     public event Action? OnRefreshNeeded;
 
-    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, ITokenManager tokenManager, IBroadcastChannelService broadcastChannel, NavigationManager navigation, IQueryCacheService queryCache)
+    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, ITokenManager tokenManager, IBroadcastChannelService broadcastChannel, NavigationManager navigation, IQueryCacheService queryCache, ILogger<AuthState> logger)
     {
         _jsRuntime = jsRuntime;
         _httpClient = httpClient;
@@ -36,6 +38,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         _broadcastChannel = broadcastChannel;
         _navigation = navigation;
         _queryCache = queryCache;
+        _logger = logger;
     }
 
     /// <inheritdoc cref="IAuthStateTokenMutator" />
@@ -106,7 +109,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                 catch (Exception ex)
                 {
                     _initialized = false;
-                    Console.WriteLine($"AUTH: refresh failed: {ex.Message}");
+                    _logger.LogWarning(ex, "Token refresh failed during initialization");
                     await ClearRefreshTokenAsync();
                     _navigation.NavigateTo(AppRoutes.Login);
                     return;
@@ -116,7 +119,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         catch (Exception ex)
         {
             _initialized = false;
-            Console.WriteLine($"AUTH: init failed: {ex.Message}");
+            _logger.LogWarning(ex, "Auth initialization failed");
         }
     }
 
@@ -150,8 +153,11 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                 await _httpClient.SendAsync(request);
             }
         }
-        catch
+        catch (Exception ex)
         {
+            // Swallow deliberately: logout must always complete locally even if the
+            // server call fails; session state is cleared below regardless.
+            _logger.LogWarning(ex, "Server-side logout call failed; continuing local logout");
         }
 
         _queryCache.ClearAll();
@@ -249,8 +255,11 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            // Deliberate swallow: token parse failures fall back to the default 6-hour
+            // refresh delay — the token may simply be unreadable/expired locally.
+            _logger.LogWarning(ex, "Could not compute refresh delay from access token; using default delay");
         }
 
         return TimeSpan.FromHours(6);

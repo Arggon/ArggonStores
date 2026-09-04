@@ -187,6 +187,10 @@
                 await JSRuntime.InvokeVoidAsync("window.publicHeaderScroll.detach");
                 await _jsModule.DisposeAsync();
             }
+            // JSDisconnectedException during dispose is expected when the circuit/WASM
+            // runtime tears down mid-call. Official guidance sanctions swallowing it
+            // silently to avoid teardown log noise:
+            // https://learn.microsoft.com/en-us/aspnet/core/blazor/javascript-interoperability/call-javascript-from-dotnet
             catch (JSDisconnectedException) { }
         }
     }

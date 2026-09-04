@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.JSInterop;
+using Microsoft.Extensions.Logging;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Store;
@@ -14,6 +15,9 @@ public partial class StorefrontCatalog : ComponentBase, IDisposable
 
     [Inject]
     private IStorefrontCartState CartState { get; set; } = default!;
+
+    [Inject]
+    private ILogger<StorefrontCatalog> Logger { get; set; } = default!;
 
     [Parameter]
     public PublicStoreDto? Store { get; set; }
@@ -62,8 +66,9 @@ public partial class StorefrontCatalog : ComponentBase, IDisposable
                 totalPages = productResponse.Data.TotalPages;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.LogError(ex, "Failed to load products for storefront {Subdomain} at page {Page}", Subdomain, currentPage);
             productsLoadError = "No se pudieron cargar los productos. Intenta de nuevo más tarde.";
         }
         finally
@@ -156,6 +161,9 @@ public partial class StorefrontCatalog : ComponentBase, IDisposable
         }
         catch
         {
+            // Deliberate swallow: the alert() is a placeholder for the not-yet-implemented
+            // checkout flow; JS interop failures here are expected on teardown and carry
+            // no recoverable state (see ASP.NET Core guidance on JS interop failures).
         }
     }
 

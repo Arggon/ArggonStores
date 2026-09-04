@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop.Infrastructure;
 
 namespace ArggonStores.Web.Tests.Services;
@@ -26,7 +28,7 @@ public class BarcodeScanServiceTest
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<CancellationToken>(), It.IsAny<object?[]?>()))
             .ReturnsAsync(_module.Object);
 
-        _service = new BarcodeScanService(_jsRuntime.Object, _authState.Object, _navigation.Object);
+        _service = new BarcodeScanService(_jsRuntime.Object, _authState.Object, _navigation.Object, NullLogger<BarcodeScanService>.Instance);
     }
 
     [Fact]

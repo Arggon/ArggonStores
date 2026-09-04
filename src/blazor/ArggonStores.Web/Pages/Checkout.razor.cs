@@ -236,8 +236,9 @@ public partial class Checkout
                 currentShift = null;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.LogWarning(ex, "Error loading current cash shift");
             currentShift = null;
         }
         finally

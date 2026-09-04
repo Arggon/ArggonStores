@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.JSInterop;
+using Microsoft.Extensions.Logging;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
@@ -21,6 +22,7 @@ public class BarcodeScanService : IBarcodeScanService
     private readonly IJSRuntime _js;
     private readonly IAuthState _authState;
     private readonly NavigationManager _navigation;
+    private readonly ILogger<BarcodeScanService> _logger;
     private IJSObjectReference? _module;
     private bool _isListening;
     private bool _disposed;
@@ -28,11 +30,12 @@ public class BarcodeScanService : IBarcodeScanService
     public event EventHandler<string>? BarcodeScanned;
     public event EventHandler? ScanSucceeded;
 
-    public BarcodeScanService(IJSRuntime js, IAuthState authState, NavigationManager navigation)
+    public BarcodeScanService(IJSRuntime js, IAuthState authState, NavigationManager navigation, ILogger<BarcodeScanService> logger)
     {
         _js = js;
         _authState = authState;
         _navigation = navigation;
+        _logger = logger;
     }
 
     public async Task StartListeningAsync(int keyGapMs = 50, int bufferTimeoutMs = 150, int dupCooldownMs = 1500, CancellationToken ct = default)
@@ -45,9 +48,11 @@ public class BarcodeScanService : IBarcodeScanService
             await _module.InvokeVoidAsync("startListening", ct, DotNetObjectReference.Create(this), keyGapMs, bufferTimeoutMs, dupCooldownMs);
             _isListening = true;
         }
-        catch
+        catch (Exception ex)
         {
-            // JS module not yet deployed — non-fatal
+            // Non-fatal: scanning is an optional capability (module may be missing
+            // or the browser may not support the required APIs).
+            _logger.LogWarning(ex, "Failed to start barcode scanner listener");
         }
     }
 
@@ -60,9 +65,9 @@ public class BarcodeScanService : IBarcodeScanService
             await _module.InvokeVoidAsync("stopListening", ct);
             _isListening = false;
         }
-        catch
+        catch (Exception ex)
         {
-            // Ignore
+            _logger.LogWarning(ex, "Failed to stop barcode scanner listener");
         }
     }
 
@@ -89,12 +94,18 @@ public class BarcodeScanService : IBarcodeScanService
             {
                 await _module.InvokeVoidAsync("stopListening");
             }
-            catch { /* Ignore */ }
+            catch
+            {
+                // Deliberate swallow: JS interop is unavailable after teardown; see ASP.NET Core
+                // docs guidance on JSDisconnectedException during disposal.
+            }
         }
 
         if (_module != null)
         {
-            try { await _module.DisposeAsync(); } catch { /* Ignore */ }
+            // Deliberate swallow: JS interop is unavailable after teardown; see ASP.NET Core
+            // docs guidance on JSDisconnectedException during disposal.
+            try { await _module.DisposeAsync(); } catch { }
         }
     }
 }

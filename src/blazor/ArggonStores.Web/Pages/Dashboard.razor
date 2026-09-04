@@ -4,6 +4,8 @@
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
 @inject NavigationManager Navigation
+@using Microsoft.Extensions.Logging
+@inject ILogger<Dashboard> Logger
 
 <PageTitle>Panel - ArggonStores Manager</PageTitle>
 
@@ -230,8 +232,9 @@
         {
             stats = (await DashboardService.GetStatsAsync()).Data;
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.LogWarning(ex, "Error loading dashboard stats");
         }
     }
 

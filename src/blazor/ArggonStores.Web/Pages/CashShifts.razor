@@ -4,6 +4,8 @@
 @inject ICashShiftService CashShiftService
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
+@using Microsoft.Extensions.Logging
+@inject ILogger<CashShifts> Logger
 
 <PageTitle>Turnos de Caja - ArggonStores Manager</PageTitle>
 
@@ -195,7 +197,7 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error loading shifts: {ex.Message}");
+            Logger.LogWarning(ex, "Error loading cash shifts page {Page}", currentPage);
         }
     }
 
@@ -231,7 +233,7 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error loading report: {ex.Message}");
+            Logger.LogWarning(ex, "Error loading cash shift report {ShiftId}", shiftId);
         }
     }
 }

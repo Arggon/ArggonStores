@@ -1,4 +1,5 @@
 using Microsoft.JSInterop;
+using Microsoft.Extensions.Logging;
 using ArggonStores.Shared;
 using ArggonStores.Web.Services.Abstractions;
 
@@ -8,13 +9,15 @@ public class ReceiptPrintService : IReceiptPrintService
 {
     private readonly IJSRuntime _js;
     private readonly IDateTimeZoneService _dateTimeZone;
+    private readonly ILogger<ReceiptPrintService> _logger;
     private IJSObjectReference? _module;
     private bool _webUsbSupported;
 
-    public ReceiptPrintService(IJSRuntime js, IDateTimeZoneService dateTimeZone)
+    public ReceiptPrintService(IJSRuntime js, IDateTimeZoneService dateTimeZone, ILogger<ReceiptPrintService> logger)
     {
         _js = js;
         _dateTimeZone = dateTimeZone;
+        _logger = logger;
     }
 
     public bool CanPrintThermally()
@@ -37,9 +40,10 @@ public class ReceiptPrintService : IReceiptPrintService
             {
                 device = await _module.InvokeAsync<object>("discoverPrinter");
             }
-            catch
+            catch (Exception ex)
             {
-                throw new InvalidOperationException("No se seleccionó ninguna impresora. Conecta una impresora térmica por USB e intenta de nuevo.");
+                _logger.LogWarning(ex, "Thermal printer discovery failed for receipt {ReceiptNumber}", sale.ReceiptNumber);
+                throw new InvalidOperationException("No se seleccionó ninguna impresora. Conecta una impresora térmica por USB e intenta de nuevo.", ex);
             }
 
             if (device is null)
@@ -76,16 +80,22 @@ public class ReceiptPrintService : IReceiptPrintService
             {
                 await _module.InvokeVoidAsync("printReceipt", device, receiptData);
             }
-            catch
+            catch (Exception ex)
             {
-                throw new InvalidOperationException("Error al imprimir. Verifica que la impresora esté conectada y encendida.");
+                _logger.LogWarning(ex, "Thermal print failed for receipt {ReceiptNumber}", sale.ReceiptNumber);
+                throw new InvalidOperationException("Error al imprimir. Verifica que la impresora esté conectada y encendida.", ex);
             }
         }
         finally
         {
             if (_module is not null)
             {
-                try { await _module.DisposeAsync(); } catch { }
+                try { await _module.DisposeAsync(); }
+                catch
+                {
+                    // Deliberate swallow: JS interop is unavailable after teardown; see ASP.NET Core
+                    // docs guidance on JSDisconnectedException during disposal.
+                }
             }
         }
     }
@@ -98,7 +108,8 @@ public class ReceiptPrintService : IReceiptPrintService
         }
         catch
         {
-            // Zone resolution failure: Format falls back to the service default (UTC).
+            // Deliberate swallow: zone resolution failure falls back to UTC so the
+            // receipt still prints with the service default time zone.
             return TimeZoneInfo.Utc;
         }
     }

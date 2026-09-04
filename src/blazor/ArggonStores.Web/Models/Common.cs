@@ -40,6 +40,9 @@ public class ApiException : Exception
         }
         catch
         {
+            // Deliberate fallback swallow: a malformed/non-ProblemDetails body just means
+            // "no structured details available"; the caller falls back to raw-text parsing
+            // below. Throwing or logging here would turn an expected parse miss into noise.
         }
 
         problemDetails = null;
@@ -81,6 +84,9 @@ public class ApiException : Exception
         }
         catch
         {
+            // Deliberate fallback swallow: the body is not valid JSON, so return the
+            // caller-supplied fallback message. The raw body is still surfaced to the
+            // user elsewhere; this path only picks a display string.
             return fallback ?? "An error occurred";
         }
     }

@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using Microsoft.Extensions.Logging;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Inventory;
@@ -11,6 +12,7 @@ public partial class InventoryStockModal : ComponentBase
 {
     [Inject] private IStoreInventoryClientService StoreService { get; set; } = default!;
     [Inject] private IAuthState AuthState { get; set; } = default!;
+    [Inject] private ILogger<InventoryStockModal> Logger { get; set; } = default!;
 
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public ProductDto? Product { get; set; }
@@ -73,9 +75,9 @@ public partial class InventoryStockModal : ComponentBase
             }
             await HandleClose();
         }
-        catch
+        catch (Exception ex)
         {
-            // Error handled by parent
+            Logger.LogWarning(ex, "Failed to update stock for product {ProductId}", Product.Id);
         }
         finally
         {

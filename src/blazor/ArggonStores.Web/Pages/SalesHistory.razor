@@ -6,6 +6,8 @@
 @inject IJSRuntime JS
 @inject IReceiptPrintService ReceiptPrintService
 @inject IDateTimeZoneService DateTimeZone
+@using Microsoft.Extensions.Logging
+@inject ILogger<SalesHistory> Logger
 
 <PageTitle>Historial de Ventas - ArggonStores Manager</PageTitle>
 
@@ -332,9 +334,9 @@
             }
             ApplyFilter();
         }
-        catch
+        catch (Exception ex)
         {
-            // Handle error
+            Logger.LogWarning(ex, "Error loading sales history page {Page}", currentPage);
         }
     }
 
@@ -385,9 +387,9 @@ searchTimer?.Start();
                     selectedSale = (await SaleService.GetSaleAsync(id)).Data;
                 }
             }
-            catch
+            catch (Exception ex)
             {
-                // Handle error
+                Logger.LogWarning(ex, "Error voiding sale {SaleId}", id);
             }
         }
     }

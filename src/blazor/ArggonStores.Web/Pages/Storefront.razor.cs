@@ -4,11 +4,15 @@ using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Store;
 using ArggonStores.Shared.Payment;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Pages;
 
 public partial class Storefront : IDisposable
 {
+    [Inject]
+    private ILogger<Storefront> Logger { get; set; } = default!;
+
     [Inject]
     private IMarketplaceClientService StoreService { get; set; } = default!;
 
@@ -89,7 +93,7 @@ public partial class Storefront : IDisposable
             }
             catch (Exception ex)
             {
-                Console.WriteLine($"Error fetching order status: {ex.Message}");
+                Logger.LogWarning(ex, "Error fetching order status");
             }
         }
 
@@ -120,8 +124,10 @@ public partial class Storefront : IDisposable
                 totalPages = productResponse.Data.TotalPages;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            // The UI already shows a generic message; log the detail so it reaches diagnostics.
+            Logger.LogError(ex, "Error loading products for storefront {Subdomain}", Subdomain);
             productsLoadError = "No se pudieron cargar los productos. Intenta de nuevo más tarde.";
         }
         finally
@@ -268,6 +274,10 @@ public partial class Storefront : IDisposable
         }
         catch
         {
+            // Deliberate swallow: the alert() is a placeholder for the not-yet-implemented
+            // checkout flow; JS interop failures here are expected on teardown or in tests
+            // and carry no recoverable state (see ASP.NET Core guidance on JS interop
+            // failures during rendering: https://learn.microsoft.com/en-us/aspnet/core/blazor/javascript-interoperability/call-javascript-from-dotnet).
         }
     }
 
@@ -327,7 +337,7 @@ public partial class Storefront : IDisposable
             catch (Exception ex)
             {
                 checkoutError = "La orden se creó pero hubo un error al generar el enlace de pago. Contacta al vendedor.";
-                Console.WriteLine($"Error creating payment preference: {ex.Message}");
+                Logger.LogWarning(ex, "Error creating payment preference for order {OrderId}", order.Id);
             }
 
             // Identity lifecycle is owned by the state class (OpenSpec 241 task 3.1):
@@ -339,7 +349,7 @@ public partial class Storefront : IDisposable
         catch (Exception ex)
         {
             checkoutError = "Error al crear la orden. Intenta de nuevo más tarde.";
-            Console.WriteLine($"Error creating order: {ex.Message}");
+            Logger.LogWarning(ex, "Error creating order for storefront {Subdomain}", Subdomain);
         }
     }
 
@@ -368,7 +378,7 @@ public partial class Storefront : IDisposable
         catch (Exception ex)
         {
             checkoutError = "Error inesperado al iniciar el pago.";
-            Console.WriteLine($"Error starting payment: {ex.Message}");
+            Logger.LogWarning(ex, "Error starting payment for order {OrderId}", orderConfirmation.Id);
             isRedirecting = false;
         }
     }

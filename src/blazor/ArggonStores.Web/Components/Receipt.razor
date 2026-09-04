@@ -197,6 +197,7 @@
             if (storeResult is not null && storeResult.Data is not null)
                 return storeResult.Data;
         }
+        // Deliberate swallow: receipt falls back to DefaultStore() placeholder when the store lookup fails.
         catch { }
         return DefaultStore();
     }
@@ -217,6 +218,7 @@
             var filename = IsPreview ? "recibo-preview.pdf" : $"recibo-{Sale?.ReceiptNumber}.pdf";
             await module.InvokeVoidAsync("downloadFromBlobUrl", pdfUrl, filename);
         }
+        // Deliberate swallow: PDF download is best-effort; failure must not break the receipt view.
         catch { }
     }
 
@@ -232,6 +234,8 @@
                 var module = await GetPdfModuleAsync();
                 await module.InvokeVoidAsync("revokeObjectUrl", pdfUrl);
             }
+            // Deliberate swallow: JS interop is unavailable after teardown (JSDisconnectedException);
+            // see ASP.NET Core guidance on JSDisconnectedException during disposal.
             catch { }
         }
     }

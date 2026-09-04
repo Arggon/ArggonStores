@@ -68,8 +68,10 @@ public partial class CheckoutCardPayment
             var config = await PaymentPreferenceService.GetMercadoPagoConfigAsync();
             return config.Enabled;
         }
-        catch
+        catch (Exception ex)
         {
+            // Availability check is best-effort; failure simply disables the card option.
+            Logger.LogWarning(ex, "Error checking MercadoPago config availability");
             return false;
         }
     }
@@ -145,6 +147,9 @@ public partial class CheckoutCardPayment
             Logger.LogError(ex, "Error processing card payment");
             await OnFailure.InvokeAsync(ex.Message);
             // Unexpected failures always release the brick's submit promise.
+            // Deliberate swallow: best-effort release of the brick's submit promise during
+            // failure handling; the primary error is already surfaced via OnFailure above,
+            // and a failed release during teardown must not mask it.
             try { await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", false); } catch { }
         }
         finally

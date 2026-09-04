@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using System.Text;
 
 namespace ArggonStores.Web.Tests.Services;
@@ -56,7 +58,8 @@ public class AuthStateGetRefreshDelayTest
             Mock.Of<ITokenManager>(),
             Mock.Of<IBroadcastChannelService>(),
             Mock.Of<NavigationManager>(),
-            Mock.Of<IQueryCacheService>());
+            Mock.Of<IQueryCacheService>(),
+            NullLogger<AuthState>.Instance);
         ((IAuthStateTokenMutator)auth).SetTokens(accessToken, null);
         return auth;
     }

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Caching.Memory;
 using ArggonStores.Shared.Products;
 
@@ -8,7 +10,7 @@ public class QueryCacheServiceRefreshTest
     [Fact]
     public async Task BackgroundRefresh_DoesNotResurrectEntryRemovedWhileInFlight()
     {
-        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance);
         const string key = "products:v1:page=1";
 
         await cache.GetOrFetchAsync(key, () => Task.FromResult("initial"));
@@ -42,7 +44,7 @@ public class QueryCacheServiceRefreshTest
     [Fact]
     public async Task CancelledFetch_IsNotCached_AndDoesNotRetry()
     {
-        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance);
         const string key = "products:cancelled";
 
         using var cts = new CancellationTokenSource();

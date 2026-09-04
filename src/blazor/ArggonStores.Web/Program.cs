@@ -105,7 +105,8 @@ builder.Services.AddScoped<IPendingOrdersPoller>(sp =>
         sp.GetRequiredService<IOrdersHubClient>(),
         sp.GetRequiredService<IApiClient>(),
         sp.GetRequiredService<IAuthState>(),
-        ordersHubUrl));
+        ordersHubUrl,
+        sp.GetRequiredService<ILogger<PendingOrdersHubAdapter>>()));
 
 var host = builder.Build();
 

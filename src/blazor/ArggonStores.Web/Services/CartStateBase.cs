@@ -46,7 +46,9 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
             }
             catch
             {
-                // never let the timer handler crash the app
+                // Deliberate swallow (teardown race): the timer may fire during disposal —
+                // never let the timer handler crash the app. Failures inside the flush
+                // itself are logged by FlushPendingPersistAsync.
             }
         };
     }
@@ -104,6 +106,8 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
             catch (JSDisconnectedException)
             {
                 // Circuit/app teardown mid-write: nothing to persist to anymore.
+                // Silent catch per official Blazor guidance for JSDisconnectedException
+                // during disposal — https://learn.microsoft.com/en-us/aspnet/core/blazor/javascript-interoperability/call-javascript-from-dotnet
             }
             catch (Exception ex)
             {
@@ -180,6 +184,8 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
             catch (JSDisconnectedException)
             {
                 // Flush itself tolerates this; kept defensive for teardown races.
+                // Silent catch per official Blazor guidance for JSDisconnectedException
+                // during disposal — https://learn.microsoft.com/en-us/aspnet/core/blazor/javascript-interoperability/call-javascript-from-dotnet
             }
         }
 

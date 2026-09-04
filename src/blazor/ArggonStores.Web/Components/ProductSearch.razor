@@ -68,6 +68,7 @@
     }
 </div>
 
+@using Microsoft.Extensions.Logging
 @code {
     [Parameter]
     public EventCallback<ProductDto> OnProductSelect { get; set; }
@@ -80,6 +81,9 @@
 
     [Inject]
     private ICategoryService CategoryService { get; set; } = default!;
+
+    [Inject]
+    private ILogger<ProductSearch> Logger { get; set; } = default!;
 
     private string searchTerm = string.Empty;
     private bool isLoading;
@@ -102,6 +106,7 @@
             if (result?.Data != null)
                 _categories = result.Data;
         }
+        // Deliberate swallow: receipt/search categories are non-critical; the UI degrades to an empty category list.
         catch { }
         finally
         {
@@ -139,8 +144,10 @@
                 if (result.Data != null)
                     products = result.Data.Items.ToList();
             }
-            catch
+            catch (Exception ex)
             {
+                // Log while keeping the stale-request guard behavior unchanged.
+                Logger.LogWarning(ex, "Product search failed for term {SearchTerm}", searchTerm);
                 if (capturedVersion == _searchVersion)
                     products.Clear();
             }

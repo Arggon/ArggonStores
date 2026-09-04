@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 namespace ArggonStores.Web.Tests.Services;
 
 public class ReceiptPrintServiceTest
@@ -41,7 +43,7 @@ public class ReceiptPrintServiceTest
             _jsRuntime.Object,
             TimeProvider.System);
 
-        return new ReceiptPrintService(_jsRuntime.Object, dateTimeZone);
+        return new ReceiptPrintService(_jsRuntime.Object, dateTimeZone, NullLogger<ReceiptPrintService>.Instance);
     }
 
     [Fact]

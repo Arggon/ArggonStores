@@ -3,6 +3,8 @@
 @inject IOrderService OrderService
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
+@using Microsoft.Extensions.Logging
+@inject ILogger<Orders> Logger
 
 <PageTitle>Pedidos - ArggonStores Manager</PageTitle>
 
@@ -249,7 +251,8 @@
         }
         catch
         {
-            // Zone resolution failure: Format falls back to the service default (UTC).
+            // Zone resolution failure: deliberate fallback — the display-zone preference
+            // is best-effort; the service default (UTC) keeps rendering functional.
         }
     }
 
@@ -265,9 +268,9 @@
 orders = result.Data?.Items.ToList() ?? new List<EcommerceOrderDto>();
                 totalPages = result.Data?.TotalPages ?? 0;
         }
-        catch
+        catch (Exception ex)
         {
-            // Handle error
+            Logger.LogWarning(ex, "Error loading orders page {Page}", currentPage);
         }
     }
 
@@ -289,9 +292,9 @@ orders = result.Data?.Items.ToList() ?? new List<EcommerceOrderDto>();
                 selectedOrder = (await OrderService.GetOrderAsync(id)).Data;
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Handle error
+            Logger.LogWarning(ex, "Error updating order {OrderId} status to {Status}", id, newStatus);
         }
     }
 

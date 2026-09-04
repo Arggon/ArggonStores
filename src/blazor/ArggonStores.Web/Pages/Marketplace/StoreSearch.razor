@@ -3,6 +3,8 @@
 @layout Layouts.PublicLayout
 @inject IMarketplaceClientService StoreService
 @inject NavigationManager NavigationManager
+@using Microsoft.Extensions.Logging
+@inject ILogger<StoreSearch> Logger
 @using Microsoft.AspNetCore.Components.Web
 @using ArggonStores.Web.Components.UI
 
@@ -268,8 +270,9 @@
                 await ExecuteProductSearch(search);
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.LogError(ex, "Failed to load marketplace stores");
             storesLoadError = "No se pudieron cargar las tiendas. Intenta de nuevo más tarde.";
         }
         finally
@@ -310,13 +313,14 @@
                 currentPage = data != null && data.TotalPages > 0 ? data.TotalPages : 1;
             }
         }
-        catch
+        catch (Exception ex)
         {
             if (requestId != latestSearchRequestId)
             {
                 return;
             }
 
+            Logger.LogWarning(ex, "Marketplace product search failed for query {SearchQuery} (page {Page})", query, currentPage);
             productResults.Clear();
             totalCount = 0;
             totalPages = 1;

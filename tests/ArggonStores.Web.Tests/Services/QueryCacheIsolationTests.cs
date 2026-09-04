@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Caching.Memory;
 using ArggonStores.Shared.Products;
 
@@ -7,7 +9,7 @@ public class QueryCacheIsolationTests
 {
     private static (QueryCacheService Cache, Mock<IApiClient> Api, Mock<IAuthState> Auth, Mock<IStockVersionService> Version) CreateHarness()
     {
-        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance);
         var api = new Mock<IApiClient>();
         var auth = new Mock<IAuthState>();
         auth.SetupGet(a => a.StoreId).Returns((string?)null);

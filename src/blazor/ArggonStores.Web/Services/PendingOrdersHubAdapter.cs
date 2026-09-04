@@ -1,6 +1,7 @@
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Models;
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Services;
 
@@ -19,6 +20,7 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
     private readonly IOrdersHubClient _hubClient;
     private readonly IApiClient _apiClient;
     private readonly IAuthState _authState;
+    private readonly ILogger<PendingOrdersHubAdapter> _logger;
     private readonly string _hubUrl;
 
     private readonly object _gate = new();
@@ -27,12 +29,13 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
     private bool _connected;
     private bool _disposed;
 
-    public PendingOrdersHubAdapter(IOrdersHubClient hubClient, IApiClient apiClient, IAuthState authState, string hubUrl)
+    public PendingOrdersHubAdapter(IOrdersHubClient hubClient, IApiClient apiClient, IAuthState authState, string hubUrl, ILogger<PendingOrdersHubAdapter> logger)
     {
         _hubClient = hubClient;
         _apiClient = apiClient;
         _authState = authState;
         _hubUrl = hubUrl;
+        _logger = logger;
 
         _authState.OnChange += OnAuthChanged;
         _hubClient.OrderChanged += OnOrderChanged;
@@ -103,6 +106,10 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
                 }
                 await _hubClient.StopAsync();
             }
+            else
+            {
+                _logger.LogWarning(ex, "Failed to refresh pending orders from {OrdersEndpoint}", OrdersEndpoint);
+            }
 
             return false;
         }
@@ -126,6 +133,8 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
         }
         catch
         {
+            // Deliberate swallow: disposal must not throw even if the hub is already
+            // stopped or the connection has been torn down.
         }
 
         if (_hubClient is IAsyncDisposable asyncDisposable)
@@ -185,8 +194,10 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
             }
             await RefreshAsync();
         }
-        catch
+        catch (Exception ex)
         {
+            // Connection failure is recoverable: the next subscriber/auth event retries.
+            _logger.LogWarning(ex, "Failed to connect to pending orders hub at {HubUrl}", _hubUrl);
             lock (_gate)
             {
                 _connected = false;

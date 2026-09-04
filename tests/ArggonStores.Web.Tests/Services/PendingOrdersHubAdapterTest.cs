@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 namespace ArggonStores.Web.Tests.Services;
 
 public class PendingOrdersHubAdapterTest
@@ -14,7 +16,7 @@ public class PendingOrdersHubAdapterTest
             .Returns(Task.CompletedTask);
         _hub.Setup(h => h.StopAsync(It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
-        return new PendingOrdersHubAdapter(_hub.Object, _api.Object, _auth.Object, HubUrl);
+        return new PendingOrdersHubAdapter(_hub.Object, _api.Object, _auth.Object, HubUrl, NullLogger<PendingOrdersHubAdapter>.Instance);
     }
 
     private void SetupSuccess(params EcommerceOrderDto[] items)

@@ -4,6 +4,8 @@
 @inject ICashShiftService CashShiftService
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
+@using Microsoft.Extensions.Logging
+@inject ILogger<CashReconciliation> Logger
 
 <PageTitle>Reconciliación de Caja - ArggonStores Manager</PageTitle>
 
@@ -191,7 +193,7 @@
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error loading pending reconciliation shifts: {ex.Message}");
+            Logger.LogWarning(ex, "Error loading pending reconciliation shifts page {Page}", currentPage);
         }
     }
 
@@ -241,6 +243,7 @@
         }
         catch (Exception ex)
         {
+            Logger.LogError(ex, "Error approving cash shift {ShiftId}", shiftId);
             toastMessage = ex.Message;
             toastType = "error";
         }

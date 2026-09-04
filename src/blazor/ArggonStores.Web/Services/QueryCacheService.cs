@@ -1,4 +1,5 @@
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
@@ -11,6 +12,7 @@ namespace ArggonStores.Web.Services;
 public class QueryCacheService : IQueryCacheService
 {
     private readonly IMemoryCache _cache;
+    private readonly ILogger<QueryCacheService> _logger;
     private readonly Dictionary<string, CacheEntry> _metadata = new();
 
     // Default stale times by resource type
@@ -19,9 +21,10 @@ public class QueryCacheService : IQueryCacheService
     private const int DefaultRetryCount = 3;
     private static readonly TimeSpan DefaultRetryDelay = TimeSpan.FromSeconds(1);
 
-    public QueryCacheService(IMemoryCache cache)
+    public QueryCacheService(IMemoryCache cache, ILogger<QueryCacheService> logger)
     {
         _cache = cache;
+        _logger = logger;
     }
 
     /// <summary>
@@ -165,9 +168,10 @@ public class QueryCacheService : IQueryCacheService
                 _metadata[key] = new CacheEntry(key, DateTime.UtcNow);
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Background refresh failed silently — caller still has cached data
+            // Caller still has cached data, but surface the failure in logs.
+            _logger.LogWarning(ex, "Background cache refresh failed for key {CacheKey}", key);
         }
     }
 

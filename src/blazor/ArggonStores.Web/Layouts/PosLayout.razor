@@ -6,6 +6,8 @@
 @inject IKeyboardShortcutService KeyboardShortcutService
 @inject IPosQuickAddService QuickAdd
 @using ArggonStores.Web.Components.ErrorHandling
+@using Microsoft.Extensions.Logging
+@inject ILogger<PosLayout> Logger
 
 <div id="layout-pos" class="flex flex-col h-screen bg-surface overflow-hidden">
     @if (_showScanFlash)
@@ -127,7 +129,7 @@
         {
             // AddByIndexAsync already swallows+logs its own failures; this guard is the
             // last line of defense for the async void boundary.
-            Console.Error.WriteLine($"[PosLayout] Quick-add shortcut Ctrl+{number} failed: {ex}");
+            Logger.LogError(ex, "Quick-add shortcut Ctrl+{Number} failed", number);
         }
     }
 
@@ -156,7 +158,7 @@
         {
             // RemoveSelectedAsync reaches the gated PosCartState.RemoveItem and can throw
             // from persistence (JS interop); log instead of losing the exception.
-            Console.Error.WriteLine($"[PosLayout] Delete shortcut failed: {ex}");
+            Logger.LogError(ex, "Delete shortcut failed");
         }
     }
 

@@ -2,11 +2,15 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Products;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Pages;
 
 public partial class Inventory
 {
+    [Inject]
+    private ILogger<Inventory> Logger { get; set; } = default!;
+
     [Inject]
     private IStoreInventoryClientService StoreService { get; set; } = default!;
 
@@ -107,8 +111,9 @@ public partial class Inventory
                 OpenStockModal(located);
             }
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.LogWarning(ex, "Error locating target product {ProductId} in inventory", TargetProductId.Value);
         }
     }
 
@@ -151,15 +156,17 @@ public partial class Inventory
                         }
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
+                    Logger.LogWarning(ex, "Error merging store inventory for store {StoreId}", AuthState.StoreId);
                 }
 
                 StateHasChanged();
             }
         }
-        catch (Exception)
+        catch (Exception ex)
         {
+            Logger.LogWarning(ex, "Error loading products");
             ShowToast("Error al cargar productos", true);
         }
     }
@@ -170,8 +177,9 @@ public partial class Inventory
         {
             categories = (await CategoryService.GetCategoriesAsync()).Data ?? new();
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.LogWarning(ex, "Error loading product categories");
         }
     }
 
@@ -346,8 +354,9 @@ public partial class Inventory
             await LoadProducts();
             ShowToast("Producto eliminado");
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.LogWarning(ex, "Error deleting product {ProductId}", editingProductId.Value);
             ShowToast("Error al eliminar producto", true);
         }
 

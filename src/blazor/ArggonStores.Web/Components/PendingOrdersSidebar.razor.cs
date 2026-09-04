@@ -1,11 +1,16 @@
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Components;
 
 public partial class PendingOrdersSidebar
 {
+    [Inject]
+    private ILogger<PendingOrdersSidebar> Logger { get; set; } = default!;
+
     private IReadOnlyList<EcommerceOrderDto> orders = [];
     private bool isLoading = true;
     private bool loadError = false;
@@ -55,7 +60,7 @@ public partial class PendingOrdersSidebar
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error updating order: {ex.Message}");
+            Logger.LogWarning(ex, "Error updating pending order {OrderId} status to {Status}", orderId, status);
         }
         finally
         {
@@ -88,7 +93,7 @@ public partial class PendingOrdersSidebar
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error loading receipt: {ex.Message}");
+            Logger.LogWarning(ex, "Error loading receipt sale for order {OrderId}", orderId);
         }
     }
 

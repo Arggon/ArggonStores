@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Caching.Memory;
 using ArggonStores.Shared.Products;
 
@@ -145,7 +147,7 @@ public class StockCacheKeyVersionTests
     [Fact]
     public async Task GetProductsAsync_VersionChange_RefetchesFromApi()
     {
-        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance);
         var api = new Mock<IApiClient>();
         var auth = new Mock<IAuthState>();
         auth.SetupGet(a => a.StoreId).Returns(Guid.NewGuid().ToString());
@@ -170,7 +172,7 @@ public class StockCacheKeyVersionTests
     [Fact]
     public async Task GetProductsAsync_SameVersion_UsesCachedValue()
     {
-        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance);
         var api = new Mock<IApiClient>();
         var auth = new Mock<IAuthState>();
         auth.SetupGet(a => a.StoreId).Returns(Guid.NewGuid().ToString());
@@ -274,7 +276,7 @@ public class StockCacheKeyVersionTests
     [Fact]
     public async Task GetAsync_FetchesAndCachesVersion()
     {
-        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance);
         var api = new Mock<IApiClient>();
         var storeId = Guid.NewGuid();
         api.SetupSequence(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -295,7 +297,7 @@ public class StockCacheKeyVersionTests
     [Fact]
     public async Task GetAsync_ApiFailure_ReturnsZeroAndDoesNotThrow()
     {
-        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance);
         var api = new Mock<IApiClient>();
         api.Setup(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new InvalidOperationException("boom"));
@@ -310,7 +312,7 @@ public class StockCacheKeyVersionTests
     [Fact]
     public async Task GetAsync_NullStoreId_ReturnsZeroWithoutApiCall()
     {
-        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance);
         var api = new Mock<IApiClient>();
 
         var service = new StockVersionService(api.Object, cache, new Mock<IBroadcastChannelService>().Object, new Mock<IAuthState>().Object);
@@ -324,7 +326,7 @@ public class StockCacheKeyVersionTests
     [Fact]
     public async Task Invalidate_RemovesCachedVersion_NextReadRefetches()
     {
-        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance);
         var api = new Mock<IApiClient>();
         var storeId = Guid.NewGuid();
         api.SetupSequence(a => a.GetAsync<StockVersionResponse>(It.IsAny<string>(), It.IsAny<CancellationToken>()))

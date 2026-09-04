@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using ArggonStores.Shared.Store;
 using ArggonStores.Web.Models;
@@ -27,6 +28,9 @@ public partial class StoreSettings
 
     [Inject]
     private IJSRuntime JSRuntime { get; set; } = default!;
+
+    [Inject]
+    private ILogger<StoreSettings> Logger { get; set; } = default!;
 
     private StoreSettingsDto? settings;
     private bool saving;
@@ -78,7 +82,7 @@ public partial class StoreSettings
         }
         catch (Exception ex)
         {
-            Console.WriteLine($"Error loading store settings: {ex.Message}");
+            Logger.LogError(ex, "Failed to load store settings");
         }
     }
 
@@ -111,7 +115,9 @@ public partial class StoreSettings
         }
         catch
         {
-            // Detection unavailable (old browser / JS interop failure): leave unconfigured.
+            // Deliberate swallow: timezone detection is best-effort (old browser, JS
+            // interop unavailable, unknown store id) — the form simply stays unconfigured
+            // and the user picks a zone manually. Nothing user-facing failed.
         }
     }
 

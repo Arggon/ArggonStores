@@ -186,6 +186,8 @@
         }
         catch
         {
+            // Deliberate swallow: category filter list is non-critical in the product form;
+            // degrades to an empty category list while product save remains functional.
             Categories = new();
         }
     }

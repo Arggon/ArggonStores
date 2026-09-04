@@ -2,6 +2,8 @@
 @page "/marketplace/stores/{subdomain}/detail"
 @layout Layouts.PublicLayout
 @inject IMarketplaceClientService StoreService
+@using Microsoft.Extensions.Logging
+@inject ILogger<StoreDetail> Logger
 @using ArggonStores.Web.Components.UI
 
 <PageTitle>Detalle de Tienda - ArggonStores</PageTitle>
@@ -165,8 +167,9 @@
             loadError = null;
             store = (await StoreService.GetPublicStoreAsync(Subdomain)).Data;
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.LogError(ex, "Failed to load store detail for {Subdomain}", Subdomain);
             loadError = "No se pudo cargar la información de la tienda. Intenta de nuevo más tarde.";
         }
         finally
