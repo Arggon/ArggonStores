@@ -1,6 +1,7 @@
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Cart;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.JSInterop.Infrastructure;
 using System.Reflection;
 using ArggonStores.Web.Tests;
@@ -15,6 +16,9 @@ public class StorefrontCartStateTest : IDisposable
     private readonly Mock<IJSObjectReference> _module;
     private readonly Mock<IStorefrontService> _mockStorefrontService;
     private readonly Mock<ILogger<StorefrontCartState>> _logger;
+    // Injected for uniformity with CartStateTest — keeps debounced persistence fully
+    // deterministic instead of falling back to TimeProvider.System.
+    private readonly FakeTimeProvider _fakeTime = new();
     private readonly StorefrontCartState _cart;
 
     // Concurrency seam (OpenSpec 227, task 2.1): when armed, the FIRST CreateOrUpdateCartAsync
@@ -67,7 +71,7 @@ public class StorefrontCartStateTest : IDisposable
                 HandleCreateOrUpdateCartAsync(request));
 
         _logger = new Mock<ILogger<StorefrontCartState>>();
-        _cart = new StorefrontCartState(_jsRuntime.Object, _mockStorefrontService.Object, _logger.Object);
+        _cart = new StorefrontCartState(_jsRuntime.Object, _mockStorefrontService.Object, _logger.Object, _fakeTime);
         _cart.SetSubdomain("test-store");
     }
 

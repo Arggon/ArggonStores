@@ -67,8 +67,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // SyncCartWithServerCoreAsync instead.
     public void ClearServerCartId() => _currentCartId = null;
 
-    public StorefrontCartState(IJSRuntime jsRuntime, IStorefrontService storefrontService, ILogger<StorefrontCartState> logger)
-        : base(jsRuntime, logger)
+    public StorefrontCartState(IJSRuntime jsRuntime, IStorefrontService storefrontService, ILogger<StorefrontCartState> logger, TimeProvider? timeProvider = null)
+        : base(jsRuntime, logger, timeProvider)
     {
         _storefrontService = storefrontService;
         _logger = logger;

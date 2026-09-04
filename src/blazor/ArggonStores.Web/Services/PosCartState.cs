@@ -15,7 +15,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     public int SelectedIndex { get; set; } = -1;
 
-    public PosCartState(IJSRuntime jsRuntime, ILogger<PosCartState> logger) : base(jsRuntime, logger)
+    public PosCartState(IJSRuntime jsRuntime, ILogger<PosCartState> logger, TimeProvider? timeProvider = null) : base(jsRuntime, logger, timeProvider)
     {
         _logger = logger;
     }

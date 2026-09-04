@@ -14,14 +14,20 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
     private readonly SemaphoreSlim _gate = new(1, 1);
     private bool _disposed;
 
-    // Debounced persistence (design D3, OpenSpec 231): mutations schedule a save instead
+    // Exposed to tests (InternalsVisibleTo ArggonStores.Web.Tests) so FakeTimeProvider
+    // can advance exactly to the debounce boundary deterministically.
+    internal const double DebounceDelayMilliseconds = 500;
+    // Single source of truth for the debounce due time; DebounceDelayMilliseconds stays
+    // as the test-facing knob (FakeTimeProvider advances exactly this boundary).
+    private static readonly TimeSpan DebounceDelay = TimeSpan.FromMilliseconds(DebounceDelayMilliseconds);
+    // One-shot trailing-edge debounce (design D3, OpenSpec 231): mutations schedule a save instead
     // of writing to storage on every change, so a burst of rapid mutations coalesces into
-    // a single serialize + JS interop write. AutoReset=false → each (re)start arms exactly
-    // one trailing-edge write after DebounceDelayMilliseconds of quiet. The pending save
-    // is flushed on dispose and before storage reads (InitializeAsync), so the last
-    // mutation is never lost.
-    private const double DebounceDelayMilliseconds = 500;
-    private readonly System.Timers.Timer _persistTimer;
+    // a single serialize + JS interop write. Due time is re-armed via Change on every
+    // SchedulePersist, so each (re)start arms exactly one trailing-edge write after
+    // DebounceDelayMilliseconds of quiet. The pending save is flushed on dispose and
+    // before storage reads (InitializeAsync), so the last mutation is never lost.
+    // Created via TimeProvider.CreateTimer so tests can drive the clock with FakeTimeProvider.
+    private readonly ITimer _persistTimer;
     private bool _persistPending;
 
     protected readonly IJSRuntime JsRuntime;
@@ -33,24 +39,27 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
     /// <summary>Fires when the cart state changes.</summary>
     public event Action? OnChange;
 
-    protected CartStateBase(IJSRuntime jsRuntime, ILogger logger)
+    protected CartStateBase(IJSRuntime jsRuntime, ILogger logger, TimeProvider? timeProvider = null)
     {
         JsRuntime = jsRuntime;
         Logger = logger;
-        _persistTimer = new System.Timers.Timer(DebounceDelayMilliseconds) { AutoReset = false };
-        _persistTimer.Elapsed += (_, _) =>
-        {
-            try
+        _persistTimer = (timeProvider ?? TimeProvider.System).CreateTimer(
+            _ =>
             {
-                _ = FlushPendingPersistAsync();
-            }
-            catch
-            {
-                // Deliberate swallow (teardown race): the timer may fire during disposal —
-                // never let the timer handler crash the app. Failures inside the flush
-                // itself are logged by FlushPendingPersistAsync.
-            }
-        };
+                try
+                {
+                    _ = FlushPendingPersistAsync();
+                }
+                catch
+                {
+                    // Deliberate swallow (teardown race): the timer may fire during disposal —
+                    // never let the timer handler crash the app. Failures inside the flush
+                    // itself are logged by FlushPendingPersistAsync.
+                }
+            },
+            null,
+            DebounceDelay,
+            Timeout.InfiniteTimeSpan);
     }
 
     /// <summary>Loads the persisted cart from storage on app startup.</summary>
@@ -73,8 +82,7 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
         _persistPending = true;
         try
         {
-            _persistTimer.Stop();
-            _persistTimer.Start();
+            _persistTimer.Change(DebounceDelay, Timeout.InfiniteTimeSpan);
         }
         catch (ObjectDisposedException)
         {
@@ -161,7 +169,7 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
         // container calls it for IAsyncDisposable services).
         if (!_disposed)
         {
-            _persistTimer.Stop();
+            _persistTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             _persistTimer.Dispose();
         }
 
@@ -173,7 +181,7 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
     {
         if (!_disposed)
         {
-            _persistTimer.Stop();
+            _persistTimer.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             _persistTimer.Dispose();
 
             try

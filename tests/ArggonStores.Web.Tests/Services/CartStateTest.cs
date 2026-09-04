@@ -1,5 +1,6 @@
 using Microsoft.JSInterop.Infrastructure;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
 using ArggonStores.Shared.Products;
 using System.Reflection;
 using System.Text.Json;
@@ -13,6 +14,7 @@ public class CartStateTest
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
     private readonly Mock<IJSObjectReference> _module;
+    private readonly FakeTimeProvider _fakeTime = new();
     private readonly PosCartState _cartState;
 
     // Concurrency seam (OpenSpec 227, task 2.1): when armed via ArmSetItemGate(), the
@@ -26,6 +28,13 @@ public class CartStateTest
 
     // Every setItem invocation in call order: args = [key, serializedPayload].
     private readonly List<object?[]?> _setItemWrites = new();
+
+    // One completion signal per setItem invocation, appended when the write is invoked
+    // and completed when the (possibly gated) write finishes. After advancing the fake
+    // clock, tests await the newest signal so post-Advance assertions observe the write
+    // AFTER the timer-callback-initiated flush has fully completed — without relying on
+    // the mocked JS runtime completing synchronously.
+    private readonly List<Task> _setItemWriteSignals = new();
 
     public CartStateTest()
     {
@@ -44,7 +53,7 @@ public class CartStateTest
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
             .ReturnsAsync(_module.Object);
 
-        _cartState = new PosCartState(_jsRuntime.Object, Mock.Of<ILogger<PosCartState>>());
+        _cartState = new PosCartState(_jsRuntime.Object, Mock.Of<ILogger<PosCartState>>(), _fakeTime);
     }
 
     // Arms the storage seam for the current test: the next setItem call freezes until
@@ -60,15 +69,24 @@ public class CartStateTest
     private ValueTask<IJSVoidResult> HandleSetItem(object?[]? args)
     {
         _setItemWrites.Add(args);
+        var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _setItemWriteSignals.Add(signal.Task);
 
         if (_setItemGate is { Task.IsCompleted: false } && !_setItemGateConsumed)
         {
             _setItemGateConsumed = true;
             var gate = _setItemGate;
             return new ValueTask<IJSVoidResult>(
-                gate.Task.ContinueWith<IJSVoidResult>(_ => Mock.Of<IJSVoidResult>(), TaskScheduler.Default));
+                gate.Task.ContinueWith<IJSVoidResult>(
+                    _ =>
+                    {
+                        signal.SetResult();
+                        return Mock.Of<IJSVoidResult>();
+                    },
+                    TaskScheduler.Default));
         }
 
+        signal.SetResult();
         return new ValueTask<IJSVoidResult>();
     }
 
@@ -755,7 +773,17 @@ public class CartStateTest
         Assert.Equal(3, _cartState.Items[0].Quantity);
         Assert.Equal(30m, _cartState.GetSubTotal());
 
-        await _cartState.FlushPendingPersistAsync();
+        // Drive the debounce deterministically: advance the fake clock past the debounce
+        // delay (the timer callback fires the flush), then await the flush so the write
+        // is guaranteed complete — no wall-clock timing anywhere in the assertion path.
+        _fakeTime.Advance(TimeSpan.FromMilliseconds(CartStateBase<CartItem>.DebounceDelayMilliseconds));
+        // Await the write signal (not just FlushPendingPersistAsync, which may return
+        // before the callback-initiated flush finishes): deterministically order the
+        // assertions after the timer-triggered flush has fully completed.
+        // The debounce is driven via _fakeTime, so the write signal list is guaranteed
+        // non-empty here — but state that invariant explicitly before indexing it.
+        Assert.NotEmpty(_setItemWriteSignals);
+        await _setItemWriteSignals[^1];
         Assert.Single(_setItemWrites);
         Assert.Equal(3, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
     }
@@ -828,6 +856,34 @@ public class CartStateTest
         Assert.Equal(0.7m, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Weight);
     }
 
+    // Design D2/D3 (issue #248), debounce boundary: the debounced write must not fire
+    // before the debounce window elapses, and must fire exactly once — as a single
+    // merged write — the moment it does. Driven entirely through the FakeTimeProvider,
+    // so no real timer or wall-clock delay is involved.
+    [Fact]
+    public async Task Debounce_NoWriteBeforeDelay_ExactlyOneMergedWriteAfter()
+    {
+        var product = MakeProduct();
+
+        await _cartState.AddItem(product);
+        await _cartState.AddItem(product);
+        Assert.Empty(_setItemWrites); // scheduled, but the window has not elapsed
+
+        _fakeTime.Advance(TimeSpan.FromMilliseconds(CartStateBase<CartItem>.DebounceDelayMilliseconds - 1));
+        Assert.Empty(_setItemWrites); // 1 ms short of the boundary: still no write
+
+        _fakeTime.Advance(TimeSpan.FromMilliseconds(1));
+        // Await the write signal so the assertions happen after the timer-callback
+        // flush has fully completed — deterministically, not via sync-JS coincidence.
+        // The debounce is driven via _fakeTime, so the write signal list is guaranteed
+        // non-empty here — but state that invariant explicitly before indexing it.
+        Assert.NotEmpty(_setItemWriteSignals);
+        await _setItemWriteSignals[^1];
+
+        Assert.Single(_setItemWrites); // exactly one write of the merged final state
+        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
+    }
+
     // Design D3 (OpenSpec 231), flush-on-dispose: a debounced save still pending when the
     // state container is disposed must execute — the last mutation is never lost.
     [Fact]
@@ -835,7 +891,7 @@ public class CartStateTest
     {
         var product = MakeProduct();
         var logger = new Mock<ILogger<PosCartState>>();
-        var cart = new PosCartState(_jsRuntime.Object, logger.Object);
+        var cart = new PosCartState(_jsRuntime.Object, logger.Object, _fakeTime);
 
         await cart.AddItem(product);
         await cart.AddItem(product);
@@ -854,7 +910,7 @@ public class CartStateTest
     {
         var product = MakeProduct();
         var logger = new Mock<ILogger<PosCartState>>();
-        var cart = new PosCartState(_jsRuntime.Object, logger.Object);
+        var cart = new PosCartState(_jsRuntime.Object, logger.Object, _fakeTime);
 
         var failuresLeft = 1;
         _module
