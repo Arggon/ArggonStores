@@ -330,8 +330,11 @@ public partial class Storefront : IDisposable
                 Console.WriteLine($"Error creating payment preference: {ex.Message}");
             }
 
+            // Identity lifecycle is owned by the state class (OpenSpec 241 task 3.1):
+            // ClearCart deletes the server cart on success, confirms a 404, or retains
+            // the id as a retry handle when the delete fails. This checkout stays on the
+            // same storefront, so a retained id can never target a different store.
             await CartState.ClearCart();
-            CartState.ClearServerCartId();
         }
         catch (Exception ex)
         {
@@ -377,8 +380,12 @@ public partial class Storefront : IDisposable
         paymentReturnOrderId = null;
         paymentReturnStatus = null;
         returningFromPayment = false;
+        // Deliberately no identity reset here (OpenSpec 241 task 3.1): ResetStore stays on
+        // the same subdomain, so a retained cart id (from a failed delete) retries the
+        // delete against the same store on the next empty-cart sync — the desired outcome.
+        // A cross-store mismatch would surface as a scoped 404, which the sync already
+        // treats as a confirmed delete and releases the identity.
         await CartState.ClearCart();
-        CartState.ClearServerCartId();
         checkoutModel = new CreateOrderRequest { FulfillmentMethod = "Delivery" };
         NavigationManager.NavigateTo(AppRoutes.MarketplaceStoreDetail(Subdomain), forceLoad: false);
     }

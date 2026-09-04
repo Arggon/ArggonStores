@@ -24,10 +24,43 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // storefront invalidates prior initialization without any change to SetSubdomain.
     private string? _initializedForSubdomain;
 
+    // Pending mutation intent (OpenSpec 241, task 1.1): what the in-flight mutation means,
+    // so the 409 conflict resolution can tell additive (Add) from absolute (Update/Remove/
+    // Clear) intent without threading a parameter through the re-enterable sync core.
+    // Set inside the same mutation-gate scope that performs the mutation and reset after
+    // SyncCartWithServerCoreAsync completes (including its conflict resolution, which runs
+    // inside the core) — via try/finally, so a failed sync can never leave stale intent.
+    private enum CartMutationKind { None, Add, Update, Remove, Clear }
+
+    private CartMutationKind _pendingMutationKind;
+
+    // Pending server-cart delete (OpenSpec 241/F4, task 1.1): set when the empty-cart
+    // delete fails so the retained _currentCartId stays a deliberate retry handle, not
+    // a forgotten one. Cleared only on a confirmed delete outcome (success or 404) and
+    // by a successful upsert reviving the cart — it is a log/retry-intent marker only.
+    private bool _deletePending;
+
+    // Add path only: the quantity THIS AddItem call added (it may merge into an existing
+    // line by incrementing), so a conflict merge can re-apply the delta, not the whole
+    // line. Int (not decimal) because the storefront cart's in-memory lines
+    // (CartItem.Quantity, Shared/Cart/CartItem.cs) are int and every write in this class
+    // truncates to int ((int)step, (int)quantity); the upsert protocol's
+    // CartLineRequest.Quantity is decimal, but this class never produces fractional
+    // quantities — fractional weight handling is a pre-existing concern outside 241.
+    private int _pendingAddQuantityDelta;
+
+    // Add path only: the product the pending delta applies to, so the conflict merge
+    // re-applies the delta on exactly that product's server line.
+    private Guid? _pendingAddProductId;
+
     /// <summary>Server-side cart identifier, if one has been synced.</summary>
     public Guid? CurrentCartId => _currentCartId;
 
-    /// <summary>Clears the server cart identity after a successful order or reset.</summary>
+    /// <summary>
+    /// Clears the server cart identity. Kept only for the legacy-race documentation test
+    /// (StorefrontCatalogClearCartTest.OldFireAndForgetPattern_*); it has had no production
+    /// callers since OpenSpec 241 task 3.1 and is a candidate for removal in a hygiene pass.
+    /// </summary>
     // Not gated: a bare reference write with no awaits, only ever called externally (void
     // signature — the mutation gate is async-only and non-reentrant, so blocking on it here
     // could deadlock the UI thread). Gated sequences clear _currentCartId inline through
@@ -65,6 +98,16 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
             var replacedItems = MutableItems.Count > 0;
             MutableItems.Clear();
+            // Tenant isolation is enforced locally (not by a server-side 404): when this
+            // is a re-initialization for a DIFFERENT storefront, drop the previous cart
+            // identity and any pending delete so a retry armed for store A can never fire
+            // against store B. A first initialization (null marker) has nothing to drop —
+            // and must not clobber an identity a mutation raced ahead of init to set.
+            if (!string.IsNullOrEmpty(_initializedForSubdomain) && _initializedForSubdomain != _subdomain)
+            {
+                _currentCartId = null;
+                _deletePending = false;
+            }
 
             var notified = false;
             try
@@ -123,14 +166,18 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
             var step = product.UnitType == "Weight" ? 0.5m : 1m;
             var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id);
+            var addedQuantityDelta = 0;
 
             if (existingIndex >= 0)
             {
                 var existing = MutableItems[existingIndex];
-                existing.Quantity = (int)(existing.Quantity + step);
+                var newQuantity = (int)(existing.Quantity + step);
+                addedQuantityDelta = newQuantity - existing.Quantity;
+                existing.Quantity = newQuantity;
             }
             else
             {
+                addedQuantityDelta = (int)step;
                 MutableItems.Add(new CartItem
                 {
                     ProductId = product.Id,
@@ -145,13 +192,35 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             }
 
             SchedulePersist();
-            await SyncCartWithServerCoreAsync();
+            _pendingMutationKind = CartMutationKind.Add;
+            _pendingAddQuantityDelta = addedQuantityDelta;
+            _pendingAddProductId = product.Id;
+            await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         });
     }
 
     public async Task RemoveItem(Guid productId)
         => await RunGatedAsync(() => RemoveItemCoreAsync(productId));
+
+    // Shared mutation core; must only run while holding the mutation gate (from RunGatedAsync).
+    // Wraps SyncCartWithServerCoreAsync and resets the pending intent (kind + add delta) once
+    // the sync core completes — including its 409 conflict resolution, which runs inside the
+    // core and must still observe the intent — in a finally so a failed sync cannot leave
+    // stale intent behind (OpenSpec 241, task 1.1).
+    private async Task SyncCartWithServerCoreWithIntentResetAsync()
+    {
+        try
+        {
+            await SyncCartWithServerCoreAsync();
+        }
+        finally
+        {
+            _pendingMutationKind = CartMutationKind.None;
+            _pendingAddQuantityDelta = 0;
+            _pendingAddProductId = null;
+        }
+    }
 
     // Shared mutation core; must only run while holding the mutation gate (from RunGatedAsync).
     private async Task RemoveItemCoreAsync(Guid productId)
@@ -161,7 +230,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         {
             MutableItems.RemoveAt(existingIndex);
             SchedulePersist();
-            await SyncCartWithServerCoreAsync();
+            _pendingMutationKind = CartMutationKind.Remove;
+            await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         }
     }
@@ -188,7 +258,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             var item = MutableItems[existingIndex];
             item.Quantity = (int)quantity;
             SchedulePersist();
-            await SyncCartWithServerCoreAsync();
+            _pendingMutationKind = CartMutationKind.Update;
+            await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         }
     }
@@ -199,7 +270,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         {
             MutableItems.Clear();
             SchedulePersist();
-            await SyncCartWithServerCoreAsync();
+            _pendingMutationKind = CartMutationKind.Clear;
+            await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         });
     }
@@ -229,14 +301,34 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             if (!_currentCartId.HasValue)
                 return;
 
+            // OpenSpec 241/F4, task 2.1: a failed empty-cart delete keeps _currentCartId as
+            // the retry handle; _deletePending only gates the retry log — the retry itself
+            // is driven by the retained id plus an empty cart, one attempt per sync.
+            var isRetry = _deletePending;
             try
             {
+                if (isRetry)
+                    _logger.LogInformation("Retrying pending server-cart delete for cart {CartId}", _currentCartId);
+
                 await _storefrontService.DeleteCartAsync(_currentCartId.Value, _subdomain);
                 _currentCartId = null;
+                _deletePending = false;
+            }
+            catch (ApiException ex) when (ex.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
+            {
+                // 404: the cart no longer exists server-side — a confirmed delete
+                // outcome (mirrors the upsert path's definitive-404 treatment), so the
+                // identity is released instead of looping a pending retry forever.
+                _logger.LogWarning(ex, "Server cart {CartId} already deleted (404); releasing identity.", _currentCartId);
+                _currentCartId = null;
+                _deletePending = false;
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "Error clearing cart on the server");
+                // Identity intentionally retained as the retry handle (task 2.1 retries
+                // the delete on the next empty-cart sync).
+                _deletePending = true;
+                _logger.LogWarning(ex, "Error clearing cart on the server; delete retry pending for cart {CartId}", _currentCartId);
             }
 
             return;
@@ -257,6 +349,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         {
             _logger.LogWarning(ex, "Server cart {CartId} not found, clearing and retrying.", _currentCartId);
             _currentCartId = null;
+            _deletePending = false;
             await SyncCartWithServerCoreAsync();
             return;
         }
@@ -272,6 +365,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     {
         var cart = await _storefrontService.CreateOrUpdateCartAsync(BuildUpsertRequest(), _subdomain);
         _currentCartId = cart.Id;
+        // A successful upsert means the cart lives again; drop any stale pending-delete
+        // flag so the next empty-cart sync doesn't log a spurious retry for this cart.
+        _deletePending = false;
         SchedulePersist();
     }
 
@@ -285,11 +381,20 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }).ToList()
     };
 
-    // Design D3 conflict resolution; must only run while holding the mutation gate. Bounded
-    // to exactly one retry: refresh the server's authoritative cart, re-apply the visitor's
-    // pending local lines on top (MergeServerCartWithLocalItems), retry the upsert once.
-    // A second conflict adopts the server's current state and identity (spec: "Conflict
-    // persists after retry"); a 404 during the retry re-enters the ordinary re-create path.
+    // Design D3 conflict resolution, intent-aware (OpenSpec 241); must only run while
+    // holding the mutation gate. Bounded to exactly one retry: refresh the server's
+    // authoritative cart, re-apply the pending mutation per its intent kind, retry the
+    // upsert once. Add re-applies only the quantity this call added (delta) — the refresh
+    // follows the failed upsert, so the server snapshot already contains every previously
+    // synced line and re-adding whole local lines would double-count. Update/Remove/Clear
+    // are absolute: the visitor's local state IS the retried payload (no additive
+    // re-apply, so no over-count or resurrection of removed lines). None (a conflict
+    // during a bare/intent-less sync via the public SyncCartWithServer) is also absolute
+    // by the same fall-through: the unmodified local state is adopted verbatim as the
+    // retried payload — deliberate, since a bare sync carries no mutation intent of its
+    // own and must not invent an additive merge. A second conflict
+    // adopts the server's current state and identity (spec: "Conflict persists after
+    // retry"); a 404 during the retry re-enters the ordinary re-create path.
     private async Task ResolveConflictWithServerAsync()
     {
         var refreshed = await TryReadServerCartAsync();
@@ -301,9 +406,23 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             return;
         }
 
-        // The merged list becomes both the displayed cart and the retried payload, so the
-        // visitor always sees exactly what was sent to the server.
-        ReplaceItems(MergeServerCartWithLocalItems(MapServerCartItems(refreshed), MutableItems));
+        // The resolved list becomes both the displayed cart and the retried payload, so
+        // the visitor always sees exactly what was sent to the server.
+        List<CartItem> resolved;
+        if (_pendingMutationKind == CartMutationKind.Add)
+        {
+            resolved = MergeServerCartWithLocalItems(
+                MapServerCartItems(refreshed), MutableItems,
+                _pendingAddProductId, _pendingAddQuantityDelta);
+        }
+        else
+        {
+            // Absolute intent: snapshot the local state (ReplaceItems clears the source
+            // list, so the retried payload must not alias it).
+            resolved = MutableItems.ToList();
+        }
+
+        ReplaceItems(resolved);
         SchedulePersist();
 
         try
@@ -327,6 +446,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             // re-create path (identity cleared, core re-run once — no conflict loop here,
             // the recursive core cannot 409 again with a null identity).
             _currentCartId = null;
+            _deletePending = false;
             await SyncCartWithServerCoreAsync();
         }
         catch (Exception ex)
@@ -371,21 +491,21 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             Quantity = (int)i.Quantity
         }).ToList();
 
-    // Pure merge used to re-apply the visitor's pending change on top of the refreshed
-    // server cart (design D3). Server lines are authoritative and kept as-is (server-only
-    // lines survive); each local line is applied ADDITIVELY on the same product's server
-    // line (server quantity + local quantity) or appended when the server lacks that
-    // product. Keyed by ProductId, so the result can never contain duplicate product lines.
-    // Documented trade-off (flagged for review): the upsert protocol carries whole lists,
-    // not per-operation deltas, so a local line that merely mirrors the pre-conflict server
-    // state adds again on merge — for non-additive mutations (UpdateQuantity / RemoveItem)
-    // racing a concurrent writer this can over-count or resurrect a line. The additive
-    // reading is the conservative anti-lost-update choice for the canonical "both sides
-    // changed the cart" race, and if the retry conflicts again the server list is adopted
-    // wholesale, bounding the effect to a single round.
+    // Pure merge used to re-apply an ADD intent on top of the refreshed server cart
+    // (design D3, OpenSpec 241 task 2.2). Server lines are authoritative and kept as-is;
+    // keyed by ProductId, so the result can never contain duplicate product lines. The
+    // visitor's pending add is re-applied as a DELTA: only the product this AddItem call
+    // touched (deltaProductId) gets addedQuantityDelta added to its server line, or its
+    // line appended when the server lacks that product. Other local lines are appended
+    // only when missing from the server snapshot (no additive re-apply — that earlier
+    // whole-line additive merge, flagged for review, double-counted pre-synced lines and
+    // could over-count or resurrect lines for absolute-intent mutations, which now bypass
+    // this merge entirely; ResolveConflictWithServerAsync adopts their absolute state).
     private static List<CartItem> MergeServerCartWithLocalItems(
         IReadOnlyList<CartItem> serverItems,
-        IReadOnlyList<CartItem> localItems)
+        IReadOnlyList<CartItem> localItems,
+        Guid? deltaProductId,
+        int addedQuantityDelta)
     {
         var merged = new List<CartItem>(serverItems.Count + localItems.Count);
         var indexByProduct = new Dictionary<Guid, CartItem>();
@@ -398,12 +518,23 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
         foreach (var localItem in localItems)
         {
-            if (indexByProduct.TryGetValue(localItem.ProductId, out var serverLine))
+            if (localItem.ProductId == deltaProductId)
             {
-                serverLine.Quantity = (int)(serverLine.Quantity + localItem.Quantity);
+                if (indexByProduct.TryGetValue(localItem.ProductId, out var serverLine))
+                {
+                    serverLine.Quantity = serverLine.Quantity + addedQuantityDelta;
+                }
+                else
+                {
+                    indexByProduct[localItem.ProductId] = localItem;
+                    merged.Add(localItem);
+                }
             }
-            else
+            else if (!indexByProduct.ContainsKey(localItem.ProductId))
             {
+                // Pre-existing local line missing from the server snapshot (e.g. its
+                // earlier sync was lost to this same conflict): keep it, without any
+                // additive re-apply — a line the server already has is authoritative.
                 indexByProduct[localItem.ProductId] = localItem;
                 merged.Add(localItem);
             }

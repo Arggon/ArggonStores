@@ -851,6 +851,490 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_syncRequests[^1].CartId);
     }
 
+    // Task 3.1, spec: "Conflict during cart update" (absolute intent). The first upsert
+    // after UpdateQuantity 409s; the refreshed server cart holds a different (stale)
+    // quantity for the same product. Update is absolute: the retried payload must carry
+    // the visitor's intended quantity exactly once — no additive re-apply, so no
+    // server+local sum.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringUpdateQuantity_RetryCarriesIntendedQuantityOnce()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product); // successful sync establishes the cart identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        // The concurrent server writer set the SAME product to quantity 1.
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = productId, ProductName = product.Name, Quantity = 1 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        await _cart.UpdateQuantity(productId, 5);
+
+        // Retry payload: the visitor's intended quantity 5, exactly once — not 6 (1+5).
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Single(retryRequest.Items);
+        Assert.Equal(productId, retryRequest.Items[0].ProductId);
+        Assert.Equal(5m, retryRequest.Items[0].Quantity);
+
+        // The visitor sees exactly what was sent.
+        Assert.Single(_cart.Items);
+        Assert.Equal(5, _cart.Items[0].Quantity);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+
+        // Exactly one conflict-refresh read resolved the conflict.
+        _mockStorefrontService.Verify(
+            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Task 3.2, spec: "Conflict during cart update" (absolute intent). The first upsert
+    // after RemoveItem 409s; the refreshed server cart still contains the removed line
+    // (plus a server-only line). Remove is absolute: the removed line must NOT be
+    // resurrected in the retried payload.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringRemoveItem_RetryDoesNotResurrectRemovedLine()
+    {
+        var removedProductId = Guid.NewGuid();
+        var keptProductId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: removedProductId));
+        await _cart.AddItem(MakeStorefrontProduct(id: keptProductId)); // establishes identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        // Concurrent server state still holds the removed line, plus its own line.
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = removedProductId, ProductName = "RemovedLine", Quantity = 3 },
+                new EcommerceCartItemDto { ProductId = Guid.NewGuid(), ProductName = "ServerLine", Quantity = 1 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        await _cart.RemoveItem(removedProductId);
+
+        // Retry payload: only the visitor's kept line — the removed line is not resurrected.
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Single(retryRequest.Items);
+        Assert.Equal(keptProductId, retryRequest.Items[0].ProductId);
+        Assert.DoesNotContain(retryRequest.Items, l => l.ProductId == removedProductId);
+
+        // Displayed cart matches the retried payload, and the identity tracks the retry.
+        Assert.Single(_cart.Items);
+        Assert.Equal(keptProductId, _cart.Items[0].ProductId);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // Task 3.3, spec: "Conflict during add" with a concurrent server add of the SAME
+    // product. Add re-applies only its own delta on top of the refreshed server cart:
+    // server 1 + visitor delta 1 = 2 in the retried payload — never 3 (the old whole-line
+    // additive merge double-counted). Other concurrent server-only lines survive.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringAdd_ConcurrentServerAddOfSameProduct_MergesDeltaOnce()
+    {
+        var visitorProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(visitorProduct); // successful sync establishes the cart identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        var serverOnlyProduct = Guid.NewGuid();
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                // Another writer concurrently added the same product: quantity 1 on the server.
+                new EcommerceCartItemDto { ProductId = visitorProduct.Id, ProductName = visitorProduct.Name, Quantity = 1 },
+                new EcommerceCartItemDto { ProductId = serverOnlyProduct, ProductName = "ServerLine", Quantity = 2 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        // Visitor's second add (local line would show 2): delta is +1.
+        await _cart.AddItem(visitorProduct);
+
+        // Retry payload: 1 (server) + 1 (delta) = 2, not 3 (old additive merge would
+        // re-apply the whole local line of 2 on top of the server's 1).
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Equal(2, retryRequest.Items.Count);
+        Assert.Equal(2m, retryRequest.Items.Single(l => l.ProductId == visitorProduct.Id).Quantity);
+        Assert.Equal(2m, retryRequest.Items.Single(l => l.ProductId == serverOnlyProduct).Quantity);
+
+        // Displayed cart matches the retried payload: the concurrent server-only line
+        // survives and no product line is duplicated.
+        Assert.Equal(2, _cart.Items.Count);
+        Assert.Equal(2, _cart.Items.Single(i => i.ProductId == visitorProduct.Id).Quantity);
+        Assert.Single(_cart.Items, i => i.ProductId == serverOnlyProduct);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // Task 3.3, complementary case: the server snapshot lacks the added product, so the
+    // visitor's line is appended exactly once in the retried payload.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringAdd_ServerLacksProduct_AppendsOnce()
+    {
+        var existingProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(existingProduct); // successful sync establishes the cart identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = existingProduct.Id, ProductName = existingProduct.Name, Quantity = 1 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        var newProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(newProduct);
+
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(2, retryRequest.Items.Count);
+        Assert.Equal(1m, retryRequest.Items.Single(l => l.ProductId == newProduct.Id).Quantity);
+        Assert.Single(retryRequest.Items, l => l.ProductId == newProduct.Id);
+
+        Assert.Single(_cart.Items, i => i.ProductId == newProduct.Id);
+        Assert.Equal(1, _cart.Items.Single(i => i.ProductId == newProduct.Id).Quantity);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // Task 3.4, spec: "Conflict persists after retry" for an ABSOLUTE intent (update).
+    // Both upserts 409; the cart adopts the server's fresh state wholesale, the identity
+    // comes from the adopted cart response, and no further upsert runs after the retry.
+    [Fact]
+    public async Task SyncCartWithServer_SecondConflictDuringUpdate_AdoptsServerState()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product);
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        var serverProduct = Guid.NewGuid();
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = serverProduct, ProductName = "ServerLine", Quantity = 1 }
+            ]
+        };
+        var adoptedCart = new PublicCartDto
+        {
+            Id = Guid.NewGuid(),
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = serverProduct, ProductName = "ServerLine", Quantity = 7 },
+                new EcommerceCartItemDto { ProductId = productId, ProductName = product.Name, Quantity = 4 }
+            ]
+        };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertConflict();
+        SetupServerCartReads(refreshedCart, adoptedCart);
+        InstallQueuedUpsertHandler();
+
+        await _cart.UpdateQuantity(productId, 5);
+
+        // Adopted wholesale: exactly the server's fresh lines, no trace of the visitor's
+        // quantity 5 as retried, each product exactly once.
+        Assert.Equal(2, _cart.Items.Count);
+        Assert.Equal(7, _cart.Items.Single(i => i.ProductId == serverProduct).Quantity);
+        Assert.Equal(4, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+
+        // Identity tracks the adopted cart, and the mutation stopped after the retried
+        // upsert: only the initial AddItem sync plus the two conflicted upserts ran,
+        // no third attempt after adoption. (_syncRequests[0] is the setup AddItem.)
+        Assert.Equal(adoptedCart.Id, _cart.CurrentCartId);
+        Assert.Equal(3, _syncRequests.Count);
+        Assert.Equal(_serverCart.Id, _syncRequests[1].CartId);
+        Assert.Equal(_serverCart.Id, _syncRequests[2].CartId);
+
+        // Two reads: the conflict refresh, then the fresh adoption read.
+        _mockStorefrontService.Verify(
+            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    // Task (241 follow-up): pin the intent-LESS conflict path. The public
+    // SyncCartWithServer() enters the sync core with CartMutationKind.None, so a 409
+    // resolution must take the ABSOLUTE branch: the retried payload is exactly the local
+    // list verbatim — local-only quantities as-is (no server+local sums) and the
+    // local-only line kept — while server-only lines are dropped. None deliberately
+    // adopts local state: a bare sync carries no mutation intent, so there is nothing to
+    // re-apply additively.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringBareSync_AdoptsLocalStateVerbatim()
+    {
+        var localProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(localProduct); // successful sync establishes the cart identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        // The concurrent server writer added a line the local cart does not have.
+        var serverOnlyProduct = Guid.NewGuid();
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = serverOnlyProduct, ProductName = "ServerLine", Quantity = 4 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        // Bare, intent-less sync (no pending mutation): the local list is exactly the
+        // one AddItem synced above.
+        await _cart.SyncCartWithServer();
+
+        // Retry payload = the LOCAL list verbatim: the local-only line survives with its
+        // quantity as-is, the server-only line is NOT merged in (absolute branch).
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Single(retryRequest.Items);
+        Assert.Equal(localProduct.Id, retryRequest.Items[0].ProductId);
+        Assert.Equal(1m, retryRequest.Items[0].Quantity);
+        Assert.DoesNotContain(retryRequest.Items, l => l.ProductId == serverOnlyProduct);
+
+        // Displayed cart matches the retried payload.
+        Assert.Single(_cart.Items);
+        Assert.Equal(localProduct.Id, _cart.Items[0].ProductId);
+        Assert.Equal(1, _cart.Items[0].Quantity);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // Task (241 follow-up): pin Add-merge precedence for PRE-EXISTING modified lines.
+    // During an AddItem conflict, the refreshed server snapshot holds a DIFFERENT
+    // product that also exists locally with a DIFFERENT quantity (a prior UpdateQuantity
+    // sync was lost). The merge keeps the SERVER quantity for that pre-existing line —
+    // server lines are authoritative; only the delta product gets the delta.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringAdd_PreExistingModifiedLine_KeepsServerQuantity()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product); // establishes the cart identity
+        // A prior local UpdateQuantity to 3 — its server sync succeeds in this mock, but
+        // the scenario models that write being lost to the conflict, so the refreshed
+        // server snapshot below deliberately carries a different quantity for it.
+        await _cart.UpdateQuantity(productId, 3);
+        Assert.Equal(3, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                // Server truth: the pre-existing line at quantity 5 — NOT the local 3.
+                new EcommerceCartItemDto { ProductId = productId, ProductName = product.Name, Quantity = 5 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        var newProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(newProduct); // conflicts; delta = +1 for newProduct only
+
+        // Retry payload: the pre-existing line keeps the SERVER quantity 5 (not the
+        // local 3, not 3+5); the delta product gets exactly its delta, appended once.
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Equal(2, retryRequest.Items.Count);
+        Assert.Equal(5m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
+        Assert.Equal(1m, retryRequest.Items.Single(l => l.ProductId == newProduct.Id).Quantity);
+
+        // Displayed cart matches the retried payload.
+        Assert.Equal(2, _cart.Items.Count);
+        Assert.Equal(5, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+        Assert.Equal(1, _cart.Items.Single(i => i.ProductId == newProduct.Id).Quantity);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // ── Empty-cart delete failure / retry (OpenSpec 241/F4, tasks 4.1–4.4) ──
+
+    // Queued DeleteCartAsync outcomes, consumed per call in order — mirrors the
+    // _upsertOutcomes seam above for the empty-cart delete path.
+    private readonly Queue<Func<Guid, Task>> _deleteOutcomes = new();
+
+    private void InstallQueuedDeleteHandler()
+    {
+        _mockStorefrontService
+            .Setup(s => s.DeleteCartAsync(
+                It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns((Guid cartId, string? subdomain, CancellationToken ct) =>
+                _deleteOutcomes.Dequeue()(cartId));
+    }
+
+    private void EnqueueDeleteSuccess() =>
+        _deleteOutcomes.Enqueue(_ => Task.CompletedTask);
+
+    private void EnqueueDeleteFailure(Exception ex) =>
+        _deleteOutcomes.Enqueue(_ => Task.FromException(ex));
+
+    // Shared arrangement for the failed-empty-cart-delete tests (tasks 4.1–4.4): arms the
+    // queued delete handler with the given failure and clears the cart, leaving the
+    // identity retained as the retry handle.
+    private async Task ClearCartWithFailedDelete(Exception exception)
+    {
+        InstallQueuedDeleteHandler();
+        EnqueueDeleteFailure(exception);
+        await _cart.ClearCart(); // delete fails, identity retained
+    }
+
+    private static ApiException ServerError() => new(
+        (int)System.Net.HttpStatusCode.InternalServerError,
+        string.Empty,
+        "DELETE /api/storefront/carts failed");
+
+    // Task 4.1, spec: "Failed delete retains the server cart identity" — the gated
+    // ClearCart must not let the failing delete escape, must keep the server cart
+    // identity (the retry handle), and must leave the cart usable.
+    [Fact]
+    public async Task ClearCart_FailingDelete_DoesNotThrowAndRetainsIdentity()
+    {
+        await _cart.AddItem(MakeStorefrontProduct());
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        await ClearCartWithFailedDelete(new HttpRequestException("network down"));
+
+        // No exception escapes the gated clear despite the failing delete.
+        var exception = await Record.ExceptionAsync(() => _cart.ClearCart());
+        Assert.Null(exception);
+
+        // Identity retained as the retry handle; local cart is still usable (emptied).
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+        Assert.Empty(_cart.Items);
+    }
+
+    // Task 4.2, spec: "Delete is retried on the next empty-cart sync" + "Identity is
+    // released only after a confirmed delete outcome" — the next sync observing an empty
+    // cart re-attempts the SAME delete; success clears the identity.
+    [Fact]
+    public async Task EmptyCartSync_AfterFailedDelete_RetriesSameIdAndClearsIdentityOnSuccess()
+    {
+        await _cart.AddItem(MakeStorefrontProduct());
+
+        await ClearCartWithFailedDelete(new HttpRequestException("network down"));
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+        EnqueueDeleteSuccess();
+
+        await _cart.ClearCart(); // next empty-cart sync retries the delete
+
+        // Both attempts used the SAME retained identity; success released it.
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(_serverCart.Id, "test-store", It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+        Assert.Null(_cart.CurrentCartId);
+
+        // The retry is logged as an expected Information (task 2.1), not a warning.
+        _logger.Verify(
+            l => l.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => state.ToString().Contains("Retrying pending server-cart delete")),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    // Task 4.3, spec: "Identity is released only after a confirmed delete outcome" — a
+    // 404 means the cart no longer exists server-side; the identity is released and no
+    // further delete attempts run for that (dead) identity.
+    [Fact]
+    public async Task DeleteResponding404_ClearsIdentityAndStopsRetrying()
+    {
+        await _cart.AddItem(MakeStorefrontProduct());
+
+        InstallQueuedDeleteHandler();
+
+        await ClearCartWithFailedDelete(ServerError());
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        EnqueueDeleteFailure(NotFoundError());
+        await _cart.ClearCart(); // 404: confirmed outcome, identity released
+
+        Assert.Null(_cart.CurrentCartId);
+
+        // A third empty-cart sync must NOT re-attempt the delete for the released id.
+        await _cart.ClearCart();
+
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    // Task 4.4, spec: "Adding after a failed delete reuses the same server cart" — the
+    // upsert after a failed empty-cart delete carries the retained identity (no orphaned
+    // new cart), and the pending-delete flag no longer fires a spurious retry while the
+    // cart is active again.
+    [Fact]
+    public async Task AddItem_AfterFailedDelete_UpsertsSameServerCartAndNoSpuriousDelete()
+    {
+        await _cart.AddItem(MakeStorefrontProduct());
+
+        await ClearCartWithFailedDelete(new HttpRequestException("network down"));
+
+        var syncRequestsBefore = _syncRequests.Count;
+        await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
+
+        // The add upserted the SAME server cart by its retained identity.
+        var upsertRequest = _syncRequests[syncRequestsBefore];
+        Assert.Equal(_serverCart.Id, upsertRequest.CartId);
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+        Assert.Single(_cart.Items);
+
+        // Cart is active again (non-empty): further syncs upsert — no delete attempt.
+        await _cart.SyncCartWithServer();
+
+        // Both post-failure syncs were upserts against the same cart id.
+        Assert.Equal(2, _syncRequests.Skip(syncRequestsBefore).Count());
+        Assert.All(_syncRequests.Skip(syncRequestsBefore), r => Assert.Equal(_serverCart.Id, r.CartId));
+
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(
+                It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
     // ── Storage key includes subdomain ─────────────────────────────
 
     [Fact]

@@ -5,6 +5,7 @@
 @inject IBarcodeScanService BarcodeScanService
 @inject IKeyboardShortcutService KeyboardShortcutService
 @inject IPosQuickAddService QuickAdd
+@using ArggonStores.Web.Components.ErrorHandling
 
 <div id="layout-pos" class="flex flex-col h-screen bg-surface overflow-hidden">
     @if (_showScanFlash)
@@ -72,7 +73,23 @@
         </aside>
 
         <main class="flex-1 bg-surface p-2 md:p-6 lg:p-8 flex flex-col gap-4 md:gap-6 overflow-hidden overflow-y-auto animate-fade-in">
-            @Body
+            <LoggingErrorBoundary @ref="errorBoundary">
+                <ErrorContent>
+                    <div class="flex flex-col items-center justify-center flex-1 gap-4 p-8 rounded-xl bg-error-container text-on-error">
+                        <span class="material-symbols-outlined text-[48px] text-error" aria-hidden="true">error</span>
+                        <p class="text-lg font-semibold">Ocurrió un error inesperado</p>
+                        <p class="text-sm text-center">No se pudo mostrar esta pantalla. Podés reintentar o navegar nuevamente.</p>
+                        <button type="button"
+                                class="px-4 py-2 rounded-lg bg-error text-on-error font-medium hover:opacity-90 transition-opacity"
+                                @onclick="RetryErroredContent">
+                            Reintentar
+                        </button>
+                    </div>
+                </ErrorContent>
+                <ChildContent>
+                    @Body
+                </ChildContent>
+            </LoggingErrorBoundary>
         </main>
     </div>
 </div>
@@ -80,6 +97,16 @@
 @code {
     private bool mobileSidebarOpen = false;
     private bool _showScanFlash;
+    private LoggingErrorBoundary? errorBoundary;
+
+    // A broadly scoped boundary should reset to healthy state on navigation so a
+    // transient fault on one page doesn't persist across routes (Blazor docs pattern).
+    protected override void OnParametersSet()
+    {
+        errorBoundary?.Recover();
+    }
+
+    private void RetryErroredContent() => errorBoundary?.Recover();
 
     private void ToggleMobileSidebar()
     {

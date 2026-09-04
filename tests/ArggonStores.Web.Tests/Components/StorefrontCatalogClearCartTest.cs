@@ -6,11 +6,13 @@ using Microsoft.JSInterop.Infrastructure;
 
 namespace ArggonStores.Web.Tests.Components;
 
-// Regression test for the OpenSpec 227 task-6.1 sweep: StorefrontCatalog.ClearCart used to
-// discard the gated ClearCart task and call ClearServerCartId immediately, so the gated
-// sync later ran with a null cart identity and never deleted the server-side cart (orphan).
-// Awaiting ClearCart before clearing the id deletes the server cart while its identity is
-// still known. Uses the REAL StorefrontCartState so the delete is actually observed.
+// Regression test for the OpenSpec 227 task-6.1 sweep (now maintained under OpenSpec
+// 241-F4, task 3.1): StorefrontCatalog.ClearCart used to discard the gated ClearCart task
+// and call ClearServerCartId immediately, so the gated sync later ran with a null cart
+// identity and never deleted the server-side cart (orphan). Awaiting ClearCart before
+// clearing the id deletes the server cart while its identity is still known — task 3.1
+// removed the remaining ClearServerCartId callers so gated sequences clear identity
+// inline. Uses the REAL StorefrontCartState so the delete is actually observed.
 // Shares the static LocalStorage module cache with CartStateTest — must not run in parallel with it.
 [Collection(nameof(LocalStorageCollection))]
 public class StorefrontCatalogClearCartTest : BunitContext
@@ -125,7 +127,8 @@ public class StorefrontCatalogClearCartTest : BunitContext
         });
         Assert.Equal(cartId, _cartState.CurrentCartId);
 
-        // Old implementation body, with the discarded task made observable. With debounced
+        // Old implementation body (removed for production in OpenSpec 241-F4, task 3.1),
+        // with the discarded task made observable. With debounced
         // persistence (design D3, OpenSpec 231) the mutation no longer parks on a storage
         // write before the sync — the only remaining mid-mutation parking point is the
         // server call itself — so the seam gates DeleteCartAsync instead of removeItem.

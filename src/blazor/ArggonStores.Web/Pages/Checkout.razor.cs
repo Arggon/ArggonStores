@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Components;
 using ArggonStores.Web.Components;
 using ArggonStores.Shared.CashShift;
@@ -24,7 +25,18 @@ public partial class Checkout
     [Inject]
     private IBarcodeScanService BarcodeScanService { get; set; } = default!;
 
+    [Inject]
+    private ILogger<Checkout> Logger { get; set; } = default!;
+
     private string? statusMessage;
+    private bool statusIsError;
+
+    private void ShowStatus(string message, bool isError = false)
+    {
+        statusMessage = message;
+        statusIsError = isError;
+    }
+
     private bool showWeightModal;
     private bool showUnitModal;
     private bool showPaymentModal;
@@ -125,19 +137,19 @@ public partial class Checkout
     {
         // Cart clearing happens in the facade (ProcessCardPaymentAsync).
         completedSale = outcome.Sale;
-        statusMessage = $"Venta #{outcome.ReceiptNumber} completada (Tarjeta)";
+        ShowStatus($"Venta #{outcome.ReceiptNumber} completada (Tarjeta)");
         showCardPayment = false;
     }
 
     private void HandleCardPaymentFailure(string error)
     {
-        statusMessage = $"Error en pago con tarjeta: {error}";
+        ShowStatus($"Error en pago con tarjeta: {error}", isError: true);
         showCardPayment = false;
     }
 
     private void HandleCardBrickError(string error)
     {
-        statusMessage = $"Error: {error}";
+        ShowStatus($"Error: {error}", isError: true);
     }
 
     private async Task CompleteSale((decimal CashTendered, string PaymentMethod) payment)
@@ -146,13 +158,13 @@ public partial class Checkout
         if (result.Success && result.Sale is not null)
         {
             completedSale = result.Sale;
-            statusMessage = $"Venta #{result.ReceiptNumber} completada";
+            ShowStatus($"Venta #{result.ReceiptNumber} completada");
         }
         else
         {
             // Documented deviation: on failure the cart is intentionally NOT
             // cleared (the facade preserves it) so the cashier can retry.
-            statusMessage = $"Error en venta: {result.ErrorMessage ?? "Error desconocido"}";
+            ShowStatus($"Error en venta: {result.ErrorMessage ?? "Error desconocido"}", isError: true);
         }
         if (result.CurrentShift is not null)
         {
@@ -172,7 +184,7 @@ public partial class Checkout
 
             if (!result.Success || result.Sale is null)
             {
-                statusMessage = result.ErrorMessage ?? "Error al generar la vista previa.";
+                ShowStatus(result.ErrorMessage ?? "Error al generar la vista previa.", isError: true);
                 return;
             }
 
@@ -181,7 +193,8 @@ public partial class Checkout
         }
         catch (Exception ex)
         {
-            statusMessage = $"Error: {ex.Message}";
+            Logger.LogError(ex, "Failed to build receipt preview for the current sale");
+            ShowStatus("No se pudo generar la vista previa del recibo", isError: true);
         }
     }
 
@@ -195,6 +208,7 @@ public partial class Checkout
     {
         completedSale = null;
         statusMessage = null;
+        statusIsError = false;
     }
 
     protected override async Task OnInitializedAsync()
@@ -283,13 +297,14 @@ public partial class Checkout
             }
             else
             {
-                statusMessage = $"Producto no encontrado: {barcode}";
+                ShowStatus($"Producto no encontrado: {barcode}", isError: true);
                 await InvokeAsync(StateHasChanged);
             }
         }
         catch (Exception ex)
         {
-            statusMessage = $"Error al buscar producto: {ex.Message}";
+            Logger.LogError(ex, "Barcode search failed for terminal scan");
+            ShowStatus("Error al buscar el producto escaneado", isError: true);
             await InvokeAsync(StateHasChanged);
         }
         finally

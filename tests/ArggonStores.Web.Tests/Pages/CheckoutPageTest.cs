@@ -1,10 +1,13 @@
 using System.Globalization;
 using System.Reflection;
+using ArggonStores.Web.Components.ErrorHandling;
+using ArggonStores.Web.Layouts;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Products;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -116,13 +119,14 @@ public class CheckoutPageTest : BunitContext
     }
 
     [Fact]
-    public void Page_Injects_Exactly_Five_Services()
+    public void Page_Injects_Exactly_Six_Services()
     {
         // openspec checkout-facade-and-card-payment-extraction: after the card
-        // and shift-status extractions the page must keep exactly these 5
+        // and shift-status extractions the page must keep exactly these 6
         // injections and no more (IJSRuntime and IPaymentPreferenceService
         // moved into CheckoutCardPayment; IDateTimeZoneService into
-        // CheckoutShiftStatus).
+        // CheckoutShiftStatus). ILogger was added with the 241 error-surface
+        // change so catch blocks log exception detail instead of showing it.
         var injections = typeof(Checkout)
             .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
             .Where(p => p.GetCustomAttributes(typeof(InjectAttribute), true).Any())
@@ -130,9 +134,9 @@ public class CheckoutPageTest : BunitContext
             .OrderBy(n => n)
             .ToList();
 
-        Assert.Equal(5, injections.Count);
+        Assert.Equal(6, injections.Count);
         Assert.Equal(
-            new[] { nameof(IBarcodeScanService), nameof(ICartState), nameof(ICheckoutFacade), nameof(IAuthState), nameof(IProductService) }.OrderBy(n => n),
+            new[] { nameof(IBarcodeScanService), nameof(ICartState), nameof(ICheckoutFacade), nameof(IAuthState), nameof(IProductService), "ILogger`1" }.OrderBy(n => n),
             injections);
     }
 
@@ -189,6 +193,100 @@ public class CheckoutPageTest : BunitContext
         Assert.False(cut.FindComponent<UnitProductModal>().Instance.Show);
     }
 
+    private static ProductDto WeightProduct() => new()
+    {
+        Id = Guid.NewGuid(),
+        Name = "Peso de prueba",
+        UnitType = "Weight",
+        Price = 10m,
+        Stock = 5
+    };
+
+    private async Task<IRenderedComponent<WeightEntryModal>> OpenWeightModalAsync(IRenderedComponent<Checkout> cut, ProductDto product)
+    {
+        var search = cut.FindComponent<ProductSearch>();
+        await Renderer.Dispatcher.InvokeAsync(() => search.Instance.OnWeightRequired.InvokeAsync(product));
+        return cut.FindComponent<WeightEntryModal>();
+    }
+
+    // Render<Checkout>() alone does NOT apply the default layout in bUnit, so the
+    // LoggingErrorBoundary that PosLayout wraps @Body with would be absent from the
+    // tree and a dispatched fault would land in Renderer.UnhandledException instead.
+    // To assert the real user-visible surface, render PosLayout itself with Checkout
+    // as its Body: the fault is then contained by the boundary, exactly as in the app.
+    private IRenderedComponent<PosLayout> RenderPosLayoutWithCheckout()
+    {
+        Services.AddLogging();
+        Services.AddSingleton(new Mock<IPosQuickAddService>().Object);
+        var layout = Render<PosLayout>(parameters => parameters.Add(
+            p => p.Body,
+            builder =>
+            {
+                builder.OpenComponent<Checkout>(0);
+                builder.CloseComponent();
+            }));
+        // NOTE: only `layout.Markup` is valid across a fault — the Checkout subtree is
+        // discarded once the boundary trips, disposing its IRenderedComponent.
+        layout.WaitForAssertion(() => Assert.Contains("Turno Abierto", layout.Markup));
+        return layout;
+    }
+
+    // ErrorBoundaryBase.CurrentException is protected; read it via reflection so the
+    // tests can assert which fault the boundary caught without widening the API.
+    private static Exception? BoundaryException(IRenderedComponent<LoggingErrorBoundary> boundary) =>
+        (Exception?)typeof(Microsoft.AspNetCore.Components.ErrorBoundaryBase)
+            .GetProperty("CurrentException", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)!
+            .GetValue(boundary.Instance);
+
+    [Fact]
+    public async Task ConfirmWeight_AwaitsAddItem_AddsLineAndClosesModal()
+    {
+        var product = WeightProduct();
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+
+        var modal = await OpenWeightModalAsync(cut, product);
+        Assert.True(modal.Instance.Show);
+
+        await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnConfirm.InvokeAsync(1.5m));
+
+        _cartState.Verify(x => x.AddItem(product, 1.5m, 1), Times.Once);
+        Assert.False(cut.FindComponent<WeightEntryModal>().Instance.Show);
+    }
+
+    [Fact]
+    public async Task ConfirmWeight_AddItemFault_SurfacesToVisitor()
+    {
+        var failure = new InvalidOperationException("weight add failed");
+        _cartState
+            .Setup(x => x.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()))
+            .ThrowsAsync(failure);
+        var product = WeightProduct();
+        var layout = RenderPosLayoutWithCheckout();
+        var cut = layout.FindComponent<Checkout>();
+
+        var modal = await OpenWeightModalAsync(cut, product);
+        Assert.True(modal.Instance.Show);
+
+        // Hold the modal component instance: once the boundary trips, the page subtree
+        // (including the modal) is discarded and bUnit's rendered wrapper is disposed.
+        var modalInstance = modal.Instance;
+
+        await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnConfirm.InvokeAsync(1.5m));
+
+        _cartState.Verify(x => x.AddItem(product, 1.5m, 1), Times.Once);
+
+        // The PosLayout error boundary contains the fault and shows the error view
+        // in place of the page content — no Renderer.UnhandledException escape.
+        var boundary = layout.FindComponent<LoggingErrorBoundary>();
+        Assert.Same(failure, BoundaryException(boundary));
+        layout.WaitForAssertion(() => Assert.Contains("Ocurrió un error inesperado", layout.Markup));
+
+        // Failure path keeps the modal open (the handler returns before closing it),
+        // so the user's weight selection context is preserved behind the error view.
+        Assert.True(modalInstance.Show);
+    }
+
     [Fact]
     public async Task ConfirmUnit_AddItemFault_SurfacesThroughComponentErrorPath()
     {
@@ -197,23 +295,29 @@ public class CheckoutPageTest : BunitContext
             .Setup(x => x.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()))
             .ThrowsAsync(failure);
         var product = UnitProduct();
-        var cut = Render<Checkout>();
-        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        var layout = RenderPosLayoutWithCheckout();
+        var cut = layout.FindComponent<Checkout>();
 
         var modal = await OpenUnitModalAsync(cut, product);
+        Assert.True(modal.Instance.Show);
+
+        // Hold the modal component instance: once the boundary trips, the page subtree
+        // (including the modal) is discarded and bUnit's rendered wrapper is disposed.
+        var modalInstance = modal.Instance;
 
         await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnConfirm.InvokeAsync(2));
 
         _cartState.Verify(x => x.AddItem(product, null, 2), Times.Once);
-        var dispatched = await Task.WhenAny(
-            Renderer.UnhandledException,
-            Task.Delay(TimeSpan.FromSeconds(5)));
-        Assert.Same(Renderer.UnhandledException, dispatched);
-        var dispatchedException = await Renderer.UnhandledException;
-        Assert.Same(failure, dispatchedException);
-        // Failure path keeps the modal open so the error boundary/crash takes over
+
+        // The PosLayout error boundary contains the dispatched fault and shows the
+        // error view in place of the page content — no Renderer.UnhandledException escape.
+        var boundary = layout.FindComponent<LoggingErrorBoundary>();
+        Assert.Same(failure, BoundaryException(boundary));
+        layout.WaitForAssertion(() => Assert.Contains("Ocurrió un error inesperado", layout.Markup));
+
+        // Failure path keeps the modal open so the error boundary takes over
         // the UI with the user's selection context preserved.
-        Assert.True(cut.FindComponent<UnitProductModal>().Instance.Show);
+        Assert.True(modalInstance.Show);
     }
 
     // Documented deviation: a failed cash sale must NOT clear the cart — the

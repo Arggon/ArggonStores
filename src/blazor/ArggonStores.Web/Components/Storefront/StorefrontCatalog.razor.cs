@@ -165,11 +165,12 @@ public partial class StorefrontCatalog : ComponentBase, IDisposable
     // Awaited (OpenSpec 227 sweep, task 6.1): the gated ClearCart syncs with the server and
     // deletes the server-side cart while _currentCartId is still known. The previous
     // fire-and-forget cleared the id first, so the sync saw no identity and never deleted
-    // the server cart (orphan). Clearing the id afterwards only mops up a failed delete.
+    // the server cart (orphan). No explicit identity clear here: the state class owns the
+    // identity lifecycle (OpenSpec 241 task 3.1) — delete success clears it, failure
+    // retains it as the retry handle for the next empty-cart sync.
     public async Task ClearCart()
     {
         await CartState.ClearCart();
-        CartState.ClearServerCartId();
     }
 
     public void Dispose()
