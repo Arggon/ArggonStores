@@ -23,7 +23,8 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
     public override async Task InitializeAsync()
     {
         // Flush-before-read (design D3): see StorefrontCartState for rationale.
-        await FlushPendingPersistAsync();
+        // Swallow wrapper keeps initialization failure-tolerant (issue #260).
+        await FlushPendingPersistAndSwallowAsync();
 
         await RunGatedAsync(async () =>
         {

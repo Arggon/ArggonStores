@@ -903,10 +903,11 @@ public class CartStateTest
         Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
     }
 
-    // Design D3: a persistence failure during the debounced write is logged through the
-    // injected ILogger and must not throw — the in-memory cart stays usable.
+    // Design D3 + issue #260: the debounced write itself still logs-and-continues, but an
+    // awaited explicit flush now surfaces the persistence failure to the caller (after the
+    // warning log). The in-memory cart stays usable either way.
     [Fact]
-    public async Task FlushPendingPersistAsync_WriteFailure_LogsWarningAndKeepsCartUsable()
+    public async Task FlushPendingPersistAsync_WriteFailure_LogsWarningThrowsOnExplicitFlushAndKeepsCartUsable()
     {
         var product = MakeProduct();
         var logger = new Mock<ILogger<PosCartState>>();
@@ -924,8 +925,9 @@ public class CartStateTest
 
         await cart.AddItem(product);
 
-        var flushEx = await Record.ExceptionAsync(() => cart.FlushPendingPersistAsync());
-        Assert.Null(flushEx);
+        // Issue #260: the explicit awaited flush rethrows the persistence failure
+        // (JSException wrapped as JSException/AggregateException by interop) to the caller.
+        await Assert.ThrowsAnyAsync<Exception>(() => cart.FlushPendingPersistAsync());
 
         logger.Verify(
             l => l.Log(

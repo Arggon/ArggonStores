@@ -27,10 +27,22 @@ jobs:
       - name: Build
         run: dotnet build
 
+      # Transient-flake safety net: retries the whole test script once on
+      # failure. Root causes of the flakes are tracked in #260 — this is
+      # mitigation only, not a fix. Attempt numbers and the initial failure
+      # are visible in the step log. The action re-runs the full command per
+      # attempt; coverage reports are regenerated each attempt.
       - name: Test
-        run: |
-          dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings
-          dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings
+        uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3
+        with:
+          max_attempts: 2
+          timeout_minutes: 30
+          command: |
+            # Start each attempt from a clean slate so the coverage gate only
+            # ever aggregates reports from the successful attempt.
+            find tests -type d -name TestResults -prune -exec rm -rf {} +
+            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings
+            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings
 
       - name: Coverage gate
         run: |

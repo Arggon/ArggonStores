@@ -49,7 +49,13 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
         var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.On<string>("orderChanged", payload => received.TrySetResult(payload));
 
+        // Issue #260: wait for the server-side group join ack before sending to the group,
+        // otherwise the send can race the join and be silently dropped.
+        var storeJoined = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.On<object?>("storeJoined", payload => storeJoined.TrySetResult(payload));
+
         await connection.StartAsync();
+        await storeJoined.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         var hubContext = _factory.Services.GetRequiredService<IHubContext<OrdersHub>>();
         await hubContext.Clients.Group($"store-{StoreId}").SendAsync("orderChanged", "hello-from-server");
@@ -70,7 +76,13 @@ public class OrdersHubTests : IClassFixture<PostgreSqlDatabaseFixture<OrdersHubT
         var received = new TaskCompletionSource<string>(TaskCreationOptions.RunContinuationsAsynchronously);
         connection.On<string>("orderChanged", payload => received.TrySetResult(payload));
 
+        // Issue #260: wait for the server-side group join ack before sending to the group,
+        // otherwise the send can race the join and be silently dropped.
+        var storeJoined = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        connection.On<object?>("storeJoined", payload => storeJoined.TrySetResult(payload));
+
         await connection.StartAsync();
+        await storeJoined.Task.WaitAsync(TimeSpan.FromSeconds(10));
 
         var hubContext = _factory.Services.GetRequiredService<IHubContext<OrdersHub>>();
         await hubContext.Clients.Group($"store-{StoreId}").SendAsync("orderChanged", "cashier-hello");
