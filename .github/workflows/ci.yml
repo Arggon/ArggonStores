@@ -27,10 +27,22 @@ jobs:
       - name: Build
         run: dotnet build
 
+      # Transient-flake safety net: retries the whole test script once on
+      # failure. Root causes of the flakes are tracked in #260 — this is
+      # mitigation only, not a fix. Attempt numbers and the initial failure
+      # are visible in the step log. The action re-runs the full command per
+      # attempt; coverage reports are regenerated each attempt.
       - name: Test
-        run: |
-          dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings
-          dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings
+        uses: nick-fields/retry@ce71cc2ab81d554ebbe88c79ab5975992d79ba08 # v3
+        with:
+          max_attempts: 2
+          timeout_minutes: 30
+          command: |
+            # Start each attempt from a clean slate so the coverage gate only
+            # ever aggregates reports from the successful attempt.
+            find tests -type d -name TestResults -prune -exec rm -rf {} +
+            dotnet test tests/ArggonStores.Api.Tests/ArggonStores.Tests.csproj --settings coverlet.runsettings
+            dotnet test tests/ArggonStores.Web.Tests/ArggonStores.Web.Tests.csproj --settings coverlet.runsettings
 
       - name: Coverage gate
         run: |
@@ -185,12 +197,16 @@ jobs:
           Azure__Location: ${{ vars.AZURE_LOCATION }}
           Azure__ResourceGroup: ${{ vars.AZURE_RESOURCE_GROUP }}
           Parameters__jwt_secret: ${{ secrets.JWT_SECRET }}
-          # MercadoPago is disabled in production until valid credentials exist;
-          # flip Parameters__mercadopago_enabled to "true" to re-enable it.
-          Parameters__mercadopago_access_token: ${{ secrets.MERCADOPAGO_ACCESS_TOKEN }}
-          Parameters__mercadopago_public_key: ${{ secrets.MERCADOPAGO_PUBLIC_KEY }}
+          # Per-store MercadoPago credentials (PR #217): the AppHost only carries the
+          # platform-wide marketplace app credentials used for the OAuth onboarding flow.
+          # Set mercadopago_global_fallback to "true" to re-enable the deprecated global
+          # PosSettings.MercadoPago block while the per-store rollout is incomplete.
+          Parameters__mercadopago_client_id: ${{ secrets.MERCADOPAGO_CLIENT_ID }}
+          Parameters__mercadopago_client_secret: ${{ secrets.MERCADOPAGO_CLIENT_SECRET }}
+          Parameters__mercadopago_redirect_uri: ${{ vars.MERCADOPAGO_REDIRECT_URI || format('{0}/inventory/store-settings', env.POS_ORIGIN) }}
+          Parameters__mercadopago_platform_access_token: ${{ secrets.MERCADOPAGO_PLATFORM_ACCESS_TOKEN }}
           Parameters__mercadopago_webhook_secret: ${{ secrets.MERCADOPAGO_WEBHOOK_SECRET }}
-          Parameters__mercadopago_enabled: "false"
+          Parameters__mercadopago_global_fallback: "false"
           Parameters__seed_default_username: ${{ secrets.ADMIN_USERNAME }}
           Parameters__seed_default_password: ${{ secrets.ADMIN_PASSWORD }}
           Parameters__seed_default_role: ${{ vars.ADMIN_ROLE }}

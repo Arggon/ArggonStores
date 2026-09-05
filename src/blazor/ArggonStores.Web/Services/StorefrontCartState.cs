@@ -97,8 +97,10 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     public override async Task InitializeAsync()
     {
         // Flush-before-read (design D3): a pending debounced write must land before we
-        // read storage back, or the load could observe a stale snapshot.
-        await FlushPendingPersistAsync();
+        // read storage back, or the load could observe a stale snapshot. Swallow wrapper:
+        // a storage failure must not break app initialization (issue #260 rethrows only
+        // on the public awaited flush).
+        await FlushPendingPersistAndSwallowAsync();
 
         await RunGatedAsync(async () =>
         {

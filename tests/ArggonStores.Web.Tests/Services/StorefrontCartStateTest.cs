@@ -475,6 +475,40 @@ public class StorefrontCartStateTest : IDisposable
 
     // ── RemoveItem ─────────────────────────────────────────────────
 
+    // Issue #260 regression: when the persist seam throws, an awaited explicit
+    // FlushPendingPersistAsync must surface the failure to the caller (after the
+    // warning log) instead of silently consuming the pending flag with no write —
+    // the previously undiagnosable "flush succeeded with zero writes" scenario.
+    [Fact]
+    public async Task FlushPendingPersistAsync_PersistThrows_SurfacesFailureToCaller()
+    {
+        var product = MakeStorefrontProduct();
+        await _cart.AddItem(product);
+        Assert.Empty(_setItemWrites); // debounced write has not landed yet
+
+        _module
+            .Setup(m => m.InvokeAsync<IJSVoidResult>("setItem", It.IsAny<object?[]?>()))
+            .Throws(new JSException("storage unavailable"));
+
+        await Assert.ThrowsAnyAsync<Exception>(() => _cart.FlushPendingPersistAsync());
+
+        // The warning was logged before rethrowing (issue #260 keeps log semantics).
+        _logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => true),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+
+        // The in-memory cart stays usable; the pending flag was consumed, so the
+        // dispose-time flush does not write either.
+        Assert.Single(_cart.Items);
+        await _cart.FlushPendingPersistAsync(); // no pending write → no throw
+        Assert.Empty(_setItemWrites);
+    }
+
     [Fact]
     public async Task RemoveItem_ExistingItem_RemovesFromCart()
     {
