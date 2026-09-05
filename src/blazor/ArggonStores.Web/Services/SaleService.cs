@@ -38,13 +38,13 @@ public class SaleService : ISaleService
         RetryCount = 3,
     };
 
-    public async Task<QueryResult<CreateSaleResponse>> CreateSaleAsync(CreateSaleRequest request)
+    public async Task<QueryResult<CreateSaleResponse>> CreateSaleAsync(CreateSaleRequest request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("sales");
         _cache.InvalidateByPrefix("cash");
         try
         {
-            var data = await _apiClient.PostAsync<CreateSaleResponse>("/api/sales", request);
+            var data = await _apiClient.PostAsync<CreateSaleResponse>("/api/sales", request, ct);
             _stockVersionService.Invalidate(CurrentStoreId);
             await _broadcastChannel.PostMessageAsync("stock-changed");
             return QueryResult<CreateSaleResponse>.FromCache(data, isStale: false);
@@ -57,7 +57,7 @@ public class SaleService : ISaleService
 
     public Task<QueryResult<PaginatedResponse<SaleResponse>>> GetSalesAsync(
         int page = 1, int pageSize = 20, string? search = null,
-        DateTime? fromDate = null, DateTime? toDate = null)
+        DateTime? fromDate = null, DateTime? toDate = null, CancellationToken ct = default)
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
@@ -65,39 +65,43 @@ public class SaleService : ISaleService
         if (toDate.HasValue) query += $"&toDate={toDate.Value:O}";
         var key = QueryKeys.Sales(new { page, pageSize, search, fromDate, toDate, storeId = CurrentStoreId });
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<PaginatedResponse<SaleResponse>>("/api/sales" + query),
-            SalesListOptions);
+            () => _apiClient.GetAsync<PaginatedResponse<SaleResponse>>("/api/sales" + query, ct),
+            SalesListOptions,
+            ct);
     }
 
-    public Task<QueryResult<SalesStatsResponse>> GetSalesStatsAsync()
+    public Task<QueryResult<SalesStatsResponse>> GetSalesStatsAsync(CancellationToken ct = default)
     {
         var key = QueryKeys.SalesStats(CurrentStoreId);
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<SalesStatsResponse>("/api/sales/stats"),
-            StatsOptions);
+            () => _apiClient.GetAsync<SalesStatsResponse>("/api/sales/stats", ct),
+            StatsOptions,
+            ct);
     }
 
-    public Task<QueryResult<SaleResponse>> GetSaleAsync(Guid id)
+    public Task<QueryResult<SaleResponse>> GetSaleAsync(Guid id, CancellationToken ct = default)
     {
         var key = QueryKeys.Sale(id, CurrentStoreId);
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<SaleResponse>($"/api/sales/{id}"),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
+            () => _apiClient.GetAsync<SaleResponse>($"/api/sales/{id}", ct),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 },
+            ct);
     }
 
-    public Task<QueryResult<SaleResponse>> GetSaleByExternalIdAsync(string externalId)
+    public Task<QueryResult<SaleResponse>> GetSaleByExternalIdAsync(string externalId, CancellationToken ct = default)
     {
         var key = $"sale:external:{externalId}";
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<SaleResponse>($"/api/sales/by-external-id/{externalId}"),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 });
+            () => _apiClient.GetAsync<SaleResponse>($"/api/sales/by-external-id/{externalId}", ct),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 },
+            ct);
     }
 
-    public async Task<QueryResult<CardPaymentResponse>> ProcessCardPaymentAsync(CardPaymentRequest request)
+    public async Task<QueryResult<CardPaymentResponse>> ProcessCardPaymentAsync(CardPaymentRequest request, CancellationToken ct = default)
     {
         try
         {
-            var data = await _apiClient.PostAsync<CardPaymentResponse>("/api/sales/card-payment", request);
+            var data = await _apiClient.PostAsync<CardPaymentResponse>("/api/sales/card-payment", request, ct);
             _stockVersionService.Invalidate(CurrentStoreId);
             _cache.InvalidateByPrefix("sales");
             await _broadcastChannel.PostMessageAsync("stock-changed");
@@ -109,12 +113,12 @@ public class SaleService : ISaleService
         }
     }
 
-    public async Task VoidSaleAsync(Guid id)
+    public async Task VoidSaleAsync(Guid id, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("sales");
         _cache.InvalidateByPrefix("cash");
         _cache.Remove(QueryKeys.Sale(id, CurrentStoreId));
-        await _apiClient.PostAsync<object>($"/api/sales/{id}/void", new { });
+        await _apiClient.PostAsync<object>($"/api/sales/{id}/void", new { }, ct);
         _stockVersionService.Invalidate(CurrentStoreId);
         await _broadcastChannel.PostMessageAsync("stock-changed");
     }

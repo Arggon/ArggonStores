@@ -1,3 +1,4 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Products;
 using ArggonStores.Domain.Abstractions;
@@ -26,56 +27,33 @@ public class StorefrontProductService : IStorefrontProductService
         int page,
         int pageSize,
         Guid? categoryId,
-        Guid? storeId = null)
+        Guid? storeId = null,
+        CancellationToken cancellationToken = default)
     {
-        var allProducts = storeId.HasValue
-            ? await _storefrontProductRepository.GetActiveByStoreAsync(storeId.Value)
-            : await _storefrontProductRepository.GetAllAsync();
-        var allInventories = await _storeInventoryRepository.GetAllAsync();
+        var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
 
-        var productsWithStock = allProducts
-            .Where(p => p.IsActive && allInventories.Any(si =>
-                si.ProductId == p.Id && si.Stock > 0 && (!storeId.HasValue || si.StoreId == storeId.Value)));
+        var (products, totalCount) = await _storefrontProductRepository.GetActiveWithStockAsync(
+            storeId, normalizedPage, normalizedPageSize, search, categoryId, cancellationToken);
 
-        if (!string.IsNullOrWhiteSpace(search))
-        {
-            var lower = search.ToLower();
-            productsWithStock = productsWithStock.Where(p =>
-                p.Name.ToLower().Contains(lower) || p.Barcode.ToLower().Contains(lower));
-        }
+        var productIds = products.Select(p => p.Id).ToList();
 
-        if (categoryId.HasValue)
-        {
-            productsWithStock = productsWithStock.Where(p => p.CategoryId == categoryId.Value);
-        }
+        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
+        var inventories = await _storeInventoryRepository.GetStockForProductIdsAsync(productIds, cancellationToken);
 
-        var orderedProducts = productsWithStock.OrderBy(p => p.Name).ToList();
-
-        var allProductIds = orderedProducts.Select(p => p.Id).ToList();
-        var resolvedPrices = await _priceResolver.GetPricesAsync(allProductIds, storeId);
-
-        orderedProducts = orderedProducts
-            .Where(p => resolvedPrices.GetValueOrDefault(p.Id) > 0)
-            .ToList();
-
-        var totalCount = orderedProducts.Count;
-        var pagedProducts = orderedProducts
-            .Skip((page - 1) * pageSize)
-            .Take(pageSize)
-            .ToList();
-
-        var productIds = pagedProducts.Select(p => p.Id).ToList();
-
-        var availableStocks = allInventories
-            .Where(si => productIds.Contains(si.ProductId) && (!storeId.HasValue || si.StoreId == storeId.Value))
+        var availableStockByProduct = inventories
+            .Where(si => !storeId.HasValue || si.StoreId == storeId.Value)
             .GroupBy(si => si.ProductId)
             .ToDictionary(g => g.Key, g => g.Sum(si => si.Stock));
+
+        var pagedProducts = products
+            .Where(p => resolvedPrices.GetValueOrDefault(p.Id) > 0)
+            .ToList();
 
         return new PaginatedResponse<StorefrontProductDto>
         {
             Items = pagedProducts.Select(p =>
             {
-                availableStocks.TryGetValue(p.Id, out var stock);
+                availableStockByProduct.TryGetValue(p.Id, out var stock);
                 return new StorefrontProductDto
                 {
                     Id = p.Id,
@@ -90,21 +68,21 @@ public class StorefrontProductService : IStorefrontProductService
                     InStock = stock > 0
                 };
             }).ToList(),
-            Page = page,
-            PageSize = pageSize,
+            Page = normalizedPage,
+            PageSize = normalizedPageSize,
             TotalCount = totalCount
         };
     }
 
-    public async Task<StorefrontProductDto?> GetProductByIdAsync(Guid id, Guid? storeId = null)
+    public async Task<StorefrontProductDto?> GetProductByIdAsync(Guid id, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        var product = await _storefrontProductRepository.GetByIdWithStockAsync(id, storeId);
+        var product = await _storefrontProductRepository.GetByIdWithStockAsync(id, storeId, cancellationToken);
 
         if (product is null || !product.IsActive)
             return null;
 
-        var allInventories = await _storeInventoryRepository.GetAllAsync();
-        var productInventories = allInventories.Where(si => si.ProductId == id);
+        var inventories = await _storeInventoryRepository.GetStockForProductIdsAsync([id], cancellationToken);
+        var productInventories = inventories.Where(si => si.ProductId == id);
 
         var availableStock = storeId.HasValue
             ? productInventories
@@ -113,7 +91,7 @@ public class StorefrontProductService : IStorefrontProductService
                 .FirstOrDefault() ?? 0m
             : (decimal)productInventories.Sum(si => si.Stock);
 
-        var resolvedPrice = await _priceResolver.GetPriceAsync(product.Id, storeId);
+        var resolvedPrice = await _priceResolver.GetPriceAsync(product.Id, storeId, cancellationToken);
 
         if (resolvedPrice <= 0)
             return null;

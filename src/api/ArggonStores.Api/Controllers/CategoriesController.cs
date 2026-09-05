@@ -10,10 +10,12 @@ namespace ArggonStores.Api.Controllers;
 public class CategoriesController : ControllerBase
 {
     private readonly ICategoryService _categoryService;
+    private readonly ILogger<CategoriesController> _logger;
 
-    public CategoriesController(ICategoryService categoryService)
+    public CategoriesController(ICategoryService categoryService, ILogger<CategoriesController> logger)
     {
         _categoryService = categoryService;
+        _logger = logger;
     }
 
     /// <summary>
@@ -22,7 +24,7 @@ public class CategoriesController : ControllerBase
     [HttpGet]
     public async Task<ActionResult<List<CategoryListDto>>> GetCategories()
     {
-        var result = await _categoryService.GetAllCategoriesAsync();
+        var result = await _categoryService.GetAllCategoriesAsync(HttpContext.RequestAborted);
         return Ok(result);
     }
 
@@ -35,11 +37,12 @@ public class CategoriesController : ControllerBase
     {
         try
         {
-            var created = await _categoryService.CreateAsync(request);
+            var created = await _categoryService.CreateAsync(request, HttpContext.RequestAborted);
             return CreatedAtAction(nameof(GetCategoryById), new { id = created.Id }, created);
         }
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Error creating category");
             return BadRequest(ex.Message);
         }
     }
@@ -50,7 +53,7 @@ public class CategoriesController : ControllerBase
     [HttpGet("{id:guid}")]
     public async Task<ActionResult<CategoryListDto>> GetCategoryById(Guid id)
     {
-        var category = await _categoryService.GetByIdAsync(id);
+        var category = await _categoryService.GetByIdAsync(id, HttpContext.RequestAborted);
         if (category is null)
             return NotFound();
 
@@ -66,7 +69,7 @@ public class CategoriesController : ControllerBase
     {
         try
         {
-            var updated = await _categoryService.UpdateAsync(id, request);
+            var updated = await _categoryService.UpdateAsync(id, request, HttpContext.RequestAborted);
             if (updated is null)
                 return NotFound();
 
@@ -74,6 +77,7 @@ public class CategoriesController : ControllerBase
         }
         catch (Exception ex)
         {
+            _logger.LogWarning(ex, "Error updating category {CategoryId}", id);
             return BadRequest(ex.Message);
         }
     }
@@ -85,7 +89,7 @@ public class CategoriesController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult> DeleteCategory(Guid id)
     {
-        var (success, error) = await _categoryService.DeleteAsync(id);
+        var (success, error) = await _categoryService.DeleteAsync(id, HttpContext.RequestAborted);
 
         if (!success && error is null)
             return NotFound();

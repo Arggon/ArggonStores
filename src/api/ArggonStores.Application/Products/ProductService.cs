@@ -1,3 +1,4 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Application.Products;
 using ArggonStores.Shared.Products;
 using ArggonStores.Domain.Abstractions;
@@ -44,15 +45,17 @@ public class ProductService : IProductService
         int pageSize = 20,
         Guid? categoryId = null,
         bool includeInactive = false,
-        Guid? storeId = null)
+        Guid? storeId = null,
+        CancellationToken cancellationToken = default)
     {
-        var (products, totalCount) = await _productRepository.SearchPaginatedAsync(search, page, pageSize, categoryId, includeInactive, storeId);
+        var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
+        var (products, totalCount) = await _productRepository.SearchPaginatedAsync(search, normalizedPage, normalizedPageSize, categoryId, includeInactive, storeId, cancellationToken);
 
         var productIds = products.Select(p => p.Id).ToList();
         Dictionary<Guid, decimal> resolvedPrices;
         if (storeId.HasValue && productIds.Count > 0)
         {
-            var storePrices = await _storeProductPriceRepository.GetPricesForProductsAsync(storeId.Value, productIds);
+            var storePrices = await _storeProductPriceRepository.GetPricesForProductsAsync(storeId.Value, productIds, cancellationToken);
             resolvedPrices = storePrices.ToDictionary(sp => sp.ProductId, sp => sp.Price);
         }
         else
@@ -63,7 +66,7 @@ public class ProductService : IProductService
         Dictionary<Guid, (decimal Stock, int MinStock)> resolvedStock;
         if (storeId.HasValue && productIds.Count > 0)
         {
-            var inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId.Value, productIds);
+            var inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId.Value, productIds, cancellationToken);
             resolvedStock = inventories.ToDictionary(sp => sp.ProductId, sp => (sp.Stock, sp.MinStock));
         }
         else
@@ -94,15 +97,15 @@ public class ProductService : IProductService
         return new PaginatedResponse<ProductDto>
         {
             Items = items,
-            Page = page,
-            PageSize = pageSize,
+            Page = normalizedPage,
+            PageSize = normalizedPageSize,
             TotalCount = totalCount
         };
     }
 
-    public async Task<ProductDto?> GetByBarcodeAsync(string barcode, Guid? storeId = null)
+    public async Task<ProductDto?> GetByBarcodeAsync(string barcode, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        var product = await _productRepository.GetByBarcodeAsync(barcode);
+        var product = await _productRepository.GetByBarcodeAsync(barcode, cancellationToken);
 
         if (product is null)
             return null;
@@ -113,10 +116,10 @@ public class ProductService : IProductService
 
         if (storeId.HasValue)
         {
-            var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId.Value, product.Id);
+            var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId.Value, product.Id, cancellationToken);
             resolvedPrice = storePrice?.Price ?? 0m;
 
-            var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId.Value, product.Id);
+            var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(storeId.Value, product.Id, cancellationToken);
             if (inventory != null)
             {
                 stock = inventory.Stock;
@@ -144,20 +147,20 @@ public class ProductService : IProductService
         };
     }
 
-    public async Task<ProductDetailDto?> GetByIdAsync(Guid id, Guid? storeId = null)
+    public async Task<ProductDetailDto?> GetByIdAsync(Guid id, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        var product = await _productRepository.GetByIdAsync(id);
+        var product = await _productRepository.GetByIdAsync(id, cancellationToken);
 
         if (product is null)
             return null;
 
-        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id))
+        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id, cancellationToken))
             return null;
 
         decimal resolvedPrice = 0m;
         if (storeId.HasValue)
         {
-            var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId.Value, product.Id);
+            var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId.Value, product.Id, cancellationToken);
             resolvedPrice = storePrice?.Price ?? 0m;
         }
 
@@ -183,7 +186,7 @@ public class ProductService : IProductService
         };
     }
 
-    public async Task<ProductDetailDto> CreateAsync(CreateProductRequest request, Guid? storeId = null)
+    public async Task<ProductDetailDto> CreateAsync(CreateProductRequest request, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
             throw new DomainValidationException("Product name is required.");
@@ -191,7 +194,7 @@ public class ProductService : IProductService
         if (request.Price <= 0)
             throw new DomainValidationException("Price must be greater than zero.");
 
-        var categoryExists = await _categoryRepository.ExistsAsync(request.CategoryId);
+        var categoryExists = await _categoryRepository.ExistsAsync(request.CategoryId, cancellationToken);
         if (!categoryExists)
             throw new DomainValidationException("Category not found.");
 
@@ -206,7 +209,7 @@ public class ProductService : IProductService
             request.CategoryId,
             now);
 
-        await _productRepository.AddAsync(product);
+        await _productRepository.AddAsync(product, cancellationToken);
 
         if (storeId.HasValue)
         {
@@ -217,7 +220,7 @@ public class ProductService : IProductService
                 ProductId = product.Id,
                 IsActive = true,
                 AddedAt = now
-            });
+            }, cancellationToken);
 
             await _storeInventoryRepository.AddAsync(new StoreInventory(
                 Guid.NewGuid(),
@@ -225,7 +228,7 @@ public class ProductService : IProductService
                 product.Id,
                 0m,
                 0,
-                now));
+                now), cancellationToken);
 
             await _storeProductPriceRepository.AddAsync(new StoreProductPrice
             {
@@ -234,26 +237,26 @@ public class ProductService : IProductService
                 ProductId = product.Id,
                 Price = request.Price,
                 UpdatedAt = now
-            });
+            }, cancellationToken);
         }
 
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        await _productRepository.InvalidateProductCacheAsync();
+        await _productRepository.InvalidateProductCacheAsync(cancellationToken);
 
         if (storeId.HasValue)
-            await _stockVersionService.BumpAsync(storeId.Value);
+            await _stockVersionService.BumpAsync(storeId.Value, cancellationToken);
 
-        return (await GetByIdAsync(product.Id, storeId))!;
+        return (await GetByIdAsync(product.Id, storeId, cancellationToken))!;
     }
 
-    public async Task<ProductDetailDto?> UpdateAsync(Guid id, UpdateProductRequest request, Guid? changedByUserId = null, Guid? storeId = null)
+    public async Task<ProductDetailDto?> UpdateAsync(Guid id, UpdateProductRequest request, Guid? changedByUserId = null, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        var product = await _productRepository.GetByIdAsync(id);
+        var product = await _productRepository.GetByIdAsync(id, cancellationToken);
         if (product is null)
             return null;
 
-        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id))
+        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id, cancellationToken))
             return null;
 
         if (string.IsNullOrWhiteSpace(request.Name))
@@ -275,7 +278,7 @@ public class ProductService : IProductService
 
         if (storeId.HasValue)
         {
-            var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId.Value, id);
+            var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId.Value, id, cancellationToken);
             if (storePrice is not null)
             {
                 oldStorePrice = storePrice.Price;
@@ -291,11 +294,11 @@ public class ProductService : IProductService
                     ProductId = id,
                     Price = request.Price,
                     UpdatedAt = now
-                });
+                }, cancellationToken);
             }
         }
 
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         if (oldStorePrice != request.Price)
         {
@@ -307,69 +310,81 @@ public class ProductService : IProductService
                 Price = request.Price,
                 ChangedAt = now,
                 ChangedByUserId = changedByUserId
-            });
-            await _unitOfWork.SaveChangesAsync();
+            }, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        await _productRepository.InvalidateProductCacheAsync();
+        await _productRepository.InvalidateProductCacheAsync(cancellationToken);
 
         if (storeId.HasValue)
         {
-            await _priceResolver.InvalidatePriceCacheAsync(id, storeId);
-            await _stockVersionService.BumpAsync(storeId.Value);
+            await _priceResolver.InvalidatePriceCacheAsync(id, storeId, cancellationToken);
+            await _stockVersionService.BumpAsync(storeId.Value, cancellationToken);
         }
 
-        return await GetByIdAsync(id, storeId);
+        return await GetByIdAsync(id, storeId, cancellationToken);
     }
 
-    public async Task<bool> SoftDeleteAsync(Guid id, Guid? storeId = null)
+    public async Task<bool> SoftDeleteAsync(Guid id, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        var product = await _productRepository.GetByIdAsync(id);
+        var product = await _productRepository.GetByIdAsync(id, cancellationToken);
         if (product is null)
             return false;
 
-        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id))
+        if (storeId.HasValue && !await _storeProductRepository.ExistsAsync(storeId.Value, id, cancellationToken))
             return false;
 
         product.Deactivate();
 
-        await _unitOfWork.SaveChangesAsync();
-        await _productRepository.InvalidateProductCacheAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await _productRepository.InvalidateProductCacheAsync(cancellationToken);
 
         if (storeId.HasValue)
-            await _stockVersionService.BumpAsync(storeId.Value);
+            await _stockVersionService.BumpAsync(storeId.Value, cancellationToken);
 
         return true;
     }
 
-    public async Task<List<ProductCatalogDto>> GetCatalogAsync()
+    public async Task<PaginatedResponse<ProductCatalogDto>> GetCatalogAsync(int page = 1, int pageSize = 20, CancellationToken cancellationToken = default)
     {
-        var products = await _productRepository.GetCatalogAsync();
+        var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
+        var (products, totalCount) = await _productRepository.GetCatalogPaginatedAsync(normalizedPage, normalizedPageSize, cancellationToken);
 
-        return products.Select(p => new ProductCatalogDto
+        return new PaginatedResponse<ProductCatalogDto>
         {
-            Id = p.Id,
-            Barcode = p.Barcode,
-            Name = p.Name,
-            UnitType = p.UnitType.ToString()
-        }).ToList();
+            Items = products.Select(p => new ProductCatalogDto
+            {
+                Id = p.Id,
+                Barcode = p.Barcode,
+                Name = p.Name,
+                UnitType = p.UnitType.ToString(),
+                Category = p.Category == null ? null : new CategoryDto
+                {
+                    Name = p.Category.Name,
+                    ParentName = p.Category.ParentCategory?.Name
+                }
+            }).ToList(),
+            Page = normalizedPage,
+            PageSize = normalizedPageSize,
+            TotalCount = totalCount
+        };
     }
 
-    public async Task<List<ProductDto>> GetTopSellingAsync(Guid? storeId, int count = 9)
+    public async Task<List<ProductDto>> GetTopSellingAsync(Guid? storeId, int count = 9, CancellationToken cancellationToken = default)
     {
         if (storeId == null) return new List<ProductDto>();
 
-        var products = await _productRepository.GetTopSellingAsync(storeId.Value, count);
+        var products = await _productRepository.GetTopSellingAsync(storeId.Value, count, cancellationToken);
 
         var productIds = products.Select(p => p.Id).ToList();
         Dictionary<Guid, decimal> resolvedPrices;
         Dictionary<Guid, (decimal Stock, int MinStock)> resolvedStock;
         if (storeId.HasValue && productIds.Count > 0)
         {
-            var storePrices = await _storeProductPriceRepository.GetPricesForProductsAsync(storeId.Value, productIds);
+            var storePrices = await _storeProductPriceRepository.GetPricesForProductsAsync(storeId.Value, productIds, cancellationToken);
             resolvedPrices = storePrices.ToDictionary(sp => sp.ProductId, sp => sp.Price);
 
-            var inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId.Value, productIds);
+            var inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId.Value, productIds, cancellationToken);
             resolvedStock = inventories.ToDictionary(sp => sp.ProductId, sp => (sp.Stock, sp.MinStock));
         }
         else
@@ -393,9 +408,9 @@ public class ProductService : IProductService
         }).ToList();
     }
 
-    public async Task<List<PriceHistoryDto>> GetPriceHistoryAsync(Guid productId, Guid storeId)
+    public async Task<List<PriceHistoryDto>> GetPriceHistoryAsync(Guid productId, Guid storeId, CancellationToken cancellationToken = default)
     {
-        var history = await _storeProductPriceRepository.GetPriceHistoryAsync(storeId, productId);
+        var history = await _storeProductPriceRepository.GetPriceHistoryAsync(storeId, productId, cancellationToken);
 
         return history.Select(h => new PriceHistoryDto
         {

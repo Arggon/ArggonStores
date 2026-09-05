@@ -2,56 +2,45 @@ using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using ArggonStores.Application.Payments;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Infrastructure.Data;
-using ArggonStores.Shared;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Shared.Payment;
-using Microsoft.AspNetCore.Hosting;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class MercadoPagoGatewayFailureTests : IAsyncLifetime
+public class MercadoPagoGatewayFailureTests : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoGatewayFailureTests>>, IAsyncLifetime
 {
+    private readonly PostgreSqlDatabaseFixture<MercadoPagoGatewayFailureTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
     private static readonly Guid StoreId = Guid.Parse("66666666-6666-6666-6666-666666666666");
     private static readonly Guid CashierUserId = Guid.Parse("77777777-7777-7777-7777-777777777777");
 
-    public MercadoPagoGatewayFailureTests()
+    public MercadoPagoGatewayFailureTests(PostgreSqlDatabaseFixture<MercadoPagoGatewayFailureTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
-
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
                         ["PosSettings:MercadoPago:Enabled"] = "true",
                         ["PosSettings:MercadoPago:AccessToken"] = "TEST_ACCESS_TOKEN",
-                        ["PosSettings:MercadoPago:PublicKey"] = "TEST_PUBLIC_KEY",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
+                        ["PosSettings:MercadoPago:PublicKey"] = "TEST_PUBLIC_KEY"
                     });
                 });
 
                 builder.ConfigureServices(services =>
                 {
-                    var dbName = $"MercadoPagoGatewayFailureTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-
                     services.AddScoped<IMercadoPagoGateway>(_ => new ThrowingMercadoPagoGateway());
                 });
             });
@@ -61,10 +50,9 @@ public class MercadoPagoGatewayFailureTests : IAsyncLifetime
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
-        await SeedTestDataAsync(context);
+        await _fixture.ResetDatabaseAsync();
+        await SeedTestDataAsync();
+        await SeedStoreCredentialsAsync();
 
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {
@@ -100,26 +88,35 @@ public class MercadoPagoGatewayFailureTests : IAsyncLifetime
         Assert.Equal("MercadoPago access token is not configured.", await response.Content.ReadAsStringAsync());
     }
 
-    private static async Task SeedTestDataAsync(PosDbContext context)
+    private async Task SeedTestDataAsync()
     {
-        var now = DateTime.UtcNow;
+        var builder = new TestDataBuilder()
+            .WithStore(StoreId, "Gateway Failure Test Store", "123 Gateway St", "gateway-test")
+            .WithUser(CashierUserId, "cashier1", "Test123!", "Cashier One", UserRole.Cashier, StoreId);
 
-        var store = new Store(StoreId, "Gateway Failure Test Store", "123 Gateway St", null, null, null, null, null, null, "gateway-test", now);
-        await context.Stores.AddAsync(store);
+        await builder.SaveAsync(_fixture.ConnectionString);
+    }
 
-        var cashier = new User
-        {
-            Id = CashierUserId,
-            Username = "cashier1",
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
-            FullName = "Cashier One",
-            Role = UserRole.Cashier,
-            StoreId = StoreId,
-            IsActive = true,
-            CreatedAt = now
-        };
-        await context.Users.AddAsync(cashier);
+    private async Task SeedStoreCredentialsAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
+        var encryptedToken = await protector.EncryptAsync("TEST_ACCESS_TOKEN");
 
+        await using var context = _fixture.CreateContext();
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateMercadoPagoCredentials(
+            enabled: true,
+            accessTokenEncrypted: encryptedToken,
+            publicKey: "TEST_PUBLIC_KEY",
+            webhookSecretEncrypted: null,
+            mode: "prod",
+            collectorId: null,
+            userId: null,
+            refreshTokenEncrypted: null,
+            authorizedAt: DateTime.UtcNow);
+
+        context.StoreSettings.Add(settings);
         await context.SaveChangesAsync();
     }
 
@@ -127,12 +124,12 @@ public class MercadoPagoGatewayFailureTests : IAsyncLifetime
     {
         public string GetPublicKey() => "TEST_PUBLIC_KEY";
 
-        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request)
+        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(Guid storeId, MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
         {
             throw new InvalidOperationException("MercadoPago access token is not configured.");
         }
 
-        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request)
+        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(Guid storeId, MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(new MercadoPagoCardPaymentResult { ErrorMessage = "Not implemented." });
         }

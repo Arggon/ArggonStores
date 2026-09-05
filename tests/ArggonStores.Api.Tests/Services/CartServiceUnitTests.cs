@@ -3,8 +3,9 @@ using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Products;
+using ErrorOr;
+using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
 
 namespace ArggonStores.Tests.Services;
@@ -34,7 +35,18 @@ public class CartServiceUnitTests
             inventoryRepository.Object,
             productRepository.Object,
             priceRepository.Object,
-            unitOfWork.Object);
+            unitOfWork.Object,
+            new NoopCartUpsertBarrier(),
+            NullLogger<CartService>.Instance);
+    }
+
+    private static void SetupTransaction(Mock<IUnitOfWork> unitOfWork)
+    {
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(
+                It.IsAny<Func<CancellationToken, Task<bool>>>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((Func<CancellationToken, Task<bool>> operation, CancellationToken ct) => operation(ct));
     }
 
     private static Product BuildProduct(Guid id, decimal taxRate = 0.21m, string name = "Milk")
@@ -56,13 +68,13 @@ public class CartServiceUnitTests
         List<StoreProductPrice> prices)
     {
         inventoryRepository
-            .Setup(r => r.GetByStoreProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>()))
+            .Setup(r => r.GetByStoreProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(inventory);
         productRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(products);
         priceRepository
-            .Setup(r => r.GetPricesForProductsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>()))
+            .Setup(r => r.GetPricesForProductsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(prices);
     }
 
@@ -90,15 +102,17 @@ public class CartServiceUnitTests
 
         var result = await service.UpsertCartAsync(request, StoreId);
 
-        Assert.True(result.Created);
-        Assert.True(result.Found);
-        Assert.NotNull(result.Cart);
-        Assert.Equal(20m, result.Cart.SubTotal);
-        Assert.Equal(4.20m, result.Cart.TaxTotal);
-        Assert.Equal(24.20m, result.Cart.Total);
-        Assert.Equal("jane@example.com", result.Cart.CustomerEmail);
+        Assert.False(result.IsError);
+        var upsert = result.Value;
+        Assert.True(upsert.Created);
+        Assert.True(upsert.Found);
+        Assert.NotNull(upsert.Cart);
+        Assert.Equal(20m, upsert.Cart.SubTotal);
+        Assert.Equal(4.20m, upsert.Cart.TaxTotal);
+        Assert.Equal(24.20m, upsert.Cart.Total);
+        Assert.Equal("jane@example.com", upsert.Cart.CustomerEmail);
 
-        var item = Assert.Single(result.Cart.Items);
+        var item = Assert.Single(upsert.Cart.Items);
         Assert.Equal(ProductId, item.ProductId);
         Assert.Equal("Milk", item.ProductName);
         Assert.Equal(10m, item.UnitPrice);
@@ -108,6 +122,7 @@ public class CartServiceUnitTests
         Assert.Equal(24.20m, item.LineTotal);
 
         cartRepo.Verify(r => r.AddAsync(It.IsAny<EcommerceCart>(), It.IsAny<CancellationToken>()), Times.Once);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>()), Times.Never);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -137,13 +152,15 @@ public class CartServiceUnitTests
 
         var result = await service.UpsertCartAsync(request, StoreId);
 
-        Assert.True(result.Created);
-        Assert.NotNull(result.Cart);
-        Assert.Equal(2, result.Cart.Items.Count);
+        Assert.False(result.IsError);
+        var upsert = result.Value;
+        Assert.True(upsert.Created);
+        Assert.NotNull(upsert.Cart);
+        Assert.Equal(2, upsert.Cart.Items.Count);
         // Milk: 2 * 10 = 20 + 21% = 24.20 ; Bread: 4 * 3.50 = 14 + 21% = 16.94
-        Assert.Equal(34m, result.Cart.SubTotal);
-        Assert.Equal(7.14m, result.Cart.TaxTotal);
-        Assert.Equal(41.14m, result.Cart.Total);
+        Assert.Equal(34m, upsert.Cart.SubTotal);
+        Assert.Equal(7.14m, upsert.Cart.TaxTotal);
+        Assert.Equal(41.14m, upsert.Cart.Total);
     }
 
     [Fact]
@@ -168,10 +185,11 @@ public class CartServiceUnitTests
 
         var result = await service.UpsertCartAsync(request, StoreId);
 
-        Assert.NotNull(result.Cart);
-        Assert.Equal(2, result.Cart.Items.Count);
-        Assert.All(result.Cart.Items, i => Assert.Equal(ProductId, i.ProductId));
-        Assert.Equal(30m, result.Cart.SubTotal);
+        Assert.False(result.IsError);
+        Assert.NotNull(result.Value.Cart);
+        Assert.Equal(2, result.Value.Cart.Items.Count);
+        Assert.All(result.Value.Cart.Items, i => Assert.Equal(ProductId, i.ProductId));
+        Assert.Equal(30m, result.Value.Cart.SubTotal);
     }
 
     [Fact]
@@ -192,28 +210,32 @@ public class CartServiceUnitTests
 
         var result = await service.UpsertCartAsync(request, StoreId);
 
-        Assert.True(result.Found);
-        Assert.NotNull(result.Cart);
-        Assert.Equal(80m, result.Cart.SubTotal);
+        Assert.False(result.IsError);
+        Assert.True(result.Value.Found);
+        Assert.NotNull(result.Value.Cart);
+        Assert.Equal(80m, result.Value.Cart.SubTotal);
     }
 
     // ── UpsertCartAsync: validation failures ─────────────────────────
 
     [Fact]
-    public async Task UpsertCart_EmptyItems_Throws()
+    public async Task UpsertCart_EmptyItems_ReturnsValidationError()
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = new CreateOrUpdateCartRequest { Items = [] };
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.UpsertCartAsync(request, StoreId));
-        Assert.Equal("At least one item is required.", ex.Message);
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("At least one item is required.", result.FirstError.Description);
     }
 
     [Theory]
     [InlineData(0)]
     [InlineData(-3)]
-    public async Task UpsertCart_NonPositiveQuantity_Throws(decimal quantity)
+    public async Task UpsertCart_NonPositiveQuantity_ReturnsValidationError(decimal quantity)
     {
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
@@ -228,12 +250,15 @@ public class CartServiceUnitTests
             Items = [new CartLineRequest { ProductId = ProductId, Quantity = quantity }]
         };
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.UpsertCartAsync(request, StoreId));
-        Assert.Equal("Quantity must be greater than zero.", ex.Message);
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Quantity must be greater than zero.", result.FirstError.Description);
     }
 
     [Fact]
-    public async Task UpsertCart_InsufficientStock_Throws()
+    public async Task UpsertCart_InsufficientStock_ReturnsValidationError()
     {
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
@@ -248,12 +273,15 @@ public class CartServiceUnitTests
             Items = [new CartLineRequest { ProductId = ProductId, Quantity = 6 }]
         };
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.UpsertCartAsync(request, StoreId));
-        Assert.Equal("Insufficient stock for Milk.", ex.Message);
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Insufficient stock for Milk.", result.FirstError.Description);
     }
 
     [Fact]
-    public async Task UpsertCart_ProductWithoutPrice_Throws()
+    public async Task UpsertCart_ProductWithoutPrice_ReturnsValidationError()
     {
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
@@ -268,12 +296,15 @@ public class CartServiceUnitTests
             Items = [new CartLineRequest { ProductId = ProductId, Quantity = 1 }]
         };
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.UpsertCartAsync(request, StoreId));
-        Assert.Equal("Product Milk has no price configured for this store.", ex.Message);
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Product Milk has no price configured for this store.", result.FirstError.Description);
     }
 
     [Fact]
-    public async Task UpsertCart_ProductNotAvailableInStore_Throws()
+    public async Task UpsertCart_ProductNotAvailableInStore_ReturnsValidationError()
     {
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
@@ -288,8 +319,11 @@ public class CartServiceUnitTests
             Items = [new CartLineRequest { ProductId = ProductId, Quantity = 1 }]
         };
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.UpsertCartAsync(request, StoreId));
-        Assert.Equal("One or more products are unavailable.", ex.Message);
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("One or more products are unavailable.", result.FirstError.Description);
     }
 
     // ── UpsertCartAsync: update path & multi-tenant scoping ──────────
@@ -300,7 +334,7 @@ public class CartServiceUnitTests
         var service = CreateService(out var cartRepo, out _, out _, out _, out _);
 
         cartRepo
-            .Setup(r => r.GetWithItemsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetWithItemsTrackingAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync((EcommerceCart?)null);
 
         var request = new CreateOrUpdateCartRequest
@@ -311,10 +345,10 @@ public class CartServiceUnitTests
 
         var result = await service.UpsertCartAsync(request, StoreId);
 
-        Assert.False(result.Found);
-        Assert.False(result.Created);
-        Assert.Null(result.Cart);
-        cartRepo.Verify(r => r.DeleteCartItemsRawAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.NotFound, result.FirstError.Type);
+        Assert.Equal("Cart not found.", result.FirstError.Description);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>()), Times.Never);
     }
 
     [Fact]
@@ -325,7 +359,7 @@ public class CartServiceUnitTests
         var cartId = Guid.NewGuid();
         var foreignCart = new EcommerceCart(cartId, OtherStoreId, DateTime.UtcNow);
         cartRepo
-            .Setup(r => r.GetWithItemsAsync(cartId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetWithItemsTrackingAsync(cartId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(foreignCart);
 
         var request = new CreateOrUpdateCartRequest
@@ -336,10 +370,10 @@ public class CartServiceUnitTests
 
         var result = await service.UpsertCartAsync(request, StoreId);
 
-        Assert.False(result.Found);
-        Assert.False(result.Created);
-        Assert.Null(result.Cart);
-        cartRepo.Verify(r => r.DeleteCartItemsRawAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.NotFound, result.FirstError.Type);
+        Assert.Equal("Cart not found.", result.FirstError.Description);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>()), Times.Never);
     }
 
     [Fact]
@@ -350,7 +384,7 @@ public class CartServiceUnitTests
         var cartId = Guid.NewGuid();
         var existingCart = new EcommerceCart(cartId, StoreId, DateTime.UtcNow.AddDays(-1));
         cartRepo
-            .Setup(r => r.GetWithItemsAsync(cartId, It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetWithItemsTrackingAsync(cartId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(existingCart);
 
         var product = BuildProduct(ProductId);
@@ -358,6 +392,11 @@ public class CartServiceUnitTests
             [BuildInventory(ProductId, 100m)],
             [product],
             [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        SetupTransaction(unitOfWork);
+        cartRepo
+            .Setup(r => r.TryUpdateWithVersionAsync(It.IsAny<Guid>(), It.IsAny<uint>(), It.IsAny<decimal>(), It.IsAny<decimal>(), It.IsAny<decimal>(), It.IsAny<string?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
 
         var request = new CreateOrUpdateCartRequest
         {
@@ -368,20 +407,98 @@ public class CartServiceUnitTests
 
         var result = await service.UpsertCartAsync(request, StoreId);
 
-        Assert.False(result.Created);
-        Assert.True(result.Found);
-        Assert.NotNull(result.Cart);
-        Assert.Equal(cartId, result.Cart.Id);
-        Assert.Equal(30m, result.Cart.SubTotal);
-        Assert.Equal(6.30m, result.Cart.TaxTotal);
-        Assert.Equal(36.30m, result.Cart.Total);
-        Assert.Equal("update@example.com", result.Cart.CustomerEmail);
+        Assert.False(result.IsError);
+        var upsert = result.Value;
+        Assert.False(upsert.Created);
+        Assert.True(upsert.Found);
+        Assert.NotNull(upsert.Cart);
+        Assert.Equal(cartId, upsert.Cart.Id);
+        Assert.Equal(30m, upsert.Cart.SubTotal);
+        Assert.Equal(6.30m, upsert.Cart.TaxTotal);
+        Assert.Equal(36.30m, upsert.Cart.Total);
+        Assert.Equal("update@example.com", upsert.Cart.CustomerEmail);
 
-        cartRepo.Verify(r => r.DeleteCartItemsRawAsync(cartId, It.IsAny<CancellationToken>()), Times.Once);
-        cartRepo.Verify(r => r.Update(It.IsAny<EcommerceCart>()), Times.Once);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>()), Times.Once);
         cartRepo.Verify(r => r.AddItemsAsync(It.Is<IEnumerable<EcommerceCartItem>>(items => items.Count() == 1), It.IsAny<CancellationToken>()), Times.Once);
         cartRepo.Verify(r => r.AddAsync(It.IsAny<EcommerceCart>(), It.IsAny<CancellationToken>()), Times.Never);
+        cartRepo.Verify(r => r.Update(It.IsAny<EcommerceCart>()), Times.Never);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpsertCart_UpdatePath_InsufficientStock_ReturnsValidationErrorAndKeepsPreviousItems()
+    {
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out var unitOfWork);
+
+        var cartId = Guid.NewGuid();
+        var existingCart = new EcommerceCart(cartId, StoreId, DateTime.UtcNow.AddDays(-1));
+        existingCart.Items =
+        [
+            new EcommerceCartItem(Guid.NewGuid(), ProductId, "Milk", $"barcode-{ProductId:N}", 10m, 1m, 0.21m, 10m, 2.10m, 12.10m)
+        ];
+        cartRepo
+            .Setup(r => r.GetWithItemsTrackingAsync(cartId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingCart);
+
+        var product = BuildProduct(ProductId);
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 5m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            CartId = cartId,
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = 6 }]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Insufficient stock for Milk.", result.FirstError.Description);
+
+        cartRepo.Verify(r => r.AddItemsAsync(It.IsAny<IEnumerable<EcommerceCartItem>>(), It.IsAny<CancellationToken>()), Times.Never);
+        cartRepo.Verify(r => r.Update(It.IsAny<EcommerceCart>()), Times.Never);
+        cartRepo.Verify(r => r.RemoveItems(It.IsAny<IEnumerable<EcommerceCartItem>>()), Times.Never);
+        unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpsertCart_ConcurrencyConflict_ReturnsConflictError()
+    {
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out var unitOfWork);
+
+        var cartId = Guid.NewGuid();
+        var existingCart = new EcommerceCart(cartId, StoreId, DateTime.UtcNow.AddDays(-1));
+        cartRepo
+            .Setup(r => r.GetWithItemsTrackingAsync(cartId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existingCart);
+
+        var product = BuildProduct(ProductId);
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 100m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        SetupTransaction(unitOfWork);
+        cartRepo
+            .Setup(r => r.TryUpdateWithVersionAsync(It.IsAny<Guid>(), It.IsAny<uint>(), It.IsAny<decimal>(), It.IsAny<decimal>(), It.IsAny<decimal>(), It.IsAny<string?>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            CartId = cartId,
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = 1 }]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Conflict, result.FirstError.Type);
+        Assert.Contains("modified by another operation", result.FirstError.Description);
+        Assert.Contains("try again", result.FirstError.Description);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // ── GetCartByIdAsync & DeleteCartAsync ───────────────────────────

@@ -30,8 +30,59 @@ public class RefreshTokenRepository : Repository<RefreshToken>, IRefreshTokenRep
 
     public async Task RevokeAllForUserAsync(Guid userId, CancellationToken ct = default)
     {
+        await RevokeAllActiveAsync(rt => rt.UserId == userId, ct);
+    }
+
+    public async Task RevokeAllForCustomerAsync(Guid customerId, CancellationToken ct = default)
+    {
+        await RevokeAllActiveAsync(rt => rt.CustomerId == customerId, ct);
+    }
+
+    public async Task RevokeAllForCustomerExceptFamilyAsync(Guid customerId, string keepTokenHash, CancellationToken ct = default)
+    {
+        var tokens = await _context.Set<RefreshToken>()
+            .Where(rt => rt.CustomerId == customerId)
+            .ToListAsync(ct);
+
+        // A family is the rotation chain linked by ReplacedByTokenHash. Walk the kept
+        // token's ancestors (they point forward into the chain) and descendants to find
+        // every generation that belongs to the surviving session.
+        var byHash = tokens.ToDictionary(rt => rt.TokenHash);
+        var keepFamily = new HashSet<string>();
+
+        var forward = byHash.GetValueOrDefault(keepTokenHash);
+        while (forward is not null && keepFamily.Add(forward.TokenHash))
+            forward = forward.ReplacedByTokenHash is null ? null : byHash.GetValueOrDefault(forward.ReplacedByTokenHash);
+
+        var changed = true;
+        while (changed)
+        {
+            changed = false;
+            foreach (var token in tokens)
+            {
+                if (keepFamily.Contains(token.TokenHash)
+                    || token.ReplacedByTokenHash is null
+                    || !keepFamily.Contains(token.ReplacedByTokenHash))
+                {
+                    continue;
+                }
+
+                keepFamily.Add(token.TokenHash);
+                changed = true;
+            }
+        }
+
+        foreach (var token in tokens.Where(rt => rt.RevokedAt == null && !keepFamily.Contains(rt.TokenHash)))
+        {
+            token.RevokedAt = DateTime.UtcNow;
+        }
+    }
+
+    private async Task RevokeAllActiveAsync(System.Linq.Expressions.Expression<Func<RefreshToken, bool>> predicate, CancellationToken ct)
+    {
         var activeTokens = await _context.Set<RefreshToken>()
-            .Where(rt => rt.UserId == userId && rt.RevokedAt == null)
+            .Where(predicate)
+            .Where(rt => rt.RevokedAt == null)
             .ToListAsync(ct);
 
         foreach (var token in activeTokens)

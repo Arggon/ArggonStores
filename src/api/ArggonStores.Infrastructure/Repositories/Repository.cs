@@ -28,7 +28,7 @@ public class Repository<T> : IRepository<T> where T : class
         await _context.Set<T>().AddAsync(entity, cancellationToken);
     }
 
-    public void Update(T entity)
+    public virtual void Update(T entity)
     {
         _context.Set<T>().Update(entity);
     }

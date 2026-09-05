@@ -1,0 +1,238 @@
+using System.Text.Json;
+using ArggonStores.Shared.Cart;
+using ArggonStores.Shared.Products;
+using ArggonStores.Web.Services.Abstractions;
+using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
+
+namespace ArggonStores.Web.Services;
+
+public class PosCartState : CartStateBase<CartItem>, ICartState
+{
+    private const string StorageKey = "pos_cart";
+
+    private readonly ILogger<PosCartState> _logger;
+
+    public int SelectedIndex { get; set; } = -1;
+
+    public PosCartState(IJSRuntime jsRuntime, ILogger<PosCartState> logger, TimeProvider? timeProvider = null) : base(jsRuntime, logger, timeProvider)
+    {
+        _logger = logger;
+    }
+
+    public override async Task InitializeAsync()
+    {
+        // Flush-before-read (design D3): see StorefrontCartState for rationale.
+        await FlushPendingPersistAsync();
+
+        await RunGatedAsync(async () =>
+        {
+            try
+            {
+                var stored = await LocalStorage.GetItemAsStringAsync(JsRuntime, StorageKey);
+                if (!string.IsNullOrEmpty(stored))
+                {
+                    var items = JsonSerializer.Deserialize<List<CartItem>>(stored, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                    if (items != null)
+                    {
+                        MutableItems.Clear();
+                        MutableItems.AddRange(items);
+                        NotifyStateChanged();
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Failed to load persisted POS cart");
+            }
+        });
+    }
+
+    public async Task AddItem(ProductDto product, decimal? weight = null, int quantity = 1)
+    {
+        await RunGatedAsync(async () =>
+        {
+            var unitPrice = product.Price;
+
+            if (product.UnitType == CartItem.UnitTypeUnit)
+            {
+                var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id && i.UnitType == CartItem.UnitTypeUnit);
+                if (existingIndex >= 0)
+                {
+                    var item = MutableItems[existingIndex];
+                    item.Stock = product.Stock;
+                    var maxQuantity = (int)GetStockCap(item);
+                    var newQuantity = Math.Min(item.Quantity + quantity, maxQuantity);
+                    item.Quantity = newQuantity;
+                    item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
+                    SchedulePersist();
+                    NotifyStateChanged();
+                    return;
+                }
+            }
+            else if (product.UnitType == "Weight")
+            {
+                var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id && i.UnitType == "Weight");
+                if (existingIndex >= 0)
+                {
+                    var item = MutableItems[existingIndex];
+                    item.Stock = product.Stock;
+                    // Cap semantics aligned with GetStockCap (Max(existing weight, stock)): if the
+                    // line already holds a weight above current stock (legacy/diverged state), the
+                    // merge preserves it rather than shrinking it — same policy as UpdateQuantity.
+                    var newWeight = Math.Min((item.Weight ?? 0m) + (weight ?? 0m), GetStockCap(item));
+                    item.Weight = newWeight;
+                    item.LineTotal = CalculateLineTotal(item.UnitPrice, newWeight);
+                    SchedulePersist();
+                    NotifyStateChanged();
+                    return;
+                }
+            }
+
+            var clampedWeight = product.UnitType == "Weight" ? Math.Min(weight ?? 0m, product.Stock) : (decimal?)null;
+            var lineQuantity = product.UnitType == "Weight" ? clampedWeight ?? 0m : quantity;
+
+            MutableItems.Add(new CartItem
+            {
+                ProductId = product.Id,
+                ProductName = product.Name,
+                Barcode = product.Barcode,
+                UnitType = product.UnitType,
+                UnitPrice = unitPrice,
+                TaxRate = product.TaxRate,
+                Quantity = product.UnitType == "Weight" ? 1 : quantity,
+                Weight = clampedWeight,
+                Stock = product.Stock,
+                LineTotal = CalculateLineTotal(unitPrice, lineQuantity)
+            });
+
+            SchedulePersist();
+            NotifyStateChanged();
+        });
+    }
+
+    public async Task SelectNext()
+    {
+        if (MutableItems.Count == 0)
+        {
+            SelectedIndex = -1;
+            return;
+        }
+        SelectedIndex = Math.Min(SelectedIndex + 1, MutableItems.Count - 1);
+        NotifyStateChanged();
+        await Task.Yield();
+    }
+
+    public async Task SelectPrevious()
+    {
+        if (MutableItems.Count == 0)
+        {
+            SelectedIndex = -1;
+            return;
+        }
+        SelectedIndex = Math.Max(SelectedIndex - 1, -1);
+        NotifyStateChanged();
+        await Task.Yield();
+    }
+
+    public Task RemoveSelected()
+    {
+        if (SelectedIndex >= 0 && SelectedIndex < MutableItems.Count)
+        {
+            return RemoveItem(SelectedIndex);
+        }
+        SelectedIndex = -1;
+        NotifyStateChanged();
+        return Task.CompletedTask;
+    }
+
+    public async Task RemoveItem(int index)
+        => await RunGatedAsync(() => RemoveItemCoreAsync(index));
+
+    // Shared mutation core; must only run while holding the mutation gate (from RunGatedAsync).
+    private async Task RemoveItemCoreAsync(int index)
+    {
+        if (index >= 0 && index < MutableItems.Count)
+        {
+            MutableItems.RemoveAt(index);
+            if (SelectedIndex >= MutableItems.Count)
+                SelectedIndex = MutableItems.Count - 1;
+            SchedulePersist();
+            NotifyStateChanged();
+        }
+    }
+
+    public async Task UpdateQuantity(int index, decimal qty)
+        => await RunGatedAsync(() => UpdateQuantityCoreAsync(index, qty));
+
+    // Shared mutation core; must only run while holding the mutation gate. Removes via
+    // RemoveItemCoreAsync — the public RemoveItem would re-enter the gate and deadlock.
+    private async Task UpdateQuantityCoreAsync(int index, decimal qty)
+    {
+        if (index < 0 || index >= MutableItems.Count) return;
+
+        if (qty <= 0)
+        {
+            await RemoveItemCoreAsync(index);
+            return;
+        }
+
+        var item = MutableItems[index];
+        if (item.UnitType == "Weight")
+        {
+            var maxWeight = GetStockCap(item);
+            var newWeight = Math.Min(qty, maxWeight);
+            if (newWeight <= 0)
+            {
+                await RemoveItemCoreAsync(index);
+                return;
+            }
+            item.Weight = newWeight;
+            item.LineTotal = CalculateLineTotal(item.UnitPrice, newWeight);
+        }
+        else
+        {
+            var maxQuantity = (int)GetStockCap(item);
+            var newQuantity = Math.Min((int)qty, maxQuantity);
+            if (newQuantity <= 0)
+            {
+                await RemoveItemCoreAsync(index);
+                return;
+            }
+            item.Quantity = newQuantity;
+            item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
+        }
+
+        SchedulePersist();
+        NotifyStateChanged();
+    }
+
+    public async Task ClearCart()
+    {
+        await RunGatedAsync(async () =>
+        {
+            MutableItems.Clear();
+            SelectedIndex = -1;
+            SchedulePersist();
+            NotifyStateChanged();
+        });
+    }
+
+    public decimal GetSubTotal() => RoundMoney(MutableItems.Sum(i => i.LineTotal));
+
+    public decimal GetTaxTotal() => RoundMoney(MutableItems.Sum(i => CalculateLineTotal(i.LineTotal, i.TaxRate)));
+
+    public decimal GetTotal() => RoundMoney(GetSubTotal() + GetTaxTotal());
+
+    public decimal GetStockCap(CartItem item) =>
+        item.UnitType == "Weight"
+            ? Math.Max(item.Weight ?? 0m, item.Stock)
+            : Math.Max(item.Quantity, (int)Math.Floor(item.Stock));
+
+    private static decimal CalculateLineTotal(decimal unitPrice, decimal quantity) => RoundMoney(unitPrice * quantity);
+
+    protected override async Task PersistAsync()
+    {
+        await LocalStorage.SetItemAsync(JsRuntime, StorageKey, JsonSerializer.Serialize(Items));
+    }
+}

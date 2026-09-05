@@ -1,5 +1,7 @@
 using Microsoft.AspNetCore.Components;
 using ArggonStores.Shared.Auth;
+using Microsoft.IdentityModel.JsonWebTokens;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -7,31 +9,43 @@ using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
-public class AuthState : IAuthState
+public class AuthState : IAuthState, IAuthStateTokenMutator
 {
-    private readonly IJSInProcessRuntime _jsRuntime;
+    private readonly IJSRuntime _jsRuntime;
     private readonly HttpClient _httpClient;
+    private readonly ITokenManager _tokenManager;
     private readonly IBroadcastChannelService _broadcastChannel;
     private readonly NavigationManager _navigation;
     private readonly IQueryCacheService _queryCache;
+    private readonly ILogger<AuthState> _logger;
     private Timer? _refreshTimer;
     private Action<string>? _onBroadcastMessage;
+    private static readonly JsonWebTokenHandler _jwtHandler = new();
 
     public UserDto? User { get; private set; }
-    public string? AccessToken { get; set; }
-    public string? RefreshToken { get; set; }
+    public string? AccessToken { get; private set; }
+    public string? RefreshToken { get; private set; }
     public string? StoreId { get; private set; }
 
     public event Action? OnChange;
     public event Action? OnRefreshNeeded;
 
-    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, IBroadcastChannelService broadcastChannel, NavigationManager navigation, IQueryCacheService queryCache)
+    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, ITokenManager tokenManager, IBroadcastChannelService broadcastChannel, NavigationManager navigation, IQueryCacheService queryCache, ILogger<AuthState> logger)
     {
-        _jsRuntime = (IJSInProcessRuntime)jsRuntime;
+        _jsRuntime = jsRuntime;
         _httpClient = httpClient;
+        _tokenManager = tokenManager;
         _broadcastChannel = broadcastChannel;
         _navigation = navigation;
         _queryCache = queryCache;
+        _logger = logger;
+    }
+
+    /// <inheritdoc cref="IAuthStateTokenMutator" />
+    void IAuthStateTokenMutator.SetTokens(string? accessToken, string? refreshToken)
+    {
+        AccessToken = accessToken;
+        RefreshToken = refreshToken;
     }
 
     private bool _initialized;
@@ -77,8 +91,7 @@ public class AuthState : IAuthState
                         var refreshResponse = await response.Content.ReadFromJsonAsync<RefreshResponse>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                         if (refreshResponse != null)
                         {
-                            AccessToken = refreshResponse.AccessToken;
-                            RefreshToken = refreshResponse.RefreshToken;
+                            _tokenManager.UpdateTokens(refreshResponse.AccessToken, refreshResponse.RefreshToken);
                             User = refreshResponse.User;
                             StoreId = User.StoreId?.ToString();
                             await PersistRefreshTokenAsync(refreshResponse.RefreshToken);
@@ -89,16 +102,16 @@ public class AuthState : IAuthState
                     else
                     {
                         await ClearRefreshTokenAsync();
-                        _navigation.NavigateTo("/login");
+                        _navigation.NavigateTo(AppRoutes.Login);
                         return;
                     }
                 }
                 catch (Exception ex)
                 {
                     _initialized = false;
-                    Console.WriteLine($"AUTH: refresh failed: {ex.Message}");
+                    _logger.LogWarning(ex, "Token refresh failed during initialization");
                     await ClearRefreshTokenAsync();
-                    _navigation.NavigateTo("/login");
+                    _navigation.NavigateTo(AppRoutes.Login);
                     return;
                 }
             }
@@ -106,7 +119,7 @@ public class AuthState : IAuthState
         catch (Exception ex)
         {
             _initialized = false;
-            Console.WriteLine($"AUTH: init failed: {ex.Message}");
+            _logger.LogWarning(ex, "Auth initialization failed");
         }
     }
 
@@ -114,8 +127,7 @@ public class AuthState : IAuthState
     {
         _queryCache.ClearAll();
 
-        AccessToken = response.AccessToken;
-        RefreshToken = response.RefreshToken;
+        _tokenManager.UpdateTokens(response.AccessToken, response.RefreshToken);
         User = response.User;
         StoreId = response.User.StoreId?.ToString();
 
@@ -141,14 +153,17 @@ public class AuthState : IAuthState
                 await _httpClient.SendAsync(request);
             }
         }
-        catch
+        catch (Exception ex)
         {
+            // Swallow deliberately: logout must always complete locally even if the
+            // server call fails; session state is cleared below regardless.
+            _logger.LogWarning(ex, "Server-side logout call failed; continuing local logout");
         }
 
         _queryCache.ClearAll();
 
-        AccessToken = null;
-        RefreshToken = null;
+        await _tokenManager.InvalidateSessionAsync();
+        _tokenManager.UpdateTokens(null, null);
         User = null;
         StoreId = null;
 
@@ -206,8 +221,8 @@ public class AuthState : IAuthState
     {
         _queryCache.ClearAll();
 
-        AccessToken = null;
-        RefreshToken = null;
+        await _tokenManager.InvalidateSessionAsync();
+        _tokenManager.UpdateTokens(null, null);
         User = null;
         StoreId = null;
 
@@ -227,23 +242,10 @@ public class AuthState : IAuthState
 
         try
         {
-            var parts = AccessToken.Split('.');
-            if (parts.Length != 3) return TimeSpan.FromHours(6);
-            var payload = parts[1];
-            var padding = (payload.Length % 4) switch
+            var token = _jwtHandler.ReadJsonWebToken(AccessToken);
+            var expDate = token.ValidTo;
+            if (expDate != DateTime.MinValue)
             {
-                2 => "==",
-                3 => "=",
-                _ => ""
-            };
-            var base64 = (payload + padding).Replace('-', '+').Replace('_', '/');
-            var jsonBytes = Convert.FromBase64String(base64);
-            var json = System.Text.Encoding.UTF8.GetString(jsonBytes);
-            var claims = System.Text.Json.JsonSerializer.Deserialize<Dictionary<string, System.Text.Json.JsonElement>>(json);
-
-            if (claims != null && claims.TryGetValue("exp", out var expElement) && expElement.TryGetInt64(out var expUnix))
-            {
-                var expDate = DateTimeOffset.FromUnixTimeSeconds(expUnix).UtcDateTime;
                 var remaining = expDate - DateTime.UtcNow;
                 if (remaining > TimeSpan.Zero)
                 {
@@ -253,8 +255,11 @@ public class AuthState : IAuthState
                 }
             }
         }
-        catch
+        catch (Exception ex)
         {
+            // Deliberate swallow: token parse failures fall back to the default 6-hour
+            // refresh delay — the token may simply be unreadable/expired locally.
+            _logger.LogWarning(ex, "Could not compute refresh delay from access token; using default delay");
         }
 
         return TimeSpan.FromHours(6);

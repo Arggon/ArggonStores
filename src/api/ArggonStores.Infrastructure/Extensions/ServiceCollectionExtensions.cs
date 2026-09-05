@@ -1,13 +1,20 @@
 using ArggonStores.Application.Auth;
+using ArggonStores.Application.Common;
+using ArggonStores.Application.MercadoPago;
 using ArggonStores.Application.Payments;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Auth;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Infrastructure.MercadoPago;
 using ArggonStores.Infrastructure.Payments;
 using ArggonStores.Infrastructure.Repositories;
+using ArggonStores.Infrastructure.Security;
+using Azure.Identity;
+using MercadoPago.Client.OAuth;
 using MercadoPago.Client.Payment;
 using MercadoPago.Client.Preference;
+using Microsoft.AspNetCore.DataProtection;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Configuration;
@@ -74,8 +81,41 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
         services.AddScoped<ITokenGenerator, JwtTokenGenerator>();
         services.AddScoped<IRefreshTokenService, RefreshTokenService>();
+        services.AddScoped<ICustomerAccountService, CustomerAccountService>();
+
+        // Data Protection key ring for per-store credential encryption at rest. ACA containers
+        // have an ephemeral filesystem, so the key ring is persisted to Azure Blob Storage and
+        // encrypted with an Azure Key Vault key when configured (design Risk 1): credentials
+        // encrypted at rest stay decryptable across API restarts and replicas. When no URI is
+        // configured (local dev) the default in-memory/file-system key ring is used.
+        var dataProtection = services.AddDataProtection();
+        var dataProtectionSection = configuration.GetSection("DataProtection");
+
+        var dataProtectionBlobUri = dataProtectionSection["AzureBlobStorage:Uri"];
+        if (!string.IsNullOrWhiteSpace(dataProtectionBlobUri))
+        {
+            dataProtection.PersistKeysToAzureBlobStorage(new Uri(dataProtectionBlobUri), new DefaultAzureCredential());
+        }
+
+        var dataProtectionKeyIdentifier = dataProtectionSection["AzureKeyVault:KeyIdentifier"];
+        if (!string.IsNullOrWhiteSpace(dataProtectionKeyIdentifier))
+        {
+            dataProtection.ProtectKeysWithAzureKeyVault(new Uri(dataProtectionKeyIdentifier), new DefaultAzureCredential());
+        }
+
+        // Thread-safe: Data Protection purposes are safe to share across requests.
+        services.AddSingleton<IStoreCredentialProtector, DataProtectionCredentialProtector>();
+
+        // Scoped: reads StoreSettings via PosDbContext per request.
+        services.AddScoped<IStoreMercadoPagoResolver, StoreMercadoPagoResolver>();
+
+        // Marketplace OAuth onboarding / token rotation. OAuthClient is thread-safe
+        // (same SDK client pattern as PaymentClient, registered as a singleton).
+        services.AddSingleton(_ => new OAuthClient());
+        services.AddScoped<IMercadoPagoOAuthService, MercadoPagoOAuthService>();
 
         services.AddScoped<IMercadoPagoGateway, MercadoPagoGateway>();
+        services.AddScoped<IMercadoPagoPaymentReader, MercadoPagoPaymentReader>();
         services.AddSingleton(_ => new PaymentClient());
         services.AddScoped(_ => new PreferenceClient());
 
@@ -91,18 +131,23 @@ public static class ServiceCollectionExtensions
         services.AddScoped<IOrderRepository, OrderRepository>();
         services.AddScoped<IStoreRepository, StoreRepository>();
         services.AddScoped<IUserRepository, UserRepository>();
+        services.AddScoped<ICustomerRepository, CustomerRepository>();
         services.AddScoped<IRefreshTokenRepository, RefreshTokenRepository>();
         services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
         services.AddScoped<ICategoryRepository, CategoryRepository>();
         services.AddScoped<ICartRepository, CartRepository>();
         services.AddScoped<IStoreProductRepository, StoreProductRepository>();
         services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
+        services.AddScoped<IStoreSettingsRepository, StoreSettingsRepository>();
         services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
         services.AddScoped<IStockMovementRepository, StockMovementRepository>();
+        services.AddScoped<IDashboardRepository, DashboardRepository>();
+        services.AddScoped<IMarketplaceSearchRepository, MarketplaceSearchRepository>();
         services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
         services.AddScoped<ISaleItemRepository, SaleItemRepository>();
         services.AddScoped<ICashShiftRepository, CashShiftRepository>();
         services.AddScoped<ICashTransactionRepository, CashTransactionRepository>();
+        services.AddScoped<IWebhookEventRepository, WebhookEventRepository>();
 
         // Unit of Work
         services.AddScoped<IUnitOfWork, UnitOfWork>();
@@ -112,6 +157,9 @@ public static class ServiceCollectionExtensions
 
         // Stock version service
         services.AddScoped<IStockVersionService, StockVersionService>();
+
+        // DB exception inspection
+        services.AddScoped<IDbExceptionInspector, NpgsqlDbExceptionInspector>();
 
         return services;
     }

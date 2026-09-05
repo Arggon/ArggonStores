@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace ArggonStores.Shared.Sales;
 
 /// <summary>Individual item line within a sale response.</summary>
@@ -50,8 +52,8 @@ public record SaleResponse
     public DateTimeOffset CreatedAt { get; init; }
     /// <summary>Source system of the sale (e.g. POS, Ecommerce).</summary>
     public string? Source { get; init; }
-    /// <summary>Payment method used (e.g. Cash, Card, MercadoPago).</summary>
-    public string? PaymentMethod { get; init; }
+    /// <summary>Payment method used ("Cash" or "Card").</summary>
+    public string PaymentMethod { get; init; } = "Cash";
     /// <summary>Identifier of the store where the sale occurred.</summary>
     public Guid? StoreId { get; init; }
 }
@@ -73,11 +75,14 @@ public record CreateSaleRequest
     /// <summary>Client-generated unique identifier for idempotency.</summary>
     public Guid ExternalId { get; init; }
     /// <summary>Items included in the sale.</summary>
+    [Required]
+    [MinLength(1)]
     public List<SaleItemRequest> Items { get; init; } = [];
     /// <summary>Amount of cash provided by the customer.</summary>
     public decimal CashTendered { get; init; }
-    /// <summary>Payment method used (e.g. Cash, Card, MercadoPago).</summary>
-    public string? PaymentMethod { get; init; }
+    /// <summary>Payment method used ("Cash" or "Card").</summary>
+    [Required]
+    public string PaymentMethod { get; init; } = "Cash";
 }
 
 /// <summary>Response returned after a sale is successfully created.</summary>
@@ -105,8 +110,8 @@ public record CreateSaleResponse
     public string CashierName { get; init; } = string.Empty;
     /// <summary>Date and time the sale was created.</summary>
     public DateTimeOffset CreatedAt { get; init; }
-    /// <summary>Payment method used (e.g. Cash, Card, MercadoPago).</summary>
-    public string? PaymentMethod { get; init; }
+    /// <summary>Payment method used ("Cash" or "Card").</summary>
+    public string PaymentMethod { get; init; } = "Cash";
     /// <summary>Identifier of the store where the sale occurred.</summary>
     public Guid? StoreId { get; init; }
 }
@@ -128,4 +133,17 @@ public record SalesStatsResponse
     public decimal? AvgSaleChangePercent { get; init; }
     /// <summary>Number of products with stock below minimum levels.</summary>
     public int LowStockCount { get; init; }
+    /// <summary>Revenue and transaction breakdown per payment method.</summary>
+    public List<PaymentMethodStatsItem> ByPaymentMethod { get; init; } = [];
+}
+
+/// <summary>Aggregated sales figures for a single payment method.</summary>
+public record PaymentMethodStatsItem
+{
+    /// <summary>Payment method ("Cash" or "Card").</summary>
+    public string PaymentMethod { get; init; } = string.Empty;
+    /// <summary>Total revenue for this payment method.</summary>
+    public decimal Revenue { get; init; }
+    /// <summary>Number of transactions for this payment method.</summary>
+    public int TransactionCount { get; init; }
 }

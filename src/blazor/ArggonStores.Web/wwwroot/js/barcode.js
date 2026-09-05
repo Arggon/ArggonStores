@@ -16,6 +16,17 @@ let BUFFER_TIMEOUT_MS = 150;
 /** Minimum barcode length to be accepted. */
 const MIN_LENGTH = 3;
 
+/** Chars of an in-field burst that reached the field before scanner classification (D4 best-effort revert). */
+let leakedChars = 0;
+
+// Duplicate scan suppression state (D1).
+let lastBarcode = null;
+let lastAcceptedAt = 0;
+
+/** Cooldown (ms) during which an identical barcode is discarded. */
+const DEFAULT_DUP_COOLDOWN_MS = 1500;
+let DUP_COOLDOWN_MS = DEFAULT_DUP_COOLDOWN_MS;
+
 /** Play a short beep sound using Web Audio API. */
 function playBeep() {
   try {
@@ -36,10 +47,11 @@ function playBeep() {
 }
 
 /** Start listening for barcode scan events. */
-export function startListening(dotNetObjectRef, keyGapMs = 50, bufferTimeoutMs = 150) {
+export function startListening(dotNetObjectRef, keyGapMs = 50, bufferTimeoutMs = 150, dupCooldownMs = DEFAULT_DUP_COOLDOWN_MS) {
   dotNetRef = dotNetObjectRef;
   KEY_GAP_MS = keyGapMs;
   BUFFER_TIMEOUT_MS = bufferTimeoutMs;
+  DUP_COOLDOWN_MS = dupCooldownMs;
   if (dotNetRef) {
     window.addEventListener('keydown', handleKeyDown, { capture: true });
   }
@@ -54,43 +66,88 @@ export function stopListening() {
 }
 
 function handleKeyDown(e) {
-  // Ignore keys while user is typing in editable fields.
   const isEditable =
     e.target.tagName === 'INPUT' ||
     e.target.tagName === 'TEXTAREA' ||
     e.target.isContentEditable;
 
-  if (isEditable) return;
-
   // Ignore modifier keys, arrow keys, function keys.
   if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+  // Ignore OS auto-repeat of a held key (~30 ms cadence mimics scanner timing).
+  if (e.repeat) return;
+
   if (e.key.length !== 1 && e.key !== 'Enter') return;
 
   const now = Date.now();
 
-  // If the gap since the last key is large, manual typing — reset the buffer.
+  // If the gap since the last key is large, manual typing — reset the burst.
   if (now - lastKeyTime > KEY_GAP_MS) {
     buffer = '';
+    leakedChars = 0;
   }
 
   clearTimeout(resetTimer);
   resetTimer = setTimeout(() => {
     buffer = '';
+    leakedChars = 0;
   }, BUFFER_TIMEOUT_MS);
 
   lastKeyTime = now;
 
   if (e.key === 'Enter') {
+    if (isEditable) {
+      // D4: only swallow Enter when a valid scan is buffered; otherwise let
+      // it act normally inside the field.
+      if (buffer.length >= MIN_LENGTH) {
+        e.preventDefault();
+        tryDispatch(buffer, now);
+        revertLeakedChars(e);
+      }
+      buffer = '';
+      leakedChars = 0;
+      return;
+    }
     e.preventDefault();
     if (buffer.length >= MIN_LENGTH) {
-      const barcode = buffer;
-      buffer = '';
-      playBeep();
-      if (dotNetRef) {
-        dotNetRef.invokeMethodAsync('OnBarcodeScanned', barcode).catch(() => {});
+      tryDispatch(buffer, now);
+    }
+    buffer = '';
+  } else if (e.key.length === 1) {
+    if (isEditable) {
+      // D4: once the running burst shows scanner cadence (>= 2 rapid chars
+      // buffered), stop letting keystrokes reach the field. Earlier chars of
+      // the burst that slipped through are reverted on flush (best effort).
+      if (buffer.length >= 2) {
+        e.preventDefault();
+      } else {
+        leakedChars++;
       }
     }
-  } else if (e.key.length === 1) {
     buffer += e.key;
   }
+}
+
+/** Dispatch a buffered barcode honoring duplicate suppression (D1). */
+function tryDispatch(barcode, now) {
+  if (barcode === lastBarcode && now - lastAcceptedAt < DUP_COOLDOWN_MS) return;
+  lastBarcode = barcode;
+  lastAcceptedAt = now;
+  playBeep();
+  if (dotNetRef) {
+    dotNetRef.invokeMethodAsync('OnBarcodeScanned', barcode).catch(() => {});
+  }
+}
+
+/** Best-effort removal of burst chars that entered an editable field before scanner classification. */
+function revertLeakedChars(e) {
+  const target = e.target;
+  if (!target || leakedChars <= 0) return;
+  if (
+    (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') &&
+    typeof target.value === 'string'
+  ) {
+    target.value = target.value.slice(0, Math.max(0, target.value.length - leakedChars));
+  }
+  leakedChars = 0;
 }

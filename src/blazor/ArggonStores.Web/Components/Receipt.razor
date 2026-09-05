@@ -2,7 +2,7 @@
 @using ArggonStores.Web.Models
 @inject IJSRuntime JSRuntime
 @inject IReceiptPrintService ReceiptPrintService
-@inject IStoreService StoreService
+@inject IStoreCrudService StoreService
 @inject IApiClient ApiClient
 @inject IKeyboardShortcutService KeyboardShortcutService
 
@@ -35,6 +35,15 @@
                 </div>
             }
             <div class="@(pdfUrl != null ? "" : "hidden") flex-1 min-h-0 overflow-y-auto bg-white rounded-md" @ref="_pdfContainer"></div>
+
+            @if (Sale?.PaymentMethod is not null)
+            {
+                var label = PaymentMethodHelper.GetSpanishLabel(Sale.PaymentMethod);
+                var variant = Sale.PaymentMethod.Equals("Card", StringComparison.OrdinalIgnoreCase) ? "secondary" : "primary";
+                <div class="mt-2 flex justify-center">
+                    <Badge Variant="@variant" Size="sm">@label</Badge>
+                </div>
+            }
 
             <div class="mt-4 flex flex-col gap-3">
                 <button type="button" class="w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high gap-2" @onclick="PrintThermalAsync" disabled="@pdfLoading">
@@ -188,6 +197,7 @@
             if (storeResult is not null && storeResult.Data is not null)
                 return storeResult.Data;
         }
+        // Deliberate swallow: receipt falls back to DefaultStore() placeholder when the store lookup fails.
         catch { }
         return DefaultStore();
     }
@@ -208,6 +218,7 @@
             var filename = IsPreview ? "recibo-preview.pdf" : $"recibo-{Sale?.ReceiptNumber}.pdf";
             await module.InvokeVoidAsync("downloadFromBlobUrl", pdfUrl, filename);
         }
+        // Deliberate swallow: PDF download is best-effort; failure must not break the receipt view.
         catch { }
     }
 
@@ -223,6 +234,8 @@
                 var module = await GetPdfModuleAsync();
                 await module.InvokeVoidAsync("revokeObjectUrl", pdfUrl);
             }
+            // Deliberate swallow: JS interop is unavailable after teardown (JSDisconnectedException);
+            // see ASP.NET Core guidance on JSDisconnectedException during disposal.
             catch { }
         }
     }

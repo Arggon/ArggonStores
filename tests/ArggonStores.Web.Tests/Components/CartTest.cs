@@ -1,6 +1,8 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace ArggonStores.Web.Tests.Components;
 
-public class CartTest : TestContext
+public class CartTest : BunitContext
 {
     private static CartItem MakeItem(Guid? id = null, string unitType = "Unit", decimal price = 10m, int qty = 1, decimal? weight = null, decimal stock = 100m)
     {
@@ -27,7 +29,9 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(new List<CartItem>().AsReadOnly());
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         Assert.Contains("Escanea un producto para comenzar", cut.Markup);
     }
@@ -40,7 +44,9 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         Assert.Contains("Test Product", cut.Markup);
     }
@@ -52,7 +58,9 @@ public class CartTest : TestContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         Assert.Contains("$10.00", cut.Markup);
         Assert.Contains("$30.00", cut.Markup);
@@ -65,7 +73,9 @@ public class CartTest : TestContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         Assert.Contains("$12.50", cut.Markup);
     }
@@ -78,7 +88,9 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(0);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var selectedLi = cut.Find("li.ring-2");
         Assert.NotNull(selectedLi);
@@ -91,8 +103,11 @@ public class CartTest : TestContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(100m);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var plusButtons = cut.FindAll("button");
         var incrementBtn = plusButtons.First(b => b.TextContent.Trim() == "+");
@@ -108,8 +123,11 @@ public class CartTest : TestContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var incrementBtn = cut.FindAll("button").First(b => b.TextContent.Trim() == "+");
         Assert.NotNull(incrementBtn.GetAttribute("disabled"));
@@ -125,8 +143,11 @@ public class CartTest : TestContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var incrementBtn = cut.FindAll("button").First(b => b.TextContent.Trim() == "+");
         Assert.Null(incrementBtn.GetAttribute("disabled"));
@@ -142,8 +163,11 @@ public class CartTest : TestContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var input = cut.Find("input[type='number']");
         input.Change("10");
@@ -158,8 +182,11 @@ public class CartTest : TestContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var input = cut.Find("input[type='number']");
         Assert.Equal("5", input.GetAttribute("max"));
@@ -172,8 +199,11 @@ public class CartTest : TestContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var input = cut.Find("input[type='number']");
         Assert.Equal("5", input.GetAttribute("max"));
@@ -186,8 +216,11 @@ public class CartTest : TestContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var incrementBtn = cut.FindAll("button").First(b => b.TextContent.Trim() == "+");
         Assert.NotNull(incrementBtn.GetAttribute("disabled"));
@@ -203,8 +236,11 @@ public class CartTest : TestContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(5m);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var incrementBtn = cut.FindAll("button").First(b => b.TextContent.Trim() == "+");
         Assert.Null(incrementBtn.GetAttribute("disabled"));
@@ -220,8 +256,11 @@ public class CartTest : TestContext
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+        cartState.Setup(x => x.GetStockCap(It.IsAny<CartItem>())).Returns(100m);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var plusButtons = cut.FindAll("button");
         var incrementBtn = plusButtons.First(b => b.TextContent.Trim() == "+");
@@ -238,7 +277,9 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var buttons = cut.FindAll("button");
         var decrementBtn = buttons.First(b => b.TextContent.Trim() == "−");
@@ -255,7 +296,9 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var buttons = cut.FindAll("button");
         var decrementBtn = buttons.First(b => b.TextContent.Trim() == "−");
@@ -272,7 +315,9 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var buttons = cut.FindAll("button");
         var decrementBtn = buttons.First(b => b.TextContent.Trim() == "−");
@@ -289,7 +334,9 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var buttons = cut.FindAll("button");
         var removeBtn = buttons.FirstOrDefault(b => b.TextContent.Trim() == "×");
@@ -307,7 +354,9 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var input = cut.Find("input[type='number']");
         input.Change("5");
@@ -323,7 +372,9 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var input = cut.Find("input[type='number']");
         input.Change("0");
@@ -339,7 +390,9 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var input = cut.Find("input[type='number']");
         input.Change("not-a-number");
@@ -356,7 +409,9 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         var clearBtn = cut.Find("#pos-clear-cart");
         clearBtn.Click();
@@ -371,9 +426,27 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(new List<CartItem>().AsReadOnly());
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         cartState.VerifyAdd(m => m.OnChange += It.IsAny<Action>(), Times.Once);
+    }
+
+    [Fact]
+    public async Task UnsubscribesFromOnChange_OnDispose()
+    {
+        var cartState = new Mock<ICartState>();
+        cartState.SetupGet(x => x.Items).Returns(new List<CartItem>().AsReadOnly());
+        cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
+
+        Services.AddSingleton(cartState.Object);
+
+        Render<Cart>();
+
+        await DisposeComponentsAsync();
+
+        cartState.VerifyRemove(m => m.OnChange -= It.IsAny<Action>(), Times.Once);
     }
 
     [Fact]
@@ -384,7 +457,9 @@ public class CartTest : TestContext
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
 
-        var cut = RenderComponent<Cart>(p => p.Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<Cart>();
 
         Assert.Contains("Test Product", cut.Markup);
     }

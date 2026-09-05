@@ -11,6 +11,22 @@ public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInvent
     {
     }
 
+    public override void Update(StoreInventory entity)
+    {
+        var tracked = _context.StoreInventories.Local.FirstOrDefault(si => si.Id == entity.Id);
+
+        if (tracked is not null && !ReferenceEquals(tracked, entity))
+        {
+            var entry = _context.Entry(tracked);
+            tracked.SetStock(entity.Stock, entity.MinStock);
+            entry.Property(si => si.RowVersion).OriginalValue = entity.RowVersion;
+            entry.State = EntityState.Modified;
+            return;
+        }
+
+        base.Update(entity);
+    }
+
     public async Task<StoreInventory?> GetByStoreAndProductAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default)
     {
         return await _context.StoreInventories
@@ -45,5 +61,55 @@ public class StoreInventoryRepository : Repository<StoreInventory>, IStoreInvent
             .AsNoTracking()
             .Where(si => si.StoreId == storeId && productIds.Contains(si.ProductId) && si.Stock > 0)
             .ToListAsync(cancellationToken);
+    }
+
+    public async Task<List<StoreInventory>> GetStockForProductIdsAsync(List<Guid> productIds, CancellationToken cancellationToken = default)
+    {
+        if (productIds.Count == 0)
+            return [];
+
+        return await _context.StoreInventories
+            .AsNoTracking()
+            .Where(si => productIds.Contains(si.ProductId))
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<List<StoreInventory>> GetByStoreAsync(Guid storeId, CancellationToken cancellationToken = default)
+    {
+        return await _context.StoreInventories
+            .AsNoTracking()
+            .Where(si => si.StoreId == storeId)
+            .OrderBy(si => si.ProductId)
+            .ToListAsync(cancellationToken);
+    }
+
+    public virtual async Task<bool> TryDeductStockAtomicallyAsync(Guid storeId, Guid productId, decimal quantity, CancellationToken cancellationToken = default)
+    {
+        var newRowVersion = Guid.NewGuid().ToByteArray();
+        var affected = await _context.StoreInventories
+            .Where(si => si.StoreId == storeId && si.ProductId == productId && si.Stock >= quantity)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(si => si.Stock, si => si.Stock - quantity)
+                    .SetProperty(si => si.UpdatedAt, si => DateTime.UtcNow)
+                    .SetProperty(si => si.RowVersion, _ => newRowVersion),
+                cancellationToken);
+
+        return affected == 1;
+    }
+
+    public virtual async Task<bool> TryRestoreStockAtomicallyAsync(Guid storeId, Guid productId, decimal quantity, CancellationToken cancellationToken = default)
+    {
+        var newRowVersion = Guid.NewGuid().ToByteArray();
+        var affected = await _context.StoreInventories
+            .Where(si => si.StoreId == storeId && si.ProductId == productId)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(si => si.Stock, si => si.Stock + quantity)
+                    .SetProperty(si => si.UpdatedAt, si => DateTime.UtcNow)
+                    .SetProperty(si => si.RowVersion, _ => newRowVersion),
+                cancellationToken);
+
+        return affected == 1;
     }
 }

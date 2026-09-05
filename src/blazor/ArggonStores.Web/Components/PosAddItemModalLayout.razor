@@ -1,0 +1,155 @@
+@if (Show && Product != null)
+{
+    <div id="@ModalId" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
+        <div class="relative bg-surface-container-lowest w-full max-w-2xl rounded-xl shadow-modal border border-outline-variant/10 flex flex-col md:flex-row animate-modal-in max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain">
+            @* Mobile compact header *@
+            <div class="md:hidden flex flex-col items-start gap-4 p-4">
+                <div class="relative shrink-0 mx-auto">
+                    <div class="w-64 h-32 rounded-lg flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
+                        <span class="text-3xl font-black text-primary/20 uppercase">
+                            @(string.IsNullOrEmpty(Product.Name) ? "?" : Product.Name.Substring(0, 1))
+                        </span>
+                    </div>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <span class="text-primary font-headline text-[10px] font-bold uppercase tracking-widest">
+                        @(Product.Category?.Name ?? "")
+                    </span>
+                    <h1 class="font-headline text-lg font-extrabold text-on-surface leading-tight line-clamp-2 mb-1">
+                        @Product.Name
+                    </h1>
+                    @if (!string.IsNullOrEmpty(Product.Barcode))
+                    {
+                        <span class="text-on-surface-variant text-[11px] font-mono bg-surface-container px-1.5 py-0.5 rounded inline-block mb-2">
+                            SKU: @Product.Barcode
+                        </span>
+                    }
+                    <div class="flex items-baseline gap-1">
+                        <span class="text-xl font-headline font-extrabold text-on-surface">
+                            @FormatMoney(UnitPrice)
+                        </span>
+                        @if (!string.IsNullOrEmpty(UnitPriceSuffix))
+                        {
+                            <span class="text-on-surface-variant font-medium text-sm">@UnitPriceSuffix</span>
+                        }
+                    </div>
+                </div>
+            </div>
+
+            @* Desktop image column *@
+            <div class="hidden md:block relative md:w-1/2 aspect-square shrink-0 bg-surface-container">
+                <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
+                    <span class="text-9xl font-black text-primary/20 uppercase">
+                        @(string.IsNullOrEmpty(Product.Name) ? "?" : Product.Name.Substring(0, 1))
+                    </span>
+                </div>
+                <div class="absolute top-4 left-4">
+                    @if (InStock)
+                    {
+                        <span class="bg-primary-fixed text-primary text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">
+                            En Stock
+                        </span>
+                    }
+                    else
+                    {
+                        <span class="bg-error-container text-error text-[10px] px-2 py-1 rounded-full font-bold uppercase tracking-widest font-label">
+                            Sin Stock
+                        </span>
+                    }
+                </div>
+                <button type="button"
+                    @onclick="OnCancel"
+                    class="absolute top-4 right-4 w-10 h-10 rounded-full bg-surface-container-lowest/80 backdrop-blur-sm flex items-center justify-center text-on-surface hover:bg-surface-container transition-colors">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+
+            @* Details column *@
+            <div class="w-full md:w-1/2 p-5 md:p-8 flex flex-col">
+                <div class="mb-auto">
+                    @* Desktop identity *@
+                    <div class="hidden md:block">
+                        <span class="text-primary font-headline text-xs font-bold uppercase tracking-widest">
+                            @(Product.Category?.Name ?? "")
+                        </span>
+                        <h1 class="font-headline text-3xl font-extrabold text-on-surface leading-tight mb-1">
+                            @Product.Name
+                        </h1>
+                        @if (!string.IsNullOrEmpty(Product.Barcode))
+                        {
+                            <span class="text-on-surface-variant text-sm font-mono bg-surface-container px-2 py-0.5 rounded inline-block mb-6">
+                                SKU: @Product.Barcode
+                            </span>
+                        }
+                        <div class="flex items-baseline gap-1 mb-8">
+                            <span class="text-4xl font-headline font-extrabold text-on-surface">
+                                @FormatMoney(UnitPrice)
+                            </span>
+                            @if (!string.IsNullOrEmpty(UnitPriceSuffix))
+                            {
+                                <span class="text-on-surface-variant font-medium">@UnitPriceSuffix</span>
+                            }
+                        </div>
+                    </div>
+
+                    @* Stepper section *@
+                    <div class="flex flex-col gap-3 mb-8">
+                        <div class="flex items-center justify-between">
+                            <label for="@InputId" class="text-xs font-bold uppercase tracking-widest text-on-surface-variant font-label">
+                                @StepperLabel
+                            </label>
+                            <span class="text-xs font-semibold text-on-surface-variant">@StockAvailableText</span>
+                        </div>
+                        @StepperBody
+                        @if (!string.IsNullOrEmpty(ErrorText))
+                        {
+                            <p class="text-sm font-semibold text-error">@ErrorText</p>
+                        }
+                    </div>
+                </div>
+
+                @* Subtotal + action row *@
+                <div class="flex flex-col gap-3">
+                    <div class="flex justify-between items-center px-1 mb-2">
+                        <span class="text-sm font-medium text-on-surface-variant">Subtotal Estimado</span>
+                        <span class="font-headline font-bold text-lg text-on-surface">
+                            @FormatMoney(EstimatedSubtotal)
+                        </span>
+                    </div>
+                    <div class="grid gap-3">
+                        <button type="button"
+                            @onclick="OnConfirm"
+                            disabled="@(!CanAdd)"
+                            class="h-12 bg-gradient-to-br from-primary to-primary-container text-on-primary rounded-xl font-headline font-bold text-base flex items-center justify-center gap-2 shadow-lg shadow-primary/20 active:scale-[0.98] transition-transform disabled:opacity-50 disabled:cursor-not-allowed">
+                            <span class="material-symbols-outlined">shopping_cart</span>
+                            Agregar al Carrito
+                        </button>
+                        <button type="button"
+                            @onclick="OnCancel"
+                            class="h-12 border bg-error/10 text-error border-outline rounded-xl font-headline font-bold text-sm flex items-center justify-center transition-colors hover:bg-surface-container active:scale-[0.98]">
+                            Cancelar
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Show { get; set; }
+    [Parameter] public ProductDto? Product { get; set; }
+    [Parameter] public string ModalId { get; set; } = "";
+    [Parameter] public bool InStock { get; set; }
+    [Parameter] public string UnitPriceSuffix { get; set; } = "";
+    [Parameter] public string StepperLabel { get; set; } = "";
+    [Parameter] public string InputId { get; set; } = "";
+    [Parameter] public string StockAvailableText { get; set; } = "";
+    [Parameter] public string? ErrorText { get; set; }
+    [Parameter] public decimal UnitPrice { get; set; }
+    [Parameter] public decimal EstimatedSubtotal { get; set; }
+    [Parameter] public bool CanAdd { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public RenderFragment? StepperBody { get; set; }
+}

@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Caching.Memory;
 using ArggonStores.Shared.Products;
 
@@ -7,12 +9,12 @@ public class QueryCacheIsolationTests
 {
     private static (QueryCacheService Cache, Mock<IApiClient> Api, Mock<IAuthState> Auth, Mock<IStockVersionService> Version) CreateHarness()
     {
-        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()));
+        var cache = new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance);
         var api = new Mock<IApiClient>();
         var auth = new Mock<IAuthState>();
         auth.SetupGet(a => a.StoreId).Returns((string?)null);
         var version = new Mock<IStockVersionService>();
-        version.Setup(v => v.GetAsync(It.IsAny<Guid?>())).ReturnsAsync("1");
+        version.Setup(v => v.GetAsync(It.IsAny<Guid?>(), It.IsAny<CancellationToken>())).ReturnsAsync("1");
         return (cache, api, auth, version);
     }
 
@@ -49,7 +51,7 @@ public class QueryCacheIsolationTests
         var storeA = Guid.NewGuid();
         var storeB = Guid.NewGuid();
 
-        api.SetupSequence(a => a.GetAsync<PaginatedResponse<ProductDto>>(It.IsAny<string>()))
+        api.SetupSequence(a => a.GetAsync<PaginatedResponse<ProductDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(PageWith("Store A Product"))
             .ReturnsAsync(PageWith("Store B Product"));
 
@@ -69,7 +71,7 @@ public class QueryCacheIsolationTests
         var service = new ProductService(api.Object, cache, version.Object, auth.Object, new Mock<IBroadcastChannelService>().Object);
         var store = Guid.NewGuid();
 
-        api.SetupSequence(a => a.GetAsync<PaginatedResponse<ProductDto>>(It.IsAny<string>()))
+        api.SetupSequence(a => a.GetAsync<PaginatedResponse<ProductDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(PageWith("First Fetch"))
             .ReturnsAsync(PageWith("Second Fetch"));
 
@@ -89,7 +91,7 @@ public class QueryCacheIsolationTests
         var storeA = Guid.NewGuid();
         var storeB = Guid.NewGuid();
 
-        api.SetupSequence(a => a.GetAsync<DashboardStatsResponse>(It.IsAny<string>()))
+        api.SetupSequence(a => a.GetAsync<DashboardStatsResponse>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new DashboardStatsResponse { TotalSkuCount = 5 })
             .ReturnsAsync(new DashboardStatsResponse { TotalSkuCount = 0 });
 

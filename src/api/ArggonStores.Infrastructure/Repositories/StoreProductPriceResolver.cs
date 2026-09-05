@@ -30,11 +30,11 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         _cache = cache;
     }
 
-    public async Task<decimal> GetPriceAsync(Guid productId, Guid? storeId)
+    public async Task<decimal> GetPriceAsync(Guid productId, Guid? storeId, CancellationToken cancellationToken = default)
     {
         var cacheKey = $"cache:price:{productId}:{storeId?.ToString() ?? "default"}";
 
-        var cached = await _cache.GetStringAsync(cacheKey);
+        var cached = await _cache.GetStringAsync(cacheKey, cancellationToken);
         if (cached is not null && decimal.TryParse(cached, out var cachedPrice))
             return cachedPrice;
 
@@ -45,24 +45,24 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
                 .AsNoTracking()
                 .Where(sp => sp.StoreId == storeId.Value && sp.ProductId == productId)
                 .Select(sp => (decimal?)sp.Price)
-                .FirstOrDefaultAsync();
+                .FirstOrDefaultAsync(cancellationToken);
 
             price = storePrice ?? 0m;
         }
 
-        await _cache.SetStringAsync(cacheKey, price.ToString(), CacheOptions);
+        await _cache.SetStringAsync(cacheKey, price.ToString(), CacheOptions, cancellationToken);
         return price;
     }
 
-    public async Task<Dictionary<Guid, decimal>> GetPricesAsync(IEnumerable<Guid> productIds, Guid? storeId)
+    public async Task<Dictionary<Guid, decimal>> GetPricesAsync(IEnumerable<Guid> productIds, Guid? storeId, CancellationToken cancellationToken = default)
     {
         var ids = productIds.Distinct().ToList();
         if (ids.Count == 0)
             return new Dictionary<Guid, decimal>();
 
-        var version = await _cache.GetStringAsync(VersionKeyPrefix + (storeId?.ToString() ?? "default")) ?? "0";
+        var version = await _cache.GetStringAsync(VersionKeyPrefix + (storeId?.ToString() ?? "default"), cancellationToken) ?? "0";
         var cacheKey = BuildPricesCacheKey(ids, storeId, version);
-        var cached = await _cache.GetStringAsync(cacheKey);
+        var cached = await _cache.GetStringAsync(cacheKey, cancellationToken);
         if (cached is not null)
         {
             var deserialized = JsonSerializer.Deserialize<Dictionary<Guid, decimal>>(cached);
@@ -77,7 +77,7 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
             var storePrices = await _context.StoreProductPrices
                 .AsNoTracking()
                 .Where(sp => sp.StoreId == storeId.Value && ids.Contains(sp.ProductId))
-                .ToDictionaryAsync(sp => sp.ProductId, sp => sp.Price);
+                .ToDictionaryAsync(sp => sp.ProductId, sp => sp.Price, cancellationToken);
 
             foreach (var id in ids)
             {
@@ -93,17 +93,17 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         }
 
         var serialized = JsonSerializer.Serialize(result);
-        await _cache.SetStringAsync(cacheKey, serialized, CacheOptions);
+        await _cache.SetStringAsync(cacheKey, serialized, CacheOptions, cancellationToken);
         return result;
     }
 
-    public async Task InvalidatePriceCacheAsync(Guid productId, Guid? storeId)
+    public async Task InvalidatePriceCacheAsync(Guid productId, Guid? storeId, CancellationToken cancellationToken = default)
     {
         // Bump the version first so readers that read the old version miss the
         // stale batch entry and recompute; stale batch entries keyed by the old
         // version can still be served for the residual <=30s cache window.
-        await _cache.SetStringAsync(VersionKeyPrefix + (storeId?.ToString() ?? "default"), Guid.NewGuid().ToString(), VersionCacheOptions);
-        await _cache.RemoveAsync($"cache:price:{productId}:{storeId?.ToString() ?? "default"}");
+        await _cache.SetStringAsync(VersionKeyPrefix + (storeId?.ToString() ?? "default"), Guid.NewGuid().ToString(), VersionCacheOptions, cancellationToken);
+        await _cache.RemoveAsync($"cache:price:{productId}:{storeId?.ToString() ?? "default"}", cancellationToken);
     }
 
     public async Task InvalidateAllPriceCachesAsync()

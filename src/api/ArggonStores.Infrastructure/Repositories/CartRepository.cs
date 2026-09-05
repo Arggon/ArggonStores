@@ -19,6 +19,13 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
             .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
     }
 
+    public async Task<EcommerceCart?> GetWithItemsTrackingAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        return await _context.EcommerceCarts
+            .Include(c => c.Items)
+            .FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
+    }
+
     public async Task<List<EcommerceCart>> GetByStoreIdAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
         return await _context.EcommerceCarts
@@ -27,16 +34,39 @@ public class CartRepository : Repository<EcommerceCart>, ICartRepository
             .ToListAsync(cancellationToken);
     }
 
-    public async Task DeleteCartItemsRawAsync(Guid cartId, CancellationToken cancellationToken = default)
+    public void RemoveItems(IEnumerable<EcommerceCartItem> items)
     {
-        await _context.EcommerceCartItems
-            .Where(i => i.EcommerceCartId == cartId)
-            .ExecuteDeleteAsync(cancellationToken);
+        _context.EcommerceCartItems.RemoveRange(items);
     }
 
-    public Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default)
+    public async Task AddItemsAsync(IEnumerable<EcommerceCartItem> items, CancellationToken cancellationToken = default)
     {
-        _context.EcommerceCartItems.AddRange(items);
-        return Task.CompletedTask;
+        cancellationToken.ThrowIfCancellationRequested();
+
+        await _context.EcommerceCartItems.AddRangeAsync(items, cancellationToken);
+    }
+
+    public async Task<bool> TryUpdateWithVersionAsync(
+        Guid cartId,
+        uint expectedVersion,
+        decimal subTotal,
+        decimal taxTotal,
+        decimal total,
+        string? customerEmail,
+        DateTime updatedAt,
+        CancellationToken cancellationToken = default)
+    {
+        var affected = await _context.EcommerceCarts
+            .Where(c => c.Id == cartId && c.Version == expectedVersion)
+            .ExecuteUpdateAsync(
+                setters => setters
+                    .SetProperty(c => c.SubTotal, subTotal)
+                    .SetProperty(c => c.TaxTotal, taxTotal)
+                    .SetProperty(c => c.Total, total)
+                    .SetProperty(c => c.CustomerEmail, customerEmail)
+                    .SetProperty(c => c.UpdatedAt, updatedAt),
+                cancellationToken);
+
+        return affected == 1;
     }
 }

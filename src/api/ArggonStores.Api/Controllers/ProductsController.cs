@@ -19,12 +19,18 @@ public class ProductsController : ControllerBase
     private readonly IProductService _productService;
     private readonly IStoreProductService _storeProductService;
     private readonly IStoreProductPriceService _storeProductPriceService;
+    private readonly ILogger<ProductsController> _logger;
 
-    public ProductsController(IProductService productService, IStoreProductService storeProductService, IStoreProductPriceService storeProductPriceService)
+    public ProductsController(
+        IProductService productService,
+        IStoreProductService storeProductService,
+        IStoreProductPriceService storeProductPriceService,
+        ILogger<ProductsController> logger)
     {
         _productService = productService;
         _storeProductService = storeProductService;
         _storeProductPriceService = storeProductPriceService;
+        _logger = logger;
     }
 
     [HttpGet]
@@ -38,7 +44,7 @@ public class ProductsController : ControllerBase
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
-        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, includeInactive, storeId);
+        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, includeInactive, storeId, HttpContext.RequestAborted);
         return Ok(result);
     }
 
@@ -48,7 +54,7 @@ public class ProductsController : ControllerBase
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
-        var product = await _productService.GetByBarcodeAsync(barcode, storeId);
+        var product = await _productService.GetByBarcodeAsync(barcode, storeId, HttpContext.RequestAborted);
         if (product is null)
             return NotFound();
 
@@ -61,7 +67,7 @@ public class ProductsController : ControllerBase
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
-        var product = await _productService.GetByIdAsync(id, storeId);
+        var product = await _productService.GetByIdAsync(id, storeId, HttpContext.RequestAborted);
         if (product is null)
             return NotFound();
 
@@ -77,11 +83,12 @@ public class ProductsController : ControllerBase
             var storeId = User.GetStoreId();
             if (storeId is null)
                 return Forbid();
-            var created = await _productService.CreateAsync(request, storeId);
+            var created = await _productService.CreateAsync(request, storeId, HttpContext.RequestAborted);
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error creating product for store {StoreId}", User.GetStoreId());
             return BadRequest(ex.Message);
         }
     }
@@ -96,7 +103,7 @@ public class ProductsController : ControllerBase
             if (storeId is null)
                 return Forbid();
             var userId = User.GetUserId();
-            var updated = await _productService.UpdateAsync(id, request, userId, storeId);
+            var updated = await _productService.UpdateAsync(id, request, userId, storeId, HttpContext.RequestAborted);
 
             if (updated is null)
                 return NotFound();
@@ -105,6 +112,7 @@ public class ProductsController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error updating product {ProductId} for store {StoreId}", id, User.GetStoreId());
             return BadRequest(ex.Message);
         }
     }
@@ -116,7 +124,7 @@ public class ProductsController : ControllerBase
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
-        var deleted = await _productService.SoftDeleteAsync(id, storeId);
+        var deleted = await _productService.SoftDeleteAsync(id, storeId, HttpContext.RequestAborted);
 
         if (!deleted)
             return NotFound();
@@ -130,17 +138,16 @@ public class ProductsController : ControllerBase
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
-        var result = await _productService.GetTopSellingAsync(storeId);
+        var result = await _productService.GetTopSellingAsync(storeId, 9, HttpContext.RequestAborted);
         return Ok(result);
     }
 
     [HttpGet("catalog")]
-    public async Task<ActionResult<List<ProductCatalogDto>>> GetCatalog()
+    public async Task<ActionResult<PaginatedResponse<ProductCatalogDto>>> GetCatalog(
+        [FromQuery] int page = 1,
+        [FromQuery] int pageSize = 20)
     {
-        var storeId = User.GetStoreId();
-        if (storeId is null)
-            return Forbid();
-        var products = await _productService.GetCatalogAsync();
+        var products = await _productService.GetCatalogAsync(page, pageSize, HttpContext.RequestAborted);
         return Ok(products);
     }
 }

@@ -3,6 +3,7 @@ using ArggonStores.Api.Extensions;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Shared.CashShift;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -15,13 +16,16 @@ public class CashController : ControllerBase
 {
     private readonly ICashShiftService _cashShiftService;
     private readonly IUserRepository _userRepository;
+    private readonly ILogger<CashController> _logger;
 
     public CashController(
         ICashShiftService cashShiftService,
-        IUserRepository userRepository)
+        IUserRepository userRepository,
+        ILogger<CashController> logger)
     {
         _cashShiftService = cashShiftService;
         _userRepository = userRepository;
+        _logger = logger;
     }
 
     private async Task<Guid?> GetCurrentUserStoreIdAsync()
@@ -47,23 +51,19 @@ public class CashController : ControllerBase
     [Authorize(Roles = "Cashier,Manager")]
     public async Task<ActionResult<CashShiftResponse>> StartShift([FromBody] StartShiftRequest request)
     {
-        try
-        {
-            var storeId = await GetCurrentUserStoreIdAsync();
-            if (storeId == null) return BadRequest("Store not found");
+        var storeId = await GetCurrentUserStoreIdAsync();
+        if (storeId == null) return BadRequest("Store not found");
 
-            var cashierId = await GetCurrentUserIdAsync();
-            var result = await _cashShiftService.StartShiftAsync(storeId.Value, cashierId, request);
-            return CreatedAtAction(nameof(GetCurrentShift), null, result);
-        }
-        catch (DomainValidationException ex)
+        var cashierId = await GetCurrentUserIdAsync();
+        var result = await _cashShiftService.StartShiftAsync(storeId.Value, cashierId, request, HttpContext.RequestAborted);
+
+        if (result.IsError)
         {
-            return BadRequest(ex.Message);
+            _logger.LogWarning("Error starting cash shift: {Error}", result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
-        catch (InvalidOperationException ex)
-        {
-            return BadRequest(ex.Message);
-        }
+
+        return CreatedAtAction(nameof(GetCurrentShift), null, result.Value);
     }
 
     [HttpPost("end-shift")]
@@ -73,15 +73,17 @@ public class CashController : ControllerBase
         try
         {
             var cashierId = await GetCurrentUserIdAsync();
-            var result = await _cashShiftService.EndShiftAsync(cashierId, request);
+            var result = await _cashShiftService.EndShiftAsync(cashierId, request, HttpContext.RequestAborted);
             return Ok(result);
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error ending cash shift");
             return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex)
         {
+            _logger.LogWarning(ex, "Error ending cash shift");
             return BadRequest(ex.Message);
         }
     }
@@ -93,15 +95,17 @@ public class CashController : ControllerBase
         try
         {
             var cashierId = await GetCurrentUserIdAsync();
-            var result = await _cashShiftService.PayInAsync(cashierId, request);
+            var result = await _cashShiftService.PayInAsync(cashierId, request, HttpContext.RequestAborted);
             return CreatedAtAction(nameof(GetCurrentShift), null, result);
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error processing cash shift pay-in");
             return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex)
         {
+            _logger.LogWarning(ex, "Error processing cash shift pay-in");
             return BadRequest(ex.Message);
         }
     }
@@ -113,15 +117,17 @@ public class CashController : ControllerBase
         try
         {
             var cashierId = await GetCurrentUserIdAsync();
-            var result = await _cashShiftService.PayOutAsync(cashierId, request);
+            var result = await _cashShiftService.PayOutAsync(cashierId, request, HttpContext.RequestAborted);
             return CreatedAtAction(nameof(GetCurrentShift), null, result);
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error processing cash shift pay-out");
             return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex)
         {
+            _logger.LogWarning(ex, "Error processing cash shift pay-out");
             return BadRequest(ex.Message);
         }
     }
@@ -131,25 +137,86 @@ public class CashController : ControllerBase
     public async Task<ActionResult<CashShiftResponse>> GetCurrentShift()
     {
         var cashierId = await GetCurrentUserIdAsync();
-        var result = await _cashShiftService.GetCurrentShiftAsync(cashierId);
+        var result = await _cashShiftService.GetCurrentShiftAsync(cashierId, HttpContext.RequestAborted);
         if (result == null) return NotFound(new { error = "No open shift found" });
         return Ok(result);
     }
 
     [HttpGet("shifts")]
     [Authorize(Roles = "Manager")]
-    public async Task<ActionResult<PaginatedResponse<CashShiftSummaryResponse>>> GetShifts([FromQuery] ShiftQueryParameters query)
+    public async Task<ActionResult<PaginatedResponse<CashShiftSummary>>> GetShifts([FromQuery] ShiftQueryParameters query)
     {
         var storeId = User.GetStoreId();
         if (storeId == null) return BadRequest("Store not found");
 
-        var result = await _cashShiftService.GetShiftsAsync(storeId.Value, query);
+        var result = await _cashShiftService.GetShiftsAsync(storeId.Value, query, HttpContext.RequestAborted);
         return Ok(result);
+    }
+
+    [HttpGet("shifts/pending-reconciliation")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<PaginatedResponse<CashShiftSummary>>> GetPendingReconciliation([FromQuery] ShiftQueryParameters query)
+    {
+        var storeId = User.GetStoreId();
+        if (storeId == null) return BadRequest("Store not found");
+
+        var result = await _cashShiftService.GetPendingReconciliationAsync(storeId.Value, query, HttpContext.RequestAborted);
+        return Ok(result);
+    }
+
+    [HttpPost("shifts/{id}/approve")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<CashShiftSummary>> ApproveShift(Guid id)
+    {
+        try
+        {
+            var storeId = await GetCurrentUserStoreIdAsync();
+            if (storeId == null) return BadRequest("Store not found");
+
+            var callerId = await GetCurrentUserIdAsync();
+            var result = await _cashShiftService.ApproveAsync(id, storeId.Value, callerId, HttpContext.RequestAborted);
+            return Ok(result);
+        }
+        catch (DomainValidationException ex)
+        {
+            _logger.LogWarning(ex, "Error approving cash shift {ShiftId}", id);
+            return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "Error approving cash shift {ShiftId}", id);
+            return BadRequest(ex.Message);
+        }
+    }
+
+    [HttpPost("shifts/{id}/adjust")]
+    [Authorize(Roles = "Manager")]
+    public async Task<ActionResult<CashShiftSummary>> AdjustShift(Guid id, [FromBody] AdjustShiftRequest request)
+    {
+        try
+        {
+            var storeId = await GetCurrentUserStoreIdAsync();
+            if (storeId == null) return BadRequest("Store not found");
+
+            var callerId = await GetCurrentUserIdAsync();
+            var result = await _cashShiftService.AdjustAsync(id, storeId.Value, callerId, request, HttpContext.RequestAborted);
+            return Ok(result);
+        }
+        catch (DomainValidationException ex)
+        {
+            _logger.LogWarning(ex, "Error adjusting cash shift {ShiftId}", id);
+            return BadRequest(ex.Message);
+        }
+        catch (InvalidOperationException ex)
+        {
+            _logger.LogWarning(ex, "Error adjusting cash shift {ShiftId}", id);
+            return BadRequest(ex.Message);
+        }
     }
 
     [HttpGet("shifts/{id}/report")]
     [Authorize(Roles = "Cashier,Manager")]
-    public async Task<ActionResult<CashShiftReportResponse>> GetShiftReport(Guid id)
+    public async Task<ActionResult<CashShiftReport>> GetShiftReport(Guid id)
     {
         try
         {
@@ -161,12 +228,13 @@ public class CashController : ControllerBase
 
             var isManager = User.IsInRole("Manager");
 
-            var result = await _cashShiftService.GetShiftReportAsync(id, storeId.Value, callerId.Value, isManager);
+            var result = await _cashShiftService.GetShiftReportAsync(id, storeId.Value, callerId.Value, isManager, HttpContext.RequestAborted);
             if (result == null) return NotFound();
             return Ok(result);
         }
-        catch (UnauthorizedAccessException)
+        catch (UnauthorizedAccessException ex)
         {
+            _logger.LogWarning(ex, "Unauthorized access to shift report {ShiftId}", id);
             return StatusCode(StatusCodes.Status403Forbidden);
         }
     }

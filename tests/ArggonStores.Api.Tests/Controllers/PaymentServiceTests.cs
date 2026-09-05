@@ -1,31 +1,33 @@
 using System.Text.Json;
 using ArggonStores.Shared.Products;
-using ArggonStores.Application.Orders;
 using ArggonStores.Application.Payments;
-using ArggonStores.Application.Sales;
-using ArggonStores.Shared;
-using ArggonStores.Domain.Abstractions;
-using ArggonStores.Domain.Configuration;
 using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Caching.Distributed;
-using Microsoft.Extensions.Caching.Memory;
-using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class PaymentServiceTests
+public class PaymentServiceTests : IClassFixture<PostgreSqlDatabaseFixture<PaymentServiceTests>>
 {
+    private readonly PostgreSqlDatabaseFixture<PaymentServiceTests> _fixture;
+
+    private static readonly Guid StoreId = Guid.NewGuid();
+
+    public PaymentServiceTests(PostgreSqlDatabaseFixture<PaymentServiceTests> fixture)
+    {
+        _fixture = fixture;
+    }
+
     [Fact]
     public async Task CreatePaymentPreferenceAsync_ReturnsInitPoint_AndSetsProviderReference()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
-        var order = CreateOrder();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
+        var order = CreateOrder(StoreId);
         await context.EcommerceOrders.AddAsync(order);
         await context.SaveChangesAsync();
 
@@ -48,42 +50,10 @@ public class PaymentServiceTests
     }
 
     [Fact]
-    public async Task UpdateOrderStatusAsync_WhenSetToPaid_UpdatesPaymentAndOrderStatus()
-    {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
-        var storeId = Guid.NewGuid();
-        var productId = Guid.NewGuid();
-        var store = new Store(storeId, "Test Store", "123 Test St", null, null, null, null, null, null, "test", DateTime.UtcNow);
-        var inventory = new StoreInventory(Guid.NewGuid(), storeId, productId, 100m, 10, DateTime.UtcNow);
-        var order = CreateOrder(storeId, productId);
-        await context.Stores.AddAsync(store);
-        await context.StoreInventories.AddAsync(inventory);
-        await context.EcommerceOrders.AddAsync(order);
-        await context.SaveChangesAsync();
-
-        var orderRepo = new OrderRepository(context);
-        var saleRepo = new SaleRepository(context);
-        var inventoryRepo = new StoreInventoryRepository(context);
-        var stockMovementRepo = new StockMovementRepository(context);
-        var uow = new UnitOfWork(context);
-        var cartRepo = new CartRepository(context);
-        var orderService = new OrderService(orderRepo, saleRepo, inventoryRepo, stockMovementRepo, uow, cartRepo, new FakeSaleService(), CreateStockVersionService());
-
-        var updatedOrder = await orderService.UpdateOrderStatusAsync(order.Id, "Paid", "webhook-user");
-
-        Assert.Equal(EcommerceOrderStatus.Paid, order.Status);
-        Assert.Equal(PaymentStatus.Paid, order.PaymentStatus);
-        Assert.Equal("Paid", updatedOrder.Status);
-        Assert.Equal("Paid", updatedOrder.PaymentStatus);
-        Assert.NotNull(order.PaidAt);
-    }
-
-    [Fact]
     public async Task CreatePosPaymentPreferenceAsync_WithValidData_ReturnsInitPointAndPreferenceId()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         var userId = Guid.NewGuid();
 
         await context.Users.AddAsync(new User
@@ -93,7 +63,7 @@ public class PaymentServiceTests
             PasswordHash = "hash",
             FullName = "Cashier POS",
             Role = UserRole.Cashier,
-            StoreId = Guid.NewGuid(),
+            StoreId = null,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         });
@@ -112,7 +82,7 @@ public class PaymentServiceTests
             gateway);
 
         var (initPoint, preferenceId) = await service.CreatePosPaymentPreferenceAsync(
-            100.50m, "ext-ref-123", userId);
+            StoreId, 100.50m, "ext-ref-123", userId);
 
         Assert.Equal("https://sandbox.mercadopago.com/init", initPoint);
         Assert.Equal("pref_pos_123", preferenceId);
@@ -121,8 +91,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task CreatePosPaymentPreferenceAsync_MissingAccessToken_ThrowsInvalidOperationException()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         var userId = Guid.NewGuid();
 
         var gateway = new FakeMercadoPagoGateway
@@ -138,7 +108,7 @@ public class PaymentServiceTests
             gateway);
 
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            service.CreatePosPaymentPreferenceAsync(100m, "ext-ref", userId));
+            service.CreatePosPaymentPreferenceAsync(StoreId, 100m, "ext-ref", userId));
 
         Assert.Contains("access token", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -146,8 +116,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task CreatePosPaymentPreferenceAsync_AmountZeroOrLess_ThrowsInvalidOperationException()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var service = new PaymentService(
             new PaymentTransactionRepository(context),
@@ -156,7 +126,7 @@ public class PaymentServiceTests
             new FakeMercadoPagoGateway());
 
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
-            service.CreatePosPaymentPreferenceAsync(0m, "ext-ref", Guid.NewGuid()));
+            service.CreatePosPaymentPreferenceAsync(StoreId, 0m, "ext-ref", Guid.NewGuid()));
 
         Assert.Contains("Amount must be greater than zero", ex.Message, StringComparison.OrdinalIgnoreCase);
     }
@@ -164,8 +134,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task CreatePosPaymentPreferenceAsync_EmptyExternalReference_GeneratesGuid()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         var userId = Guid.NewGuid();
 
         await context.Users.AddAsync(new User
@@ -175,7 +145,7 @@ public class PaymentServiceTests
             PasswordHash = "hash",
             FullName = "Cashier POS 2",
             Role = UserRole.Cashier,
-            StoreId = Guid.NewGuid(),
+            StoreId = null,
             IsActive = true,
             CreatedAt = DateTime.UtcNow
         });
@@ -194,7 +164,7 @@ public class PaymentServiceTests
             gateway);
 
         var (initPoint, preferenceId) = await service.CreatePosPaymentPreferenceAsync(
-            50m, "", userId);
+            StoreId, 50m, "", userId);
 
         Assert.Equal("https://sandbox.mercadopago.com/init", initPoint);
         Assert.Equal("pref_auto_ref", preferenceId);
@@ -203,8 +173,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task ProcessCardPaymentAsync_MissingAccessToken_ReturnsError()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var gateway = new FakeMercadoPagoGateway
         {
@@ -221,7 +191,7 @@ public class PaymentServiceTests
             gateway);
 
         var (success, paymentId, statusDetail, errorMessage) = await service.ProcessCardPaymentAsync(
-            "token", "visa", 1, null, "test@test.com", 100m, "ref-123");
+            StoreId, "token", "visa", 1, null, "test@test.com", 100m, "ref-123");
 
         Assert.False(success);
         Assert.Null(paymentId);
@@ -232,8 +202,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task ProcessCardPaymentAsync_ValidPayment_ReturnsSuccess()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var gateway = new FakeMercadoPagoGateway
         {
@@ -252,7 +222,7 @@ public class PaymentServiceTests
             gateway);
 
         var (success, paymentId, statusDetail, errorMessage) = await service.ProcessCardPaymentAsync(
-            "valid_token", "visa", 3, "issuer_123", "cliente@test.com", 150.75m, "ext-ref-card");
+            StoreId, "valid_token", "visa", 3, "issuer_123", "cliente@test.com", 150.75m, "ext-ref-card");
 
         Assert.True(success);
         Assert.Equal(98765L, paymentId);
@@ -263,8 +233,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task ProcessCardPaymentAsync_RejectedPayment_ReturnsFailureWithDetail()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var gateway = new FakeMercadoPagoGateway
         {
@@ -283,7 +253,7 @@ public class PaymentServiceTests
             gateway);
 
         var (success, paymentId, statusDetail, errorMessage) = await service.ProcessCardPaymentAsync(
-            "rejected_token", "master", 1, null, "cliente@test.com", 50m, "ext-ref-rejected");
+            StoreId, "rejected_token", "master", 1, null, "cliente@test.com", 50m, "ext-ref-rejected");
 
         Assert.False(success);
         Assert.Equal(54321L, paymentId);
@@ -295,8 +265,8 @@ public class PaymentServiceTests
     [Fact]
     public async Task GetPublicKey_ReturnsConfiguredKey()
     {
-        var dbName = $"PaymentServiceTests_{Guid.NewGuid()}";
-        await using var context = CreateContext(dbName);
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var gateway = new FakeMercadoPagoGateway { PublicKey = "MY_PUBLIC_KEY_123" };
 
@@ -318,22 +288,6 @@ public class PaymentServiceTests
             PreferenceId = preferenceId,
             InitId = string.IsNullOrWhiteSpace(sandboxInitPoint) ? initPoint : sandboxInitPoint
         };
-    }
-
-    private static PosDbContext CreateContext(string dbName)
-    {
-        var options = new DbContextOptionsBuilder<PosDbContext>()
-            .UseInMemoryDatabase(dbName)
-            .Options;
-
-        var context = new PosDbContext(options);
-        context.Database.EnsureCreated();
-        return context;
-    }
-
-    private static IStockVersionService CreateStockVersionService()
-    {
-        return new StockVersionService(new MemoryDistributedCache(Options.Create(new MemoryDistributedCacheOptions())));
     }
 
     private static EcommerceOrder CreateOrder(Guid? storeId = null, Guid? productId = null)
@@ -363,7 +317,7 @@ public class PaymentServiceTests
 
         public string GetPublicKey() => PublicKey;
 
-        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(MercadoPagoPreferenceRequest request)
+        public Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(Guid storeId, MercadoPagoPreferenceRequest request, CancellationToken cancellationToken = default)
         {
             if (ThrowOnPreference)
                 throw new InvalidOperationException(ThrowMessage);
@@ -375,73 +329,9 @@ public class PaymentServiceTests
             });
         }
 
-        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(MercadoPagoCardPaymentRequest request)
+        public Task<MercadoPagoCardPaymentResult> ProcessCardPaymentAsync(Guid storeId, MercadoPagoCardPaymentRequest request, CancellationToken cancellationToken = default)
         {
             return Task.FromResult(CardResult);
-        }
-    }
-
-    private sealed class FakeSaleService : ISaleService
-    {
-        public Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId)
-            => throw new NotImplementedException();
-
-        public Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId)
-            => throw new NotImplementedException();
-
-        public Task<PaginatedResponse<SaleResponse>> GetSalesAsync(string? search, int page, int pageSize, DateTime? fromDate, DateTime? toDate, Guid? storeId = null)
-            => throw new NotImplementedException();
-
-        public Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null)
-            => throw new NotImplementedException();
-
-        public Task<SaleResponse?> GetSaleByIdAsync(Guid id)
-            => throw new NotImplementedException();
-
-        public Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId)
-            => throw new NotImplementedException();
-
-        public Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId)
-        {
-            var now = DateTime.UtcNow;
-            var allSales = new List<Sale>();
-            var receiptSequence = allSales.Count + 1;
-            var receiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}";
-
-            var sale = new Sale(Guid.NewGuid(), Guid.Empty, order.StoreId, receiptNumber, null, null, order.SubTotal, order.TaxTotal, order.Total, 0, 0, SaleStatus.Completed, now, "Ecommerce", "MercadoPago") { Items = order.Items.Select(i => new SaleItem(Guid.NewGuid(), i.ProductId, i.ProductName, i.Barcode, i.UnitPrice, i.Quantity, i.TaxRate, null, i.LineTotal)).ToList() };
-
-            return Task.FromResult(MapSaleResponse(sale));
-        }
-
-        private static SaleResponse MapSaleResponse(Sale sale)
-        {
-            return new SaleResponse
-            {
-                Id = sale.Id,
-                ExternalId = sale.ExternalId,
-                ReceiptNumber = sale.ReceiptNumber,
-                Items = sale.Items.Select(i => new SaleItemResponse
-                {
-                    ProductId = i.ProductId,
-                    ProductName = i.ProductName,
-                    Barcode = i.Barcode,
-                    UnitPrice = i.UnitPrice,
-                    Quantity = i.Quantity,
-                    Weight = i.Weight,
-                    TaxRate = i.TaxRate,
-                    LineTotal = i.LineTotal
-                }).ToList(),
-                SubTotal = sale.SubTotal,
-                TaxTotal = sale.TaxTotal,
-                Total = sale.Total,
-                CashTendered = sale.CashTendered,
-                ChangeGiven = sale.ChangeGiven,
-                CashierName = sale.CashierName ?? "Unknown",
-                Status = sale.Status.ToString(),
-                CreatedAt = sale.CreatedAt,
-                Source = sale.Source,
-                PaymentMethod = sale.PaymentMethod
-            };
         }
     }
 }

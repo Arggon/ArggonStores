@@ -7,6 +7,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using Microsoft.EntityFrameworkCore;
+using TimeZoneConverter;
 
 namespace ArggonStores.Application.Sales;
 
@@ -21,6 +22,7 @@ public class SaleService : ISaleService
     private readonly IProductRepository _productRepository;
     private readonly ICashShiftService _cashShiftService;
     private readonly IStockVersionService _stockVersionService;
+    private readonly IStoreSettingsRepository _storeSettingsRepository;
 
     public SaleService(
         ISaleRepository saleRepository,
@@ -31,7 +33,8 @@ public class SaleService : ISaleService
         IUserRepository userRepository,
         IProductRepository productRepository,
         ICashShiftService cashShiftService,
-        IStockVersionService stockVersionService)
+        IStockVersionService stockVersionService,
+        IStoreSettingsRepository storeSettingsRepository)
     {
         _saleRepository = saleRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -42,23 +45,89 @@ public class SaleService : ISaleService
         _productRepository = productRepository;
         _cashShiftService = cashShiftService;
         _stockVersionService = stockVersionService;
+        _storeSettingsRepository = storeSettingsRepository;
     }
 
-    public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId)
+    public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId, CancellationToken cancellationToken = default)
     {
-        var existingSale = await GetSaleByExternalIdAsync(request.ExternalId);
+        var existingSale = await GetSaleByExternalIdAsync(request.ExternalId, cancellationToken);
         if (existingSale is not null)
         {
             return new CreateSaleResult(existingSale, false);
         }
 
-        var isCashPayment = request.PaymentMethod is null or "cash";
+        var paymentMethod = ParsePaymentMethod(request.PaymentMethod);
+        var isCashPayment = paymentMethod == PaymentMethod.Cash;
         if (isCashPayment)
         {
-            var hasOpenShift = await _cashShiftService.HasOpenShiftAsync(cashierId);
+            var hasOpenShift = await _cashShiftService.HasOpenShiftAsync(cashierId, cancellationToken);
             if (!hasOpenShift)
             {
                 throw new DomainValidationException("No hay turno de caja abierto. Debes abrir un turno antes de realizar ventas en efectivo.");
+            }
+        }
+
+        var now = DateTime.UtcNow;
+
+        var storeSettings = storeId != Guid.Empty
+            ? await _storeSettingsRepository.GetByStoreIdAsync(storeId, cancellationToken)
+            : null;
+        var storeTimeZone = TryResolveTimeZone(storeSettings?.Timezone);
+
+        var user = await _userRepository.GetByIdAsync(cashierId, cancellationToken);
+        var cashierName = user?.FullName ?? "Unknown";
+
+        var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
+        var products = await _productRepository.GetByIdsAsync(productIds, cancellationToken);
+        var productDict = products.ToDictionary(p => p.Id);
+
+        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId, cancellationToken);
+
+        List<StoreInventory> inventories;
+        if (storeId != Guid.Empty)
+        {
+            inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId, productIds, cancellationToken);
+        }
+        else
+        {
+            inventories = await _storeInventoryRepository.GetStockForProductIdsAsync(productIds, cancellationToken);
+        }
+
+        foreach (var requestItem in request.Items)
+        {
+            if (requestItem.Quantity <= 0)
+            {
+                throw new DomainValidationException("Quantity must be greater than zero.");
+            }
+
+            if (!productDict.TryGetValue(requestItem.ProductId, out var product) || !product.IsActive)
+            {
+                throw new DomainValidationException("Product not found.");
+            }
+
+            decimal availableStock;
+            if (storeId != Guid.Empty)
+            {
+                availableStock = inventories
+                    .Where(si => si.StoreId == storeId && si.ProductId == product.Id)
+                    .Sum(si => si.Stock);
+            }
+            else
+            {
+                availableStock = inventories
+                    .Where(si => si.ProductId == product.Id)
+                    .Sum(si => si.Stock);
+            }
+
+            if (availableStock < requestItem.Quantity)
+            {
+                throw new InsufficientStockException("Insufficient stock.");
+            }
+
+            var unitPrice = resolvedPrices.GetValueOrDefault(product.Id);
+            if (unitPrice <= 0)
+            {
+                throw new DomainValidationException($"Product {product.Name} has no price configured for this store.");
             }
         }
 
@@ -66,178 +135,143 @@ public class SaleService : ISaleService
 
         try
         {
-            var now = DateTime.UtcNow;
-            var startOfDay = now.Date;
-            var endOfDay = startOfDay.AddDays(1);
-
-            var user = await _userRepository.GetByIdAsync(cashierId);
-            var cashierName = user?.FullName ?? "Unknown";
-
-            var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
-            var allProducts = await _productRepository.GetAllAsync();
-            var products = allProducts.Where(p => productIds.Contains(p.Id)).ToDictionary(p => p.Id);
-
-            var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, storeId);
-
-            List<StoreInventory> inventories;
-            if (storeId != Guid.Empty)
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-                inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId, productIds);
-            }
-            else
-            {
-                var allInventories = await _storeInventoryRepository.GetAllAsync();
-                inventories = allInventories.Where(si => productIds.Contains(si.ProductId)).ToList();
-            }
-
-            var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(storeId, now) + 1;
-            var receiptNumber = $"T001-{now:yyyyMMdd}-{receiptSequence:D4}";
-
-            var saleItems = new List<SaleItem>();
-            var modifiedInventories = new List<StoreInventory>();
-
-            foreach (var requestItem in request.Items)
-            {
-                if (requestItem.Quantity <= 0)
-                {
-                    throw new DomainValidationException("Quantity must be greater than zero.");
-                }
-
-                if (!products.TryGetValue(requestItem.ProductId, out var product) || !product.IsActive)
-                {
-                    throw new DomainValidationException("Product not found.");
-                }
-
-                if (storeId != Guid.Empty)
-                {
-                    var inventory = inventories.FirstOrDefault(si => si.StoreId == storeId && si.ProductId == product.Id);
-                    var availableStock = inventory?.Stock ?? 0m;
-
-                    if (availableStock < requestItem.Quantity)
+                var saleItems = request.Items
+                    .OrderBy(i => i.ProductId)
+                    .Select(requestItem =>
                     {
-                        throw new DomainValidationException("Insufficient stock.");
-                    }
-                }
-                else
-                {
-                    var availableStock = inventories
-                        .Where(si => si.ProductId == product.Id)
-                        .Sum(si => si.Stock);
-
-                    if (availableStock < requestItem.Quantity)
-                    {
-                        throw new DomainValidationException("Insufficient stock.");
-                    }
-                }
-
-                var unitPrice = resolvedPrices.GetValueOrDefault(product.Id);
-                if (unitPrice <= 0)
-                {
-                    throw new DomainValidationException($"Product {product.Name} has no price configured for this store.");
-                }
-
-                saleItems.Add(new SaleItem(
-                    Guid.NewGuid(),
-                    product.Id,
-                    product.Name,
-                    product.Barcode,
-                    unitPrice,
-                    requestItem.Quantity,
-                    product.TaxRate,
-                    product.UnitType == UnitType.Weight ? requestItem.Quantity : null));
-
-                if (storeId != Guid.Empty)
-                {
-                    var inventory = inventories.First(si => si.StoreId == storeId && si.ProductId == product.Id);
-                    inventory.DeductStock(requestItem.Quantity);
-                    modifiedInventories.Add(inventory);
-
-                    await _stockMovementRepository.AddAsync(new StockMovement
-                    {
-                        Id = Guid.NewGuid(),
-                        ProductId = product.Id,
-                        StoreId = storeId,
-                        Quantity = requestItem.Quantity,
-                        Type = MovementType.Outbound,
-                        CreatedAt = now,
-                        UserId = cashierId,
-                        Notes = $"POS Sale {receiptNumber}"
-                    });
-                }
-            }
-
-            sale = new Sale(
+                        var itemProduct = productDict[requestItem.ProductId];
+                        return new SaleItem(
                             Guid.NewGuid(),
-                            request.ExternalId,
-                            storeId,
-                            receiptNumber,
-                            cashierId,
-                            cashierName,
-                            0m,
-                            0m,
-                            0m,
-                            0m,
-                            0m,
-                            SaleStatus.Completed,
-                            now);
-            sale.Items = saleItems;
-            sale.CalculateTotals();
-            sale.Complete(request.PaymentMethod ?? "cash", request.CashTendered);
+                            itemProduct.Id,
+                            itemProduct.Name,
+                            itemProduct.Barcode,
+                            resolvedPrices.GetValueOrDefault(itemProduct.Id),
+                            requestItem.Quantity,
+                            itemProduct.TaxRate,
+                            itemProduct.UnitType == UnitType.Weight ? requestItem.Quantity : null);
+                    })
+                    .ToList();
 
-            await _saleRepository.AddAsync(sale);
-            foreach (var inv in modifiedInventories)
-            {
-                _storeInventoryRepository.Update(inv);
-            }
+                if (storeId != Guid.Empty)
+                {
+                    foreach (var item in saleItems)
+                    {
+                        var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(storeId, item.ProductId, item.Quantity, ct);
 
-            if (isCashPayment)
-            {
-                await _cashShiftService.RecordSaleAsync(cashierId, sale.Id, sale.Total);
-            }
+                        if (!deducted)
+                        {
+                            throw new InsufficientStockException($"Insufficient stock for product {productDict[item.ProductId].Name}.");
+                        }
+                    }
+                }
 
-            await _unitOfWork.SaveChangesAsync();
+                // Allocate the receipt number after the inventory row locks acquired
+                // by TryDeductStockAtomicallyAsync: those locks serialize concurrent
+                // sales on the same store inventory, so the count query below sees
+                // committed receipts and yields distinct sequences. Residual gap:
+                // same-store sales on different products are not serialized and can
+                // still collide on (StoreId, ReceiptNumber) — tracked as known debt.
+                var (receiptDayStartUtc, receiptDayEndUtc) = GetReceiptDayBounds(now, storeTimeZone);
+                var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(storeId, receiptDayStartUtc, receiptDayEndUtc, ct) + 1;
+                var receiptNumber = BuildReceiptNumber(now, storeTimeZone, receiptSequence);
+
+                if (storeId != Guid.Empty)
+                {
+                    foreach (var item in saleItems)
+                    {
+                        await _stockMovementRepository.AddAsync(new StockMovement
+                        {
+                            Id = Guid.NewGuid(),
+                            ProductId = item.ProductId,
+                            StoreId = storeId,
+                            Quantity = item.Quantity,
+                            Type = MovementType.Outbound,
+                            CreatedAt = now,
+                            UserId = cashierId,
+                            Notes = $"POS Sale {receiptNumber}"
+                        }, ct);
+                    }
+                }
+
+                var newSale = new Sale(
+                                Guid.NewGuid(),
+                                request.ExternalId,
+                                storeId,
+                                receiptNumber,
+                                cashierId,
+                                cashierName,
+                                0m,
+                                0m,
+                                0m,
+                                0m,
+                                0m,
+                                SaleStatus.Completed,
+                                now);
+                newSale.Items = saleItems;
+                newSale.CalculateTotals();
+                newSale.Complete(paymentMethod, request.CashTendered);
+
+                await _saleRepository.AddAsync(newSale, ct);
+
+                if (isCashPayment)
+                {
+                    await _cashShiftService.RecordSaleAsync(cashierId, newSale.Id, newSale.Total, ct);
+                }
+
+                await _unitOfWork.SaveChangesAsync(ct);
+
+                sale = newSale;
+
+                return true;
+            }, cancellationToken);
 
             if (storeId != Guid.Empty)
             {
-                await _stockVersionService.BumpAsync(storeId);
+                await _stockVersionService.BumpAsync(storeId, cancellationToken);
             }
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex)
         {
-            throw new InvalidOperationException("The product stock was modified by another transaction. Please try again.");
+            // Backstop only: no tracked StoreInventory writes remain on this path.
+            // Tracked CashShift updates (xmin rowversion) can still surface here.
+            throw new StockConcurrencyException("The product stock was modified by another transaction. Please try again.", ex);
         }
 
-        var createdSale = await GetSaleByIdAsync(sale!.Id)
+        var createdSale = await GetSaleByIdAsync(sale!.Id, cancellationToken)
             ?? throw new InvalidOperationException("Created sale could not be loaded.");
 
         return new CreateSaleResult(createdSale, true);
     }
 
-    public async Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId)
+    public async Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
 
         try
         {
-            var sale = await _saleRepository.GetWithItemsAsync(saleId);
+            var sale = await _saleRepository.GetWithItemsAsync(saleId, cancellationToken);
 
             if (sale is null)
             {
                 throw new DomainValidationException("Sale not found.");
             }
 
-            sale.Void();
-
-            foreach (var item in sale.Items)
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-                if (sale.StoreId.HasValue && sale.StoreId.Value != Guid.Empty)
-                {
-                    var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(sale.StoreId.Value, item.ProductId);
+                sale.Void();
 
-                    if (inventory is not null)
+                foreach (var item in sale.Items.OrderBy(i => i.ProductId))
+                {
+                    if (sale.StoreId.HasValue && sale.StoreId.Value != Guid.Empty)
                     {
-                        inventory.RestoreStock(item.Quantity);
-                        _storeInventoryRepository.Update(inventory);
+                        var restored = await _storeInventoryRepository.TryRestoreStockAtomicallyAsync(sale.StoreId.Value, item.ProductId, item.Quantity, ct);
+
+                        if (!restored)
+                        {
+                            continue;
+                        }
 
                         await _stockMovementRepository.AddAsync(new StockMovement
                         {
@@ -249,30 +283,32 @@ public class SaleService : ISaleService
                             CreatedAt = now,
                             UserId = userId,
                             Notes = $"POS Sale voided: {sale.ReceiptNumber}"
-                        });
+                        }, ct);
                     }
                 }
-            }
 
-            _saleRepository.Update(sale);
+                _saleRepository.Update(sale);
 
-            if (sale.PaymentMethod is "cash")
-            {
-                await _cashShiftService.RecordVoidAsync(sale.Id, sale.Total);
-            }
+                if (sale.PaymentMethod == PaymentMethod.Cash)
+                {
+                    await _cashShiftService.RecordVoidAsync(sale.Id, sale.Total, ct);
+                }
 
-            await _unitOfWork.SaveChangesAsync();
+                await _unitOfWork.SaveChangesAsync(ct);
+
+                return true;
+            }, cancellationToken);
 
             if (sale.StoreId.HasValue && sale.StoreId.Value != Guid.Empty)
             {
-                await _stockVersionService.BumpAsync(sale.StoreId.Value);
+                await _stockVersionService.BumpAsync(sale.StoreId.Value, cancellationToken);
             }
 
             return MapSaleResponse(sale);
         }
-        catch (DbUpdateConcurrencyException)
+        catch (DbUpdateConcurrencyException ex)
         {
-            throw new InvalidOperationException("The product stock was modified by another transaction. Please try again.");
+            throw new StockConcurrencyException("The product stock was modified by another transaction. Please try again.", ex);
         }
     }
 
@@ -282,10 +318,11 @@ public class SaleService : ISaleService
         int pageSize,
         DateTime? fromDate,
         DateTime? toDate,
-        Guid? storeId = null)
+        Guid? storeId = null,
+        CancellationToken cancellationToken = default)
     {
         var (items, total) = await _saleRepository.GetSalesPaginatedAsync(
-            search, page, pageSize, fromDate, toDate, storeId);
+            search, page, pageSize, fromDate, toDate, storeId, cancellationToken);
 
         return new PaginatedResponse<SaleResponse>
         {
@@ -296,19 +333,19 @@ public class SaleService : ISaleService
         };
     }
 
-    public async Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null)
+    public async Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
         var currentStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
         var prevMonthStart = currentStart.AddMonths(-1);
         var prevMonthEnd = prevMonthStart.AddDays(now.Day);
 
-        var currentStats = await _saleRepository.GetStatsForPeriodAsync(storeId, currentStart, now);
+        var currentStats = await _saleRepository.GetStatsForPeriodAsync(storeId, currentStart, now, cancellationToken);
         var currentRevenue = currentStats.TotalRevenue;
         var currentCount = currentStats.TotalSales;
         var currentAvg = currentStats.AverageTicket;
 
-        var prevStats = await _saleRepository.GetStatsForPeriodAsync(storeId, prevMonthStart, prevMonthEnd);
+        var prevStats = await _saleRepository.GetStatsForPeriodAsync(storeId, prevMonthStart, prevMonthEnd, cancellationToken);
         var prevRevenue = prevStats.TotalRevenue;
         var prevCount = prevStats.TotalSales;
         var prevAvg = prevStats.AverageTicket;
@@ -317,8 +354,18 @@ public class SaleService : ISaleService
         decimal? transactionChange = prevCount > 0 ? ((decimal)(currentCount - prevCount) / prevCount) * 100 : null;
         decimal? avgChange = prevAvg > 0 ? ((currentAvg - prevAvg) / prevAvg) * 100 : null;
 
-        var lowStockItems = await _storeInventoryRepository.GetLowStockAsync(storeId, 10);
+        var lowStockItems = await _storeInventoryRepository.GetLowStockAsync(storeId, 10, cancellationToken);
         var lowStockCount = lowStockItems.Count(si => si.Stock > 0);
+
+        var byMethod = await _saleRepository.GetStatsByPaymentMethodForPeriodAsync(storeId, currentStart, now, cancellationToken);
+        var byPaymentMethod = byMethod
+            .Select(m => new PaymentMethodStatsItem
+            {
+                PaymentMethod = m.Method.ToString(),
+                Revenue = m.Revenue,
+                TransactionCount = m.Count
+            })
+            .ToList();
 
         return new SalesStatsResponse
         {
@@ -328,34 +375,41 @@ public class SaleService : ISaleService
             RevenueChangePercent = revenueChange,
             TransactionChangePercent = transactionChange,
             AvgSaleChangePercent = avgChange,
-            LowStockCount = lowStockCount
+            LowStockCount = lowStockCount,
+            ByPaymentMethod = byPaymentMethod
         };
     }
 
-    public async Task<SaleResponse?> GetSaleByIdAsync(Guid id)
+    public async Task<SaleResponse?> GetSaleByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var sale = await _saleRepository.GetWithItemsAsync(id);
+        var sale = await _saleRepository.GetWithItemsAsync(id, cancellationToken);
         return sale is null ? null : MapSaleResponse(sale);
     }
 
-    public async Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId)
+    public async Task<SaleResponse?> GetSaleByExternalIdAsync(Guid externalId, CancellationToken cancellationToken = default)
     {
-        var sale = await _saleRepository.GetByExternalIdAsync(externalId);
+        var sale = await _saleRepository.GetByExternalIdAsync(externalId, cancellationToken);
         if (sale is null) return null;
-        var saleWithItems = await _saleRepository.GetWithItemsAsync(sale.Id);
+        var saleWithItems = await _saleRepository.GetWithItemsAsync(sale.Id, cancellationToken);
         return saleWithItems is null ? null : MapSaleResponse(saleWithItems);
     }
 
-    public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId)
+    public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
-        var startOfDay = now.Date;
-        var endOfDay = startOfDay.AddDays(1);
 
-        var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(order.StoreId ?? Guid.Empty, now) + 1;
+        var orderStoreId = order.StoreId ?? Guid.Empty;
+        var storeSettings = orderStoreId != Guid.Empty
+            ? await _storeSettingsRepository.GetByStoreIdAsync(orderStoreId, cancellationToken)
+            : null;
+        var storeTimeZone = TryResolveTimeZone(storeSettings?.Timezone);
+
+        var (receiptDayStartUtc, receiptDayEndUtc) = GetReceiptDayBounds(now, storeTimeZone);
+        var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(orderStoreId, receiptDayStartUtc, receiptDayEndUtc, cancellationToken) + 1;
+        var receiptNumber = BuildReceiptNumber(now, storeTimeZone, receiptSequence);
 
         var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
-        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, order.StoreId);
+        var resolvedPrices = await _priceResolver.GetPricesAsync(productIds, order.StoreId, cancellationToken);
 
         var saleItems = new List<SaleItem>();
         foreach (var item in order.Items)
@@ -384,7 +438,7 @@ public class SaleService : ISaleService
         if (!string.IsNullOrEmpty(processedByUserId) && Guid.TryParse(processedByUserId, out var parsedGuid))
         {
             cashierId = parsedGuid;
-            var user = await _userRepository.GetByIdAsync(parsedGuid);
+            var user = await _userRepository.GetByIdAsync(parsedGuid, cancellationToken);
             cashierName = user?.FullName;
         }
 
@@ -392,7 +446,7 @@ public class SaleService : ISaleService
             Guid.NewGuid(),
             order.Id,
             order.StoreId,
-            $"T001-{now:yyyyMMdd}-{receiptSequence:D4}",
+            receiptNumber,
             cashierId,
             cashierName ?? "Unknown",
             order.SubTotal,
@@ -403,10 +457,10 @@ public class SaleService : ISaleService
             SaleStatus.Completed,
             now,
             "Ecommerce",
-            "MercadoPago");
+            PaymentMethod.Card);
         sale.Items = saleItems;
 
-        await _saleRepository.AddAsync(sale);
+        await _saleRepository.AddAsync(sale, cancellationToken);
 
         foreach (var item in order.Items)
         {
@@ -420,18 +474,76 @@ public class SaleService : ISaleService
                 CreatedAt = now,
                 UserId = cashierId,
                 Notes = $"Ecommerce Order {order.OrderToken}"
-            });
+            }, cancellationToken);
         }
 
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         if (order.StoreId.HasValue && order.StoreId.Value != Guid.Empty)
         {
-            await _stockVersionService.BumpAsync(order.StoreId.Value);
+            await _stockVersionService.BumpAsync(order.StoreId.Value, cancellationToken);
         }
 
         return MapSaleResponse(sale);
     }
+
+    internal static TimeZoneInfo? TryResolveTimeZone(string? configuredTimezone)
+    {
+        if (string.IsNullOrWhiteSpace(configuredTimezone))
+        {
+            return null;
+        }
+
+        try
+        {
+            return TZConvert.GetTimeZoneInfo(configuredTimezone);
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
+    internal static string BuildReceiptNumber(DateTime utcNow, TimeZoneInfo? storeTimeZone, int receiptSequence)
+    {
+        var receiptDate = storeTimeZone is null
+            ? utcNow
+            : TimeZoneInfo.ConvertTimeFromUtc(utcNow, storeTimeZone);
+        return $"T001-{receiptDate:yyyyMMdd}-{receiptSequence:D4}";
+    }
+
+    // Returns the UTC instants bounding the calendar day used for the receipt
+    // number's date segment: the store-local day when a timezone resolves,
+    // otherwise the UTC day (legacy fallback). Keeping both bounds in UTC lets
+    // the sequence count query hit the CreatedAt index directly.
+    internal static (DateTime FromUtc, DateTime ToUtcExclusive) GetReceiptDayBounds(DateTime utcNow, TimeZoneInfo? storeTimeZone)
+    {
+        if (storeTimeZone is null)
+        {
+            var utcDayStart = utcNow.Date;
+            return (utcDayStart, utcDayStart.AddDays(1));
+        }
+
+        var localDate = TimeZoneInfo.ConvertTimeFromUtc(utcNow, storeTimeZone).Date;
+        var fromUtc = ConvertLocalToUtc(localDate, storeTimeZone);
+        var toUtc = ConvertLocalToUtc(localDate.AddDays(1), storeTimeZone);
+        return (fromUtc, toUtc);
+    }
+
+    private static DateTime ConvertLocalToUtc(DateTime localDate, TimeZoneInfo storeTimeZone)
+    {
+        var unspecified = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
+        // Midnight can only fall inside a DST gap in exotic zones; treat the
+        // gap start's offset as authoritative so we still get a valid instant.
+        return storeTimeZone.IsInvalidTime(unspecified)
+            ? unspecified - storeTimeZone.GetUtcOffset(unspecified)
+            : TimeZoneInfo.ConvertTimeToUtc(unspecified, storeTimeZone);
+    }
+
+    private static PaymentMethod ParsePaymentMethod(string? value) =>
+        Enum.TryParse<PaymentMethod>(value, ignoreCase: true, out var parsed)
+            ? parsed
+            : throw new DomainValidationException($"Unsupported payment method: {value}");
 
     private static SaleResponse MapSaleResponse(Sale sale)
     {
@@ -463,7 +575,7 @@ public class SaleService : ISaleService
             Status = sale.Status.ToString(),
             CreatedAt = sale.CreatedAt,
             Source = sale.Source,
-            PaymentMethod = sale.PaymentMethod,
+            PaymentMethod = sale.PaymentMethod.ToString(),
             StoreId = sale.StoreId
         };
     }

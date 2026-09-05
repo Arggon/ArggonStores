@@ -1,0 +1,79 @@
+@using ArggonStores.Shared.Account
+
+<div data-testid="address-selector" class="rounded-2xl border border-outline-variant bg-surface-container-low p-4">
+    <p class="mb-3 text-sm font-label uppercase tracking-widest text-on-surface-variant">@LabelText</p>
+
+    @if (isLoading)
+    {
+        <p class="text-sm text-on-surface-variant">Cargando direcciones...</p>
+    }
+    else if (addresses.Count == 0)
+    {
+        <p class="rounded-xl bg-surface px-3 py-3 text-sm text-on-surface-variant">
+            Aún no tienes direcciones guardadas. Completa tus datos y guárdalos para tus próximos pedidos.
+        </p>
+    }
+    else
+    {
+        <div class="flex flex-col gap-2">
+            @foreach (var address in addresses)
+            {
+                var isSelected = selectedAddressId == address.Id;
+                var isDefault = address.IsDefault;
+                <label data-testid="address-option-@address.Id"
+                       class="@GetOptionClasses(isSelected) cursor-pointer transition-all duration-200"
+                       style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                    <input type="radio" name="saved-address" class="accent-primary"
+                           checked="@isSelected"
+                           @onchange="() => SelectAddressAsync(address)" />
+                    <span class="min-w-0 flex-1">
+                        <span class="block text-sm font-semibold text-on-surface">
+                            @address.Label
+                            @if (isDefault)
+                            {
+                                <span class="ml-2 rounded-full bg-primary/10 px-2 py-0.5 text-[0.6875rem] font-medium text-primary">Predeterminada</span>
+                            }
+                        </span>
+                        <span class="block truncate text-xs text-on-surface-variant">
+                            @(address.Line1)@(string.IsNullOrEmpty(address.Line2) ? "" : $", {address.Line2}"), @address.City, @address.StateOrProvince
+                        </span>
+                    </span>
+                </label>
+            }
+        </div>
+    }
+
+    <div class="mt-3 border-t border-outline-variant pt-3">
+        <label class="flex items-center gap-2 text-sm text-on-surface">
+            <input data-testid="address-save-checkbox" type="checkbox" class="accent-primary"
+                   checked="@saveChecked" @onchange="e => saveChecked = e.Value is true" />
+            Guardar esta dirección en mi perfil
+        </label>
+
+        @if (saveChecked)
+        {
+            <div class="mt-3 flex flex-col gap-2 sm:flex-row">
+                <input data-testid="address-save-label" type="text" value="@saveLabel"
+                       @oninput="e => saveLabel = e.Value?.ToString() ?? string.Empty"
+                       placeholder="Etiqueta (ej. Casa)"
+                       class="flex-1 rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                <button type="button" data-testid="address-save-button" @onclick="SaveCurrentAddressAsync" disabled="@isSaving"
+                        class="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-200 hover:scale-[1.03] disabled:opacity-60"
+                        style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                    @(isSaving ? "Guardando..." : "Guardar dirección")
+                </button>
+            </div>
+        }
+
+        @if (!string.IsNullOrEmpty(saveError))
+        {
+            <p class="mt-2 rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@saveError</p>
+        }
+    </div>
+</div>
+
+@code {
+    private string GetOptionClasses(bool isSelected) => isSelected
+        ? "flex items-start gap-3 rounded-xl border border-primary bg-primary/5 px-3 py-3"
+        : "flex items-start gap-3 rounded-xl border border-outline-variant bg-surface px-3 py-3 hover:border-primary/50";
+}

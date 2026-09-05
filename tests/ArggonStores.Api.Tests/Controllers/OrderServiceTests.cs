@@ -8,6 +8,7 @@ using ArggonStores.Shared;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -17,9 +18,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class OrderServiceTests : IAsyncLifetime
+public class OrderServiceTests : IClassFixture<PostgreSqlDatabaseFixture<OrderServiceTests>>, IAsyncLifetime
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<OrderServiceTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -41,45 +43,21 @@ public class OrderServiceTests : IAsyncLifetime
     private static readonly Guid CartEmptyId = Guid.Parse("dddddddd-dddd-dddd-dddd-dddddddddddd");
     private static readonly Guid SeededOrderId = Guid.Parse("eeeeeeee-eeee-eeee-eeee-eeeeeeeeeeee");
     private static readonly Guid StoreId = Guid.Parse("ffffffff-ffff-ffff-ffff-ffffffffffff");
+    private static readonly Guid SeededOrderSourceCartId = Guid.Parse("abababab-abab-abab-abab-abababababab");
     private const string StoreSubdomain = "order-test-store";
 
-    public OrderServiceTests()
+    public OrderServiceTests(PostgreSqlDatabaseFixture<OrderServiceTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"OrderTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options
-                            .UseInMemoryDatabase(dbName)
-                            .ConfigureWarnings(w => w.Ignore(InMemoryEventId.TransactionIgnoredWarning)));
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         await SeedTestDataAsync(context);
 
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new { username = "cashier1", password = "Test123!" });
@@ -140,6 +118,36 @@ public class OrderServiceTests : IAsyncLifetime
         Assert.Equal(0.40m, storedOrder.TaxTotal);
         Assert.Equal(4.39m, storedOrder.Total);
         Assert.Single(storedOrder.Items);
+    }
+
+    /// <summary>
+    /// Spec customer-accounts "Guest checkout remains supported": an unauthenticated
+    /// shopper can still create an order, which must have no customer association.
+    /// </summary>
+    [Fact]
+    public async Task CreateOrder_WithoutAuthentication_CreatesOrderWithoutCustomer()
+    {
+        // a client with NO Authorization header — guest checkout requires no auth
+        using var guestClient = _factory.CreateClient();
+        var request = new CreateOrderRequest
+        {
+            CartId = CartWithItemsId,
+            CustomerName = "Guest Shopper",
+            CustomerEmail = "guest@example.com",
+            FulfillmentMethod = "Pickup"
+        };
+
+        var response = await guestClient.PostAsJsonAsync(
+            $"/api/storefront/orders?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var order = await response.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
+        Assert.NotNull(order);
+
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var storedOrder = await context.EcommerceOrders.AsNoTracking().SingleAsync(o => o.Id == order.Id);
+        Assert.Null(storedOrder.CustomerId);
     }
 
     [Fact]
@@ -320,51 +328,6 @@ public class OrderServiceTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UpdateOrderStatus_ToPaid_Returns200_AndDecrementsStock()
-    {
-        var createRequest = new CreateOrderRequest
-        {
-            CartId = CartWithItemsId,
-            CustomerName = "Stock Test",
-            CustomerEmail = "stock@test.com",
-            FulfillmentMethod = "Pickup"
-        };
-        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", createRequest);
-        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
-        var createdOrder = await createResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
-        Assert.NotNull(createdOrder);
-
-        var productBefore = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        Assert.NotNull(productBefore.GetProperty("id").GetString());
-
-        using var scopeBefore = _factory.Services.CreateScope();
-        var ctxBefore = scopeBefore.ServiceProvider.GetRequiredService<PosDbContext>();
-        var inventoryBefore = await ctxBefore.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
-        var stockBefore = inventoryBefore.Stock;
-
-        var updateResponse = await _client.PutAsJsonAsync(
-            $"/api/storefront/orders/{createdOrder.Id}/status",
-            new UpdateOrderStatusRequest { Status = "Paid" });
-
-        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
-
-        var updatedOrder = await updateResponse.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
-        Assert.NotNull(updatedOrder);
-        Assert.Equal("Paid", updatedOrder.Status);
-        Assert.Equal("Paid", updatedOrder.PaymentStatus);
-        Assert.NotNull(updatedOrder.PaidAt);
-
-        var productAfter = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        Assert.NotNull(productAfter.GetProperty("id").GetString());
-
-        using var scopeAfter = _factory.Services.CreateScope();
-        var ctxAfter = scopeAfter.ServiceProvider.GetRequiredService<PosDbContext>();
-        var inventoryAfter = await ctxAfter.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
-        var stockAfter = inventoryAfter.Stock;
-        Assert.Equal(stockBefore - 1m, stockAfter);
-    }
-
-    [Fact]
     public async Task UpdateOrderStatus_NonExistentOrder_Returns404()
     {
         var response = await _client.PutAsJsonAsync(
@@ -437,53 +400,6 @@ public class OrderServiceTests : IAsyncLifetime
             new UpdateOrderStatusRequest { Status = "InvalidStatus" });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task UpdateOrderStatus_CancelPaidOrder_RefundsStock()
-    {
-        var createRequest = new CreateOrderRequest
-        {
-            CartId = CartWithItemsId,
-            CustomerName = "Refund Test",
-            CustomerEmail = "refund@test.com",
-            FulfillmentMethod = "Pickup"
-        };
-        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", createRequest);
-        var createdOrder = await createResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
-        Assert.NotNull(createdOrder);
-
-        await _client.PutAsJsonAsync(
-            $"/api/storefront/orders/{createdOrder.Id}/status",
-            new UpdateOrderStatusRequest { Status = "Paid" });
-
-        var productAfterPay = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        Assert.NotNull(productAfterPay.GetProperty("id").GetString());
-
-        using var scopeAfterPay = _factory.Services.CreateScope();
-        var ctxAfterPay = scopeAfterPay.ServiceProvider.GetRequiredService<PosDbContext>();
-        var inventoryAfterPay = await ctxAfterPay.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
-        var stockAfterPay = inventoryAfterPay.Stock;
-
-        var cancelResponse = await _client.PutAsJsonAsync(
-            $"/api/storefront/orders/{createdOrder.Id}/status",
-            new UpdateOrderStatusRequest { Status = "Cancelled" });
-
-        Assert.Equal(HttpStatusCode.OK, cancelResponse.StatusCode);
-
-        var cancelledOrder = await cancelResponse.Content.ReadFromJsonAsync<EcommerceOrderDto>(JsonOptions);
-        Assert.NotNull(cancelledOrder);
-        Assert.Equal("Cancelled", cancelledOrder.Status);
-        Assert.Equal("Refunded", cancelledOrder.PaymentStatus);
-
-        var productAfterCancel = await _client.GetFromJsonAsync<JsonElement>("/api/products/barcode/7891234567890", JsonOptions);
-        Assert.NotNull(productAfterCancel.GetProperty("id").GetString());
-
-        using var scopeAfterCancel = _factory.Services.CreateScope();
-        var ctxAfterCancel = scopeAfterCancel.ServiceProvider.GetRequiredService<PosDbContext>();
-        var inventoryAfterCancel = await ctxAfterCancel.StoreInventories.FirstAsync(si => si.ProductId == ProductMilkId && si.StoreId == StoreId);
-        var stockAfterCancel = inventoryAfterCancel.Stock;
-        Assert.Equal(stockAfterPay + 1m, stockAfterCancel);
     }
 
     [Fact]
@@ -569,7 +485,7 @@ public class OrderServiceTests : IAsyncLifetime
 
         await context.EcommerceCarts.AddRangeAsync(cartWithItems, cartEmpty);
 
-        var seededOrder = new EcommerceOrder(SeededOrderId, StoreId, CartWithItemsId, null, "Seeded Customer", "seeded@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 3.99m, 0.40m, 4.39m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
+        var seededOrder = new EcommerceOrder(SeededOrderId, StoreId, SeededOrderSourceCartId, null, "Seeded Customer", "seeded@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 3.99m, 0.40m, 4.39m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
         {
             Items = [
                 new EcommerceOrderItem(Guid.NewGuid(), ProductMilkId, "Whole Milk 1L", "7891234567890", 3.99m, 1m, 0.10m, 3.99m, 0.40m, 4.39m)

@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Application.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 
@@ -83,6 +84,18 @@ public class ProductRepository : Repository<Product>, IProductRepository
             .FirstOrDefaultAsync(p => p.Barcode == barcode, cancellationToken);
     }
 
+    public async Task<List<Product>> GetByIdsAsync(List<Guid> ids, CancellationToken cancellationToken = default)
+    {
+        if (ids.Count == 0)
+            return [];
+
+        return await _context.Products
+            .AsNoTracking()
+            .Include(p => p.Category)
+            .Where(p => ids.Contains(p.Id))
+            .ToListAsync(cancellationToken);
+    }
+
     public override async Task<List<Product>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         var cached = await _cache.GetStringAsync(AllCacheKey, cancellationToken);
@@ -118,6 +131,28 @@ public class ProductRepository : Repository<Product>, IProductRepository
         var serialized = JsonSerializer.Serialize(result, JsonOptions);
         await _cache.SetStringAsync(CatalogCacheKey, serialized, CacheOptions, cancellationToken);
         return result;
+    }
+
+    public async Task<(List<Product> Items, int TotalCount)> GetCatalogPaginatedAsync(int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        // Design decision (openspec specs/catalog-caching + design D5): the catalog is a
+        // global, rarely-changing list that is already cached in full. Paginating from the
+        // cached list avoids a per-page DB load; acceptable while the global catalog stays
+        // small. Revisit with a server-side paging query if the catalog grows large.
+        var catalog = await GetCatalogAsync(cancellationToken);
+        var (normalizedPage, normalizedPageSize) = Pagination.Normalize(page, pageSize);
+
+        var ordered = catalog
+            .OrderBy(p => p.Name)
+            .ThenBy(p => p.Id)
+            .ToList();
+
+        var items = ordered
+            .Skip((normalizedPage - 1) * normalizedPageSize)
+            .Take(normalizedPageSize)
+            .ToList();
+
+        return (items, ordered.Count);
     }
 
     public async Task InvalidateProductCacheAsync(CancellationToken cancellationToken = default)

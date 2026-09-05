@@ -1,0 +1,424 @@
+using ArggonStores.Shared.Account;
+using ArggonStores.Web.Pages.Account;
+using ArggonStores.Web.Services;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ArggonStores.Web.Tests.Pages;
+
+/// <summary>
+/// Accounts-host pages (openspec add-customer-checkout-profile, group 3): auth gate with
+/// inline sign-in, profile editing, password change, address management and the
+/// cross-store order history.
+/// </summary>
+public class AccountPagesTest : BunitContext
+{
+    private static readonly Guid AddressId = Guid.NewGuid();
+    private static readonly Guid AddressId2 = Guid.NewGuid();
+
+    private readonly Mock<ICustomerSessionState> _customerSession = new();
+    private readonly Mock<ICustomerAccountClient> _accountClient = new();
+    private readonly Mock<IAddressService> _addressService = new();
+
+    public AccountPagesTest()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        _customerSession.Setup(s => s.InitializeAsync()).Returns(Task.CompletedTask);
+        _customerSession.Setup(s => s.GetAntiforgeryTokenAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync("csrf-token");
+
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<CustomerAddressDto>().AsReadOnly());
+
+        Services.AddSingleton(_customerSession.Object);
+        Services.AddSingleton(_accountClient.Object);
+        Services.AddSingleton(_addressService.Object);
+    }
+
+    private void SetupAuthenticated()
+    {
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(true);
+        _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
+        {
+            Id = Guid.NewGuid(),
+            Email = "jane@test.com",
+            FullName = "Jane Doe",
+            Phone = "+51 999 888 777"
+        });
+        _customerSession.SetupGet(s => s.AccessToken).Returns("customer-access-token");
+    }
+
+    private void SetupGuest() => _customerSession.SetupGet(s => s.IsAuthenticated).Returns(false);
+
+    private static CustomerAddressDto SampleAddress(Guid id, string label = "Casa", bool isDefault = false) => new()
+    {
+        Id = id,
+        Label = label,
+        Line1 = "Av Siempre Viva 123",
+        City = "Lima",
+        StateOrProvince = "Lima",
+        PostalCode = "15001",
+        IsDefault = isDefault
+    };
+
+    private static CustomerOrderDto SampleOrder(Guid id, string storeName, string subdomain, string status = "PendingPayment") => new()
+    {
+        Id = id,
+        StoreName = storeName,
+        StoreSubdomain = subdomain,
+        Status = status,
+        PaymentStatus = "Pending",
+        Total = 25.5m,
+        CreatedAt = DateTimeOffset.Parse("2026-09-01T12:00:00Z")
+    };
+
+    // ── 3.4 auth gate ──
+
+    [Fact]
+    public void Profile_Guest_ShowsInlineSignInPanel_InsteadOfContent()
+    {
+        SetupGuest();
+        var cut = Render<MyProfile>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-auth-gate']")));
+        Assert.Empty(cut.FindAll("[data-testid='account-profile-page']"));
+    }
+
+    [Fact]
+    public async Task Profile_Guest_InlineSignIn_CallsLoginAndRevealsContent()
+    {
+        SetupGuest();
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-auth-gate']")));
+
+        var auth = new CustomerAuthResponse
+        {
+            AccessToken = "new-access-token",
+            Customer = new CustomerDto { Id = Guid.NewGuid(), Email = "jane@test.com", FullName = "Jane Doe" }
+        };
+        _accountClient
+            .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(auth)
+            .Callback(() => SetupAuthenticated()); // session adopts the sign-in
+
+        cut.Find("[data-testid='account-login-email']").Input("jane@test.com");
+        cut.Find("[data-testid='account-login-password']").Input("Passw0rd1!");
+        cut.Find("[data-testid='account-login-submit']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-profile-page']")));
+        _accountClient.Verify(c => c.LoginAsync(
+            It.Is<CustomerLoginRequest>(r => r.Email == "jane@test.com" && r.Password == "Passw0rd1!"),
+            It.IsAny<CancellationToken>()), Times.Once);
+        _customerSession.Verify(s => s.ApplySignIn("new-access-token", auth.Customer), Times.Once);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public void Profile_Guest_FailedSignIn_ShowsError_AndStaysOnGate()
+    {
+        SetupGuest();
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-auth-gate']")));
+
+        _accountClient
+            .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerApiException("Email o contraseña incorrectos."));
+
+        cut.Find("[data-testid='account-login-email']").Input("jane@test.com");
+        cut.Find("[data-testid='account-login-password']").Input("wrong");
+        cut.Find("[data-testid='account-login-submit']").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Email o contraseña incorrectos.",
+            cut.Find("[data-testid='account-login-error']").TextContent.Trim()));
+        Assert.Empty(cut.FindAll("[data-testid='account-profile-page']"));
+    }
+
+    [Fact]
+    public void Orders_Guest_ShowsInlineSignInPanel()
+    {
+        SetupGuest();
+        var cut = Render<MyOrders>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-auth-gate']")));
+        Assert.Empty(cut.FindAll("[data-testid='account-orders-page']"));
+        _accountClient.Verify(c => c.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // ── 3.1 profile ──
+
+    [Fact]
+    public void Profile_Authenticated_PrefillsFromSession()
+    {
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-profile-page']")));
+        Assert.Equal("Jane Doe", cut.Find("[data-testid='profile-name']").GetAttribute("value"));
+        Assert.Equal("+51 999 888 777", cut.Find("[data-testid='profile-phone']").GetAttribute("value"));
+    }
+
+    [Fact]
+    public async Task Profile_Save_CallsUpdateProfile_AndReflectsInSession()
+    {
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-profile-page']")));
+
+        var updated = new CustomerDto { Id = Guid.NewGuid(), Email = "jane@test.com", FullName = "Jane Updated", Phone = "+51 111" };
+        CustomerProfileUpdateRequest? captured = null;
+        _accountClient
+            .Setup(c => c.UpdateProfileAsync(It.IsAny<CustomerProfileUpdateRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((CustomerProfileUpdateRequest r, CancellationToken _) => captured = r)
+            .ReturnsAsync(updated);
+
+        cut.Find("[data-testid='profile-name']").Input("Jane Updated");
+        cut.Find("[data-testid='profile-phone']").Input("+51 111");
+        cut.Find("[data-testid='profile-save']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='profile-saved']")));
+        Assert.Equal("Jane Updated", captured!.FullName);
+        Assert.Equal("+51 111", captured.Phone);
+        _customerSession.Verify(s => s.UpdateCustomer(updated), Times.Once);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public void Profile_ChangePassword_CallsService_AndConfirms()
+    {
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-profile-page']")));
+
+        CustomerChangePasswordRequest? captured = null;
+        _accountClient
+            .Setup(c => c.ChangePasswordAsync(It.IsAny<CustomerChangePasswordRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((CustomerChangePasswordRequest r, CancellationToken _) => captured = r)
+            .Returns(Task.CompletedTask);
+
+        cut.Find("[data-testid='password-current']").Input("OldPassw0rd1");
+        cut.Find("[data-testid='password-new']").Input("NewPassw0rd2");
+        cut.Find("[data-testid='password-save']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='password-saved']")));
+        Assert.Equal("OldPassw0rd1", captured!.CurrentPassword);
+        Assert.Equal("NewPassw0rd2", captured.NewPassword);
+    }
+
+    [Fact]
+    public void Profile_ChangePassword_WrongCurrent_ShowsServerError()
+    {
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-profile-page']")));
+
+        _accountClient
+            .Setup(c => c.ChangePasswordAsync(It.IsAny<CustomerChangePasswordRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerApiException("The current password is incorrect."));
+
+        cut.Find("[data-testid='password-current']").Input("wrong");
+        cut.Find("[data-testid='password-new']").Input("NewPassw0rd2");
+        cut.Find("[data-testid='password-save']").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "The current password is incorrect.",
+            cut.Find("[data-testid='password-error']").TextContent.Trim()));
+    }
+
+    // ── 3.2 addresses ──
+
+    [Fact]
+    public void Profile_Addresses_RendersList_WithDefaultBadge()
+    {
+        SetupAuthenticated();
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<CustomerAddressDto>
+            {
+                SampleAddress(AddressId, isDefault: true),
+                SampleAddress(AddressId2, "Trabajo")
+            }.AsReadOnly());
+
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-row-{AddressId}']")));
+
+        Assert.NotNull(cut.Find($"[data-testid='address-row-{AddressId2}']"));
+        Assert.Contains("Predeterminada", cut.Markup);
+        // The default address offers no "set default" button; the other one does.
+        Assert.Empty(cut.FindAll($"[data-testid='address-set-default-{AddressId}']"));
+        Assert.NotNull(cut.Find($"[data-testid='address-set-default-{AddressId2}']"));
+    }
+
+    [Fact]
+    public async Task Profile_AddAddress_CallsCreate_AndReloads()
+    {
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-addresses']")));
+
+        CustomerAddressRequest? captured = null;
+        _addressService
+            .Setup(s => s.CreateAsync(It.IsAny<CustomerAddressRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((CustomerAddressRequest r, CancellationToken _) => captured = r)
+            .ReturnsAsync(SampleAddress(Guid.NewGuid()));
+
+        cut.Find("[data-testid='address-label']").Input("Oficina");
+        cut.Find("[data-testid='address-line1']").Input("Av Peru 456");
+        cut.Find("[data-testid='address-city']").Input("Lima");
+        cut.Find("[data-testid='address-state']").Input("Lima");
+        cut.Find("[data-testid='address-default-checkbox']").Change(true);
+        cut.Find("[data-testid='address-submit']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(captured));
+        Assert.Equal("Oficina", captured!.Label);
+        Assert.Equal("Av Peru 456", captured.Line1);
+        Assert.True(captured.IsDefault);
+        _addressService.Verify(s => s.CreateAsync(It.IsAny<CustomerAddressRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+        // list refreshed after the action
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Profile_EditAddress_PrefillsForm_AndCallsUpdate()
+    {
+        SetupAuthenticated();
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<CustomerAddressDto> { SampleAddress(AddressId) }.AsReadOnly());
+
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-row-{AddressId}']")));
+
+        cut.Find($"[data-testid='address-edit-{AddressId}']").Click();
+        Assert.Equal("Casa", cut.Find("[data-testid='address-label']").GetAttribute("value"));
+        Assert.Equal("Av Siempre Viva 123", cut.Find("[data-testid='address-line1']").GetAttribute("value"));
+
+        CustomerAddressRequest? captured = null;
+        _addressService
+            .Setup(s => s.UpdateAsync(AddressId, It.IsAny<CustomerAddressRequest>(), It.IsAny<CancellationToken>()))
+            .Callback((Guid _, CustomerAddressRequest r, CancellationToken __) => captured = r)
+            .ReturnsAsync(SampleAddress(AddressId));
+
+        cut.Find("[data-testid='address-line1']").Input("Av Nueva 999");
+        cut.Find("[data-testid='address-submit']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(captured));
+        Assert.Equal("Av Nueva 999", captured!.Line1);
+        // An edit never flips the default flag server-side through this form.
+        Assert.False(captured.IsDefault);
+        _addressService.Verify(s => s.UpdateAsync(AddressId, It.IsAny<CustomerAddressRequest>(), It.IsAny<CancellationToken>()), Times.Once);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Profile_DeleteAddress_CallsDelete_AndReloads()
+    {
+        SetupAuthenticated();
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<CustomerAddressDto> { SampleAddress(AddressId) }.AsReadOnly());
+
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-row-{AddressId}']")));
+
+        cut.Find($"[data-testid='address-delete-{AddressId}']").Click();
+
+        cut.WaitForAssertion(() =>
+            _addressService.Verify(s => s.DeleteAsync(AddressId, It.IsAny<CancellationToken>()), Times.Once));
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Profile_SetDefault_CallsSetDefault_AndReloads()
+    {
+        SetupAuthenticated();
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<CustomerAddressDto>
+            {
+                SampleAddress(AddressId, isDefault: true),
+                SampleAddress(AddressId2, "Trabajo")
+            }.AsReadOnly());
+
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-row-{AddressId2}']")));
+
+        cut.Find($"[data-testid='address-set-default-{AddressId2}']").Click();
+
+        cut.WaitForAssertion(() =>
+            _addressService.Verify(s => s.SetDefaultAsync(AddressId2, It.IsAny<CancellationToken>()), Times.Once));
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+        await Task.CompletedTask;
+    }
+
+    // ── 3.3 orders ──
+
+    [Fact]
+    public void Orders_RendersRows_WithStoreLabels()
+    {
+        SetupAuthenticated();
+        var order1 = SampleOrder(Guid.NewGuid(), "Mi Tienda", "mi-tienda");
+        var order2 = SampleOrder(Guid.NewGuid(), "Otra Tienda", "otra-tienda", "Paid");
+        _accountClient
+            .Setup(c => c.GetOrdersAsync(1, 10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaginatedResponse<CustomerOrderDto>
+            {
+                Items = new List<CustomerOrderDto> { order1, order2 }.AsReadOnly(),
+                Page = 1,
+                PageSize = 10,
+                TotalCount = 2
+            });
+
+        var cut = Render<MyOrders>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='order-row-{order1.Id}']")));
+        Assert.Contains("Mi Tienda", cut.Markup);
+        Assert.Contains("(mi-tienda)", cut.Markup);
+        Assert.Contains("Otra Tienda", cut.Markup);
+        Assert.Contains("Paid", cut.Find($"[data-testid='order-status-{order2.Id}']").TextContent);
+        // Full page loaded → no load-more control.
+        Assert.Empty(cut.FindAll("[data-testid='orders-load-more']"));
+    }
+
+    [Fact]
+    public async Task Orders_Pagination_LoadMoreAppendsNextPage()
+    {
+        SetupAuthenticated();
+        var first = new List<CustomerOrderDto> { SampleOrder(Guid.NewGuid(), "A", "a") };
+        var second = new List<CustomerOrderDto> { SampleOrder(Guid.NewGuid(), "B", "b") };
+        _accountClient
+            .Setup(c => c.GetOrdersAsync(1, 10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaginatedResponse<CustomerOrderDto> { Items = first.AsReadOnly(), Page = 1, PageSize = 10, TotalCount = 11 });
+        _accountClient
+            .Setup(c => c.GetOrdersAsync(2, 10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaginatedResponse<CustomerOrderDto> { Items = second.AsReadOnly(), Page = 2, PageSize = 10, TotalCount = 11 });
+
+        var cut = Render<MyOrders>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='orders-load-more']")));
+
+        cut.Find("[data-testid='orders-load-more']").Click();
+
+        var lastOrderId = second[0].Id;
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='order-row-{lastOrderId}']")));
+        Assert.Contains("B", cut.Markup);
+        _accountClient.Verify(c => c.GetOrdersAsync(2, 10, It.IsAny<CancellationToken>()), Times.Once);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public void Orders_EmptyHistory_ShowsEmptyState()
+    {
+        SetupAuthenticated();
+        _accountClient
+            .Setup(c => c.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaginatedResponse<CustomerOrderDto> { Items = new List<CustomerOrderDto>().AsReadOnly(), Page = 1, PageSize = 10, TotalCount = 0 });
+
+        var cut = Render<MyOrders>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='orders-empty']")));
+        Assert.Empty(cut.FindAll("[data-testid^='order-row-']"));
+    }
+}

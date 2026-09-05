@@ -11,7 +11,7 @@ public class PaymentPreferenceService : IPaymentPreferenceService
         _apiClient = apiClient;
     }
 
-    public async Task<PaymentPreferenceResponse> CreatePaymentPreferenceAsync(decimal amount, string? externalReference = null)
+    public async Task<PaymentPreferenceResponse> CreatePaymentPreferenceAsync(decimal amount, string? externalReference = null, CancellationToken ct = default)
     {
         var request = new PaymentPreferenceRequest
         {
@@ -21,12 +21,13 @@ public class PaymentPreferenceService : IPaymentPreferenceService
 
         return await _apiClient.PostAsync<PaymentPreferenceResponse>(
             "/api/sales/payment-preference",
-            request
+            request,
+            ct
         );
     }
 
-    public async Task<MercadoPagoConfig> GetMercadoPagoConfigAsync()
+    public async Task<MercadoPagoConfig> GetMercadoPagoConfigAsync(CancellationToken ct = default)
     {
-        return await _apiClient.GetAsync<MercadoPagoConfig>("/api/sales/mercadopago-config");
+        return await _apiClient.GetAsync<MercadoPagoConfig>("/api/sales/mercadopago-config", ct);
     }
 }

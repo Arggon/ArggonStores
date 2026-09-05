@@ -1,54 +1,51 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
-using ArggonStores.Shared;
-using ArggonStores.Infrastructure.Data;
-using Microsoft.AspNetCore.Hosting;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
-using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class MercadoPagoConfigTests : IAsyncLifetime
+public class MercadoPagoConfigTests : IClassFixture<PostgreSqlDatabaseFixture<MercadoPagoConfigTests>>, IAsyncLifetime
 {
+    private readonly PostgreSqlDatabaseFixture<MercadoPagoConfigTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
-    private const string TestPublicKey = "TEST_PUBLIC_KEY_12345";
+    private static readonly Guid StoreId = Guid.Parse("AAAA4A44-4A44-4A44-4A44-4A4444444444");
+    private static readonly Guid CashierUserId = Guid.Parse("BBBB4B44-4B44-4B44-4B44-4B4444444444");
 
-    public MercadoPagoConfigTests()
+    private const string TestPublicKey = "APP_USR-TEST_PUBLIC_KEY_12345";
+    private const string TestAccessToken = "APP_USR-TEST_ACCESS_TOKEN_12345";
+
+    public MercadoPagoConfigTests(PostgreSqlDatabaseFixture<MercadoPagoConfigTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["PosSettings:MercadoPago:PublicKey"] = TestPublicKey,
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"MercadoPagoConfigTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
+
+        await _fixture.ResetDatabaseAsync();
+        await SeedStoreAndCashierAsync();
+
+        var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+        {
+            Username = "cashier1",
+            Password = "Test123!"
+        });
+
+        loginResponse.EnsureSuccessStatusCode();
+
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(login);
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", login.AccessToken);
     }
 
     public async Task DisposeAsync()
@@ -58,7 +55,17 @@ public class MercadoPagoConfigTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetMercadoPagoConfig_WithoutAuth_Returns200WithPublicKey()
+    public async Task GetMercadoPagoConfig_WithoutAuth_ReturnsUnauthorized()
+    {
+        using var anonymousClient = _factory.CreateClient();
+
+        var response = await anonymousClient.GetAsync("/api/sales/mercadopago-config");
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetMercadoPagoConfig_WhenStoreNotConfigured_Returns200WithEnabledFalse()
     {
         var response = await _client.GetAsync("/api/sales/mercadopago-config");
 
@@ -66,6 +73,54 @@ public class MercadoPagoConfigTests : IAsyncLifetime
 
         var config = await response.Content.ReadFromJsonAsync<MercadoPagoConfig>();
         Assert.NotNull(config);
+        Assert.False(config.Enabled);
+        Assert.Equal(string.Empty, config.PublicKey);
+    }
+
+    [Fact]
+    public async Task GetMercadoPagoConfig_WhenStoreConfigured_Returns200WithStorePublicKey()
+    {
+        await ConfigureStoreCredentialsAsync();
+
+        var response = await _client.GetAsync("/api/sales/mercadopago-config");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var config = await response.Content.ReadFromJsonAsync<MercadoPagoConfig>();
+        Assert.NotNull(config);
+        Assert.True(config.Enabled);
         Assert.Equal(TestPublicKey, config.PublicKey);
+    }
+
+    private async Task SeedStoreAndCashierAsync()
+    {
+        var builder = new TestDataBuilder()
+            .WithStore(StoreId, "MercadoPago Config Test Store", "456 Config St", "config-test")
+            .WithUser(CashierUserId, "cashier1", "Test123!", "Cashier One", UserRole.Cashier, StoreId);
+
+        await builder.SaveAsync(_fixture.ConnectionString);
+    }
+
+    private async Task ConfigureStoreCredentialsAsync()
+    {
+        await using var context = _fixture.CreateContext();
+        using var scope = _factory.Services.CreateScope();
+        var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
+        var encryptedToken = await protector.EncryptAsync(TestAccessToken);
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateMercadoPagoCredentials(
+            enabled: true,
+            accessTokenEncrypted: encryptedToken,
+            publicKey: TestPublicKey,
+            webhookSecretEncrypted: null,
+            mode: "prod",
+            collectorId: null,
+            userId: null,
+            refreshTokenEncrypted: null,
+            authorizedAt: DateTime.UtcNow);
+
+        context.StoreSettings.Add(settings);
+        await context.SaveChangesAsync();
     }
 }

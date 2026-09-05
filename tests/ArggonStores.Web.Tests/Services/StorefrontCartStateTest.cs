@@ -1,0 +1,1357 @@
+using ArggonStores.Shared.Products;
+using ArggonStores.Shared.Cart;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Time.Testing;
+using Microsoft.JSInterop.Infrastructure;
+using System.Reflection;
+using ArggonStores.Web.Tests;
+
+namespace ArggonStores.Web.Tests.Services;
+
+// Shares the static LocalStorage module cache with CartStateTest — must not run in parallel with it.
+[Collection(nameof(LocalStorageCollection))]
+public class StorefrontCartStateTest : IDisposable
+{
+    private readonly Mock<IJSInProcessRuntime> _jsRuntime;
+    private readonly Mock<IJSObjectReference> _module;
+    private readonly Mock<IStorefrontService> _mockStorefrontService;
+    private readonly Mock<ILogger<StorefrontCartState>> _logger;
+    // Injected for uniformity with CartStateTest — keeps debounced persistence fully
+    // deterministic instead of falling back to TimeProvider.System.
+    private readonly FakeTimeProvider _fakeTime = new();
+    private readonly StorefrontCartState _cart;
+
+    // Concurrency seam (OpenSpec 227, task 2.1): when armed, the FIRST CreateOrUpdateCartAsync
+    // call does not complete until the test releases its TCS — the same pattern as
+    // PosQuickAddServiceTest.AddByIndexAsync_ConcurrentTriggers_ShareSingleFetch.
+    // TaskCreationOptions.RunContinuationsAsynchronously (see QueryCacheServiceRefreshTest)
+    // keeps releasing a gate from inlining the parked mutation's continuation on the
+    // releasing thread, so interleavings stay deterministic — no Task.Delay anywhere.
+    private TaskCompletionSource? _syncGate;
+    private bool _syncGateConsumed;
+
+    // Completes as soon as the gated CreateOrUpdateCartAsync call is reached, giving the
+    // test a delay-free signal that the server sync of a mutation is in flight.
+    private readonly TaskCompletionSource _syncStarted = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly PublicCartDto _serverCart;
+
+    // Observations, in call order: setItem args = [key, serializedPayload].
+    private readonly List<object?[]?> _setItemWrites = new();
+    private readonly List<CreateOrUpdateCartRequest> _syncRequests = new();
+
+    public StorefrontCartStateTest()
+    {
+        LocalStorageTestReset.Reset();
+
+        _serverCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        _module = new Mock<IJSObjectReference>();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
+            .ReturnsAsync((string?)null);
+        _module
+            .Setup(m => m.InvokeAsync<IJSVoidResult>("setItem", It.IsAny<object?[]?>()))
+            .Returns((string methodName, object?[]? args) => HandleSetItem(args));
+        _module
+            .Setup(m => m.InvokeAsync<IJSVoidResult>("removeItem", It.IsAny<object?[]?>()))
+            .Returns(new ValueTask<IJSVoidResult>());
+
+        _jsRuntime = new Mock<IJSInProcessRuntime>();
+        _jsRuntime
+            .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
+            .ReturnsAsync(_module.Object);
+
+        _mockStorefrontService = new Mock<IStorefrontService>();
+        _mockStorefrontService
+            .Setup(s => s.CreateOrUpdateCartAsync(
+                It.IsAny<CreateOrUpdateCartRequest>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((CreateOrUpdateCartRequest request, string? subdomain, CancellationToken ct) =>
+                HandleCreateOrUpdateCartAsync(request));
+
+        _logger = new Mock<ILogger<StorefrontCartState>>();
+        _cart = new StorefrontCartState(_jsRuntime.Object, _mockStorefrontService.Object, _logger.Object, _fakeTime);
+        _cart.SetSubdomain("test-store");
+    }
+
+    public void Dispose()
+    {
+        _cart.Dispose();
+    }
+
+    // Arms the server-sync seam: the next CreateOrUpdateCartAsync call freezes until
+    // SetResult() is called on the gate (first call only); _syncStarted completes as
+    // soon as that call is reached.
+    private void ArmSyncGate()
+    {
+        _syncGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _syncGateConsumed = false;
+    }
+
+    private ValueTask<IJSVoidResult> HandleSetItem(object?[]? args)
+    {
+        _setItemWrites.Add(args);
+
+        return new ValueTask<IJSVoidResult>();
+    }
+
+    private Task<PublicCartDto> HandleCreateOrUpdateCartAsync(CreateOrUpdateCartRequest request)
+    {
+        _syncRequests.Add(request);
+        _syncStarted.TrySetResult();
+
+        if (_syncGate is { Task.IsCompleted: false } && !_syncGateConsumed)
+        {
+            _syncGateConsumed = true;
+            var gate = _syncGate;
+            return gate.Task.ContinueWith(_ => _serverCart, TaskScheduler.Default);
+        }
+
+        return Task.FromResult(_serverCart);
+    }
+
+    private static string PayloadOf(object?[]? setItemArgs) => setItemArgs![1]!.ToString()!;
+
+    // Builds a stored-cart JSON payload in the private StorefrontCartData serialization
+    // shape, the same shape the existing Initialize tests seed inline.
+    private static string StoredPayload(params (Guid Id, string Name, int Quantity)[] lines)
+    {
+        var data = new
+        {
+            Items = lines.Select(l => new
+            {
+                ProductId = l.Id.ToString(),
+                ProductName = l.Name,
+                Barcode = "111",
+                UnitPrice = 10m,
+                TaxRate = 0.21m,
+                UnitType = "Unit",
+                Quantity = (decimal)l.Quantity
+            }).ToArray()
+        };
+        return System.Text.Json.JsonSerializer.Serialize(data);
+    }
+
+    // Storage read-back for tests that must read what a mutation persisted: serves the
+    // most recent setItem payload for the requested key (null if never written) — a
+    // deterministic stand-in for real localStorage, no timers involved.
+    private ValueTask<string?> HandleGetItem(object?[]? args)
+    {
+        var key = args?.Length > 0 ? args[0] as string : null;
+
+        for (var i = _setItemWrites.Count - 1; i >= 0; i--)
+        {
+            var write = _setItemWrites[i];
+            if (write != null && (write[0] as string) == key)
+                return new ValueTask<string?>(PayloadOf(write));
+        }
+
+        return new ValueTask<string?>((string?)null);
+    }
+
+    private static StorefrontProductDto MakeStorefrontProduct(
+        Guid? id = null,
+        string unitType = "Unit",
+        decimal price = 10m,
+        decimal taxRate = 0.21m,
+        decimal stock = 100m,
+        bool inStock = true)
+    {
+        return new StorefrontProductDto
+        {
+            Id = id ?? Guid.NewGuid(),
+            Name = "Test Product",
+            Barcode = "123456",
+            Price = price,
+            TaxRate = taxRate,
+            UnitType = unitType,
+            AvailableStock = stock,
+            InStock = inStock
+        };
+    }
+
+    // ── Initialization ─────────────────────────────────────────────
+
+    [Fact]
+    public async Task InitializeAsync_WithStoredData_LoadsItems()
+    {
+        var productId = Guid.NewGuid();
+        var data = new
+        {
+            Items = new[]
+            {
+                new
+                {
+                    ProductId = productId.ToString(),
+                    ProductName = "Item1",
+                    Barcode = "111",
+                    UnitPrice = 10m,
+                    TaxRate = 0.21m,
+                    UnitType = "Unit",
+                    Quantity = 2m
+                }
+            }
+        };
+        var json = System.Text.Json.JsonSerializer.Serialize(data);
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(json);
+
+        await _cart.InitializeAsync();
+
+        Assert.Single(_cart.Items);
+        Assert.Equal(productId, _cart.Items[0].ProductId);
+        Assert.Equal("Item1", _cart.Items[0].ProductName);
+        Assert.Equal(2, _cart.Items[0].Quantity);
+    }
+
+    [Fact]
+    public async Task InitializeAsync_EmptyStorage_ReturnsEmptyList()
+    {
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync((string?)null);
+
+        await _cart.InitializeAsync();
+
+        Assert.Empty(_cart.Items);
+    }
+
+    // Spec: "Two components initialize the same cart instance" — Storefront.razor.cs and
+    // StorefrontCatalog.razor.cs both run SetSubdomain + InitializeAsync on the same
+    // scoped instance; the second call must skip re-reading instead of re-appending the
+    // stored lines (design D4). Regression test for the duplicate-line defect.
+    [Fact]
+    public async Task InitializeAsync_Twice_LinesNotDuplicated()
+    {
+        var productA = Guid.NewGuid();
+        var productB = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload(
+                (productA, "Item1", 2),
+                (productB, "Item2", 3)));
+
+        var notifications = 0;
+        _cart.OnChange += () => notifications++;
+
+        await _cart.InitializeAsync(); // Storefront.razor.cs:100-101
+        await _cart.InitializeAsync(); // StorefrontCatalog.razor.cs:47-48
+
+        Assert.Equal(2, _cart.Items.Count);
+        var lineA = _cart.Items.Single(i => i.ProductId == productA);
+        var lineB = _cart.Items.Single(i => i.ProductId == productB);
+        Assert.Equal("Item1", lineA.ProductName);
+        Assert.Equal(2, lineA.Quantity);
+        Assert.Equal(10m, lineA.UnitPrice);
+        Assert.Equal(0.21m, lineA.TaxRate);
+        Assert.Equal(CartItem.UnitTypeUnit, lineA.UnitType);
+        Assert.Equal("Item2", lineB.ProductName);
+        Assert.Equal(3, lineB.Quantity);
+
+        // Storage was read exactly once: the re-initialization for the active key is a
+        // full no-op (no re-read, no append).
+        _module.Verify(
+            m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }),
+            Times.Once);
+
+        // Only the first initialization notifies; the second is a silent no-op.
+        Assert.Equal(1, notifications);
+    }
+
+    // Regression guard for the re-initialization semantics (design D4): changing the
+    // subdomain invalidates prior initialization, so the next InitializeAsync re-reads
+    // the NEW storage key and replaces the in-memory cart — no residue from the
+    // previous storefront.
+    [Fact]
+    public async Task InitializeAsync_AfterSubdomainChange_ReReadsStorage()
+    {
+        var productA = Guid.NewGuid();
+        var productB = Guid.NewGuid();
+
+        _cart.SetSubdomain("store-a");
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_store-a" }))
+            .ReturnsAsync(StoredPayload((productA, "StoreALine", 2)));
+
+        await _cart.InitializeAsync();
+        Assert.Single(_cart.Items);
+        Assert.Equal(productA, _cart.Items[0].ProductId);
+
+        _cart.SetSubdomain("store-b");
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_store-b" }))
+            .ReturnsAsync(StoredPayload((productB, "StoreBLine", 3)));
+
+        await _cart.InitializeAsync();
+
+        Assert.Single(_cart.Items);
+        Assert.Equal(productB, _cart.Items[0].ProductId);
+        Assert.Equal("StoreBLine", _cart.Items[0].ProductName);
+        Assert.Equal(3, _cart.Items[0].Quantity);
+    }
+
+    // Spec: "Initialization runs while a mutation is in progress" — initialization must
+    // queue on the shared mutation gate, apply only after the in-flight mutation
+    // completes, and leave the cart consistent with storage. Deterministic via the
+    // group-2 sync gate (persistence itself is debounced, design D3, so the mutation
+    // parks on its server sync instead of a storage write).
+    [Fact]
+    public async Task InitializeAsync_WhileMutationInProgress_WaitsAndMatchesStorage()
+    {
+        var product = MakeStorefrontProduct();
+
+        // Storage reads serve back what mutations persisted (last setItem payload per key).
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
+            .Returns((string methodName, object?[]? args) => HandleGetItem(args));
+
+        ArmSyncGate();
+
+        // Mutation in progress: AddItem parks on the gated CreateOrUpdateCartAsync.
+        var mutation = _cart.AddItem(product);
+        await _syncStarted.Task;
+
+        // Initialization arrives mid-mutation and must queue behind it on the gate
+        // (its flush-before-read and its storage read both serialize on the gate).
+        var init = _cart.InitializeAsync();
+        Assert.False(init.IsCompleted);
+
+        _syncGate!.SetResult();
+        await Task.WhenAll(mutation, init);
+
+        // Cart is consistent with storage: the persisted line, exactly once.
+        Assert.Single(_cart.Items);
+        Assert.Equal(product.Id, _cart.Items[0].ProductId);
+        Assert.Equal(product.Name, _cart.Items[0].ProductName);
+        Assert.Equal(1, _cart.Items[0].Quantity);
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+    }
+
+    // Task 1.3, spec: corrupted stored value → empty cart + warning logged (no crash, the
+    // swallowed read failure must surface through the injected ILogger instead).
+    [Fact]
+    public async Task InitializeAsync_CorruptedStoredValue_EmptyCartAndLogsWarning()
+    {
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync("{ this is not valid json");
+
+        await _cart.InitializeAsync();
+
+        Assert.Empty(_cart.Items);
+        _logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => true),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    // Task 1.3, spec: missing value → empty cart, no warning (absence of a stored cart is
+    // a normal first-visit condition, not an error).
+    [Fact]
+    public async Task InitializeAsync_MissingStoredValue_EmptyCartAndNoWarning()
+    {
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync((string?)null);
+
+        await _cart.InitializeAsync();
+
+        Assert.Empty(_cart.Items);
+        _logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => true),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Never);
+    }
+
+    // ── AddItem ────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task AddItem_NewProduct_AddsToCart()
+    {
+        var product = MakeStorefrontProduct();
+
+        await _cart.AddItem(product);
+
+        Assert.Single(_cart.Items);
+        Assert.Equal(product.Id, _cart.Items[0].ProductId);
+        Assert.Equal(product.Price, _cart.Items[0].UnitPrice);
+        Assert.Equal(1, _cart.Items[0].Quantity);
+    }
+
+    [Fact]
+    public async Task AddItem_ExistingProduct_MergesQuantity()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+
+        await _cart.AddItem(product);
+        await _cart.AddItem(product);
+
+        Assert.Single(_cart.Items);
+        Assert.Equal(2, _cart.Items[0].Quantity);
+    }
+
+    [Fact]
+    public async Task AddItem_WeightProduct_UsesStep05()
+    {
+        var product = MakeStorefrontProduct(unitType: "Weight");
+
+        await _cart.AddItem(product);
+
+        Assert.Single(_cart.Items);
+        Assert.Equal(CartItem.UnitTypeWeight, _cart.Items[0].UnitType);
+        Assert.Equal(0, _cart.Items[0].Quantity); // (int)0.5 == 0
+    }
+
+    [Fact]
+    public async Task AddItem_InStockFalse_DoesNotAdd()
+    {
+        var product = MakeStorefrontProduct(inStock: false);
+
+        await _cart.AddItem(product);
+
+        Assert.Empty(_cart.Items);
+    }
+
+    // Spec: "Cart mutations execute one at a time → Storefront add arrives while server
+    // sync is in flight": the second AddItem waits for the first one's full ordered
+    // sequence (server sync → server cart identity tracking) before it reads or modifies
+    // cart state. Local persistence is debounced (design D3, OpenSpec 231) and lands via
+    // an explicit flush at the end. Deterministic via the group-2 sync gate.
+    [Fact]
+    public async Task AddItem_Concurrent_SecondWaitsForServerSync()
+    {
+        var product = MakeStorefrontProduct();
+
+        ArmSyncGate();
+
+        // First add: parks on the gated CreateOrUpdateCartAsync before we continue.
+        var first = _cart.AddItem(product);
+        await _syncStarted.Task;
+
+        // Second add arrives while the server sync of the first is in flight;
+        // without the mutation gate it would complete here.
+        var second = _cart.AddItem(product);
+        Assert.False(second.IsCompleted);
+
+        _syncGate!.SetResult();
+        await Task.WhenAll(first, second);
+
+        // Server sync ran once per mutation, in order: quantity 1 first, then quantity 2
+        // after the merge — and only the first call creates the server cart identity.
+        Assert.Equal(2, _syncRequests.Count);
+        Assert.Null(_syncRequests[0].CartId);
+        Assert.Single(_syncRequests[0].Items);
+        Assert.Equal(product.Id, _syncRequests[0].Items[0].ProductId);
+        Assert.Equal(1m, _syncRequests[0].Items[0].Quantity);
+        Assert.Equal(_serverCart.Id, _syncRequests[1].CartId);
+        Assert.Single(_syncRequests[1].Items);
+        Assert.Equal(2m, _syncRequests[1].Items[0].Quantity);
+
+        // Server cart identity tracking completes inside the same ordered sequence.
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        Assert.Single(_cart.Items);
+        Assert.Equal(2, _cart.Items[0].Quantity);
+
+        // Local storage ends on a single debounced write of the final merged state —
+        // the two mutations coalesced, no stale snapshot overwrites it.
+        await _cart.FlushPendingPersistAsync();
+        Assert.Single(_setItemWrites);
+        using var stored = System.Text.Json.JsonDocument.Parse(PayloadOf(_setItemWrites[^1]));
+        var line = stored.RootElement.GetProperty("Items").EnumerateArray().Single();
+        Assert.Equal(2m, line.GetProperty("Quantity").GetDecimal());
+    }
+
+    // ── RemoveItem ─────────────────────────────────────────────────
+
+    [Fact]
+    public async Task RemoveItem_ExistingItem_RemovesFromCart()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product);
+        Assert.Single(_cart.Items);
+
+        await _cart.RemoveItem(productId);
+
+        Assert.Empty(_cart.Items);
+    }
+
+    [Fact]
+    public async Task RemoveItem_NonexistentId_DoesNothing()
+    {
+        var product = MakeStorefrontProduct();
+        await _cart.AddItem(product);
+
+        await _cart.RemoveItem(Guid.NewGuid());
+
+        Assert.Single(_cart.Items);
+    }
+
+    // ── UpdateQuantity ─────────────────────────────────────────────
+
+    [Fact]
+    public async Task UpdateQuantity_ValidProduct_UpdatesQuantity()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product);
+
+        await _cart.UpdateQuantity(productId, 5);
+
+        Assert.Equal(5, _cart.Items[0].Quantity);
+    }
+
+    [Fact]
+    public async Task UpdateQuantity_ZeroOrNegative_RemovesItem()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product);
+
+        await _cart.UpdateQuantity(productId, 0);
+
+        Assert.Empty(_cart.Items);
+    }
+
+    // ── ClearCart ──────────────────────────────────────────────────
+
+    [Fact]
+    public async Task ClearCart_EmptiesItems()
+    {
+        await _cart.AddItem(MakeStorefrontProduct());
+        await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
+        Assert.Equal(2, _cart.Items.Count);
+
+        await _cart.ClearCart();
+
+        Assert.Empty(_cart.Items);
+    }
+
+    // ── Totals ─────────────────────────────────────────────────────
+
+    [Fact]
+    public void GetSubTotal_SumsLineTotals()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 10m, Quantity = 2 },
+            new() { ProductId = Guid.NewGuid(), ProductName = "B", UnitPrice = 5m, Quantity = 3 },
+        };
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cart, items);
+
+        var result = _cart.GetSubTotal();
+
+        Assert.Equal(35m, result);
+    }
+
+    [Fact]
+    public void GetTaxTotal_SumsLineTaxes()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 10m, Quantity = 2, TaxRate = 0.21m },
+            new() { ProductId = Guid.NewGuid(), ProductName = "B", UnitPrice = 5m, Quantity = 3, TaxRate = 0.10m },
+        };
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cart, items);
+
+        var result = _cart.GetTaxTotal();
+
+        // 10*2*0.21 = 4.20, 5*3*0.10 = 1.50 → 5.70
+        Assert.Equal(5.70m, result);
+    }
+
+    [Fact]
+    public void GetTotal_ReturnsSubTotalPlusTax()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 10m, Quantity = 2, TaxRate = 0.21m },
+        };
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cart, items);
+
+        var result = _cart.GetTotal();
+
+        // sub = 20, tax = 20*0.21 = 4.20 → 24.20
+        Assert.Equal(24.20m, result);
+    }
+
+    // ── OnChange ───────────────────────────────────────────────────
+
+    [Fact]
+    public async Task OnChange_FiresOnMutation()
+    {
+        var changed = false;
+        _cart.OnChange += () => changed = true;
+
+        await _cart.AddItem(MakeStorefrontProduct());
+
+        Assert.True(changed);
+    }
+
+    // ── SyncCartWithServer ─────────────────────────────────────────
+
+    [Fact]
+    public async Task SyncCartWithServer_CallsCreateOrUpdate()
+    {
+        var product = MakeStorefrontProduct();
+
+        await _cart.AddItem(product);
+
+        _mockStorefrontService.Verify(
+            s => s.CreateOrUpdateCartAsync(
+                It.IsAny<CreateOrUpdateCartRequest>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()),
+            Times.AtLeastOnce);
+    }
+
+    [Fact]
+    public async Task SyncCartWithServer_EmptyCart_CallsDelete()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product);
+
+        // Reset the mock to clear the call counts from AddItem
+        _mockStorefrontService.Reset();
+        _mockStorefrontService
+            .Setup(s => s.CreateOrUpdateCartAsync(
+                It.IsAny<CreateOrUpdateCartRequest>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublicCartDto { Id = Guid.NewGuid() });
+
+        // Trigger a sync manually on a non-empty cart to set _currentCartId
+        await _cart.SyncCartWithServer();
+        _mockStorefrontService.Verify(
+            s => s.CreateOrUpdateCartAsync(
+                It.IsAny<CreateOrUpdateCartRequest>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        // Now clear and sync — should call DeleteCartAsync
+        await _cart.ClearCart();
+
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>()),
+            Times.AtLeastOnce);
+    }
+
+    // ── SyncCartWithServer — server error resolution ──────────────
+
+    private static ApiException ConflictError() => new(
+        (int)System.Net.HttpStatusCode.Conflict,
+        "The cart was modified by another operation. Please try again.",
+        "POST /api/storefront/carts failed");
+
+    private static ApiException NotFoundError() => new(
+        (int)System.Net.HttpStatusCode.NotFound,
+        string.Empty,
+        "POST /api/storefront/carts failed");
+
+    private readonly Queue<Task<PublicCartDto>> _upsertOutcomes = new();
+
+    private void EnqueueUpsertSuccess(PublicCartDto cart) => _upsertOutcomes.Enqueue(Task.FromResult(cart));
+
+    private void EnqueueUpsertConflict() => _upsertOutcomes.Enqueue(Task.FromException<PublicCartDto>(ConflictError()));
+
+    private void EnqueueUpsertNotFound() => _upsertOutcomes.Enqueue(Task.FromException<PublicCartDto>(NotFoundError()));
+
+    // Replaces the constructor's default upsert handler with one that consumes the queued
+    // outcomes in call order (conflict/re-create tests) while still recording every request
+    // in _syncRequests, exactly like the default handler does.
+    private void InstallQueuedUpsertHandler()
+    {
+        _mockStorefrontService
+            .Setup(s => s.CreateOrUpdateCartAsync(
+                It.IsAny<CreateOrUpdateCartRequest>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()))
+            .Returns((CreateOrUpdateCartRequest request, string? subdomain, CancellationToken ct) =>
+            {
+                _syncRequests.Add(request);
+                return _upsertOutcomes.Dequeue();
+            });
+    }
+
+    // Queues the server carts served by GetCartAsync, consumed per call in order — used to
+    // distinguish the conflict refresh read from the fresh adoption read (task 4.1).
+    private void SetupServerCartReads(params PublicCartDto[] carts)
+    {
+        var remaining = new Queue<PublicCartDto>(carts);
+        _mockStorefrontService
+            .Setup(s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid cartId, CancellationToken ct) => new QueryResult<PublicCartDto>(
+                remaining.Dequeue(), false, false, null, false));
+    }
+
+    // Spec: "Conflict during cart update" + "No duplicate lines after a conflict". The first
+    // upsert after the visitor's mutation 409s (server xmin moved); the state refreshes the
+    // server cart, re-applies the visitor's pending line on top, and the retried sync
+    // succeeds. The visitor's line survives exactly once, server-only lines are kept, and
+    // the retried payload is exactly the list the visitor now sees.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictThenSuccess_KeepsVisitorLineOnce()
+    {
+        var existingProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(existingProduct); // successful sync establishes the cart identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        var serverOnlyProduct = Guid.NewGuid();
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = serverOnlyProduct, ProductName = "ServerLine", Quantity = 1 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        var visitorProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(visitorProduct);
+
+        // Merged local view: the server's current line plus the visitor's pending line and
+        // the previously synced line — each product exactly once, no duplicates.
+        Assert.Equal(3, _cart.Items.Count);
+        Assert.Single(_cart.Items, i => i.ProductId == serverOnlyProduct);
+        Assert.Single(_cart.Items, i => i.ProductId == existingProduct.Id);
+        var visitorLine = _cart.Items.Single(i => i.ProductId == visitorProduct.Id);
+        Assert.Equal(1, visitorLine.Quantity);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+
+        // The retry went to the cart identity held before the conflict and carried exactly
+        // the merged list; the identity afterwards comes from the retry response.
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Equal(3, retryRequest.Items.Count);
+        Assert.Single(retryRequest.Items, l => l.ProductId == serverOnlyProduct);
+        Assert.Single(retryRequest.Items, l => l.ProductId == existingProduct.Id);
+        Assert.Single(retryRequest.Items, l => l.ProductId == visitorProduct.Id);
+
+        // Exactly one server refresh read resolved the conflict.
+        _mockStorefrontService.Verify(
+            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Spec: "Conflict persists after retry" + "No duplicate lines after a conflict". Both
+    // the original and the retried upsert conflict; the cart adopts the server's current
+    // state — read fresh after the second conflict — and the cart identity from that last
+    // server response. The visitor's unsynced line is discarded, and each product appears
+    // exactly once in both the cart and storage.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictPersists_AdoptsServerState()
+    {
+        var existingProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(existingProduct);
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        var serverProduct = Guid.NewGuid();
+        var adoptedProduct = Guid.NewGuid();
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = serverProduct, ProductName = "ServerLine", Quantity = 2 }
+            ]
+        };
+        var adoptedCart = new PublicCartDto
+        {
+            Id = Guid.NewGuid(),
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = serverProduct, ProductName = "ServerLine", Quantity = 5 },
+                new EcommerceCartItemDto { ProductId = adoptedProduct, ProductName = "OtherWriter", Quantity = 1 }
+            ]
+        };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertConflict();
+        SetupServerCartReads(refreshedCart, adoptedCart);
+        InstallQueuedUpsertHandler();
+
+        var visitorProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(visitorProduct);
+
+        // Adopted wholesale: exactly the server's current lines, no residue of the
+        // visitor's pending line or of the first-conflict merge, no duplicates.
+        Assert.Equal(2, _cart.Items.Count);
+        Assert.Equal(5, _cart.Items.Single(i => i.ProductId == serverProduct).Quantity);
+        Assert.Equal(1, _cart.Items.Single(i => i.ProductId == adoptedProduct).Quantity);
+        Assert.DoesNotContain(_cart.Items, i => i.ProductId == visitorProduct.Id);
+
+        // Identity tracks the last server response (the adopted cart).
+        Assert.Equal(adoptedCart.Id, _cart.CurrentCartId);
+
+        await _cart.FlushPendingPersistAsync(); // debounced write lands (design D3)
+
+        // Storage ends on the adopted snapshot.
+        using var stored = System.Text.Json.JsonDocument.Parse(PayloadOf(_setItemWrites[^1]));
+        var storedLines = stored.RootElement.GetProperty("Items").EnumerateArray().ToList();
+        Assert.Equal(2, storedLines.Count);
+        Assert.Equal(5m, storedLines.Single(l => l.GetProperty("ProductId").GetString() == serverProduct.ToString())
+            .GetProperty("Quantity").GetDecimal());
+        Assert.Single(storedLines, l => l.GetProperty("ProductId").GetString() == adoptedProduct.ToString());
+
+        // Two reads: the conflict refresh, then the fresh adoption read after the retry.
+        _mockStorefrontService.Verify(
+            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    // Task 4.2, spec: server sync preserved — a cart deleted elsewhere (e.g. checked out
+    // from another tab) makes CreateOrUpdateCartAsync 404; the identity clears and the
+    // core re-runs once, re-creating the cart with CartId=null. The visitor's lines stay
+    // exactly once and the identity tracks the re-created cart.
+    [Fact]
+    public async Task SyncCartWithServer_CartDeletedElsewhere_RecreatesCart()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product);
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        var recreatedCart = new PublicCartDto { Id = Guid.NewGuid() };
+        EnqueueUpsertNotFound();
+        EnqueueUpsertSuccess(recreatedCart);
+        InstallQueuedUpsertHandler();
+
+        var extraProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(extraProduct);
+
+        Assert.Equal(recreatedCart.Id, _cart.CurrentCartId);
+        Assert.Equal(2, _cart.Items.Count);
+        Assert.Single(_cart.Items, i => i.ProductId == productId);
+        Assert.Single(_cart.Items, i => i.ProductId == extraProduct.Id);
+
+        // First attempt updated the (now deleted) cart; the re-create ran without identity.
+        Assert.Equal(_serverCart.Id, _syncRequests[^2].CartId);
+        Assert.Null(_syncRequests[^1].CartId);
+    }
+
+    // Task 3.1, spec: "Conflict during cart update" (absolute intent). The first upsert
+    // after UpdateQuantity 409s; the refreshed server cart holds a different (stale)
+    // quantity for the same product. Update is absolute: the retried payload must carry
+    // the visitor's intended quantity exactly once — no additive re-apply, so no
+    // server+local sum.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringUpdateQuantity_RetryCarriesIntendedQuantityOnce()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product); // successful sync establishes the cart identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        // The concurrent server writer set the SAME product to quantity 1.
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = productId, ProductName = product.Name, Quantity = 1 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        await _cart.UpdateQuantity(productId, 5);
+
+        // Retry payload: the visitor's intended quantity 5, exactly once — not 6 (1+5).
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Single(retryRequest.Items);
+        Assert.Equal(productId, retryRequest.Items[0].ProductId);
+        Assert.Equal(5m, retryRequest.Items[0].Quantity);
+
+        // The visitor sees exactly what was sent.
+        Assert.Single(_cart.Items);
+        Assert.Equal(5, _cart.Items[0].Quantity);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+
+        // Exactly one conflict-refresh read resolved the conflict.
+        _mockStorefrontService.Verify(
+            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Task 3.2, spec: "Conflict during cart update" (absolute intent). The first upsert
+    // after RemoveItem 409s; the refreshed server cart still contains the removed line
+    // (plus a server-only line). Remove is absolute: the removed line must NOT be
+    // resurrected in the retried payload.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringRemoveItem_RetryDoesNotResurrectRemovedLine()
+    {
+        var removedProductId = Guid.NewGuid();
+        var keptProductId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: removedProductId));
+        await _cart.AddItem(MakeStorefrontProduct(id: keptProductId)); // establishes identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        // Concurrent server state still holds the removed line, plus its own line.
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = removedProductId, ProductName = "RemovedLine", Quantity = 3 },
+                new EcommerceCartItemDto { ProductId = Guid.NewGuid(), ProductName = "ServerLine", Quantity = 1 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        await _cart.RemoveItem(removedProductId);
+
+        // Retry payload: only the visitor's kept line — the removed line is not resurrected.
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Single(retryRequest.Items);
+        Assert.Equal(keptProductId, retryRequest.Items[0].ProductId);
+        Assert.DoesNotContain(retryRequest.Items, l => l.ProductId == removedProductId);
+
+        // Displayed cart matches the retried payload, and the identity tracks the retry.
+        Assert.Single(_cart.Items);
+        Assert.Equal(keptProductId, _cart.Items[0].ProductId);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // Task 3.3, spec: "Conflict during add" with a concurrent server add of the SAME
+    // product. Add re-applies only its own delta on top of the refreshed server cart:
+    // server 1 + visitor delta 1 = 2 in the retried payload — never 3 (the old whole-line
+    // additive merge double-counted). Other concurrent server-only lines survive.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringAdd_ConcurrentServerAddOfSameProduct_MergesDeltaOnce()
+    {
+        var visitorProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(visitorProduct); // successful sync establishes the cart identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        var serverOnlyProduct = Guid.NewGuid();
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                // Another writer concurrently added the same product: quantity 1 on the server.
+                new EcommerceCartItemDto { ProductId = visitorProduct.Id, ProductName = visitorProduct.Name, Quantity = 1 },
+                new EcommerceCartItemDto { ProductId = serverOnlyProduct, ProductName = "ServerLine", Quantity = 2 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        // Visitor's second add (local line would show 2): delta is +1.
+        await _cart.AddItem(visitorProduct);
+
+        // Retry payload: 1 (server) + 1 (delta) = 2, not 3 (old additive merge would
+        // re-apply the whole local line of 2 on top of the server's 1).
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Equal(2, retryRequest.Items.Count);
+        Assert.Equal(2m, retryRequest.Items.Single(l => l.ProductId == visitorProduct.Id).Quantity);
+        Assert.Equal(2m, retryRequest.Items.Single(l => l.ProductId == serverOnlyProduct).Quantity);
+
+        // Displayed cart matches the retried payload: the concurrent server-only line
+        // survives and no product line is duplicated.
+        Assert.Equal(2, _cart.Items.Count);
+        Assert.Equal(2, _cart.Items.Single(i => i.ProductId == visitorProduct.Id).Quantity);
+        Assert.Single(_cart.Items, i => i.ProductId == serverOnlyProduct);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // Task 3.3, complementary case: the server snapshot lacks the added product, so the
+    // visitor's line is appended exactly once in the retried payload.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringAdd_ServerLacksProduct_AppendsOnce()
+    {
+        var existingProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(existingProduct); // successful sync establishes the cart identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = existingProduct.Id, ProductName = existingProduct.Name, Quantity = 1 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        var newProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(newProduct);
+
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(2, retryRequest.Items.Count);
+        Assert.Equal(1m, retryRequest.Items.Single(l => l.ProductId == newProduct.Id).Quantity);
+        Assert.Single(retryRequest.Items, l => l.ProductId == newProduct.Id);
+
+        Assert.Single(_cart.Items, i => i.ProductId == newProduct.Id);
+        Assert.Equal(1, _cart.Items.Single(i => i.ProductId == newProduct.Id).Quantity);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // Task 3.4, spec: "Conflict persists after retry" for an ABSOLUTE intent (update).
+    // Both upserts 409; the cart adopts the server's fresh state wholesale, the identity
+    // comes from the adopted cart response, and no further upsert runs after the retry.
+    [Fact]
+    public async Task SyncCartWithServer_SecondConflictDuringUpdate_AdoptsServerState()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product);
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        var serverProduct = Guid.NewGuid();
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = serverProduct, ProductName = "ServerLine", Quantity = 1 }
+            ]
+        };
+        var adoptedCart = new PublicCartDto
+        {
+            Id = Guid.NewGuid(),
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = serverProduct, ProductName = "ServerLine", Quantity = 7 },
+                new EcommerceCartItemDto { ProductId = productId, ProductName = product.Name, Quantity = 4 }
+            ]
+        };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertConflict();
+        SetupServerCartReads(refreshedCart, adoptedCart);
+        InstallQueuedUpsertHandler();
+
+        await _cart.UpdateQuantity(productId, 5);
+
+        // Adopted wholesale: exactly the server's fresh lines, no trace of the visitor's
+        // quantity 5 as retried, each product exactly once.
+        Assert.Equal(2, _cart.Items.Count);
+        Assert.Equal(7, _cart.Items.Single(i => i.ProductId == serverProduct).Quantity);
+        Assert.Equal(4, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+
+        // Identity tracks the adopted cart, and the mutation stopped after the retried
+        // upsert: only the initial AddItem sync plus the two conflicted upserts ran,
+        // no third attempt after adoption. (_syncRequests[0] is the setup AddItem.)
+        Assert.Equal(adoptedCart.Id, _cart.CurrentCartId);
+        Assert.Equal(3, _syncRequests.Count);
+        Assert.Equal(_serverCart.Id, _syncRequests[1].CartId);
+        Assert.Equal(_serverCart.Id, _syncRequests[2].CartId);
+
+        // Two reads: the conflict refresh, then the fresh adoption read.
+        _mockStorefrontService.Verify(
+            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    // Task (241 follow-up): pin the intent-LESS conflict path. The public
+    // SyncCartWithServer() enters the sync core with CartMutationKind.None, so a 409
+    // resolution must take the ABSOLUTE branch: the retried payload is exactly the local
+    // list verbatim — local-only quantities as-is (no server+local sums) and the
+    // local-only line kept — while server-only lines are dropped. None deliberately
+    // adopts local state: a bare sync carries no mutation intent, so there is nothing to
+    // re-apply additively.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringBareSync_AdoptsLocalStateVerbatim()
+    {
+        var localProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(localProduct); // successful sync establishes the cart identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        // The concurrent server writer added a line the local cart does not have.
+        var serverOnlyProduct = Guid.NewGuid();
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = serverOnlyProduct, ProductName = "ServerLine", Quantity = 4 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        // Bare, intent-less sync (no pending mutation): the local list is exactly the
+        // one AddItem synced above.
+        await _cart.SyncCartWithServer();
+
+        // Retry payload = the LOCAL list verbatim: the local-only line survives with its
+        // quantity as-is, the server-only line is NOT merged in (absolute branch).
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Single(retryRequest.Items);
+        Assert.Equal(localProduct.Id, retryRequest.Items[0].ProductId);
+        Assert.Equal(1m, retryRequest.Items[0].Quantity);
+        Assert.DoesNotContain(retryRequest.Items, l => l.ProductId == serverOnlyProduct);
+
+        // Displayed cart matches the retried payload.
+        Assert.Single(_cart.Items);
+        Assert.Equal(localProduct.Id, _cart.Items[0].ProductId);
+        Assert.Equal(1, _cart.Items[0].Quantity);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // Task (241 follow-up): pin Add-merge precedence for PRE-EXISTING modified lines.
+    // During an AddItem conflict, the refreshed server snapshot holds a DIFFERENT
+    // product that also exists locally with a DIFFERENT quantity (a prior UpdateQuantity
+    // sync was lost). The merge keeps the SERVER quantity for that pre-existing line —
+    // server lines are authoritative; only the delta product gets the delta.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringAdd_PreExistingModifiedLine_KeepsServerQuantity()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product); // establishes the cart identity
+        // A prior local UpdateQuantity to 3 — its server sync succeeds in this mock, but
+        // the scenario models that write being lost to the conflict, so the refreshed
+        // server snapshot below deliberately carries a different quantity for it.
+        await _cart.UpdateQuantity(productId, 3);
+        Assert.Equal(3, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                // Server truth: the pre-existing line at quantity 5 — NOT the local 3.
+                new EcommerceCartItemDto { ProductId = productId, ProductName = product.Name, Quantity = 5 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        var newProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(newProduct); // conflicts; delta = +1 for newProduct only
+
+        // Retry payload: the pre-existing line keeps the SERVER quantity 5 (not the
+        // local 3, not 3+5); the delta product gets exactly its delta, appended once.
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Equal(2, retryRequest.Items.Count);
+        Assert.Equal(5m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
+        Assert.Equal(1m, retryRequest.Items.Single(l => l.ProductId == newProduct.Id).Quantity);
+
+        // Displayed cart matches the retried payload.
+        Assert.Equal(2, _cart.Items.Count);
+        Assert.Equal(5, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+        Assert.Equal(1, _cart.Items.Single(i => i.ProductId == newProduct.Id).Quantity);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // ── Empty-cart delete failure / retry (OpenSpec 241/F4, tasks 4.1–4.4) ──
+
+    // Queued DeleteCartAsync outcomes, consumed per call in order — mirrors the
+    // _upsertOutcomes seam above for the empty-cart delete path.
+    private readonly Queue<Func<Guid, Task>> _deleteOutcomes = new();
+
+    private void InstallQueuedDeleteHandler()
+    {
+        _mockStorefrontService
+            .Setup(s => s.DeleteCartAsync(
+                It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns((Guid cartId, string? subdomain, CancellationToken ct) =>
+                _deleteOutcomes.Dequeue()(cartId));
+    }
+
+    private void EnqueueDeleteSuccess() =>
+        _deleteOutcomes.Enqueue(_ => Task.CompletedTask);
+
+    private void EnqueueDeleteFailure(Exception ex) =>
+        _deleteOutcomes.Enqueue(_ => Task.FromException(ex));
+
+    // Shared arrangement for the failed-empty-cart-delete tests (tasks 4.1–4.4): arms the
+    // queued delete handler with the given failure and clears the cart, leaving the
+    // identity retained as the retry handle.
+    private async Task ClearCartWithFailedDelete(Exception exception)
+    {
+        InstallQueuedDeleteHandler();
+        EnqueueDeleteFailure(exception);
+        await _cart.ClearCart(); // delete fails, identity retained
+    }
+
+    private static ApiException ServerError() => new(
+        (int)System.Net.HttpStatusCode.InternalServerError,
+        string.Empty,
+        "DELETE /api/storefront/carts failed");
+
+    // Task 4.1, spec: "Failed delete retains the server cart identity" — the gated
+    // ClearCart must not let the failing delete escape, must keep the server cart
+    // identity (the retry handle), and must leave the cart usable.
+    [Fact]
+    public async Task ClearCart_FailingDelete_DoesNotThrowAndRetainsIdentity()
+    {
+        await _cart.AddItem(MakeStorefrontProduct());
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        await ClearCartWithFailedDelete(new HttpRequestException("network down"));
+
+        // No exception escapes the gated clear despite the failing delete.
+        var exception = await Record.ExceptionAsync(() => _cart.ClearCart());
+        Assert.Null(exception);
+
+        // Identity retained as the retry handle; local cart is still usable (emptied).
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+        Assert.Empty(_cart.Items);
+    }
+
+    // Task 4.2, spec: "Delete is retried on the next empty-cart sync" + "Identity is
+    // released only after a confirmed delete outcome" — the next sync observing an empty
+    // cart re-attempts the SAME delete; success clears the identity.
+    [Fact]
+    public async Task EmptyCartSync_AfterFailedDelete_RetriesSameIdAndClearsIdentityOnSuccess()
+    {
+        await _cart.AddItem(MakeStorefrontProduct());
+
+        await ClearCartWithFailedDelete(new HttpRequestException("network down"));
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+        EnqueueDeleteSuccess();
+
+        await _cart.ClearCart(); // next empty-cart sync retries the delete
+
+        // Both attempts used the SAME retained identity; success released it.
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(_serverCart.Id, "test-store", It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+        Assert.Null(_cart.CurrentCartId);
+
+        // The retry is logged as an expected Information (task 2.1), not a warning.
+        _logger.Verify(
+            l => l.Log(
+                LogLevel.Information,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => state.ToString().Contains("Retrying pending server-cart delete")),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    // Task 4.3, spec: "Identity is released only after a confirmed delete outcome" — a
+    // 404 means the cart no longer exists server-side; the identity is released and no
+    // further delete attempts run for that (dead) identity.
+    [Fact]
+    public async Task DeleteResponding404_ClearsIdentityAndStopsRetrying()
+    {
+        await _cart.AddItem(MakeStorefrontProduct());
+
+        InstallQueuedDeleteHandler();
+
+        await ClearCartWithFailedDelete(ServerError());
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        EnqueueDeleteFailure(NotFoundError());
+        await _cart.ClearCart(); // 404: confirmed outcome, identity released
+
+        Assert.Null(_cart.CurrentCartId);
+
+        // A third empty-cart sync must NOT re-attempt the delete for the released id.
+        await _cart.ClearCart();
+
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    // Task 4.4, spec: "Adding after a failed delete reuses the same server cart" — the
+    // upsert after a failed empty-cart delete carries the retained identity (no orphaned
+    // new cart), and the pending-delete flag no longer fires a spurious retry while the
+    // cart is active again.
+    [Fact]
+    public async Task AddItem_AfterFailedDelete_UpsertsSameServerCartAndNoSpuriousDelete()
+    {
+        await _cart.AddItem(MakeStorefrontProduct());
+
+        await ClearCartWithFailedDelete(new HttpRequestException("network down"));
+
+        var syncRequestsBefore = _syncRequests.Count;
+        await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
+
+        // The add upserted the SAME server cart by its retained identity.
+        var upsertRequest = _syncRequests[syncRequestsBefore];
+        Assert.Equal(_serverCart.Id, upsertRequest.CartId);
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+        Assert.Single(_cart.Items);
+
+        // Cart is active again (non-empty): further syncs upsert — no delete attempt.
+        await _cart.SyncCartWithServer();
+
+        // Both post-failure syncs were upserts against the same cart id.
+        Assert.Equal(2, _syncRequests.Skip(syncRequestsBefore).Count());
+        Assert.All(_syncRequests.Skip(syncRequestsBefore), r => Assert.Equal(_serverCart.Id, r.CartId));
+
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(
+                It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // ── Storage key includes subdomain ─────────────────────────────
+
+    [Fact]
+    public async Task StorageKey_IncludesSubdomain()
+    {
+        await _cart.AddItem(MakeStorefrontProduct());
+        await _cart.FlushPendingPersistAsync(); // debounced write lands (design D3)
+
+        _module.Verify(
+            m => m.InvokeAsync<IJSVoidResult>(
+                "setItem",
+                It.Is<object?[]?>(args =>
+                    args != null && args.Any(a => a != null && a.ToString() != null && a.ToString()!.Contains("storefront_cart_test-store")))),
+            Times.AtLeastOnce);
+    }
+}

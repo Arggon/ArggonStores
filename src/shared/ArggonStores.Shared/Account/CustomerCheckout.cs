@@ -1,0 +1,62 @@
+namespace ArggonStores.Shared.Account;
+
+/// <summary>A saved shipping address on a customer's profile.</summary>
+public record CustomerAddressDto
+{
+    /// <summary>Unique identifier for the address.</summary>
+    public Guid Id { get; init; }
+    /// <summary>Short label identifying the address (e.g. "Home", "Work").</summary>
+    public string Label { get; init; } = string.Empty;
+    /// <summary>First address line (street).</summary>
+    public string Line1 { get; init; } = string.Empty;
+    /// <summary>Optional second address line (apartment, floor…).</summary>
+    public string? Line2 { get; init; }
+    /// <summary>City.</summary>
+    public string City { get; init; } = string.Empty;
+    /// <summary>State or province.</summary>
+    public string StateOrProvince { get; init; } = string.Empty;
+    /// <summary>Optional postal code.</summary>
+    public string? PostalCode { get; init; }
+    /// <summary>Whether this is the customer's default address.</summary>
+    public bool IsDefault { get; init; }
+}
+
+/// <summary>Request payload to create or update a customer's saved address.</summary>
+public record CustomerAddressRequest
+{
+    /// <summary>Short label identifying the address (e.g. "Home", "Work").</summary>
+    public string Label { get; init; } = string.Empty;
+    /// <summary>First address line (street).</summary>
+    public string Line1 { get; init; } = string.Empty;
+    /// <summary>Optional second address line (apartment, floor…).</summary>
+    public string? Line2 { get; init; }
+    /// <summary>City.</summary>
+    public string City { get; init; } = string.Empty;
+    /// <summary>State or province.</summary>
+    public string StateOrProvince { get; init; } = string.Empty;
+    /// <summary>Optional postal code.</summary>
+    public string? PostalCode { get; init; }
+    /// <summary>Whether to make this the customer's default address.</summary>
+    public bool IsDefault { get; init; }
+}
+
+/// <summary>Order row for the customer's cross-store order history.</summary>
+public record CustomerOrderDto
+{
+    /// <summary>Unique identifier for the order.</summary>
+    public Guid Id { get; init; }
+    /// <summary>Identifier of the vendor store the order belongs to.</summary>
+    public Guid? StoreId { get; init; }
+    /// <summary>Display name of the vendor store.</summary>
+    public string StoreName { get; init; } = string.Empty;
+    /// <summary>Subdomain of the vendor store.</summary>
+    public string StoreSubdomain { get; init; } = string.Empty;
+    /// <summary>Order status (e.g. PendingPayment, Paid).</summary>
+    public string Status { get; init; } = string.Empty;
+    /// <summary>Payment status (e.g. Pending, Paid).</summary>
+    public string PaymentStatus { get; init; } = string.Empty;
+    /// <summary>Grand total including taxes.</summary>
+    public decimal Total { get; init; }
+    /// <summary>Date and time the order was created.</summary>
+    public DateTimeOffset CreatedAt { get; init; }
+}

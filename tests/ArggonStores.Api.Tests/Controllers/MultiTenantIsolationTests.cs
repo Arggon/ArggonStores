@@ -14,16 +14,14 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Store;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class MultiTenantIsolationTests : IAsyncLifetime
+public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture<MultiTenantIsolationTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid StoreBId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
@@ -34,7 +32,8 @@ public class MultiTenantIsolationTests : IAsyncLifetime
     private static readonly Guid ProductBId = Guid.Parse("55555555-bbbb-bbbb-bbbb-555555555555");
     private static readonly Guid TestCategoryId = Guid.Parse("66666666-6666-6666-6666-666666666666");
 
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<MultiTenantIsolationTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -42,41 +41,18 @@ public class MultiTenantIsolationTests : IAsyncLifetime
         PropertyNameCaseInsensitive = true
     };
 
-    public MultiTenantIsolationTests()
+    public MultiTenantIsolationTests(PostgreSqlDatabaseFixture<MultiTenantIsolationTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"MultiTenantIsolationDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         await SeedTestDataAsync(context);
     }
 
@@ -141,11 +117,11 @@ public class MultiTenantIsolationTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var result = await response.Content.ReadFromJsonAsync<List<ProductCatalogDto>>(JsonOptions);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<ProductCatalogDto>>(JsonOptions);
         Assert.NotNull(result);
-        Assert.Equal(2, result!.Count);
-        Assert.Contains(result, p => p.Id == ProductAId);
-        Assert.Contains(result, p => p.Id == ProductBId);
+        Assert.Equal(2, result!.Items.Count);
+        Assert.Contains(result.Items, p => p.Id == ProductAId);
+        Assert.Contains(result.Items, p => p.Id == ProductBId);
     }
 
     [Fact]
@@ -157,11 +133,11 @@ public class MultiTenantIsolationTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
-        var result = await response.Content.ReadFromJsonAsync<List<ProductCatalogDto>>(JsonOptions);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<ProductCatalogDto>>(JsonOptions);
         Assert.NotNull(result);
-        Assert.Equal(2, result!.Count);
-        Assert.Contains(result, p => p.Id == ProductAId);
-        Assert.Contains(result, p => p.Id == ProductBId);
+        Assert.Equal(2, result!.Items.Count);
+        Assert.Contains(result.Items, p => p.Id == ProductAId);
+        Assert.Contains(result.Items, p => p.Id == ProductBId);
     }
 
     [Fact]
@@ -578,10 +554,10 @@ public class MultiTenantIsolationTests : IAsyncLifetime
 
         var catalog = await _client.GetAsync("/api/products/catalog");
         Assert.Equal(HttpStatusCode.OK, catalog.StatusCode);
-        var catalogProducts = await catalog.Content.ReadFromJsonAsync<List<ProductCatalogDto>>(JsonOptions);
+        var catalogProducts = await catalog.Content.ReadFromJsonAsync<PaginatedResponse<ProductCatalogDto>>(JsonOptions);
         Assert.NotNull(catalogProducts);
-        Assert.Equal(2, catalogProducts!.Count);
-        Assert.Contains(catalogProducts, p => p.Id == ProductAId);
+        Assert.Equal(2, catalogProducts!.Items.Count);
+        Assert.Contains(catalogProducts.Items, p => p.Id == ProductAId);
 
         var barcodeResponse = await _client.GetAsync("/api/products/barcode/9000000000001");
         Assert.Equal(HttpStatusCode.OK, barcodeResponse.StatusCode);
@@ -608,6 +584,94 @@ public class MultiTenantIsolationTests : IAsyncLifetime
         SetAuthorization(StoreBUserId);
         var storeBBarcode = await _client.GetAsync("/api/products/barcode/9000000000002");
         Assert.Equal(HttpStatusCode.OK, storeBBarcode.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetSettings_StoreAUser_OwnStore_ReturnsDefaults()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync($"/api/stores/{StoreAId}/settings");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var settings = await response.Content.ReadFromJsonAsync<StoreSettingsDto>(JsonOptions);
+        Assert.NotNull(settings);
+        Assert.Equal(StoreAId, settings!.StoreId);
+        Assert.True(settings.RequireIndependentApprover);
+    }
+
+    [Fact]
+    public async Task GetSettings_StoreAUser_CrossStore_ReturnsForbid()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.GetAsync($"/api/stores/{StoreBId}/settings");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetSettings_NoStoreClaim_ReturnsForbid()
+    {
+        SetAuthorization(UserWithoutStoreId);
+
+        var response = await _client.GetAsync($"/api/stores/{StoreAId}/settings");
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PutSettings_Cashier_ReturnsForbidden()
+    {
+        SetAuthorization(StoreAUserId, role: "Cashier");
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/stores/{StoreAId}/settings",
+            new { requireIndependentApprover = false });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PutSettings_ManagerOwnStore_Persists()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/stores/{StoreAId}/settings",
+            new { requireIndependentApprover = false });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var settings = await response.Content.ReadFromJsonAsync<StoreSettingsDto>(JsonOptions);
+        Assert.NotNull(settings);
+        Assert.False(settings!.RequireIndependentApprover);
+
+        var getResponse = await _client.GetAsync($"/api/stores/{StoreAId}/settings");
+        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
+        var persisted = await getResponse.Content.ReadFromJsonAsync<StoreSettingsDto>(JsonOptions);
+        Assert.NotNull(persisted);
+        Assert.False(persisted!.RequireIndependentApprover);
+    }
+
+    [Fact]
+    public async Task PutSettings_ManagerCrossStore_ReturnsForbid()
+    {
+        SetAuthorization(StoreAUserId);
+
+        var response = await _client.PutAsJsonAsync(
+            $"/api/stores/{StoreBId}/settings",
+            new { requireIndependentApprover = false });
+
+        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+
+        SetAuthorization(StoreBUserId);
+        var storeBResponse = await _client.GetAsync($"/api/stores/{StoreBId}/settings");
+        Assert.Equal(HttpStatusCode.OK, storeBResponse.StatusCode);
+        var storeBSettings = await storeBResponse.Content.ReadFromJsonAsync<StoreSettingsDto>(JsonOptions);
+        Assert.NotNull(storeBSettings);
+        Assert.True(storeBSettings!.RequireIndependentApprover);
     }
 
     private void SetAuthorization(Guid userId, string role = "Manager")

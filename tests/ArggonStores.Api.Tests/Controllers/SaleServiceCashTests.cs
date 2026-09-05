@@ -8,6 +8,8 @@ using System.Text.Json;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Tests.Common;
 using ArggonStores.Shared.Sales;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -18,7 +20,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class SaleServiceCashTests : IAsyncLifetime
+public class SaleServiceCashTests : IClassFixture<PostgreSqlDatabaseFixture<SaleServiceCashTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid CashierAUserId = Guid.Parse("11111111-aaaa-aaaa-aaaa-111111111111");
@@ -31,7 +33,8 @@ public class SaleServiceCashTests : IAsyncLifetime
 
     private static readonly DateTime T0 = new(2026, 1, 15, 10, 0, 0, DateTimeKind.Utc);
 
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<SaleServiceCashTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -39,41 +42,18 @@ public class SaleServiceCashTests : IAsyncLifetime
         PropertyNameCaseInsensitive = true
     };
 
-    public SaleServiceCashTests()
+    public SaleServiceCashTests(PostgreSqlDatabaseFixture<SaleServiceCashTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"SaleServiceCashTestsDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         await SeedBaseDataAsync(context);
     }
 
@@ -338,7 +318,7 @@ public class SaleServiceCashTests : IAsyncLifetime
                 0.10m)
         ];
         sale.CalculateTotals();
-        sale.Complete("cash", 11m);
+        sale.Complete(PaymentMethod.Cash, 11m);
         return sale;
     }
 

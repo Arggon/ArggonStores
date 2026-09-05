@@ -38,12 +38,12 @@ public class SaleBehaviorTests
         var sale = CreateSaleWithItems();
         sale.CalculateTotals();
 
-        var ex = Assert.Throws<DomainValidationException>(() => sale.Complete("cash", 20m));
+        var ex = Assert.Throws<DomainValidationException>(() => sale.Complete(PaymentMethod.Cash, 20m));
 
         Assert.Equal("Cash tendered is insufficient.", ex.Message);
         Assert.Equal(0m, sale.CashTendered);
         Assert.Equal(0m, sale.ChangeGiven);
-        Assert.Null(sale.PaymentMethod);
+        Assert.Equal(PaymentMethod.Cash, sale.PaymentMethod);
     }
 
     [Fact]
@@ -52,10 +52,10 @@ public class SaleBehaviorTests
         var sale = CreateSaleWithItems();
         sale.CalculateTotals();
 
-        sale.Complete("cash", 30m);
+        sale.Complete(PaymentMethod.Cash, 30m);
 
         Assert.Equal(SaleStatus.Completed, sale.Status);
-        Assert.Equal("cash", sale.PaymentMethod);
+        Assert.Equal(PaymentMethod.Cash, sale.PaymentMethod);
         Assert.Equal(30.00m, sale.CashTendered);
         Assert.Equal(5.80m, sale.ChangeGiven);
     }
@@ -66,21 +66,37 @@ public class SaleBehaviorTests
         var sale = CreateSaleWithItems();
         sale.CalculateTotals();
 
-        sale.Complete("cash", 24.20m);
+        sale.Complete(PaymentMethod.Cash, 24.20m);
 
+        Assert.Equal(PaymentMethod.Cash, sale.PaymentMethod);
         Assert.Equal(0.00m, sale.ChangeGiven);
     }
 
     [Fact]
-    public void Complete_WithCardPayment_SetsNoChange()
+    public void Complete_WithCardPayment_IgnoresTenderedAndSetsNoChange()
     {
         var sale = CreateSaleWithItems();
         sale.CalculateTotals();
 
-        sale.Complete("card", 0m);
+        sale.Complete(PaymentMethod.Card, 0m);
 
         Assert.Equal(SaleStatus.Completed, sale.Status);
-        Assert.Equal("card", sale.PaymentMethod);
+        Assert.Equal(PaymentMethod.Card, sale.PaymentMethod);
+        Assert.Equal(0m, sale.CashTendered);
+        Assert.Equal(0m, sale.ChangeGiven);
+    }
+
+    [Fact]
+    public void Complete_WithCardPaymentAndNonZeroTendered_SetsZeroChange()
+    {
+        var sale = CreateSaleWithItems();
+        sale.CalculateTotals();
+
+        sale.Complete(PaymentMethod.Card, 50m);
+
+        Assert.Equal(SaleStatus.Completed, sale.Status);
+        Assert.Equal(PaymentMethod.Card, sale.PaymentMethod);
+        Assert.Equal(50.00m, sale.CashTendered);
         Assert.Equal(0m, sale.ChangeGiven);
     }
 
@@ -89,7 +105,7 @@ public class SaleBehaviorTests
     {
         var sale = CreateSaleWithItems();
         sale.CalculateTotals();
-        sale.Complete("cash", 30m);
+        sale.Complete(PaymentMethod.Cash, 30m);
 
         sale.Void();
 

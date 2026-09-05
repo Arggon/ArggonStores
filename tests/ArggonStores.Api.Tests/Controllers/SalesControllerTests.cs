@@ -8,6 +8,8 @@ using ArggonStores.Shared;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -16,9 +18,10 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class SalesControllerTests : IAsyncLifetime
+public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<SalesControllerTests>>, IAsyncLifetime
 {
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<SalesControllerTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -34,42 +37,18 @@ public class SalesControllerTests : IAsyncLifetime
     private static readonly Guid ManagerUserId = Guid.Parse("44444444-4444-4444-4444-444444444444");
     private static readonly Guid StoreId = Guid.Parse("55555555-5555-5555-5555-555555555555");
 
-    public SalesControllerTests()
+    public SalesControllerTests(PostgreSqlDatabaseFixture<SalesControllerTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"SalesTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
-        await SeedTestDataAsync(context);
+        await _fixture.ResetDatabaseAsync();
+        await SeedTestDataAsync();
 
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {
@@ -356,7 +335,7 @@ public class SalesControllerTests : IAsyncLifetime
 
         var sale = await response.Content.ReadFromJsonAsync<SaleResponse>();
         Assert.NotNull(sale);
-        Assert.Equal("card", sale.PaymentMethod);
+        Assert.Equal("Card", sale.PaymentMethod);
         Assert.Equal(0, sale.CashTendered);
         Assert.Equal(0, sale.ChangeGiven);
         Assert.Equal("Completed", sale.Status);
@@ -373,6 +352,11 @@ public class SalesControllerTests : IAsyncLifetime
         });
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.True(root.TryGetProperty("errors", out var errors));
+        Assert.True(errors.TryGetProperty("items", out _), "ModelState errors must mention the Items field");
     }
 
     [Fact]
@@ -555,6 +539,70 @@ public class SalesControllerTests : IAsyncLifetime
 
         Assert.Equal(5m, stock);
         Assert.Empty(await context.StockMovements.Where(sm => sm.StoreId == StoreId && sm.ProductId == productId).ToListAsync());
+    }
+
+    [Fact]
+    public async Task PostSales_MultiItemWithOneInsufficientStock_FailsAndPersistsNothing()
+    {
+        var availableProductId = await CreateTestProductAsync(stock: 10m);
+        var insufficientProductId = await CreateTestProductAsync(stock: 1m);
+
+        using (var priceScope = _factory.Services.CreateScope())
+        {
+            var priceContext = priceScope.ServiceProvider.GetRequiredService<PosDbContext>();
+            await priceContext.StoreProductPrices.AddRangeAsync(
+                new StoreProductPrice { Id = Guid.NewGuid(), StoreId = StoreId, ProductId = availableProductId, Price = 5.00m, UpdatedAt = DateTime.UtcNow },
+                new StoreProductPrice { Id = Guid.NewGuid(), StoreId = StoreId, ProductId = insufficientProductId, Price = 3.00m, UpdatedAt = DateTime.UtcNow });
+            await priceContext.SaveChangesAsync();
+        }
+
+        using (var beforeScope = _factory.Services.CreateScope())
+        {
+            var beforeContext = beforeScope.ServiceProvider.GetRequiredService<PosDbContext>();
+            var salesBefore = await beforeContext.Sales.CountAsync();
+            var movementsBefore = await beforeContext.StockMovements.CountAsync();
+
+            var response = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+            {
+                ExternalId = Guid.NewGuid(),
+                CashTendered = 50m,
+                Items =
+                [
+                    new SaleItemRequest
+                    {
+                        ProductId = availableProductId,
+                        Quantity = 2m
+                    },
+                    new SaleItemRequest
+                    {
+                        ProductId = insufficientProductId,
+                        Quantity = 5m
+                    }
+                ]
+            });
+
+            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.Contains("Insufficient stock", body, StringComparison.OrdinalIgnoreCase);
+
+            var afterContext = beforeScope.ServiceProvider.GetRequiredService<PosDbContext>();
+            afterContext.ChangeTracker.Clear();
+
+            Assert.Equal(salesBefore, await afterContext.Sales.CountAsync());
+            Assert.Equal(movementsBefore, await afterContext.StockMovements.CountAsync());
+
+            var availableStock = await afterContext.StoreInventories
+                .Where(si => si.StoreId == StoreId && si.ProductId == availableProductId)
+                .Select(si => si.Stock)
+                .SingleAsync();
+            Assert.Equal(10m, availableStock);
+
+            var insufficientStock = await afterContext.StoreInventories
+                .Where(si => si.StoreId == StoreId && si.ProductId == insufficientProductId)
+                .Select(si => si.Stock)
+                .SingleAsync();
+            Assert.Equal(1m, insufficientStock);
+        }
     }
 
     [Fact]
@@ -1347,11 +1395,11 @@ public class SalesControllerTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task GetStats_WithCashierToken_Returns403()
+    public async Task GetStats_WithCashierToken_Returns200()
     {
         // _client already has cashier token
         var response = await _client.GetAsync("/api/sales/stats");
-        Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
     }
 
     [Fact]
@@ -1537,130 +1585,20 @@ public class SalesControllerTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode);
     }
 
-    private static async Task SeedTestDataAsync(PosDbContext context)
+    private async Task SeedTestDataAsync()
     {
+        var builder = new TestDataBuilder()
+            .WithMilkBananasCatalog(StoreId, CashierUserId);
+
+        await builder.SaveAsync(_fixture.ConnectionString);
+
+        await using var context = _fixture.CreateContext();
         var now = DateTime.UtcNow;
-
-        var store = await context.Stores.SingleOrDefaultAsync(s => s.Id == StoreId);
-        if (store is null)
-        {
-            await context.Stores.AddAsync(new Store(StoreId, "Sales Test Store", "123 Sales St", null, null, null, null, null, null, "sales-test", now));
-        }
-
-        var milkCategory = await context.Categories.SingleOrDefaultAsync(c => c.Name == "Milk");
-        if (milkCategory is null)
-        {
-            var dairy = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
-            var produce = new Category { Id = Guid.NewGuid(), Name = "Produce" };
-            milkCategory = new Category { Id = Guid.NewGuid(), Name = "Milk", ParentCategoryId = dairy.Id };
-            var fruit = new Category { Id = Guid.NewGuid(), Name = "Fruit", ParentCategoryId = produce.Id };
-            await context.Categories.AddRangeAsync(dairy, produce, milkCategory, fruit);
-        }
-
-        var unitProduct = await context.Products.SingleOrDefaultAsync(p => p.Id == UnitProductId || p.Barcode == "7891234567890");
-        if (unitProduct is null)
-        {
-            await context.Products.AddAsync(new Product(UnitProductId, "7891234567890", "Whole Milk 1L", null, UnitType.Unit, 0.10m, milkCategory!.Id, now, true));
-        }
-        else
-        {
-            unitProduct.ChangeCategory(milkCategory!.Id);
-        }
-
-        var weighableProduct = await context.Products.SingleOrDefaultAsync(p => p.Id == WeighableProductId || p.Barcode == "2001234567890");
-        if (weighableProduct is null)
-        {
-            await context.Products.AddAsync(new Product(WeighableProductId, "2001234567890", "Bananas", null, UnitType.Weight, 0.10m, milkCategory!.Id, now, true));
-        }
-        else
-        {
-            weighableProduct.ChangeCategory(milkCategory!.Id);
-        }
-
-        var unitInventory = await context.StoreInventories.SingleOrDefaultAsync(si => si.StoreId == StoreId && si.ProductId == UnitProductId);
-        if (unitInventory is null)
-        {
-            await context.StoreInventories.AddAsync(new StoreInventory(Guid.NewGuid(), StoreId, UnitProductId, 150m, 10, now));
-        }
-
-        var weighableInventory = await context.StoreInventories.SingleOrDefaultAsync(si => si.StoreId == StoreId && si.ProductId == WeighableProductId);
-        if (weighableInventory is null)
-        {
-            await context.StoreInventories.AddAsync(new StoreInventory(Guid.NewGuid(), StoreId, WeighableProductId, 100m, 10, now));
-        }
-
-        if (!await context.StoreProducts.AnyAsync(sp => sp.StoreId == StoreId && sp.ProductId == UnitProductId))
-        {
-            await context.StoreProducts.AddAsync(new StoreProduct
-            {
-                Id = Guid.NewGuid(),
-                StoreId = StoreId,
-                ProductId = UnitProductId,
-                AddedAt = now,
-                IsActive = true
-            });
-        }
-
-        if (!await context.StoreProducts.AnyAsync(sp => sp.StoreId == StoreId && sp.ProductId == WeighableProductId))
-        {
-            await context.StoreProducts.AddAsync(new StoreProduct
-            {
-                Id = Guid.NewGuid(),
-                StoreId = StoreId,
-                ProductId = WeighableProductId,
-                AddedAt = now,
-                IsActive = true
-            });
-        }
-
-        if (!await context.StoreProductPrices.AnyAsync(sp => sp.StoreId == StoreId && sp.ProductId == UnitProductId))
-        {
-            await context.StoreProductPrices.AddAsync(new StoreProductPrice
-            {
-                Id = Guid.NewGuid(),
-                StoreId = StoreId,
-                ProductId = UnitProductId,
-                Price = 3.99m,
-                UpdatedAt = now
-            });
-        }
-
-        if (!await context.StoreProductPrices.AnyAsync(sp => sp.StoreId == StoreId && sp.ProductId == WeighableProductId))
-        {
-            await context.StoreProductPrices.AddAsync(new StoreProductPrice
-            {
-                Id = Guid.NewGuid(),
-                StoreId = StoreId,
-                ProductId = WeighableProductId,
-                Price = 1.29m,
-                UpdatedAt = now
-            });
-        }
-
-        var cashier = await context.Users.SingleOrDefaultAsync(u => u.Username == "cashier1");
-        if (cashier is null)
-        {
-            await context.Users.AddAsync(new User
-            {
-                Id = CashierUserId,
-                Username = "cashier1",
-                PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
-                FullName = "Cashier One",
-                Role = UserRole.Cashier,
-                StoreId = StoreId,
-                IsActive = true,
-                CreatedAt = now
-            });
-        }
-        else
-        {
-            cashier.StoreId = StoreId;
-        }
 
         var manager = await context.Users.SingleOrDefaultAsync(u => u.Username == "manager1");
         if (manager is null)
         {
-            await context.Users.AddAsync(new User
+            context.Users.Add(new User
             {
                 Id = ManagerUserId,
                 Username = "manager1",
@@ -1683,7 +1621,7 @@ public class SalesControllerTests : IAsyncLifetime
         if (cashierFromDb != null
             && !await context.CashShifts.AnyAsync(cs => cs.CashierId == cashierFromDb.Id && cs.Status == CashShiftStatus.Open))
         {
-            await context.CashShifts.AddAsync(new CashShift
+            context.CashShifts.Add(new CashShift
             {
                 Id = Guid.NewGuid(),
                 StoreId = StoreId,
@@ -1694,14 +1632,13 @@ public class SalesControllerTests : IAsyncLifetime
                 Status = CashShiftStatus.Open,
                 Notes = "Seeded for tests"
             });
-            await context.SaveChangesAsync();
         }
 
         var managerFromDb = await context.Users.FirstOrDefaultAsync(u => u.Username == "manager1");
         if (managerFromDb != null
             && !await context.CashShifts.AnyAsync(cs => cs.CashierId == managerFromDb.Id && cs.Status == CashShiftStatus.Open))
         {
-            await context.CashShifts.AddAsync(new CashShift
+            context.CashShifts.Add(new CashShift
             {
                 Id = Guid.NewGuid(),
                 StoreId = StoreId,
@@ -1712,22 +1649,19 @@ public class SalesControllerTests : IAsyncLifetime
                 Status = CashShiftStatus.Open,
                 Notes = "Seeded for tests"
             });
-            await context.SaveChangesAsync();
         }
 
-        if (!await context.Sales.AnyAsync())
+        var salesCashier = await context.Users.FirstOrDefaultAsync(u => u.Role == UserRole.Cashier);
+        if (salesCashier != null && !await context.Sales.AnyAsync())
         {
             var salesNow = DateTime.UtcNow;
-            var salesCashier = await context.Users.FirstOrDefaultAsync(u => u.Role == UserRole.Cashier);
-            if (salesCashier != null)
-            {
-                await context.Sales.AddRangeAsync(
-                    new Sale(Guid.NewGuid(), Guid.NewGuid(), StoreId, "T001-2026", salesCashier.Id, null, 7.98m, 0.80m, 8.78m, 10.00m, 1.22m, SaleStatus.Completed, salesNow, null, null) { Items = [] },
-                    new Sale(Guid.NewGuid(), Guid.NewGuid(), StoreId, "T002-2026", salesCashier.Id, null, 3.99m, 0.40m, 4.39m, 5.00m, 0.61m, SaleStatus.Voided, salesNow, null, null) { Items = [] },
-                    new Sale(Guid.NewGuid(), Guid.NewGuid(), StoreId, "T003-2026", salesCashier.Id, null, 3.99m, 0.40m, 4.39m, 5.00m, 0.61m, SaleStatus.PendingSync, salesNow, null, null) { Items = [] }
-                );
-                await context.SaveChangesAsync();
-            }
+            context.Sales.AddRange(
+                new Sale(Guid.NewGuid(), Guid.NewGuid(), StoreId, "T001-2026", salesCashier.Id, null, 7.98m, 0.80m, 8.78m, 10.00m, 1.22m, SaleStatus.Completed, salesNow, null, null) { Items = [] },
+                new Sale(Guid.NewGuid(), Guid.NewGuid(), StoreId, "T002-2026", salesCashier.Id, null, 3.99m, 0.40m, 4.39m, 5.00m, 0.61m, SaleStatus.Voided, salesNow, null, null) { Items = [] },
+                new Sale(Guid.NewGuid(), Guid.NewGuid(), StoreId, "T003-2026", salesCashier.Id, null, 3.99m, 0.40m, 4.39m, 5.00m, 0.61m, SaleStatus.PendingSync, salesNow, null, null) { Items = [] }
+            );
         }
+
+        await context.SaveChangesAsync();
     }
 }

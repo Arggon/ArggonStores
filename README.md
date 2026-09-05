@@ -9,7 +9,7 @@ Grocery POS + e-commerce monorepo: .NET 10 API (Clean Architecture + Aspire), Bl
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------ |
 | **.NET SDK**           | 10.0+   | [dotnet.microsoft.com](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)            |
 | **Docker Desktop**     | Última  | [docker.com](https://www.docker.com/products/docker-desktop/) — habilitar integración WSL2 |
-| **Aspire CLI**         | 13.4.6  | `dotnet tool install -g aspire.cli --version 13.4.6`                                       |
+| **Aspire CLI**         | 13.4.6  | `dotnet tool install -g aspire.cli --version 13.5.0`                                       |
 | **Node.js** (opcional) | 22+     | Solo si modificás Tailwind CSS                                                             |
 
 
@@ -48,6 +48,40 @@ Unblock-File .\install.ps1
 ```
 
 
+
+---
+
+[sentrux](https://github.com/sentrux/sentrux)
+
+Architectural quality sensor for AI agents (MCP). Already wired at project level in `.opencode/opencode.json` (`sentrux --mcp`) — only the binary needs to be installed:
+
+macOS:
+
+```bash
+brew install sentrux/tap/sentrux
+```
+
+Linux:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/sentrux/sentrux/main/install.sh | sh
+```
+
+Windows (PowerShell):
+
+```powershell
+# 1. Download the binary
+Invoke-WebRequest -Uri https://github.com/sentrux/sentrux/releases/latest/download/sentrux-windows-x86_64.exe -OutFile sentrux.exe
+
+# 2. Move it to a folder that is in your PATH
+Move-Item .\sentrux.exe "$env:USERPROFILE\bin\sentrux.exe"
+```
+
+Verify:
+
+```bash
+sentrux --version
+```
 
 ---
 

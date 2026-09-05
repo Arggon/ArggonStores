@@ -1,10 +1,12 @@
 using ArggonStores.Api.Extensions;
 using ArggonStores.Api.Filters;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Configuration;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Store;
 using ArggonStores.Application.Inventory;
+using ArggonStores.Application.MercadoPago;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Exceptions;
@@ -12,6 +14,7 @@ using ArggonStores.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -26,20 +29,37 @@ public class StoresController : ControllerBase
     private readonly IStoreInventoryService _storeInventoryService;
     private readonly IStoreProductPriceService _storeProductPriceService;
     private readonly IStockVersionService _stockVersionService;
+    private readonly IStoreSettingsService _storeSettingsService;
+    private readonly IMercadoPagoOAuthService _mercadoPagoOAuthService;
+    private readonly IOptions<MercadoPagoApplicationSettings> _mercadoPagoApplicationOptions;
+    private readonly ILogger<StoresController> _logger;
 
-    public StoresController(IStoreService storeService, IStoreProductService storeProductService, IStoreInventoryService storeInventoryService, IStoreProductPriceService storeProductPriceService, IStockVersionService stockVersionService)
+    public StoresController(
+        IStoreService storeService,
+        IStoreProductService storeProductService,
+        IStoreInventoryService storeInventoryService,
+        IStoreProductPriceService storeProductPriceService,
+        IStockVersionService stockVersionService,
+        IStoreSettingsService storeSettingsService,
+        IMercadoPagoOAuthService mercadoPagoOAuthService,
+        IOptions<MercadoPagoApplicationSettings> mercadoPagoApplicationOptions,
+        ILogger<StoresController> logger)
     {
         _storeService = storeService;
         _storeProductService = storeProductService;
         _storeInventoryService = storeInventoryService;
         _storeProductPriceService = storeProductPriceService;
         _stockVersionService = stockVersionService;
+        _storeSettingsService = storeSettingsService;
+        _mercadoPagoOAuthService = mercadoPagoOAuthService;
+        _mercadoPagoApplicationOptions = mercadoPagoApplicationOptions;
+        _logger = logger;
     }
 
     [HttpGet]
     public async Task<ActionResult<List<StoreSummaryDto>>> GetAll()
     {
-        var stores = await _storeService.GetAllAsync();
+        var stores = await _storeService.GetAllAsync(HttpContext.RequestAborted);
         return Ok(stores);
     }
 
@@ -47,17 +67,97 @@ public class StoresController : ControllerBase
     [RequireStore(ParameterName = "id")]
     public async Task<ActionResult<StoreDto>> GetById(Guid id)
     {
-        var store = await _storeService.GetByIdAsync(id);
+        var store = await _storeService.GetByIdAsync(id, HttpContext.RequestAborted);
         if (store is null)
             return NotFound();
 
         return Ok(store);
     }
 
+    [HttpGet("{id:guid}/settings")]
+    [RequireStore(ParameterName = "id")]
+    public async Task<ActionResult<StoreSettingsDto>> GetSettings(Guid id)
+    {
+        var result = await _storeSettingsService.GetOrEnsureAsync(id, HttpContext.RequestAborted);
+        if (result.IsError)
+        {
+            _logger.LogWarning("Error reading settings for store {StoreId}: {Error}", id, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
+        }
+        return Ok(result.Value);
+    }
+
+    [HttpPut("{id:guid}/settings")]
+    [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
+    public async Task<ActionResult<StoreSettingsDto>> UpdateSettings(Guid id, [FromBody] UpdateStoreSettingsRequest request)
+    {
+        var result = await _storeSettingsService.UpdateAsync(id, request, HttpContext.RequestAborted);
+        if (result.IsError)
+        {
+            _logger.LogWarning("Error updating settings for store {StoreId}: {Error}", id, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
+        }
+        return Ok(result.Value);
+    }
+
+    [HttpGet("{id:guid}/settings/mercadopago/oauth/authorize")]
+    [Authorize(Roles = "Manager")]
+    [RequireStore(ParameterName = "id")]
+    public async Task<ActionResult<MercadoPagoOAuthAuthorizationUrlDto>> GetMercadoPagoAuthorizationUrl(Guid id)
+    {
+        var result = await _mercadoPagoOAuthService.GetAuthorizationUrlAsync(id, HttpContext.RequestAborted);
+        if (result.IsError)
+        {
+            _logger.LogWarning("Error building MercadoPago authorization URL for store {StoreId}: {Error}", id, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
+        }
+        return Ok(result.Value);
+    }
+
+    [HttpGet("settings/mercadopago/oauth/callback")]
+    [AllowAnonymous]
+    public async Task<IActionResult> MercadoPagoOAuthCallback(
+        [FromQuery] string? state,
+        [FromQuery] string? code,
+        [FromQuery] string? error,
+        [FromQuery] string? error_description)
+    {
+        var redirectUri = _mercadoPagoApplicationOptions.Value.OAuthFailureRedirectUri;
+
+        if (!string.IsNullOrWhiteSpace(error))
+        {
+            _logger.LogWarning(
+                "MercadoPago OAuth callback rejected. Error: {Error}, Description: {Description}",
+                error, error_description);
+            return Redirect(AppendQuery(redirectUri, "oauth", "error"));
+        }
+
+        // MercadoPago echoes back the `state` parameter we sent on the authorize
+        // URL; it carries the storeId because the redirect_uri must stay static.
+        if (!Guid.TryParse(state, out var storeId))
+        {
+            _logger.LogWarning(
+                "MercadoPago OAuth callback missing or invalid storeId in state. State: {State}",
+                state);
+            return Redirect(AppendQuery(redirectUri, "oauth", "error"));
+        }
+
+        var result = await _mercadoPagoOAuthService.HandleAuthorizationCallbackAsync(storeId, code ?? string.Empty, HttpContext.RequestAborted);
+        if (result.IsError)
+        {
+            _logger.LogWarning("MercadoPago OAuth callback failed for store {StoreId}: {Error}", storeId, result.FirstError.Description);
+            return Redirect(AppendQuery(redirectUri, "oauth", "error"));
+        }
+
+        redirectUri = _mercadoPagoApplicationOptions.Value.OAuthSuccessRedirectUri;
+        return Redirect(AppendQuery(redirectUri, "oauth", "success"));
+    }
+
     [HttpGet("subdomain/{subdomain}")]
     public async Task<ActionResult<StoreDto>> GetBySubdomain(string subdomain)
     {
-        var store = await _storeService.GetBySubdomainAsync(subdomain);
+        var store = await _storeService.GetBySubdomainAsync(subdomain, HttpContext.RequestAborted);
         if (store is null)
             return NotFound();
 
@@ -70,11 +170,12 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var created = await _storeService.CreateAsync(request);
+            var created = await _storeService.CreateAsync(request, HttpContext.RequestAborted);
             return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error creating store");
             return BadRequest(ex.Message);
         }
     }
@@ -86,11 +187,12 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var result = await _storeService.RegisterAsync(request);
+            var result = await _storeService.RegisterAsync(request, HttpContext.RequestAborted);
             return StatusCode(201, result);
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error registering store");
             return BadRequest(ex.Message);
         }
     }
@@ -102,7 +204,7 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var updated = await _storeService.UpdateAsync(id, request);
+            var updated = await _storeService.UpdateAsync(id, request, HttpContext.RequestAborted);
             if (updated is null)
                 return NotFound();
 
@@ -110,6 +212,7 @@ public class StoresController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error updating store {StoreId}", id);
             return BadRequest(ex.Message);
         }
     }
@@ -119,7 +222,7 @@ public class StoresController : ControllerBase
     [RequireStore(ParameterName = "id")]
     public async Task<ActionResult> Delete(Guid id)
     {
-        var deleted = await _storeService.DeleteAsync(id);
+        var deleted = await _storeService.DeleteAsync(id, HttpContext.RequestAborted);
         if (!deleted)
             return NotFound();
 
@@ -129,7 +232,7 @@ public class StoresController : ControllerBase
     [HttpGet("{storeId:guid}/version")]
     public async Task<ActionResult> GetStockVersion(Guid storeId)
     {
-        var stockVersion = await _stockVersionService.GetAsync(storeId);
+        var stockVersion = await _stockVersionService.GetAsync(storeId, HttpContext.RequestAborted);
         return Ok(new { stockVersion });
     }
 
@@ -138,11 +241,12 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var products = await _storeProductService.GetProductsAsync(storeId);
+            var products = await _storeProductService.GetProductsAsync(storeId, HttpContext.RequestAborted);
             return Ok(products);
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error getting products for store {StoreId}", storeId);
             return BadRequest(ex.Message);
         }
     }
@@ -153,11 +257,12 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var products = await _storeProductService.SelectProductsAsync(storeId, request);
+            var products = await _storeProductService.SelectProductsAsync(storeId, request, HttpContext.RequestAborted);
             return Ok(products);
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error selecting products for store {StoreId}", storeId);
             return BadRequest(ex.Message);
         }
     }
@@ -166,7 +271,7 @@ public class StoresController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult> RemoveProduct(Guid storeId, Guid productId)
     {
-        var removed = await _storeProductService.RemoveProductAsync(storeId, productId);
+        var removed = await _storeProductService.RemoveProductAsync(storeId, productId, HttpContext.RequestAborted);
         if (!removed)
             return NotFound();
 
@@ -176,14 +281,14 @@ public class StoresController : ControllerBase
     [HttpGet("{storeId:guid}/inventory")]
     public async Task<ActionResult<List<InventoryDto>>> GetInventory(Guid storeId)
     {
-        var inventory = await _storeInventoryService.GetInventoryAsync(storeId);
+        var inventory = await _storeInventoryService.GetInventoryAsync(storeId, HttpContext.RequestAborted);
         return Ok(inventory);
     }
 
     [HttpGet("{storeId:guid}/inventory/{productId:guid}")]
     public async Task<ActionResult<InventoryDto>> GetInventoryItem(Guid storeId, Guid productId)
     {
-        var item = await _storeInventoryService.GetInventoryItemAsync(storeId, productId);
+        var item = await _storeInventoryService.GetInventoryItemAsync(storeId, productId, HttpContext.RequestAborted);
         if (item is null)
             return NotFound();
 
@@ -196,11 +301,12 @@ public class StoresController : ControllerBase
     {
         try
         {
-            var updated = await _storeInventoryService.UpdateInventoryAsync(storeId, productId, request);
+            var updated = await _storeInventoryService.UpdateInventoryAsync(storeId, productId, request, HttpContext.RequestAborted);
             return Ok(updated);
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error updating inventory for store {StoreId} product {ProductId}", storeId, productId);
             return BadRequest(ex.Message);
         }
     }
@@ -213,7 +319,7 @@ public class StoresController : ControllerBase
         {
             var userId = User.GetUserId();
 
-            var updated = await _storeProductPriceService.UpdateStoreProductPriceAsync(storeId, productId, request.Price, userId);
+            var updated = await _storeProductPriceService.UpdateStoreProductPriceAsync(storeId, productId, request.Price, userId, HttpContext.RequestAborted);
             return Ok(new StoreProductPriceDto
             {
                 Id = updated.Id,
@@ -225,6 +331,7 @@ public class StoresController : ControllerBase
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error updating price for store {StoreId} product {ProductId}", storeId, productId);
             return BadRequest(ex.Message);
         }
     }
@@ -233,7 +340,13 @@ public class StoresController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<List<PriceHistoryDto>>> GetPriceHistory(Guid storeId, Guid productId)
     {
-        var history = await _storeProductPriceService.GetPriceHistoryAsync(storeId, productId);
+        var history = await _storeProductPriceService.GetPriceHistoryAsync(storeId, productId, HttpContext.RequestAborted);
         return Ok(history);
+    }
+
+    private static string AppendQuery(string uri, string key, string value)
+    {
+        var separator = uri.Contains('?', StringComparison.Ordinal) ? "&" : "?";
+        return $"{uri}{separator}{key}={Uri.EscapeDataString(value)}";
     }
 }

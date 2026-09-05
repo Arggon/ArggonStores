@@ -1,7 +1,8 @@
 @attribute [MarketplaceRoute]
 @page "/marketplace/create-store"
 @layout Layouts.PublicLayout
-@inject IStoreService StoreService
+@inject IStoreCrudService StoreService
+@inject IMarketplaceClientService MarketplaceService
 @inject NavigationManager Navigation
 
 <PageTitle>Crear Tienda - ArggonStores</PageTitle>
@@ -104,7 +105,7 @@
         try
         {
             var response = await StoreService.RegisterStoreAsync(request);
-            Navigation.NavigateTo($"/marketplace/stores/{request.Subdomain}");
+            Navigation.NavigateTo(AppRoutes.MarketplaceStoreDetail(request.Subdomain));
         }
         catch (Exception ex)
         {

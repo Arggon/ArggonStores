@@ -18,6 +18,7 @@ public class OrderService : IOrderService
     private readonly ICartRepository _cartRepository;
     private readonly ISaleService _saleService;
     private readonly IStockVersionService _stockVersionService;
+    private readonly IOrderChangedPublisher _orderChangedPublisher;
 
     private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
 
@@ -29,7 +30,8 @@ public class OrderService : IOrderService
         IUnitOfWork unitOfWork,
         ICartRepository cartRepository,
         ISaleService saleService,
-        IStockVersionService stockVersionService)
+        IStockVersionService stockVersionService,
+        IOrderChangedPublisher orderChangedPublisher)
     {
         _orderRepository = orderRepository;
         _saleRepository = saleRepository;
@@ -39,9 +41,10 @@ public class OrderService : IOrderService
         _cartRepository = cartRepository;
         _saleService = saleService;
         _stockVersionService = stockVersionService;
+        _orderChangedPublisher = orderChangedPublisher;
     }
 
-    public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, Guid storeId)
+    public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, Guid storeId, Guid? customerId = null, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(request.CustomerName))
         {
@@ -53,7 +56,7 @@ public class OrderService : IOrderService
             throw new DomainValidationException("Customer email is required.");
         }
 
-        var cart = await _cartRepository.GetWithItemsAsync(request.CartId);
+        var cart = await _cartRepository.GetWithItemsAsync(request.CartId, cancellationToken);
 
         if (cart is null || cart.StoreId != storeId)
         {
@@ -66,7 +69,7 @@ public class OrderService : IOrderService
         }
 
         var productIds = cart.Items.Select(i => i.ProductId).Distinct().ToList();
-        var products = await GetProductAvailabilityAsync(productIds, cart.StoreId);
+        var products = await GetProductAvailabilityAsync(productIds, cart.StoreId, cancellationToken);
 
         foreach (var item in cart.Items)
         {
@@ -96,6 +99,15 @@ public class OrderService : IOrderService
             cart.TaxTotal,
             cart.Total,
             now);
+
+        // Customer linkage (openspec add-customer-checkout-profile): stamped from the
+        // controller's authenticated claims, never from client-supplied request data.
+        // Guest checkout (customerId null) is unchanged.
+        if (customerId.HasValue)
+        {
+            order.SetCustomer(customerId.Value);
+        }
+
         order.Items = cart.Items.Select(item => new EcommerceOrderItem(
             Guid.NewGuid(),
             item.ProductId,
@@ -118,34 +130,35 @@ public class OrderService : IOrderService
                 now)
         ];
 
-        await _orderRepository.AddAsync(order);
+        await _orderRepository.AddAsync(order, cancellationToken);
         _cartRepository.Remove(cart);
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
 
         return MapOrder(order);
     }
 
     private async Task<Dictionary<Guid, ProductAvailability>> GetProductAvailabilityAsync(
         IReadOnlyCollection<Guid> productIds,
-        Guid? storeId)
+        Guid? storeId,
+        CancellationToken cancellationToken)
     {
-        var allInventories = await _storeInventoryRepository.GetAllAsync();
-        var query = allInventories.Where(si => productIds.Contains(si.ProductId));
+        var productIdList = productIds.ToList();
 
-        if (storeId.HasValue)
-        {
-            query = query.Where(si => si.StoreId == storeId.Value);
-        }
+        var inventories = storeId.HasValue
+            ? await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId.Value, productIdList, cancellationToken)
+            : await _storeInventoryRepository.GetStockForProductIdsAsync(productIdList, cancellationToken);
 
-        return query
+        return inventories
             .GroupBy(si => si.ProductId)
             .Select(g => new ProductAvailability(g.Key, g.Sum(si => si.Stock)))
             .ToDictionary(p => p.ProductId);
     }
 
-    public async Task<EcommerceOrderDto?> GetOrderByIdAsync(Guid id, Guid? storeId = null)
+    public async Task<EcommerceOrderDto?> GetOrderByIdAsync(Guid id, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        var order = await _orderRepository.GetWithItemsAsync(id);
+        var order = await _orderRepository.GetWithItemsAsync(id, cancellationToken);
 
         if (order is null || (storeId.HasValue && order.StoreId != storeId.Value))
         {
@@ -155,11 +168,11 @@ public class OrderService : IOrderService
         return MapOrder(order);
     }
 
-    public async Task<EcommerceOrder?> GetOrderEntityByIdAsync(Guid id)
+    public async Task<EcommerceOrder?> GetOrderEntityByIdAsync(Guid id, CancellationToken cancellationToken = default)
     {
-        var order = await _orderRepository.GetWithItemsAsync(id);
+        var order = await _orderRepository.GetWithItemsAsync(id, cancellationToken);
         if (order is null) return null;
-        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(id);
+        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(id, cancellationToken);
         if (orderWithTransactions is not null)
         {
             order.PaymentTransactions = orderWithTransactions.PaymentTransactions;
@@ -167,34 +180,34 @@ public class OrderService : IOrderService
         return order;
     }
 
-    public async Task<EcommerceOrderDto?> GetOrderByTokenAsync(string token)
+    public async Task<EcommerceOrderDto?> GetOrderByTokenAsync(string token, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
             return null;
         }
 
-        var order = await _orderRepository.GetByTokenAsync(token);
+        var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
         if (order is null) return null;
-        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id);
+        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
         return orderWithItems is null ? null : MapOrder(orderWithItems);
     }
 
-    public async Task<EcommerceOrder?> GetOrderEntityByTokenAsync(string token)
+    public async Task<EcommerceOrder?> GetOrderEntityByTokenAsync(string token, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(token))
         {
             return null;
         }
 
-        var order = await _orderRepository.GetByTokenAsync(token);
+        var order = await _orderRepository.GetByTokenAsync(token, cancellationToken);
         if (order is null) return null;
-        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id);
+        var orderWithItems = await _orderRepository.GetWithItemsAsync(order.Id, cancellationToken);
         if (orderWithItems is not null)
         {
             order.Items = orderWithItems.Items;
         }
-        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(order.Id);
+        var orderWithTransactions = await _orderRepository.GetWithTransactionsAsync(order.Id, cancellationToken);
         if (orderWithTransactions is not null)
         {
             order.PaymentTransactions = orderWithTransactions.PaymentTransactions;
@@ -207,10 +220,11 @@ public class OrderService : IOrderService
         int page,
         int pageSize,
         Guid? storeId = null,
-        FulfillmentMethod? fulfillmentMethod = null)
+        FulfillmentMethod? fulfillmentMethod = null,
+        CancellationToken cancellationToken = default)
     {
         var (items, totalCount) = await _orderRepository.GetOrdersPaginatedAsync(
-            status, page, pageSize, storeId);
+            status, page, pageSize, storeId, cancellationToken);
 
         if (fulfillmentMethod.HasValue)
         {
@@ -226,14 +240,14 @@ public class OrderService : IOrderService
         };
     }
 
-    public async Task<EcommerceOrderDto> UpdateOrderStatusAsync(Guid id, string newStatusValue, string? processedByUserId, Guid? storeId = null)
+    public async Task<EcommerceOrderDto> UpdateOrderStatusAsync(Guid id, string newStatusValue, string? processedByUserId, Guid? storeId = null, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
         Guid? parsedProcessedByUserId = processedByUserId != null && Guid.TryParse(processedByUserId, out var parsedUserId)
             ? parsedUserId
             : null;
 
-        var order = await _orderRepository.GetWithItemsAsync(id);
+        var order = await _orderRepository.GetWithItemsAsync(id, cancellationToken);
 
         if (order is null || (storeId.HasValue && order.StoreId != storeId.Value))
         {
@@ -249,96 +263,122 @@ public class OrderService : IOrderService
         var orderStoreId = order.StoreId;
         var stockMutated = false;
 
-        order.TransitionTo(newStatus);
-        order.SetProcessedBy(processedByUserId);
+        Dictionary<Guid, StoreInventory>? inventoryByProduct = null;
+
+        if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid)
+        {
+            if (orderStoreId is null)
+            {
+                throw new DomainValidationException("Order must be associated with a store to be paid.");
+            }
+
+            var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
+            var inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(orderStoreId.Value, productIds, cancellationToken);
+            inventoryByProduct = inventories.ToDictionary(i => i.ProductId);
+
+            foreach (var item in order.Items)
+            {
+                if (!inventoryByProduct.TryGetValue(item.ProductId, out var inventory) || inventory.Stock < item.Quantity)
+                {
+                    throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
+                }
+            }
+        }
 
         if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid)
         {
             stockMutated = true;
 
-            foreach (var item in order.Items)
+            var deductionStoreId = orderStoreId!.Value;
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
             {
-                var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId!.Value, item.ProductId);
-                if (inventory is null || inventory.Stock < item.Quantity)
+                order.TransitionTo(newStatus);
+                order.SetProcessedBy(processedByUserId);
+
+                foreach (var item in order.Items.OrderBy(i => i.ProductId))
                 {
-                    throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
-                }
-            }
-
-            foreach (var item in order.Items)
-            {
-                var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId) : null;
-                if (inventory != null)
-                {
-                    inventory.DeductStock(item.Quantity);
-                    _storeInventoryRepository.Update(inventory);
-                }
-            }
-
-            await _saleService.CreateSaleFromOrderAsync(order, processedByUserId);
-        }
-        else if (newStatus == EcommerceOrderStatus.Cancelled
-            && (oldStatus == EcommerceOrderStatus.Paid || oldStatus == EcommerceOrderStatus.Fulfilled))
-        {
-            stockMutated = true;
-
-            foreach (var item in order.Items)
-            {
-                var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId) : null;
-                if (inventory != null && orderStoreId.HasValue)
-                {
-                    inventory.RestoreStock(item.Quantity);
-                    _storeInventoryRepository.Update(inventory);
-
-                    await _stockMovementRepository.AddAsync(new StockMovement
+                    var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(deductionStoreId, item.ProductId, item.Quantity, ct);
+                    if (!deducted)
                     {
-                        Id = Guid.NewGuid(),
-                        ProductId = item.ProductId,
-                        StoreId = orderStoreId.Value,
-                        Quantity = item.Quantity,
-                        Type = MovementType.Inbound,
-                        CreatedAt = now,
-                        UserId = parsedProcessedByUserId,
-                        Notes = $"Order {order.OrderToken} cancelled"
-                    });
+                        throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
+                    }
+                }
+
+                await _saleService.CreateSaleFromOrderAsync(order, processedByUserId, ct);
+
+                return true;
+            }, cancellationToken);
+        }
+        else
+        {
+            order.TransitionTo(newStatus);
+            order.SetProcessedBy(processedByUserId);
+
+            if (newStatus == EcommerceOrderStatus.Cancelled
+                && (oldStatus == EcommerceOrderStatus.Paid || oldStatus == EcommerceOrderStatus.Fulfilled))
+            {
+                stockMutated = true;
+
+                foreach (var item in order.Items)
+                {
+                    var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId, cancellationToken) : null;
+                    if (inventory != null && orderStoreId.HasValue)
+                    {
+                        inventory.RestoreStock(item.Quantity);
+                        _storeInventoryRepository.Update(inventory);
+
+                        await _stockMovementRepository.AddAsync(new StockMovement
+                        {
+                            Id = Guid.NewGuid(),
+                            ProductId = item.ProductId,
+                            StoreId = orderStoreId.Value,
+                            Quantity = item.Quantity,
+                            Type = MovementType.Inbound,
+                            CreatedAt = now,
+                            UserId = parsedProcessedByUserId,
+                            Notes = $"Order {order.OrderToken} cancelled"
+                        }, cancellationToken);
+                    }
+                }
+
+                var sale = await _saleRepository.GetByExternalIdAsync(order.Id, cancellationToken);
+                if (sale is not null && sale.Status == SaleStatus.Completed)
+                {
+                    sale.Void();
+                    _saleRepository.Update(sale);
                 }
             }
 
-            var sale = await _saleRepository.GetByExternalIdAsync(order.Id);
-            if (sale is not null && sale.Status == SaleStatus.Completed)
-            {
-                sale.Void();
-                _saleRepository.Update(sale);
-            }
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
-
-        await _unitOfWork.SaveChangesAsync();
 
         if (stockMutated && orderStoreId.HasValue && orderStoreId.Value != Guid.Empty)
         {
-            await _stockVersionService.BumpAsync(orderStoreId.Value);
+            await _stockVersionService.BumpAsync(orderStoreId.Value, cancellationToken);
         }
+
+        await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
 
         return MapOrder(order);
     }
 
-    public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string paymentStatus)
+    public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string paymentStatus, CancellationToken cancellationToken = default)
     {
-        return await UpdatePaymentStatusAsync(orderId, null, paymentStatus);
+        return await UpdatePaymentStatusAsync(orderId, null, paymentStatus, cancellationToken);
     }
 
-    public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerReference, string paymentStatus)
+    public async Task<EcommerceOrderDto> UpdatePaymentStatusAsync(Guid orderId, string? providerReference, string paymentStatus, CancellationToken cancellationToken = default)
     {
         var now = DateTime.UtcNow;
 
-        var order = await _orderRepository.GetWithTransactionsAsync(orderId);
+        var order = await _orderRepository.GetWithTransactionsAsync(orderId, cancellationToken);
 
         if (order is null)
         {
             throw new OrderNotFoundException("Order not found.");
         }
 
-        var orderWithItems = await _orderRepository.GetWithItemsAsync(orderId);
+        var orderWithItems = await _orderRepository.GetWithItemsAsync(orderId, cancellationToken);
         if (orderWithItems is not null)
         {
             order.Items = orderWithItems.Items;
@@ -355,46 +395,53 @@ public class OrderService : IOrderService
         var wasPaid = order.Status == EcommerceOrderStatus.Paid;
         var stockMutated = false;
 
-        order.ApplyPaymentStatus(mappedPaymentStatus, now);
-
-        paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
-
         if (mappedPaymentStatus == PaymentStatus.Paid && !wasPaid)
         {
             stockMutated = true;
 
             var orderStoreId = order.StoreId;
-
-            foreach (var item in order.Items)
+            if (orderStoreId is null)
             {
-                var inventory = await _storeInventoryRepository
-                    .GetByStoreAndProductAsync(orderStoreId!.Value, item.ProductId);
-                if (inventory is null || inventory.Stock < item.Quantity)
-                {
-                    throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
-                }
+                throw new DomainValidationException("Order must be associated with a store to be paid.");
             }
 
-            foreach (var item in order.Items)
-            {
-                var inventory = orderStoreId.HasValue ? await _storeInventoryRepository
-                    .GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId) : null;
-                if (inventory != null && orderStoreId.HasValue)
-                {
-                    inventory.DeductStock(item.Quantity);
-                    _storeInventoryRepository.Update(inventory);
-                }
-            }
+            var deductionStoreId = orderStoreId!.Value;
 
-            await _saleService.CreateSaleFromOrderAsync(order, null);
+            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            {
+                order.ApplyPaymentStatus(mappedPaymentStatus, now);
+
+                paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
+
+                foreach (var item in order.Items.OrderBy(i => i.ProductId))
+                {
+                    var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(deductionStoreId, item.ProductId, item.Quantity, ct);
+                    if (!deducted)
+                    {
+                        throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
+                    }
+                }
+
+                await _saleService.CreateSaleFromOrderAsync(order, null, ct);
+
+                return true;
+            }, cancellationToken);
         }
+        else
+        {
+            order.ApplyPaymentStatus(mappedPaymentStatus, now);
 
-        await _unitOfWork.SaveChangesAsync();
+            paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
+
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
 
         if (stockMutated && order.StoreId.HasValue && order.StoreId.Value != Guid.Empty)
         {
-            await _stockVersionService.BumpAsync(order.StoreId.Value);
+            await _stockVersionService.BumpAsync(order.StoreId.Value, cancellationToken);
         }
+
+        await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
 
         return MapOrder(order);
     }

@@ -21,9 +21,9 @@ public class AuthService : IAuthService
         _refreshTokenService = refreshTokenService;
     }
 
-    public async Task<LoginResponse?> LoginAsync(LoginRequest request)
+    public async Task<LoginResponse?> LoginAsync(LoginRequest request, CancellationToken cancellationToken = default)
     {
-        var user = await _userRepository.GetByUsernameAsync(request.Username);
+        var user = await _userRepository.GetByUsernameAsync(request.Username, cancellationToken);
 
         if (user == null || !user.IsActive)
             return null;
@@ -33,7 +33,7 @@ public class AuthService : IAuthService
 
         var accessToken = _tokenGenerator.GenerateAccessToken(user.Id, user.Username, user.Role.ToString(), user.StoreId, user.FullName);
 
-        var issuedRefreshToken = await _refreshTokenService.IssueRefreshTokenAsync(user.Id, null);
+        var issuedRefreshToken = await _refreshTokenService.IssueRefreshTokenAsync(user.Id, null, cancellationToken);
 
         return new LoginResponse
         {

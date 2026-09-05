@@ -36,6 +36,9 @@ public class EcommerceCart
     public decimal Total { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
+    public uint Version { get; private set; }
+    public Guid? CustomerId { get; private set; }
+    public Customer? Customer { get; set; }
     public ICollection<EcommerceCartItem> Items { get; set; } = [];
 
     public void SetTotals(decimal subTotal, decimal taxTotal, decimal total, string? customerEmail, DateTime updatedAt)

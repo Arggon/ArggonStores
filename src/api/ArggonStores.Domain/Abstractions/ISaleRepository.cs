@@ -1,4 +1,5 @@
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 
 namespace ArggonStores.Domain.Abstractions;
 
@@ -10,6 +11,7 @@ public interface ISaleRepository : IRepository<Sale>
     Task<List<Sale>> GetByStorePaginatedAsync(Guid storeId, int page, int pageSize, CancellationToken cancellationToken = default);
     Task<Sale?> GetWithItemsAsync(Guid id, CancellationToken cancellationToken = default);
     Task<int> GetReceiptSequenceAsync(Guid storeId, CancellationToken cancellationToken = default);
-    Task<int> GetDailyReceiptCountAsync(Guid storeId, DateTime date, CancellationToken cancellationToken = default);
+    Task<int> GetDailyReceiptCountAsync(Guid storeId, DateTime fromUtc, DateTime toUtcExclusive, CancellationToken cancellationToken = default);
     Task<(int TotalSales, decimal TotalRevenue, decimal AverageTicket)> GetStatsForPeriodAsync(Guid? storeId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
+    Task<List<(PaymentMethod Method, int Count, decimal Revenue)>> GetStatsByPaymentMethodForPeriodAsync(Guid? storeId, DateTime from, DateTime to, CancellationToken cancellationToken = default);
 }

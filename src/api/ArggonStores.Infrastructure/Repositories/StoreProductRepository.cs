@@ -46,6 +46,27 @@ public class StoreProductRepository : Repository<StoreProduct>, IStoreProductRep
             _context.StoreProducts.Remove(storeProduct);
     }
 
+    public async Task<List<Guid>> GetActiveProductIdsAsync(Guid storeId, CancellationToken cancellationToken = default)
+    {
+        return await _context.StoreProducts
+            .AsNoTracking()
+            .Where(sp => sp.StoreId == storeId && sp.IsActive)
+            .Select(sp => sp.ProductId)
+            .ToListAsync(cancellationToken);
+    }
+
+    public async Task<List<StoreProduct>> GetByStoreAndProductIdsAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default)
+    {
+        if (productIds.Count == 0)
+            return [];
+
+        // Not AsNoTracking: callers (StoreProductService.SelectProductsAsync)
+        // mutate and call Update on the returned entities.
+        return await _context.StoreProducts
+            .Where(sp => sp.StoreId == storeId && productIds.Contains(sp.ProductId))
+            .ToListAsync(cancellationToken);
+    }
+
     public async Task<bool> ExistsAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default)
     {
         return await _context.StoreProducts

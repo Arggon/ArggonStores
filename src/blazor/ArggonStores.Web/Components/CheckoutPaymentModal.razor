@@ -1,7 +1,7 @@
 @if (Show)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
-        <div class="w-full @(Step == CheckoutModalStep.Card ? "max-w-2xl p-6 max-h-[90vh] overflow-y-auto" : "max-w-lg p-8") glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] animate-modal-in">
+        <div class="w-full max-w-lg p-8 glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] animate-modal-in">
 
             @if (Step == CheckoutModalStep.Method)
             {
@@ -80,36 +80,6 @@
                     Cancelar
                 </button>
             }
-
-            @if (Step == CheckoutModalStep.Card)
-            {
-                <div class="flex items-center justify-between mb-4">
-                    <h2 class="text-xl font-headline font-bold text-on-surface">Pago con Tarjeta</h2>
-                    <button type="button"
-                        class="p-2 rounded-full hover:bg-surface-container-high transition-colors"
-                        @onclick="OnCancelInternal">
-                        <span class="material-symbols-outlined text-on-surface-variant">close</span>
-                    </button>
-                </div>
-
-                <div class="text-center mb-4">
-                    <p class="text-sm text-on-surface-variant">Total a pagar</p>
-                    <p class="text-3xl font-headline font-black text-primary">@FormatMoney(Total)</p>
-                </div>
-
-                <MercadoPagoPaymentBrick
-                    Amount="@Total"
-                    MaxInstallments="12"
-                    OnPaymentSubmit="OnCardPaymentSubmit"
-                    OnError="OnCardPaymentError"
-                    OnBrickReady="OnBrickReady" />
-
-                <button type="button"
-                    class="w-full mt-4 text-on-surface-variant inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-transparent hover:bg-surface-container-high"
-                    @onclick="GoBack">
-                    Volver
-                </button>
-            }
         </div>
     </div>
 }
@@ -120,8 +90,7 @@
     public enum CheckoutModalStep
     {
         Method,
-        Cash,
-        Card
+        Cash
     }
 
     [Parameter]
@@ -134,19 +103,14 @@
     public bool CardPaymentEnabled { get; set; }
 
     [Parameter]
-    public EventCallback<decimal> OnComplete { get; set; }
+    public EventCallback<(decimal CashTendered, string PaymentMethod)> OnComplete { get; set; }
 
     [Parameter]
     public EventCallback OnCancel { get; set; }
 
+    /// <summary>The cashier chose the Tarjeta option; the card flow (CheckoutCardPayment) takes over.</summary>
     [Parameter]
-    public EventCallback<MercadoPagoPaymentBrick.PaymentSubmitResult> OnCardPaymentSubmit { get; set; }
-
-    [Parameter]
-    public EventCallback<string> OnCardPaymentError { get; set; }
-
-    [Parameter]
-    public EventCallback OnBrickReady { get; set; }
+    public EventCallback OnSelectCard { get; set; }
 
     [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
 
@@ -202,9 +166,9 @@
         shouldFocus = true;
     }
 
-    private void SelectCard()
+    private async Task SelectCard()
     {
-        Step = CheckoutModalStep.Card;
+        await OnSelectCard.InvokeAsync();
     }
 
     private void GoBack()
@@ -236,7 +200,7 @@
         {
             isSubmitting = true;
             errorMsg = null;
-            await OnComplete.InvokeAsync(CashTendered);
+            await OnComplete.InvokeAsync((CashTendered, "Cash"));
         }
         catch (Exception ex)
         {
@@ -252,8 +216,6 @@
     {
         await OnCancel.InvokeAsync();
     }
-
-    private static string FormatMoney(decimal value) => $"${value:N2}";
 
     protected override async Task OnInitializedAsync()
     {

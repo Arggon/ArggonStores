@@ -1,0 +1,338 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
+using ArggonStores.Shared.Store;
+using ArggonStores.Web.Models;
+using ArggonStores.Web.Services;
+using ArggonStores.Web.Services.Abstractions;
+
+namespace ArggonStores.Web.Pages;
+
+public partial class StoreSettings
+{
+    private const int ConflictStatusCode = 409;
+    private const int ValidationStatusCode = 400;
+
+    [Inject]
+    private IStoreSettingsService StoreSettingsService { get; set; } = default!;
+
+    [Inject]
+    private IDateTimeZoneService DateTimeZone { get; set; } = default!;
+
+    [Inject]
+    private IAuthState AuthState { get; set; } = default!;
+
+    [Inject]
+    private NavigationManager Navigation { get; set; } = default!;
+
+    [Inject]
+    private IJSRuntime JSRuntime { get; set; } = default!;
+
+    [Inject]
+    private ILogger<StoreSettings> Logger { get; set; } = default!;
+
+    private StoreSettingsDto? settings;
+    private bool saving;
+    private bool connectingOAuth;
+    private string? toastMessage;
+    private string toastType = "success";
+
+    private TimeZoneInfo? displayZone;
+    private string? selectedTimezone;
+
+    private bool mercadoPagoEnabled;
+    private bool showManualForm;
+    private string? manualAccessToken;
+    private string? manualPublicKey;
+    private string? manualMode;
+    private string? formError;
+    private readonly Dictionary<string, string> validationErrors = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadSettings();
+
+        var query = Navigation.ToAbsoluteUri(Navigation.Uri).Query;
+        if (query.Contains("oauth=success", StringComparison.OrdinalIgnoreCase))
+        {
+            toastMessage = "Cuenta de Mercado Pago conectada correctamente.";
+            toastType = "success";
+        }
+        else if (query.Contains("oauth=error", StringComparison.OrdinalIgnoreCase))
+        {
+            toastMessage = "No se pudo conectar la cuenta de Mercado Pago.";
+            toastType = "error";
+        }
+    }
+
+    private async Task LoadSettings()
+    {
+        try
+        {
+            var result = await StoreSettingsService.GetSettingsAsync();
+            if (!result.IsError && result.Data != null)
+            {
+                settings = result.Data;
+                mercadoPagoEnabled = settings.MercadoPagoEnabled ?? false;
+                manualMode = settings.MercadoPagoMode;
+                await InitializeTimezoneSelectionAsync();
+                formError = null;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load store settings");
+        }
+    }
+
+    /// <summary>
+    /// Pre-selects the stored timezone; when the store has none, proposes the
+    /// browser-detected zone if it is among the curated options (task 6.1).
+    /// </summary>
+    private async Task InitializeTimezoneSelectionAsync()
+    {
+        validationErrors.Remove(nameof(selectedTimezone));
+        selectedTimezone = TimezoneCatalog.ContainsId(settings!.Timezone) ? settings.Timezone : null;
+
+        if (selectedTimezone != null)
+        {
+            return;
+        }
+
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            var zone = await DateTimeZone.GetTargetZoneAsync(storeId);
+            displayZone = zone;
+
+            // With no store override, the fallback chain resolves to the browser zone
+            // (or UTC); propose it only when it is an option in the curated list.
+            if (TimezoneCatalog.ContainsId(zone.Id))
+            {
+                selectedTimezone = zone.Id;
+            }
+        }
+        catch
+        {
+            // Deliberate swallow: timezone detection is best-effort (old browser, JS
+            // interop unavailable, unknown store id) — the form simply stays unconfigured
+            // and the user picks a zone manually. Nothing user-facing failed.
+        }
+    }
+
+    private void OnTimezoneChanged(ChangeEventArgs e)
+    {
+        selectedTimezone = e.Value?.ToString();
+        validationErrors.Remove(nameof(selectedTimezone));
+    }
+
+    private void ToggleRequireIndependentApprover()
+    {
+        if (settings != null)
+        {
+            settings = settings with { RequireIndependentApprover = !settings.RequireIndependentApprover };
+        }
+    }
+
+    private void ToggleMercadoPagoEnabled()
+    {
+        mercadoPagoEnabled = !mercadoPagoEnabled;
+        formError = null;
+    }
+
+    private void ToggleManualForm()
+    {
+        showManualForm = !showManualForm;
+        validationErrors.Clear();
+        formError = null;
+    }
+
+    private void OnManualAccessTokenChanged(string value) => manualAccessToken = value;
+
+    private void OnManualPublicKeyChanged(string value) => manualPublicKey = value;
+
+    private void OnManualModeChanged(ChangeEventArgs e) => manualMode = e.Value?.ToString();
+
+    private async Task ConnectMercadoPagoAccountAsync()
+    {
+        if (connectingOAuth)
+        {
+            return;
+        }
+
+        connectingOAuth = true;
+        validationErrors.Clear();
+        try
+        {
+            var result = await StoreSettingsService.GetMercadoPagoAuthorizationUrlAsync();
+            if (!string.IsNullOrEmpty(result.AuthorizationUrl))
+            {
+                await JSRuntime.InvokeVoidAsync("window.open", result.AuthorizationUrl, "_blank", "noopener,noreferrer");
+            }
+            else
+            {
+                toastMessage = "No se pudo generar el enlace de autorización.";
+                toastType = "error";
+            }
+        }
+        catch (Exception ex)
+        {
+            toastMessage = ex.Message;
+            toastType = "error";
+        }
+        finally
+        {
+            connectingOAuth = false;
+        }
+    }
+
+    private async Task Save()
+    {
+        if (settings == null)
+        {
+            return;
+        }
+
+        if (!Validate())
+        {
+            toastMessage = "Corrige los errores antes de guardar.";
+            toastType = "error";
+            return;
+        }
+
+        try
+        {
+            saving = true;
+            var request = new UpdateStoreSettingsRequest
+            {
+                RequireIndependentApprover = settings.RequireIndependentApprover,
+                Timezone = string.IsNullOrWhiteSpace(selectedTimezone) ? null : selectedTimezone!.Trim(),
+                MercadoPagoEnabled = mercadoPagoEnabled,
+                MercadoPagoAccessToken = manualAccessToken,
+                MercadoPagoPublicKey = manualPublicKey,
+                MercadoPagoMode = string.IsNullOrWhiteSpace(manualMode) ? null : manualMode
+            };
+
+            await StoreSettingsService.UpdateSettingsAsync(request);
+            toastMessage = "Configuración guardada";
+            toastType = "success";
+            ClearManualForm();
+            await LoadSettings();
+        }
+        catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode)
+        {
+            // Server-side validation (e.g. invalid timezone): mirror the panel's
+            // inline field-error pattern plus the error toast.
+            var message = ExtractValidationError(ex, "timezone") ?? ex.Message;
+            validationErrors[nameof(selectedTimezone)] = message;
+            toastMessage = message;
+            toastType = "error";
+        }
+        catch (ApiException ex) when (ex.StatusCode == ConflictStatusCode)
+        {
+            toastMessage = ex.Message;
+            toastType = "error";
+            ClearManualForm();
+            await LoadSettings();
+        }
+        catch (Exception ex)
+        {
+            toastMessage = ex.Message;
+            toastType = "error";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private bool Validate()
+    {
+        validationErrors.Clear();
+        formError = null;
+
+        var hasAccessToken = !string.IsNullOrWhiteSpace(manualAccessToken);
+        var hasPublicKey = !string.IsNullOrWhiteSpace(manualPublicKey);
+
+        if (hasAccessToken || hasPublicKey)
+        {
+            if (!hasAccessToken)
+            {
+                validationErrors[nameof(manualAccessToken)] = "El Access Token es obligatorio para guardar credenciales manuales.";
+            }
+
+            if (!hasPublicKey)
+            {
+                validationErrors[nameof(manualPublicKey)] = "La Public Key es obligatoria para guardar credenciales manuales.";
+            }
+
+            if (!string.IsNullOrWhiteSpace(manualMode) && manualMode != "sandbox" && manualMode != "prod")
+            {
+                validationErrors[nameof(manualMode)] = "El modo debe ser sandbox o prod.";
+            }
+        }
+
+        var configuringCredentials = settings!.MercadoPagoConfigured || (hasAccessToken && hasPublicKey);
+        if (mercadoPagoEnabled && !configuringCredentials)
+        {
+            formError = "Para habilitar Mercado Pago primero conectá una cuenta o ingresá las credenciales manuales.";
+            return false;
+        }
+
+        return validationErrors.Count == 0;
+    }
+
+    private string? GetFieldError(string field)
+    {
+        return validationErrors.TryGetValue(field, out var error) ? error : null;
+    }
+
+    private static string? ExtractValidationError(ApiException ex, string fieldFragment)
+    {
+        if (!ex.TryGetProblemDetails(out var problem))
+        {
+            return null;
+        }
+
+        if (problem!.Errors != null)
+        {
+            var match = problem.Errors.FirstOrDefault(kv =>
+                kv.Key.Contains(fieldFragment, StringComparison.OrdinalIgnoreCase));
+            if (match.Value.ValueKind == JsonValueKind.Array && match.Value.GetArrayLength() > 0)
+            {
+                var first = match.Value[0];
+                if (first.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(first.GetString()))
+                {
+                    return first.GetString();
+                }
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(problem.Detail) ? null : problem.Detail;
+    }
+
+    private string FormatUpdatedAt(DateTime updatedAt)
+        => DateTimeZone.Format(ToUtc(updatedAt), DateTimeFormats.General, displayZone);
+
+    private static DateTimeOffset ToUtc(DateTime value) => value.Kind switch
+    {
+        DateTimeKind.Local => new DateTimeOffset(value.ToUniversalTime()),
+        DateTimeKind.Utc => new DateTimeOffset(value, TimeSpan.Zero),
+        _ => new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc)),
+    };
+
+    private void ClearManualForm()
+    {
+        manualAccessToken = null;
+        manualPublicKey = null;
+        validationErrors.Clear();
+        formError = null;
+        showManualForm = false;
+    }
+
+    private void ClearToast()
+    {
+        toastMessage = null;
+    }
+}

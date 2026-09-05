@@ -8,6 +8,8 @@ using ArggonStores.Shared;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
@@ -16,8 +18,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class CardPaymentTests : IAsyncLifetime
+public class CardPaymentTests : IClassFixture<PostgreSqlDatabaseFixture<CardPaymentTests>>, IAsyncLifetime
 {
+    private readonly PostgreSqlDatabaseFixture<CardPaymentTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
@@ -30,8 +33,10 @@ public class CardPaymentTests : IAsyncLifetime
     private static readonly Guid ProductId = Guid.Parse("11111111-1111-1111-1111-111111111111");
     private static readonly Guid CashierUserId = Guid.Parse("33333333-3333-3333-3333-333333333333");
 
-    public CardPaymentTests()
+    public CardPaymentTests(PostgreSqlDatabaseFixture<CardPaymentTests> fixture)
     {
+        _fixture = fixture;
+
         var approvedPaymentResponse = JsonSerializer.Serialize(new
         {
             id = 12345678L,
@@ -39,31 +44,20 @@ public class CardPaymentTests : IAsyncLifetime
             status_detail = "accredited"
         });
 
-        _factory = new WebApplicationFactory<Program>()
+        _factory = new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
-
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
                         ["PosSettings:MercadoPago:AccessToken"] = "TEST_ACCESS_TOKEN",
-                        ["PosSettings:MercadoPago:PublicKey"] = "TEST_PUBLIC_KEY",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
+                        ["PosSettings:MercadoPago:PublicKey"] = "TEST_PUBLIC_KEY"
                     });
                 });
 
                 builder.ConfigureServices(services =>
                 {
-                    var dbName = $"CardPaymentTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-
                     services.AddSingleton(_ => new MercadoPago.Client.Payment.PaymentClient(
                         new StubMercadoPagoPaymentHttpClient(approvedPaymentResponse)));
                 });
@@ -74,10 +68,10 @@ public class CardPaymentTests : IAsyncLifetime
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         await SeedTestDataAsync(context);
+        await SeedStoreCredentialsAsync();
 
         var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest
         {
@@ -130,7 +124,7 @@ public class CardPaymentTests : IAsyncLifetime
         Assert.Equal(12345678L, result.PaymentId);
         Assert.Equal("accredited", result.StatusDetail);
         Assert.Null(result.ErrorMessage);
-        Assert.Equal("card", result.Sale.PaymentMethod);
+        Assert.Equal("Card", result.Sale.PaymentMethod);
     }
 
     [Fact]
@@ -187,10 +181,10 @@ public class CardPaymentTests : IAsyncLifetime
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
 
-        var result = await response.Content.ReadFromJsonAsync<CardPaymentResponse>(JsonOptions);
-        Assert.NotNull(result);
-        Assert.False(result.Success);
-        Assert.Equal("At least one item is required.", result.ErrorMessage);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.True(root.TryGetProperty("errors", out var errors));
+        Assert.True(errors.TryGetProperty("items", out _), "ModelState errors must mention the Items field");
     }
 
     [Fact]
@@ -275,7 +269,7 @@ public class CardPaymentTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task CardPayment_WithInactiveProduct_Returns400()
+    public async Task CardPayment_WithInactiveProduct_Returns422()
     {
         Guid inactiveProductId;
         using (var scope = _factory.Services.CreateScope())
@@ -306,10 +300,12 @@ public class CardPaymentTests : IAsyncLifetime
 
         var response = await _client.PostAsJsonAsync("/api/sales/card-payment", request);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        var body = await response.Content.ReadFromJsonAsync<CardPaymentResponse>(JsonOptions);
-        Assert.NotNull(body);
-        Assert.False(body.Success);
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, response.StatusCode);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.Equal(422, root.GetProperty("status").GetInt32());
+        Assert.Equal("Product not found.", root.GetProperty("detail").GetString());
     }
 
     [Fact]
@@ -345,12 +341,8 @@ public class CardPaymentTests : IAsyncLifetime
 
         var response = await _client.PostAsJsonAsync("/api/sales/card-payment", request);
 
-        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-        var result = await response.Content.ReadFromJsonAsync<CardPaymentResponse>(JsonOptions);
-        Assert.NotNull(result);
-        Assert.False(result.Success);
-        Assert.Contains("Insufficient stock", result.ErrorMessage, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Contains("Insufficient stock", await response.Content.ReadAsStringAsync(), StringComparison.OrdinalIgnoreCase);
     }
 
     private static async Task SeedTestDataAsync(PosDbContext context)
@@ -392,6 +384,29 @@ public class CardPaymentTests : IAsyncLifetime
         };
         await context.Users.AddAsync(cashier);
 
+        await context.SaveChangesAsync();
+    }
+
+    private async Task SeedStoreCredentialsAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
+        var encryptedToken = await protector.EncryptAsync("TEST_ACCESS_TOKEN");
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateMercadoPagoCredentials(
+            enabled: true,
+            accessTokenEncrypted: encryptedToken,
+            publicKey: "TEST_PUBLIC_KEY",
+            webhookSecretEncrypted: null,
+            mode: "prod",
+            collectorId: null,
+            userId: null,
+            refreshTokenEncrypted: null,
+            authorizedAt: DateTime.UtcNow);
+
+        context.StoreSettings.Add(settings);
         await context.SaveChangesAsync();
     }
 

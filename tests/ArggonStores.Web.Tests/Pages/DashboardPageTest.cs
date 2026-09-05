@@ -1,15 +1,39 @@
+using System.Globalization;
 using ArggonStores.Web.Pages;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
-public class DashboardPageTest : TestContext
+public class DashboardPageTest : BunitContext
 {
+    private static readonly TimeZoneInfo BuenosAires =
+        TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
+
+    private const string FormattedBuenosAires = "08/01/2026 00:00";
+    private static readonly DateTimeOffset MovementCreatedAtUtc =
+        new(2026, 8, 1, 3, 0, 0, TimeSpan.Zero);
+
     private readonly Mock<IDashboardService> _dashboardService;
+    private readonly Mock<IAuthState> _authState = new();
+    private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
+    private readonly Guid _storeId = Guid.NewGuid();
 
     public DashboardPageTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
+
+        _authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
+        Services.AddSingleton(_authState.Object);
+        Services.AddSingleton(_dateTimeZoneService.Object);
+
+        _dateTimeZoneService
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuenosAires);
+        _dateTimeZoneService
+            .Setup(s => s.Format(It.IsAny<DateTimeOffset>(), It.IsAny<string?>(), It.IsAny<TimeZoneInfo>()))
+            .Returns<DateTimeOffset, string?, TimeZoneInfo?>((utc, format, zone) =>
+                (zone is null ? utc : TimeZoneInfo.ConvertTime(utc, zone))
+                    .ToString(format ?? DateTimeFormats.General, CultureInfo.InvariantCulture));
 
         _dashboardService = new Mock<IDashboardService>();
         Services.AddSingleton(_dashboardService.Object);
@@ -28,7 +52,7 @@ public class DashboardPageTest : TestContext
         },
         RecentMovements = new List<RecentMovementDto>
         {
-            new() { ProductName = "Plátanos", Type = "Inbound", Quantity = 20, UserName = "gerente", CreatedAt = DateTimeOffset.Now },
+            new() { ProductName = "Plátanos", Type = "Inbound", Quantity = 20, UserName = "gerente", CreatedAt = MovementCreatedAtUtc },
         },
         StockByCategory = new List<CategoryStockDto>
         {
@@ -38,13 +62,44 @@ public class DashboardPageTest : TestContext
     };
 
     [Fact]
+    public void ResolvesTargetZone_WithCurrentStoreId()
+    {
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(MakeStats(), false, false, null, false));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
+
+        _dateTimeZoneService.Verify(
+            s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public void MovementsTable_RendersConvertedFormattedTimestamp_NotRawUtc()
+    {
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(MakeStats(), false, false, null, false));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains(FormattedBuenosAires, cut.Markup));
+
+        Assert.DoesNotContain("08/01/2026 03:00", cut.Markup);
+        Assert.DoesNotContain("+00:00", cut.Markup);
+    }
+
+    [Fact]
     public void Renders_MetricsFromMockedService()
     {
         _dashboardService
-            .Setup(s => s.GetStatsAsync())
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<DashboardStatsResponse>(MakeStats(), false, false, null, false));
 
-        var cut = RenderComponent<Dashboard>();
+        var cut = Render<Dashboard>();
 
         cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
 
@@ -62,13 +117,33 @@ public class DashboardPageTest : TestContext
     }
 
     [Fact]
+    public void RestockLinks_CarryProductIdInHref()
+    {
+        var stats = MakeStats();
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null, false));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Reabastecer", cut.Markup));
+
+        var links = cut.FindAll("a").Where(a => a.TextContent.Trim() == "Reabastecer").ToList();
+        Assert.Equal(stats.CriticalStockAlerts.Count, links.Count);
+        for (var i = 0; i < links.Count; i++)
+        {
+            Assert.Equal($"/inventory/products?productId={stats.CriticalStockAlerts[i].ProductId}", links[i].GetAttribute("href"));
+        }
+    }
+
+    [Fact]
     public void NoData_ShowsLoadingState()
     {
         _dashboardService
-            .Setup(s => s.GetStatsAsync())
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(QueryResult<DashboardStatsResponse>.Loading());
 
-        var cut = RenderComponent<Dashboard>();
+        var cut = Render<Dashboard>();
 
         Assert.Contains("animate-spin", cut.Markup);
         Assert.DoesNotContain("Total SKU", cut.Markup);
@@ -78,10 +153,10 @@ public class DashboardPageTest : TestContext
     public void ServiceError_RendersWithoutError_AndShowsLoadingState()
     {
         _dashboardService
-            .Setup(s => s.GetStatsAsync())
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ThrowsAsync(new Exception("DB error"));
 
-        var cut = RenderComponent<Dashboard>();
+        var cut = Render<Dashboard>();
 
         Assert.Contains("animate-spin", cut.Markup);
         Assert.DoesNotContain("Total SKU", cut.Markup);
@@ -91,10 +166,10 @@ public class DashboardPageTest : TestContext
     public void EmptyStats_ShowsEmptyPlaceholders()
     {
         _dashboardService
-            .Setup(s => s.GetStatsAsync())
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<DashboardStatsResponse>(new DashboardStatsResponse(), false, false, null, false));
 
-        var cut = RenderComponent<Dashboard>();
+        var cut = Render<Dashboard>();
 
         cut.WaitForAssertion(() => Assert.Contains("No hay alertas críticas", cut.Markup));
         Assert.Contains("No hay movimientos recientes", cut.Markup);

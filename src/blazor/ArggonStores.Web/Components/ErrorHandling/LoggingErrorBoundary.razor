@@ -1,0 +1,20 @@
+@namespace ArggonStores.Web.Components.ErrorHandling
+@inherits Microsoft.AspNetCore.Components.Web.ErrorBoundary
+@inject ILogger<LoggingErrorBoundary> Logger
+
+@if (CurrentException is null)
+{
+    @ChildContent
+}
+else
+{
+    @ErrorContent(CurrentException)
+}
+
+@code {
+    protected override Task OnErrorAsync(Exception exception)
+    {
+        Logger.LogError(exception, "Unhandled component error captured by the POS error boundary.");
+        return Task.CompletedTask;
+    }
+}

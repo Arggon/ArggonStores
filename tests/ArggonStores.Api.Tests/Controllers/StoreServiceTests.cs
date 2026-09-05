@@ -5,52 +5,31 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Auth;
 using ArggonStores.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
-using ArggonStores.Domain.Abstractions;
 using ArggonStores.Infrastructure.Repositories;
-using Microsoft.Extensions.DependencyInjection;
+using ArggonStores.Tests.Common;
+using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class StoreServiceTests
+public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreServiceTests>>
 {
-    private readonly IServiceProvider _services;
+    private readonly PostgreSqlDatabaseFixture<StoreServiceTests> _fixture;
 
-    public StoreServiceTests()
+    public StoreServiceTests(PostgreSqlDatabaseFixture<StoreServiceTests> fixture)
     {
-        var services = new ServiceCollection();
-        var databaseName = $"StoreServiceTests_{Guid.NewGuid()}";
-        services.AddDbContext<PosDbContext>(options =>
-            options.UseInMemoryDatabase(databaseName));
-        services.AddScoped<IStoreRepository, StoreRepository>();
-        services.AddScoped<IUserRepository, UserRepository>();
-        services.AddScoped<IProductRepository, ProductRepository>();
-        services.AddScoped<ICategoryRepository, CategoryRepository>();
-        services.AddScoped<ISaleRepository, SaleRepository>();
-        services.AddScoped<IOrderRepository, OrderRepository>();
-        services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
-        services.AddScoped<IStockMovementRepository, StockMovementRepository>();
-        services.AddScoped<ICartRepository, CartRepository>();
-        services.AddScoped<IStoreProductRepository, StoreProductRepository>();
-        services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
-        services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
-        services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
-        services.AddScoped<IUnitOfWork, UnitOfWork>();
-        services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
-        services.AddScoped<IPasswordHasher, BcryptPasswordHasher>();
-        services.AddScoped<StoreService>();
-        services.AddScoped<StoreProductService>();
-        _services = services.BuildServiceProvider();
+        _fixture = fixture;
     }
+
+    private static StoreService CreateService(PosDbContext context)
+        => new(new StoreRepository(context), new UserRepository(context), new StoreSettingsRepository(context), new UnitOfWork(context), new BcryptPasswordHasher());
 
     [Fact]
     public async Task GetAll_ReturnsEmptyList_WhenNoStores()
     {
-        using var scope = _services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        using var context = _fixture.CreateContext();
 
-        var service = scope.ServiceProvider.GetRequiredService<StoreService>();
+        var service = CreateService(context);
         var result = await service.GetAllAsync();
 
         Assert.Empty(result);
@@ -59,11 +38,10 @@ public class StoreServiceTests
     [Fact]
     public async Task CreateStore_Success()
     {
-        using var scope = _services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        using var context = _fixture.CreateContext();
 
-        var service = scope.ServiceProvider.GetRequiredService<StoreService>();
+        var service = CreateService(context);
         var dto = new CreateStoreDto
         {
             Name = "Test Store",
@@ -81,11 +59,10 @@ public class StoreServiceTests
     [Fact]
     public async Task CreateStore_ThrowsException_WhenDuplicateSubdomain()
     {
-        using var scope = _services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        using var context = _fixture.CreateContext();
 
-        var service = scope.ServiceProvider.GetRequiredService<StoreService>();
+        var service = CreateService(context);
         var dto = new CreateStoreDto
         {
             Name = "Test Store",
@@ -101,11 +78,10 @@ public class StoreServiceTests
     [Fact]
     public async Task CreateStore_WithOwnerCredentials_CreatesOwnerUserWithHashedPassword()
     {
-        using var scope = _services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        using var context = _fixture.CreateContext();
 
-        var service = scope.ServiceProvider.GetRequiredService<StoreService>();
+        var service = CreateService(context);
         var dto = new CreateStoreDto
         {
             Name = "Tenant Store",
@@ -126,9 +102,8 @@ public class StoreServiceTests
     [Fact]
     public async Task CreateStore_WithExistingOwnerUsername_ThrowsException()
     {
-        using var scope = _services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        using var context = _fixture.CreateContext();
 
         context.Users.Add(new User
         {
@@ -142,7 +117,7 @@ public class StoreServiceTests
         });
         await context.SaveChangesAsync();
 
-        var service = scope.ServiceProvider.GetRequiredService<StoreService>();
+        var service = CreateService(context);
         var dto = new CreateStoreDto
         {
             Name = "Tenant Store",

@@ -27,10 +27,10 @@ public class PaymentServiceUnitTests
         gateway = new Mock<IMercadoPagoGateway>();
 
         gateway
-            .Setup(g => g.CreatePreferenceAsync(It.IsAny<MercadoPagoPreferenceRequest>()))
+            .Setup(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MercadoPagoPreferenceResult { InitPoint = InitPoint, PreferenceId = PreferenceId });
         gateway
-            .Setup(g => g.ProcessCardPaymentAsync(It.IsAny<MercadoPagoCardPaymentRequest>()))
+            .Setup(g => g.ProcessCardPaymentAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoCardPaymentRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MercadoPagoCardPaymentResult());
 
         return new PaymentService(
@@ -142,7 +142,7 @@ public class PaymentServiceUnitTests
 
         await service.CreatePaymentPreferenceAsync(OrderId, order);
 
-        gateway.Verify(g => g.CreatePreferenceAsync(It.Is<MercadoPagoPreferenceRequest>(r =>
+        gateway.Verify(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.Is<MercadoPagoPreferenceRequest>(r =>
             r.ExternalReference == OrderId.ToString() &&
             r.Items.Count == 1 &&
             r.Items[0].ExternalId == "1234567890" &&
@@ -161,7 +161,7 @@ public class PaymentServiceUnitTests
         var service = CreateService(out _, out _, out _, out _);
 
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
-            service.CreatePosPaymentPreferenceAsync(amount, "sale-1", Guid.NewGuid()));
+            service.CreatePosPaymentPreferenceAsync(StoreId, amount, "sale-1", Guid.NewGuid()));
         Assert.Equal("Amount must be greater than zero.", ex.Message);
     }
 
@@ -175,10 +175,10 @@ public class PaymentServiceUnitTests
             .Setup(r => r.GetByIdAsync(userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync((User?)null);
 
-        var result = await service.CreatePosPaymentPreferenceAsync(150.75m, "sale-1", userId);
+        var result = await service.CreatePosPaymentPreferenceAsync(StoreId, 150.75m, "sale-1", userId);
 
         Assert.Equal(InitPoint, result.InitPoint);
-        gateway.Verify(g => g.CreatePreferenceAsync(It.Is<MercadoPagoPreferenceRequest>(r =>
+        gateway.Verify(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.Is<MercadoPagoPreferenceRequest>(r =>
             r.PayerFirstName == "Cliente" &&
             r.PayerSurname == "POS" &&
             r.ExternalReference == "sale-1" &&
@@ -196,9 +196,9 @@ public class PaymentServiceUnitTests
             .Setup(r => r.GetByIdAsync(userId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new User { Id = userId, FullName = "Juan Perez Lopez" });
 
-        await service.CreatePosPaymentPreferenceAsync(100m, "sale-2", userId);
+        await service.CreatePosPaymentPreferenceAsync(StoreId, 100m, "sale-2", userId);
 
-        gateway.Verify(g => g.CreatePreferenceAsync(It.Is<MercadoPagoPreferenceRequest>(r =>
+        gateway.Verify(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.Is<MercadoPagoPreferenceRequest>(r =>
             r.PayerFirstName == "Juan" &&
             r.PayerSurname == "Perez Lopez")), Times.Once);
     }
@@ -210,11 +210,11 @@ public class PaymentServiceUnitTests
 
         MercadoPagoPreferenceRequest? captured = null;
         gateway
-            .Setup(g => g.CreatePreferenceAsync(It.IsAny<MercadoPagoPreferenceRequest>()))
-            .Callback<MercadoPagoPreferenceRequest>(r => captured = r)
+            .Setup(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoPreferenceRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, MercadoPagoPreferenceRequest, CancellationToken>((_, r, _) => captured = r)
             .ReturnsAsync(new MercadoPagoPreferenceResult { InitPoint = InitPoint, PreferenceId = PreferenceId });
 
-        await service.CreatePosPaymentPreferenceAsync(80m, "   ", Guid.NewGuid());
+        await service.CreatePosPaymentPreferenceAsync(StoreId, 80m, "   ", Guid.NewGuid());
 
         Assert.NotNull(captured);
         Assert.False(string.IsNullOrWhiteSpace(captured.ExternalReference));
@@ -229,10 +229,10 @@ public class PaymentServiceUnitTests
         var service = CreateService(out _, out _, out _, out var gateway);
 
         gateway
-            .Setup(g => g.ProcessCardPaymentAsync(It.IsAny<MercadoPagoCardPaymentRequest>()))
+            .Setup(g => g.ProcessCardPaymentAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoCardPaymentRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MercadoPagoCardPaymentResult { Success = true, PaymentId = 42, StatusDetail = "approved", ErrorMessage = null });
 
-        var result = await service.ProcessCardPaymentAsync("tok_123", "visa", 3, null, "buyer@example.com", 99.90m, "sale-ref");
+        var result = await service.ProcessCardPaymentAsync(StoreId, "tok_123", "visa", 3, null, "buyer@example.com", 99.90m, "sale-ref");
 
         Assert.True(result.Success);
         Assert.Equal(42, result.PaymentId);
@@ -246,10 +246,10 @@ public class PaymentServiceUnitTests
         var service = CreateService(out _, out _, out _, out var gateway);
 
         gateway
-            .Setup(g => g.ProcessCardPaymentAsync(It.IsAny<MercadoPagoCardPaymentRequest>()))
+            .Setup(g => g.ProcessCardPaymentAsync(It.IsAny<Guid>(), It.IsAny<MercadoPagoCardPaymentRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new MercadoPagoCardPaymentResult { Success = false, PaymentId = null, StatusDetail = null, ErrorMessage = "insufficient funds" });
 
-        var result = await service.ProcessCardPaymentAsync("tok_999", "master", 1, null, "buyer@example.com", 50m, "sale-ref");
+        var result = await service.ProcessCardPaymentAsync(StoreId, "tok_999", "master", 1, null, "buyer@example.com", 50m, "sale-ref");
 
         Assert.False(result.Success);
         Assert.Null(result.PaymentId);
@@ -262,9 +262,9 @@ public class PaymentServiceUnitTests
     {
         var service = CreateService(out _, out _, out _, out var gateway);
 
-        await service.ProcessCardPaymentAsync("tok_abc", "amex", 6, "issuer-1", "buyer@example.com", 250m, "sale-ref-42");
+        await service.ProcessCardPaymentAsync(StoreId, "tok_abc", "amex", 6, "issuer-1", "buyer@example.com", 250m, "sale-ref-42");
 
-        gateway.Verify(g => g.ProcessCardPaymentAsync(It.Is<MercadoPagoCardPaymentRequest>(r =>
+        gateway.Verify(g => g.ProcessCardPaymentAsync(It.IsAny<Guid>(), It.Is<MercadoPagoCardPaymentRequest>(r =>
             r.Token == "tok_abc" &&
             r.PaymentMethodId == "amex" &&
             r.Installments == 6 &&

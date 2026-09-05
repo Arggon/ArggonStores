@@ -19,6 +19,14 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
             .FirstOrDefaultAsync(o => o.OrderToken == token, cancellationToken);
     }
 
+    public async Task<EcommerceOrder?> GetLatestUnclaimedByEmailAsync(string email, CancellationToken cancellationToken = default)
+    {
+        return await _context.EcommerceOrders
+            .Where(o => o.CustomerEmail == email && o.CustomerId == null)
+            .OrderByDescending(o => o.CreatedAt)
+            .FirstOrDefaultAsync(cancellationToken);
+    }
+
     public async Task<(List<EcommerceOrder> Items, int TotalCount)> GetOrdersPaginatedAsync(
         string? status, int page, int pageSize, Guid? storeId, CancellationToken cancellationToken = default)
     {
@@ -32,6 +40,27 @@ public class OrderRepository : Repository<EcommerceOrder>, IOrderRepository
 
         if (!string.IsNullOrWhiteSpace(status) && Enum.TryParse<EcommerceOrderStatus>(status, true, out var parsedStatus))
             query = query.Where(o => o.Status == parsedStatus);
+
+        var totalCount = await query.CountAsync(cancellationToken);
+
+        var items = await query
+            .OrderByDescending(o => o.CreatedAt)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync(cancellationToken);
+
+        return (items, totalCount);
+    }
+
+    public async Task<(List<EcommerceOrder> Items, int TotalCount)> GetByCustomerPaginatedAsync(
+        Guid customerId, int page, int pageSize, CancellationToken cancellationToken = default)
+    {
+        // Filtered, ordered and paged in the database (server-side pagination spec).
+        // Store identity is resolved separately via IStoreRepository (no Store navigation
+        // exists on EcommerceOrder, keeping the mapped model unchanged).
+        var query = _context.EcommerceOrders
+            .AsNoTracking()
+            .Where(o => o.CustomerId == customerId);
 
         var totalCount = await query.CountAsync(cancellationToken);
 

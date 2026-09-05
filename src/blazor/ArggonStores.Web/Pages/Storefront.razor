@@ -3,90 +3,22 @@
 @page "/marketplace/stores/{subdomain}"
 @layout Layouts.PublicLayout
 @implements IDisposable
-@inject IStoreService StoreService
-@inject IStorefrontService StorefrontService
-@inject NavigationManager NavigationManager
-@inject IJSRuntime JSRuntime
-@using ArggonStores.Web.Models
-@using System.Text.Json
+@using ArggonStores.Web.Components.Storefront
 @using ArggonStores.Web.Components.UI
 
 <PageTitle>Tienda - ArggonStores</PageTitle>
 
 @if (orderConfirmation != null || !string.IsNullOrEmpty(paymentReturnOrderId))
 {
-    <div id="page-storefront" class="min-h-screen bg-surface px-6 md:px-8 py-10 text-on-surface">
-        <div class="mx-auto max-w-3xl rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-8 shadow-[0_24px_60px_rgba(15,23,42,0.08)]">
-            <p class="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
-                @(returningFromPayment ? "Estado del Pedido" : "Pedido Creado")
-            </p>
-            <h1 class="mt-3 text-4xl font-headline font-extrabold">
-                @if (returningFromPayment && (paymentReturnStatus == "paid" || paymentReturnStatus == "success"))
-                {
-                    <span>Orden Pagada. ¡Gracias!</span>
-                }
-                else if (returningFromPayment && (paymentReturnStatus == "failed" || paymentReturnStatus == "failure"))
-                {
-                    <span>Pago Fallido.</span>
-                }
-                else
-                {
-                    <span>Tu pedido está en espera de pago.</span>
-                }
-            </h1>
-            <p class="mt-4 max-w-2xl text-on-surface-variant">
-                @if (returningFromPayment && (paymentReturnStatus == "paid" || paymentReturnStatus == "success"))
-                {
-                    <span>Tu pago ha sido procesado exitosamente y tu pedido está siendo preparado.</span>
-                }
-                else if (returningFromPayment && (paymentReturnStatus == "failed" || paymentReturnStatus == "failure"))
-                {
-                    <span>Hubo un problema procesando tu pago. Por favor intenta de nuevo.</span>
-                }
-                else
-                {
-                    <span>Puedes proceder al pago de tu pedido ahora mismo a través de Mercado Pago.</span>
-                }
-            </p>
-
-            <div class="mt-8 grid gap-4 rounded-3xl bg-surface p-6 md:grid-cols-2">
-                <div>
-                    <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pedido</p>
-                    <p class="mt-1 text-sm font-semibold">@(orderConfirmation?.Id.ToString().Substring(0, Math.Min(8, orderConfirmation.Id.ToString().Length)) ?? "")</p>
-                </div>
-                <div>
-                    <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Total</p>
-                    <p class="mt-1 text-sm font-semibold">@FormatMoney(orderConfirmation?.Total ?? 0)</p>
-                </div>
-                <div>
-                    <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Estado</p>
-                    <p class="mt-1 text-sm font-semibold">@orderConfirmation?.Status</p>
-                </div>
-                <div>
-                    <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pago</p>
-                    <p class="mt-1 text-sm font-semibold text-secondary">@orderConfirmation?.PaymentStatus</p>
-                </div>
-            </div>
-
-            @if (!string.IsNullOrEmpty(checkoutError))
-            {
-                <p class="mt-4 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@checkoutError</p>
-            }
-
-            <div class="mt-8 flex flex-col gap-4 sm:flex-row">
-                @if (orderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending")
-                {
-                    <button type="button" @onclick="HandlePayNow" disabled="@isRedirecting" class="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0">
-                        @(isRedirecting ? "Redirigiendo a Mercado Pago..." : "Pagar Ahora")
-                    </button>
-                }
-                
-                <button type="button" @onclick="ResetStore" class="rounded-full border border-outline-variant/40 bg-surface px-6 py-3 text-sm font-semibold transition-colors hover:bg-surface-container-low">
-                    Crear Otro Pedido
-                </button>
-            </div>
-        </div>
-    </div>
+    <StorefrontOrderConfirmation
+        Store="@store"
+        OrderConfirmation="@orderConfirmation"
+        ReturningFromPayment="@returningFromPayment"
+        PaymentReturnStatus="@paymentReturnStatus"
+        CheckoutError="@checkoutError"
+        IsRedirecting="@isRedirecting"
+        OnPayNow="HandlePayNow"
+        OnCreateAnother="ResetStore" />
 }
 else
 {
@@ -106,7 +38,7 @@ else
                             type="text"
                             value="@searchTerm"
                             @oninput="HandleSearchInput"
-                            placeholder="Buscar productos..."
+                            placeholder="Buscar productos..." data-testid="storefront-search"
                             class="flex-1 bg-transparent text-on-dark placeholder-on-dark/50 outline-none text-base"
                         />
                     </div>
@@ -162,7 +94,7 @@ else
                         {
                             @foreach (var product in products)
                             {
-                                <article class="group cursor-pointer rounded-[1.75rem] bg-surface-container-lowest p-8 shadow-[0_4px_24px_rgba(26,111,255,0.08)] transition-all duration-400 hover:-translate-y-1 hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)]" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                                <article data-testid="storefront-product-@product.Id" class="group cursor-pointer rounded-[1.75rem] bg-surface-container-lowest p-8 shadow-[0_4px_24px_rgba(26,111,255,0.08)] transition-all duration-400 hover:-translate-y-1 hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)]" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
                                     <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/5 text-4xl">
                                         @GetProductEmoji(product)
                                     </div>
@@ -172,7 +104,7 @@ else
                                         <span class="text-xl font-bold font-headline text-primary">@FormatMoney(product.Price)/@GetUnitLabel(product.UnitType)</span>
                                         @if (product.InStock)
                                         {
-                                            <button type="button" @onclick="() => AddToCart(product)" @onclick:stopPropagation class="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-300 hover:scale-105" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                                            <button type="button" data-testid="storefront-add-@product.Id" @onclick="() => CartState.AddItem(product)" @onclick:stopPropagation class="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-300 hover:scale-105" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
                                                 <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
                                                 Agregar
                                             </button>
@@ -196,26 +128,51 @@ else
                         <div class="flex items-center gap-3 border-b border-outline-variant pb-4 mb-4">
                             <span class="material-symbols-outlined text-on-surface">shopping_cart</span>
                             <h2 class="text-xl font-bold font-headline">Tu Carrito</h2>
-                            <span class="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-on-primary">@cartItems.Count</span>
+                            <span class="rounded-full bg-primary px-2.5 py-0.5 text-xs font-semibold text-on-primary">@CartState.Items.Count</span>
                         </div>
 
+                        @if (CustomerSession.IsAuthenticated)
+                        {
+                            <div data-testid="customer-session" class="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-surface px-4 py-3">
+                                <p class="text-sm text-on-surface">
+                                    <span class="material-symbols-outlined mr-1 align-[-0.2em] text-primary" style="font-size: 1.1rem;">person</span>
+                                    Hola, <span class="font-semibold">@CustomerFirstName</span>
+                                </p>
+                                @if (!string.IsNullOrEmpty(accountsBaseUrl))
+                                {
+                                    var host = accountsBaseUrl.TrimEnd('/');
+                                    <div class="flex items-center gap-3 text-xs font-medium">
+                                        <a data-testid="account-profile-link" href="@($"{host}/profile")" class="text-primary transition-colors duration-200 hover:text-primary-container">Mi perfil</a>
+                                        <a data-testid="account-orders-link" href="@($"{host}/orders")" class="text-primary transition-colors duration-200 hover:text-primary-container">Mis pedidos</a>
+                                    </div>
+                                }
+                            </div>
+                        }
+                        else if (!string.IsNullOrEmpty(accountsBaseUrl))
+                        {
+                            <div data-testid="customer-guest" class="mb-4 flex items-center justify-between rounded-2xl bg-surface px-4 py-3">
+                                <p class="text-sm text-on-surface-variant">Compra como invitado o</p>
+                                <a data-testid="customer-login-link" href="@(accountsBaseUrl.TrimEnd('/') + "/login")" class="text-xs font-semibold text-primary transition-colors duration-200 hover:text-primary-container">Inicia sesión</a>
+                            </div>
+                        }
+
                         <div class="mb-6 flex flex-col gap-4">
-                            @if (cartItems.Count == 0)
+                            @if (CartState.Items.Count == 0)
                             {
                                 <p class="rounded-2xl bg-surface px-4 py-5 text-sm text-on-surface-variant">
                                     Tu carrito está vacío. Agrega productos para comenzar un pedido.
                                 </p>
                             }
 
-                            @foreach (var item in cartItems)
+                            @foreach (var item in CartState.Items)
                             {
                                 <div class="flex items-center gap-3">
-                                    <span class="text-2xl">@GetProductEmoji(item.Product)</span>
+                                    <span class="text-2xl">@GetProductEmoji(item)</span>
                                     <div class="flex-1 min-w-0">
-                                        <p class="text-[0.9375rem] font-medium truncate">@item.Product.Name</p>
-                                        <p class="text-xs text-on-surface-variant">x@item.Quantity</p>
+                                        <p class="text-[0.9375rem] font-medium truncate">@item.ProductName</p>
+                                        <p class="text-xs text-on-surface-variant">x@(item.Quantity)</p>
                                     </div>
-                                    <span class="font-semibold font-headline text-on-surface">@FormatMoney(item.Product.Price * item.Quantity * (1 + item.Product.TaxRate))</span>
+                                    <span class="font-semibold font-headline text-on-surface">@FormatMoney(item.UnitPrice * item.Quantity * (1 + item.TaxRate))</span>
                                 </div>
                             }
                         </div>
@@ -223,15 +180,15 @@ else
                         <div class="mb-6 flex flex-col gap-3 border-t border-outline-variant pt-6">
                             <div class="flex items-center justify-between text-[0.9375rem]">
                                 <span class="text-on-surface-variant">Subtotal</span>
-                                <span>@FormatMoney(cartSubtotal)</span>
+                                <span>@FormatMoney(CartState.GetSubTotal())</span>
                             </div>
                             <div class="flex items-center justify-between text-[0.9375rem]">
                                 <span class="text-on-surface-variant">IVA 13%</span>
-                                <span>@FormatMoney(cartTax)</span>
+                                <span>@FormatMoney(CartState.GetTaxTotal())</span>
                             </div>
                             <div class="flex items-center justify-between border-t border-outline-variant pt-3 font-bold font-headline text-lg">
                                 <span>Total</span>
-                                <span>@FormatMoney(cartTotal)</span>
+                                <span>@FormatMoney(CartState.GetTotal())</span>
                             </div>
                         </div>
 
@@ -240,531 +197,94 @@ else
                             <p class="mb-4 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@checkoutError</p>
                         }
 
-                        <button type="button" @onclick="HandleCheckout" disabled="@(cartItems.Count == 0)" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-4 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(26,111,255,0.3)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
-                            Finalizar Compra
-                            <span class="material-symbols-outlined">arrow_forward</span>
-                        </button>
+                        @if (showCheckoutForm)
+                        {
+                            <div data-testid="checkout-form" class="flex flex-col gap-3">
+                                <h3 class="text-base font-bold font-headline text-on-surface">Datos del pedido</h3>
+
+                                <label class="flex flex-col gap-1">
+                                    <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Nombre</span>
+                                    <input data-testid="checkout-customer-name" type="text" value="@checkoutModel.CustomerName"
+                                           @oninput="e => checkoutModel.CustomerName = e.Value?.ToString() ?? string.Empty"
+                                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary" />
+                                </label>
+                                <label class="flex flex-col gap-1">
+                                    <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Email</span>
+                                    <input data-testid="checkout-customer-email" type="email" value="@checkoutModel.CustomerEmail"
+                                           @oninput="e => checkoutModel.CustomerEmail = e.Value?.ToString() ?? string.Empty"
+                                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary" />
+                                </label>
+                                <label class="flex flex-col gap-1">
+                                    <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Teléfono</span>
+                                    <input data-testid="checkout-customer-phone" type="tel" value="@checkoutModel.CustomerPhone"
+                                           @oninput="e => checkoutModel.CustomerPhone = e.Value?.ToString()"
+                                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary" />
+                                </label>
+
+                                @if (CustomerSession.IsAuthenticated)
+                                {
+                                    <AddressSelector CurrentAddress="@BuildCurrentAddressRequest()" OnAddressSelected="HandleAddressSelected" />
+                                }
+
+                                <div class="flex flex-col gap-1">
+                                    <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Entrega</span>
+                                    <select data-testid="checkout-fulfillment" value="@checkoutModel.FulfillmentMethod" @onchange="HandleFulfillmentChange"
+                                            class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary">
+                                        <option value="Delivery">Delivery</option>
+                                        <option value="Pickup">Retiro en tienda</option>
+                                    </select>
+                                </div>
+
+                                @if (checkoutModel.FulfillmentMethod == "Delivery")
+                                {
+                                    <label class="flex flex-col gap-1">
+                                        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Dirección</span>
+                                        <input data-testid="checkout-shipping-line1" type="text" value="@checkoutModel.ShippingAddressLine1"
+                                               @oninput="e => checkoutModel.ShippingAddressLine1 = e.Value?.ToString()"
+                                               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary" />
+                                    </label>
+                                    <input data-testid="checkout-shipping-line2" type="text" value="@checkoutModel.ShippingAddressLine2"
+                                           @oninput="e => checkoutModel.ShippingAddressLine2 = e.Value?.ToString()"
+                                           placeholder="Departamento, piso (opcional)"
+                                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                                    <div class="grid grid-cols-2 gap-2">
+                                        <input data-testid="checkout-shipping-city" type="text" value="@checkoutModel.City"
+                                               @oninput="e => checkoutModel.City = e.Value?.ToString()"
+                                               placeholder="Ciudad"
+                                               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                                        <input data-testid="checkout-shipping-state" type="text" value="@checkoutModel.StateOrProvince"
+                                               @oninput="e => checkoutModel.StateOrProvince = e.Value?.ToString()"
+                                               placeholder="Provincia"
+                                               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                                        <input data-testid="checkout-shipping-postal" type="text" value="@checkoutModel.PostalCode"
+                                               @oninput="e => checkoutModel.PostalCode = e.Value?.ToString()"
+                                               placeholder="Código postal"
+                                               class="col-span-2 rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                                    </div>
+                                }
+
+                                <button type="button" data-testid="checkout-confirm" @onclick="SubmitOrder" disabled="@(CartState.Items.Count == 0)"
+                                        class="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-3 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(26,111,255,0.3)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+                                        style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                                    Confirmar Pedido
+                                    <span class="material-symbols-outlined">check_circle</span>
+                                </button>
+                                <button type="button" @onclick="CancelCheckout"
+                                        class="rounded-2xl border border-outline-variant px-4 py-2 text-sm font-medium text-on-surface-variant transition-colors duration-200 hover:bg-surface-container-low">
+                                    Cancelar
+                                </button>
+                            </div>
+                        }
+                        else
+                        {
+                            <button type="button" @onclick="HandleCheckout" disabled="@(CartState.Items.Count == 0)" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-4 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(26,111,255,0.3)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                                Finalizar Compra
+                                <span class="material-symbols-outlined">arrow_forward</span>
+                            </button>
+                        }
                     </div>
                 </aside>
             </div>
         </div>
     </div>
-}
-
-@code {
-    [Parameter]
-    public string Subdomain { get; set; } = string.Empty;
-
-    private PublicStoreDto? store;
-    private List<StorefrontProductDto> products = new();
-    private bool isLoadingProducts = true;
-    
-    private List<StoreCartLine> cartItems = new();
-    private Guid? currentCartId;
-    
-    private bool isRedirecting = false;
-    private bool returningFromPayment = false;
-    private CreateOrderRequest checkoutModel = new() { FulfillmentMethod = "Delivery" };
-    
-    private EcommerceOrderDto? orderConfirmation;
-    private string? paymentPreferenceUrl;
-    private string? productsLoadError;
-
-    private decimal cartSubtotal => cartItems.Sum(i => i.Product.Price * i.Quantity);
-    private decimal cartTax => cartItems.Sum(i => (i.Product.Price * i.Quantity) * i.Product.TaxRate);
-    private decimal cartTotal => cartSubtotal + cartTax;
-
-    private string? paymentReturnOrderId;
-    private string? paymentReturnStatus;
-
-    protected override async Task OnInitializedAsync()
-    {
-        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
-        var query = uri.Query;
-        if (query.Contains("orderId="))
-        {
-            var start = query.IndexOf("orderId=") + 8;
-            var end = query.IndexOf("&", start);
-            paymentReturnOrderId = end == -1 ? query.Substring(start) : query.Substring(start, end - start);
-            paymentReturnOrderId = Uri.UnescapeDataString(paymentReturnOrderId);
-        }
-        if (query.Contains("paymentStatus="))
-        {
-            var start = query.IndexOf("paymentStatus=") + 14;
-            var end = query.IndexOf("&", start);
-            paymentReturnStatus = end == -1 ? query.Substring(start) : query.Substring(start, end - start);
-            paymentReturnStatus = Uri.UnescapeDataString(paymentReturnStatus);
-        }
-
-        if (query.Contains("orderId=") && query.Contains("paymentStatus="))
-        {
-            returningFromPayment = true;
-            try
-            {
-                if (Guid.TryParse(paymentReturnOrderId, out var orderId))
-                {
-                    var tokenKey = $"order_token_{orderId}";
-                    var savedToken = await JSRuntime.InvokeAsync<string>("localStorage.getItem", tokenKey);
-                    if (!string.IsNullOrEmpty(savedToken))
-                    {
-                        var orderResult = await StorefrontService.GetOrderStatusAsync(savedToken);
-                        if (orderResult.Data != null)
-                        {
-                            orderConfirmation = orderResult.Data;
-                            paymentReturnStatus = orderResult.Data.PaymentStatus?.ToLowerInvariant() ?? paymentReturnStatus;
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error fetching order status: {ex.Message}");
-            }
-        }
-
-        searchTimer = new System.Timers.Timer(500);
-        searchTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadProducts);
-        searchTimer.AutoReset = false;
-
-        await LoadProducts();
-        await RestoreCartFromStorage();
-    }
-
-    private async Task LoadProducts()
-    {
-        try
-        {
-            isLoadingProducts = true;
-            productsLoadError = null;
-            var storeResult = await StoreService.GetPublicStoreAsync(Subdomain);
-            if (storeResult.Data != null)
-            {
-                store = storeResult.Data;
-            }
-            var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize);
-            if (productResponse.Data != null)
-            {
-                products = productResponse.Data.Items.ToList();
-                totalPages = productResponse.Data.TotalPages;
-            }
-        }
-        catch
-        {
-            productsLoadError = "No se pudieron cargar los productos. Intenta de nuevo más tarde.";
-        }
-        finally
-        {
-            isLoadingProducts = false;
-        }
-    }
-
-    private void HandleSearchInput(ChangeEventArgs e)
-    {
-        searchTerm = e.Value?.ToString() ?? "";
-        currentPage = 1;
-        searchTimer?.Stop();
-        searchTimer?.Start();
-    }
-
-    private async Task RestoreCartFromStorage()
-    {
-        try
-        {
-            var stored = await JSRuntime.InvokeAsync<string?>("localStorageHelper.getItem", $"storefront_cart_{Subdomain}");
-            if (!string.IsNullOrEmpty(stored))
-            {
-                var data = JsonSerializer.Deserialize<StorefrontCartData>(stored);
-                if (data != null)
-                {
-                    foreach (var item in data.Items)
-                    {
-                        if (!Guid.TryParse(item.ProductId, out var productGuid))
-                            continue;
-                            
-                        var currentPageProduct = products.FirstOrDefault(p => p.Id == productGuid);
-                        cartItems.Add(new StoreCartLine
-                        {
-                            Product = new StorefrontProductDto
-                            {
-                                Id = productGuid,
-                                Name = item.ProductName ?? currentPageProduct?.Name ?? string.Empty,
-                                Barcode = item.Barcode ?? currentPageProduct?.Barcode ?? string.Empty,
-                                Price = item.UnitPrice ?? currentPageProduct?.Price ?? 0,
-                                TaxRate = item.TaxRate ?? currentPageProduct?.TaxRate ?? 0,
-                                UnitType = item.UnitType ?? currentPageProduct?.UnitType ?? "Unit",
-                                Description = currentPageProduct?.Description,
-                                CategoryName = currentPageProduct?.CategoryName,
-                                AvailableStock = currentPageProduct?.AvailableStock ?? 0,
-                                InStock = currentPageProduct?.InStock ?? true
-                            },
-                            Quantity = item.Quantity
-                        });
-                    }
-                }
-            }
-        }
-        catch
-        {
-        }
-    }
-
-    private void PersistCartToStorage()
-    {
-        if (string.IsNullOrEmpty(Subdomain)) return;
-
-        var storageKey = $"storefront_cart_{Subdomain}";
-        if (cartItems.Count == 0)
-        {
-            _ = JSRuntime.InvokeVoidAsync("localStorageHelper.removeItem", storageKey);
-            return;
-        }
-
-        var data = new StorefrontCartData
-        {
-            Items = cartItems.Select(i => new StorefrontCartItemData
-            {
-                ProductId = i.Product.Id.ToString(),
-                ProductName = i.Product.Name,
-                Barcode = i.Product.Barcode,
-                UnitPrice = i.Product.Price,
-                TaxRate = i.Product.TaxRate,
-                UnitType = i.Product.UnitType,
-                Quantity = i.Quantity
-            }).ToList()
-        };
-        _ = JSRuntime.InvokeVoidAsync("localStorageHelper.setItem", storageKey, JsonSerializer.Serialize(data));
-    }
-
-    private class StorefrontCartData
-    {
-        public List<StorefrontCartItemData> Items { get; set; } = new();
-    }
-
-    private class StorefrontCartItemData
-    {
-        public string ProductId { get; set; } = string.Empty;
-        public string? ProductName { get; set; }
-        public string? Barcode { get; set; }
-        public decimal? UnitPrice { get; set; }
-        public decimal? TaxRate { get; set; }
-        public string? UnitType { get; set; }
-        public decimal Quantity { get; set; }
-    }
-
-    private static string FormatMoney(decimal value) => $"${value:N2}";
-
-    private static string GetUnitLabel(string unitType) => unitType switch
-    {
-        "Weight" => "kg",
-        "Volume" => "lt",
-        _ => "und"
-    };
-
-    private static string GetProductEmoji(StorefrontProductDto product)
-    {
-        var name = product.Name.ToLowerInvariant();
-        var category = product.CategoryName?.ToLowerInvariant() ?? "";
-
-        if (name.Contains("manzana") || category.Contains("fruta")) return "🍎";
-        if (name.Contains("naranja")) return "🍊";
-        if (name.Contains("plátano") || name.Contains("banana")) return "🍌";
-        if (name.Contains("uva")) return "🍇";
-        if (name.Contains("fresa") || name.Contains("frutilla")) return "🍓";
-        if (name.Contains("sandía")) return "🍉";
-        if (name.Contains("melón")) return "🍈";
-        if (name.Contains("pera")) return "🍐";
-        if (name.Contains("durazno") || name.Contains("melocotón")) return "🍑";
-        if (name.Contains("cereza")) return "🍒";
-        if (name.Contains("mango")) return "🥭";
-        if (name.Contains("piña") || name.Contains("ananá")) return "🍍";
-        if (name.Contains("limón")) return "🍋";
-        if (name.Contains("tomate")) return "🍅";
-        if (name.Contains("aguacate") || name.Contains("palta")) return "🥑";
-        if (name.Contains("lechuga")) return "🥬";
-        if (name.Contains("brócoli") || name.Contains("brocoli")) return "🥦";
-        if (name.Contains("zanahoria")) return "🥕";
-        if (name.Contains("maíz") || name.Contains("choclo")) return "🌽";
-        if (name.Contains("papa") || name.Contains("patata")) return "🥔";
-        if (name.Contains("cebolla")) return "🧅";
-        if (name.Contains("ajo")) return "🧄";
-        if (name.Contains("pimiento") || name.Contains("ají")) return "🫑";
-        if (name.Contains("pepino")) return "🥒";
-        if (name.Contains("pan") || category.Contains("panadería") || category.Contains("panaderia")) return "🥖";
-        if (name.Contains("croissant")) return "🥐";
-        if (name.Contains("leche") || category.Contains("lácteo") || category.Contains("lacteo")) return "🥛";
-        if (name.Contains("queso")) return "🧀";
-        if (name.Contains("huevo")) return "🥚";
-        if (name.Contains("pollo") || name.Contains("gallina")) return "🍗";
-        if (name.Contains("carne") || name.Contains("res") || name.Contains("vacuno")) return "🥩";
-        if (name.Contains("cerdo")) return "🥓";
-        if (name.Contains("pescado") || name.Contains("salmón")) return "🐟";
-        if (name.Contains("camarón") || name.Contains("langostino")) return "🦐";
-        if (name.Contains("arroz")) return "🍚";
-        if (name.Contains("pasta") || name.Contains("fideo")) return "🍝";
-        if (name.Contains("café") || name.Contains("coffee")) return "☕";
-        if (name.Contains("té") || name.Contains("te ")) return "🍵";
-        if (name.Contains("jugo") || name.Contains("zumo") || category.Contains("bebida")) return "🧃";
-        if (name.Contains("cerveza")) return "🍺";
-        if (name.Contains("vino")) return "🍷";
-        if (name.Contains("agua")) return "💧";
-        if (name.Contains("chocolate")) return "🍫";
-        if (name.Contains("helado")) return "🍦";
-        if (name.Contains("galleta")) return "🍪";
-        if (name.Contains("miel")) return "🍯";
-
-        return category switch
-        {
-            "carnicería" or "carniceria" => "🥩",
-            "verduras" or "vegetales" => "🥬",
-            "frutas" => "🍎",
-            "lácteos" or "lacteos" => "🥛",
-            "bebidas" => "🧃",
-            "panadería" or "panaderia" => "🥖",
-            "snacks" or "golosinas" => "🍪",
-            "congelados" => "🧊",
-            "limpieza" => "🧴",
-            "higiene" => "🧼",
-            _ => "🛒"
-        };
-    }
-
-    private async Task HandleCheckout()
-    {
-        try
-        {
-            await JSRuntime.InvokeVoidAsync("alert", "Checkout flow to be implemented");
-        }
-        catch
-        {
-        }
-    }
-
-    private string searchTerm = "";
-    private int currentPage = 1;
-    private int pageSize = 24;
-    private int totalPages = 1;
-    private System.Timers.Timer? searchTimer;
-
-    private async Task AddToCart(StorefrontProductDto product)
-    {
-        if (!product.InStock)
-        {
-            return;
-        }
-
-        var step = product.UnitType == "Weight" ? 0.5m : 1m;
-        var existingItem = cartItems.FirstOrDefault(i => i.Product.Id == product.Id);
-        
-        if (existingItem != null)
-        {
-            existingItem.Quantity += step;
-        }
-        else
-        {
-            cartItems.Add(new StoreCartLine { Product = product, Quantity = step });
-        }
-        
-        await SyncCartWithServer();
-    }
-
-    private async Task UpdateCartItemQuantity(Guid productId, decimal newQuantity)
-    {
-        if (newQuantity <= 0)
-        {
-            await RemoveFromCart(productId);
-            return;
-        }
-        
-        var item = cartItems.FirstOrDefault(i => i.Product.Id == productId);
-        if (item != null)
-        {
-            item.Quantity = newQuantity;
-            await SyncCartWithServer();
-        }
-    }
-
-    private async Task RemoveFromCart(Guid productId)
-    {
-        var item = cartItems.FirstOrDefault(i => i.Product.Id == productId);
-        if (item != null)
-        {
-            cartItems.Remove(item);
-            await SyncCartWithServer();
-        }
-    }
-
-    private async Task SyncCartWithServer()
-    {
-        checkoutError = null;
-        PersistCartToStorage();
-        
-        if (cartItems.Count == 0)
-        {
-            PersistCartToStorage();
-
-            if (!currentCartId.HasValue)
-            {
-                return;
-            }
-
-            try
-            {
-                await StorefrontService.DeleteCartAsync(currentCartId.Value, Subdomain);
-                currentCartId = null;
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine($"Error clearing cart: {ex.Message}");
-            }
-
-            return;
-        }
-
-        try
-        {
-            var request = new CreateOrUpdateCartRequest
-            {
-                CartId = currentCartId,
-                Items = cartItems.Select(i => new CartLineRequest 
-                { 
-                    ProductId = i.Product.Id, 
-                    Quantity = i.Quantity 
-                }).ToList()
-            };
-
-            var cart = await StorefrontService.CreateOrUpdateCartAsync(request, Subdomain);
-            currentCartId = cart.Id;
-            PersistCartToStorage();
-        }
-        catch (Exception ex)
-        {
-            var message = ex.Message;
-            if (currentCartId.HasValue &&
-                (message.Contains("not found", StringComparison.OrdinalIgnoreCase) ||
-                 message.Contains("404", StringComparison.OrdinalIgnoreCase) ||
-                 message.Contains("Cart not found", StringComparison.OrdinalIgnoreCase)))
-            {
-                Console.WriteLine($"Server cart {currentCartId} not found, clearing and retrying.");
-                currentCartId = null;
-                await SyncCartWithServer();
-                return;
-            }
-            checkoutError = "Error al sincronizar el carrito. Tus cambios se guardaron localmente.";
-            Console.WriteLine($"Error syncing cart: {ex.Message}");
-        }
-    }
-
-    private string? checkoutError;
-
-    private async Task SubmitOrder()
-    {
-        checkoutError = null;
-        
-        if (cartItems.Count == 0)
-        {
-            checkoutError = "Agrega al menos un producto antes de crear un pedido.";
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(checkoutModel.CustomerName) || string.IsNullOrWhiteSpace(checkoutModel.CustomerEmail))
-        {
-            checkoutError = "El nombre y email del cliente son requeridos.";
-            return;
-        }
-
-        if (checkoutModel.FulfillmentMethod == "Delivery" && 
-            (string.IsNullOrWhiteSpace(checkoutModel.ShippingAddressLine1) || 
-             string.IsNullOrWhiteSpace(checkoutModel.City) || 
-             string.IsNullOrWhiteSpace(checkoutModel.StateOrProvince)))
-        {
-            checkoutError = "Los pedidos con delivery requieren dirección, ciudad y provincia.";
-            return;
-        }
-
-        try
-        {
-            await SyncCartWithServer();
-            if (!string.IsNullOrEmpty(checkoutError) || !currentCartId.HasValue)
-            {
-                return;
-            }
-
-            var order = await StorefrontService.CreateOrderAsync(checkoutModel with { CartId = currentCartId.Value }, Subdomain);
-            orderConfirmation = order;
-            
-            if (!string.IsNullOrEmpty(order.OrderToken))
-            {
-                await JSRuntime.InvokeVoidAsync("localStorage.setItem", $"order_token_{order.Id}", order.OrderToken);
-            }
-            
-            try
-            {
-                var prefResponse = (PaymentPreferenceResponse)await StorefrontService.CreatePaymentPreferenceAsync(order.Id, order.OrderToken);
-                paymentPreferenceUrl = prefResponse.InitPoint;
-            }
-            catch (Exception ex)
-            {
-                checkoutError = "La orden se creó pero hubo un error al generar el enlace de pago. Contacta al vendedor.";
-                Console.WriteLine($"Error creating payment preference: {ex.Message}");
-            }
-            
-            cartItems.Clear();
-            currentCartId = null;
-            PersistCartToStorage();
-        }
-        catch (Exception ex)
-        {
-            checkoutError = "Error al crear la orden. Intenta de nuevo más tarde.";
-            Console.WriteLine($"Error creating order: {ex.Message}");
-        }
-    }
-
-    private async Task HandlePayNow()
-    {
-        if (orderConfirmation == null) return;
-        checkoutError = null;
-        isRedirecting = true;
-        
-        try
-        {
-            var token = orderConfirmation.OrderToken;
-            var response = (PaymentPreferenceResponse)await StorefrontService.CreatePaymentPreferenceAsync(orderConfirmation.Id, token);
-            paymentPreferenceUrl = response.InitPoint;
-            
-            if (!string.IsNullOrEmpty(paymentPreferenceUrl))
-            {
-                NavigationManager.NavigateTo(paymentPreferenceUrl, forceLoad: true);
-            }
-            else
-            {
-                checkoutError = "No se pudo obtener el link de pago.";
-                isRedirecting = false;
-            }
-        }
-        catch (Exception ex)
-        {
-            checkoutError = "Error inesperado al iniciar el pago.";
-            Console.WriteLine($"Error starting payment: {ex.Message}");
-            isRedirecting = false;
-        }
-    }
-
-    private void ResetStore()
-    {
-        orderConfirmation = null;
-        paymentPreferenceUrl = null;
-        paymentReturnOrderId = null;
-        paymentReturnStatus = null;
-        returningFromPayment = false;
-        cartItems.Clear();
-        currentCartId = null;
-        checkoutModel = new CreateOrderRequest { FulfillmentMethod = "Delivery" };
-        PersistCartToStorage();
-        NavigationManager.NavigateTo($"/marketplace/stores/{Subdomain}", forceLoad: false);
-    }
-
-    public void Dispose()
-    {
-        searchTimer?.Dispose();
-    }
 }

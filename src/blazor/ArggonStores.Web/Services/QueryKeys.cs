@@ -33,8 +33,11 @@ public static class QueryKeys
         return storeId.HasValue ? $"top-selling:{version}:{storeId}" : $"top-selling:{version}";
     }
 
-    public static string Catalog(string? version = null)
-        => !string.IsNullOrEmpty(version) ? $"products:catalog:{version}" : "products:catalog";
+    public static string Catalog(int page = 1, int pageSize = 100, string? version = null)
+    {
+        var key = $"products:catalog:{page}:{pageSize}";
+        return !string.IsNullOrEmpty(version) ? $"{key}:{version}" : key;
+    }
 
     public static string Categories() => "categories";
 
@@ -73,11 +76,14 @@ public static class QueryKeys
     public static string StoreInventory(Guid storeId, string? version = null)
         => !string.IsNullOrEmpty(version) ? $"store:{storeId}:inventory:{version}" : $"store:{storeId}:inventory";
 
+    public static string StoreSettings(Guid storeId) => $"store:{storeId}:settings";
+
     public static string PublicStores() => "stores:public";
 
     public static string PublicStore(string subdomain) => $"store:public:{subdomain}";
 
-    public static string MarketplaceSearch(string query) => $"marketplace:search:{query}";
+    public static string MarketplaceSearch(string query, int page = 1, int pageSize = 20)
+        => $"marketplace:search:{query}:page{page}:size{pageSize}";
 
     public static string StorefrontProducts(object? parameters = null)
         => parameters != null ? $"storefront:products:{SerializeParams(parameters)}" : "storefront:products";

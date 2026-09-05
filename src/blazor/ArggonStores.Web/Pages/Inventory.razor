@@ -1,11 +1,6 @@
 @page "/inventory/products"
 @layout Layouts.ManagerLayout
 @implements IDisposable
-@inject IStoreService StoreService
-@inject IAuthState AuthState
-@inject IProductService ProductService
-@inject ICategoryService CategoryService
-@inject IBarcodeScanService BarcodeScanService
 
 <PageTitle>Inventario - ArggonStores Manager</PageTitle>
 
@@ -61,12 +56,12 @@
         <table class="w-full">
             <thead class="bg-surface-container-low">
                 <tr>
-                    <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Producto</th>
-                    <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Código</th>
-                    <th class="text-right px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Precio</th>
-                    <th class="text-right px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Stock</th>
-                    <th class="text-center px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
-                    <th class="text-center px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
+                    <th class="text-left p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Producto</th>
+                    <th class="hidden lg:table-cell text-left p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Código</th>
+                    <th class="text-left p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Precio</th>
+                    <th class="text-left p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Stock</th>
+                    <th class="hidden lg:table-cell text-left p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
+                    <th class="text-left p-2 lg:p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Edit</th>
                 </tr>
             </thead>
             <tbody>
@@ -74,49 +69,25 @@
                 {
                     <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors">
                         <td class="p-2 lg:p-4">
-                            <div class="flex items-center gap-3">
-                                <span class="font-medium text-on-surface text-sm">@product.Name</span>
-                            </div>
+                            <span class="font-medium text-on-surface text-sm">@product.Name</span>
+                            <span class="block lg:hidden font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</span>
                         </td>
-                        <td class="p-2 lg:p-4 font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</td>
-                        <td class="p-2 lg:p-4 text-sm text-on-surface" @onclick="() => StartEditPrice(product)">
-                            @if (editingPriceId == product.Id)
-                            {
-                                <input type="number" step="0.01" @bind="editPriceValue" @onblur="() => SavePrice(product)" @onkeyup="@(e => HandlePriceKey(e, product))" class="w-24 px-2 py-1 text-right bg-surface-container rounded border border-primary focus:outline-none" autofocus />
-                            }
-                            else
-                            {
-                                <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@FormatMoney(product.Price)</span>
-                            }
+                        <td class="hidden lg:table-cell p-2 lg:p-4 font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</td>
+                        <td class="p-2 lg:p-4 text-sm text-on-surface" @onclick="() => OpenPriceModal(product)">
+                            <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@FormatMoney(product.Price)</span>
                         </td>
-                        <td class="p-2 lg:p-4 text-sm text-right font-medium @(product.Stock < 10 ? "text-error" : "text-on-surface")" @onclick="() => StartEditStock(product)">
-                            @if (editingStockId == product.Id)
-                            {
-                                <input type="number" @bind="editStockValue" @onblur="() => SaveStock(product)" @onkeyup="@(e => HandleStockKey(e, product))" class="w-20 px-2 py-1 text-right bg-surface-container rounded border border-primary focus:outline-none" autofocus />
-                            }
-                            else
-                            {
-                                <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@product.Stock</span>
-                            }
+                        <td class="p-2 lg:p-4 text-sm font-medium @(product.Stock < 10 ? "text-error" : "text-on-surface")" @onclick="() => OpenStockModal(product)">
+                            <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@Formatting.FormatQuantity(product.Stock, product.UnitType)</span>
                         </td>
-                        <td class="p-2 lg:p-4 text-center">
+                        <td class="hidden lg:table-cell p-2 lg:p-4">
                             <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @(product.IsActive ? "bg-primary/10 text-primary" : "bg-error-container text-error")">
                                 @(product.IsActive ? "Activo" : "Inactivo")
                             </span>
                         </td>
-                        <td class="p-2 lg:p-4 text-center">
-                            <div class="flex items-center justify-center gap-1">
+                        <td class="p-2 lg:p-4">
+                            <div class="flex items-center justify-start gap-1">
                                 <button @onclick="() => OpenEditProductModal(product)" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded-full hover:bg-primary/10" title="Editar producto">
                                     <span class="material-symbols-outlined text-[20px]">edit</span>
-                                </button>
-                                <button @onclick="() => OpenStockModal(product)" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded-full hover:bg-primary/10" title="Editar stock">
-                                    <span class="material-symbols-outlined text-[20px]">inventory</span>
-                                </button>
-                                <button @onclick="() => OpenPriceModal(product)" class="text-on-surface-variant hover:text-primary transition-colors p-1 rounded-full hover:bg-primary/10" title="Editar precio">
-                                    <span class="material-symbols-outlined text-[20px]">payments</span>
-                                </button>
-                                <button @onclick="() => DeleteProduct(product.Id)" class="text-on-surface-variant hover:text-error transition-colors p-1 rounded-full hover:bg-error/10" title="Eliminar producto">
-                                    <span class="material-symbols-outlined text-[20px]">delete</span>
                                 </button>
                             </div>
                         </td>
@@ -138,107 +109,30 @@
     </div>
 </div>
 
-@if (showProductModal)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20">
-        <div class="glass-modal rounded-3xl p-6 w-full max-w-md">
-            <h2 class="text-xl font-bold text-on-surface mb-4">@(isEditingProduct ? "Editar Producto" : "Agregar Producto")</h2>
-            
-            <div class="flex flex-col gap-4">
-                <div>
-                    <label class="block text-sm font-medium text-on-surface-variant mb-1">Nombre</label>
-                    <input type="text" @bind="productForm.Name" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-on-surface-variant mb-1">Código de Barras</label>
-                    <input type="text" @bind="productForm.Barcode" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
-                </div>
-                <div>
-                    <label class="block text-sm font-medium text-on-surface-variant mb-1">Descripción</label>
-                    <textarea @bind="productForm.Description" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2"></textarea>
-                </div>
-                <div class="flex gap-4">
-                    <div class="flex-1">
-                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Precio</label>
-                        <input type="number" step="0.01" @bind="productForm.Price" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
-                    </div>
-                    <div class="flex-1">
-                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de Impuesto (%)</label>
-                        <input type="number" step="0.01" @bind="productForm.TaxRate" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2" />
-                    </div>
-                </div>
-                <div class="flex gap-4">
-                    <div class="flex-1">
-                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Tipo de Unidad</label>
-                        <select @bind="productForm.UnitType" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2">
-                            <option value="Unit">Unidad</option>
-                            <option value="Weight">Peso</option>
-                        </select>
-                    </div>
-                    <div class="flex-1">
-                        <label class="block text-sm font-medium text-on-surface-variant mb-1">Categoría</label>
-                        <select @bind="productForm.CategoryId" class="w-full rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2">
-                            <option value="">Sin categoría</option>
-                            @foreach (var category in categories)
-                            {
-                                <option value="@category.Id">@category.Name</option>
-                            }
-                        </select>
-                    </div>
-                </div>
-            </div>
-            
-            <div class="flex justify-end gap-3 mt-6">
-                <button @onclick="CloseProductModal" class="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container transition-colors">Cancelar</button>
-                <button @onclick="SaveProduct" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Guardar</button>
-            </div>
-        </div>
-    </div>
-}
+<ProductFormModal
+    IsOpen="showProductModal"
+    Mode="@(isEditingProduct ? ProductFormModal.FormMode.Edit : ProductFormModal.FormMode.Add)"
+    EditingProduct="editingProductForModal"
+    OnClose="CloseProductModal"
+    OnSuccess="HandleProductSaved"
+    StoreId="@(AuthState.StoreId != null ? Guid.Parse(AuthState.StoreId) : null)" />
 
-@if (showCategoryModal)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20">
-        <div class="glass-modal rounded-3xl p-6 w-full max-w-md max-h-[80vh] flex flex-col">
-            <div class="flex items-center justify-between mb-4">
-                <h2 class="text-xl font-bold text-on-surface">Gestionar Categorías</h2>
-                <button @onclick="CloseCategoryModal" class="text-on-surface-variant hover:text-on-surface">
-                    <span class="material-symbols-outlined">close</span>
-                </button>
-            </div>
-            
-            <div class="flex gap-2 mb-4">
-                <input type="text" @bind="newCategoryName" placeholder="Nueva categoría..." class="flex-1 rounded-xl bg-surface-container-low px-4 py-2 focus:outline-none focus:ring-primary focus:ring-2" />
-                <button @onclick="CreateCategory" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Agregar</button>
-            </div>
-            
-            <div class="overflow-y-auto flex-1 pr-2">
-                @foreach (var category in categories)
-                {
-                    <div class="flex items-center justify-between py-2 border-b border-outline-variant/10 last:border-0">
-                        @if (editingCategoryId == category.Id)
-                        {
-                            <input type="text" @bind="editCategoryName" @onblur="() => SaveCategory(category)" @onkeyup="@(e => HandleCategoryKey(e, category))" class="flex-1 rounded bg-surface-container px-2 py-1 focus:outline-none border border-primary mr-2" autofocus />
-                        }
-                        else
-                        {
-                            <span class="text-on-surface font-medium">@category.Name</span>
-                        }
-                        
-                        <div class="flex gap-1">
-                            <button @onclick="() => StartEditCategory(category)" class="p-1 text-on-surface-variant hover:text-primary rounded hover:bg-primary/10">
-                                <span class="material-symbols-outlined text-[18px]">edit</span>
-                            </button>
-                            <button @onclick="() => DeleteCategory(category.Id)" class="p-1 text-on-surface-variant hover:text-error rounded hover:bg-error/10">
-                                <span class="material-symbols-outlined text-[18px]">delete</span>
-                            </button>
-                        </div>
-                    </div>
-                }
-            </div>
-        </div>
-    </div>
-}
+<InventoryDescriptionModal
+    IsOpen="showDescriptionModal"
+    Description="descriptionDraft"
+    OnClose="CloseDescriptionModal"
+    OnDescriptionSaved="SaveDescription" />
+
+<InventoryDeleteConfirmation
+    IsOpen="showDeleteConfirm"
+    OnClose="CancelDeleteConfirm"
+    OnConfirmDelete="ConfirmDeleteProduct" />
+
+<InventoryCategoryModal
+    IsOpen="showCategoryModal"
+    Categories="categories"
+    OnClose="CloseCategoryModal"
+    OnSuccess="HandleCategorySuccess" />
 
 <ProductPicker
     IsOpen="showProductPicker"
@@ -247,605 +141,19 @@
     OnProductsAdded="HandleProductsAdded"
     StoreId="@(AuthState.StoreId != null ? Guid.Parse(AuthState.StoreId) : null)" />
 
-@if (showStockModal && editingStockProduct != null)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseStockModal">
-        <div class="glass-modal rounded-2xl border border-outline-variant/20 w-full max-w-sm p-6" @onclick:stopPropagation="true">
-            <h3 class="text-lg font-bold mb-4">Editar Stock: @editingStockProduct.Name</h3>
-            <input type="number" min="0" @bind="modalStockValue" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface mb-4 focus:outline-none focus:border-primary/50" />
-            <div class="flex gap-3 justify-end">
-                <button type="button" @onclick="CloseStockModal" class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container">Cancelar</button>
-                <button type="button" @onclick="SaveStockFromModal" disabled="@isSavingStock" class="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary/90 disabled:opacity-50">@(isSavingStock ? "Guardando..." : "Guardar")</button>
-            </div>
-        </div>
-    </div>
-}
+<InventoryStockModal
+    IsOpen="showStockModal"
+    Product="editingStockProduct"
+    OnClose="CloseStockModal"
+    OnStockSaved="HandleStockSaved" />
 
-@if (showPriceModal && editingPriceProduct != null)
-{
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="ClosePriceModal">
-        <div class="glass-modal rounded-2xl border border-outline-variant/20 w-full max-w-sm p-6" @onclick:stopPropagation="true">
-            <h3 class="text-lg font-bold mb-4">Editar Precio: @editingPriceProduct.Name</h3>
-            <input type="number" min="0" step="0.01" @bind="modalPriceValue" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface mb-4 focus:outline-none focus:border-primary/50" />
-            <div class="flex gap-3 justify-end">
-                <button type="button" @onclick="ClosePriceModal" class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container">Cancelar</button>
-                <button type="button" @onclick="SavePriceFromModal" disabled="@isSavingPrice" class="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary/90 disabled:opacity-50">@(isSavingPrice ? "Guardando..." : "Guardar")</button>
-            </div>
-        </div>
-    </div>
-}
+<InventoryPriceModal
+    IsOpen="showPriceModal"
+    Product="editingPriceProduct"
+    OnClose="ClosePriceModal"
+    OnPriceSaved="HandlePriceSaved" />
 
 @if (!string.IsNullOrEmpty(toastMessage))
 {
-    <div class="fixed bottom-4 right-4 bg-inverse-surface text-inverse-on-surface px-4 py-3 rounded-lg shadow-lg flex items-center gap-3 z-50 animate-fade-in">
-        <span class="material-symbols-outlined @(toastIsError ? "text-error" : "text-primary")">
-            @(toastIsError ? "error" : "check_circle")
-        </span>
-        <span>@toastMessage</span>
-    </div>
-}
-
-@code {
-    private string search = "";
-    private List<ProductDto> products = new();
-    private List<CategoryListDto> categories = new();
-    private string? selectedCategoryId;
-    
-    private int currentPage = 1;
-    private int pageSize = 20;
-    private int totalPages = 1;
-    private int totalCount = 0;
-    
-    private System.Timers.Timer? searchTimer;
-
-    // Inline editing state
-    private Guid? editingStockId;
-    private decimal editStockValue;
-    private Guid? editingPriceId;
-    private decimal editPriceValue;
-
-    // Product Modal state
-    private bool showProductModal = false;
-    private bool isEditingProduct = false;
-    private Guid? editingProductId;
-    private ProductFormData productForm = new();
-
-    // Category Modal state
-    private bool showCategoryModal = false;
-    private string newCategoryName = "";
-    private Guid? editingCategoryId;
-    private string editCategoryName = "";
-
-    // Toast state
-    private string? toastMessage;
-    private bool toastIsError;
-
-    // Product Picker state
-    private bool showProductPicker = false;
-
-    // Stock Modal state
-    private bool showStockModal = false;
-    private ProductDto? editingStockProduct;
-    private decimal modalStockValue;
-    private bool isSavingStock = false;
-
-    // Price Modal state
-    private bool showPriceModal = false;
-    private ProductDto? editingPriceProduct;
-    private decimal modalPriceValue;
-    private bool isSavingPrice = false;
-
-protected override async Task OnInitializedAsync()
-    {
-        searchTimer = new System.Timers.Timer(500);
-        searchTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadProducts);
-        searchTimer.AutoReset = false;
-
-        BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
-        await LoadCategories();
-        await LoadProducts();
-    }
-
-    private async void OnBarcodeScanned(object? sender, string barcode)
-    {
-        // Jump to the first page and search by barcode.
-        currentPage = 1;
-        search = barcode;
-        await LoadProducts();
-    }
-
-    private async Task LoadProducts()
-    {
-        try
-        {
-            if (!string.IsNullOrEmpty(AuthState.StoreId))
-{
-                var response = await ProductService.GetProductsAsync(currentPage, pageSize, search, selectedCategoryId);
-                var data = response.Data;
-                if (data != null)
-                {
-                    products = data.Items.ToList();
-                    totalCount = data.TotalCount;
-                    totalPages = data.TotalPages;
-                }
-
-                // Load inventory data and merge with products
-                try
-                {
-                    var inventoryResult = await StoreService.GetStoreInventoryAsync(Guid.Parse(AuthState.StoreId!));
-                    if (inventoryResult.Data != null)
-                    {
-                        var inventory = inventoryResult.Data;
-                        for (var i = 0; i < products.Count; i++)
-                        {
-                            var product = products[i];
-                            var inv = inventory.FirstOrDefault(inv => inv.ProductId == product.Id);
-                            if (inv != null)
-                            {
-                                products[i] = product with { Stock = inv.Stock, MinStock = inv.MinStock };
-                            }
-                        }
-                    }
-                }
-                catch
-                {
-                    // Ignore inventory load errors
-                }
-
-                StateHasChanged();
-            }
-        }
-        catch (Exception)
-        {
-            ShowToast("Error al cargar productos", true);
-        }
-    }
-
-    private async Task LoadCategories()
-    {
-        try
-        {
-            categories = (await CategoryService.GetCategoriesAsync()).Data ?? new();
-        }
-        catch
-        {
-            // Ignore
-        }
-    }
-
-    private void HandleSearchInput()
-    {
-        currentPage = 1;
-        searchTimer?.Stop();
-        searchTimer?.Start();
-    }
-
-    private void HandleSearch(KeyboardEventArgs e)
-    {
-        currentPage = 1;
-        searchTimer?.Stop();
-        searchTimer?.Start();
-    }
-
-    private async Task OnCategoryChanged()
-    {
-        currentPage = 1;
-        await LoadProducts();
-    }
-
-    private async Task ChangePage(int page)
-    {
-        if (page >= 1 && page <= totalPages)
-        {
-            currentPage = page;
-            await LoadProducts();
-        }
-    }
-
-    // --- Inline Stock Editing ---
-    private void StartEditStock(ProductDto product)
-    {
-        editingStockId = product.Id;
-        editStockValue = product.Stock;
-    }
-
-    private async Task SaveStock(ProductDto product)
-    {
-        if (editingStockId == product.Id)
-        {
-            try
-            {
-                if (editStockValue != product.Stock)
-                {
-                    var existingMinStock = product.MinStock;
-                    var idx = products.IndexOf(product);
-                    await StoreService.UpdateInventoryAsync(Guid.Parse(AuthState.StoreId!), product.Id, new UpdateInventoryDto { Stock = editStockValue, MinStock = existingMinStock });
-                    if (idx >= 0) products[idx] = product with { Stock = editStockValue };
-                    ShowToast("Stock actualizado");
-                }
-            }
-            catch
-            {
-                ShowToast("Error al actualizar stock", true);
-            }
-            finally
-            {
-                editingStockId = null;
-            }
-        }
-    }
-
-    private async Task HandleStockKey(KeyboardEventArgs e, ProductDto product)
-    {
-        if (e.Key == "Enter")
-        {
-            await SaveStock(product);
-        }
-        else if (e.Key == "Escape")
-        {
-            editingStockId = null;
-        }
-    }
-
-    // --- Inline Price Editing ---
-    private void StartEditPrice(ProductDto product)
-    {
-        editingPriceId = product.Id;
-        editPriceValue = product.Price;
-    }
-
-    private async Task SavePrice(ProductDto product)
-    {
-        if (editingPriceId == product.Id)
-        {
-            try
-            {
-                var currentPrice = product.Price;
-                if (editPriceValue != currentPrice)
-                {
-                    var idx = products.IndexOf(product);
-                    await StoreService.UpdateStoreProductPriceAsync(Guid.Parse(AuthState.StoreId!), product.Id, new UpdateStoreProductPriceRequest { Price = editPriceValue });
-                    if (idx >= 0) products[idx] = product with { Price = editPriceValue };
-                    ShowToast("Precio actualizado");
-                }
-            }
-            catch
-            {
-                ShowToast("Error al actualizar precio", true);
-            }
-            finally
-            {
-                editingPriceId = null;
-            }
-        }
-    }
-
-    private async Task HandlePriceKey(KeyboardEventArgs e, ProductDto product)
-    {
-        if (e.Key == "Enter")
-        {
-            await SavePrice(product);
-        }
-        else if (e.Key == "Escape")
-        {
-            editingPriceId = null;
-        }
-    }
-
-    // --- Product Modal ---
-    private void OpenCreateProductModal()
-    {
-        isEditingProduct = false;
-        editingProductId = null;
-        productForm = new ProductFormData { UnitType = "Unit" };
-        showProductModal = true;
-    }
-
-    private void OpenEditProductModal(ProductDto product)
-    {
-        isEditingProduct = true;
-        editingProductId = product.Id;
-        productForm = new ProductFormData
-        {
-            Name = product.Name,
-            Barcode = product.Barcode ?? string.Empty,
-            Description = product.Description ?? string.Empty,
-            Price = product.Price,
-            TaxRate = product.TaxRate,
-            UnitType = product.UnitType,
-            CategoryId = product.CategoryId.ToString()
-        };
-        showProductModal = true;
-    }
-
-    private void CloseProductModal()
-    {
-        showProductModal = false;
-    }
-
-    private async Task SaveProduct()
-    {
-        try
-        {
-            if (isEditingProduct && editingProductId != null)
-            {
-                var updateReq = productForm.ToUpdateRequest();
-                await ProductService.UpdateProductAsync(editingProductId.Value, updateReq);
-                ShowToast("Producto actualizado");
-            }
-            else
-            {
-                var request = productForm.ToCreateRequest();
-                var created = await ProductService.CreateProductAsync(request);
-                await StoreService.AddStoreProductAsync(Guid.Parse(AuthState.StoreId!), created.Id);
-                ShowToast("Producto creado");
-            }
-            
-            CloseProductModal();
-            await LoadProducts();
-        }
-        catch
-        {
-            ShowToast("Error al guardar producto", true);
-        }
-    }
-
-    // --- Product Picker ---
-    private void OpenProductPicker()
-    {
-        showProductPicker = true;
-    }
-
-    private void CloseProductPicker()
-    {
-        showProductPicker = false;
-    }
-
-    private void OpenCreateProductModalFromPicker()
-    {
-        OpenCreateProductModal();
-    }
-
-    private async Task HandleProductsAdded()
-    {
-        await LoadProducts();
-        ShowToast("Productos agregados al inventario");
-    }
-
-    // --- Stock Modal ---
-    private void OpenStockModal(ProductDto product)
-    {
-        editingStockProduct = product;
-        modalStockValue = product.Stock;
-        showStockModal = true;
-    }
-
-    private void CloseStockModal()
-    {
-        showStockModal = false;
-        editingStockProduct = null;
-    }
-
-    private async Task SaveStockFromModal()
-    {
-        if (editingStockProduct == null) return;
-
-        isSavingStock = true;
-        try
-        {
-            if (modalStockValue != editingStockProduct.Stock)
-            {
-                await StoreService.UpdateInventoryAsync(Guid.Parse(AuthState.StoreId!), editingStockProduct.Id, new UpdateInventoryDto { Stock = modalStockValue, MinStock = editingStockProduct.MinStock });
-                editingStockProduct = editingStockProduct with { Stock = modalStockValue };
-                ShowToast("Stock actualizado");
-            }
-            CloseStockModal();
-            StateHasChanged();
-        }
-        catch
-        {
-            ShowToast("Error al actualizar stock", true);
-        }
-        finally
-        {
-            isSavingStock = false;
-        }
-    }
-
-    // --- Price Modal ---
-    private void OpenPriceModal(ProductDto product)
-    {
-        editingPriceProduct = product;
-        modalPriceValue = product.Price;
-        showPriceModal = true;
-    }
-
-    private void ClosePriceModal()
-    {
-        showPriceModal = false;
-        editingPriceProduct = null;
-    }
-
-    private async Task SavePriceFromModal()
-    {
-        if (editingPriceProduct == null) return;
-
-        isSavingPrice = true;
-        try
-        {
-            var currentPrice = editingPriceProduct.Price;
-            if (modalPriceValue != currentPrice)
-            {
-                await StoreService.UpdateStoreProductPriceAsync(Guid.Parse(AuthState.StoreId!), editingPriceProduct.Id, new UpdateStoreProductPriceRequest { Price = modalPriceValue });
-                editingPriceProduct = editingPriceProduct with { Price = modalPriceValue };
-                ShowToast("Precio actualizado");
-            }
-            ClosePriceModal();
-            StateHasChanged();
-        }
-        catch
-        {
-            ShowToast("Error al actualizar precio", true);
-        }
-        finally
-        {
-            isSavingPrice = false;
-        }
-    }
-
-    // --- Category Modal ---
-    private void OpenCategoryManager()
-    {
-        showCategoryModal = true;
-    }
-
-    private void CloseCategoryModal()
-    {
-        showCategoryModal = false;
-        newCategoryName = "";
-        editingCategoryId = null;
-    }
-
-    private async Task CreateCategory()
-    {
-        if (string.IsNullOrWhiteSpace(newCategoryName)) return;
-
-        try
-        {
-            await CategoryService.CreateCategoryAsync(new CreateCategoryRequest { Name = newCategoryName });
-            newCategoryName = "";
-            await LoadCategories();
-            ShowToast("Categoría creada");
-        }
-        catch
-        {
-            ShowToast("Error al crear categoría", true);
-        }
-    }
-
-    private void StartEditCategory(CategoryListDto category)
-    {
-        editingCategoryId = category.Id;
-        editCategoryName = category.Name;
-    }
-
-    private async Task SaveCategory(CategoryListDto category)
-    {
-        if (editingCategoryId == category.Id)
-        {
-            try
-            {
-                if (editCategoryName != category.Name && !string.IsNullOrWhiteSpace(editCategoryName))
-                {
-                    await CategoryService.UpdateCategoryAsync(category.Id, new UpdateCategoryRequest { Name = editCategoryName });
-                    await LoadCategories();
-                    ShowToast("Categoría actualizada");
-                }
-            }
-            catch
-            {
-                ShowToast("Error al actualizar categoría", true);
-            }
-            finally
-            {
-                editingCategoryId = null;
-            }
-        }
-    }
-
-    private async Task HandleCategoryKey(KeyboardEventArgs e, CategoryListDto category)
-    {
-        if (e.Key == "Enter")
-        {
-            await SaveCategory(category);
-        }
-        else if (e.Key == "Escape")
-        {
-            editingCategoryId = null;
-        }
-    }
-
-    private async Task DeleteCategory(Guid id)
-    {
-        try
-        {
-            await CategoryService.DeleteCategoryAsync(id);
-            await LoadCategories();
-            ShowToast("Categoría eliminada");
-        }
-        catch
-        {
-            ShowToast("Error al eliminar categoría", true);
-        }
-    }
-
-    private async Task DeleteProduct(Guid id)
-    {
-        try
-        {
-            await ProductService.DeleteProductAsync(id);
-            await LoadProducts();
-            ShowToast("Producto eliminado");
-        }
-        catch
-        {
-            ShowToast("Error al eliminar producto", true);
-        }
-    }
-
-    private class ProductFormData
-    {
-        public string Name { get; set; } = string.Empty;
-        public string Barcode { get; set; } = string.Empty;
-        public string? Description { get; set; }
-        public decimal Price { get; set; }
-        public decimal TaxRate { get; set; }
-        public string UnitType { get; set; } = "Unit";
-        public string CategoryId { get; set; } = string.Empty;
-
-        public CreateProductRequest ToCreateRequest() => new()
-        {
-            Name = Name.Trim(),
-            Barcode = Barcode,
-            Description = string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
-            Price = Price,
-            UnitType = UnitType,
-            TaxRate = TaxRate,
-            CategoryId = Guid.Parse(CategoryId)
-        };
-
-        public UpdateProductRequest ToUpdateRequest() => new()
-        {
-            Name = Name.Trim(),
-            Barcode = Barcode,
-            Description = string.IsNullOrWhiteSpace(Description) ? null : Description.Trim(),
-            Price = Price,
-            UnitType = UnitType,
-            TaxRate = TaxRate,
-            CategoryId = Guid.Parse(CategoryId)
-        };
-    }
-
-    // --- Toast ---
-    private void ShowToast(string message, bool isError = false)
-    {
-        toastMessage = message;
-        toastIsError = isError;
-        StateHasChanged();
-
-        Task.Delay(3000).ContinueWith(_ =>
-        {
-            toastMessage = null;
-            InvokeAsync(StateHasChanged);
-        });
-    }
-
-    private static string FormatMoney(decimal value) => $"${value:N2}";
-
-public void Dispose()
-    {
-        searchTimer?.Stop();
-        searchTimer?.Dispose();
-        BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
-    }
+    <Toast Message="@toastMessage" Type="@(toastIsError ? "error" : "success")" OnClose="ClearToast" />
 }

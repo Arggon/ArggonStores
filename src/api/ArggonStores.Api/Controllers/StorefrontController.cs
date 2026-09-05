@@ -7,12 +7,13 @@ using ArggonStores.Application.Orders;
 using ArggonStores.Application.Payments;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Exceptions;
-using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.Extensions.Options;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -25,7 +26,7 @@ public class StorefrontController : ControllerBase
     private readonly IOrderService _orderService;
     private readonly IPaymentService _paymentService;
     private readonly IStoreService _storeService;
-    private readonly IOptions<PosSettings> _posSettings;
+    private readonly IStoreMercadoPagoResolver _mercadoPagoResolver;
     private readonly ILogger<StorefrontController> _logger;
 
     public StorefrontController(
@@ -34,7 +35,7 @@ public class StorefrontController : ControllerBase
         IOrderService orderService,
         IPaymentService paymentService,
         IStoreService storeService,
-        IOptions<PosSettings> posSettings,
+        IStoreMercadoPagoResolver mercadoPagoResolver,
         ILogger<StorefrontController> logger)
     {
         _productService = productService;
@@ -42,7 +43,7 @@ public class StorefrontController : ControllerBase
         _orderService = orderService;
         _paymentService = paymentService;
         _storeService = storeService;
-        _posSettings = posSettings;
+        _mercadoPagoResolver = mercadoPagoResolver;
         _logger = logger;
     }
 
@@ -67,7 +68,7 @@ public class StorefrontController : ControllerBase
         }
 
         var normalizedSubdomain = subdomain.Trim().ToLower();
-        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain);
+        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
 
         if (store is null || !store.IsActive)
         {
@@ -80,7 +81,7 @@ public class StorefrontController : ControllerBase
             });
         }
 
-        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, store.Id);
+        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, store.Id, HttpContext.RequestAborted);
 
         return Ok(result);
     }
@@ -95,14 +96,14 @@ public class StorefrontController : ControllerBase
         }
 
         var normalizedSubdomain = subdomain.Trim().ToLower();
-        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain);
+        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
 
         if (store is null || !store.IsActive)
         {
             return NotFound();
         }
 
-        var product = await _productService.GetProductByIdAsync(id, store.Id);
+        var product = await _productService.GetProductByIdAsync(id, store.Id, HttpContext.RequestAborted);
         return product is null ? NotFound() : Ok(product);
     }
 
@@ -116,7 +117,7 @@ public class StorefrontController : ControllerBase
             return error;
         }
 
-        var cart = await _cartService.GetCartByIdAsync(id, storeId!.Value);
+        var cart = await _cartService.GetCartByIdAsync(id, storeId!.Value, HttpContext.RequestAborted);
         if (cart is null)
         {
             return NotFound();
@@ -138,44 +139,46 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("carts")]
     [AllowAnonymous]
+    [EnableRateLimiting("CartPolicy")]
     public async Task<ActionResult<PublicCartDto>> UpsertCart(
             [FromBody] CreateOrUpdateCartRequest request,
             [FromQuery] string subdomain)
     {
-        try
+        var (storeId, normalizedSubdomain, error) = await ResolveRequiredStoreAsync(subdomain);
+        if (error is not null)
         {
-            var (storeId, normalizedSubdomain, error) = await ResolveRequiredStoreAsync(subdomain);
-            if (error is not null)
-            {
-                return error;
-            }
-
-            var result = await _cartService.UpsertCartAsync(request, storeId!.Value);
-
-            if (!result.Found || result.Cart is null)
-            {
-                return NotFound();
-            }
-
-            var publicCart = new PublicCartDto
-            {
-                Id = result.Cart.Id,
-                SubTotal = result.Cart.SubTotal,
-                TaxTotal = result.Cart.TaxTotal,
-                Total = result.Cart.Total,
-                CreatedAt = result.Cart.CreatedAt,
-                UpdatedAt = result.Cart.UpdatedAt,
-                Items = result.Cart.Items
-            };
-
-            return result.Created
-                ? CreatedAtAction(nameof(GetCartById), new { id = publicCart.Id, subdomain = normalizedSubdomain }, publicCart)
-                : Ok(publicCart);
+            return error;
         }
-        catch (DomainValidationException ex)
+
+        var result = await _cartService.UpsertCartAsync(request, storeId!.Value, HttpContext.RequestAborted);
+
+        if (result.IsError)
         {
-            return BadRequest(ex.Message);
+            _logger.LogWarning("Error upserting cart for subdomain {Subdomain}: {Error}", subdomain, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
+
+        var cartResult = result.Value;
+
+        if (!cartResult.Found || cartResult.Cart is null)
+        {
+            return NotFound();
+        }
+
+        var publicCart = new PublicCartDto
+        {
+            Id = cartResult.Cart.Id,
+            SubTotal = cartResult.Cart.SubTotal,
+            TaxTotal = cartResult.Cart.TaxTotal,
+            Total = cartResult.Cart.Total,
+            CreatedAt = cartResult.Cart.CreatedAt,
+            UpdatedAt = cartResult.Cart.UpdatedAt,
+            Items = cartResult.Cart.Items
+        };
+
+        return cartResult.Created
+            ? CreatedAtAction(nameof(GetCartById), new { id = publicCart.Id, subdomain = normalizedSubdomain }, publicCart)
+            : Ok(publicCart);
     }
 
     [HttpDelete("carts/{id:guid}")]
@@ -190,13 +193,32 @@ public class StorefrontController : ControllerBase
                 return error;
             }
 
-            var deleted = await _cartService.DeleteCartAsync(id, storeId!.Value);
+            var deleted = await _cartService.DeleteCartAsync(id, storeId!.Value, HttpContext.RequestAborted);
             return deleted ? NoContent() : NotFound();
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error deleting cart {CartId}", id);
             return BadRequest(ex.Message);
         }
+    }
+
+    /// <summary>
+    /// Resolves the authenticated customer identity from the request's bearer access
+    /// token (openspec add-customer-checkout-profile, task 1.3). Returns null for guest
+    /// checkout — the endpoint stays [AllowAnonymous] and the id is never read from the
+    /// request body. Only customer-subject tokens are honored (staff tokens ignored).
+    /// </summary>
+    private Guid? TryGetCustomerId()
+    {
+        if (User.FindFirst(CustomClaims.SubjectType)?.Value != CustomClaims.CustomerSubjectType)
+        {
+            return null;
+        }
+
+        return Guid.TryParse(User.FindFirst(CustomClaims.UserId)?.Value, out var customerId) && customerId != Guid.Empty
+            ? customerId
+            : null;
     }
 
     private async Task<(Guid? StoreId, string? NormalizedSubdomain, ActionResult? Error)> ResolveRequiredStoreAsync(string? subdomain)
@@ -207,7 +229,7 @@ public class StorefrontController : ControllerBase
         }
 
         var normalizedSubdomain = subdomain.Trim().ToLower();
-        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain);
+        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
 
         if (store is null || !store.IsActive)
         {
@@ -229,7 +251,11 @@ public class StorefrontController : ControllerBase
                 return error;
             }
 
-            var order = await _orderService.CreateOrderAsync(request, storeId!.Value);
+            var order = await _orderService.CreateOrderAsync(
+                request,
+                storeId!.Value,
+                TryGetCustomerId(),
+                HttpContext.RequestAborted);
 
             var response = new AnonymousOrderResponseDto
             {
@@ -243,12 +269,14 @@ public class StorefrontController : ControllerBase
 
             return CreatedAtAction(nameof(GetOrderById), new { id = response.Id }, response);
         }
-        catch (CartNotFoundException)
+        catch (CartNotFoundException ex)
         {
+            _logger.LogWarning(ex, "Cart not found creating order for subdomain {Subdomain}", subdomain);
             return NotFound();
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error creating order for subdomain {Subdomain}", subdomain);
             return BadRequest(ex.Message);
         }
     }
@@ -260,7 +288,7 @@ public class StorefrontController : ControllerBase
         var storeId = User.GetStoreId();
         if (storeId is null)
             return Forbid();
-        var order = await _orderService.GetOrderByIdAsync(id, storeId);
+        var order = await _orderService.GetOrderByIdAsync(id, storeId, HttpContext.RequestAborted);
         return order is null ? NotFound() : Ok(order);
     }
 
@@ -274,7 +302,7 @@ public class StorefrontController : ControllerBase
             return BadRequest("X-Order-Token header is required.");
         }
 
-        var order = await _orderService.GetOrderByTokenAsync(token);
+        var order = await _orderService.GetOrderByTokenAsync(token, HttpContext.RequestAborted);
         if (order is null)
         {
             return NotFound();
@@ -301,7 +329,7 @@ public class StorefrontController : ControllerBase
         var token = Request.Headers["X-Order-Token"].FirstOrDefault();
 
         var order = !string.IsNullOrWhiteSpace(token)
-            ? await _orderService.GetOrderEntityByTokenAsync(token)
+            ? await _orderService.GetOrderEntityByTokenAsync(token, HttpContext.RequestAborted)
             : null;
 
         if (order is null)
@@ -317,30 +345,37 @@ public class StorefrontController : ControllerBase
         try
         {
             var storeDto = order.StoreId.HasValue
-                ? await _storeService.GetByIdAsync(order.StoreId.Value)
+                ? await _storeService.GetByIdAsync(order.StoreId.Value, HttpContext.RequestAborted)
                 : null;
 
             var storefrontBaseUrl = storeDto is not null
                 ? $"{Request.Scheme}://{Request.Host}/marketplace/stores/{storeDto.Subdomain}"
                 : null;
 
-            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storefrontBaseUrl);
+            var (initPoint, preferenceId) = await _paymentService.CreatePaymentPreferenceAsync(orderId, order, storefrontBaseUrl, HttpContext.RequestAborted);
 
             _logger.LogInformation(
                 "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
                 orderId, !string.IsNullOrWhiteSpace(initPoint), preferenceId);
 
-            return Ok(new { init_point = initPoint, preference_id = preferenceId, public_key = _posSettings.Value.MercadoPago.PublicKey });
+            var storePublicKey = string.Empty;
+            if (order.StoreId is { } storeId)
+            {
+                var credentials = await _mercadoPagoResolver.ResolveAsync(storeId, HttpContext.RequestAborted);
+                storePublicKey = credentials?.PublicKey ?? string.Empty;
+            }
+
+            return Ok(new { init_point = initPoint, preference_id = preferenceId, public_key = storePublicKey });
         }
         catch (DomainValidationException ex)
         {
-            _logger.LogError(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
+            _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
 
             return BadRequest(ex.Message);
         }
         catch (InvalidOperationException ex)
         {
-            _logger.LogError(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
+            _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
 
             return BadRequest(ex.Message);
         }
@@ -358,7 +393,7 @@ public class StorefrontController : ControllerBase
         if (storeId is null)
             return Forbid();
 
-        var result = await _orderService.GetOrdersAsync(status, page, pageSize, storeId, ParseFulfillmentMethod(fulfillmentMethod));
+        var result = await _orderService.GetOrdersAsync(status, page, pageSize, storeId, ParseFulfillmentMethod(fulfillmentMethod), HttpContext.RequestAborted);
         return Ok(result);
     }
 
@@ -380,19 +415,22 @@ public class StorefrontController : ControllerBase
 
         try
         {
-            var order = await _orderService.UpdateOrderStatusAsync(id, request.Status, User.GetUserId()?.ToString(), storeId);
+            var order = await _orderService.UpdateOrderStatusAsync(id, request.Status, User.GetUserId()?.ToString(), storeId, HttpContext.RequestAborted);
             return Ok(order);
         }
-        catch (OrderNotFoundException)
+        catch (OrderNotFoundException ex)
         {
+            _logger.LogWarning(ex, "Order {OrderId} not found when updating status", id);
             return NotFound();
         }
         catch (InvalidStatusException ex)
         {
+            _logger.LogWarning(ex, "Invalid status transition for order {OrderId}", id);
             return BadRequest(ex.Message);
         }
         catch (DomainValidationException ex)
         {
+            _logger.LogWarning(ex, "Error updating status for order {OrderId}", id);
             return BadRequest(ex.Message);
         }
     }

@@ -39,6 +39,22 @@ public class StorefrontProductServiceUnitTests
         return new StoreInventory(Guid.NewGuid(), storeId, productId, stock, 0, DateTime.UtcNow);
     }
 
+    private static void SetupServerSide(
+        Mock<IStorefrontProductRepository> storefrontRepository,
+        List<Product> items,
+        int totalCount)
+    {
+        storefrontRepository
+            .Setup(r => r.GetActiveWithStockAsync(
+                It.IsAny<Guid?>(),
+                It.IsAny<int>(),
+                It.IsAny<int>(),
+                It.IsAny<string?>(),
+                It.IsAny<Guid?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync((items, totalCount));
+    }
+
     // ── GetProductsAsync: availability & scoping ─────────────────────
 
     [Fact]
@@ -48,26 +64,22 @@ public class StorefrontProductServiceUnitTests
 
         var inStock = BuildProduct(ProductId, "Milk", "123456");
         var noPrice = BuildProduct(OtherProductId, "Bread", "654321");
-        var otherStore = BuildProduct(Guid.NewGuid(), "Eggs", "111111");
 
-        storefrontRepository
-            .Setup(r => r.GetActiveByStoreAsync(StoreId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync([inStock, noPrice, otherStore]);
+        SetupServerSide(storefrontRepository, [inStock, noPrice], 2);
+
         inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(
             [
                 BuildInventory(ProductId, StoreId, 5m),
-                BuildInventory(OtherProductId, StoreId, 3m),
-                BuildInventory(otherStore.Id, OtherStoreId, 9m)
+                BuildInventory(OtherProductId, StoreId, 3m)
             ]);
         priceResolver
-            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId))
+            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, decimal>
             {
                 [ProductId] = 10m,
-                [OtherProductId] = 0m,
-                [otherStore.Id] = 12m
+                [OtherProductId] = 0m
             });
 
         var result = await service.GetProductsAsync(null, 1, 10, null, StoreId);
@@ -77,7 +89,7 @@ public class StorefrontProductServiceUnitTests
         Assert.Equal(10m, item.Price);
         Assert.Equal(5m, item.AvailableStock);
         Assert.True(item.InStock);
-        Assert.Equal(1, result.TotalCount);
+        Assert.Equal(2, result.TotalCount);
     }
 
     [Fact]
@@ -86,18 +98,16 @@ public class StorefrontProductServiceUnitTests
         var service = CreateService(out var storefrontRepository, out var priceResolver, out var inventoryRepository);
 
         var product = BuildProduct(ProductId, "Milk", "123456");
-        storefrontRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([product]);
+        SetupServerSide(storefrontRepository, [product], 1);
         inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(
             [
                 BuildInventory(ProductId, StoreId, 5m),
                 BuildInventory(ProductId, OtherStoreId, 3m)
             ]);
         priceResolver
-            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<Guid?>()))
+            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 8.50m });
 
         var result = await service.GetProductsAsync(null, 1, 10, null, null);
@@ -112,16 +122,14 @@ public class StorefrontProductServiceUnitTests
     {
         var service = CreateService(out var storefrontRepository, out var priceResolver, out var inventoryRepository);
 
-        var product = BuildProduct(ProductId, "Milk", "123456");
-        storefrontRepository
-            .Setup(r => r.GetActiveByStoreAsync(StoreId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync([product]);
+        // The repository query excludes out-of-stock products server-side.
+        SetupServerSide(storefrontRepository, new List<Product>(), 0);
         inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([BuildInventory(ProductId, StoreId, 0m)]);
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
         priceResolver
-            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId))
-            .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m });
+            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, decimal>());
 
         var result = await service.GetProductsAsync(null, 1, 10, null, StoreId);
 
@@ -138,24 +146,24 @@ public class StorefrontProductServiceUnitTests
 
         var milk = BuildProduct(ProductId, "Milk", "123456");
         var bread = BuildProduct(OtherProductId, "Bread", "654321");
-        storefrontRepository
-            .Setup(r => r.GetActiveByStoreAsync(StoreId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync([milk, bread]);
         inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(
             [
                 BuildInventory(ProductId, StoreId, 5m),
                 BuildInventory(OtherProductId, StoreId, 5m)
             ]);
         priceResolver
-            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId))
+            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m, [OtherProductId] = 5m });
 
+        // Search/filtering is pushed to the DB, which returns only the matching page.
+        SetupServerSide(storefrontRepository, [milk], 1);
         var byName = await service.GetProductsAsync("mil", 1, 10, null, StoreId);
         Assert.Single(byName.Items);
         Assert.Equal("Milk", byName.Items[0].Name);
 
+        SetupServerSide(storefrontRepository, [bread], 1);
         var byBarcode = await service.GetProductsAsync("654321", 1, 10, null, StoreId);
         Assert.Single(byBarcode.Items);
         Assert.Equal("Bread", byBarcode.Items[0].Name);
@@ -167,21 +175,15 @@ public class StorefrontProductServiceUnitTests
         var service = CreateService(out var storefrontRepository, out var priceResolver, out var inventoryRepository);
 
         var milk = BuildProduct(ProductId, "Milk", "123456", CategoryId);
-        var bread = BuildProduct(OtherProductId, "Bread", "654321", Guid.NewGuid());
-        storefrontRepository
-            .Setup(r => r.GetActiveByStoreAsync(StoreId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync([milk, bread]);
         inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(
-            [
-                BuildInventory(ProductId, StoreId, 5m),
-                BuildInventory(OtherProductId, StoreId, 5m)
-            ]);
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([BuildInventory(ProductId, StoreId, 5m)]);
         priceResolver
-            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId))
-            .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m, [OtherProductId] = 5m });
+            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m });
 
+        // Category filtering is pushed to the DB.
+        SetupServerSide(storefrontRepository, [milk], 1);
         var result = await service.GetProductsAsync(null, 1, 10, CategoryId, StoreId);
 
         var item = Assert.Single(result.Items);
@@ -189,37 +191,42 @@ public class StorefrontProductServiceUnitTests
     }
 
     [Fact]
-    public async Task GetProducts_Pagination_PagesFilteredResults()
+    public async Task GetProducts_Pagination_ReflectsServerSidePages()
     {
         var service = CreateService(out var storefrontRepository, out var priceResolver, out var inventoryRepository);
 
-        var products = new[]
-        {
-            BuildProduct(Guid.NewGuid(), "Alpha", "100"),
-            BuildProduct(Guid.NewGuid(), "Bravo", "200"),
-            BuildProduct(Guid.NewGuid(), "Charlie", "300")
-        };
-        storefrontRepository
-            .Setup(r => r.GetActiveByStoreAsync(StoreId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(products.ToList());
+        var alpha = BuildProduct(Guid.NewGuid(), "Alpha", "100");
+        var bravo = BuildProduct(Guid.NewGuid(), "Bravo", "200");
+        var charlie = BuildProduct(Guid.NewGuid(), "Charlie", "300");
+
         inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(products.Select(p => BuildInventory(p.Id, StoreId, 5m)).ToList());
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new[] { alpha, bravo, charlie }.Select(p => BuildInventory(p.Id, StoreId, 5m)).ToList());
         priceResolver
-            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId))
-            .ReturnsAsync(products.ToDictionary(p => p.Id, _ => 5m));
+            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, decimal> { [alpha.Id] = 5m, [bravo.Id] = 5m, [charlie.Id] = 5m });
 
+        // Page 1: repo returns the first page ordered by name, page 2 returns the remainder.
+        SetupServerSide(storefrontRepository, [alpha, bravo], 3);
         var firstPage = await service.GetProductsAsync(null, 1, 2, null, StoreId);
-        var secondPage = await service.GetProductsAsync(null, 2, 2, null, StoreId);
-
         Assert.Equal(2, firstPage.Items.Count);
         Assert.Equal(3, firstPage.TotalCount);
         Assert.Equal(["Alpha", "Bravo"], firstPage.Items.Select(i => i.Name));
+
+        SetupServerSide(storefrontRepository, [charlie], 3);
+        var secondPage = await service.GetProductsAsync(null, 2, 2, null, StoreId);
         Assert.Single(secondPage.Items);
         Assert.Equal("Charlie", secondPage.Items[0].Name);
     }
 
     // ── GetProductByIdAsync ──────────────────────────────────────────
+
+    private static void SetupInventoryForProduct(Mock<IStoreInventoryRepository> inventoryRepository, List<StoreInventory> inventories)
+    {
+        inventoryRepository
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(inventories);
+    }
 
     [Fact]
     public async Task GetProductById_ProductMissing_ReturnsNull()
@@ -255,11 +262,9 @@ public class StorefrontProductServiceUnitTests
         storefrontRepository
             .Setup(r => r.GetByIdWithStockAsync(ProductId, StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
-        inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([BuildInventory(ProductId, StoreId, 5m)]);
+        SetupInventoryForProduct(inventoryRepository, [BuildInventory(ProductId, StoreId, 5m)]);
         priceResolver
-            .Setup(r => r.GetPriceAsync(ProductId, StoreId))
+            .Setup(r => r.GetPriceAsync(ProductId, StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(0m);
 
         Assert.Null(await service.GetProductByIdAsync(ProductId, StoreId));
@@ -274,15 +279,13 @@ public class StorefrontProductServiceUnitTests
         storefrontRepository
             .Setup(r => r.GetByIdWithStockAsync(ProductId, StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
-        inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(
-            [
-                BuildInventory(ProductId, StoreId, 5m),
-                BuildInventory(ProductId, OtherStoreId, 20m)
-            ]);
+        SetupInventoryForProduct(inventoryRepository,
+        [
+            BuildInventory(ProductId, StoreId, 5m),
+            BuildInventory(ProductId, OtherStoreId, 20m)
+        ]);
         priceResolver
-            .Setup(r => r.GetPriceAsync(ProductId, StoreId))
+            .Setup(r => r.GetPriceAsync(ProductId, StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(10m);
 
         var result = await service.GetProductByIdAsync(ProductId, StoreId);
@@ -302,15 +305,13 @@ public class StorefrontProductServiceUnitTests
         storefrontRepository
             .Setup(r => r.GetByIdWithStockAsync(ProductId, It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(product);
-        inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(
-            [
-                BuildInventory(ProductId, StoreId, 5m),
-                BuildInventory(ProductId, OtherStoreId, 3m)
-            ]);
+        SetupInventoryForProduct(inventoryRepository,
+        [
+            BuildInventory(ProductId, StoreId, 5m),
+            BuildInventory(ProductId, OtherStoreId, 3m)
+        ]);
         priceResolver
-            .Setup(r => r.GetPriceAsync(ProductId, It.IsAny<Guid?>()))
+            .Setup(r => r.GetPriceAsync(ProductId, It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(10m);
 
         var result = await service.GetProductByIdAsync(ProductId, null);

@@ -3,12 +3,12 @@ namespace ArggonStores.Application.Stores;
 
 public interface IStoreService
 {
-    Task<List<StoreSummaryDto>> GetAllAsync();
-    Task<List<StoreSummaryDto>> GetActiveStoresAsync();
-    Task<StoreDto?> GetByIdAsync(Guid id);
-    Task<StoreDto?> GetBySubdomainAsync(string subdomain);
-    Task<StoreDto> CreateAsync(CreateStoreDto request);
-    Task<RegisterStoreResponseDto> RegisterAsync(CreateStoreDto request);
-    Task<StoreDto?> UpdateAsync(Guid id, UpdateStoreDto request);
-    Task<bool> DeleteAsync(Guid id);
+    Task<List<StoreSummaryDto>> GetAllAsync(CancellationToken cancellationToken = default);
+    Task<List<StoreSummaryDto>> GetActiveStoresAsync(CancellationToken cancellationToken = default);
+    Task<StoreDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
+    Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default);
+    Task<StoreDto> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default);
+    Task<RegisterStoreResponseDto> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default);
+    Task<StoreDto?> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default);
+    Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 }

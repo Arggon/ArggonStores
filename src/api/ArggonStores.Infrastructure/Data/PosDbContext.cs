@@ -1,4 +1,5 @@
 using ArggonStores.Domain.Entities;
+using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.ValueObjects;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage.ValueConversion;
@@ -28,6 +29,10 @@ public class PosDbContext : DbContext
     public DbSet<ProductPriceHistory> ProductPriceHistories => Set<ProductPriceHistory>();
     public DbSet<CashShift> CashShifts => Set<CashShift>();
     public DbSet<CashTransaction> CashTransactions => Set<CashTransaction>();
+    public DbSet<WebhookEvent> WebhookEvents => Set<WebhookEvent>();
+    public DbSet<StoreSettings> StoreSettings => Set<StoreSettings>();
+    public DbSet<Customer> Customers => Set<Customer>();
+    public DbSet<CustomerAddress> CustomerAddresses => Set<CustomerAddress>();
 
     internal static readonly ValueConverter<Price, decimal> PriceToDecimal = new(
         price => price.Value,
@@ -208,9 +213,22 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(rt => rt.UserId);
 
+            entity.HasIndex(rt => new { rt.UserId, rt.SubjectType });
+
+            entity.HasIndex(rt => new { rt.CustomerId, rt.SubjectType });
+
+            // staff tokens reference Users; customer tokens reference Customers.
+            // Exactly one side must be set — enforced in application code (task 2.4).
             entity.HasOne(rt => rt.User)
                 .WithMany()
                 .HasForeignKey(rt => rt.UserId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(rt => rt.Customer)
+                .WithMany()
+                .HasForeignKey(rt => rt.CustomerId)
+                .IsRequired(false)
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.Property(rt => rt.CreatedAt)
@@ -218,6 +236,113 @@ public class PosDbContext : DbContext
 
             entity.Property(rt => rt.ExpiresAt)
                 .IsRequired();
+
+            entity.Property(rt => rt.SubjectType)
+                .HasConversion<int>()
+                .HasDefaultValue(RefreshTokenSubjectType.Staff);
+        });
+
+        // ── Customer ─────────────────────────────────────────────────────────
+        modelBuilder.Entity<Customer>(entity =>
+        {
+            entity.HasKey(c => c.Id);
+
+            entity.Property(c => c.Email)
+                .IsRequired()
+                .HasMaxLength(320);
+
+            // entity normalizes to trimmed lowercase on write, so a plain unique
+            // index gives case-insensitive uniqueness without an expression/filter
+            entity.HasIndex(c => c.Email)
+                .IsUnique();
+
+            entity.Property(c => c.PasswordHash)
+                .IsRequired()
+                .HasMaxLength(500);
+
+            entity.Property(c => c.FullName)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(c => c.Phone)
+                .HasMaxLength(50);
+
+            entity.Property(c => c.IsActive)
+                .HasDefaultValue(true);
+
+            entity.Property(c => c.CreatedAt)
+                .IsRequired();
+
+            // Password reset: only the token hash is stored; raw token is delivered out of band.
+            entity.Property(c => c.PasswordResetTokenHash)
+                .HasMaxLength(64);
+
+            entity.Property(c => c.PasswordResetTokenExpiresAt);
+
+            entity.HasMany(c => c.Addresses)
+                .WithOne(a => a.Customer)
+                .HasForeignKey(a => a.CustomerId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
+        // ── CustomerAddress ──────────────────────────────────────────────────
+        modelBuilder.Entity<CustomerAddress>(entity =>
+        {
+            entity.HasKey(a => a.Id);
+
+            entity.Property(a => a.Label)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.Property(a => a.Line1)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            entity.Property(a => a.Line2)
+                .HasMaxLength(200);
+
+            entity.Property(a => a.City)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.Property(a => a.StateOrProvince)
+                .IsRequired()
+                .HasMaxLength(100);
+
+            entity.Property(a => a.PostalCode)
+                .HasMaxLength(50);
+
+            entity.HasIndex(a => a.CustomerId);
+
+            // only one default address per customer
+            entity.HasIndex(a => new { a.CustomerId, a.IsDefault })
+                .IsUnique()
+                .HasFilter("\"IsDefault\" = true");
+        });
+
+        // EcommerceOrder.CustomerId is nullable — guest orders never carry a customer
+        modelBuilder.Entity<EcommerceOrder>(entity =>
+        {
+            entity.HasIndex(o => o.CustomerId);
+
+            entity.HasOne(o => o.Customer)
+                .WithMany()
+                .HasForeignKey(o => o.CustomerId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
+        });
+
+        // EcommerceCart.CustomerId is nullable — guest carts never carry a customer
+        modelBuilder.Entity<EcommerceCart>(entity =>
+        {
+            entity.HasIndex(c => c.CustomerId);
+
+            entity.HasOne(c => c.Customer)
+                .WithMany()
+                .HasForeignKey(c => c.CustomerId)
+                .IsRequired(false)
+                .OnDelete(DeleteBehavior.SetNull);
         });
 
         // ── Sale ─────────────────────────────────────────────────────────────
@@ -226,6 +351,8 @@ public class PosDbContext : DbContext
             entity.HasKey(s => s.Id);
 
             entity.HasIndex(s => s.StoreId);
+
+            entity.HasIndex(s => new { s.StoreId, s.CreatedAt });
 
             entity.Property(s => s.ExternalId)
                 .IsRequired();
@@ -256,7 +383,9 @@ public class PosDbContext : DbContext
                 .HasColumnType("decimal(18,2)");
 
             entity.Property(s => s.PaymentMethod)
-                .HasMaxLength(50);
+                .HasConversion<string>()
+                .HasMaxLength(20)
+                .IsRequired();
 
             entity.Property(s => s.Status)
                 .HasConversion<int>();
@@ -332,6 +461,9 @@ public class PosDbContext : DbContext
 
             entity.Property(c => c.UpdatedAt)
                 .IsRequired();
+
+            entity.Property(c => c.Version)
+                .IsRowVersion();
 
             entity.HasMany(c => c.Items)
                 .WithOne(i => i.Cart)
@@ -611,6 +743,83 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
         });
 
+        // ── StoreSettings ────────────────────────────────────────────────────
+        modelBuilder.Entity<StoreSettings>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.RequireIndependentApprover)
+                .IsRequired();
+
+            entity.Property(x => x.CreatedAt)
+                .IsRequired();
+
+            entity.Property(x => x.UpdatedAt)
+                .IsRequired();
+
+            entity.Property(x => x.Timezone)
+                .IsRequired(false)
+                .HasMaxLength(64);
+
+            // Optimistic concurrency via the PostgreSQL `xmin` system column (the same
+            // pattern as EcommerceCart/CashShift, issue #211): the database bumps the token
+            // on every row write, so a stale token makes the guarded UPDATE match 0 rows and
+            // EF raises DbUpdateConcurrencyException -> Error.Conflict in StoreSettingsService.
+            entity.Property(x => x.Version)
+                .IsRowVersion();
+
+            // MercadoPago per-store credentials (all nullable until a Manager configures them).
+            entity.Property(x => x.MercadoPagoEnabled)
+                .IsRequired(false);
+
+            entity.Property(x => x.MercadoPagoAccessTokenEncrypted)
+                .IsRequired(false)
+                .HasMaxLength(2000);
+
+            entity.Property(x => x.MercadoPagoPublicKey)
+                .IsRequired(false)
+                .HasMaxLength(500);
+
+            entity.Property(x => x.MercadoPagoWebhookSecretEncrypted)
+                .IsRequired(false)
+                .HasMaxLength(2000);
+
+            entity.Property(x => x.MercadoPagoMode)
+                .IsRequired(false)
+                .HasMaxLength(20);
+
+            entity.Property(x => x.MercadoPagoCollectorId)
+                .IsRequired(false)
+                .HasMaxLength(100);
+
+            entity.Property(x => x.MercadoPagoUserId)
+                .IsRequired(false)
+                .HasMaxLength(100);
+
+            entity.Property(x => x.MercadoPagoRefreshTokenEncrypted)
+                .IsRequired(false)
+                .HasMaxLength(2000);
+
+            entity.Property(x => x.MercadoPagoSellerEmail)
+                .IsRequired(false)
+                .HasMaxLength(320);
+
+            entity.Property(x => x.MercadoPagoUpdatedAt)
+                .IsRequired(false);
+
+            entity.Property(x => x.MercadoPagoAuthorizedAt)
+                .IsRequired(false);
+
+            entity.HasIndex(x => x.StoreId)
+                .IsUnique();
+
+            entity.HasOne<Store>()
+                .WithMany()
+                .HasForeignKey(x => x.StoreId)
+                .IsRequired()
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         // ── StoreProductPrice ────────────────────────────────────────────────
         modelBuilder.Entity<StoreProductPrice>(entity =>
         {
@@ -694,6 +903,12 @@ public class PosDbContext : DbContext
             entity.Property(cs => cs.Status)
                 .HasConversion<int>();
 
+            entity.Property(cs => cs.ReconciliationStatus)
+                .HasConversion<int>();
+
+            entity.Property(cs => cs.AdjustmentNote)
+                .HasMaxLength(500);
+
             entity.Property(cs => cs.Notes)
                 .HasMaxLength(500);
 
@@ -743,6 +958,42 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(ct => ct.CashShiftId);
             entity.HasIndex(ct => new { ct.ReferenceType, ct.ReferenceId });
+        });
+
+        // ── WebhookEvent ─────────────────────────────────────────────────────
+        modelBuilder.Entity<WebhookEvent>(entity =>
+        {
+            entity.ToTable("WebhookEvents");
+
+            entity.HasKey(we => we.Id);
+
+            entity.Property(we => we.Provider)
+                .IsRequired()
+                .HasMaxLength(50);
+
+            entity.Property(we => we.ProviderReference)
+                .IsRequired()
+                .HasMaxLength(200);
+
+            // unlimited text (no max length) — raw provider payload
+            entity.Property(we => we.RawPayload)
+                .IsRequired();
+
+            entity.Property(we => we.Status)
+                .HasConversion<int>();
+
+            entity.Property(we => we.LastError)
+                .IsRequired(false);
+
+            // insert-first dedup gate (design D4): per-store uniqueness so the same
+            // provider reference for two different stores never collides
+            entity.HasIndex(we => new { we.Provider, we.StoreId, we.ProviderReference })
+                .IsUnique();
+
+            // partial index for the claim query — only Pending rows carry a retry deadline,
+            // scoped per store to match the store-centric dedup semantics
+            entity.HasIndex(we => new { we.StoreId, we.NextRetryAt })
+                .HasFilter("\"Status\" = 0");
         });
     }
 }

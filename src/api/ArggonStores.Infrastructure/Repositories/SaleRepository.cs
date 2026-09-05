@@ -107,10 +107,13 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
             .CountAsync(cancellationToken) + 1;
     }
 
-    public async Task<int> GetDailyReceiptCountAsync(Guid storeId, DateTime date, CancellationToken cancellationToken = default)
+    // Counts sales in [fromUtc, toUtcExclusive). Callers pass the UTC instants
+    // bounding the store-local receipt calendar day so the sequence bucket
+    // matches the store-local date segment of the receipt number.
+    public async Task<int> GetDailyReceiptCountAsync(Guid storeId, DateTime fromUtc, DateTime toUtcExclusive, CancellationToken cancellationToken = default)
     {
-        var startOfDay = date.Date;
-        var endOfDay = startOfDay.AddDays(1);
+        var startOfDay = EnsureUtc(fromUtc);
+        var endOfDay = EnsureUtc(toUtcExclusive);
         return await _context.Sales
             .AsNoTracking()
             .Where(s => s.StoreId == storeId && s.CreatedAt >= startOfDay && s.CreatedAt < endOfDay)
@@ -141,6 +144,22 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
             return (0, 0m, 0m);
 
         return (stats.TotalSales, stats.TotalRevenue, stats.AverageTicket);
+    }
+
+    public async Task<List<(PaymentMethod Method, int Count, decimal Revenue)>> GetStatsByPaymentMethodForPeriodAsync(
+        Guid? storeId, DateTime from, DateTime to, CancellationToken cancellationToken = default)
+    {
+        var query = _context.Sales
+            .AsNoTracking()
+            .Where(s => s.Status == SaleStatus.Completed && s.CreatedAt >= from && s.CreatedAt < to);
+
+        if (storeId.HasValue)
+            query = query.Where(s => s.StoreId == storeId.Value);
+
+        return await query
+            .GroupBy(s => s.PaymentMethod)
+            .Select(g => new ValueTuple<PaymentMethod, int, decimal>(g.Key, g.Count(), g.Sum(s => s.Total)))
+            .ToListAsync(cancellationToken);
     }
 
     private static DateTime EnsureUtc(DateTime value)

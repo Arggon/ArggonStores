@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-public class PublicLayoutTest : TestContext
+public class PublicLayoutTest : BunitContext
 {
     public PublicLayoutTest()
     {
@@ -22,7 +22,7 @@ public class PublicLayoutTest : TestContext
     {
         Services.AddSingleton(FlagMock(enabled: true).Object);
 
-        var cut = RenderComponent<PublicLayout>();
+        var cut = Render<PublicLayout>();
 
         Assert.NotEmpty(cut.FindAll("a[href=\"/marketplace\"]"));
         Assert.NotEmpty(cut.FindAll("a[href=\"/marketplace/stores\"]"));
@@ -33,7 +33,7 @@ public class PublicLayoutTest : TestContext
     {
         Services.AddSingleton(FlagMock(enabled: false).Object);
 
-        var cut = RenderComponent<PublicLayout>();
+        var cut = Render<PublicLayout>();
 
         Assert.Empty(cut.FindAll("a[href^=\"/marketplace\"]"));
         Assert.NotEmpty(cut.FindAll("a[href=\"/login\"]"));
@@ -44,7 +44,7 @@ public class PublicLayoutTest : TestContext
     {
         Services.AddSingleton(FlagMock(enabled: true).Object);
 
-        var cut = RenderComponent<PublicLayout>();
+        var cut = Render<PublicLayout>();
 
         cut.Find("button[aria-label=\"Abrir menú\"]").Click();
 
@@ -57,7 +57,7 @@ public class PublicLayoutTest : TestContext
     {
         Services.AddSingleton(FlagMock(enabled: false).Object);
 
-        var cut = RenderComponent<PublicLayout>();
+        var cut = Render<PublicLayout>();
 
         cut.Find("button[aria-label=\"Abrir menú\"]").Click();
 

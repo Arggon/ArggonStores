@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ArggonStores.Shared;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Services;
 
@@ -10,7 +11,8 @@ public class ApiClientTest
     private readonly MockHttpMessageHandler _handler;
     private readonly HttpClient _httpClient;
     private readonly JsonSerializerOptions _jsonOptions;
-    private readonly Mock<IAuthState> _authState;
+    private readonly TestAuthState _authState;
+    private readonly IServiceProvider _serviceProvider;
     private readonly TestNavigationManager _navigation;
     private readonly ApiClient _apiClient;
     private readonly UserDto _testUser;
@@ -24,9 +26,15 @@ public class ApiClientTest
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
             UnmappedMemberHandling = System.Text.Json.Serialization.JsonUnmappedMemberHandling.Skip
         };
-        _authState = new Mock<IAuthState>();
+        _authState = new TestAuthState();
+        _serviceProvider = new ServiceCollection()
+            .AddSingleton<IAuthState>(_authState)
+            .BuildServiceProvider();
         _navigation = new TestNavigationManager();
-        _apiClient = new ApiClient(_httpClient, _jsonOptions, _authState.Object, _navigation);
+        // Real TokenManager over the same mock handler: refresh requests hit
+        // /api/auth/refresh, ApiClient requests hit everything else.
+        var tokenManager = new TokenManager(_httpClient, _serviceProvider, _jsonOptions);
+        _apiClient = new ApiClient(_httpClient, _jsonOptions, _authState, _navigation, tokenManager);
         _testUser = new UserDto { Id = Guid.NewGuid(), Username = "test", FullName = "Test User", Role = "Admin" };
     }
 
@@ -59,7 +67,7 @@ public class ApiClientTest
         var ex = await Assert.ThrowsAsync<ApiException>(() => _apiClient.GetAsync<object>("/test"));
 
         Assert.Equal(401, ex.StatusCode);
-        _authState.Verify(a => a.Logout(), Times.Never);
+        Assert.Equal(0, _authState.LogoutCount);
     }
 
     [Fact]
@@ -88,7 +96,7 @@ public class ApiClientTest
         var ex = await Assert.ThrowsAsync<ApiException>(() => _apiClient.PublicGetAsync<object>("/public"));
 
         Assert.Equal(401, ex.StatusCode);
-        _authState.Verify(a => a.Logout(), Times.Never);
+        Assert.Equal(0, _authState.LogoutCount);
         Assert.Null(_navigation.NavigatedTo);
     }
 
@@ -107,8 +115,8 @@ public class ApiClientTest
             Content = new StringContent("{\"data\":\"success\"}", System.Text.Encoding.UTF8, "application/json")
         });
 
-        _authState.Setup(a => a.AccessToken).Returns("expired-token");
-        _authState.Setup(a => a.RefreshToken).Returns("valid-refresh-token");
+        _authState.AccessToken = "expired-token";
+        _authState.RefreshToken = "valid-refresh-token";
 
         var result = await _apiClient.GetAsync<JsonObject>("/test");
 
@@ -135,11 +143,8 @@ public class ApiClientTest
             Content = new StringContent("{\"data\":\"retried\"}", System.Text.Encoding.UTF8, "application/json")
         });
 
-        _authState.SetupProperty(a => a.AccessToken, "expired-token");
-        _authState.SetupProperty(a => a.RefreshToken, "valid-refresh-token");
-        _authState.Setup(a => a.PersistRefreshTokenAsync(It.IsAny<string>())).Returns(Task.CompletedTask);
-        _authState.Setup(a => a.GetRefreshDelay()).Returns(TimeSpan.FromMinutes(30));
-        _authState.Setup(a => a.ScheduleRefresh(It.IsAny<TimeSpan>()));
+        _authState.AccessToken = "expired-token";
+        _authState.RefreshToken = "valid-refresh-token";
 
         var result = await _apiClient.GetAsync<JsonObject>("/test");
 
@@ -147,6 +152,7 @@ public class ApiClientTest
         var authHeader = retryRequest.Headers.Authorization;
         Assert.NotNull(authHeader);
         Assert.Equal("new-access-token", authHeader!.Parameter);
+        Assert.Equal("retried", result["data"]?.ToString());
     }
 
     [Fact]
@@ -158,14 +164,13 @@ public class ApiClientTest
             Content = new StringContent("{\"error\":\"refresh failed\"}")
         });
 
-        _authState.Setup(a => a.AccessToken).Returns("expired-token");
-        _authState.Setup(a => a.RefreshToken).Returns("invalid-refresh-token");
-        _authState.Setup(a => a.Logout()).Returns(Task.CompletedTask);
+        _authState.AccessToken = "expired-token";
+        _authState.RefreshToken = "invalid-refresh-token";
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => _apiClient.GetAsync<object>("/test"));
 
-        _authState.Verify(a => a.Logout(), Times.Once);
-        Assert.Equal("/login", _navigation.NavigatedTo);
+        Assert.Equal(1, _authState.LogoutCount);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, _navigation.NavigatedTo);
     }
 
     [Fact]
@@ -176,17 +181,17 @@ public class ApiClientTest
             Content = new StringContent("{\"error\":\"unauthorized\"}")
         });
 
-        _authState.Setup(a => a.AccessToken).Returns((string?)null);
+        _authState.AccessToken = null;
 
         var ex = await Assert.ThrowsAsync<ApiException>(() => _apiClient.GetAsync<object>("/test"));
 
         Assert.Equal(401, ex.StatusCode);
-        _authState.Verify(a => a.Logout(), Times.Never);
+        Assert.Equal(0, _authState.LogoutCount);
         Assert.Single(_handler.Requests);
     }
 
     [Fact]
-    public async Task AfterSuccessfulRefresh_SecondRequest_SkipsRefresh()
+    public async Task AfterSuccessfulRefresh_SubsequentRequests_UseRotatedToken()
     {
         var refreshJson = MakeRefreshJson("new-access", "new-refresh");
 
@@ -199,27 +204,29 @@ public class ApiClientTest
         {
             Content = new StringContent("{\"data\":\"first\"}", System.Text.Encoding.UTF8, "application/json")
         });
-        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.Unauthorized));
         _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.OK)
         {
             Content = new StringContent("{\"data\":\"second\"}", System.Text.Encoding.UTF8, "application/json")
         });
 
-        var testAuth = new TestAuthState { AccessToken = "expired-token", RefreshToken = "valid-refresh-token" };
-        var client = new ApiClient(_httpClient, _jsonOptions, testAuth, _navigation);
+        _authState.AccessToken = "expired-token";
+        _authState.RefreshToken = "valid-refresh-token";
 
-        var first = await client.GetAsync<JsonObject>("/test1");
+        var first = await _apiClient.GetAsync<JsonObject>("/test1");
 
-        var second = await client.GetAsync<JsonObject>("/test2");
+        var second = await _apiClient.GetAsync<JsonObject>("/test2");
 
         Assert.Equal("first", first["data"]?.ToString());
         Assert.Equal("second", second["data"]?.ToString());
+        Assert.Equal("new-access", _authState.AccessToken);
 
+        // Exactly one refresh call; the follow-up request goes out with the
+        // rotated access token and is not intercepted again.
         var refreshCalls = _handler.Requests.Count(r =>
             r.RequestUri?.PathAndQuery == "/api/auth/refresh");
         Assert.Equal(1, refreshCalls);
-        var totalRequests = _handler.Requests.Count;
-        Assert.Equal(5, totalRequests);
+        Assert.Equal(4, _handler.Requests.Count);
+        Assert.Equal("Bearer new-access", _handler.Requests[3].Headers.Authorization?.ToString());
     }
 
     [Fact]
@@ -333,6 +340,23 @@ public class ApiClientTest
     }
 
     [Fact]
+    public async Task GetRawAsync_429_SurfacesErrorBodyTextAsMessage()
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.TooManyRequests)
+        {
+            Content = new StringContent("{\"error\":\"Demasiados intentos. Intente nuevamente en 15 minutos\",\"retryAfter\":900}", System.Text.Encoding.UTF8, "application/json")
+        };
+        response.Headers.Add("Retry-After", "900");
+        _handler.AddResponse(response);
+
+        var ex = await Assert.ThrowsAsync<ApiException>(() => _apiClient.GetRawAsync("/test"));
+
+        Assert.Equal(429, ex.StatusCode);
+        Assert.Equal("Demasiados intentos. Intente nuevamente en 15 minutos", ex.Message);
+        Assert.Equal("900", ex.RetryAfter);
+    }
+
+    [Fact]
     public async Task PostRawAsync_NonSuccessStatus_ThrowsApiExceptionNotInvalidOperationException()
     {
         _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.InternalServerError)
@@ -376,11 +400,8 @@ public class ApiClientTest
             Content = new ByteArrayContent(pdfBytes)
         });
 
-        _authState.SetupProperty(a => a.AccessToken, "expired-token");
-        _authState.SetupProperty(a => a.RefreshToken, "valid-refresh-token");
-        _authState.Setup(a => a.PersistRefreshTokenAsync(It.IsAny<string>())).Returns(Task.CompletedTask);
-        _authState.Setup(a => a.GetRefreshDelay()).Returns(TimeSpan.FromMinutes(30));
-        _authState.Setup(a => a.ScheduleRefresh(It.IsAny<TimeSpan>()));
+        _authState.AccessToken = "expired-token";
+        _authState.RefreshToken = "valid-refresh-token";
 
         var result = await _apiClient.GetRawAsync("/test");
 
@@ -398,14 +419,13 @@ public class ApiClientTest
             Content = new StringContent("{\"error\":\"refresh failed\"}")
         });
 
-        _authState.Setup(a => a.AccessToken).Returns("expired-token");
-        _authState.Setup(a => a.RefreshToken).Returns("invalid-refresh-token");
-        _authState.Setup(a => a.Logout()).Returns(Task.CompletedTask);
+        _authState.AccessToken = "expired-token";
+        _authState.RefreshToken = "invalid-refresh-token";
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => _apiClient.GetRawAsync("/test"));
 
-        _authState.Verify(a => a.Logout(), Times.Once);
-        Assert.Equal("/login", _navigation.NavigatedTo);
+        Assert.Equal(1, _authState.LogoutCount);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, _navigation.NavigatedTo);
     }
 
     [Fact]
@@ -423,17 +443,14 @@ public class ApiClientTest
             Content = new StringContent("{\"error\":\"still unauthorized\"}")
         });
 
-        _authState.SetupProperty(a => a.AccessToken, "expired-token");
-        _authState.SetupProperty(a => a.RefreshToken, "valid-refresh-token");
-        _authState.Setup(a => a.PersistRefreshTokenAsync(It.IsAny<string>())).Returns(Task.CompletedTask);
-        _authState.Setup(a => a.GetRefreshDelay()).Returns(TimeSpan.FromMinutes(30));
-        _authState.Setup(a => a.ScheduleRefresh(It.IsAny<TimeSpan>()));
-        _authState.Setup(a => a.Logout()).Returns(Task.CompletedTask);
+        _authState.AccessToken = "expired-token";
+        _authState.RefreshToken = "valid-refresh-token";
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => _apiClient.GetRawAsync("/test"));
 
-        _authState.Verify(a => a.Logout(), Times.Once);
-        Assert.Equal("/login", _navigation.NavigatedTo);
+        Assert.Null(_authState.AccessToken);
+        Assert.Null(_authState.RefreshToken);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, _navigation.NavigatedTo);
         Assert.Equal(3, _handler.Requests.Count);
     }
 
@@ -452,17 +469,56 @@ public class ApiClientTest
             Content = new StringContent("{\"error\":\"still unauthorized\"}")
         });
 
-        _authState.SetupProperty(a => a.AccessToken, "expired-token");
-        _authState.SetupProperty(a => a.RefreshToken, "valid-refresh-token");
-        _authState.Setup(a => a.PersistRefreshTokenAsync(It.IsAny<string>())).Returns(Task.CompletedTask);
-        _authState.Setup(a => a.GetRefreshDelay()).Returns(TimeSpan.FromMinutes(30));
-        _authState.Setup(a => a.ScheduleRefresh(It.IsAny<TimeSpan>()));
-        _authState.Setup(a => a.Logout()).Returns(Task.CompletedTask);
+        _authState.AccessToken = "expired-token";
+        _authState.RefreshToken = "valid-refresh-token";
 
         await Assert.ThrowsAsync<OperationCanceledException>(() => _apiClient.GetAsync<object>("/test"));
 
-        _authState.Verify(a => a.Logout(), Times.Once);
-        Assert.Equal("/login", _navigation.NavigatedTo);
+        Assert.Null(_authState.AccessToken);
+        Assert.Null(_authState.RefreshToken);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, _navigation.NavigatedTo);
+    }
+
+    [Fact]
+    public async Task Concurrent401s_SingleRefreshCall_AllRetriesUseNewToken()
+    {
+        var routingHandler = new RoutingHttpMessageHandler();
+        var refreshCalls = 0;
+
+        routingHandler.Route[(HttpMethod.Post, "/api/auth/refresh")] = _ =>
+        {
+            Interlocked.Increment(ref refreshCalls);
+            return new HttpResponseMessage(HttpStatusCode.OK)
+            {
+                Content = new StringContent(
+                    MakeRefreshJson("new-access-token", "new-refresh-token"),
+                    System.Text.Encoding.UTF8,
+                    "application/json")
+            };
+        };
+        routingHandler.Route[(HttpMethod.Get, "/test")] = request =>
+        {
+            var authorized = request.Headers.Authorization?.Parameter == "new-access-token";
+            return new HttpResponseMessage(authorized ? HttpStatusCode.OK : HttpStatusCode.Unauthorized)
+            {
+                Content = new StringContent(authorized ? "{\"data\":\"ok\"}" : "{\"error\":\"unauthorized\"}")
+            };
+        };
+
+        var localHandlerHttpClient = new HttpClient(routingHandler) { BaseAddress = new Uri("http://localhost/") };
+        _authState.AccessToken = "expired-token";
+        _authState.RefreshToken = "valid-refresh-token";
+
+        var tokenManager = new TokenManager(localHandlerHttpClient, _serviceProvider, _jsonOptions);
+        var client = new ApiClient(localHandlerHttpClient, _jsonOptions, _authState, _navigation, tokenManager);
+
+        var results = await Task.WhenAll(Enumerable.Range(0, 5)
+            .Select(_ => client.GetAsync<JsonObject>("/test")));
+
+        Assert.All(results, r => Assert.Equal("ok", r["data"]?.ToString()));
+        Assert.Equal(1, refreshCalls);
+        Assert.Equal("new-access-token", _authState.AccessToken);
+        Assert.Equal("new-refresh-token", _authState.RefreshToken);
     }
 
     private string MakeRefreshJson(string accessToken, string refreshToken)
@@ -506,7 +562,7 @@ public class ApiClientTest
         }
     }
 
-    private class TestAuthState : IAuthState
+    private class TestAuthState : IAuthState, IAuthStateTokenMutator
     {
         public UserDto? User { get; set; }
         public string? AccessToken { get; set; }
@@ -514,19 +570,39 @@ public class ApiClientTest
         public string? StoreId { get; set; }
         public bool IsAuthenticated => !string.IsNullOrEmpty(AccessToken);
         public bool IsManager => User?.Role == "Manager";
+        public int LogoutCount { get; private set; }
+
+        void IAuthStateTokenMutator.SetTokens(string? accessToken, string? refreshToken)
+        {
+            AccessToken = accessToken;
+            RefreshToken = refreshToken;
+        }
 
         public event Action? OnChange;
         public event Action? OnRefreshNeeded;
 
         public Task InitializeAsync() => Task.CompletedTask;
         public Task LoginWithResponseAsync(LoginResponse response) => Task.CompletedTask;
-        public Task Logout() { AccessToken = null; RefreshToken = null; return Task.CompletedTask; }
+        public Task Logout() { AccessToken = null; RefreshToken = null; LogoutCount++; return Task.CompletedTask; }
         public void ScheduleRefresh(TimeSpan delay) { }
         public void CancelRefresh() { }
         public Task PersistRefreshTokenAsync(string refreshToken) { RefreshToken = refreshToken; return Task.CompletedTask; }
         public TimeSpan GetRefreshDelay() => TimeSpan.FromMinutes(30);
         public void Dispose() { }
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+
+    private class RoutingHttpMessageHandler : HttpMessageHandler
+    {
+        public Dictionary<(HttpMethod, string), Func<HttpRequestMessage, HttpResponseMessage>> Route { get; } = new();
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            var key = (request.Method, request.RequestUri?.PathAndQuery ?? string.Empty);
+            return Task.FromResult(Route.TryGetValue(key, out var factory)
+                ? factory(request)
+                : new HttpResponseMessage(HttpStatusCode.NotFound));
+        }
     }
 
     private class TestNavigationManager : NavigationManager

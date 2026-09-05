@@ -1,7 +1,11 @@
 @page "/inventory"
 @layout Layouts.ManagerLayout
 @inject IDashboardService DashboardService
+@inject IAuthState AuthState
+@inject IDateTimeZoneService DateTimeZone
 @inject NavigationManager Navigation
+@using Microsoft.Extensions.Logging
+@inject ILogger<Dashboard> Logger
 
 <PageTitle>Panel - ArggonStores Manager</PageTitle>
 
@@ -106,7 +110,7 @@
                                             <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
                                                 @alert.CurrentStock / @alert.MinStock
                                             </span>
-                                            <a href="/inventory/products" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                            <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
                                         </div>
                                     </td>
                                     <td class="p-2 lg:p-4">
@@ -189,10 +193,10 @@
                                         </span>
                                     </td>
                                     <td class="p-2 lg:p-4 text-xs lg:text-sm font-medium text-on-surface">
-                                        @(mov.Quantity > 0 ? "+" : "")@mov.Quantity
+                                        @(mov.Quantity > 0 ? "+" : "")@Formatting.FormatQuantityValue(mov.Quantity)
                                     </td>
                                     <td class="p-2 lg:p-4 text-xs lg:text-sm text-on-surface-variant">@mov.UserName</td>
-                                    <td class="p-2 lg:p-4 text-xs lg:text-sm text-on-surface-variant">@mov.CreatedAt.ToString("g")</td>
+                                    <td class="p-2 lg:p-4 text-xs lg:text-sm text-on-surface-variant">@FormatCreatedAt(mov.CreatedAt)</td>
                                 </tr>
                             }
                             @if (!stats.RecentMovements.Any())
@@ -219,17 +223,34 @@
 
 @code {
     private DashboardStatsResponse? stats;
+    private TimeZoneInfo? displayZone;
 
     protected override async Task OnInitializedAsync()
     {
+        await ResolveDisplayZoneAsync();
         try
         {
             stats = (await DashboardService.GetStatsAsync()).Data;
         }
-        catch
+        catch (Exception ex)
         {
+            Logger.LogWarning(ex, "Error loading dashboard stats");
         }
     }
 
-    private static string FormatMoney(decimal value) => $"${value:N2}";
+    private async Task ResolveDisplayZoneAsync()
+    {
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
+        }
+        catch
+        {
+            // Zone resolution failure: Format falls back to the service default (UTC).
+        }
+    }
+
+    private string FormatCreatedAt(DateTimeOffset utc)
+        => DateTimeZone.Format(utc, DateTimeFormats.General, displayZone);
 }

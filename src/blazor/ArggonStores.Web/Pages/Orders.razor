@@ -2,6 +2,9 @@
 @layout Layouts.ManagerLayout
 @inject IOrderService OrderService
 @inject IAuthState AuthState
+@inject IDateTimeZoneService DateTimeZone
+@using Microsoft.Extensions.Logging
+@inject ILogger<Orders> Logger
 
 <PageTitle>Pedidos - ArggonStores Manager</PageTitle>
 
@@ -187,7 +190,7 @@
                                 {
                                     <tr class="border-t border-outline-variant/10">
                                         <td class="px-4 py-2 text-sm text-on-surface">@item.ProductName</td>
-                                        <td class="px-4 py-2 text-sm text-right text-on-surface-variant">@item.Quantity</td>
+                                        <td class="px-4 py-2 text-sm text-right text-on-surface-variant">@Formatting.FormatQuantityValue(item.Quantity)</td>
                                         <td class="px-4 py-2 text-sm text-right text-on-surface-variant">@FormatMoney(item.UnitPrice)</td>
                                         <td class="px-4 py-2 text-sm text-right font-medium text-on-surface">@FormatMoney(item.Quantity * item.UnitPrice)</td>
                                     </tr>
@@ -211,7 +214,7 @@
                         <span class="text-sm font-medium text-on-surface">@selectedOrder.PaymentStatus</span>
                     </div>
                     <div class="mt-2 text-xs text-on-surface-variant">
-                        Creado: @selectedOrder.CreatedAt
+                        Creado: @FormatCreatedAt(selectedOrder.CreatedAt)
                     </div>
                 </div>
                 <div class="text-right">
@@ -231,11 +234,30 @@
     private int pageSize = 10;
     private int totalPages = 1;
     private EcommerceOrderDto? selectedOrder;
+    private TimeZoneInfo? displayZone;
 
     protected override async Task OnInitializedAsync()
     {
+        await ResolveDisplayZoneAsync();
         await LoadOrders();
     }
+
+    private async Task ResolveDisplayZoneAsync()
+    {
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            displayZone = await DateTimeZone.GetTargetZoneAsync(storeId);
+        }
+        catch
+        {
+            // Zone resolution failure: deliberate fallback — the display-zone preference
+            // is best-effort; the service default (UTC) keeps rendering functional.
+        }
+    }
+
+    private string FormatCreatedAt(DateTimeOffset utc)
+        => DateTimeZone.Format(utc, DateTimeFormats.ListDateTime, displayZone);
 
     private async Task LoadOrders()
     {
@@ -246,9 +268,9 @@
 orders = result.Data?.Items.ToList() ?? new List<EcommerceOrderDto>();
                 totalPages = result.Data?.TotalPages ?? 0;
         }
-        catch
+        catch (Exception ex)
         {
-            // Handle error
+            Logger.LogWarning(ex, "Error loading orders page {Page}", currentPage);
         }
     }
 
@@ -270,9 +292,9 @@ orders = result.Data?.Items.ToList() ?? new List<EcommerceOrderDto>();
                 selectedOrder = (await OrderService.GetOrderAsync(id)).Data;
             }
         }
-        catch
+        catch (Exception ex)
         {
-            // Handle error
+            Logger.LogWarning(ex, "Error updating order {OrderId} status to {Status}", id, newStatus);
         }
     }
 
@@ -312,6 +334,4 @@ orders = result.Data?.Items.ToList() ?? new List<EcommerceOrderDto>();
         "Fulfilled" => "bg-primary-fixed-dim text-primary",
         _ => "bg-surface-container text-on-surface-variant"
     };
-
-    private static string FormatMoney(decimal value) => $"${value:N2}";
 }

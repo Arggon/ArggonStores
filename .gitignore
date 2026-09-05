@@ -18,12 +18,15 @@ dist/
 
 # Playwright
 .playwright-mcp/
-
+.playwright/cli.config.json
 *.Identifier
 .playwright-cli/
 
 # Git worktrees
 .worktrees/
+
+# SDD scratch workspace
+.superpowers/
 
 # JetBrains Rider
 .idea/

@@ -1,3 +1,5 @@
+using System.ComponentModel.DataAnnotations;
+
 namespace ArggonStores.Shared.Payment;
 
 /// <summary>Mercado Pago configuration values exposed to the frontend.</summary>
@@ -13,6 +15,7 @@ public record MercadoPagoConfig
 public record PaymentPreferenceRequest
 {
     /// <summary>Total amount to be charged.</summary>
+    [Range(0.01, 99999999.99)]
     public decimal Amount { get; init; }
     /// <summary>Optional external reference for order matching.</summary>
     public string? ExternalReference { get; init; }

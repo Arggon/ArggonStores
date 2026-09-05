@@ -1,0 +1,212 @@
+using System.Text.Json;
+using ArggonStores.Shared.Store;
+using ArggonStores.Web.Models;
+using ArggonStores.Web.Pages;
+using ArggonStores.Web.Services;
+using ArggonStores.Web.Services.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
+using Moq;
+
+namespace ArggonStores.Web.Tests.Pages;
+
+/// <summary>
+/// bUnit tests for the Manager settings panel (spec store-settings — "Manager settings
+/// panel"). The panel must render MercadoPago credential state as masked values or
+/// configured/not-configured indicators — never plaintext secrets — plus the store
+/// timezone selector (spec display-sales-in-user-timezone tasks 6.1/6.2).
+/// </summary>
+public class StoreSettingsPageTest : BunitContext
+{
+    private static readonly Guid StoreId = Guid.Parse("AAAA0001-0000-4000-8000-000000000001");
+    private const string PlaintextPublicKey = "APP_USR-PUBLIC_KEY_STORE_A_9876";
+
+    private readonly Mock<IAuthState> _authState = new();
+    private readonly Mock<IQueryCacheService> _cache = new();
+    private readonly Mock<IApiClient> _apiClient = new();
+    private readonly Mock<IDateTimeZoneService> _dateTimeZone = new();
+
+    public StoreSettingsPageTest()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        _authState.SetupGet(a => a.StoreId).Returns(StoreId.ToString());
+        _dateTimeZone
+            .Setup(d => d.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(TimeZoneInfo.Utc);
+        _dateTimeZone
+            .Setup(d => d.Format(It.IsAny<DateTimeOffset>(), It.IsAny<string?>(), It.IsAny<TimeZoneInfo?>()))
+            .Returns((DateTimeOffset utc, string? format, TimeZoneInfo? zone) =>
+                TimeZoneInfo.ConvertTime(utc, zone ?? TimeZoneInfo.Utc)
+                    .ToString(format ?? "dd/MM/yyyy HH:mm", System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private StoreSettingsDto ConfiguredSettings() => new()
+    {
+        StoreId = StoreId,
+        RequireIndependentApprover = true,
+        MercadoPagoEnabled = true,
+        MercadoPagoConfigured = true,
+        MercadoPagoMode = "prod",
+        MercadoPagoPublicKeyMasked = "••••9876",
+        MercadoPagoOAuthConfigured = false
+    };
+
+    private void RegisterSettingsService(StoreSettingsDto dto)
+    {
+        _cache
+            .Setup(c => c.GetOrFetchAsync(
+                It.IsAny<string>(),
+                It.IsAny<Func<Task<StoreSettingsDto>>>(),
+                It.IsAny<QueryOptions>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<StoreSettingsDto>(dto, isLoading: false, isError: false, error: null, isStale: false));
+
+        Services.AddSingleton(_apiClient.Object);
+        Services.AddSingleton(_cache.Object);
+        Services.AddSingleton(_authState.Object);
+        Services.AddSingleton(_dateTimeZone.Object);
+        Services.AddSingleton<IStoreSettingsService>(new StoreSettingsService(_apiClient.Object, _cache.Object, _authState.Object));
+    }
+
+    [Fact]
+    public void ConfiguredStore_RendersMaskedCredentials_NotPlaintext()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Configurado", cut.Markup));
+
+        Assert.Contains("••••9876", cut.Markup);
+        Assert.Contains("prod", cut.Markup);
+        Assert.Contains("Ingreso manual", cut.Markup);
+        Assert.DoesNotContain(PlaintextPublicKey, cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnconfiguredStore_RendersNotConfiguredBadge_AndNoCredentialValues()
+    {
+        RegisterSettingsService(new StoreSettingsDto
+        {
+            StoreId = StoreId,
+            RequireIndependentApprover = true,
+            MercadoPagoEnabled = false,
+            MercadoPagoConfigured = false,
+            MercadoPagoPublicKeyMasked = string.Empty
+        });
+
+        var cut = Render<StoreSettings>();
+
+        cut.WaitForAssertion(() => Assert.Contains("No configurado", cut.Markup));
+
+        Assert.DoesNotContain("••••", cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("APP_USR", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ReAuthorizationRequired_RendersReauthorizeBadge()
+    {
+        RegisterSettingsService(ConfiguredSettings() with
+        {
+            MercadoPagoOAuthConfigured = true,
+            MercadoPagoOAuthNeedsReAuthorization = true
+        });
+
+        var cut = Render<StoreSettings>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Requiere re-autorización", cut.Markup));
+        Assert.Contains("Reautorizar cuenta Mercado Pago", cut.Markup);
+    }
+
+    [Fact]
+    public void UnsetTimezone_ProposesBrowserDetectedDefault_WhenAmongOptions()
+    {
+        var buenosAires = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
+        _dateTimeZone
+            .Setup(d => d.GetTargetZoneAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(buenosAires);
+        RegisterSettingsService(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() =>
+            Assert.Equal("America/Argentina/Buenos_Aires",
+                cut.Find("#timezone-select").GetAttribute("value")));
+    }
+
+    [Fact]
+    public void StoredTimezone_PreselectsStoredValue_WithoutProposingDefault()
+    {
+        RegisterSettingsService(ConfiguredSettings() with { Timezone = "America/Santiago" });
+
+        var cut = Render<StoreSettings>();
+
+        cut.WaitForAssertion(() =>
+            Assert.Equal("America/Santiago", cut.Find("#timezone-select").GetAttribute("value")));
+        _dateTimeZone.Verify(
+            d => d.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public async Task Saving_SendsSelectedTimezone_InUpdateRequest()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+        UpdateStoreSettingsRequest? capturedRequest = null;
+        _apiClient
+            .Setup(a => a.PutAsync<StoreSettingsDto>(
+                It.IsAny<string>(),
+                It.IsAny<object>(),
+                It.IsAny<CancellationToken>()))
+            .Callback((string _, object body, CancellationToken _) => capturedRequest = (UpdateStoreSettingsRequest)body)
+            .ReturnsAsync(ConfiguredSettings());
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#timezone-select")));
+
+        cut.Find("#timezone-select").Change("America/Lima");
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(capturedRequest));
+        Assert.Equal("America/Lima", capturedRequest!.Timezone);
+    }
+
+    [Fact]
+    public void ApiRejectsInvalidTimezone_ShowsInlineValidationMessage()
+    {
+        RegisterSettingsService(ConfiguredSettings());
+        const string detail = "La zona horaria \"Marte/Olympus\" no es válida.";
+        var problemBody = JsonSerializer.Serialize(new
+        {
+            type = "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+            title = "One or more validation errors occurred.",
+            status = 400,
+            errors = new { Timezone = new[] { detail } }
+        });
+        _apiClient
+            .Setup(a => a.PutAsync<StoreSettingsDto>(
+                It.IsAny<string>(),
+                It.IsAny<object>(),
+                It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ApiException(400, problemBody, null));
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("#timezone-select")));
+
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains(detail, cut.Markup));
+        // Inline field error next to the selector, mirroring the manualMode pattern.
+        Assert.Contains("text-error", cut.Markup);
+    }
+
+    [Fact]
+    public void MercadoPagoUpdatedAt_RendersInResolvedDisplayTimezone()
+    {
+        var utcUpdatedAt = new DateTime(2026, 8, 26, 12, 0, 0, DateTimeKind.Utc);
+        RegisterSettingsService(ConfiguredSettings() with { MercadoPagoUpdatedAt = utcUpdatedAt });
+
+        var cut = Render<StoreSettings>();
+
+        // Resolved zone is UTC (default mock); invariant "g" format of 12:00 UTC.
+        cut.WaitForAssertion(() => Assert.Contains("08/26/2026 12:00", cut.Markup));
+    }
+}

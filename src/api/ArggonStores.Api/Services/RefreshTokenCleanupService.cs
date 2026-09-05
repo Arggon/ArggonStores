@@ -4,36 +4,62 @@ namespace ArggonStores.Api.Services;
 
 public class RefreshTokenCleanupService : BackgroundService
 {
+    private static readonly TimeSpan DefaultInitialDelay = TimeSpan.FromHours(1);
+    private static readonly TimeSpan DefaultPeriod = TimeSpan.FromHours(24);
+
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ILogger<RefreshTokenCleanupService> _logger;
+    private readonly TimeSpan _initialDelay;
+    private readonly TimeSpan _period;
 
-    public RefreshTokenCleanupService(IServiceScopeFactory scopeFactory, ILogger<RefreshTokenCleanupService> logger)
+    public RefreshTokenCleanupService(
+        IServiceScopeFactory scopeFactory,
+        ILogger<RefreshTokenCleanupService> logger,
+        TimeSpan? initialDelay = null,
+        TimeSpan? period = null)
     {
         _scopeFactory = scopeFactory;
         _logger = logger;
+        _initialDelay = initialDelay ?? DefaultInitialDelay;
+        _period = period ?? DefaultPeriod;
     }
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
-        while (!stoppingToken.IsCancellationRequested)
+        try
         {
-            try
+            await Task.Delay(_initialDelay, stoppingToken);
+
+            using var timer = new PeriodicTimer(_period);
+
+            do
             {
-                using var scope = _scopeFactory.CreateScope();
-                var repository = scope.ServiceProvider.GetRequiredService<IRefreshTokenRepository>();
-                var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
-
-                var pruned = await repository.PruneExpiredAsync(stoppingToken);
-                await unitOfWork.SaveChangesAsync(stoppingToken);
-
-                _logger.LogInformation("Pruned {Count} expired/revoked refresh tokens", pruned);
+                await PruneExpiredTokensAsync(stoppingToken);
             }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to prune expired/revoked refresh tokens");
-            }
+            while (await timer.WaitForNextTickAsync(stoppingToken));
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ObjectDisposedException)
+        {
+            _logger.LogDebug(ex, "Refresh token cleanup service stopped");
+        }
+    }
 
-            await Task.Delay(TimeSpan.FromDays(1), stoppingToken);
+    private async Task PruneExpiredTokensAsync(CancellationToken stoppingToken)
+    {
+        try
+        {
+            using var scope = _scopeFactory.CreateScope();
+            var repository = scope.ServiceProvider.GetRequiredService<IRefreshTokenRepository>();
+            var unitOfWork = scope.ServiceProvider.GetRequiredService<IUnitOfWork>();
+
+            var pruned = await repository.PruneExpiredAsync(stoppingToken);
+            await unitOfWork.SaveChangesAsync(stoppingToken);
+
+            _logger.LogInformation("Pruned {Count} expired/revoked refresh tokens", pruned);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException and not ObjectDisposedException)
+        {
+            _logger.LogError(ex, "Failed to prune expired/revoked refresh tokens");
         }
     }
 }

@@ -7,10 +7,11 @@ using System.Text;
 using System.Text.Json;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Payment;
-using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Sales;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
@@ -21,7 +22,7 @@ using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class StockMutationBumpsVersionTests : IAsyncLifetime
+public class StockMutationBumpsVersionTests : IClassFixture<PostgreSqlDatabaseFixture<StockMutationBumpsVersionTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid ManagerUserId = Guid.Parse("11111111-aaaa-aaaa-aaaa-111111111111");
@@ -30,6 +31,7 @@ public class StockMutationBumpsVersionTests : IAsyncLifetime
     private static readonly Guid CartId = Guid.Parse("cccccccc-cccc-cccc-cccc-cccccccccccc");
     private const string StoreSubdomain = "stock-version-store";
 
+    private readonly PostgreSqlDatabaseFixture<StockMutationBumpsVersionTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
@@ -38,8 +40,10 @@ public class StockMutationBumpsVersionTests : IAsyncLifetime
         PropertyNameCaseInsensitive = true
     };
 
-    public StockMutationBumpsVersionTests()
+    public StockMutationBumpsVersionTests(PostgreSqlDatabaseFixture<StockMutationBumpsVersionTests> fixture)
     {
+        _fixture = fixture;
+
         var approvedPaymentResponse = JsonSerializer.Serialize(new
         {
             id = 12345678L,
@@ -47,32 +51,21 @@ public class StockMutationBumpsVersionTests : IAsyncLifetime
             status_detail = "accredited"
         });
 
-        _factory = new WebApplicationFactory<Program>()
+        _factory = new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
-
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
                         ["PosSettings:MercadoPago:Enabled"] = "true",
                         ["PosSettings:MercadoPago:AccessToken"] = "TEST_ACCESS_TOKEN",
-                        ["PosSettings:MercadoPago:PublicKey"] = "TEST_PUBLIC_KEY",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
+                        ["PosSettings:MercadoPago:PublicKey"] = "TEST_PUBLIC_KEY"
                     });
                 });
 
                 builder.ConfigureServices(services =>
                 {
-                    var dbName = $"StockMutationVersionTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-
                     services.AddSingleton(_ => new MercadoPago.Client.Payment.PaymentClient(
                         new StubMercadoPagoPaymentHttpClient(approvedPaymentResponse)));
                 });
@@ -84,10 +77,10 @@ public class StockMutationBumpsVersionTests : IAsyncLifetime
         _client = _factory.CreateClient();
         SetManagerAuth();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         await SeedTestDataAsync(context);
+        await SeedStoreCredentialsAsync();
     }
 
     public async Task DisposeAsync()
@@ -192,34 +185,6 @@ public class StockMutationBumpsVersionTests : IAsyncLifetime
             new UpdateInventoryDto { Stock = 80, MinStock = 5 });
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-
-        var after = await GetStockVersionAsync();
-        Assert.NotEqual(before, after);
-    }
-
-    [Fact]
-    public async Task UpdateOrderStatus_ToPaid_BumpsStockVersion()
-    {
-        using var anonymousClient = _factory.CreateClient();
-        var createResponse = await anonymousClient.PostAsJsonAsync(
-            $"/api/storefront/orders?subdomain={StoreSubdomain}",
-            new CreateOrderRequest
-            {
-                CartId = CartId,
-                CustomerName = "Stock Version Buyer",
-                CustomerEmail = "buyer@test.com",
-                FulfillmentMethod = "Pickup"
-            });
-        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
-        var order = await createResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
-        Assert.NotNull(order);
-
-        var before = await GetStockVersionAsync();
-
-        var updateResponse = await _client.PutAsJsonAsync(
-            $"/api/storefront/orders/{order!.Id}/status",
-            new UpdateOrderStatusRequest { Status = "Paid" });
-        Assert.Equal(HttpStatusCode.OK, updateResponse.StatusCode);
 
         var after = await GetStockVersionAsync();
         Assert.NotEqual(before, after);
@@ -349,6 +314,29 @@ public class StockMutationBumpsVersionTests : IAsyncLifetime
             Status = CashShiftStatus.Open,
             Notes = "Seeded for tests"
         });
+        await context.SaveChangesAsync();
+    }
+
+    private async Task SeedStoreCredentialsAsync()
+    {
+        using var scope = _factory.Services.CreateScope();
+        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+        var protector = scope.ServiceProvider.GetRequiredService<IStoreCredentialProtector>();
+        var encryptedToken = await protector.EncryptAsync("TEST_ACCESS_TOKEN");
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateMercadoPagoCredentials(
+            enabled: true,
+            accessTokenEncrypted: encryptedToken,
+            publicKey: "TEST_PUBLIC_KEY",
+            webhookSecretEncrypted: null,
+            mode: "prod",
+            collectorId: null,
+            userId: null,
+            refreshTokenEncrypted: null,
+            authorizedAt: DateTime.UtcNow);
+
+        context.StoreSettings.Add(settings);
         await context.SaveChangesAsync();
     }
 

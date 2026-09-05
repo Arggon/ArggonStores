@@ -30,7 +30,7 @@ public class Sale
         SaleStatus status,
         DateTime createdAt,
         string? source = null,
-        string? paymentMethod = null)
+        PaymentMethod? paymentMethod = null)
     {
         Id = id;
         ExternalId = externalId;
@@ -46,7 +46,7 @@ public class Sale
         Status = status;
         CreatedAt = createdAt;
         Source = source;
-        PaymentMethod = paymentMethod;
+        PaymentMethod = paymentMethod ?? PaymentMethod.Cash;
     }
 
     public Guid Id { get; private set; }
@@ -63,7 +63,7 @@ public class Sale
     public SaleStatus Status { get; private set; }
     public DateTime CreatedAt { get; private set; }
     public string? Source { get; private set; }
-    public string? PaymentMethod { get; private set; }
+    public PaymentMethod PaymentMethod { get; private set; }
     public ICollection<SaleItem> Items { get; set; } = new List<SaleItem>();
     public User? Cashier { get; set; }
 
@@ -88,9 +88,9 @@ public class Sale
         Total = Money.Round(SubTotal + TaxTotal);
     }
 
-    public void Complete(string? paymentMethod, decimal cashTendered)
+    public void Complete(PaymentMethod paymentMethod, decimal cashTendered)
     {
-        var isCash = paymentMethod is null or "cash";
+        var isCash = paymentMethod == PaymentMethod.Cash;
 
         if (isCash && cashTendered < Total)
         {

@@ -82,6 +82,11 @@ function formatItemLine(name, qty, total, width = 48) {
   return `${qty} ${truncated}` + ' '.repeat(Math.max(0, width - `${qty} ${truncated}`.length - right.length)) + right;
 }
 
+function formatQty(value) {
+  const s = String(value);
+  return s.includes('.') ? s.replace(/\.?0+$/, '') : s;
+}
+
 /**
  * Build the full ESC/POS receipt command buffer.
  * @param {Object} data - Receipt data with sale and store info
@@ -117,8 +122,8 @@ export function buildReceiptCommands(data) {
   // Items
   if (data.items) {
     for (const item of data.items) {
-      const desc = item.weight ? `${item.name} ${item.weight}kg` : item.name;
-      chunks.push(buildText(formatItemLine(desc, item.quantity, item.lineTotal)));
+      const desc = item.weight ? `${item.name} ${formatQty(item.weight)}kg` : item.name;
+      chunks.push(buildText(formatItemLine(desc, formatQty(item.quantity), item.lineTotal)));
     }
   }
 
@@ -131,8 +136,8 @@ export function buildReceiptCommands(data) {
   chunks.push(buildSeparator('-'));
 
   // Payment
-  chunks.push(buildText(`Metodo: ${data.paymentMethod || 'Efectivo'}`));
-  if (!data.paymentMethod || data.paymentMethod.toLowerCase() === 'cash' || data.paymentMethod.toLowerCase() === 'efectivo') {
+  chunks.push(buildText(`Metodo: ${data.paymentMethod}`));
+  if (!data.paymentMethod || data.paymentMethod.toLowerCase() === 'cash') {
     chunks.push(buildText(formatLine('Efectivo:', `$${data.cashTendered || '0.00'}`)));
     chunks.push(buildText(formatLine('Cambio:', `$${data.changeGiven || '0.00'}`)));
   }

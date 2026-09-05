@@ -36,35 +36,36 @@ public class StoreProductPriceService : IStoreProductPriceService
         _stockVersionService = stockVersionService;
     }
 
-    public async Task<StoreProductPrice?> GetStoreProductPriceAsync(Guid storeId, Guid productId)
+    public async Task<StoreProductPrice?> GetStoreProductPriceAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default)
     {
-        return await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId);
+        return await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId, cancellationToken);
     }
 
     public async Task<StoreProductPrice> UpdateStoreProductPriceAsync(
         Guid storeId,
         Guid productId,
         decimal price,
-        Guid? changedByUserId = null)
+        Guid? changedByUserId = null,
+        CancellationToken cancellationToken = default)
     {
         if (price <= 0)
             throw new DomainValidationException("Price must be greater than zero.");
 
-        var store = await _storeRepository.GetByIdAsync(storeId);
+        var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
         if (store is null)
             throw new DomainValidationException("Store not found.");
 
-        var product = await _productRepository.GetByIdAsync(productId);
+        var product = await _productRepository.GetByIdAsync(productId, cancellationToken);
         if (product is null)
             throw new DomainValidationException("Product not found.");
 
-        var storeProduct = await _storeProductRepository.GetByStoreAndProductAsync(storeId, productId);
+        var storeProduct = await _storeProductRepository.GetByStoreAndProductAsync(storeId, productId, cancellationToken);
         if (storeProduct is null || !storeProduct.IsActive)
             throw new DomainValidationException("Product is not linked to this store.");
 
         var now = DateTime.UtcNow;
 
-        var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId);
+        var storePrice = await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId, cancellationToken);
 
         if (storePrice is null)
         {
@@ -76,7 +77,7 @@ public class StoreProductPriceService : IStoreProductPriceService
                 Price = price,
                 UpdatedAt = now
             };
-            await _storeProductPriceRepository.AddAsync(storePrice);
+            await _storeProductPriceRepository.AddAsync(storePrice, cancellationToken);
         }
         else
         {
@@ -85,7 +86,7 @@ public class StoreProductPriceService : IStoreProductPriceService
             _storeProductPriceRepository.Update(storePrice);
         }
 
-        await _unitOfWork.SaveChangesAsync();
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
         await _storeProductPriceRepository.AddPriceHistoryAsync(new ProductPriceHistory
         {
@@ -95,21 +96,21 @@ public class StoreProductPriceService : IStoreProductPriceService
             Price = price,
             ChangedAt = now,
             ChangedByUserId = changedByUserId
-        });
-        await _unitOfWork.SaveChangesAsync();
+        }, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        await _priceResolver.InvalidatePriceCacheAsync(productId, storeId);
+        await _priceResolver.InvalidatePriceCacheAsync(productId, storeId, cancellationToken);
 
-        await _stockVersionService.BumpAsync(storeId);
+        await _stockVersionService.BumpAsync(storeId, cancellationToken);
 
         return storePrice;
     }
 
-    public async Task<List<PriceHistoryDto>> GetPriceHistoryAsync(Guid storeId, Guid productId)
+    public async Task<List<PriceHistoryDto>> GetPriceHistoryAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default)
     {
-        var history = await _storeProductPriceRepository.GetPriceHistoryAsync(storeId, productId);
+        var history = await _storeProductPriceRepository.GetPriceHistoryAsync(storeId, productId, cancellationToken);
 
-        var allUsers = await _userRepository.GetAllAsync();
+        var allUsers = await _userRepository.GetAllAsync(cancellationToken);
         var userNames = allUsers.ToDictionary(u => u.Id, u => u.FullName);
 
         return history.Select(h => new PriceHistoryDto

@@ -12,7 +12,7 @@ public interface IPendingOrdersPoller : IAsyncDisposable
     event Action? OrdersChanged;
 
     /// <summary>Returns the latest snapshot of pending orders.</summary>
-    Task<IReadOnlyList<EcommerceOrderDto>> GetPendingAsync();
+    IReadOnlyList<EcommerceOrderDto> GetPending();
 
     /// <summary>Fetches fresh data immediately, bypassing the poll interval. Returns <c>true</c> on success.</summary>
     Task<bool> RefreshAsync();

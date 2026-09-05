@@ -4,8 +4,10 @@
 @inject NavigationManager Navigation
 @inject IBarcodeScanService BarcodeScanService
 @inject IKeyboardShortcutService KeyboardShortcutService
-@inject ICartState CartState
-@inject IProductService ProductService
+@inject IPosQuickAddService QuickAdd
+@using ArggonStores.Web.Components.ErrorHandling
+@using Microsoft.Extensions.Logging
+@inject ILogger<PosLayout> Logger
 
 <div id="layout-pos" class="flex flex-col h-screen bg-surface overflow-hidden">
     @if (_showScanFlash)
@@ -27,6 +29,7 @@
             </span>
         </div>
         <div class="flex items-center gap-1">
+            <ShiftBadgePopover @ref="shiftBadge" />
             @if (AuthState.IsManager)
             {
                 <a href="/inventory" class="w-12 h-12 inline-flex items-center justify-center rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" aria-label="Gestión de Inventario" title="Gestión de Inventario">
@@ -72,8 +75,24 @@
             </div>
         </aside>
 
-        <main class="flex-1 bg-surface p-2 md:p-6 lg:p-8 flex flex-col gap-4 md:gap-6 overflow-hidden overflow-y-auto animate-fade-in">
-            @Body
+        <main class="relative flex-1 bg-surface p-2 md:p-6 lg:p-8 flex flex-col gap-4 md:gap-6 overflow-hidden overflow-y-auto animate-fade-in">
+            <LoggingErrorBoundary @ref="errorBoundary">
+                <ErrorContent>
+                    <div class="flex flex-col items-center justify-center flex-1 gap-4 p-8 rounded-xl bg-error-container text-on-error">
+                        <span class="material-symbols-outlined text-[48px] text-error" aria-hidden="true">error</span>
+                        <p class="text-lg font-semibold">Ocurrió un error inesperado</p>
+                        <p class="text-sm text-center">No se pudo mostrar esta pantalla. Podés reintentar o navegar nuevamente.</p>
+                        <button type="button"
+                                class="px-4 py-2 rounded-lg bg-error text-on-error font-medium hover:opacity-90 transition-opacity"
+                                @onclick="RetryErroredContent">
+                            Reintentar
+                        </button>
+                    </div>
+                </ErrorContent>
+                <ChildContent>
+                    @Body
+                </ChildContent>
+            </LoggingErrorBoundary>
         </main>
     </div>
 </div>
@@ -81,68 +100,68 @@
 @code {
     private bool mobileSidebarOpen = false;
     private bool _showScanFlash;
-    private List<ProductDto>? _topSellingProducts;
-    private bool _topSellingLoading;
+    private LoggingErrorBoundary? errorBoundary;
+    private ShiftBadgePopover? shiftBadge;
+
+    // A broadly scoped boundary should reset to healthy state on navigation so a
+    // transient fault on one page doesn't persist across routes (Blazor docs pattern).
+    protected override void OnParametersSet()
+    {
+        errorBoundary?.Recover();
+    }
+
+    private void RetryErroredContent() => errorBoundary?.Recover();
 
     private void ToggleMobileSidebar()
     {
         mobileSidebarOpen = !mobileSidebarOpen;
     }
 
+    // KeyboardShortcutService exposes EventHandler delegates, so void-returning (async void)
+    // handlers are framework-forced here. A throw escaping async void is unobservable and
+    // crashes the WASM app (no ErrorBoundary), so every gated mutation below is guarded and
+    // logged instead of silently lost (OpenSpec 227 sweep, task 6.1).
     private async void OnCtrlNumber(object? sender, int number)
     {
-        if (number < 1 || number > 9) return;
-
         try
         {
-            if (_topSellingProducts == null && !_topSellingLoading)
-            {
-                _topSellingLoading = true;
-                StateHasChanged();
-                try
-                {
-                    var result = await ProductService.GetTopSellingAsync();
-                    _topSellingProducts = result?.Data ?? new();
-                }
-                finally
-                {
-                    _topSellingLoading = false;
-                }
-            }
-
-            if (_topSellingProducts == null) return;
-            var index = number - 1;
-            if (index < _topSellingProducts.Count)
-            {
-                var product = _topSellingProducts[index];
-                if (product.UnitType == "Weight")
-                {
-                    await CartState.AddItem(product, 1m);
-                }
-                else
-                {
-                    await CartState.AddItem(product, null, 1);
-                }
-            }
+            await QuickAdd.AddByIndexAsync(number);
         }
-        catch
+        catch (Exception ex)
         {
+            // AddByIndexAsync already swallows+logs its own failures; this guard is the
+            // last line of defense for the async void boundary.
+            Logger.LogError(ex, "Quick-add shortcut Ctrl+{Number} failed", number);
         }
     }
 
+    // Fire-and-forget is intentional: SelectPrevious/SelectNext are NOT gated cart
+    // mutations — they only flip SelectedIndex and notify (subscriber errors are isolated
+    // by CartStateBase), so they cannot throw and need no ordering guarantee. Converting
+    // these discards to an awaiting async void would only add crash risk.
     private void OnArrowUp(object? sender, EventArgs e)
     {
-        _ = CartState.SelectPrevious();
+        _ = QuickAdd.SelectPreviousAsync();
     }
 
+    // See OnArrowUp: same intentional, failure-safe discard.
     private void OnArrowDown(object? sender, EventArgs e)
     {
-        _ = CartState.SelectNext();
+        _ = QuickAdd.SelectNextAsync();
     }
 
     private async void OnDelete(object? sender, EventArgs e)
     {
-        await CartState.RemoveSelected();
+        try
+        {
+            await QuickAdd.RemoveSelectedAsync();
+        }
+        catch (Exception ex)
+        {
+            // RemoveSelectedAsync reaches the gated PosCartState.RemoveItem and can throw
+            // from persistence (JS interop); log instead of losing the exception.
+            Logger.LogError(ex, "Delete shortcut failed");
+        }
     }
 
     private string GetUserInitials()
@@ -178,7 +197,7 @@
         await AuthState.InitializeAsync();
         if (!AuthState.IsAuthenticated)
         {
-            Navigation.NavigateTo("/login");
+            Navigation.NavigateTo(AppRoutes.Login);
         }
     }
 
@@ -208,7 +227,7 @@
     private async Task Logout()
     {
         await AuthState.Logout();
-        Navigation.NavigateTo("/login");
+        Navigation.NavigateTo(AppRoutes.Login);
     }
 
     private async void OnScanSucceeded(object? sender, EventArgs e)

@@ -26,6 +26,27 @@ public class OrderServiceUnitTests
         out Mock<ISaleService> saleService,
         out Mock<IStockVersionService> stockVersionService)
     {
+        return CreateServiceWithPublisher(
+            out orderRepository,
+            out saleRepository,
+            out inventoryRepository,
+            out stockMovementRepository,
+            out unitOfWork,
+            out cartRepository,
+            out saleService,
+            out stockVersionService).Service;
+    }
+
+    private static (OrderService Service, Mock<IOrderChangedPublisher> Publisher) CreateServiceWithPublisher(
+        out Mock<IOrderRepository> orderRepository,
+        out Mock<ISaleRepository> saleRepository,
+        out Mock<IStoreInventoryRepository> inventoryRepository,
+        out Mock<IStockMovementRepository> stockMovementRepository,
+        out Mock<IUnitOfWork> unitOfWork,
+        out Mock<ICartRepository> cartRepository,
+        out Mock<ISaleService> saleService,
+        out Mock<IStockVersionService> stockVersionService)
+    {
         orderRepository = new Mock<IOrderRepository>();
         saleRepository = new Mock<ISaleRepository>();
         inventoryRepository = new Mock<IStoreInventoryRepository>();
@@ -34,8 +55,9 @@ public class OrderServiceUnitTests
         cartRepository = new Mock<ICartRepository>();
         saleService = new Mock<ISaleService>();
         stockVersionService = new Mock<IStockVersionService>();
+        var orderChangedPublisher = new Mock<IOrderChangedPublisher>();
 
-        return new OrderService(
+        var service = new OrderService(
             orderRepository.Object,
             saleRepository.Object,
             inventoryRepository.Object,
@@ -43,7 +65,10 @@ public class OrderServiceUnitTests
             unitOfWork.Object,
             cartRepository.Object,
             saleService.Object,
-            stockVersionService.Object);
+            stockVersionService.Object,
+            orderChangedPublisher.Object);
+
+        return (service, orderChangedPublisher);
     }
 
     private static EcommerceCart BuildCart(EcommerceOrderItem item, Guid? storeId = null)
@@ -94,6 +119,146 @@ public class OrderServiceUnitTests
         orderRepository
             .Setup(r => r.GetWithItemsAsync(order.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
+    }
+
+    // ── OrderChanged publishing ──────────────────────────────────────
+
+    [Fact]
+    public async Task CreateOrder_Success_PublishesOrderChangedWithPendingPayment()
+    {
+        var (service, orderChangedPublisher) = CreateServiceWithPublisher(out _, out _, out var inventoryRepository, out _, out _, out var cartRepository, out _, out _);
+
+        var cart = BuildCart(BuildOrderItem());
+        cartRepository
+            .Setup(r => r.GetWithItemsAsync(CartId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cart);
+
+        inventoryRepository
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 50m, 0, DateTime.UtcNow)]);
+
+        var request = new CreateOrderRequest
+        {
+            CartId = CartId,
+            CustomerName = "Jane Doe",
+            CustomerEmail = "jane@example.com",
+            FulfillmentMethod = "Pickup"
+        };
+
+        var result = await service.CreateOrderAsync(request, StoreId);
+
+        Assert.Equal("PendingPayment", result.Status);
+        orderChangedPublisher.Verify(p => p.PublishAsync(StoreId, result.Id, "PendingPayment", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_ToPaid_PublishesOrderChanged()
+    {
+        var (service, orderChangedPublisher) = CreateServiceWithPublisher(out var orderRepository, out _, out var inventoryRepository, out _, out var unitOfWork, out _, out _, out _);
+
+        var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
+        SetupOrder(orderRepository, order);
+
+        inventoryRepository
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 10m, 0, DateTime.UtcNow)]);
+
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
+
+        inventoryRepository
+            .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var result = await service.UpdateOrderStatusAsync(order.Id, "Paid", null, StoreId);
+
+        Assert.Equal("Paid", result.Status);
+        orderChangedPublisher.Verify(p => p.PublishAsync(StoreId, order.Id, "Paid", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_PaidToFulfilled_PublishesOrderChanged()
+    {
+        var (service, orderChangedPublisher) = CreateServiceWithPublisher(out var orderRepository, out _, out _, out _, out _, out _, out _, out _);
+
+        var order = BuildOrder(EcommerceOrderStatus.Paid, PaymentStatus.Paid);
+        SetupOrder(orderRepository, order);
+
+        var result = await service.UpdateOrderStatusAsync(order.Id, "Fulfilled", null, StoreId);
+
+        Assert.Equal("Fulfilled", result.Status);
+        orderChangedPublisher.Verify(p => p.PublishAsync(StoreId, order.Id, "Fulfilled", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdatePaymentStatus_ApprovedToPaid_PublishesOrderChanged()
+    {
+        var (service, orderChangedPublisher) = CreateServiceWithPublisher(out var orderRepository, out _, out var inventoryRepository, out _, out var unitOfWork, out _, out _, out _);
+
+        var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
+        order.PaymentTransactions =
+        [
+            new PaymentTransaction(Guid.NewGuid(), order.Id, "MercadoPago", 110m, PaymentStatus.Pending, DateTime.UtcNow)
+        ];
+        SetupOrder(orderRepository, order);
+        orderRepository
+            .Setup(r => r.GetWithTransactionsAsync(order.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(order);
+
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
+
+        inventoryRepository
+            .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var result = await service.UpdatePaymentStatusAsync(order.Id, "approved");
+
+        Assert.Equal("Paid", result.Status);
+        Assert.Equal("Paid", result.PaymentStatus);
+        orderChangedPublisher.Verify(p => p.PublishAsync(StoreId, order.Id, "Paid", It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_InvalidTransition_DoesNotPublishOrderChanged()
+    {
+        var (service, orderChangedPublisher) = CreateServiceWithPublisher(out var orderRepository, out _, out _, out _, out _, out _, out _, out _);
+
+        var order = BuildOrder(EcommerceOrderStatus.Draft, PaymentStatus.Pending);
+        SetupOrder(orderRepository, order);
+
+        await Assert.ThrowsAsync<InvalidStatusException>(() =>
+            service.UpdateOrderStatusAsync(order.Id, "Fulfilled", null, StoreId));
+
+        orderChangedPublisher.Verify(p => p.PublishAsync(It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_AtomicDeductFails_DoesNotPublishOrderChanged()
+    {
+        var (service, orderChangedPublisher) = CreateServiceWithPublisher(out var orderRepository, out _, out var inventoryRepository, out _, out var unitOfWork, out _, out _, out _);
+
+        var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
+        SetupOrder(orderRepository, order);
+
+        inventoryRepository
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 10m, 0, DateTime.UtcNow)]);
+
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
+
+        inventoryRepository
+            .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        await Assert.ThrowsAsync<DomainValidationException>(() =>
+            service.UpdateOrderStatusAsync(order.Id, "Paid", null, StoreId));
+
+        orderChangedPublisher.Verify(p => p.PublishAsync(It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
     // ── CreateOrderAsync ─────────────────────────────────────────────
@@ -182,7 +347,7 @@ public class OrderServiceUnitTests
             .ReturnsAsync(cart);
 
         inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 2m, 0, DateTime.UtcNow)]);
 
         var request = new CreateOrderRequest
@@ -208,7 +373,7 @@ public class OrderServiceUnitTests
             .ReturnsAsync(cart);
 
         inventoryRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 50m, 0, DateTime.UtcNow)]);
 
         var request = new CreateOrderRequest
@@ -310,8 +475,16 @@ public class OrderServiceUnitTests
 
         var inventory = new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 10m, 0, DateTime.UtcNow);
         inventoryRepository
-            .Setup(r => r.GetByStoreAndProductAsync(StoreId, ProductId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(inventory);
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([inventory]);
+
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
+
+        inventoryRepository
+            .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
 
         var processedBy = Guid.NewGuid().ToString();
         var result = await service.UpdateOrderStatusAsync(order.Id, "Paid", processedBy, StoreId);
@@ -319,11 +492,10 @@ public class OrderServiceUnitTests
         Assert.Equal("Paid", result.Status);
         Assert.Equal("Paid", result.PaymentStatus);
         Assert.Equal(processedBy, result.ProcessedBy);
-        Assert.Equal(8m, inventory.Stock);
 
-        inventoryRepository.Verify(r => r.Update(inventory), Times.Once);
+        inventoryRepository.Verify(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()), Times.Once);
         saleService.Verify(r => r.CreateSaleFromOrderAsync(order, processedBy), Times.Once);
-        unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+        unitOfWork.Verify(r => r.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()), Times.Once);
         stockVersionService.Verify(v => v.BumpAsync(StoreId, It.IsAny<CancellationToken>()), Times.Once);
     }
 
@@ -336,13 +508,77 @@ public class OrderServiceUnitTests
         SetupOrder(orderRepository, order);
 
         inventoryRepository
-            .Setup(r => r.GetByStoreAndProductAsync(StoreId, ProductId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 1m, 0, DateTime.UtcNow));
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 1m, 0, DateTime.UtcNow)]);
 
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
             service.UpdateOrderStatusAsync(order.Id, "Paid", null, StoreId));
         Assert.Equal("Insufficient stock for product Milk.", ex.Message);
+        Assert.Equal(EcommerceOrderStatus.PendingPayment, order.Status);
+        inventoryRepository.Verify(r => r.Update(It.IsAny<StoreInventory>()), Times.Never);
         unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_PendingToPaid_AtomicDeductFails_ThrowsInsufficientStock()
+    {
+        var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out var unitOfWork, out _, out var saleService, out var stockVersionService);
+
+        var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
+        SetupOrder(orderRepository, order);
+
+        inventoryRepository
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 10m, 0, DateTime.UtcNow)]);
+
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
+
+        inventoryRepository
+            .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(false);
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            service.UpdateOrderStatusAsync(order.Id, "Paid", null, StoreId));
+        Assert.Equal("Insufficient stock for product Milk.", ex.Message);
+        saleService.Verify(r => r.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string>()), Times.Never);
+        stockVersionService.Verify(v => v.BumpAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
+        unitOfWork.Verify(r => r.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task UpdateOrderStatus_StoreLessOrderToPaid_ThrowsDomainValidation()
+    {
+        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _, out _);
+
+        var order = new EcommerceOrder(
+            Guid.NewGuid(),
+            storeId: null,
+            CartId,
+            "order-token",
+            "Jane Doe",
+            "jane@example.com",
+            null,
+            FulfillmentMethod.Pickup,
+            null,
+            null,
+            null,
+            null,
+            null,
+            null,
+            100m,
+            10m,
+            110m,
+            DateTime.UtcNow,
+            EcommerceOrderStatus.PendingPayment,
+            PaymentStatus.Pending);
+        order.Items = [BuildOrderItem()];
+        SetupOrder(orderRepository, order);
+
+        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            service.UpdateOrderStatusAsync(order.Id, "Paid", null));
+        Assert.Equal("Order must be associated with a store to be paid.", ex.Message);
     }
 
     [Fact]
@@ -422,7 +658,7 @@ public class OrderServiceUnitTests
     [Fact]
     public async Task UpdatePaymentStatus_Paid_BumpsStockVersion()
     {
-        var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out _, out _, out var saleService, out var stockVersionService);
+        var service = CreateService(out var orderRepository, out _, out var inventoryRepository, out _, out var unitOfWork, out _, out var saleService, out var stockVersionService);
 
         var order = BuildOrder(EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending);
         order.PaymentTransactions =
@@ -434,15 +670,17 @@ public class OrderServiceUnitTests
             .Setup(r => r.GetWithTransactionsAsync(order.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(order);
 
-        var inventory = new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 10m, 0, DateTime.UtcNow);
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns<Func<CancellationToken, Task<bool>>, CancellationToken>((operation, ct) => operation(ct));
+
         inventoryRepository
-            .Setup(r => r.GetByStoreAndProductAsync(StoreId, ProductId, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(inventory);
+            .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
 
         var result = await service.UpdatePaymentStatusAsync(order.Id, "Paid");
 
         Assert.Equal("Paid", result.Status);
-        Assert.Equal(8m, inventory.Stock);
         saleService.Verify(r => r.CreateSaleFromOrderAsync(order, null), Times.Once);
         stockVersionService.Verify(v => v.BumpAsync(StoreId, It.IsAny<CancellationToken>()), Times.Once);
     }

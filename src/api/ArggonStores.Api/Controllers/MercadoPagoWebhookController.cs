@@ -1,15 +1,8 @@
-using System.Collections.Concurrent;
-using ArggonStores.Application.Orders;
-using ArggonStores.Application.Payments;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using ArggonStores.Domain.Configuration;
-using ArggonStores.Domain.Enums;
-using DomainPaymentStatus = ArggonStores.Domain.Enums.PaymentStatus;
-using MercadoPago.Client.Payment;
-using MercadoPago.Config;
-using MercadoPago.Resource.Payment;
+using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -21,41 +14,27 @@ namespace ArggonStores.Api.Controllers;
 public class MercadoPagoWebhookController : ControllerBase
 {
     private const string MercadoPagoProvider = "MercadoPago";
-    private static readonly ConcurrentDictionary<string, byte> InFlightNotifications = new(StringComparer.Ordinal);
 
-    private readonly IPaymentService _paymentService;
-    private readonly IServiceScopeFactory _serviceScopeFactory;
-    private readonly PosSettings _posSettings;
+    private readonly IWebhookEventRepository _webhookEventRepository;
+    private readonly IStoreMercadoPagoResolver _storeMercadoPagoResolver;
+    private readonly IStoreSettingsRepository _storeSettingsRepository;
     private readonly ILogger<MercadoPagoWebhookController> _logger;
 
     public MercadoPagoWebhookController(
-        IPaymentService paymentService,
-        IServiceScopeFactory serviceScopeFactory,
-        PosSettings posSettings,
+        IWebhookEventRepository webhookEventRepository,
+        IStoreMercadoPagoResolver storeMercadoPagoResolver,
+        IStoreSettingsRepository storeSettingsRepository,
         ILogger<MercadoPagoWebhookController> logger)
     {
-        _paymentService = paymentService;
-        _serviceScopeFactory = serviceScopeFactory;
-        _posSettings = posSettings;
+        _webhookEventRepository = webhookEventRepository;
+        _storeMercadoPagoResolver = storeMercadoPagoResolver;
+        _storeSettingsRepository = storeSettingsRepository;
         _logger = logger;
     }
 
     [HttpPost]
     public async Task<IActionResult> Receive()
     {
-        if (!_posSettings.MercadoPago.Enabled)
-        {
-            _logger.LogWarning("MercadoPago webhook ignored: provider disabled by configuration.");
-            return StatusCode(StatusCodes.Status503ServiceUnavailable);
-        }
-
-        var webhookSecret = _posSettings.MercadoPago.WebhookSecret?.Trim();
-        if (string.IsNullOrWhiteSpace(webhookSecret))
-        {
-            _logger.LogError("MercadoPago webhook secret is not configured.");
-            return StatusCode(StatusCodes.Status503ServiceUnavailable);
-        }
-
         Request.EnableBuffering();
 
         string rawBody;
@@ -65,12 +44,34 @@ public class MercadoPagoWebhookController : ControllerBase
             Request.Body.Position = 0;
         }
 
+        var notification = ParseNotification(rawBody);
+
+        // Resolve the owning store before touching the event store (design D4): the
+        // `cliente` notification-URL parameter is authoritative when present; otherwise
+        // the payload `user_id` is matched against StoreSettings. A store that cannot be
+        // resolved (including a store without configured credentials) behaves as
+        // MercadoPago disabled and responds 503 with no event recorded.
+        var resolution = await ResolveStoreAsync(notification);
+        if (resolution is null)
+        {
+            _logger.LogWarning("MercadoPago webhook ignored: store could not be resolved.");
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
+        var (storeId, credentials) = resolution.Value;
+
+        var webhookSecret = credentials.WebhookSecret?.Trim();
+        if (string.IsNullOrWhiteSpace(webhookSecret))
+        {
+            _logger.LogError("MercadoPago webhook secret is not configured for store {StoreId}.", storeId);
+            return StatusCode(StatusCodes.Status503ServiceUnavailable);
+        }
+
         if (!IsValidSignature(webhookSecret, rawBody))
         {
             return Forbid();
         }
 
-        var notification = ParseNotification(rawBody);
         if (notification is null
             || !string.Equals(notification.Topic, "payment", StringComparison.OrdinalIgnoreCase)
             || string.IsNullOrWhiteSpace(notification.PaymentId)
@@ -79,81 +80,73 @@ public class MercadoPagoWebhookController : ControllerBase
             return Ok();
         }
 
-        _ = Task.Run(async () =>
-        {
-            if (!InFlightNotifications.TryAdd(notification.PaymentId, 0))
-            {
-                return;
-            }
+        var webhookEvent = new WebhookEvent(
+            Guid.NewGuid(),
+            MercadoPagoProvider,
+            notification.PaymentId,
+            rawBody,
+            DateTime.UtcNow,
+            storeId);
 
-            try
-            {
-                await ProcessNotificationAsync(notification.PaymentId);
-            }
-            catch (Exception ex)
-            {
-                _logger.LogError(ex, "Failed to process MercadoPago webhook for payment {PaymentId}.", notification.PaymentId);
-            }
-            finally
-            {
-                InFlightNotifications.TryRemove(notification.PaymentId, out _);
-            }
-        });
+        // Ack-budget (design 5.4 / spec payment-webhook-inbox): the whole request path is a
+        // single lightweight insert — store resolution + HMAC + one SaveChanges — with no
+        // downstream payment work in the request, so bursts stay well inside the provider's
+        // 22 s window. Persistence failures are never silently acked: the repository only
+        // swallows the dedup unique-violation (the event is already stored, so 200 is
+        // correct); any other DbUpdateException propagates and the provider receives an
+        // error status to retry.
+        var stored = await _webhookEventRepository.AddAsync(webhookEvent);
+
+        if (stored)
+        {
+            _logger.LogInformation(
+                "Stored MercadoPago webhook event for {ProviderReference} of store {StoreId}.",
+                notification.PaymentId,
+                storeId);
+        }
+        else
+        {
+            _logger.LogDebug(
+                "Duplicate MercadoPago webhook event ignored for {ProviderReference} of store {StoreId}.",
+                notification.PaymentId,
+                storeId);
+        }
 
         return Ok();
     }
 
-    private async Task ProcessNotificationAsync(string paymentId)
+    /// <summary>
+    /// Resolves the store that owns an incoming notification (design D4):
+    /// <list type="number">
+    /// <item>The <c>cliente</c> query parameter on the notification URL is authoritative when it
+    /// parses to a store id — that store owns the event, and a store without configured
+    /// credentials resolves to <see langword="null"/> (MercadoPago disabled, 503).</item>
+    /// <item>Otherwise the payload <c>user_id</c> is matched against
+    /// <see cref="StoreSettings.MercadoPagoUserId"/>/<see cref="StoreSettings.MercadoPagoCollectorId"/>.</item>
+    /// </list>
+    /// </summary>
+    private async Task<(Guid StoreId, StoreMercadoPagoCredentials Credentials)?> ResolveStoreAsync(MercadoPagoWebhookNotification? notification)
     {
-        var paymentDetails = await GetPaymentDetailsAsync(paymentId);
-        if (paymentDetails is null
-            || string.IsNullOrWhiteSpace(paymentDetails.ExternalReference)
-            || !Guid.TryParse(paymentDetails.ExternalReference, out var orderId)
-            || !TryMapPaymentStatus(paymentDetails.Status, out var mappedPaymentStatus))
+        var cliente = Request.Query["cliente"].ToString().Trim();
+        if (Guid.TryParse(cliente, out var storeIdFromQuery))
         {
-            return;
+            var credentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromQuery);
+            return credentials is null ? null : (storeIdFromQuery, credentials);
         }
 
-        await using var scope = _serviceScopeFactory.CreateAsyncScope();
-        var orderService = scope.ServiceProvider.GetRequiredService<IOrderService>();
-
-        var order = await orderService.GetOrderEntityByIdAsync(orderId);
-
-        if (order is null)
+        if (string.IsNullOrWhiteSpace(notification?.UserId))
         {
-            _logger.LogWarning("MercadoPago webhook referenced unknown order {OrderId} for payment {PaymentId}.", orderId, paymentId);
-            return;
-        }
-
-        var duplicate = order.PaymentTransactions.Any(t =>
-            string.Equals(t.Provider, MercadoPagoProvider, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(t.ProviderReference, paymentId, StringComparison.Ordinal)
-            && t.Status == mappedPaymentStatus);
-
-        if (duplicate)
-        {
-            return;
-        }
-
-        await orderService.UpdatePaymentStatusAsync(orderId, paymentId, mappedPaymentStatus.ToString());
-    }
-
-    private async Task<Payment?> GetPaymentDetailsAsync(string paymentId)
-    {
-        try
-        {
-            MercadoPago.Config.MercadoPagoConfig.AccessToken = _posSettings.MercadoPago.AccessToken;
-            var client = new PaymentClient();
-            return await client.GetAsync(Convert.ToInt64(paymentId));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(
-                ex,
-                "MercadoPago payment lookup failed for payment {PaymentId}.",
-                paymentId);
             return null;
         }
+
+        var storeIdFromUser = await _storeSettingsRepository.FindStoreIdByMercadoPagoUserAsync(notification.UserId);
+        if (storeIdFromUser is null)
+        {
+            return null;
+        }
+
+        var userCredentials = await _storeMercadoPagoResolver.ResolveAsync(storeIdFromUser.Value);
+        return userCredentials is null ? null : (storeIdFromUser.Value, userCredentials);
     }
 
     private bool IsValidSignature(string webhookSecret, string rawBody)
@@ -258,57 +251,24 @@ public class MercadoPagoWebhookController : ControllerBase
             };
         }
 
-        return new MercadoPagoWebhookNotification(topic, action, paymentId);
+        string? userId = null;
+        if (root.TryGetProperty("user_id", out var userIdElement))
+        {
+            userId = userIdElement.ValueKind switch
+            {
+                JsonValueKind.String => userIdElement.GetString(),
+                JsonValueKind.Number => userIdElement.GetRawText(),
+                _ => null
+            };
+        }
+
+        return new MercadoPagoWebhookNotification(topic, action, paymentId, userId);
     }
 
     private static bool IsSupportedAction(string? action)
     {
         return string.Equals(action, "payment.created", StringComparison.OrdinalIgnoreCase)
             || string.Equals(action, "payment.updated", StringComparison.OrdinalIgnoreCase);
-    }
-
-    private static bool TryMapPaymentStatus(string? mercadoPagoStatus, out DomainPaymentStatus paymentStatus)
-    {
-        switch (mercadoPagoStatus?.Trim().ToLowerInvariant())
-        {
-            case "approved":
-                paymentStatus = DomainPaymentStatus.Paid;
-                return true;
-            case "rejected":
-            case "cancelled":
-                paymentStatus = DomainPaymentStatus.Failed;
-                return true;
-            case "pending":
-            case "in_process":
-            case "in_mediation":
-                paymentStatus = DomainPaymentStatus.Pending;
-                return true;
-            default:
-                paymentStatus = default;
-                return false;
-        }
-    }
-
-    private static string? ExtractSignature(string signatureHeader)
-    {
-        var parts = signatureHeader.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        foreach (var part in parts)
-        {
-            var separatorIndex = part.IndexOf('=');
-            if (separatorIndex <= 0)
-            {
-                continue;
-            }
-
-            var name = part[..separatorIndex].Trim();
-            if (string.Equals(name, "v1", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(name, "sha256", StringComparison.OrdinalIgnoreCase))
-            {
-                return part[(separatorIndex + 1)..].Trim();
-            }
-        }
-
-        return signatureHeader.Trim();
     }
 
     private static bool FixedTimeEquals(string left, string right)
@@ -320,5 +280,5 @@ public class MercadoPagoWebhookController : ControllerBase
             && CryptographicOperations.FixedTimeEquals(leftBytes, rightBytes);
     }
 
-    private sealed record MercadoPagoWebhookNotification(string? Topic, string? Action, string? PaymentId);
+    private sealed record MercadoPagoWebhookNotification(string? Topic, string? Action, string? PaymentId, string? UserId);
 }

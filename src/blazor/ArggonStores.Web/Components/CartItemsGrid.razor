@@ -1,5 +1,6 @@
-@using ArggonStores.Web.Models
+@using ArggonStores.Shared.Cart
 @inject ICartState CartState
+@implements IDisposable
 
 @if (CartState.Items.Count == 0)
 {
@@ -56,26 +57,18 @@ else
         return result;
     }
 
-    private void HandleItemClick(int index, CartItem item)
+    // User-action handler awaiting the gated mutation (OpenSpec 227 sweep, task 6.1):
+    // the EventCallback awaits this Task so rapid item clicks serialize on the cart gate
+    // instead of racing as dropped fire-and-forget tasks.
+    private async Task HandleItemClick(int index, CartItem item)
     {
         if (item.UnitType == "Weight")
         {
-            CartState.UpdateQuantity(index, (item.Weight ?? 0) + 1);
+            await CartState.UpdateQuantity(index, (item.Weight ?? 0) + 1);
         }
         else
         {
-            CartState.UpdateQuantity(index, item.Quantity + 1);
+            await CartState.UpdateQuantity(index, item.Quantity + 1);
         }
     }
-
-    private string GetItemSummary(CartItem item)
-    {
-        if (item.Weight.HasValue)
-        {
-            return $"{item.Weight.Value}kg × {FormatMoney(item.UnitPrice)}/kg";
-        }
-        return $"×{item.Quantity} @ {FormatMoney(item.UnitPrice)}";
-    }
-
-    private static string FormatMoney(decimal value) => $"${value:N2}";
 }

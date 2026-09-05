@@ -3,7 +3,7 @@
 @inject IAuthState AuthState
 @inject NavigationManager Navigation
 @inject IBarcodeScanService BarcodeScanService
-@inject IStoreService StoreService
+@inject IStoreCrudService StoreService
 @inject IFeatureFlags FeatureFlags
 
 <div id="layout-manager" class="flex flex-col h-screen bg-surface overflow-hidden">
@@ -122,6 +122,8 @@
         new() { Icon = "receipt_long", Label = "Pedidos", To = "/inventory/orders" },
         new() { Icon = "point_of_sale", Label = "Ventas", To = "/inventory/sales-history" },
         new() { Icon = "account_balance_wallet", Label = "Caja", To = "/inventory/cash-shifts" },
+        new() { Icon = "fact_check", Label = "Reconciliación", To = "/inventory/cash-reconciliation" },
+        new() { Icon = "tune", Label = "Configuración", To = "/inventory/store-settings" },
         new() { Icon = "group", Label = "Clientes", Disabled = true },
         new() { Icon = "bar_chart", Label = "Reportes", Disabled = true },
     };
@@ -151,12 +153,12 @@ private static bool IsGroupDivider(int index) => index == 4;
         await AuthState.InitializeAsync();
         if (!AuthState.IsAuthenticated)
         {
-            Navigation.NavigateTo("/login");
+            Navigation.NavigateTo(AppRoutes.Login);
             return;
         }
         if (!AuthState.IsManager)
         {
-            Navigation.NavigateTo("/");
+            Navigation.NavigateTo(AppRoutes.Home);
             return;
         }
         var storeResult = await StoreService.GetStoreAsync(Guid.Parse(AuthState.StoreId!));
@@ -182,6 +184,6 @@ private static bool IsGroupDivider(int index) => index == 4;
     private async Task Logout()
     {
         await AuthState.Logout();
-        Navigation.NavigateTo("/login");
+        Navigation.NavigateTo(AppRoutes.Login);
     }
 }

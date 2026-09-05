@@ -22,20 +22,20 @@ public static class LocalStorage
         return _module;
     }
 
-    public static async ValueTask<string?> GetItemAsStringAsync(IJSInProcessRuntime runtime, string key)
+    public static async ValueTask<string?> GetItemAsStringAsync(IJSRuntime runtime, string key)
     {
         var module = await GetModuleAsync(runtime);
         return await module.InvokeAsync<string?>("getItem", key);
     }
 
-    public static async ValueTask SetItemAsync<T>(IJSInProcessRuntime runtime, string key, T value)
+    public static async ValueTask SetItemAsync<T>(IJSRuntime runtime, string key, T value)
     {
         var module = await GetModuleAsync(runtime);
         var s = value?.ToString() ?? string.Empty;
         await module.InvokeVoidAsync("setItem", key, s);
     }
 
-    public static async ValueTask RemoveItemAsync(IJSInProcessRuntime runtime, string key)
+    public static async ValueTask RemoveItemAsync(IJSRuntime runtime, string key)
     {
         var module = await GetModuleAsync(runtime);
         await module.InvokeVoidAsync("removeItem", key);

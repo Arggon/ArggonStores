@@ -2,16 +2,6 @@
 @layout Layouts.PosLayout
 @implements IAsyncDisposable
 @using ArggonStores.Web.Models
-@inject ICartState CartState
-@inject ISaleService SaleService
-@inject IAuthState AuthState
-@inject NavigationManager Navigation
-@inject IPaymentPreferenceService PaymentPreferenceService
-@inject IJSRuntime JSRuntime
-@inject IProductService ProductService
-@inject IBarcodeScanService BarcodeScanService
-@inject IApiClient ApiClient
-@inject CashShiftService CashShiftService
 
 <PageTitle>Checkout - ArggonStores POS</PageTitle>
 
@@ -25,474 +15,61 @@ else if (receiptPreviewSale != null)
 }
 else
 {
+    @if (currentShift == null && !isLoadingShift)
+    {
+        <div class="absolute inset-0 z-40 bg-surface flex flex-col items-center justify-center p-6">
+            <div class="flex flex-col items-center text-center max-w-sm">
+                <span class="material-symbols-outlined text-on-surface/20 text-[72px] mb-6">lock</span>
+                <h2 class="text-2xl font-bold text-on-surface mb-2">Abrí tu turno para empezar</h2>
+                <p class="text-on-surface/60 mb-8">Necesitás abrir un turno de caja antes de realizar ventas.</p>
+                <button @onclick="ShowOpenShiftModal"
+                        class="px-8 py-4 bg-primary text-on-primary text-base font-semibold rounded-xl hover:bg-primary-container transition-colors active:scale-95">
+                    Abrir Turno
+                </button>
+            </div>
+        </div>
+    }
+
+    @if (currentShift != null || isLoadingShift)
+    {
     <div class="grid h-full grid-cols-1 lg:grid-cols-12 grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-[minmax(0,1fr)] gap-2 md:gap-6">
         @if (!string.IsNullOrEmpty(statusMessage))
         {
-            <Toast Message="@statusMessage" Type="success" OnClose="() => statusMessage = null" />
+            <Toast Message="@statusMessage" Type="@(statusIsError ? "error" : "success")" OnClose="() => statusMessage = null" />
         }
 
         <section class="lg:col-span-8 flex flex-col gap-2 lg:gap-6 overflow-hidden bg-surface rounded-3xl lg:p-6 shadow-[0px_20px_40px_rgba(25,28,30,0.06)]">
             <ProductSearch OnProductSelect="HandleUnitProduct" OnWeightRequired="HandleWeightProduct" />
             <div class="flex-1 min-h-0 overflow-y-auto">
-                <Cart CartState="CartState" />
+                <Cart />
             </div>
         </section>
 
         <div class="lg:col-span-4 flex flex-col gap-4 h-full overflow-hidden">
-            <CheckoutPanel CartState="CartState" OnPayClick="ShowPaymentOptions" OnPreviewClick="ShowReceiptPreviewAsync" />
+            <CheckoutPanel OnPayClick="ShowPaymentOptions" OnPreviewClick="ShowReceiptPreviewAsync" />
 
-            <div class="bg-surface-container-lowest rounded-xl p-3">
-                @if (isLoadingShift)
-                {
-                    <div class="flex items-center justify-center py-2">
-                        <span class="material-symbols-outlined animate-spin text-on-surface/30 text-base">progress_activity</span>
-                    </div>
-                }
-                else if (currentShift != null)
-                {
-                    <div class="flex items-center justify-between mb-2">
-                        <div class="flex items-center gap-2">
-                            <span class="w-2 h-2 bg-primary rounded-full animate-pulse"></span>
-                            <span class="text-sm font-medium text-on-surface">Turno Abierto</span>
-                        </div>
-                        <span class="text-xs text-on-surface/60">@currentShift.OpenedAt.ToString("HH:mm")</span>
-                    </div>
-                    <div class="text-sm text-on-surface/60 mb-3">
-                        Esperado: $@currentShift.ExpectedBalance.ToString("N2")
-                    </div>
-                    <div class="grid grid-cols-2 gap-2">
-                        <button @onclick="ShowPayInModal"
-                                class="px-3 py-2 bg-primary/10 text-primary rounded-xl text-sm font-medium hover:bg-primary/20 transition-colors">
-                            Ingreso
-                        </button>
-                        <button @onclick="ShowPayOutModal"
-                                class="px-3 py-2 bg-error/10 text-error rounded-xl text-sm font-medium hover:bg-error/20 transition-colors">
-                            Retiro
-                        </button>
-                    </div>
-                    <button @onclick="ShowCloseShiftScreen"
-                            class="w-full mt-2 px-3 py-2 bg-primary/10 text-primary rounded-xl text-sm font-medium hover:bg-primary/20 transition-colors">
-                        Corte de Caja
-                    </button>
-                }
-                else
-                {
-                    <div class="text-center">
-                        <span class="material-symbols-outlined text-on-surface/30 text-2xl mb-2">lock</span>
-                        <p class="text-sm text-on-surface/60 mb-2">Sin turno abierto</p>
-                        <button @onclick="ShowOpenShiftModal"
-                                class="w-full px-3 py-2 bg-primary text-on-primary rounded-xl text-sm font-medium hover:bg-primary-container transition-colors">
-                            Abrir Caja
-                        </button>
-                    </div>
-                }
+            <div class="hidden lg:block">
+                <CheckoutShiftStatus Shift="currentShift" IsLoading="isLoadingShift" />
             </div>
         </div>
     </div>
+    }
 }
 
 <WeightEntryModal Show="showWeightModal" Product="selectedProduct" OnConfirm="ConfirmWeight" OnCancel="() => showWeightModal = false" />
 <UnitProductModal Show="showUnitModal" Product="selectedProduct" OnConfirm="ConfirmUnit" OnCancel="() => showUnitModal = false" />
 
-<CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" CardPaymentEnabled="cardPaymentEnabled" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnCardPaymentSubmit="HandleCardPaymentSubmit" OnCardPaymentError="HandleCardPaymentError" OnBrickReady="HandleBrickReady" />
+<CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" CardPaymentEnabled="cardPaymentEnabled" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnSelectCard="SelectCard" />
+
+<CheckoutCardPayment @ref="cardPayment"
+                     Show="showCardPayment"
+                     Amount="CartState.GetTotal()"
+                     OnSuccess="HandleCardPaymentSuccess"
+                     OnFailure="HandleCardPaymentFailure"
+                     OnBrickError="HandleCardBrickError"
+                     OnBack="BackToPaymentOptions"
+                     OnCancel="CloseCardPayment" />
 
 <OpenShiftModal @ref="openShiftModal" OnShiftOpened="LoadCurrentShift" />
 <CloseShiftScreen @ref="closeShiftScreen" OnShiftClosed="LoadCurrentShift" />
 <CashMovementModal @ref="cashMovementModal" OnCompleted="LoadCurrentShift" />
-
-@code {
-    private string? statusMessage;
-    private bool showWeightModal;
-    private bool showUnitModal;
-    private bool showPaymentModal;
-    private bool cardPaymentInProgress;
-    private bool isLoadingShift;
-    private ProductDto? selectedProduct;
-    private SaleResponse? completedSale;
-    private CashShiftResponse? currentShift;
-    private OpenShiftModal? openShiftModal;
-    private CloseShiftScreen? closeShiftScreen;
-    private CashMovementModal? cashMovementModal;
-
-    private SaleResponse? receiptPreviewSale;
-    private byte[]? receiptPreviewPdf;
-
-    private void HandleUnitProduct(ProductDto product)
-    {
-        selectedProduct = product;
-        showUnitModal = true;
-    }
-
-    private void HandleWeightProduct(ProductDto product)
-    {
-        selectedProduct = product;
-        showWeightModal = true;
-    }
-
-    private void ConfirmWeight(decimal weight)
-    {
-        if (selectedProduct != null)
-        {
-            CartState.AddItem(selectedProduct, weight);
-        }
-        showWeightModal = false;
-        selectedProduct = null;
-    }
-
-    private void ConfirmUnit(int quantity)
-    {
-        if (selectedProduct != null)
-        {
-            CartState.AddItem(selectedProduct, null, quantity);
-        }
-        showUnitModal = false;
-        selectedProduct = null;
-    }
-
-    private bool cardPaymentEnabled;
-
-    private async Task ShowPaymentOptions()
-    {
-        if (CartState.Items.Count == 0) return;
-        try
-        {
-            var config = await PaymentPreferenceService.GetMercadoPagoConfigAsync();
-            cardPaymentEnabled = config.Enabled;
-        }
-        catch
-        {
-            cardPaymentEnabled = false;
-        }
-        showPaymentModal = true;
-    }
-
-    private void HandleBrickReady()
-    {
-        // Brick is ready - could show success notification
-    }
-
-    private async Task HandleCardPaymentSubmit(MercadoPagoPaymentBrick.PaymentSubmitResult result)
-    {
-        if (cardPaymentInProgress) return;
-        
-        cardPaymentInProgress = true;
-        try
-        {
-            var formData = result.FormData;
-            var token = formData?.TryGetProperty("token", out var t) == true ? t.GetString() : null;
-            var paymentMethodId = formData?.TryGetProperty("payment_method_id", out var pm) == true ? pm.GetString() : null;
-            var installments = formData?.TryGetProperty("installments", out var inst) == true ? inst.GetInt32() : 1;
-            var issuerId = formData?.TryGetProperty("issuer_id", out var iss) == true ? iss.GetString() : null;
-            string? payerEmail = null;
-            if (formData?.TryGetProperty("payer", out var payer) == true && payer.TryGetProperty("email", out var email))
-            {
-                payerEmail = email.GetString();
-            }
-
-            var externalId = Guid.NewGuid();
-            var cardRequest = new CardPaymentRequest
-            {
-                Token = token ?? string.Empty,
-                PaymentMethodId = paymentMethodId ?? "card",
-                Installments = installments,
-                IssuerId = issuerId,
-                PayerEmail = payerEmail,
-                Amount = CartState.GetTotal(),
-                ExternalId = externalId,
-                Items = CartState.Items.Select(i => new SaleItemRequest
-                {
-                    ProductId = i.ProductId,
-                    Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity
-                }).ToList()
-            };
-
-            var resultData = await SaleService.ProcessCardPaymentAsync(cardRequest);
-
-            if (resultData.Data is { Success: true, Sale: not null } cardResult)
-            {
-                var response = cardResult.Sale;
-                completedSale = new SaleResponse
-                {
-                    Id = response.Id,
-                    ExternalId = response.ExternalId,
-                    ReceiptNumber = response.ReceiptNumber,
-                    CashierName = response.CashierName,
-                    SubTotal = response.SubTotal,
-                    TaxTotal = response.TaxTotal,
-                    Total = response.Total,
-                    CashTendered = response.CashTendered,
-                    ChangeGiven = response.ChangeGiven,
-                    CreatedAt = response.CreatedAt,
-                    Items = response.Items.Select(i => new SaleItemResponse
-                    {
-                        ProductId = i.ProductId,
-                        ProductName = i.ProductName,
-                        Barcode = i.Barcode,
-                        UnitPrice = i.UnitPrice,
-                        Quantity = i.Quantity,
-                        Weight = i.Weight,
-                        TaxRate = i.TaxRate,
-                        LineTotal = i.LineTotal
-                    }).ToList(),
-                    Status = "Completed",
-                    PaymentMethod = response.PaymentMethod,
-                    StoreId = response.StoreId
-                };
-                statusMessage = $"Venta #{response.ReceiptNumber} completada (Tarjeta)";
-                await CartState.ClearCart();
-                showPaymentModal = false;
-                await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", true);
-            }
-            else
-            {
-                var errorMsg = resultData.Data?.ErrorMessage ?? resultData.Error ?? "Error desconocido";
-                statusMessage = $"Error en pago con tarjeta: {errorMsg}";
-                showPaymentModal = false;
-                await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", false);
-            }
-        }
-        catch (Exception ex)
-        {
-            statusMessage = $"Error en pago con tarjeta: {ex.Message}";
-            try { await JSRuntime.InvokeVoidAsync("MercadoPagoInterop.resolveSubmit", false); } catch { }
-        }
-        finally
-        {
-            cardPaymentInProgress = false;
-        }
-    }
-
-    private void HandleCardPaymentError(string error)
-    {
-        statusMessage = $"Error: {error}";
-    }
-
-    private async Task CompleteSale(decimal cashTendered)
-    {
-        try
-        {
-            var request = new CreateSaleRequest
-            {
-                ExternalId = Guid.NewGuid(),
-                CashTendered = cashTendered,
-                PaymentMethod = "cash",
-                Items = CartState.Items.Select(i => new SaleItemRequest
-                {
-                    ProductId = i.ProductId,
-                    Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity
-                }).ToList()
-            };
-
-            var saleResult = await SaleService.CreateSaleAsync(request);
-            if (saleResult.Data != null)
-            {
-                var response = saleResult.Data;
-                completedSale = new SaleResponse
-                {
-                    Id = response.Id,
-                    ExternalId = response.ExternalId,
-                    ReceiptNumber = response.ReceiptNumber,
-                    CashierName = response.CashierName,
-                    SubTotal = response.SubTotal,
-                    TaxTotal = response.TaxTotal,
-                    Total = response.Total,
-                    CashTendered = response.CashTendered,
-                    ChangeGiven = response.ChangeGiven,
-                    CreatedAt = response.CreatedAt,
-                    Items = response.Items.Select(i => new SaleItemResponse
-                    {
-                        ProductId = i.ProductId,
-                        ProductName = i.ProductName,
-                        Barcode = i.Barcode,
-                        UnitPrice = i.UnitPrice,
-                        Quantity = i.Quantity,
-                        Weight = i.Weight,
-                        TaxRate = i.TaxRate,
-                        LineTotal = i.LineTotal
-                    }).ToList(),
-                    Status = "Completed",
-                    PaymentMethod = response.PaymentMethod,
-                    StoreId = response.StoreId
-                };
-                statusMessage = $"Venta #{response.ReceiptNumber} completada";
-            }
-            else
-            {
-                statusMessage = $"Error en venta: {saleResult.Error ?? "Error desconocido"}";
-            }
-            await CartState.ClearCart();
-            showPaymentModal = false;
-            await LoadCurrentShift();
-        }
-        catch
-        {
-            throw;
-        }
-    }
-
-    private async Task ShowReceiptPreviewAsync()
-    {
-        if (CartState.Items.Count == 0) return;
-        try
-        {
-            var request = new CreateSaleRequest
-            {
-                ExternalId = Guid.NewGuid(),
-                CashTendered = 0,
-                PaymentMethod = "preview",
-                Items = CartState.Items.Select(i => new SaleItemRequest
-                {
-                    ProductId = i.ProductId,
-                    Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity
-                }).ToList()
-            };
-
-            var pdfBytes = await ApiClient.PostRawAsync("/api/sales/receipt-preview", request);
-            if (pdfBytes.Length == 0)
-            {
-                statusMessage = "Error al generar la vista previa.";
-                return;
-            }
-
-            Guid? storeId = AuthState.StoreId is not null ? Guid.Parse(AuthState.StoreId) : null;
-            receiptPreviewSale = new SaleResponse
-            {
-                Id = Guid.Empty,
-                StoreId = storeId,
-                ReceiptNumber = "PREVIEW",
-                CashierName = AuthState.User?.FullName ?? "Cajero",
-                SubTotal = CartState.GetSubTotal(),
-                TaxTotal = CartState.GetTaxTotal(),
-                Total = CartState.GetTotal(),
-                CashTendered = 0,
-                ChangeGiven = 0,
-                CreatedAt = DateTime.UtcNow,
-                Status = "Preview",
-                PaymentMethod = "preview",
-                Items = CartState.Items.Select(i => new SaleItemResponse
-                {
-                    ProductId = i.ProductId,
-                    ProductName = i.ProductName,
-                    Barcode = i.Barcode,
-                    UnitPrice = i.UnitPrice,
-                    Quantity = i.UnitType == "Weight" ? (i.Weight ?? 1) : i.Quantity,
-                    Weight = i.Weight,
-                    TaxRate = i.TaxRate,
-                    LineTotal = i.LineTotal
-                }).ToList()
-            };
-            receiptPreviewPdf = pdfBytes;
-        }
-        catch (Exception ex)
-        {
-            statusMessage = $"Error: {ex.Message}";
-        }
-    }
-
-    private void CloseReceiptPreview()
-    {
-        receiptPreviewSale = null;
-        receiptPreviewPdf = null;
-    }
-
-    private void ResetSale()
-    {
-        completedSale = null;
-        statusMessage = null;
-    }
-
-    private static string FormatMoney(decimal value) => $"${value:N2}";
-
-    protected override async Task OnInitializedAsync()
-    {
-        BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
-        await LoadCurrentShift();
-    }
-
-    private async Task LoadCurrentShift()
-    {
-        isLoadingShift = true;
-        StateHasChanged();
-        try
-        {
-            var result = await CashShiftService.GetCurrentShiftAsync();
-            if (!result.IsError)
-            {
-                currentShift = result.Data;
-            }
-            else
-            {
-                currentShift = null;
-            }
-        }
-        catch
-        {
-            currentShift = null;
-        }
-        finally
-        {
-            isLoadingShift = false;
-        }
-        await InvokeAsync(StateHasChanged);
-    }
-
-    private void ShowOpenShiftModal()
-    {
-        openShiftModal?.Show();
-    }
-
-    private async Task ShowCloseShiftScreen()
-    {
-        if (closeShiftScreen != null)
-        {
-            await closeShiftScreen.Show();
-        }
-    }
-
-    private void ShowPayInModal()
-    {
-        cashMovementModal?.ShowPayIn();
-    }
-
-    private void ShowPayOutModal()
-    {
-        cashMovementModal?.ShowPayOut();
-    }
-
-    private async void OnBarcodeScanned(object? sender, string barcode)
-    {
-        try
-        {
-            var result = await ProductService.GetProductByBarcodeAsync(barcode);
-            if (result?.Data != null)
-            {
-                var product = result.Data;
-                if (product.UnitType == "Weight")
-                {
-                    selectedProduct = product;
-                    showWeightModal = true;
-                    await InvokeAsync(StateHasChanged);
-                }
-                else
-                {
-                    await CartState.AddItem(product, null, 1);
-                }
-            }
-            else
-            {
-                statusMessage = $"Producto no encontrado: {barcode}";
-                await InvokeAsync(StateHasChanged);
-            }
-        }
-        catch (Exception ex)
-        {
-            statusMessage = $"Error al buscar producto: {ex.Message}";
-            await InvokeAsync(StateHasChanged);
-        }
-    }
-
-    public async ValueTask DisposeAsync()
-    {
-        BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
-    }
-}

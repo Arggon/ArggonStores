@@ -34,6 +34,7 @@ input[type="number"] {
   --color-surface-variant: #e0e3e5;
   --color-error: #ba1a1a;
   --color-error-container: #ffdad6;
+  --color-on-error: #ffffff;
   --color-primary-fixed: #d8e2ff;
   --color-primary-fixed-dim: #adc7ff;
   --color-inverse-surface: #2d3133;

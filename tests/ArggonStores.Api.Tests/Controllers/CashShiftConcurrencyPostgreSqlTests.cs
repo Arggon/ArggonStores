@@ -5,15 +5,10 @@ using System.Net.Http.Json;
 using System.Security.Claims;
 using System.Text;
 using ArggonStores.Application.Stores;
-using ArggonStores.Domain.Abstractions;
-using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
-using ArggonStores.Infrastructure.Repositories;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
+using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
@@ -24,11 +19,10 @@ namespace ArggonStores.Tests.Controllers;
 /// EF InMemory does not enforce the unique partial index
 /// <c>IX_CashShifts_CashierId_StoreId</c> nor the xmin optimistic concurrency
 /// token, so the "exactly one open / exactly one close" guarantees must be
-/// proven against a real PostgreSQL instance (shared "postgres" collection
-/// fixture). Shares the fixture with the other PostgreSQL-backed test classes.
+/// proven against a real PostgreSQL instance (shared per-class fixture +
+/// factory).
 /// </summary>
-[Collection(PostgreSqlContainerFixture.CollectionName)]
-public class CashShiftConcurrencyPostgreSqlTests : IAsyncLifetime
+public class CashShiftConcurrencyPostgreSqlTests : IClassFixture<PostgreSqlDatabaseFixture<CashShiftConcurrencyPostgreSqlTests>>, IAsyncLifetime
 {
     private const int ParallelRequestCount = 5;
     private const decimal OpeningBalance = 100m;
@@ -36,67 +30,25 @@ public class CashShiftConcurrencyPostgreSqlTests : IAsyncLifetime
     private static readonly Guid StoreId = Guid.Parse("ca5f0000-0000-0000-0000-000000000001");
     private static readonly Guid CashierUserId = Guid.Parse("ca5f0000-0000-0000-0000-000000000002");
 
-    private readonly WebApplicationFactory<Program> _factory;
-    private readonly string _connectionString;
+    private readonly PostgreSqlDatabaseFixture<CashShiftConcurrencyPostgreSqlTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
-    public CashShiftConcurrencyPostgreSqlTests(PostgreSqlContainerFixture fixture)
+    public CashShiftConcurrencyPostgreSqlTests(PostgreSqlDatabaseFixture<CashShiftConcurrencyPostgreSqlTests> fixture)
     {
-        _connectionString = fixture.GetConnectionString($"cash_shift_concurrency_{Guid.NewGuid():N}");
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    var testConfig = new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = _connectionString
-                    };
-                    config.AddInMemoryCollection(testConfig);
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    // In Testing env, AddInfrastructure skips the Npgsql DbContext — register it against the shared PostgreSQL container
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseNpgsql(_connectionString));
-                    services.AddScoped<IStoreRepository, StoreRepository>();
-                    services.AddScoped<IUserRepository, UserRepository>();
-                    services.AddScoped<IProductRepository, ProductRepository>();
-                    services.AddScoped<ICategoryRepository, CategoryRepository>();
-                    services.AddScoped<ISaleRepository, SaleRepository>();
-                    services.AddScoped<IOrderRepository, OrderRepository>();
-                    services.AddScoped<IStoreInventoryRepository, StoreInventoryRepository>();
-                    services.AddScoped<IStockMovementRepository, StockMovementRepository>();
-                    services.AddScoped<ICartRepository, CartRepository>();
-                    services.AddScoped<IStoreProductRepository, StoreProductRepository>();
-                    services.AddScoped<IStoreProductPriceRepository, StoreProductPriceRepository>();
-                    services.AddScoped<IStorefrontProductRepository, StorefrontProductRepository>();
-                    services.AddScoped<IPaymentTransactionRepository, PaymentTransactionRepository>();
-                    services.AddScoped<ISaleItemRepository, SaleItemRepository>();
-                    services.AddScoped<ICashShiftRepository, CashShiftRepository>();
-                    services.AddScoped<ICashTransactionRepository, CashTransactionRepository>();
-                    services.AddScoped<IUnitOfWork, UnitOfWork>();
-                    services.AddScoped<IStoreProductPriceResolver, StoreProductPriceResolver>();
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.MigrateAsync();
-
-        await SeedTestDataAsync(context);
+        await _fixture.ResetDatabaseAsync();
+        await new TestDataBuilder()
+            .WithStore(StoreId, "Concurrency Test Store", "123 Concurrency Ave", "concurrency-test")
+            .WithCashier(CashierUserId, StoreId)
+            .SaveAsync(_fixture.ConnectionString);
     }
 
     public async Task DisposeAsync()
@@ -249,30 +201,5 @@ public class CashShiftConcurrencyPostgreSqlTests : IAsyncLifetime
             signingCredentials: credentials);
 
         return new JwtSecurityTokenHandler().WriteToken(token);
-    }
-
-    private static async Task SeedTestDataAsync(PosDbContext context)
-    {
-        if (await context.Stores.AnyAsync()) return;
-
-        var now = DateTime.UtcNow;
-
-        var store = new Store(StoreId, "Concurrency Test Store", "123 Concurrency Ave", null, null, null, null, null, null, "concurrency-test", now);
-
-        var cashier = new User
-        {
-            Id = CashierUserId,
-            Username = $"cashier_{Guid.NewGuid():N}"[..24],
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword("Test123!"),
-            FullName = "Concurrency Cashier",
-            Role = UserRole.Cashier,
-            StoreId = StoreId,
-            IsActive = true,
-            CreatedAt = now
-        };
-
-        await context.Stores.AddAsync(store);
-        await context.Users.AddAsync(cashier);
-        await context.SaveChangesAsync();
     }
 }

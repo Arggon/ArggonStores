@@ -1,0 +1,15 @@
+@page "/account/login"
+@layout Layouts.PublicLayout
+<div class="mx-auto max-w-3xl p-6">
+    <h1 class="mb-4 font-headline text-3xl font-bold tracking-tight text-on-surface">Mi cuenta</h1>
+    @* Same gate as the protected pages: signed-in visitors pass straight through; after
+       signing in the panel re-renders the protected area (task 3.4 inline sign-in). *@
+    <CustomerAuthGate>
+        <p class="rounded-2xl bg-surface-container-low px-4 py-6 text-sm text-on-surface-variant">
+            Sesión iniciada. Ve a tu
+            <a href="@AppRoutes.AccountProfile" class="font-semibold text-primary transition-colors duration-200 hover:text-primary-container">perfil</a>
+            o revisa tus
+            <a href="@AppRoutes.AccountOrders" class="font-semibold text-primary transition-colors duration-200 hover:text-primary-container">pedidos</a>.
+        </p>
+    </CustomerAuthGate>
+</div>

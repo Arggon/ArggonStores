@@ -1,3 +1,5 @@
+using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop.Infrastructure;
 
 namespace ArggonStores.Web.Tests.Services;
@@ -19,14 +21,14 @@ public class BarcodeScanServiceTest
 
         var defaultResult = new ValueTask<IJSVoidResult>();
         _module
-            .Setup(m => m.InvokeAsync<IJSVoidResult>(It.IsAny<string>(), It.IsAny<object?[]?>()))
+            .Setup(m => m.InvokeAsync<IJSVoidResult>(It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<object?[]?>()))
             .Returns(defaultResult);
 
         _jsRuntime
-            .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
+            .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<CancellationToken>(), It.IsAny<object?[]?>()))
             .ReturnsAsync(_module.Object);
 
-        _service = new BarcodeScanService(_jsRuntime.Object, _authState.Object, _navigation.Object);
+        _service = new BarcodeScanService(_jsRuntime.Object, _authState.Object, _navigation.Object, NullLogger<BarcodeScanService>.Instance);
     }
 
     [Fact]
@@ -35,10 +37,10 @@ public class BarcodeScanServiceTest
         await _service.StartListeningAsync();
 
         _jsRuntime.Verify(
-            r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()),
+            r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<CancellationToken>(), It.IsAny<object?[]?>()),
             Times.Once);
         _module.Verify(
-            m => m.InvokeAsync<IJSVoidResult>("startListening", It.IsAny<object?[]?>()),
+            m => m.InvokeAsync<IJSVoidResult>("startListening", It.IsAny<CancellationToken>(), It.IsAny<object?[]?>()),
             Times.Once);
     }
 
@@ -52,7 +54,7 @@ public class BarcodeScanServiceTest
         await _service.StartListeningAsync();
 
         _module.Verify(
-            m => m.InvokeAsync<IJSVoidResult>(It.IsAny<string>(), It.IsAny<object?[]?>()),
+            m => m.InvokeAsync<IJSVoidResult>(It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<object?[]?>()),
             Times.Never);
     }
 
@@ -60,7 +62,7 @@ public class BarcodeScanServiceTest
     public async Task StartListeningAsync_ImportFails_HandlesGracefully()
     {
         _jsRuntime
-            .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
+            .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<CancellationToken>(), It.IsAny<object?[]?>()))
             .ThrowsAsync(new JSException("Module not found"));
 
         var exception = await Record.ExceptionAsync(() => _service.StartListeningAsync());
@@ -76,7 +78,7 @@ public class BarcodeScanServiceTest
         await _service.StopListeningAsync();
 
         _module.Verify(
-            m => m.InvokeAsync<IJSVoidResult>("stopListening", It.IsAny<object?[]?>()),
+            m => m.InvokeAsync<IJSVoidResult>("stopListening", It.IsAny<CancellationToken>(), It.IsAny<object?[]?>()),
             Times.Once);
     }
 
@@ -86,7 +88,7 @@ public class BarcodeScanServiceTest
         await _service.StopListeningAsync();
 
         _module.Verify(
-            m => m.InvokeAsync<IJSVoidResult>(It.IsAny<string>(), It.IsAny<object?[]?>()),
+            m => m.InvokeAsync<IJSVoidResult>(It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<object?[]?>()),
             Times.Never);
     }
 
@@ -95,7 +97,7 @@ public class BarcodeScanServiceTest
     {
         await _service.StartListeningAsync();
         _module
-            .Setup(m => m.InvokeAsync<IJSVoidResult>("stopListening", It.IsAny<object?[]?>()))
+            .Setup(m => m.InvokeAsync<IJSVoidResult>("stopListening", It.IsAny<CancellationToken>(), It.IsAny<object?[]?>()))
             .ThrowsAsync(new JSException("Stop failed"));
 
         var exception = await Record.ExceptionAsync(() => _service.StopListeningAsync());
@@ -160,7 +162,7 @@ public class BarcodeScanServiceTest
         await _service.DisposeAsync();
 
         _module.Verify(
-            m => m.InvokeAsync<IJSVoidResult>(It.IsAny<string>(), It.IsAny<object?[]?>()),
+            m => m.InvokeAsync<IJSVoidResult>(It.IsAny<string>(), It.IsAny<CancellationToken>(), It.IsAny<object?[]?>()),
             Times.Never);
     }
 }

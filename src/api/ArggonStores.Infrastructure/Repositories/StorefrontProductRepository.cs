@@ -12,20 +12,40 @@ public class StorefrontProductRepository : Repository<Product>, IStorefrontProdu
     }
 
     public async Task<(List<Product> Items, int TotalCount)> GetActiveWithStockAsync(
-        Guid? storeId, int page, int pageSize, CancellationToken cancellationToken = default)
+        Guid? storeId, int page, int pageSize, string? search = null, Guid? categoryId = null, CancellationToken cancellationToken = default)
     {
         var query = _context.Products
             .AsNoTracking()
             .Include(p => p.Category)
-            .Where(p => p.IsActive);
+            .Where(p => p.IsActive)
+            .Where(p => _context.StoreInventories.Any(si =>
+                si.ProductId == p.Id && si.Stock > 0 && (!storeId.HasValue || si.StoreId == storeId.Value)));
 
         if (storeId.HasValue)
+        {
             query = query.Where(p => p.StoreProducts.Any(sp => sp.StoreId == storeId.Value && sp.IsActive));
+            // Only surface products that have a positive price configured for this
+            // store so the returned total count matches what the client will display.
+            query = query.Where(p => _context.StoreProductPrices.Any(spp =>
+                spp.StoreId == storeId.Value && spp.ProductId == p.Id && spp.Price > 0));
+        }
+
+        if (categoryId.HasValue)
+            query = query.Where(p => p.CategoryId == categoryId.Value);
+
+        if (!string.IsNullOrWhiteSpace(search))
+        {
+            var lower = search.ToLower();
+            query = query.Where(p =>
+                p.Name.ToLower().Contains(lower) ||
+                (p.Barcode != null && p.Barcode.ToLower().Contains(lower)));
+        }
 
         var totalCount = await query.CountAsync(cancellationToken);
 
         var items = await query
             .OrderBy(p => p.Name)
+            .ThenBy(p => p.Id)
             .Skip((page - 1) * pageSize)
             .Take(pageSize)
             .ToListAsync(cancellationToken);

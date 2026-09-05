@@ -1,0 +1,462 @@
+using ArggonStores.Api.Auth;
+using ArggonStores.Application.Auth;
+using ArggonStores.Domain.Configuration;
+using ArggonStores.Shared.Account;
+using ArggonStores.Shared.Auth;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+using ErrorOr;
+
+namespace ArggonStores.Api.Controllers;
+
+/// <summary>
+/// Customer (shopper) account endpoints. Transport differs from the staff
+/// <see cref="AuthController"/>: the refresh token is delivered in an HttpOnly
+/// parent-domain cookie (design D3/D4) and the short-lived access JWT is returned in
+/// the response body for the WASM client to hold in memory. Mutations are protected
+/// with ASP.NET Core antiforgery (design D5).
+/// </summary>
+[ApiController]
+[Route("api/account")]
+public class AccountController : ControllerBase
+{
+    public const string AntiforgeryHeaderName = "X-CSRF-TOKEN";
+
+    private readonly ICustomerAccountService _accountService;
+    private readonly IRefreshTokenService _refreshTokenService;
+    private readonly ITokenGenerator _tokenGenerator;
+    private readonly IAntiforgery _antiforgery;
+    private readonly CustomerSessionCookieOptions _cookieOptions;
+    private readonly IConfiguration _configuration;
+    private readonly ILogger<AccountController> _logger;
+
+    public AccountController(
+        ICustomerAccountService accountService,
+        IRefreshTokenService refreshTokenService,
+        ITokenGenerator tokenGenerator,
+        IAntiforgery antiforgery,
+        IOptions<CustomerSessionCookieOptions> cookieOptions,
+        IConfiguration configuration,
+        ILogger<AccountController> logger)
+    {
+        _accountService = accountService;
+        _refreshTokenService = refreshTokenService;
+        _tokenGenerator = tokenGenerator;
+        _antiforgery = antiforgery;
+        _cookieOptions = cookieOptions.Value;
+        _configuration = configuration;
+        _logger = logger;
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("RegisterPolicy")]
+    [ValidateCustomerAntiforgery]
+    [HttpPost("register")]
+    public async Task<IActionResult> Register([FromBody] CustomerRegisterRequest request)
+    {
+        var result = await _accountService.RegisterAsync(request, cancellationToken: HttpContext.RequestAborted);
+        return ToAuthResult(result);
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("LoginPolicy")]
+    [ValidateCustomerAntiforgery]
+    [HttpPost("login")]
+    public async Task<IActionResult> Login([FromBody] CustomerLoginRequest request)
+    {
+        var result = await _accountService.LoginAsync(request, cancellationToken: HttpContext.RequestAborted);
+        return ToAuthResult(result);
+    }
+
+    /// <summary>
+    /// Issues an antiforgery token (cookie + response token pair). The WASM client calls
+    /// this before any /api/account mutation and echoes the token in the
+    /// <see cref="AntiforgeryHeaderName"/> header (double-submit pattern, design D5).
+    /// </summary>
+    [AllowAnonymous]
+    [HttpGet("antiforgery/token")]
+    public IActionResult GetAntiforgeryToken()
+    {
+        var tokens = _antiforgery.GetAndStoreTokens(HttpContext);
+        return Ok(new AntiforgeryTokenResponse
+        {
+            Token = tokens.RequestToken ?? string.Empty,
+            HeaderName = AntiforgeryHeaderName
+        });
+    }
+
+    /// <summary>
+    /// Refreshes the customer session. The refresh token is read from the HttpOnly session
+    /// cookie; a body value is accepted as fallback for non-cookie clients. Rotates the
+    /// token (reuse detection revokes the family) and re-issues the cookie.
+    /// </summary>
+    [AllowAnonymous]
+    [ValidateCustomerAntiforgery]
+    [HttpPost("refresh")]
+    public async Task<IActionResult> Refresh([FromBody] CustomerRefreshRequest? request)
+    {
+        var rawToken = Request.Cookies[_cookieOptions.CookieName];
+        if (string.IsNullOrWhiteSpace(rawToken))
+            rawToken = request?.RefreshToken;
+
+        if (string.IsNullOrWhiteSpace(rawToken))
+            return Unauthorized(new { error = "Invalid refresh token" });
+
+        var result = await RefreshSessionAsync(rawToken, HttpContext.RequestAborted);
+        if (result == null)
+        {
+            DeleteSessionCookie();
+            return Unauthorized(new { error = "Invalid refresh token" });
+        }
+
+        SetSessionCookie(result.Value.RawToken);
+        return Ok(new CustomerRefreshResponse
+        {
+            AccessToken = result.Value.AccessToken,
+            Customer = result.Value.Customer
+        });
+    }
+
+    [Authorize(Policy = "Customer")]
+    [ValidateCustomerAntiforgery]
+    [HttpPost("logout")]
+    public async Task<IActionResult> Logout()
+    {
+        var refreshToken = Request.Cookies[_cookieOptions.CookieName];
+        if (!string.IsNullOrWhiteSpace(refreshToken))
+            await _accountService.LogoutAsync(refreshToken, HttpContext.RequestAborted);
+
+        DeleteSessionCookie();
+        return Ok();
+    }
+
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [HttpGet("me")]
+    public async Task<IActionResult> Me()
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.GetProfileAsync(customerId, HttpContext.RequestAborted);
+        return ToResult(result);
+    }
+
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [ValidateCustomerAntiforgery]
+    [HttpPut("profile")]
+    public async Task<IActionResult> UpdateProfile([FromBody] CustomerProfileUpdateRequest request)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.UpdateProfileAsync(customerId, request, HttpContext.RequestAborted);
+        return ToResult(result);
+    }
+
+    /// <summary>
+    /// Requests a password reset. The response is identical whether or not the email is
+    /// registered (enumeration-safe, spec customer-session). Delivery of the single-use
+    /// token is DEFERRED until the email/notification layer exists: the raw token returned
+    /// by the service is intentionally discarded here — it is never exposed in the HTTP
+    /// response, and only the fact that a reset was requested is logged (never the token).
+    /// </summary>
+    [AllowAnonymous]
+    [EnableRateLimiting("LoginPolicy")]
+    [ValidateCustomerAntiforgery]
+    [HttpPost("password-reset/request")]
+    public async Task<IActionResult> RequestPasswordReset([FromBody] CustomerPasswordResetRequestRequest request)
+    {
+        var token = await _accountService.RequestPasswordResetAsync(request.Email, HttpContext.RequestAborted);
+        if (token != null)
+        {
+            // Email delivery is deferred (proposal non-goal for this change). The token
+            // must not be logged or returned; the user receives it out-of-band later.
+            _logger.LogInformation(
+                "Customer password reset requested for an account; token delivery is deferred (email layer not yet available).");
+        }
+
+        return Ok(new CustomerMessageResponse
+        {
+            Message = "If the email address is registered, a password reset link has been sent."
+        });
+    }
+
+    [AllowAnonymous]
+    [EnableRateLimiting("LoginPolicy")]
+    [ValidateCustomerAntiforgery]
+    [HttpPost("password-reset/confirm")]
+    public async Task<IActionResult> ConfirmPasswordReset([FromBody] CustomerPasswordResetConfirmRequest request)
+    {
+        var result = await _accountService.ConfirmPasswordResetAsync(request, HttpContext.RequestAborted);
+
+        // Generic error either way: never reveal whether the token was wrong or expired.
+        if (result.IsError)
+            return BadRequest(new { error = "This password reset link is invalid or has expired." });
+
+        return Ok(new CustomerMessageResponse { Message = "Password updated." });
+    }
+
+    /// <summary>
+    /// Authenticated password change (spec customer-profile-pages): verifies the current
+    /// password, sets the new one and signs out the other sessions. The initiating
+    /// session (identified by its refresh cookie) stays signed in.
+    /// </summary>
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [ValidateCustomerAntiforgery]
+    [HttpPost("change-password")]
+    public async Task<IActionResult> ChangePassword([FromBody] CustomerChangePasswordRequest request)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var currentRefreshToken = Request.Cookies[_cookieOptions.CookieName];
+        var result = await _accountService.ChangePasswordAsync(customerId, request, currentRefreshToken, HttpContext.RequestAborted);
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        return Ok(new CustomerMessageResponse { Message = "Password updated." });
+    }
+
+    // ── Saved addresses (openspec add-customer-checkout-profile, design D2) ──
+
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [HttpGet("addresses")]
+    public async Task<IActionResult> GetAddresses()
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.GetAddressesAsync(customerId, HttpContext.RequestAborted);
+        return ToResult(result);
+    }
+
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [ValidateCustomerAntiforgery]
+    [HttpPost("addresses")]
+    public async Task<IActionResult> CreateAddress([FromBody] CustomerAddressRequest request)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.CreateAddressAsync(customerId, request, HttpContext.RequestAborted);
+        return ToCreatedResult(result, nameof(GetAddresses));
+    }
+
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [ValidateCustomerAntiforgery]
+    [HttpPut("addresses/{id:guid}")]
+    public async Task<IActionResult> UpdateAddress(Guid id, [FromBody] CustomerAddressRequest request)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.UpdateAddressAsync(customerId, id, request, HttpContext.RequestAborted);
+        return ToResult(result);
+    }
+
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [ValidateCustomerAntiforgery]
+    [HttpDelete("addresses/{id:guid}")]
+    public async Task<IActionResult> DeleteAddress(Guid id)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.DeleteAddressAsync(customerId, id, HttpContext.RequestAborted);
+        return ToResult(result);
+    }
+
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [ValidateCustomerAntiforgery]
+    [HttpPut("addresses/{id:guid}/default")]
+    public async Task<IActionResult> SetDefaultAddress(Guid id)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.SetDefaultAddressAsync(customerId, id, HttpContext.RequestAborted);
+        return ToResult(result);
+    }
+
+    // ── Cross-store order history (design D4): always scoped to the session customer ──
+
+    [Authorize(Policy = "Customer")]
+    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [HttpGet("orders")]
+    public async Task<IActionResult> GetOrders([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
+    {
+        if (CurrentCustomerId() is not { } customerId)
+            return Unauthorized(new { error = "Invalid customer session." });
+
+        var result = await _accountService.GetOrdersAsync(customerId, page, pageSize, HttpContext.RequestAborted);
+        return ToResult(result);
+    }
+
+    /// <summary>
+    /// Resolves the customer id from the bearer token. Returns null (→ 401) when the
+    /// UserId claim is missing or malformed instead of throwing.
+    /// </summary>
+    private Guid? CurrentCustomerId()
+    {
+        return Guid.TryParse(User.FindFirst(CustomClaims.UserId)?.Value, out var customerId)
+            && customerId != Guid.Empty
+            ? customerId
+            : null;
+    }
+
+    private async Task<(string RawToken, string AccessToken, CustomerDto Customer)?> RefreshSessionAsync(
+        string rawToken, CancellationToken cancellationToken)
+    {
+        var rotated = await _refreshTokenService.ValidateAndRotateAsync(rawToken, null, cancellationToken);
+        if (rotated == null)
+            return null;
+
+        // Subject separation (design D6): only customer refresh tokens may renew a customer session.
+        if (rotated.Token.CustomerId is not { } customerId || rotated.Token.SubjectType != Domain.Enums.RefreshTokenSubjectType.Customer)
+            return null;
+
+        var profile = await _accountService.GetProfileAsync(customerId, cancellationToken);
+        if (profile.IsError)
+            return null;
+
+        var customer = profile.Value;
+        var accessToken = _tokenGenerator.GenerateCustomerAccessToken(customer.Id, customer.Email, customer.FullName);
+        return (rotated.RawToken, accessToken, customer);
+    }
+
+    private IActionResult ToAuthResult(ErrorOr<CustomerAuthResult> result)
+    {
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        var auth = result.Value;
+        SetSessionCookie(auth.RawRefreshToken);
+
+        // The refresh token travels only in the HttpOnly cookie (design D4); it is never
+        // serialized into the response body (see CustomerAuthResult).
+        return Ok(new CustomerAuthResponse
+        {
+            AccessToken = auth.AccessToken,
+            Customer = auth.Customer
+        });
+    }
+
+    private IActionResult ToResult(ErrorOr<CustomerDto> result)
+    {
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        return Ok(result.Value);
+    }
+
+    private IActionResult ToResult(ErrorOr<IReadOnlyList<CustomerAddressDto>> result)
+    {
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        return Ok(result.Value);
+    }
+
+    private IActionResult ToResult(ErrorOr<CustomerAddressDto> result)
+    {
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        return Ok(result.Value);
+    }
+
+    private IActionResult ToResult(ErrorOr<PaginatedResponse<CustomerOrderDto>> result)
+    {
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        return Ok(result.Value);
+    }
+
+    private IActionResult ToResult(ErrorOr<Success> result)
+    {
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        return Ok(new CustomerMessageResponse { Message = "OK" });
+    }
+
+    private IActionResult ToCreatedResult(ErrorOr<CustomerAddressDto> result, string actionName)
+    {
+        if (result.IsError)
+            return MapError(result.FirstError);
+
+        return CreatedAtAction(actionName, result.Value);
+    }
+
+    private IActionResult MapError(Error error)
+    {
+        return error.Type switch
+        {
+            ErrorType.Validation => BadRequest(new { error = error.Description }),
+            ErrorType.NotFound => NotFound(new { error = error.Description }),
+            ErrorType.Conflict => Conflict(new { error = error.Description }),
+            ErrorType.Unauthorized => Unauthorized(new { error = error.Description }),
+            // Login failures (invalid credentials / lockout) must read as 401, not 400.
+            ErrorType.Failure => Unauthorized(new { error = error.Description }),
+            _ => BadRequest(new { error = error.Description })
+        };
+    }
+
+    /// <summary>
+    /// Builds the session cookie options shared by set and delete so both use identical
+    /// name/path/domain attributes — a delete only removes the cookie when every
+    /// attribute matches how it was written.
+    /// </summary>
+    private CookieOptions BuildCookieOptions(bool forDelete)
+    {
+        var options = new CookieOptions
+        {
+            HttpOnly = !forDelete && _cookieOptions.HttpOnly,
+            Secure = _cookieOptions.Secure,
+            SameSite = _cookieOptions.SameSite,
+            Path = CustomerSessionCookieOptions.CookiePath
+        };
+
+        if (!forDelete)
+        {
+            // Single source of truth: the cookie lives exactly as long as the refresh
+            // tokens it carries (Jwt:RefreshTokenExpiryDays) — no duplicated constant.
+            var expiryDays = _configuration.GetValue("Jwt:RefreshTokenExpiryDays", 7);
+            options.IsEssential = true;
+            options.MaxAge = TimeSpan.FromDays(expiryDays);
+        }
+
+        // Parent-domain cookie (design D3): explicit Domain shares the session across all
+        // storefront subdomains. Omitted when unset or localhost (host-only cookie).
+        var parentDomain = _cookieOptions.ParentDomain;
+        if (!string.IsNullOrWhiteSpace(parentDomain)
+            && !parentDomain.Equals("localhost", StringComparison.OrdinalIgnoreCase))
+        {
+            options.Domain = parentDomain.StartsWith('.') ? parentDomain : $".{parentDomain}";
+        }
+
+        return options;
+    }
+
+    private void SetSessionCookie(string rawRefreshToken)
+    {
+        Response.Cookies.Append(_cookieOptions.CookieName, rawRefreshToken, BuildCookieOptions(forDelete: false));
+    }
+
+    private void DeleteSessionCookie()
+    {
+        Response.Cookies.Delete(_cookieOptions.CookieName, BuildCookieOptions(forDelete: true));
+    }
+}

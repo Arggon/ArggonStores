@@ -24,29 +24,32 @@ public class OrderService : IOrderService
     };
 
     public Task<QueryResult<PaginatedResponse<EcommerceOrderDto>>> GetOrdersAsync(
-        int page = 1, int pageSize = 20, string? status = null, string? fulfillmentMethod = null)
+        int page = 1, int pageSize = 20, string? status = null, string? fulfillmentMethod = null,
+        CancellationToken ct = default)
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (!string.IsNullOrEmpty(status)) query += $"&status={status}";
         if (!string.IsNullOrEmpty(fulfillmentMethod)) query += $"&fulfillmentMethod={fulfillmentMethod}";
         var key = QueryKeys.Orders(new { page, pageSize, status, fulfillmentMethod });
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<PaginatedResponse<EcommerceOrderDto>>("/api/storefront/orders" + query),
-            OrderListOptions);
+            () => _apiClient.GetAsync<PaginatedResponse<EcommerceOrderDto>>("/api/storefront/orders" + query, ct),
+            OrderListOptions,
+            ct);
     }
 
-    public Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(Guid id)
+    public Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(Guid id, CancellationToken ct = default)
     {
         var key = QueryKeys.Order(id);
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<EcommerceOrderDto>($"/api/storefront/orders/{id}"),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(1), RetryCount = 2 });
+            () => _apiClient.GetAsync<EcommerceOrderDto>($"/api/storefront/orders/{id}", ct),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(1), RetryCount = 2 },
+            ct);
     }
 
-    public Task UpdateOrderStatusAsync(Guid id, string status)
+    public Task UpdateOrderStatusAsync(Guid id, string status, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("orders");
         _cache.Remove(QueryKeys.Order(id));
-        return _apiClient.PutAsync<object>($"/api/storefront/orders/{id}/status", new UpdateOrderStatusRequest { Status = status });
+        return _apiClient.PutAsync<object>($"/api/storefront/orders/{id}/status", new UpdateOrderStatusRequest { Status = status }, ct);
     }
 }

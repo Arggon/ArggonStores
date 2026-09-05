@@ -16,7 +16,12 @@ using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
 using Microsoft.AspNetCore.RateLimiting;
 using ArggonStores.Api.HealthChecks;
+using ArggonStores.Api.Auth;
+using ArggonStores.Api.Controllers;
+using ArggonStores.Api.Hubs;
 using ArggonStores.Api.Middleware;
+using ArggonStores.Api.Observability;
+using Microsoft.AspNetCore.Diagnostics;
 using ArggonStores.Api.Services;
 using QuestPDF.Infrastructure;
 using ArggonStores.Domain.Configuration;
@@ -24,17 +29,25 @@ using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Extensions;
 using MercadoPago.Config;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.Antiforgery;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
+using OpenTelemetry.Trace;
 ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls13;
 QuestPDF.Settings.License = LicenseType.Community;
 
 var builder = WebApplication.CreateBuilder(args);
 
 builder.AddServiceDefaults();
+
+builder.Services.AddOpenTelemetry().WithTracing(tracing =>
+{
+    tracing.AddProcessor(new HubQueryStringRedactingProcessor());
+});
 
 builder.WebHost.ConfigureKestrel(options =>
 {
@@ -54,6 +67,30 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 
+builder.Services.AddSignalR();
+
+// ── Customer session (design D3/D4/D5) ──
+builder.Services.Configure<CustomerSessionCookieOptions>(
+    builder.Configuration.GetSection(CustomerSessionCookieOptions.SectionName));
+
+// Antiforgery for /api/account mutations: double-submit cookie + X-CSRF-TOKEN header
+// fetched by the WASM client from GET /api/account/antiforgery/token.
+builder.Services.AddAntiforgery(options =>
+{
+    options.HeaderName = AccountController.AntiforgeryHeaderName;
+    options.Cookie.Name = "arggonstores.antiforgery";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+    // Always secure in every real environment; tests over plain HTTP override this
+    // through configuration (Antiforgery:CookieSecurePolicy), test-side only.
+    options.Cookie.SecurePolicy = builder.Configuration.GetValue("Antiforgery:CookieSecurePolicy", CookieSecurePolicy.Always);
+});
+// NOTE: the framework binds antiforgery tokens to the authenticated user's
+// NameIdentifier claim. The WASM client must therefore fetch the token from
+// GET /api/account/antiforgery/token *with its Authorization header* when calling
+// customer-authenticated mutations (login/register/reset fetch anonymously).
+
+
 builder.Services.AddHttpLogging(_ => { });
 
 builder.Services.AddCors(options =>
@@ -63,9 +100,13 @@ builder.Services.AddCors(options =>
         var corsSection = builder.Configuration.GetSection("Cors");
         var allowAnyOrigin = corsSection.GetValue<bool>("AllowAnyOrigin");
 
+        // AllowCredentials is required: the storefront WASM origins are cross-origin to
+        // the API and the customer session cookie/antiforgery cookie must flow on XHR.
+        // AllowAnyOrigin cannot be combined with AllowCredentials, so dev "any origin"
+        // mode echoes the request origin instead.
         if (allowAnyOrigin && (builder.Environment.IsDevelopment() || builder.Environment.IsEnvironment("Testing")))
         {
-            policy.AllowAnyOrigin();
+            policy.SetIsOriginAllowed(_ => true).AllowCredentials();
         }
         else
         {
@@ -81,7 +122,7 @@ builder.Services.AddCors(options =>
             }
             else
             {
-                policy.WithOrigins(allowedOrigins);
+                policy.WithOrigins(allowedOrigins).AllowCredentials();
             }
         }
         policy.AllowAnyHeader().AllowAnyMethod();
@@ -95,40 +136,21 @@ builder.Services.AddRateLimiter(options =>
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
     options.AddPolicy("LoginPolicy", context =>
-    {
-        var section = context.RequestServices.GetRequiredService<IConfiguration>().GetSection("RateLimiting:Login");
-        var ws = section.GetValue<int>("WindowSeconds");
-        var wm = section.GetValue<int>("WindowMinutes", 15);
-        var pl = section.GetValue<int>("PermitLimit", 5);
-        var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
-
-        return RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = pl,
-                Window = window,
-                QueueLimit = 0
-            });
-    });
+        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Login", 5, 15));
 
     options.AddPolicy("RegisterPolicy", context =>
-    {
-        var section = context.RequestServices.GetRequiredService<IConfiguration>().GetSection("RateLimiting:Register");
-        var ws = section.GetValue<int>("WindowSeconds");
-        var wm = section.GetValue<int>("WindowMinutes", 15);
-        var pl = section.GetValue<int>("PermitLimit", 10);
-        var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Register", 10, 15));
 
-        return RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? string.Empty,
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = pl,
-                Window = window,
-                QueueLimit = 0
-            });
-    });
+    options.AddPolicy("PaymentPreferencePolicy", context =>
+        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "PaymentPreference", 30, 15));
+
+    options.AddPolicy("CartPolicy", context =>
+        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Cart", 60, 15));
+
+    // Generous budget for authenticated customer API usage (address book, orders):
+    // protects the endpoints from runaway clients without disturbing normal shoppers.
+    options.AddPolicy("AuthenticatedApiPolicy", context =>
+        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "AuthenticatedApi", 100, 15));
 
     options.OnRejected = async (context, cancellationToken) =>
     {
@@ -152,8 +174,10 @@ builder.Services.AddRateLimiter(options =>
         context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
         context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString();
 
-        var minutes = retryAfterSeconds / 60;
-        var response = new { error = $"Demasiados intentos. Intente nuevamente en {minutes} {(minutes == 1 ? "minuto" : "minutos")}", retryAfter = retryAfterSeconds };
+        var waitText = retryAfterSeconds < 60
+            ? $"{retryAfterSeconds} segundos"
+            : $"{retryAfterSeconds / 60} {(retryAfterSeconds / 60 == 1 ? "minuto" : "minutos")}";
+        var response = new { error = $"Demasiados intentos. Intente nuevamente en {waitText}", retryAfter = retryAfterSeconds };
         await context.HttpContext.Response.WriteAsJsonAsync(response, cancellationToken);
     };
 });
@@ -203,24 +227,39 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
+builder.Services.Configure<ArggonStores.Domain.Configuration.MercadoPagoApplicationSettings>(
+    builder.Configuration.GetSection("MercadoPagoApplication"));
+var mercadopagoFallbackEnabled = builder.Configuration.GetValue<bool>("PosSettings:MercadoPago:FallbackEnabled", false);
+
 builder.Services.AddSingleton(sp =>
 {
     var posSettings = sp.GetRequiredService<IOptions<PosSettings>>().Value;
-    var mercadoPagoSection = builder.Configuration.GetSection("PosSettings:MercadoPago");
-    var envAccessToken = Environment.GetEnvironmentVariable("MERCADOPAGO_ACCESS_TOKEN")
-        ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__AccessToken");
-    var envPublicKey = Environment.GetEnvironmentVariable("MERCADOPAGO_PUBLIC_KEY")
-        ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__PublicKey");
+
+    // The deprecated global PosSettings.MercadoPago block is only honored as an explicit
+    // rollback fallback (design D6). In per-store mode the env-var credentials are not
+    // injected into the global block; store credentials come from StoreSettings.
+    if (mercadopagoFallbackEnabled)
+    {
+        var envAccessToken = Environment.GetEnvironmentVariable("MERCADOPAGO_ACCESS_TOKEN")
+            ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__AccessToken");
+        var envPublicKey = Environment.GetEnvironmentVariable("MERCADOPAGO_PUBLIC_KEY")
+            ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__PublicKey");
+        if (!string.IsNullOrWhiteSpace(envAccessToken))
+            posSettings.MercadoPago.AccessToken = envAccessToken;
+        if (!string.IsNullOrWhiteSpace(envPublicKey))
+            posSettings.MercadoPago.PublicKey = envPublicKey;
+    }
+
+    // The webhook secret is application-level (the signature MercadoPago attaches to
+    // every marketplace notification), so it is always fed from configuration — in
+    // per-store mode it is the fallback for stores that have no per-store secret.
     var envWebhookSecret = Environment.GetEnvironmentVariable("MERCADOPAGO_WEBHOOK_SECRET")
         ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__WebhookSecret");
-    var envApiBaseUrl = Environment.GetEnvironmentVariable("ARGGONSTORES_API_BASE_URL")
-        ?? Environment.GetEnvironmentVariable("PosSettings__ApiBaseUrl");
-    if (!string.IsNullOrWhiteSpace(envAccessToken))
-        posSettings.MercadoPago.AccessToken = envAccessToken;
-    if (!string.IsNullOrWhiteSpace(envPublicKey))
-        posSettings.MercadoPago.PublicKey = envPublicKey;
     if (!string.IsNullOrWhiteSpace(envWebhookSecret))
         posSettings.MercadoPago.WebhookSecret = envWebhookSecret;
+
+    var envApiBaseUrl = Environment.GetEnvironmentVariable("ARGGONSTORES_API_BASE_URL")
+        ?? Environment.GetEnvironmentVariable("PosSettings__ApiBaseUrl");
     if (!string.IsNullOrWhiteSpace(envApiBaseUrl))
         posSettings.ApiBaseUrl = envApiBaseUrl;
     return posSettings;
@@ -255,6 +294,19 @@ if (builder.Environment.IsEnvironment("Testing"))
                 ValidateIssuerSigningKey = false,
                 SignatureValidator = (token, parameters) => new Microsoft.IdentityModel.JsonWebTokens.JsonWebToken(token)
             };
+            options.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    var accessToken = context.Request.Query["access_token"];
+                    var path = context.HttpContext.Request.Path;
+                    if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                    {
+                        context.Token = accessToken;
+                    }
+                    return Task.CompletedTask;
+                }
+            };
         });
 }
 else
@@ -277,20 +329,72 @@ else
                 ValidAudience = jwtAudience,
                 IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSecret))
             };
+            options.Events = new JwtBearerEvents
+            {
+                OnMessageReceived = context =>
+                {
+                    var accessToken = context.Request.Query["access_token"];
+                    var path = context.HttpContext.Request.Path;
+                    if (!string.IsNullOrEmpty(accessToken) && path.StartsWithSegments("/hubs"))
+                    {
+                        context.Token = accessToken;
+                    }
+                    return Task.CompletedTask;
+                }
+            };
         });
 }
 
 builder.Services.AddMemoryCache();
-builder.Services.AddAuthorization();
+builder.Services.AddAuthorization(options =>
+{
+    // Customer subject (design D6): the JWT SubjectType claim issued by
+    // JwtTokenGenerator.GenerateCustomerAccessToken. Applied to /api/account endpoints
+    // that require an authenticated customer.
+    options.AddPolicy("Customer", policy => policy.RequireClaim(CustomClaims.SubjectType, CustomClaims.CustomerSubjectType));
+
+    // Bare [Authorize] (staff controllers) must reject customer-subject tokens: a customer
+    // JWT has no Role claim, so role-checked endpoints already fail; this extends the
+    // protection to endpoints that only require authentication. Staff tokens carry no
+    // SubjectType claim and are unaffected.
+    options.DefaultPolicy = new AuthorizationPolicyBuilder(JwtBearerDefaults.AuthenticationScheme)
+        .RequireAuthenticatedUser()
+        .RequireAssertion(ctx => ctx.User.FindFirst(CustomClaims.SubjectType)?.Value != CustomClaims.CustomerSubjectType)
+        .Build();
+});
 
 builder.Services.AddHostedService<RefreshTokenCleanupService>();
+
+var oauthRefreshSection = builder.Configuration.GetSection("OAuthTokenRefresh");
+builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService>>(),
+    initialDelay: TimeSpan.FromSeconds(oauthRefreshSection.GetValue("InitialDelaySeconds", 60)),
+    period: TimeSpan.FromSeconds(oauthRefreshSection.GetValue("RefreshIntervalSeconds", 3600)),
+    refreshBeforeDays: oauthRefreshSection.GetValue("RefreshBeforeDays", 150)));
+
+var webhookWorkerSection = builder.Configuration.GetSection("WebhookWorker");
+builder.Services.AddHostedService(sp => new WebhookEventProcessingService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<WebhookEventProcessingService>>(),
+    pollInterval: TimeSpan.FromSeconds(webhookWorkerSection.GetValue("PollIntervalSeconds", 3)),
+    leaseDuration: TimeSpan.FromMinutes(webhookWorkerSection.GetValue("LeaseDurationMinutes", 5)),
+    baseBackoff: TimeSpan.FromSeconds(webhookWorkerSection.GetValue("BaseBackoffSeconds", 30)),
+    maxBackoff: TimeSpan.FromMinutes(webhookWorkerSection.GetValue("MaxBackoffMinutes", 15)),
+    retentionCheckInterval: TimeSpan.FromHours(webhookWorkerSection.GetValue("RetentionCheckIntervalHours", 24)),
+    batchSize: webhookWorkerSection.GetValue("BatchSize", 10),
+    maxAttempts: webhookWorkerSection.GetValue("MaxAttempts", 10),
+    retentionDays: webhookWorkerSection.GetValue("RetentionDays", 30)));
 
 // Application services
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<IStorefrontProductService, StorefrontProductService>();
 builder.Services.AddScoped<ICartService, CartService>();
+builder.Services.AddSingleton<ICartUpsertBarrier, NoopCartUpsertBarrier>();
 builder.Services.AddScoped<IOrderService, OrderService>();
+builder.Services.AddScoped<IOrderChangedPublisher, SignalROrderChangedPublisher>();
+builder.Services.AddScoped<IWebhookEventProcessor, WebhookEventProcessor>();
 builder.Services.AddScoped<IPaymentService, PaymentService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
@@ -301,6 +405,7 @@ builder.Services.AddScoped<IStoreInventoryService, StoreInventoryService>();
 builder.Services.AddScoped<IMarketplaceSearchService, MarketplaceSearchService>();
 builder.Services.AddScoped<IStoreProductPriceService, StoreProductPriceService>();
 builder.Services.AddScoped<ICashShiftService, CashShiftService>();
+builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();
 builder.Services.AddScoped<IReceiptService, ReceiptService>();
 
 var mercadoPagoSettings = builder.Configuration.GetSection("PosSettings:MercadoPago");
@@ -318,9 +423,14 @@ var mercadoPagoAccessToken = !string.IsNullOrWhiteSpace(envAccessToken) ? envAcc
 var mercadoPagoPublicKey = !string.IsNullOrWhiteSpace(envPublicKey) ? envPublicKey : configPublicKey;
 var mercadoPagoWebhookSecret = !string.IsNullOrWhiteSpace(envWebhookSecret) ? envWebhookSecret : configWebhookSecret;
 
-// Validate MercadoPago configuration - fail fast in production
+// Validate MercadoPago configuration - fail fast in production. The deprecated global
+// PosSettings.MercadoPago block is validated and fed to the global static
+// MercadoPagoConfig.AccessToken only when the rollback fallback flag is enabled
+// (design D6). In per-store mode the global block is not read for payment runtime, so no
+// global credentials are required and the static is never mutated.
 var isProduction = !builder.Environment.IsDevelopment() && !builder.Environment.IsEnvironment("Testing");
-var isMercadoPagoEnabled = builder.Configuration.GetValue<bool>("PosSettings:MercadoPago:Enabled", true);
+var isMercadoPagoEnabled = mercadopagoFallbackEnabled
+    && builder.Configuration.GetValue<bool>("PosSettings:MercadoPago:Enabled", true);
 
 if (isMercadoPagoEnabled)
 {
@@ -410,6 +520,14 @@ app.UseExceptionHandler(appBuilder =>
         context.Response.StatusCode = StatusCodes.Status500InternalServerError;
         context.Response.ContentType = "application/json";
         var traceId = context.TraceIdentifier;
+
+        var exception = context.Features.Get<IExceptionHandlerFeature>()?.Error;
+        if (exception is not null)
+        {
+            var logger = context.RequestServices.GetRequiredService<ILoggerFactory>().CreateLogger("GlobalExceptionHandler");
+            logger.LogError(exception, "Unhandled exception processing request {TraceId}", traceId);
+        }
+
         var json = JsonSerializer.Serialize(new
         {
             error = "Internal Server Error",
@@ -455,6 +573,7 @@ app.MapHealthChecks("/health", new Microsoft.AspNetCore.Diagnostics.HealthChecks
 });
 
 app.MapControllers();
+app.MapHub<OrdersHub>("/hubs/orders");
 app.MapFallbackToFile("index.html");
 
 // Database migration and seeding (skip in Testing environment)
@@ -484,6 +603,49 @@ app.Run();
 
 public partial class Program
 {
+    private static RateLimitPartition<string> CreateFixedWindowPartition(
+        HttpContext context,
+        IConfiguration config,
+        string sectionName,
+        int defaultPermits,
+        int defaultWindowMinutes)
+    {
+        var section = config.GetSection($"RateLimiting:{sectionName}");
+        var ws = section.GetValue<int>("WindowSeconds");
+        var wm = section.GetValue<int>("WindowMinutes", defaultWindowMinutes);
+        var pl = section.GetValue<int>("PermitLimit", defaultPermits);
+        var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            ResolveClientIp(context),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = pl,
+                Window = window,
+                QueueLimit = 0
+            });
+    }
+
+    private static string ResolveClientIp(HttpContext context)
+    {
+        var forwardedFor = context.Request.Headers["X-Forwarded-For"].ToString();
+        if (!string.IsNullOrWhiteSpace(forwardedFor))
+        {
+            // The trusted ingress (Aspire dev proxy, ACA ingress) appends the client
+            // IP as the LAST value; earlier values are client-controlled and must
+            // not be trusted for partitioning. ToString() joins multi-line header
+            // entries (e.g. two separate header lines) into one comma-separated
+            // value so the last element is the one appended by the ingress.
+            var last = forwardedFor.Split(',').Select(p => p.Trim()).LastOrDefault();
+            if (!string.IsNullOrEmpty(last) && IPAddress.TryParse(last, out var ip))
+            {
+                return ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4().ToString() : ip.ToString();
+            }
+        }
+
+        return context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+    }
+
     private static async Task WriteDetailedResponse(HttpContext context, HealthReport report)
     {
         context.Response.ContentType = "application/json; charset=utf-8";

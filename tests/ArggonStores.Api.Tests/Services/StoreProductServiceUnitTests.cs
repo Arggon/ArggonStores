@@ -69,8 +69,18 @@ public class StoreProductServiceUnitTests
             .Setup(r => r.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildStore());
         productRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(products);
+            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((List<Guid> ids, CancellationToken _) => products.Where(p => ids.Contains(p.Id)).ToList());
+    }
+
+    private static void SetupGetProductsPath(
+        Mock<IStoreProductRepository> storeProductRepository,
+        Product product,
+        decimal price)
+    {
+        storeProductRepository
+            .Setup(r => r.GetActiveProductIdsAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([product.Id]);
     }
 
     // ── SelectProductsAsync: validation ──────────────────────────────
@@ -112,8 +122,8 @@ public class StoreProductServiceUnitTests
             .Setup(r => r.GetByIdAsync(StoreId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(BuildStore());
         productRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync([BuildProduct(ProductId)]);
+            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((List<Guid> ids, CancellationToken _) => ids.Contains(ProductId) ? [BuildProduct(ProductId)] : []);
 
         var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
             service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [ProductId, OtherProductId] }));
@@ -129,14 +139,13 @@ public class StoreProductServiceUnitTests
 
         var product = BuildProduct(ProductId);
         SetupStoreAndProducts(storeRepository, productRepository, [product]);
+        SetupGetProductsPath(storeProductRepository, product, 9.99m);
 
-        var allStoreProducts = new List<StoreProduct>();
         storeProductRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => allStoreProducts.ToList());
+            .Setup(r => r.GetByStoreAndProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
         storeProductRepository
             .Setup(r => r.AddAsync(It.IsAny<StoreProduct>(), It.IsAny<CancellationToken>()))
-            .Callback<StoreProduct, CancellationToken>((sp, _) => allStoreProducts.Add(sp))
             .Returns(Task.CompletedTask);
 
         inventoryRepository
@@ -153,7 +162,7 @@ public class StoreProductServiceUnitTests
             .Setup(r => r.AddAsync(It.IsAny<StoreProductPrice>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         priceRepository
-            .Setup(r => r.GetPricesForProductsAsync(StoreId, It.IsAny<List<Guid>>()))
+            .Setup(r => r.GetPricesForProductsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new StoreProductPrice { ProductId = ProductId, Price = 9.99m }]);
 
         var result = await service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [ProductId] });
@@ -178,14 +187,15 @@ public class StoreProductServiceUnitTests
 
         var product = BuildProduct(ProductId);
         SetupStoreAndProducts(storeRepository, productRepository, [product]);
+        SetupGetProductsPath(storeProductRepository, product, 5m);
 
         var links = new List<StoreProduct> { BuildLink(ProductId) };
         storeProductRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => links.ToList());
+            .Setup(r => r.GetByStoreAndProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => links);
 
         priceRepository
-            .Setup(r => r.GetPricesForProductsAsync(StoreId, It.IsAny<List<Guid>>()))
+            .Setup(r => r.GetPricesForProductsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new StoreProductPrice { ProductId = ProductId, Price = 5m }]);
 
         var result = await service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [ProductId] });
@@ -206,12 +216,13 @@ public class StoreProductServiceUnitTests
 
         var product = BuildProduct(ProductId);
         SetupStoreAndProducts(storeRepository, productRepository, [product]);
+        SetupGetProductsPath(storeProductRepository, product, 3m);
 
         var inactiveLink = BuildLink(ProductId, isActive: false);
         var links = new List<StoreProduct> { inactiveLink };
         storeProductRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(() => links.ToList());
+            .Setup(r => r.GetByStoreAndProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => links);
 
         inventoryRepository
             .Setup(r => r.GetByStoreAndProductAsync(StoreId, ProductId, It.IsAny<CancellationToken>()))
@@ -227,7 +238,7 @@ public class StoreProductServiceUnitTests
             .Setup(r => r.AddAsync(It.IsAny<StoreProductPrice>(), It.IsAny<CancellationToken>()))
             .Returns(Task.CompletedTask);
         priceRepository
-            .Setup(r => r.GetPricesForProductsAsync(StoreId, It.IsAny<List<Guid>>()))
+            .Setup(r => r.GetPricesForProductsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new StoreProductPrice { ProductId = ProductId, Price = 3m }]);
 
         var result = await service.SelectProductsAsync(StoreId, new SelectProductsRequest { ProductIds = [ProductId] });
@@ -261,21 +272,14 @@ public class StoreProductServiceUnitTests
         var service = CreateService(out var storeProductRepository, out _, out var priceRepository, out var storeRepository, out var productRepository, out _, out _);
 
         var activeProduct = BuildProduct(ProductId, "Milk");
-        var inactiveProduct = BuildProduct(OtherProductId, "Bread");
-        var foreignProduct = BuildProduct(Guid.NewGuid(), "Eggs");
-        SetupStoreAndProducts(storeRepository, productRepository, [activeProduct, inactiveProduct, foreignProduct]);
+        SetupStoreAndProducts(storeRepository, productRepository, [activeProduct]);
 
         storeProductRepository
-            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(
-            [
-                BuildLink(ProductId, StoreId, isActive: true),
-                BuildLink(OtherProductId, StoreId, isActive: false),
-                BuildLink(foreignProduct.Id, OtherStoreId, isActive: true)
-            ]);
+            .Setup(r => r.GetActiveProductIdsAsync(StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync([ProductId]);
 
         priceRepository
-            .Setup(r => r.GetPricesForProductsAsync(StoreId, It.IsAny<List<Guid>>()))
+            .Setup(r => r.GetPricesForProductsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new StoreProductPrice { ProductId = ProductId, Price = 7.50m }]);
 
         var result = await service.GetProductsAsync(StoreId);

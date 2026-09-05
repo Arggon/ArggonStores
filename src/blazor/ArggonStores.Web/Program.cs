@@ -44,6 +44,9 @@ var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl")
     ?? Environment.GetEnvironmentVariable("services__api__http__0")
     ?? builder.HostEnvironment.BaseAddress;
 
+// Feeds the SignalR adapter registration in task 4.4.
+var ordersHubUrl = $"{apiBaseUrl.TrimEnd('/')}/hubs/orders";
+
 var jsonOptions = new JsonSerializerOptions
 {
     PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
@@ -51,29 +54,71 @@ var jsonOptions = new JsonSerializerOptions
 };
 builder.Services.AddSingleton(jsonOptions);
 
-builder.Services.AddScoped(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
-builder.Services.AddScoped<IBroadcastChannelService, BroadcastChannelService>();
-builder.Services.AddScoped<IAuthState, AuthState>();
+// Singleton: consumed by singleton AuthState (see note above). BaseAddress is
+// fixed, so a shared instance is safe.
+builder.Services.AddSingleton(sp => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
+// Raw (unauthenticated) HttpClient for TokenManager's refresh call — never
+// goes through ApiClient (circular dependency) and carries no auth handler.
+builder.Services.AddSingleton(_ => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
+builder.Services.AddSingleton<ITokenManager, TokenManager>();
+// Singleton: AuthState (singleton) consumes it, and WASM has one app-wide
+// scope — the BroadcastChannel is inherently app-global.
+builder.Services.AddSingleton<IBroadcastChannelService, BroadcastChannelService>();
+// Singleton (not scoped): TokenManager is a singleton that resolves IAuthState
+// from the root provider, and Blazor WASM forbids resolving scoped services
+// directly from the root (DirectScopedResolvedFromRootException). WASM runs a
+// single app-wide scope, so the singleton lifetime is equivalent.
+builder.Services.AddSingleton<IAuthState, AuthState>();
 builder.Services.AddScoped<IApiClient, ApiClient>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IFeatureFlags, FeatureFlags>();
-builder.Services.AddScoped<IQueryCacheService, QueryCacheService>();
+// Singleton: consumed by singleton AuthState (see note above).
+builder.Services.AddSingleton<IQueryCacheService, QueryCacheService>();
 builder.Services.AddScoped<IStockVersionService, StockVersionService>();
-builder.Services.AddScoped<ICartState, CartState>();
+builder.Services.AddScoped<StoreCacheService>();
+builder.Services.AddScoped<IStoreCrudService, StoreCrudService>();
+builder.Services.AddScoped<IStoreProductClientService, StoreProductClientService>();
+builder.Services.AddScoped<IStoreInventoryClientService, StoreInventoryClientService>();
+builder.Services.AddScoped<IStorePricingClientService, StorePricingClientService>();
+builder.Services.AddScoped<IMarketplaceClientService, MarketplaceClientService>();
+builder.Services.AddScoped<ICartState, PosCartState>();
+builder.Services.AddScoped<IPosQuickAddService, PosQuickAddService>();
 builder.Services.AddScoped<IProductService, ProductService>();
 builder.Services.AddScoped<ICategoryService, CategoryService>();
 builder.Services.AddScoped<ISaleService, SaleService>();
 builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.AddScoped<IStorefrontService, StorefrontService>();
-builder.Services.AddScoped<IStoreService, StoreService>();
+builder.Services.AddScoped<IStorefrontCartState, StorefrontCartState>();
+// Customer (shopper) session + address book (openspec add-customer-checkout-profile,
+// tasks 2.1/2.3). The raw HttpClient singleton (no auth handler) is shared with
+// TokenManager: CustomerSessionState/AddressService build their own requests because
+// they must include browser credentials (session/antiforgery cookies) and the customer
+// bearer token, which the POS-oriented ApiClient does not manage.
+builder.Services.AddScoped<ICustomerSessionState, CustomerSessionState>();
+builder.Services.AddScoped<IAddressService, AddressService>();
+// Accounts-host pages (openspec add-customer-checkout-profile, group 3): profile,
+// password change, sign-in and order history share the raw HttpClient with
+// CustomerSessionState/AddressService for the same credentials reasons.
+builder.Services.AddScoped<ICustomerAccountClient, CustomerAccountClient>();
 builder.Services.AddScoped<IDashboardService, DashboardService>();
 builder.Services.AddScoped<IPaymentPreferenceService, PaymentPreferenceService>();
 builder.Services.AddScoped<IBarcodeScanService, BarcodeScanService>();
 builder.Services.AddScoped<IKeyboardShortcutService, KeyboardShortcutService>();
-builder.Services.AddScoped<CashShiftService>();
+builder.Services.AddScoped<ICashShiftService, CashShiftService>();
+builder.Services.AddScoped<ICheckoutFacade, CheckoutFacade>();
+builder.Services.AddScoped<IShiftActionService, ShiftActionService>();
+builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();
+builder.Services.AddScoped<IDateTimeZoneService, DateTimeZoneService>();
 builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();
 builder.Services.AddSingleton(TimeProvider.System);
-builder.Services.AddScoped<IPendingOrdersPoller, PendingOrdersPoller>();
+builder.Services.AddScoped<IOrdersHubClient, OrdersHubClient>();
+builder.Services.AddScoped<IPendingOrdersPoller>(sp =>
+    new PendingOrdersHubAdapter(
+        sp.GetRequiredService<IOrdersHubClient>(),
+        sp.GetRequiredService<IApiClient>(),
+        sp.GetRequiredService<IAuthState>(),
+        ordersHubUrl,
+        sp.GetRequiredService<ILogger<PendingOrdersHubAdapter>>()));
 
 var host = builder.Build();
 

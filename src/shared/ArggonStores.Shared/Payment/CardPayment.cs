@@ -1,3 +1,4 @@
+using System.ComponentModel.DataAnnotations;
 using ArggonStores.Shared.Sales;
 
 namespace ArggonStores.Shared.Payment;
@@ -6,8 +7,12 @@ namespace ArggonStores.Shared.Payment;
 public record CardPaymentRequest
 {
     /// <summary>MercadoPago card token obtained from the frontend.</summary>
+    [Required]
+    [RegularExpression(@".*\S.*")]
     public string Token { get; init; } = string.Empty;
     /// <summary>MercadoPago payment method ID (e.g. visa, master).</summary>
+    [Required]
+    [RegularExpression(@".*\S.*")]
     public string PaymentMethodId { get; init; } = string.Empty;
     /// <summary>Number of installments for the payment.</summary>
     public int Installments { get; init; }
@@ -16,10 +21,13 @@ public record CardPaymentRequest
     /// <summary>Payer email address.</summary>
     public string? PayerEmail { get; init; }
     /// <summary>Total amount to charge.</summary>
+    [Range(0.01, 99999999.99)]
     public decimal Amount { get; init; }
     /// <summary>Client-generated unique identifier for idempotency.</summary>
     public Guid ExternalId { get; init; }
     /// <summary>Items included in the sale.</summary>
+    [Required]
+    [MinLength(1)]
     public List<SaleItemRequest> Items { get; init; } = [];
 }
 

@@ -1,0 +1,93 @@
+@using ArggonStores.Shared.Auth
+@using ArggonStores.Web.Services.Abstractions
+@inject ICustomerSessionState CustomerSession
+@inject ICustomerAccountClient AccountClient
+
+@if (!bootstrapped)
+{
+    <p data-testid="account-auth-loading" class="p-8 text-sm text-on-surface-variant">Cargando tu cuenta...</p>
+}
+else if (CustomerSession.IsAuthenticated)
+{
+    @ChildContent
+}
+else
+{
+    <div data-testid="account-auth-gate" class="mx-auto max-w-md rounded-2xl border border-outline-variant bg-surface-container-lowest p-6 shadow-md">
+        <h2 class="font-headline text-xl font-bold text-on-surface">Inicia sesión</h2>
+        <p class="mt-1 text-sm text-on-surface-variant">Necesitas una cuenta para ver esta página.</p>
+
+        <div class="mt-4 flex flex-col gap-3">
+            <input data-testid="account-login-email" type="email" value="@email"
+                   @oninput="e => email = e.Value?.ToString() ?? string.Empty"
+                   placeholder="Email"
+                   class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+            <input data-testid="account-login-password" type="password" value="@password"
+                   @oninput="e => password = e.Value?.ToString() ?? string.Empty"
+                   placeholder="Contraseña"
+                   class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+
+            @if (!string.IsNullOrEmpty(error))
+            {
+                <p data-testid="account-login-error" class="rounded-xl bg-error/10 px-3 py-2 text-sm text-error">@error</p>
+            }
+
+            <button type="button" data-testid="account-login-submit" @onclick="SignInAsync" disabled="@isSigningIn"
+                    class="rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-200 hover:scale-[1.03] disabled:opacity-60"
+                    style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                @(isSigningIn ? "Ingresando..." : "Iniciar sesión")
+            </button>
+        </div>
+    </div>
+}
+
+@code {
+    /// <summary>Protected content rendered once a customer session is established.</summary>
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    private bool bootstrapped;
+    private bool isSigningIn;
+    private string email = "";
+    private string password = "";
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        // Bootstrap the session from the refresh cookie (task 3.4): an authenticated
+        // visitor goes straight to the page; a guest gets the inline sign-in panel
+        // instead of a redirect, so the return "navigation" is just a re-render.
+        await CustomerSession.InitializeAsync();
+        bootstrapped = true;
+    }
+
+    private async Task SignInAsync()
+    {
+        if (isSigningIn)
+            return;
+
+        isSigningIn = true;
+        error = null;
+        try
+        {
+            var auth = await AccountClient.LoginAsync(new CustomerLoginRequest
+            {
+                Email = email,
+                Password = password
+            });
+            CustomerSession.ApplySignIn(auth.AccessToken, auth.Customer);
+        }
+        catch (CustomerApiException ex)
+        {
+            error = ex.Message;
+        }
+        catch (Exception)
+        {
+            error = "No se pudo iniciar sesión. Intenta de nuevo.";
+        }
+        finally
+        {
+            isSigningIn = false;
+        }
+    }
+}

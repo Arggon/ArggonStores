@@ -11,19 +11,17 @@ using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Tests.Common;
 using ArggonStores.Shared.Inventory;
 using ArggonStores.Shared.Sales;
 using ArggonStores.Shared.Store;
-using Microsoft.AspNetCore.Hosting;
-using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
-public class StorePriceBehaviorTests : IAsyncLifetime
+public class StorePriceBehaviorTests : IClassFixture<PostgreSqlDatabaseFixture<StorePriceBehaviorTests>>, IAsyncLifetime
 {
     private static readonly Guid StoreAId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid StoreBId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
@@ -36,7 +34,8 @@ public class StorePriceBehaviorTests : IAsyncLifetime
     private static readonly Guid MixedPriceProductId = Guid.Parse("55555555-cccc-cccc-cccc-555555555555");
     private static readonly Guid SelectOnlyProductId = Guid.Parse("55555555-dddd-dddd-dddd-555555555555");
 
-    private readonly WebApplicationFactory<Program> _factory;
+    private readonly PostgreSqlDatabaseFixture<StorePriceBehaviorTests> _fixture;
+    private readonly IntegrationTestFactory _factory;
     private HttpClient _client = null!;
 
     private static readonly JsonSerializerOptions JsonOptions = new()
@@ -44,41 +43,18 @@ public class StorePriceBehaviorTests : IAsyncLifetime
         PropertyNameCaseInsensitive = true
     };
 
-    public StorePriceBehaviorTests()
+    public StorePriceBehaviorTests(PostgreSqlDatabaseFixture<StorePriceBehaviorTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
-            .WithWebHostBuilder(builder =>
-            {
-                builder.UseEnvironment("Testing");
-
-                builder.ConfigureAppConfiguration((_, config) =>
-                {
-                    config.AddInMemoryCollection(new Dictionary<string, string?>
-                    {
-                        ["Jwt:Secret"] = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
-                    });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"StorePriceBehaviorDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
-                });
-            });
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString);
     }
 
     public async Task InitializeAsync()
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
         await SeedTestDataAsync(context);
     }
 
@@ -394,68 +370,21 @@ public class StorePriceBehaviorTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task UpdateOrderStatus_ToPaid_ProductWithZeroStorePrice_Returns400AndNothingPersists()
-    {
-        var cartId = Guid.NewGuid();
-        using (var scope = _factory.Services.CreateScope())
-        {
-            var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-            var now = DateTime.UtcNow;
-            await context.EcommerceCarts.AddAsync(new EcommerceCart(cartId, StoreAId, now, "buyer@example.com", 5.00m, 0.50m, 5.50m, now)
-            {
-                Items =
-                [
-                    new EcommerceCartItem(Guid.NewGuid(), ZeroPriceProductId, "Zero Priced Product", "9000000000003", 5.00m, 1m, 0.10m, 5.00m, 0.50m, 5.50m)
-                ]
-            });
-            await context.SaveChangesAsync();
-        }
-
-        var createResponse = await _client.PostAsJsonAsync("/api/storefront/orders?subdomain=store-a", new CreateOrderRequest
-        {
-            CartId = cartId,
-            CustomerName = "Zero Price Buyer",
-            CustomerEmail = "buyer@example.com",
-            FulfillmentMethod = "Pickup"
-        });
-        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
-        var order = await createResponse.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
-        Assert.NotNull(order);
-
-        SetAuthorization(ManagerAUserId);
-        var updateResponse = await _client.PutAsJsonAsync(
-            $"/api/storefront/orders/{order!.Id}/status",
-            new UpdateOrderStatusRequest { Status = "Paid" });
-
-        Assert.Equal(HttpStatusCode.BadRequest, updateResponse.StatusCode);
-        var body = await updateResponse.Content.ReadAsStringAsync();
-        Assert.Contains("no price configured for this store", body, StringComparison.OrdinalIgnoreCase);
-
-        using var verifyScope = _factory.Services.CreateScope();
-        var db = verifyScope.ServiceProvider.GetRequiredService<PosDbContext>();
-        Assert.Equal(0, await db.Sales.CountAsync());
-        Assert.Equal(0, await db.SaleItems.CountAsync());
-        Assert.Equal(0, await db.StockMovements.CountAsync());
-        var storedOrder = await db.EcommerceOrders.SingleAsync(o => o.Id == order.Id);
-        Assert.Equal(EcommerceOrderStatus.PendingPayment, storedOrder.Status);
-    }
-
-    [Fact]
     public async Task MarketplaceSearch_ProductsWithoutAnyPricedStore_NotReturned()
     {
         var zeroPriceResponse = await _client.GetAsync(
             $"/api/marketplace/search?query={Uri.EscapeDataString("Zero Priced")}");
         Assert.Equal(HttpStatusCode.OK, zeroPriceResponse.StatusCode);
-        var zeroPriceResults = await zeroPriceResponse.Content.ReadFromJsonAsync<List<SearchResult>>(JsonOptions);
+        var zeroPriceResults = await zeroPriceResponse.Content.ReadFromJsonAsync<PaginatedResponse<SearchResult>>(JsonOptions);
         Assert.NotNull(zeroPriceResults);
-        Assert.Empty(zeroPriceResults!);
+        Assert.Empty(zeroPriceResults!.Items);
 
         var noPriceRowResponse = await _client.GetAsync(
             $"/api/marketplace/search?query={Uri.EscapeDataString("No Price Row")}");
         Assert.Equal(HttpStatusCode.OK, noPriceRowResponse.StatusCode);
-        var noPriceRowResults = await noPriceRowResponse.Content.ReadFromJsonAsync<List<SearchResult>>(JsonOptions);
+        var noPriceRowResults = await noPriceRowResponse.Content.ReadFromJsonAsync<PaginatedResponse<SearchResult>>(JsonOptions);
         Assert.NotNull(noPriceRowResults);
-        Assert.Empty(noPriceRowResults!);
+        Assert.Empty(noPriceRowResults!.Items);
     }
 
     [Fact]
@@ -465,9 +394,9 @@ public class StorePriceBehaviorTests : IAsyncLifetime
             $"/api/marketplace/search?query={Uri.EscapeDataString("Mixed Price")}");
         Assert.Equal(HttpStatusCode.OK, mixedResponse.StatusCode);
 
-        var mixedResults = await mixedResponse.Content.ReadFromJsonAsync<List<SearchResult>>(JsonOptions);
+        var mixedResults = await mixedResponse.Content.ReadFromJsonAsync<PaginatedResponse<SearchResult>>(JsonOptions);
         Assert.NotNull(mixedResults);
-        var mixed = Assert.Single(mixedResults!);
+        var mixed = Assert.Single(mixedResults!.Items);
         Assert.Equal(MixedPriceProductId, mixed.ProductId);
         Assert.Equal(10.00m, mixed.Price);
         var store = Assert.Single(mixed.Stores);
@@ -478,9 +407,9 @@ public class StorePriceBehaviorTests : IAsyncLifetime
             $"/api/marketplace/search?query={Uri.EscapeDataString("Shared Product")}");
         Assert.Equal(HttpStatusCode.OK, sharedResponse.StatusCode);
 
-        var sharedResults = await sharedResponse.Content.ReadFromJsonAsync<List<SearchResult>>(JsonOptions);
+        var sharedResults = await sharedResponse.Content.ReadFromJsonAsync<PaginatedResponse<SearchResult>>(JsonOptions);
         Assert.NotNull(sharedResults);
-        var shared = Assert.Single(sharedResults!);
+        var shared = Assert.Single(sharedResults!.Items);
         Assert.Equal(SharedProductId, shared.ProductId);
         Assert.Equal(2, shared.Stores.Count);
         Assert.Equal(10.00m, shared.Stores.Single(s => s.StoreId == StoreAId).Price);

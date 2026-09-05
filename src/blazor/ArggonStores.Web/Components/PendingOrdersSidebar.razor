@@ -1,6 +1,8 @@
 @inject IOrderService OrderService
 @inject ISaleService SaleService
 @inject IPendingOrdersPoller Poller
+@inject IAuthState AuthState
+@inject IDateTimeZoneService DateTimeZone
 @implements IDisposable
 
 <div id="pos-pending-orders-sidebar" class="flex flex-col h-full">
@@ -141,7 +143,7 @@
                     @foreach (var item in detailOrder.Items)
                     {
                         <div class="flex justify-between text-sm">
-                            <span>@item.ProductName x @item.Quantity</span>
+                            <span>@item.ProductName x @Formatting.FormatQuantityValue(item.Quantity)</span>
                             <span class="font-medium">@FormatMoney(item.LineTotal)</span>
                         </div>
                     }
@@ -165,130 +167,4 @@
             </div>
         </div>
     </div>
-}
-
-@code {
-    private IReadOnlyList<EcommerceOrderDto> orders = [];
-    private bool isLoading = true;
-    private bool loadError = false;
-    private ConfirmAction? confirmingAction;
-    private bool isUpdating = false;
-
-    private bool showReceiptModal = false;
-    private SaleResponse? receiptSale = null;
-
-    private bool showDetailModal = false;
-    private EcommerceOrderDto? detailOrder = null;
-
-    private class ConfirmAction
-    {
-        public Guid Id { get; set; }
-        public string Status { get; set; } = string.Empty;
-    }
-
-    protected override async Task OnInitializedAsync()
-    {
-        loadError = !await Poller.RefreshAsync();
-        isLoading = false;
-        orders = await Poller.GetPendingAsync();
-
-        Poller.OrdersChanged += OnOrdersChanged;
-        Poller.Start();
-    }
-
-    private async void OnOrdersChanged()
-    {
-        orders = await Poller.GetPendingAsync();
-        loadError = false;
-        StateHasChanged();
-    }
-
-    private async Task ExecuteAction(Guid orderId, string status)
-    {
-        try
-        {
-            isUpdating = true;
-            await OrderService.UpdateOrderStatusAsync(orderId, status);
-            confirmingAction = null;
-            loadError = !await Poller.RefreshAsync();
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error updating order: {ex.Message}");
-        }
-        finally
-        {
-            isUpdating = false;
-        }
-    }
-
-    private void OpenDetail(EcommerceOrderDto order)
-    {
-        detailOrder = order;
-        showDetailModal = true;
-    }
-
-    private void CloseDetail()
-    {
-        showDetailModal = false;
-        detailOrder = null;
-    }
-
-    private async Task PrintReceipt(Guid orderId)
-    {
-        try
-        {
-var saleResult = await SaleService.GetSaleByExternalIdAsync(orderId.ToString());
-            if (saleResult.Data != null)
-            {
-                receiptSale = saleResult.Data;
-                showReceiptModal = true;
-            }
-        }
-        catch (Exception ex)
-        {
-            Console.WriteLine($"Error loading receipt: {ex.Message}");
-        }
-    }
-
-    private void CloseReceipt()
-    {
-        showReceiptModal = false;
-        receiptSale = null;
-    }
-
-    private void SetConfirmAction(Guid id, string status)
-    {
-        confirmingAction = new ConfirmAction { Id = id, Status = status };
-    }
-
-    private void ConfirmPay(Guid id) => SetConfirmAction(id, "Paid");
-    private void ConfirmFulfill(Guid id) => SetConfirmAction(id, "Fulfilled");
-    private void ConfirmCancel(Guid id) => SetConfirmAction(id, "Cancelled");
-
-    private async Task DetailAndConfirm(Guid id, string status)
-    {
-        CloseDetail();
-        SetConfirmAction(id, status);
-    }
-
-    private static string GetStatusBadgeClass(string status) => status switch
-    {
-        "Pending" => "bg-secondary/10 text-secondary",
-        "Paid" => "bg-primary-fixed text-primary",
-        _ => "bg-surface-container text-on-surface-variant"
-    };
-
-    private static string FormatMoney(decimal value) => $"${value:N2}";
-
-    private static string FormatTime(DateTimeOffset dateTime)
-    {
-        return dateTime.ToString("HH:mm");
-    }
-
-    public void Dispose()
-    {
-        Poller.OrdersChanged -= OnOrdersChanged;
-        Poller.Stop();
-    }
 }

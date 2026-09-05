@@ -3,7 +3,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
 
-public class MarketplaceRouteGuardTest : TestContext
+public class MarketplaceRouteGuardTest : BunitContext
 {
     private const string Marker = "<p>MARKER</p>";
 
@@ -30,15 +30,15 @@ public class MarketplaceRouteGuardTest : TestContext
         var flags = FlagMock(enabled: false);
         Services.AddSingleton(flags.Object);
 
-        var cut = RenderComponent<MarketplaceRouteGuard>(p => p
+        var cut = Render<MarketplaceRouteGuard>(p => p
             .Add(c => c.RouteData, MarketplaceRouteData())
             .AddChildContent(Marker));
 
-        var nav = Services.GetRequiredService<FakeNavigationManager>();
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
         Assert.Empty(cut.FindAll("p"));
         Assert.DoesNotContain("MARKER", cut.Markup);
         var navigation = Assert.Single(nav.History);
-        Assert.Equal("/", navigation.Uri);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Home, navigation.Uri);
         Assert.False(navigation.Options.ForceLoad);
     }
 
@@ -48,11 +48,11 @@ public class MarketplaceRouteGuardTest : TestContext
         var flags = FlagMock(enabled: true);
         Services.AddSingleton(flags.Object);
 
-        var cut = RenderComponent<MarketplaceRouteGuard>(p => p
+        var cut = Render<MarketplaceRouteGuard>(p => p
             .Add(c => c.RouteData, MarketplaceRouteData())
             .AddChildContent(Marker));
 
-        var nav = Services.GetRequiredService<FakeNavigationManager>();
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
         Assert.Single(cut.FindAll("p"));
         Assert.Contains("MARKER", cut.Markup);
         Assert.Empty(nav.History);
@@ -64,11 +64,11 @@ public class MarketplaceRouteGuardTest : TestContext
         var flags = FlagMock(enabled: false);
         Services.AddSingleton(flags.Object);
 
-        var cut = RenderComponent<MarketplaceRouteGuard>(p => p
+        var cut = Render<MarketplaceRouteGuard>(p => p
             .Add(c => c.RouteData, NonMarketplaceRouteData())
             .AddChildContent(Marker));
 
-        var nav = Services.GetRequiredService<FakeNavigationManager>();
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
         Assert.Single(cut.FindAll("p"));
         Assert.Contains("MARKER", cut.Markup);
         Assert.Empty(nav.History);
@@ -80,15 +80,15 @@ public class MarketplaceRouteGuardTest : TestContext
         var flags = FlagMock(enabled: false);
         Services.AddSingleton(flags.Object);
 
-        var cut = RenderComponent<MarketplaceRouteGuard>(p => p
+        var cut = Render<MarketplaceRouteGuard>(p => p
             .Add(c => c.RouteData, MarketplaceRouteData())
             .AddChildContent(Marker));
 
-        var nav = Services.GetRequiredService<FakeNavigationManager>();
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
         Assert.Empty(cut.FindAll("p"));
         Assert.Single(nav.History);
 
-        cut.SetParametersAndRender(p => p
+        cut.Render(p => p
             .Add(c => c.RouteData, NonMarketplaceRouteData())
             .AddChildContent(Marker));
 

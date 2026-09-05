@@ -1,4 +1,6 @@
-@using ArggonStores.Web.Models
+@using ArggonStores.Shared.Cart
+@inject ICartState CartState
+@implements IDisposable
 
 <section id="pos-cart" class="flex h-full flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl">
     <div class="bg-surface-container-low p-2 lg:p-6 rounded-t-3xl">
@@ -88,9 +90,6 @@
 </section>
 
 @code {
-    [Parameter]
-    public ICartState CartState { get; set; } = default!;
-
     protected override void OnInitialized()
     {
         CartState.OnChange += StateHasChanged;
@@ -101,75 +100,61 @@
         CartState.OnChange -= StateHasChanged;
     }
 
-    private string GetItemSummary(CartItem item)
-    {
-        if (item.Weight.HasValue)
-        {
-            return $"{item.Weight.Value}kg × {FormatMoney(item.UnitPrice)}/kg";
-        }
-        return $"×{item.Quantity} @ {FormatMoney(item.UnitPrice)}";
-    }
-
     private string GetDisplayValue(CartItem item) => item.UnitType == "Weight" ? (item.Weight?.ToString() ?? "0") : item.Quantity.ToString();
-
-    private decimal GetStockCap(CartItem item)
-    {
-        if (item.UnitType == "Weight") return Math.Max(item.Weight ?? 0m, item.Stock);
-        return Math.Max(item.Quantity, (int)Math.Floor(item.Stock));
-    }
 
     private bool IsAtCap(CartItem item)
     {
-        if (item.UnitType == "Weight") return (item.Weight ?? 0m) >= GetStockCap(item);
-        return item.Quantity >= GetStockCap(item);
+        if (item.UnitType == "Weight") return (item.Weight ?? 0m) >= CartState.GetStockCap(item);
+        return item.Quantity >= CartState.GetStockCap(item);
     }
 
-    private decimal? GetInputMax(CartItem item) => GetStockCap(item);
+    private decimal? GetInputMax(CartItem item) => CartState.GetStockCap(item);
 
-    private void Increment(int index)
+    // User-action handlers awaiting the gated mutations (OpenSpec 227 sweep, task 6.1):
+    // EventCallback awaits the returned Task, so concurrent clicks serialize on the cart
+    // gate instead of racing as dropped fire-and-forget tasks.
+    private async Task Increment(int index)
     {
         var item = CartState.Items[index];
         if (item.UnitType == "Weight")
         {
-            if ((item.Weight ?? 0m) < GetStockCap(item))
+            if ((item.Weight ?? 0m) < CartState.GetStockCap(item))
             {
-                CartState.UpdateQuantity(index, (item.Weight ?? 0) + 0.5m);
+                await CartState.UpdateQuantity(index, (item.Weight ?? 0) + 0.5m);
             }
         }
-        else if (item.Quantity < GetStockCap(item))
+        else if (item.Quantity < CartState.GetStockCap(item))
         {
-            CartState.UpdateQuantity(index, item.Quantity + 1);
+            await CartState.UpdateQuantity(index, item.Quantity + 1);
         }
     }
 
-    private void Decrement(int index)
+    private async Task Decrement(int index)
     {
         var item = CartState.Items[index];
         if (item.UnitType == "Weight")
         {
             var newWeight = Math.Max(0.1m, (item.Weight ?? 0) - 0.5m);
-            CartState.UpdateQuantity(index, newWeight);
+            await CartState.UpdateQuantity(index, newWeight);
         }
         else
         {
             var newQty = item.Quantity - 1;
             if (newQty <= 0)
-                CartState.RemoveItem(index);
+                await CartState.RemoveItem(index);
             else
-                CartState.UpdateQuantity(index, newQty);
+                await CartState.UpdateQuantity(index, newQty);
         }
     }
 
-    private void UpdateQuantity(int index, ChangeEventArgs e)
+    private async Task UpdateQuantity(int index, ChangeEventArgs e)
     {
         if (decimal.TryParse(e.Value?.ToString(), out var val))
         {
             if (val <= 0)
-                CartState.RemoveItem(index);
+                await CartState.RemoveItem(index);
             else
-                CartState.UpdateQuantity(index, val);
+                await CartState.UpdateQuantity(index, val);
         }
     }
-
-    private static string FormatMoney(decimal value) => $"${value:N2}";
 }

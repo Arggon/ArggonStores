@@ -1,0 +1,83 @@
+using ArggonStores.Web.Components.Inventory;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ArggonStores.Web.Tests.Components;
+
+public class InventoryPriceModalTest : BunitContext
+{
+    private readonly Mock<IStorePricingClientService> _pricingService;
+    private readonly Mock<IAuthState> _authState;
+
+    public InventoryPriceModalTest()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        _pricingService = new Mock<IStorePricingClientService>();
+        _authState = new Mock<IAuthState>();
+        _authState.SetupGet(x => x.StoreId).Returns("11111111-1111-1111-1111-111111111111");
+
+        Services.AddSingleton(_pricingService.Object);
+        Services.AddSingleton(_authState.Object);
+    }
+
+    private static ProductDto MakeProduct(decimal price = 15.50m)
+    {
+        return new ProductDto
+        {
+            Id = Guid.NewGuid(),
+            Name = "Naranjas",
+            Barcode = "789012",
+            UnitType = "Unit",
+            Price = price,
+            Stock = 20m,
+            MinStock = 5,
+        };
+    }
+
+    [Fact]
+    public void Renders_WhenIsOpen_WithProductName()
+    {
+        var product = MakeProduct();
+        var cut = Render<InventoryPriceModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, product));
+
+        Assert.Contains("Editar Precio: Naranjas", cut.Markup);
+    }
+
+    [Fact]
+    public void DisplaysCurrentPriceValue()
+    {
+        var product = MakeProduct(price: 25.75m);
+        var cut = Render<InventoryPriceModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, product));
+
+        var input = cut.Find("input[type='number']");
+        Assert.NotNull(input);
+    }
+
+    [Fact]
+    public void SavePriceFromModal_CallsStoreService()
+    {
+        var productId = Guid.NewGuid();
+        var storeId = Guid.Parse("11111111-1111-1111-1111-111111111111");
+        var product = MakeProduct(price: 10m) with { Id = productId };
+
+        _pricingService
+            .Setup(s => s.UpdateStoreProductPriceAsync(storeId, productId, It.IsAny<UpdateStoreProductPriceRequest>()))
+            .Returns(Task.CompletedTask);
+
+        bool saved = false;
+        var cut = Render<InventoryPriceModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, product)
+            .Add(c => c.OnPriceSaved, EventCallback.Factory.Create<decimal>(this, _ => saved = true)));
+
+        cut.Find("input[type='number']").Input("20");
+        cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
+
+        _pricingService.Verify(s => s.UpdateStoreProductPriceAsync(storeId, productId, It.IsAny<UpdateStoreProductPriceRequest>()), Times.Once);
+        Assert.True(saved);
+    }
+}

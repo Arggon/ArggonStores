@@ -2,7 +2,7 @@
 @using ArggonStores.Web.Models
 @inject IProductService ProductService
 @inject ICategoryService CategoryService
-@inject IStoreService StoreService
+@inject IStoreProductClientService StoreService
 @implements IAsyncDisposable
 @inject IKeyboardShortcutService KeyboardShortcutService
 
@@ -186,6 +186,8 @@
         }
         catch
         {
+            // Deliberate swallow: category filter list is non-critical in the product form;
+            // degrades to an empty category list while product save remains functional.
             Categories = new();
         }
     }

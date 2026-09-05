@@ -41,6 +41,7 @@ public static class DataSeeder
             DateTime.UtcNow);
 
         await context.Stores.AddAsync(store);
+        context.StoreSettings.Add(new StoreSettings(Guid.NewGuid(), store.Id));
         return store;
     }
 

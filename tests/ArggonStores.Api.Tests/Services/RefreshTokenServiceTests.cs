@@ -3,7 +3,7 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
-using Microsoft.AspNetCore.Hosting;
+using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
@@ -11,8 +11,9 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Tests.Services;
 
-public class RefreshTokenServiceTests : IAsyncLifetime
+public class RefreshTokenServiceTests : IClassFixture<PostgreSqlDatabaseFixture<RefreshTokenServiceTests>>, IAsyncLifetime
 {
+    private readonly PostgreSqlDatabaseFixture<RefreshTokenServiceTests> _fixture;
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
@@ -20,31 +21,18 @@ public class RefreshTokenServiceTests : IAsyncLifetime
     private const string TestPassword = "TestPass123!";
     private Guid _userId;
 
-    public RefreshTokenServiceTests()
+    public RefreshTokenServiceTests(PostgreSqlDatabaseFixture<RefreshTokenServiceTests> fixture)
     {
-        _factory = new WebApplicationFactory<Program>()
+        _fixture = fixture;
+        _factory = new IntegrationTestFactory(fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
-                builder.UseEnvironment("Testing");
-
                 builder.ConfigureAppConfiguration((_, config) =>
                 {
                     config.AddInMemoryCollection(new Dictionary<string, string?>
                     {
-                        ["Jwt:Secret"] = "ArggonStoresTest_SuperSecret_Key_For_JWT_2026_256bit_Min",
-                        ["Jwt:Issuer"] = "ArggonStores",
-                        ["Jwt:Audience"] = "ArggonStores",
-                        ["Jwt:ExpiryHours"] = "8",
-                        ["Jwt:RefreshTokenExpiryDays"] = "7",
-                        ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Port=5432;Database=test;Username=test;Password=test"
+                        ["Jwt:RefreshTokenExpiryDays"] = "7"
                     });
-                });
-
-                builder.ConfigureServices(services =>
-                {
-                    var dbName = $"RefreshSvcTestDb_{Guid.NewGuid()}";
-                    services.AddDbContext<PosDbContext>(options =>
-                        options.UseInMemoryDatabase(dbName));
                 });
             });
     }
@@ -53,9 +41,8 @@ public class RefreshTokenServiceTests : IAsyncLifetime
     {
         _client = _factory.CreateClient();
 
-        using var scope = _factory.Services.CreateScope();
-        var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
-        await context.Database.EnsureCreatedAsync();
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
 
         var user = new User
         {

@@ -13,68 +13,67 @@ public class ApiClient(
     HttpClient http,
     JsonSerializerOptions jsonOptions,
     IAuthState authState,
-    NavigationManager navigation
+    NavigationManager navigation,
+    ITokenManager tokenManager
 ) : IApiClient
 {
-    private readonly SemaphoreSlim _refreshLock = new(1, 1);
-    private string? _lastRefreshToken;
 
-    public async Task<T> GetAsync<T>(string endpoint)
+    public async Task<T> GetAsync<T>(string endpoint, CancellationToken ct = default)
     {
-        var response = await SendAuthenticatedAsync(HttpMethod.Get, endpoint, null);
+        var response = await SendAuthenticatedAsync(HttpMethod.Get, endpoint, null, ct);
         return await HandleResponseAsync<T>(response);
     }
 
-    public async Task<T> PostAsync<T>(string endpoint, object body)
+    public async Task<T> PostAsync<T>(string endpoint, object body, CancellationToken ct = default)
     {
         var content = JsonContent.Create(body, body?.GetType() ?? typeof(object), options: jsonOptions);
-        var response = await SendAuthenticatedAsync(HttpMethod.Post, endpoint, content);
+        var response = await SendAuthenticatedAsync(HttpMethod.Post, endpoint, content, ct);
         return await HandleResponseAsync<T>(response);
     }
 
-    public async Task<T> PutAsync<T>(string endpoint, object body)
+    public async Task<T> PutAsync<T>(string endpoint, object body, CancellationToken ct = default)
     {
         var content = JsonContent.Create(body, body?.GetType() ?? typeof(object), options: jsonOptions);
-        var response = await SendAuthenticatedAsync(HttpMethod.Put, endpoint, content);
+        var response = await SendAuthenticatedAsync(HttpMethod.Put, endpoint, content, ct);
         return await HandleResponseAsync<T>(response);
     }
 
-    public async Task DeleteAsync(string endpoint)
+    public async Task DeleteAsync(string endpoint, CancellationToken ct = default)
     {
-        var response = await SendAuthenticatedAsync(HttpMethod.Delete, endpoint, null);
+        var response = await SendAuthenticatedAsync(HttpMethod.Delete, endpoint, null, ct);
         await HandleResponseAsync<object>(response);
     }
 
-    public async Task<T> PublicGetAsync<T>(string endpoint)
+    public async Task<T> PublicGetAsync<T>(string endpoint, CancellationToken ct = default)
     {
-        var response = await http.GetAsync(endpoint);
+        var response = await http.GetAsync(endpoint, ct);
         return await HandleResponseAsync<T>(response);
     }
 
-    public async Task<T> PublicPostAsync<T>(string endpoint, object body)
+    public async Task<T> PublicPostAsync<T>(string endpoint, object body, CancellationToken ct = default)
     {
-        var response = await http.PostAsJsonAsync(endpoint, body, jsonOptions);
+        var response = await http.PostAsJsonAsync(endpoint, body, jsonOptions, ct);
         return await HandleResponseAsync<T>(response);
     }
 
-    public async Task PublicDeleteAsync(string endpoint)
+    public async Task PublicDeleteAsync(string endpoint, CancellationToken ct = default)
     {
-        var response = await http.DeleteAsync(endpoint);
+        var response = await http.DeleteAsync(endpoint, ct);
         await HandleResponseAsync<object>(response);
     }
 
-    public async Task<T> PublicGetWithHeadersAsync<T>(string endpoint, Dictionary<string, string> headers)
+    public async Task<T> PublicGetWithHeadersAsync<T>(string endpoint, Dictionary<string, string> headers, CancellationToken ct = default)
     {
         var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
         foreach (var header in headers)
         {
             request.Headers.TryAddWithoutValidation(header.Key, header.Value);
         }
-        var response = await http.SendAsync(request);
+        var response = await http.SendAsync(request, ct);
         return await HandleResponseAsync<T>(response);
     }
 
-    public async Task<T> PublicPostWithHeadersAsync<T>(string endpoint, object body, Dictionary<string, string> headers)
+    public async Task<T> PublicPostWithHeadersAsync<T>(string endpoint, object body, Dictionary<string, string> headers, CancellationToken ct = default)
     {
         var request = new HttpRequestMessage(HttpMethod.Post, endpoint)
         {
@@ -84,15 +83,15 @@ public class ApiClient(
         {
             request.Headers.TryAddWithoutValidation(header.Key, header.Value);
         }
-        var response = await http.SendAsync(request);
+        var response = await http.SendAsync(request, ct);
         return await HandleResponseAsync<T>(response);
     }
 
-    private async Task<HttpResponseMessage> SendAuthenticatedAsync(HttpMethod method, string endpoint, HttpContent? content)
+    private async Task<HttpResponseMessage> SendAuthenticatedAsync(HttpMethod method, string endpoint, HttpContent? content, CancellationToken ct)
     {
         var request = CreateRequest(method, endpoint, content);
         AttachToken(request);
-        var response = await http.SendAsync(request);
+        var response = await http.SendAsync(request, ct);
 
         if (response.StatusCode == HttpStatusCode.Unauthorized && !string.IsNullOrEmpty(authState.AccessToken))
         {
@@ -101,7 +100,7 @@ public class ApiClient(
             {
                 request = CreateRequest(method, endpoint, content);
                 AttachToken(request);
-                response = await http.SendAsync(request);
+                response = await http.SendAsync(request, ct);
 
                 if (response.StatusCode == HttpStatusCode.Unauthorized)
                 {
@@ -120,48 +119,16 @@ public class ApiClient(
     private async Task HandleSessionExpiredAsync()
     {
         await authState.Logout();
-        navigation.NavigateTo("/login");
+        navigation.NavigateTo(AppRoutes.Login);
         throw new OperationCanceledException("Session expired. Redirecting to login.");
     }
 
     private async Task<bool> TryRefreshAsync()
     {
-        await _refreshLock.WaitAsync();
-        try
-        {
-            if (_lastRefreshToken == authState.RefreshToken)
-                return true;
-
-            var refreshToken = authState.RefreshToken;
-            if (string.IsNullOrEmpty(refreshToken))
-                return false;
-
-            var refreshRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh")
-            {
-                Content = JsonContent.Create(new { refreshToken })
-            };
-            var refreshResponse = await http.SendAsync(refreshRequest);
-
-            if (refreshResponse.IsSuccessStatusCode)
-            {
-                var result = await refreshResponse.Content.ReadFromJsonAsync<RefreshResponse>(jsonOptions);
-                if (result != null)
-                {
-                    authState.AccessToken = result.AccessToken;
-                    authState.RefreshToken = result.RefreshToken;
-                    await authState.PersistRefreshTokenAsync(result.RefreshToken);
-                    _lastRefreshToken = result.RefreshToken;
-                    authState.ScheduleRefresh(authState.GetRefreshDelay());
-                    return true;
-                }
-            }
-
-            return false;
-        }
-        finally
-        {
-            _refreshLock.Release();
-        }
+        // Single-flight, post-lock re-validation, and token mutation all live
+        // in the singleton TokenManager (own raw HttpClient for the refresh
+        // call); ApiClient only reacts to the outcome.
+        return await tokenManager.RefreshAsync();
     }
 
     private static HttpRequestMessage CreateRequest(HttpMethod method, string endpoint, HttpContent? content)
@@ -220,16 +187,16 @@ public class ApiClient(
         };
     }
 
-    public async Task<byte[]> GetRawAsync(string endpoint)
+    public async Task<byte[]> GetRawAsync(string endpoint, CancellationToken ct = default)
     {
-        var response = await SendAuthenticatedAsync(HttpMethod.Get, endpoint, null);
+        var response = await SendAuthenticatedAsync(HttpMethod.Get, endpoint, null, ct);
         return await HandleRawResponseAsync(response);
     }
 
-    public async Task<byte[]> PostRawAsync(string endpoint, object body)
+    public async Task<byte[]> PostRawAsync(string endpoint, object body, CancellationToken ct = default)
     {
         var content = JsonContent.Create(body, body?.GetType() ?? typeof(object), options: jsonOptions);
-        var response = await SendAuthenticatedAsync(HttpMethod.Post, endpoint, content);
+        var response = await SendAuthenticatedAsync(HttpMethod.Post, endpoint, content, ct);
         return await HandleRawResponseAsync(response);
     }
 
@@ -237,6 +204,5 @@ public class ApiClient(
 
     public void Dispose()
     {
-        _refreshLock.Dispose();
     }
 }

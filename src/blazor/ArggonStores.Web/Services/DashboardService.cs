@@ -27,24 +27,26 @@ public class DashboardService : IDashboardService
         RetryCount = 3,
     };
 
-    public async Task<QueryResult<DashboardStatsResponse>> GetStatsAsync()
+    public async Task<QueryResult<DashboardStatsResponse>> GetStatsAsync(CancellationToken ct = default)
     {
-        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);
         var key = QueryKeys.Dashboard(CurrentStoreId, version);
         return await _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<DashboardStatsResponse>("/api/dashboard/stats"),
-            DashboardOptions);
+            () => _apiClient.GetAsync<DashboardStatsResponse>("/api/dashboard/stats", ct),
+            DashboardOptions,
+            ct);
     }
 
     /// <summary>
     /// Force refresh dashboard stats (ignores cache).
     /// </summary>
-    public async Task<QueryResult<DashboardStatsResponse>> RefreshStatsAsync()
+    public async Task<QueryResult<DashboardStatsResponse>> RefreshStatsAsync(CancellationToken ct = default)
     {
-        var version = await _stockVersionService.GetAsync(CurrentStoreId);
+        var version = await _stockVersionService.GetAsync(CurrentStoreId, ct);
         var key = QueryKeys.Dashboard(CurrentStoreId, version);
         return await _cache.InvalidateAndFetchAsync(key,
-            () => _apiClient.GetAsync<DashboardStatsResponse>("/api/dashboard/stats"),
-            DashboardOptions);
+            () => _apiClient.GetAsync<DashboardStatsResponse>("/api/dashboard/stats", ct),
+            DashboardOptions,
+            ct);
     }
 }

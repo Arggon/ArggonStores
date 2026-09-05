@@ -1,6 +1,8 @@
+using Microsoft.Extensions.DependencyInjection;
+
 namespace ArggonStores.Web.Tests.Components;
 
-public class CheckoutPanelTest : TestContext
+public class CheckoutPanelTest : BunitContext
 {
     private static CartItem MakeItem(decimal price = 10m, int qty = 1, decimal taxRate = 0.21m)
     {
@@ -32,8 +34,9 @@ public class CheckoutPanelTest : TestContext
         var items = new List<CartItem> { MakeItem(price: 10m, qty: 2) };
         var cartState = SetupCart(items);
 
-        var cut = RenderComponent<CheckoutPanel>(p => p
-            .Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<CheckoutPanel>();
 
         Assert.Contains("$20.00", cut.Markup);
         Assert.Contains("$4.20", cut.Markup);
@@ -46,8 +49,9 @@ public class CheckoutPanelTest : TestContext
         var items = new List<CartItem>();
         var cartState = SetupCart(items);
 
-        var cut = RenderComponent<CheckoutPanel>(p => p
-            .Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<CheckoutPanel>();
 
         Assert.Contains("$0.00", cut.Markup);
     }
@@ -58,8 +62,9 @@ public class CheckoutPanelTest : TestContext
         var items = new List<CartItem>();
         var cartState = SetupCart(items);
 
-        var cut = RenderComponent<CheckoutPanel>(p => p
-            .Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<CheckoutPanel>();
 
         var button = cut.Find("#pos-pay-now");
         Assert.NotNull(button.GetAttribute("disabled"));
@@ -71,8 +76,9 @@ public class CheckoutPanelTest : TestContext
         var items = new List<CartItem> { MakeItem() };
         var cartState = SetupCart(items);
 
-        var cut = RenderComponent<CheckoutPanel>(p => p
-            .Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<CheckoutPanel>();
 
         var button = cut.Find("#pos-pay-now");
         Assert.Null(button.GetAttribute("disabled"));
@@ -85,8 +91,9 @@ public class CheckoutPanelTest : TestContext
         var items = new List<CartItem> { MakeItem() };
         var cartState = SetupCart(items);
 
-        var cut = RenderComponent<CheckoutPanel>(p => p
-            .Add(c => c.CartState, cartState.Object)
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<CheckoutPanel>(p => p
             .Add(c => c.OnPayClick, EventCallback.Factory.Create(this, () => payClicked = true)));
 
         cut.Find("#pos-pay-now").Click();
@@ -100,9 +107,25 @@ public class CheckoutPanelTest : TestContext
         var items = new List<CartItem>();
         var cartState = SetupCart(items);
 
-        var cut = RenderComponent<CheckoutPanel>(p => p
-            .Add(c => c.CartState, cartState.Object));
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<CheckoutPanel>();
 
         cartState.VerifyAdd(m => m.OnChange += It.IsAny<Action>(), Times.Once);
+    }
+
+    [Fact]
+    public async Task UnsubscribesFromOnChange_OnDispose()
+    {
+        var items = new List<CartItem>();
+        var cartState = SetupCart(items);
+
+        Services.AddSingleton(cartState.Object);
+
+        var cut = Render<CheckoutPanel>();
+
+        await DisposeComponentsAsync();
+
+        cartState.VerifyRemove(m => m.OnChange -= It.IsAny<Action>(), Times.Once);
     }
 }
