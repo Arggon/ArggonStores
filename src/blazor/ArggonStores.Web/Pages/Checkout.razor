@@ -15,6 +15,23 @@ else if (receiptPreviewSale != null)
 }
 else
 {
+    @if (currentShift == null && !isLoadingShift)
+    {
+        <div class="absolute inset-0 z-40 bg-surface flex flex-col items-center justify-center p-6">
+            <div class="flex flex-col items-center text-center max-w-sm">
+                <span class="material-symbols-outlined text-on-surface/20 text-[72px] mb-6">lock</span>
+                <h2 class="text-2xl font-bold text-on-surface mb-2">Abrí tu turno para empezar</h2>
+                <p class="text-on-surface/60 mb-8">Necesitás abrir un turno de caja antes de realizar ventas.</p>
+                <button @onclick="ShowOpenShiftModal"
+                        class="px-8 py-4 bg-primary text-on-primary text-base font-semibold rounded-xl hover:bg-primary-container transition-colors active:scale-95">
+                    Abrir Turno
+                </button>
+            </div>
+        </div>
+    }
+
+    @if (currentShift != null || isLoadingShift)
+    {
     <div class="grid h-full grid-cols-1 lg:grid-cols-12 grid-rows-[minmax(0,1fr)_auto] lg:grid-rows-[minmax(0,1fr)] gap-2 md:gap-6">
         @if (!string.IsNullOrEmpty(statusMessage))
         {
@@ -31,11 +48,12 @@ else
         <div class="lg:col-span-4 flex flex-col gap-4 h-full overflow-hidden">
             <CheckoutPanel OnPayClick="ShowPaymentOptions" OnPreviewClick="ShowReceiptPreviewAsync" />
 
-            <CheckoutShiftStatus Shift="currentShift" IsLoading="isLoadingShift"
-                                 OnOpenShift="ShowOpenShiftModal" OnCloseShift="ShowCloseShiftScreen"
-                                 OnPayIn="ShowPayInModal" OnPayOut="ShowPayOutModal" />
+            <div class="hidden lg:block">
+                <CheckoutShiftStatus Shift="currentShift" IsLoading="isLoadingShift" />
+            </div>
         </div>
     </div>
+    }
 }
 
 <WeightEntryModal Show="showWeightModal" Product="selectedProduct" OnConfirm="ConfirmWeight" OnCancel="() => showWeightModal = false" />

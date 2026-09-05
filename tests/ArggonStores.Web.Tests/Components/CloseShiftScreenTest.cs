@@ -1,4 +1,5 @@
 using System.Globalization;
+using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Components;
@@ -50,6 +51,7 @@ public class CloseShiftScreenTest : BunitContext
                 },
                 false, false, null, false));
         Services.AddSingleton<ICashShiftService>(new CashShiftService(new Mock<IApiClient>().Object, _cache.Object));
+        Services.AddSingleton<IShiftActionService, ShiftActionService>();
     }
 
     private async Task<IRenderedComponent<CloseShiftScreen>> RenderAndShowAsync()

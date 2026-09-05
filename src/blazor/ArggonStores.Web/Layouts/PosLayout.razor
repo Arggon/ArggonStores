@@ -29,6 +29,7 @@
             </span>
         </div>
         <div class="flex items-center gap-1">
+            <ShiftBadgePopover @ref="shiftBadge" />
             @if (AuthState.IsManager)
             {
                 <a href="/inventory" class="w-12 h-12 inline-flex items-center justify-center rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" aria-label="Gestión de Inventario" title="Gestión de Inventario">
@@ -74,7 +75,7 @@
             </div>
         </aside>
 
-        <main class="flex-1 bg-surface p-2 md:p-6 lg:p-8 flex flex-col gap-4 md:gap-6 overflow-hidden overflow-y-auto animate-fade-in">
+        <main class="relative flex-1 bg-surface p-2 md:p-6 lg:p-8 flex flex-col gap-4 md:gap-6 overflow-hidden overflow-y-auto animate-fade-in">
             <LoggingErrorBoundary @ref="errorBoundary">
                 <ErrorContent>
                     <div class="flex flex-col items-center justify-center flex-1 gap-4 p-8 rounded-xl bg-error-container text-on-error">
@@ -100,6 +101,7 @@
     private bool mobileSidebarOpen = false;
     private bool _showScanFlash;
     private LoggingErrorBoundary? errorBoundary;
+    private ShiftBadgePopover? shiftBadge;
 
     // A broadly scoped boundary should reset to healthy state on navigation so a
     // transient fault on one page doesn't persist across routes (Blazor docs pattern).

@@ -68,6 +68,7 @@ public class CheckoutPageTest : BunitContext
         Services.AddSingleton(shortcuts.Object);
 
         Services.AddSingleton(_dateTimeZoneService.Object);
+        Services.AddSingleton(new Mock<IShiftActionService>().Object);
 
         _dateTimeZoneService
             .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -134,9 +135,9 @@ public class CheckoutPageTest : BunitContext
             .OrderBy(n => n)
             .ToList();
 
-        Assert.Equal(6, injections.Count);
+        Assert.Equal(7, injections.Count);
         Assert.Equal(
-            new[] { nameof(IBarcodeScanService), nameof(ICartState), nameof(ICheckoutFacade), nameof(IAuthState), nameof(IProductService), "ILogger`1" }.OrderBy(n => n),
+            new[] { nameof(IBarcodeScanService), nameof(ICartState), nameof(ICheckoutFacade), nameof(IAuthState), nameof(IProductService), "ILogger`1", nameof(IShiftActionService) }.OrderBy(n => n),
             injections);
     }
 

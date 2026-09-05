@@ -28,6 +28,9 @@ public partial class Checkout
     [Inject]
     private ILogger<Checkout> Logger { get; set; } = default!;
 
+    [Inject]
+    private IShiftActionService ShiftActionService { get; set; } = default!;
+
     private string? statusMessage;
     private bool statusIsError;
 
@@ -169,6 +172,7 @@ public partial class Checkout
         if (result.CurrentShift is not null)
         {
             currentShift = result.CurrentShift;
+            ShiftActionService.NotifyShiftChanged();
         }
         showPaymentModal = false;
     }
@@ -215,6 +219,10 @@ public partial class Checkout
     {
         CartState.OnChange += OnCartStateChanged;
         BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
+        ShiftActionService.OpenShiftRequested += ShowOpenShiftModal;
+        ShiftActionService.PayInRequested += ShowPayInModal;
+        ShiftActionService.PayOutRequested += ShowPayOutModal;
+        ShiftActionService.CloseShiftRequested += OnCloseShiftRequested;
         await LoadCurrentShift();
     }
 
@@ -271,6 +279,18 @@ public partial class Checkout
         cashMovementModal?.ShowPayOut();
     }
 
+    private async void OnCloseShiftRequested()
+    {
+        try
+        {
+            await ShowCloseShiftScreen();
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to show close shift screen");
+        }
+    }
+
     private async void OnBarcodeScanned(object? sender, string barcode)
     {
         if (_isProcessingScan)
@@ -318,5 +338,9 @@ public partial class Checkout
     {
         CartState.OnChange -= OnCartStateChanged;
         BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
+        ShiftActionService.OpenShiftRequested -= ShowOpenShiftModal;
+        ShiftActionService.PayInRequested -= ShowPayInModal;
+        ShiftActionService.PayOutRequested -= ShowPayOutModal;
+        ShiftActionService.CloseShiftRequested -= OnCloseShiftRequested;
     }
 }

@@ -8,10 +8,9 @@ using Moq;
 namespace ArggonStores.Web.Tests.Components;
 
 /// <summary>
-/// bUnit tests for <see cref="CheckoutShiftStatus"/> (task 4.3): the component
-/// self-injects IDateTimeZoneService and renders the open-shift header,
-/// the opened-at time converted/formatted to the store display zone, and the
-/// shift action callbacks.
+/// bUnit tests for <see cref="CheckoutShiftStatus"/>: the component
+/// self-injects IDateTimeZoneService and renders the read-only open-shift
+/// header with the opened-at time converted/formatted to the store display zone.
 /// </summary>
 public class CheckoutShiftStatusTest : BunitContext
 {
@@ -85,42 +84,19 @@ public class CheckoutShiftStatusTest : BunitContext
             .Add(c => c.IsLoading, false));
 
         Assert.Contains("Sin turno abierto", cut.Markup);
-        Assert.Contains("Abrir Caja", cut.Markup);
+        Assert.DoesNotContain("Abrir Caja", cut.Markup);
     }
 
     [Fact]
-    public async Task ShiftActions_RaiseCallbacks()
+    public void OpenShift_DoesNotRenderActionButtons()
     {
-        var open = 0;
-        var close = 0;
-        var payIn = 0;
-        var payOut = 0;
         var cut = Render<CheckoutShiftStatus>(p => p
             .Add(c => c.Shift, OpenShift())
-            .Add(c => c.IsLoading, false)
-            .Add(c => c.OnOpenShift, () => open++)
-            .Add(c => c.OnCloseShift, () => close++)
-            .Add(c => c.OnPayIn, () => payIn++)
-            .Add(c => c.OnPayOut, () => payOut++));
+            .Add(c => c.IsLoading, false));
 
         cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
-
-        cut.FindAll("button").First(b => b.TextContent.Contains("Ingreso")).Click();
-        cut.FindAll("button").First(b => b.TextContent.Contains("Retiro")).Click();
-        cut.FindAll("button").First(b => b.TextContent.Contains("Corte de Caja")).Click();
-
-        Assert.Equal(1, payIn);
-        Assert.Equal(1, payOut);
-        Assert.Equal(1, close);
-        Assert.Equal(0, open);
-
-        // Closed state: Abrir Caja raises OnOpenShift.
-        var closed = Render<CheckoutShiftStatus>(p => p
-            .Add(c => c.Shift, null)
-            .Add(c => c.IsLoading, false)
-            .Add(c => c.OnOpenShift, () => open++));
-        closed.FindAll("button").First(b => b.TextContent.Contains("Abrir Caja")).Click();
-
-        Assert.Equal(1, open);
+        Assert.DoesNotContain("Ingreso", cut.Markup);
+        Assert.DoesNotContain("Retiro", cut.Markup);
+        Assert.DoesNotContain("Corte de Caja", cut.Markup);
     }
 }

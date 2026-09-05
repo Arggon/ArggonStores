@@ -5,6 +5,7 @@
 @inject NavigationManager Navigation
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
+@inject IShiftActionService ShiftActionService
 
 @if (successMessage != null)
 {
@@ -17,12 +18,12 @@
 
 @if (isVisible)
 {
-    <div class="fixed inset-0 z-50 bg-surface overflow-auto">
-        <div class="max-w-2xl mx-auto p-8">
-            <div class="flex items-center justify-between mb-8">
-                <h1 class="text-3xl font-bold text-on-surface">Cierre de Turno</h1>
+    <div class="fixed inset-0 z-50 bg-surface overflow-auto" @onkeydown="HandleKeyDown">
+        <div class="max-w-2xl mx-auto p-4 md:p-6">
+            <div class="flex items-center justify-between mb-6 md:mb-8">
+                <h1 class="text-2xl md:text-3xl font-bold text-on-surface">Cierre de Turno</h1>
                 <button @onclick="Close" class="p-2 hover:bg-surface-container-high rounded-lg transition-colors">
-                    <span class="material-symbols-outlined text-2xl">close</span>
+                    <span class="material-symbols-outlined text-xl md:text-2xl">close</span>
                 </button>
             </div>
 
@@ -54,79 +55,80 @@
             }
             else
             {
-                <div class="bg-surface-container-lowest rounded-2xl p-8 mb-6">
-                    <div class="grid grid-cols-2 gap-6 mb-6">
+                <div class="bg-surface-container-lowest rounded-2xl p-5 md:p-8 mb-4 md:mb-6">
+                    <div class="grid grid-cols-2 gap-4 md:gap-6 mb-4 md:mb-6">
                         <div>
-                            <span class="text-base text-on-surface/60">Cajero</span>
-                            <p class="text-xl font-semibold text-on-surface">@currentShift.CashierName</p>
+                            <span class="text-sm md:text-base text-on-surface/60">Cajero</span>
+                            <p class="text-lg md:text-xl font-semibold text-on-surface">@currentShift.CashierName</p>
                         </div>
                         <div>
-                            <span class="text-base text-on-surface/60">Inicio</span>
-                            <p class="text-xl font-semibold text-on-surface">@FormatShiftTime(currentShift.OpenedAt, DateTimeFormats.TimeOnly)</p>
+                            <span class="text-sm md:text-base text-on-surface/60">Inicio</span>
+                            <p class="text-lg md:text-xl font-semibold text-on-surface">@FormatShiftTime(currentShift.OpenedAt, DateTimeFormats.TimeOnly)</p>
                         </div>
                     </div>
 
-                    <div class="border-t border-surface-container-high pt-5">
-                        <div class="flex justify-between items-center mb-3">
-                            <span class="text-lg text-on-surface/70">Monto Inicial</span>
-                            <span class="text-lg text-on-surface font-medium">$@currentShift.OpeningBalance.ToString("N2")</span>
+                    <div class="border-t border-surface-container-high pt-4 md:pt-5">
+                        <div class="flex justify-between items-center mb-2 md:mb-3">
+                            <span class="text-base md:text-lg text-on-surface/70">Monto Inicial</span>
+                            <span class="text-base md:text-lg text-on-surface font-medium">$@currentShift.OpeningBalance.ToString("N2")</span>
                         </div>
-                        <div class="flex justify-between items-center mb-3">
-                            <span class="text-lg text-on-surface/70">Ventas en Efectivo</span>
-                            <span class="text-lg text-on-surface font-medium">$@currentShift.TotalCashPayments.ToString("N2")</span>
+                        <div class="flex justify-between items-center mb-2 md:mb-3">
+                            <span class="text-base md:text-lg text-on-surface/70">Ventas en Efectivo</span>
+                            <span class="text-base md:text-lg text-on-surface font-medium">$@currentShift.TotalCashPayments.ToString("N2")</span>
                         </div>
-                        <div class="flex justify-between items-center mb-3">
-                            <span class="text-lg text-on-surface/70">Ingresos</span>
-                            <span class="text-lg text-primary font-medium">+$@currentShift.TotalPayIns.ToString("N2")</span>
+                        <div class="flex justify-between items-center mb-2 md:mb-3">
+                            <span class="text-base md:text-lg text-on-surface/70">Ingresos</span>
+                            <span class="text-base md:text-lg text-primary font-medium">+$@currentShift.TotalPayIns.ToString("N2")</span>
                         </div>
-                        <div class="flex justify-between items-center mb-3">
-                            <span class="text-lg text-on-surface/70">Retiros</span>
-                            <span class="text-lg text-error font-medium">-$@currentShift.TotalPayOuts.ToString("N2")</span>
+                        <div class="flex justify-between items-center mb-2 md:mb-3">
+                            <span class="text-base md:text-lg text-on-surface/70">Retiros</span>
+                            <span class="text-base md:text-lg text-error font-medium">-$@currentShift.TotalPayOuts.ToString("N2")</span>
                         </div>
-                        <div class="flex justify-between items-center mb-3">
-                            <span class="text-lg text-on-surface/70">Anulaciones</span>
-                            <span class="text-lg text-error font-medium">-$@currentShift.TotalVoids.ToString("N2")</span>
+                        <div class="flex justify-between items-center mb-2 md:mb-3">
+                            <span class="text-base md:text-lg text-on-surface/70">Anulaciones</span>
+                            <span class="text-base md:text-lg text-error font-medium">-$@currentShift.TotalVoids.ToString("N2")</span>
                         </div>
-                        <div class="border-t border-surface-container-high pt-4 mt-3">
+                        <div class="border-t border-surface-container-high pt-3 md:pt-4 mt-2 md:mt-3">
                             <div class="flex justify-between items-center">
-                                <span class="text-xl text-on-surface font-semibold">Efectivo Esperado</span>
-                                <span class="text-2xl text-primary font-bold">$@currentShift.ExpectedBalance.ToString("N2")</span>
+                                <span class="text-lg md:text-xl text-on-surface font-semibold">Efectivo Esperado</span>
+                                <span class="text-xl md:text-2xl text-primary font-bold">$@currentShift.ExpectedBalance.ToString("N2")</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div class="bg-surface-container-lowest rounded-2xl p-8 mb-6">
+                <div class="bg-surface-container-lowest rounded-2xl p-5 md:p-8 mb-4 md:mb-6">
                     <label class="block text-base font-medium text-on-surface/70 mb-3">Efectivo Declarado</label>
                     <input type="number"
+                           @ref="declaredBalanceInputRef"
                            @bind="declaredBalance"
                            @bind:event="oninput"
                            min="0"
                            step="0.01"
-                           class="w-full px-5 py-4 bg-surface-container-high border border-transparent rounded-xl text-on-surface text-3xl font-bold focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
+                           class="w-full px-4 py-3 md:px-5 md:py-4 bg-surface-container-high border border-transparent rounded-xl text-on-surface text-2xl md:text-3xl font-bold focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
                            placeholder="0.00" />
 
                     @if (declaredBalance > 0)
                     {
                         var difference = declaredBalance - currentShift.ExpectedBalance;
                         var isPositive = difference >= 0;
-                        <div class="mt-5 flex justify-between items-center">
-                            <span class="text-lg text-on-surface/70">Diferencia</span>
-                            <span class="text-2xl font-bold @(isPositive ? "text-primary" : "text-error")">
+                        <div class="mt-4 md:mt-5 flex justify-between items-center">
+                            <span class="text-base md:text-lg text-on-surface/70">Diferencia</span>
+                            <span class="text-xl md:text-2xl font-bold @(isPositive ? "text-primary" : "text-error")">
                                 @(isPositive ? "+" : "")$@difference.ToString("N2")
                             </span>
                         </div>
                     }
                 </div>
 
-                <div class="flex gap-4">
+                <div class="flex gap-3 md:gap-4">
                     <button @onclick="Close"
-                            class="flex-1 px-5 py-4 bg-surface-container-high text-on-surface text-base font-medium rounded-xl hover:bg-surface-container transition-colors">
+                            class="flex-1 px-4 py-3 md:px-5 md:py-4 bg-surface-container-high text-on-surface text-base font-medium rounded-xl hover:bg-surface-container transition-colors">
                         Cancelar
                     </button>
                     <button @onclick="Submit"
                             disabled="@(isLoading || declaredBalance < 0)"
-                            class="flex-1 px-5 py-4 bg-primary text-on-primary text-base font-medium rounded-xl hover:bg-primary-container transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+                            class="flex-1 px-4 py-3 md:px-5 md:py-4 bg-primary text-on-primary text-base font-medium rounded-xl hover:bg-primary-container transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
                         @if (isLoading)
                         {
                             <span class="material-symbols-outlined animate-spin">progress_activity</span>
@@ -152,6 +154,8 @@
     private decimal declaredBalance;
     private string? successMessage;
     private string? errorMessage;
+    private ElementReference declaredBalanceInputRef;
+    private bool shouldFocusDeclaredBalance;
 
     protected override async Task OnInitializedAsync()
     {
@@ -212,7 +216,29 @@
             isLoading = false;
         }
 
+        shouldFocusDeclaredBalance = true;
         StateHasChanged();
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (shouldFocusDeclaredBalance)
+        {
+            shouldFocusDeclaredBalance = false;
+            await declaredBalanceInputRef.FocusAsync();
+        }
+    }
+
+    private void HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            Close();
+        }
+        else if (e.Key == "Enter" && !isLoading && currentShift != null)
+        {
+            _ = Submit();
+        }
     }
 
     private async Task RetryLoad()
@@ -245,6 +271,7 @@
             successMessage = "Turno cerrado correctamente";
             Close();
             await OnShiftClosed.InvokeAsync();
+            ShiftActionService.NotifyShiftChanged();
         }
         catch (Exception ex)
         {
