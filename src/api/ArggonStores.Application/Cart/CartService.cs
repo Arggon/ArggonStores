@@ -1,5 +1,6 @@
 using ArggonStores.Application.Cart;
 using ArggonStores.Shared.Products;
+using ArggonStores.Shared.Cart;
 using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
@@ -25,7 +26,8 @@ public class CartService : ICartService
         string Barcode,
         decimal Price,
         decimal TaxRate,
-        decimal AvailableStock);
+        decimal AvailableStock,
+        Domain.Enums.UnitType UnitType);
 
     public CartService(
         ICartRepository cartRepository,
@@ -114,6 +116,25 @@ public class CartService : ICartService
 
             if (product.AvailableStock < requestItem.Quantity)
                 return Error.Validation(description: $"Insufficient stock for {product.Name}.");
+
+            var unitType = product.UnitType switch
+            {
+                Domain.Enums.UnitType.Weight => CartItem.UnitTypeWeight,
+                _ => CartItem.UnitTypeUnit
+            };
+
+            if (unitType == CartItem.UnitTypeUnit &&
+                (requestItem.Quantity < 1 || requestItem.Quantity != Math.Floor(requestItem.Quantity)))
+                return Error.Validation(description: $"Invalid quantity for {product.Name}: whole units only.");
+
+            if (unitType == CartItem.UnitTypeWeight)
+            {
+                const decimal WeightStep = 0.5m;
+                const decimal ScaleEpsilon = 0.0001m;
+
+                if (Math.Abs(requestItem.Quantity / WeightStep - Math.Round(requestItem.Quantity / WeightStep)) > ScaleEpsilon)
+                    return Error.Validation(description: $"Invalid quantity for {product.Name}: multiples of {WeightStep} only.");
+            }
 
             if (product.Price <= 0)
                 return Error.Validation(description: $"Product {product.Name} has no price configured for this store.");
@@ -247,7 +268,8 @@ public class CartService : ICartService
                         p?.Barcode ?? "",
                         priceDict.GetValueOrDefault(g.Key),
                         p?.TaxRate ?? 0m,
-                        g.Sum(i => i.Stock));
+                        g.Sum(i => i.Stock),
+                        p?.UnitType ?? Domain.Enums.UnitType.Unit);
                 });
     }
 

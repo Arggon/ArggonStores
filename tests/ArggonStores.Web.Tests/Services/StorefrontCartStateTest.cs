@@ -115,7 +115,7 @@ public class StorefrontCartStateTest : IDisposable
 
     // Builds a stored-cart JSON payload in the private StorefrontCartData serialization
     // shape, the same shape the existing Initialize tests seed inline.
-    private static string StoredPayload(params (Guid Id, string Name, int Quantity)[] lines)
+    private static string StoredPayload(params (Guid Id, string Name, decimal Quantity, string UnitType)[] lines)
     {
         var data = new
         {
@@ -126,12 +126,15 @@ public class StorefrontCartStateTest : IDisposable
                 Barcode = "111",
                 UnitPrice = 10m,
                 TaxRate = 0.21m,
-                UnitType = "Unit",
-                Quantity = (decimal)l.Quantity
+                UnitType = l.UnitType,
+                Quantity = l.Quantity
             }).ToArray()
         };
         return System.Text.Json.JsonSerializer.Serialize(data);
     }
+
+    private static string StoredPayload(params (Guid Id, string Name, decimal Quantity)[] lines) =>
+        StoredPayload(lines.Select(l => (l.Id, l.Name, l.Quantity, "Unit")).ToArray());
 
     // Storage read-back for tests that must read what a mutation persisted: serves the
     // most recent setItem payload for the requested key (null if never written) — a
@@ -204,6 +207,43 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(productId, _cart.Items[0].ProductId);
         Assert.Equal("Item1", _cart.Items[0].ProductName);
         Assert.Equal(2, _cart.Items[0].Quantity);
+    }
+
+    // Spec: "Reload restores fractions" — a stored weight line of 0.5 must come back
+    // as exactly 0.5 decimal (no integer truncation on load).
+    [Fact]
+    public async Task InitializeAsync_WithStoredFractionalQuantity_RestoresExactValue()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload(new[] { (productId, "WeightItem", 0.5m, "Weight") }));
+
+        await _cart.InitializeAsync();
+
+        Assert.Single(_cart.Items);
+        Assert.Equal(0.5m, _cart.Items[0].Quantity);
+    }
+
+    // Spec (F4, defense in depth): localStorage is untrusted input — a corrupted line
+    // with a non-positive quantity must be dropped on load, not restored into the cart.
+    [Fact]
+    public async Task InitializeAsync_WithInvalidStoredQuantity_DropsLineAndKeepsValidOne()
+    {
+        var invalidProductId = Guid.NewGuid();
+        var validProductId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload(
+                (invalidProductId, "CorruptItem", -5m),
+                (validProductId, "ValidItem", 2m)));
+
+        await _cart.InitializeAsync();
+
+        Assert.Single(_cart.Items);
+        Assert.Equal(validProductId, _cart.Items[0].ProductId);
+        Assert.Equal("ValidItem", _cart.Items[0].ProductName);
+        Assert.Equal(2m, _cart.Items[0].Quantity);
     }
 
     [Fact]
@@ -410,7 +450,40 @@ public class StorefrontCartStateTest : IDisposable
 
         Assert.Single(_cart.Items);
         Assert.Equal(CartItem.UnitTypeWeight, _cart.Items[0].UnitType);
-        Assert.Equal(0, _cart.Items[0].Quantity); // (int)0.5 == 0
+        Assert.Equal(0.5m, _cart.Items[0].Quantity);
+    }
+
+    // Spec: "Increment weight-based line" — weight lines step by 0.5 (0.5 → 1 → 1.5).
+    [Fact]
+    public async Task AddItem_WeightProduct_RepeatedAddsStepByHalf()
+    {
+        var product = MakeStorefrontProduct(id: Guid.NewGuid(), unitType: "Weight");
+
+        await _cart.AddItem(product);
+        Assert.Equal(0.5m, _cart.Items[0].Quantity);
+
+        await _cart.AddItem(product);
+        Assert.Equal(1m, _cart.Items[0].Quantity);
+
+        await _cart.AddItem(product);
+        Assert.Equal(1.5m, _cart.Items[0].Quantity);
+    }
+
+    // Spec: "Checkout sends exact quantities" — the upsert payload for a weight line
+    // carries the exact decimal quantity (1.5), not a truncated integer.
+    [Fact]
+    public async Task AddItem_WeightProduct_SyncPayloadCarriesExactFraction()
+    {
+        var product = MakeStorefrontProduct(id: Guid.NewGuid(), unitType: "Weight");
+
+        await _cart.AddItem(product);
+        await _cart.AddItem(product);
+        await _cart.AddItem(product);
+
+        var lastRequest = _syncRequests[^1];
+        Assert.Single(lastRequest.Items);
+        Assert.Equal(product.Id, lastRequest.Items[0].ProductId);
+        Assert.Equal(1.5m, lastRequest.Items[0].Quantity);
     }
 
     [Fact]
@@ -1224,6 +1297,43 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(2, _cart.Items.Count);
         Assert.Equal(5, _cart.Items.Single(i => i.ProductId == productId).Quantity);
         Assert.Equal(1, _cart.Items.Single(i => i.ProductId == newProduct.Id).Quantity);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // Spec: "Conflict merge accumulates fractions" — during an Add conflict on a weight
+    // product, the refreshed server line (1.0) plus the local add delta (0.5) must merge
+    // to exactly 1.5 in both the retried payload and the displayed cart.
+    [Fact]
+    public async Task SyncCartWithServer_ConflictDuringAdd_WeightProduct_MergesFractionalDelta()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, unitType: "Weight");
+        await _cart.AddItem(product); // local 0.5; successful sync establishes the identity
+        Assert.Equal(0.5m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+
+        // Server truth moved on: the same weight product is now at quantity 1.0.
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = productId, ProductName = product.Name, Quantity = 1m }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        await _cart.AddItem(product); // conflicts; delta = +0.5 for the weight product
+
+        // Merged line: server 1.0 + delta 0.5 = 1.5, exact decimals, no truncation.
+        var retryRequest = _syncRequests[^1];
+        Assert.Single(retryRequest.Items);
+        Assert.Equal(1.5m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
+        Assert.Equal(1.5m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
     }
 

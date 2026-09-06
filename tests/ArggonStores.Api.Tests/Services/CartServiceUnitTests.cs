@@ -49,9 +49,9 @@ public class CartServiceUnitTests
             .Returns((Func<CancellationToken, Task<bool>> operation, CancellationToken ct) => operation(ct));
     }
 
-    private static Product BuildProduct(Guid id, decimal taxRate = 0.21m, string name = "Milk")
+    private static Product BuildProduct(Guid id, decimal taxRate = 0.21m, string name = "Milk", global::ArggonStores.Domain.Enums.UnitType unitType = global::ArggonStores.Domain.Enums.UnitType.Unit)
     {
-        return new Product(id, $"barcode-{id:N}", name, null, UnitType.Unit, taxRate, Guid.NewGuid(), DateTime.UtcNow);
+        return new Product(id, $"barcode-{id:N}", name, null, unitType, taxRate, Guid.NewGuid(), DateTime.UtcNow);
     }
 
     private static StoreInventory BuildInventory(Guid productId, decimal stock)
@@ -324,6 +324,106 @@ public class CartServiceUnitTests
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal("One or more products are unavailable.", result.FirstError.Description);
+    }
+
+    // ── UpsertCartAsync: quantity scale validation ───────────────────
+
+    [Fact]
+    public async Task UpsertCart_UnitProductFractionalQuantity_ReturnsValidationError()
+    {
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+
+        var product = BuildProduct(ProductId, unitType: ArggonStores.Domain.Enums.UnitType.Unit);
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 100m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = 1.5m }]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Invalid quantity for Milk: whole units only.", result.FirstError.Description);
+    }
+
+    [Theory]
+    [InlineData(0.25)]
+    [InlineData(1.51)]
+    public async Task UpsertCart_WeightProductNonHalfStepQuantity_ReturnsValidationError(decimal quantity)
+    {
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+
+        var product = BuildProduct(ProductId, unitType: ArggonStores.Domain.Enums.UnitType.Weight, name: "Tomatoes");
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 100m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = quantity }]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Invalid quantity for Tomatoes: multiples of 0.5 only.", result.FirstError.Description);
+    }
+
+    [Theory]
+    [InlineData(0.5)]
+    [InlineData(1.5)]
+    public async Task UpsertCart_WeightProductHalfStepQuantity_Succeeds(decimal quantity)
+    {
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+
+        var product = BuildProduct(ProductId, unitType: ArggonStores.Domain.Enums.UnitType.Weight, name: "Tomatoes");
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 100m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = quantity }]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.False(result.IsError);
+        var item = Assert.Single(result.Value.Cart!.Items);
+        Assert.Equal(quantity, item.Quantity);
+        cartRepo.Verify(r => r.AddAsync(It.IsAny<EcommerceCart>(), It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpsertCart_UnitProductWholeQuantity_Succeeds()
+    {
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+
+        var product = BuildProduct(ProductId);
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 100m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = 3 }]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.False(result.IsError);
+        var item = Assert.Single(result.Value.Cart!.Items);
+        Assert.Equal(3m, item.Quantity);
+        cartRepo.Verify(r => r.AddAsync(It.IsAny<EcommerceCart>(), It.IsAny<CancellationToken>()), Times.Once);
     }
 
     // ── UpsertCartAsync: update path & multi-tenant scoping ──────────

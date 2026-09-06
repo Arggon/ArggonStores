@@ -42,12 +42,10 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
     // Add path only: the quantity THIS AddItem call added (it may merge into an existing
     // line by incrementing), so a conflict merge can re-apply the delta, not the whole
-    // line. Int (not decimal) because the storefront cart's in-memory lines
-    // (CartItem.Quantity, Shared/Cart/CartItem.cs) are int and every write in this class
-    // truncates to int ((int)step, (int)quantity); the upsert protocol's
-    // CartLineRequest.Quantity is decimal, but this class never produces fractional
-    // quantities — fractional weight handling is a pre-existing concern outside 241.
-    private int _pendingAddQuantityDelta;
+    // line. Decimal because CartItem.Quantity (Shared/Cart/CartItem.cs) is decimal and
+    // weight-based products step in 0.5 increments (OpenSpec fix-storefront-cart-weight-
+    // quantities, D1/D2).
+    private decimal _pendingAddQuantityDelta;
 
     // Add path only: the product the pending delta applies to, so the conflict merge
     // re-applies the delta on exactly that product's server line.
@@ -134,6 +132,12 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                             if (!Guid.TryParse(item.ProductId, out var productGuid))
                                 continue;
 
+                            // localStorage is untrusted input (F4, defense in depth): drop
+                            // corrupted lines (non-positive quantity / negative price)
+                            // instead of loading them into the cart.
+                            if (item.Quantity <= 0 || (item.UnitPrice ?? 0) < 0)
+                                continue;
+
                             MutableItems.Add(new CartItem
                             {
                                 ProductId = productGuid,
@@ -142,7 +146,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                                 UnitType = item.UnitType ?? CartItem.UnitTypeUnit,
                                 UnitPrice = item.UnitPrice ?? 0,
                                 TaxRate = item.TaxRate ?? 0,
-                                Quantity = (int)item.Quantity
+                                Quantity = item.Quantity
                             });
                         }
                         NotifyStateChanged();
@@ -175,20 +179,20 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             if (!product.InStock)
                 return;
 
-            var step = product.UnitType == "Weight" ? 0.5m : 1m;
+            var step = CartItem.QuantityStepFor(product.UnitType);
             var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id);
-            var addedQuantityDelta = 0;
+            // The delta for the Add intent is always the step (never the whole line), so
+            // a conflict merge can re-apply only what this call added — see
+            // MergeServerCartWithLocalItems.
+            var addedQuantityDelta = step;
 
             if (existingIndex >= 0)
             {
                 var existing = MutableItems[existingIndex];
-                var newQuantity = (int)(existing.Quantity + step);
-                addedQuantityDelta = newQuantity - existing.Quantity;
-                existing.Quantity = newQuantity;
+                existing.Quantity += step;
             }
             else
             {
-                addedQuantityDelta = (int)step;
                 MutableItems.Add(new CartItem
                 {
                     ProductId = product.Id,
@@ -197,7 +201,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                     UnitType = product.UnitType,
                     UnitPrice = product.Price,
                     TaxRate = product.TaxRate,
-                    Quantity = (int)step,
+                    Quantity = step,
                     Stock = product.AvailableStock
                 });
             }
@@ -267,7 +271,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         if (existingIndex >= 0)
         {
             var item = MutableItems[existingIndex];
-            item.Quantity = (int)quantity;
+            item.Quantity = quantity;
             SchedulePersist();
             _pendingMutationKind = CartMutationKind.Update;
             await SyncCartWithServerCoreWithIntentResetAsync();
@@ -493,8 +497,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     }
 
     // Maps server cart lines into local cart items. The server DTO carries no unit type
-    // (a POS-side display concern), so server-originated lines default to Unit; quantity
-    // truncates to int like every other storefront line in this class.
+    // (a POS-side display concern), so server-originated lines default to Unit.
     private static List<CartItem> MapServerCartItems(PublicCartDto cart) =>
         cart.Items.Select(i => new CartItem
         {
@@ -504,7 +507,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             UnitPrice = i.UnitPrice,
             TaxRate = i.TaxRate,
             UnitType = CartItem.UnitTypeUnit,
-            Quantity = (int)i.Quantity
+            Quantity = i.Quantity
         }).ToList();
 
     // Pure merge used to re-apply an ADD intent on top of the refreshed server cart
@@ -521,7 +524,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         IReadOnlyList<CartItem> serverItems,
         IReadOnlyList<CartItem> localItems,
         Guid? deltaProductId,
-        int addedQuantityDelta)
+        decimal addedQuantityDelta)
     {
         var merged = new List<CartItem>(serverItems.Count + localItems.Count);
         var indexByProduct = new Dictionary<Guid, CartItem>();
