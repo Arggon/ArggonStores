@@ -16,6 +16,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     private string _subdomain = string.Empty;
     private Guid? _currentCartId;
     private const string StorageKeyPrefix = "storefront_cart_";
+    private const string CartSyncFailedMessage = "No pudimos guardar tu carrito. Inténtalo de nuevo.";
 
     // Idempotency marker (design D4, OpenSpec 227): subdomain whose storage this instance
     // has already loaded. Null until an initialization completes a storage read for a
@@ -50,6 +51,24 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // Add path only: the product the pending delta applies to, so the conflict merge
     // re-applies the delta on exactly that product's server line.
     private Guid? _pendingAddProductId;
+
+    // Update path only: the product whose quantity the pending mutation changed, so a
+    // failed non-409 sync can attribute the error to that line (OpenSpec add-storefront-
+    // cart-line-remove-and-sync-errors, task 1.1). Reset together with the add intent.
+    private Guid? _pendingUpdateProductId;
+
+    // Per-line sync errors surfaced to the UI (design D1). Only mutated while holding the
+    // mutation gate. Entries clear on a successful sync, a quantity change, or removal.
+    private readonly Dictionary<Guid, CartLineError> _lineErrors = new();
+
+    public IReadOnlyDictionary<Guid, CartLineError> LineErrors => _lineErrors;
+
+    // Cart-level sync error (OpenSpec add-storefront-cart-line-remove-and-sync-errors,
+    // "Generic sync failure"): set only when a swallowed sync failure has no applicable
+    // pending product line. Same mutation/lifecycle discipline as _lineErrors.
+    private CartLineError? _cartError;
+
+    public CartLineError? CartError => _cartError;
 
     /// <summary>Server-side cart identifier, if one has been synced.</summary>
     public Guid? CurrentCartId => _currentCartId;
@@ -116,6 +135,10 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             {
                 _currentCartId = null;
                 _deletePending = false;
+                // Line errors belong to the previous tenant's cart: keep them from
+                // rendering as phantom banners against store B's lines.
+                _lineErrors.Clear();
+                _cartError = null;
             }
 
             var notified = false;
@@ -235,6 +258,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _pendingMutationKind = CartMutationKind.None;
             _pendingAddQuantityDelta = 0;
             _pendingAddProductId = null;
+            _pendingUpdateProductId = null;
         }
     }
 
@@ -245,6 +269,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         if (existingIndex >= 0)
         {
             MutableItems.RemoveAt(existingIndex);
+            // The line is gone: its sync error (if any) must not outlive it.
+            _lineErrors.Remove(productId);
             SchedulePersist();
             _pendingMutationKind = CartMutationKind.Remove;
             await SyncCartWithServerCoreWithIntentResetAsync();
@@ -257,6 +283,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // (SyncCartWithServer) and SaleService fulfillment enforcement at checkout.
     public async Task UpdateQuantity(Guid productId, decimal quantity)
         => await RunGatedAsync(() => UpdateQuantityCoreAsync(productId, quantity));
+
+    public async Task ApplyServerQuantity(Guid productId)
+        => await RunGatedAsync(() => ApplyServerQuantityCoreAsync(productId));
 
     // Shared mutation core; must only run while holding the mutation gate. Removes via
     // RemoveItemCoreAsync — the public RemoveItem would re-enter the gate and deadlock.
@@ -273,11 +302,43 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         {
             var item = MutableItems[existingIndex];
             item.Quantity = quantity;
+            // The buyer changed the quantity: any prior sync error for this line is stale.
+            _lineErrors.Remove(productId);
             SchedulePersist();
             _pendingMutationKind = CartMutationKind.Update;
+            _pendingUpdateProductId = productId;
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         }
+    }
+
+    // Recovery action for a line error (spec: "Adjust to available stock"): set the line
+    // to the server-known quantity — or the locally-known available stock when the server
+    // did not report one — and clear the error. Must only run under the mutation gate.
+    private async Task ApplyServerQuantityCoreAsync(Guid productId)
+    {
+        if (!_lineErrors.TryGetValue(productId, out var error))
+            return;
+
+        var existingIndex = MutableItems.FindIndex(i => i.ProductId == productId);
+        if (existingIndex < 0)
+        {
+            // Line already gone (e.g. removed from another flow): just drop the error.
+            _lineErrors.Remove(productId);
+            return;
+        }
+
+        var targetQuantity = error.ServerQuantity ?? MutableItems[existingIndex].Stock;
+        if (targetQuantity is not > 0)
+            return;
+
+        MutableItems[existingIndex].Quantity = targetQuantity;
+        _lineErrors.Remove(productId);
+        SchedulePersist();
+        _pendingMutationKind = CartMutationKind.Update;
+        _pendingUpdateProductId = productId;
+        await SyncCartWithServerCoreWithIntentResetAsync();
+        NotifyStateChanged();
     }
 
     public async Task ClearCart()
@@ -285,6 +346,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         await RunGatedAsync(async () =>
         {
             MutableItems.Clear();
+            _lineErrors.Clear();
             SchedulePersist();
             _pendingMutationKind = CartMutationKind.Clear;
             await SyncCartWithServerCoreWithIntentResetAsync();
@@ -329,6 +391,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 await _storefrontService.DeleteCartAsync(_currentCartId.Value, _subdomain);
                 _currentCartId = null;
                 _deletePending = false;
+                // Confirmed delete: any cart-level sync error is resolved.
+                _cartError = null;
             }
             catch (ApiException ex) when (ex.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
             {
@@ -345,6 +409,13 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 // the delete on the next empty-cart sync).
                 _deletePending = true;
                 _logger.LogWarning(ex, "Error clearing cart on the server; delete retry pending for cart {CartId}", _currentCartId);
+                // No single line applies to an empty-cart delete failure: surface it at
+                // cart level ("Generic sync failure", OpenSpec add-storefront-cart-line-
+                // remove-and-sync-errors). LogWarning above stays.
+                _cartError = new CartLineError(
+                    Code: "cart-sync-failed",
+                    DisplayMessage: CartSyncFailedMessage,
+                    ServerQuantity: null);
             }
 
             return;
@@ -372,7 +443,47 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Error syncing cart with the server");
+            RecordLineErrorFromSyncFailure(ex);
         }
+    }
+
+    // Attributes a swallowed non-409 sync failure to the pending mutation's line so the
+    // UI can render the per-line inline banner (design D1/D2). The LogWarning above is
+    // intentionally kept — this only adds UI state on top of the existing observability.
+    // Failures without a pending Add/Update product (bare sync, remove/clear, empty-cart
+    // delete) set the cart-level CartError instead ("Generic sync failure").
+    private void RecordLineErrorFromSyncFailure(Exception ex)
+    {
+        var productId = _pendingMutationKind == CartMutationKind.Add
+            ? _pendingAddProductId
+            : _pendingUpdateProductId;
+
+        var line = MutableItems.FirstOrDefault(i => i.ProductId == productId);
+        if (line is null)
+        {
+            _cartError = new CartLineError(
+                Code: "cart-sync-failed",
+                DisplayMessage: CartSyncFailedMessage,
+                ServerQuantity: null);
+            return;
+        }
+
+        // The API returns stock rejections as a bare-string body ("Insufficient stock
+        // for {name}."), which ApiException.GetMessage collapses to the HTTP reason
+        // phrase — so the description only survives in ResponseBody. Match both to
+        // keep the insufficient-stock classification alive in production (Refit-style
+        // Message-only checks silently degraded to cart-sync-failed).
+        var errorText = $"{ex.Message} {(ex as ApiException)?.ResponseBody}";
+        var insufficientStock = errorText.Contains("Insufficient stock", StringComparison.OrdinalIgnoreCase);
+        var available = insufficientStock ? (decimal?)line.Stock : null;
+        _lineErrors[line.ProductId] = new CartLineError(
+            Code: insufficientStock ? "insufficient-stock" : "cart-sync-failed",
+            DisplayMessage: insufficientStock
+                ? available is > 0
+                    ? $"No hay suficiente stock disponible: solo quedan {Formatting.FormatQuantityValue(available.Value)} unidades."
+                    : "No hay suficiente stock disponible para este producto."
+                : "No se pudo guardar el carrito. Vuelve a intentarlo.",
+            ServerQuantity: available is > 0 ? available : null);
     }
 
     private async Task<PublicCartDto> UpsertAsync()
@@ -389,6 +500,10 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         // A successful upsert means the cart lives again; drop any stale pending-delete
         // flag so the next empty-cart sync doesn't log a spurious retry for this cart.
         _deletePending = false;
+        // Every line just synced successfully: no line error can survive this outcome.
+        _lineErrors.Clear();
+        // A successful upsert also resolves any cart-level sync error.
+        _cartError = null;
         SchedulePersist();
     }
 

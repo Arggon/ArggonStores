@@ -1620,4 +1620,198 @@ public class StorefrontCartStateTest : IDisposable
                     args != null && args.Any(a => a != null && a.ToString() != null && a.ToString()!.Contains("storefront_cart_test-store")))),
             Times.AtLeastOnce);
     }
+
+    // ── Per-line sync error surface (OpenSpec add-storefront-cart-line-remove-and-sync-errors, group 1) ──
+
+    private void EnqueueUpsertFailure(Exception ex) =>
+        _upsertOutcomes.Enqueue(Task.FromException<PublicCartDto>(ex));
+
+    private static ApiException StockRejectionError() => new(
+        (int)System.Net.HttpStatusCode.BadRequest,
+        "Insufficient stock for Test Product.",
+        "Insufficient stock for Test Product.");
+
+    // Production shape: the API writes the validation description as a bare-string
+    // body, so ApiException.Message collapses to the HTTP reason phrase and only
+    // ResponseBody carries "Insufficient stock".
+    private static ApiException StockRejectionBodyOnlyError() => new(
+        (int)System.Net.HttpStatusCode.BadRequest,
+        "\"Insufficient stock for Test Product.\"",
+        "Bad Request");
+
+    [Fact]
+    public async Task SyncFailure_StockRejectionInResponseBodyOnly_ClassifiesInsufficientStock()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionBodyOnlyError());
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal("insufficient-stock", error.Code);
+        Assert.Equal(5, error.ServerQuantity);
+        Assert.Contains("5", error.DisplayMessage);
+    }
+
+    // Spec: "Server sync rejections surface as per-line feedback" — a non-409 rejection
+    // of a line mutation populates the error map for the affected line only, while the
+    // pre-existing LogWarning observability (cart-persistence-error-observability) stays.
+    [Fact]
+    public async Task SyncFailure_Non409_PopulatesLineErrorForAffectedLine()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product); // successful sync establishes the cart identity
+        Assert.Empty(_cart.LineErrors);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionError());
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.Single(_cart.LineErrors);
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal("insufficient-stock", error.Code);
+        Assert.False(string.IsNullOrWhiteSpace(error.DisplayMessage));
+
+        // The swallowed-failure LogWarning is kept — only UI state was added on top.
+        _logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => true),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    // Spec: sync errors clear on a successful sync — updating the quantity again and
+    // having the upsert succeed removes the stale error entry.
+    [Fact]
+    public async Task SyncFailure_SuccessfulSyncAfterwards_ClearsLineError()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionError());
+        await _cart.UpdateQuantity(productId, 3);
+        Assert.Single(_cart.LineErrors, e => e.Key == productId);
+
+        EnqueueUpsertSuccess(new PublicCartDto { Id = Guid.NewGuid() });
+        await _cart.UpdateQuantity(productId, 2);
+
+        Assert.Empty(_cart.LineErrors);
+    }
+
+    // Spec: "Adjust to available stock" — the recovery action applies the server-known
+    // quantity (here: the locally-known available stock, since the server error carries
+    // no machine-readable quantity), clears the error, and synchronizes the cart.
+    [Fact]
+    public async Task ApplyServerQuantity_AppliesKnownQuantityAndClearsError()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionError());
+        await _cart.UpdateQuantity(productId, 3);
+        Assert.Single(_cart.LineErrors, e => e.Key == productId);
+
+        EnqueueUpsertSuccess(new PublicCartDto { Id = Guid.NewGuid() });
+        await _cart.ApplyServerQuantity(productId);
+
+        Assert.Empty(_cart.LineErrors);
+        Assert.Equal(5m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+
+        // The adjusted quantity was sent to the server.
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(5m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
+    }
+
+    // Spec: "Remove affected line" — removing the errored line clears its error entry;
+    // the error never outlives the line.
+    [Fact]
+    public async Task RemoveItem_WithLineError_ClearsErrorEntry()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionError());
+        await _cart.UpdateQuantity(productId, 3);
+        Assert.Single(_cart.LineErrors, e => e.Key == productId);
+
+        EnqueueUpsertSuccess(new PublicCartDto { Id = Guid.NewGuid() });
+        await _cart.RemoveItem(productId);
+
+        Assert.Empty(_cart.LineErrors);
+        Assert.DoesNotContain(_cart.Items, i => i.ProductId == productId);
+    }
+
+    // Spec: "Generic sync failure" — a non-409 sync failure with no attributable pending
+    // line (a bare sync here) surfaces as a cart-level error, not a per-line one.
+    [Fact]
+    public async Task SyncFailure_WithoutApplicableProduct_SetsCartLevelError()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+        Assert.Null(_cart.CartError);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionError());
+
+        await _cart.SyncCartWithServer();
+
+        Assert.Empty(_cart.LineErrors);
+        Assert.NotNull(_cart.CartError);
+        Assert.Equal("cart-sync-failed", _cart.CartError!.Code);
+        Assert.Equal("No pudimos guardar tu carrito. Inténtalo de nuevo.", _cart.CartError.DisplayMessage);
+    }
+
+    // Spec: "Generic sync failure" — a successful retry clears the cart-level error.
+    [Fact]
+    public async Task SyncFailure_SuccessfulRetry_ClearsCartLevelError()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionError());
+        await _cart.SyncCartWithServer();
+        Assert.NotNull(_cart.CartError);
+
+        EnqueueUpsertSuccess(new PublicCartDto { Id = Guid.NewGuid() });
+        await _cart.SyncCartWithServer();
+
+        Assert.Null(_cart.CartError);
+    }
+
+    // Spec: "Generic sync failure" — an empty-cart delete failure with no line to
+    // attribute also surfaces at cart level, and a successful retry clears it.
+    [Fact]
+    public async Task EmptyCartDeleteFailure_SetsCartLevelError_SuccessfulRetryClears()
+    {
+        var productId = Guid.NewGuid();
+        _mockStorefrontService
+            .Setup(s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Exception("network down"));
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+        await _cart.RemoveItem(productId); // empty cart; the delete fails with no line to attribute
+        Assert.NotNull(_cart.CartError);
+        Assert.Equal("cart-sync-failed", _cart.CartError!.Code);
+
+        _mockStorefrontService
+            .Setup(s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        await _cart.SyncCartWithServer();
+        Assert.Null(_cart.CartError);
+    }
 }

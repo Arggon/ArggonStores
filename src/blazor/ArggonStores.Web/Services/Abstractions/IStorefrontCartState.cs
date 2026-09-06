@@ -7,12 +7,33 @@ public interface IStorefrontCartState
 {
     IReadOnlyList<CartItem> Items { get; }
     Guid? CurrentCartId { get; }
+    /// <summary>
+    /// Server sync failures attributed per cart line (OpenSpec
+    /// add-storefront-cart-line-remove-and-sync-errors): keyed by product id. Entries
+    /// clear on a successful sync, a quantity change, or removal of the line.
+    /// </summary>
+    IReadOnlyDictionary<Guid, CartLineError> LineErrors { get; }
+    /// <summary>
+    /// Cart-level sync failure that no single line is attributable to (OpenSpec
+    /// add-storefront-cart-line-remove-and-sync-errors, "Generic sync failure"): set
+    /// when a sync fails without a pending Add/Update product (bare sync, remove/clear,
+    /// empty-cart delete). Clears on a successful sync, subdomain re-initialization,
+    /// or a successful retry.
+    /// </summary>
+    CartLineError? CartError { get; }
     event Action? OnChange;
     void SetSubdomain(string subdomain);
     Task InitializeAsync();
     Task AddItem(StorefrontProductDto product);
     Task RemoveItem(Guid productId);
     Task UpdateQuantity(Guid productId, decimal quantity);
+    /// <summary>
+    /// Recovery action for a line error (OpenSpec add-storefront-cart-line-remove-and-
+    /// sync-errors): applies the server-known quantity when the error reported one —
+    /// falling back to the locally-known available stock — and clears the line error.
+    /// No-op when the line has no error or no quantity is known.
+    /// </summary>
+    Task ApplyServerQuantity(Guid productId);
     Task ClearCart();
     void ClearServerCartId();
     decimal GetSubTotal();
