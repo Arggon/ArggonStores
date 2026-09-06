@@ -94,30 +94,7 @@ else
                         {
                             @foreach (var product in products)
                             {
-                                <article data-testid="storefront-product-@product.Id" class="group cursor-pointer rounded-[1.75rem] bg-surface-container-lowest p-8 shadow-[0_4px_24px_rgba(26,111,255,0.08)] transition-all duration-400 hover:-translate-y-1 hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)]" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
-                                    <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/5 text-4xl">
-                                        @GetProductEmoji(product)
-                                    </div>
-                                    <h2 class="text-lg font-semibold font-headline text-on-surface">@product.Name</h2>
-                                    <p class="text-sm text-on-surface-variant">@(product.Description ?? "Disponible")</p>
-                                    <div class="mt-4 flex items-center justify-between">
-                                        <span class="text-xl font-bold font-headline text-primary">@FormatMoney(product.Price)/@GetUnitLabel(product.UnitType)</span>
-                                        @if (product.InStock)
-                                        {
-                                            <button type="button" data-testid="storefront-add-@product.Id" @onclick="() => HandleAddClick(product)" @onclick:stopPropagation class="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-300 hover:scale-105" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
-                                                <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
-                                                Agregar
-                                            </button>
-                                        }
-                                        else
-                                        {
-                                            <span class="flex items-center gap-2 rounded-xl bg-surface-container-high px-4 py-2 text-sm font-semibold text-on-surface-variant">
-                                                <span class="material-symbols-outlined" style="font-size: 1rem;">block</span>
-                                                Agotado
-                                            </span>
-                                        }
-                                    </div>
-                                </article>
+                                <ProductCard Product="product" OnAddToCart="HandleAddClick" />
                             }
                         }
                     </div>
