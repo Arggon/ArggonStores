@@ -66,7 +66,9 @@
     private decimal unitPrice => Product?.Price ?? 0;
     private decimal subtotal => unitPrice * quantity;
     private int inCartQty => Product == null ? 0
-        : CartState.Items.Where(i => i.ProductId == Product.Id).Sum(i => i.Quantity);
+        // Floor before the int cast so a fractional weight line (e.g. 2.5) is not
+        // over-truncated into an underestimated in-cart quantity.
+        : (int)Math.Floor(CartState.Items.Where(i => i.ProductId == Product.Id).Sum(i => i.Quantity));
     private int availableStock => Product == null ? 0
         : Math.Max(0, (int)Math.Floor(Product.Stock) - inCartQty);
     private int maxQuantity => availableStock;
