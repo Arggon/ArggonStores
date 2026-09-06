@@ -1,0 +1,146 @@
+@namespace ArggonStores.Web.Components.UI
+
+@using System.Globalization
+
+<div @attributes="AdditionalAttributes" class="flex items-center bg-surface-container rounded-xl p-1 w-full max-w-[240px] mx-auto">
+    <button type="button"
+            @onclick="Decrement"
+            disabled="@(Value <= Min)"
+            aria-label="Decrement"
+            class="w-12 h-12 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
+        <span class="material-symbols-outlined">remove</span>
+    </button>
+    <div class="flex-1 flex items-center justify-center gap-1">
+        <input id="@InputId"
+               class="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0 input-spring"
+               type="number"
+               value="@_displayText"
+               @oninput="HandleInput"
+               @onchange="HandleChange"
+               @onblur="HandleBlur"
+               @onkeydown="HandleKeyDown"
+               placeholder="0"
+               min="@Min"
+               max="@Max"
+               step="any" />
+        @if (!string.IsNullOrEmpty(Unit))
+        {
+            <span class="text-on-surface-variant font-headline font-bold text-lg pr-4">@Unit</span>
+        }
+    </div>
+    <button type="button"
+            @onclick="Increment"
+            disabled="@(Value >= Max)"
+            aria-label="Increment"
+            class="w-12 h-12 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
+        <span class="material-symbols-outlined">add</span>
+    </button>
+</div>
+
+@code {
+    [Parameter] public decimal Value { get; set; }
+    [Parameter] public EventCallback<decimal> ValueChanged { get; set; }
+    [Parameter] public decimal Step { get; set; } = 0.1m;
+    /// <summary>
+    /// Increment applied by the +/- buttons; the input's `step` attribute keeps using
+    /// <see cref="Step"/>. Defaults to <see cref="Step"/>. Storefront weight lines need
+    /// 0.1 input steps with 0.5 button steps (OpenSpec storefront-weight-quantity-
+    /// selection), which a single Step cannot express.
+    /// </summary>
+    [Parameter] public decimal? ButtonStep { get; set; }
+    [Parameter] public decimal Min { get; set; } = 0m;
+    [Parameter] public decimal Max { get; set; } = decimal.MaxValue;
+    [Parameter] public string? Unit { get; set; }
+    [Parameter] public string? InputId { get; set; }
+    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    /// <summary>Raw text shown in the input; kept as typed while editing so typing is not reformatted.</summary>
+    private string _displayText = "";
+    private bool _isEditing;
+
+    protected override void OnParametersSet()
+    {
+        // Only resync the displayed text from the parameter when the user is not
+        // mid-edit; otherwise typing would be reformatted under their fingers.
+        if (!_isEditing)
+        {
+            _displayText = Format(Value);
+        }
+    }
+
+    // Up to 2 decimals: the spec's cart-editing scenario types "1.75" into a weight line,
+    // so a 1-decimal rounding/format would silently distort the commit (1.75 → 1.7).
+    private static string Format(decimal value) => value.ToString("0.0##", CultureInfo.InvariantCulture);
+
+    private decimal Clamp(decimal value) =>
+        Math.Clamp(Math.Round(value, 2, MidpointRounding.ToZero), Min, Max);
+
+    private decimal EffectiveButtonStep => ButtonStep ?? Step;
+
+    private async Task Increment()
+    {
+        await SetValueAsync(Clamp(Value + EffectiveButtonStep));
+    }
+
+    private async Task Decrement()
+    {
+        await SetValueAsync(Clamp(Value - EffectiveButtonStep));
+    }
+
+    private async Task SetValueAsync(decimal newValue)
+    {
+        _isEditing = false;
+
+        if (newValue == Value)
+        {
+            // Already at a bound (or unchanged): normalize display, no event.
+            _displayText = Format(Value);
+            return;
+        }
+
+        Value = newValue;
+        _displayText = Format(newValue);
+        await ValueChanged.InvokeAsync(newValue);
+    }
+
+    private void HandleInput(ChangeEventArgs e)
+    {
+        _isEditing = true;
+        _displayText = e.Value?.ToString() ?? "";
+        // Parsing is deferred to commit (change/blur/Enter) so partial input like "" stays.
+    }
+
+    private async Task HandleChange(ChangeEventArgs e)
+    {
+        await CommitText(e.Value?.ToString() ?? "");
+    }
+
+    private async Task HandleBlur(FocusEventArgs e)
+    {
+        await CommitText(_displayText);
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            await CommitText(_displayText);
+        }
+    }
+
+    private async Task CommitText(string text)
+    {
+        _isEditing = false;
+
+        // HTML number inputs always emit "." as the decimal separator regardless
+        // of the browser locale, so parse with InvariantCulture.
+        if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+        {
+            // Invalid/empty input: revert display, do not raise ValueChanged.
+            _displayText = Format(Value);
+            return;
+        }
+
+        await SetValueAsync(Clamp(parsed));
+    }
+}

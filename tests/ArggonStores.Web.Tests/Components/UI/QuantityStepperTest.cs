@@ -1,0 +1,169 @@
+using System.Globalization;
+
+using AngleSharp.Dom;
+
+namespace ArggonStores.Web.Tests.Components;
+
+public class QuantityStepperTest : BunitContext
+{
+    private IRenderedComponent<QuantityStepper> RenderStepper(
+        decimal value = 0m,
+        decimal step = 0.1m,
+        decimal min = 0m,
+        decimal max = 100m,
+        string? unit = null,
+        Action<decimal>? onValueChanged = null)
+    {
+        return Render<QuantityStepper>(p =>
+        {
+            p.Add(c => c.Value, value);
+            p.Add(c => c.Step, step);
+            p.Add(c => c.Min, min);
+            p.Add(c => c.Max, max);
+            p.Add(c => c.Unit, unit);
+            p.Add(c => c.InputId, "quantity-stepper-input");
+            p.Add(c => c.ValueChanged, EventCallback.Factory.Create<decimal>(this, d => onValueChanged?.Invoke(d)));
+        });
+    }
+
+    private static IElement IncrementButton(IRenderedComponent<QuantityStepper> cut) =>
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "add");
+
+    private static IElement DecrementButton(IRenderedComponent<QuantityStepper> cut) =>
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "remove");
+
+    private static IElement Input(IRenderedComponent<QuantityStepper> cut) =>
+        cut.Find("#quantity-stepper-input");
+
+    [Fact]
+    public void Increment_RoundsToTwoDecimals_AndRaisesValueChanged()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(value: 1.45m, step: 0.1m, onValueChanged: d => raised = d);
+
+        IncrementButton(cut).Click();
+
+        Assert.Equal(1.55m, raised);
+        Assert.Equal("1.55", Input(cut).GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Increment_AtMax_IsDisabledAndNoOp()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(value: 5m, max: 5m, onValueChanged: d => raised = d);
+
+        var button = IncrementButton(cut);
+        Assert.NotNull(button.GetAttribute("disabled"));
+
+        button.Click();
+
+        Assert.Null(raised);
+        Assert.Equal("5.0", Input(cut).GetAttribute("value"));
+    }
+
+    [Fact]
+    public void Decrement_BelowMin_ClampsAtMin()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(value: 0.05m, min: 0m, onValueChanged: d => raised = d);
+
+        DecrementButton(cut).Click();
+
+        Assert.Equal(0m, raised);
+        Assert.Equal("0.0", Input(cut).GetAttribute("value"));
+        Assert.NotNull(DecrementButton(cut).GetAttribute("disabled"));
+    }
+
+    [Fact]
+    public void TypingIsNotReformatted_WhileFocused_AndCommitsOnBlur()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(value: 1m, onValueChanged: d => raised = d);
+
+        Input(cut).Input("15");
+
+        // Raw text preserved while editing (no premature "15.0" reformat).
+        Assert.Contains("value=\"15\"", cut.Markup);
+        Assert.Null(raised);
+
+        Input(cut).Blur();
+
+        Assert.Equal(15m, raised);
+        Assert.Contains("value=\"15.0\"", cut.Markup);
+    }
+
+    [Fact]
+    public void Enter_CommitsValue()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(value: 1m, onValueChanged: d => raised = d);
+
+        Input(cut).Input("2.5");
+        Input(cut).KeyDown("Enter");
+
+        Assert.Equal(2.5m, raised);
+    }
+
+    [Fact]
+    public void InvalidInput_DoesNotRaiseValueChanged()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(value: 1m, onValueChanged: d => raised = d);
+
+        Input(cut).Input("");
+        Input(cut).Blur();
+
+        Assert.Null(raised);
+        // Display reverts to the current value.
+        Assert.Contains("value=\"1.0\"", cut.Markup);
+    }
+
+    [Fact]
+    public void Parse_IsCultureIndependent_InCommaDecimalLocale()
+    {
+        var previousCulture = CultureInfo.CurrentCulture;
+        try
+        {
+            // es-AR uses "," as the decimal separator.
+            var culture = (CultureInfo)CultureInfo.GetCultureInfo("es-AR").Clone();
+            CultureInfo.CurrentCulture = culture;
+            CultureInfo.DefaultThreadCurrentCulture = culture;
+
+            decimal? raised = null;
+            var cut = RenderStepper(value: 0m, onValueChanged: d => raised = d);
+
+            // HTML number inputs emit "." regardless of locale; must parse as 1.5, not 15.
+            Input(cut).Input("1.5");
+            Input(cut).Blur();
+
+            Assert.Equal(1.5m, raised);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = previousCulture;
+            CultureInfo.DefaultThreadCurrentCulture = previousCulture;
+        }
+    }
+
+    [Fact]
+    public void UnitLabel_IsRendered()
+    {
+        var cut = RenderStepper(unit: "kg");
+
+        Assert.Contains("kg", cut.Markup);
+    }
+
+    [Fact]
+    public void InputCommit_AboveMax_Clamps()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(value: 1m, max: 5m, onValueChanged: d => raised = d);
+
+        Input(cut).Input("9");
+        Input(cut).Blur();
+
+        Assert.Equal(5m, raised);
+        Assert.Contains("value=\"5.0\"", cut.Markup);
+    }
+}
