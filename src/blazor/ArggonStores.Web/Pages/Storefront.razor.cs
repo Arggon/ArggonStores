@@ -211,6 +211,65 @@ public partial class Storefront : IDisposable
 
     private string CustomerFirstName => CustomerSession.Customer?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var first, ..] ? first : (CustomerSession.Customer?.FullName ?? string.Empty);
 
+    // Weight-based add flow (issue #263, task 2.2): "Agregar" on a Weight product opens
+    // the quantity modal instead of adding directly; unit-based keeps one-click add.
+    private StorefrontProductDto? weightModalProduct;
+
+    private void HandleAddClick(StorefrontProductDto product)
+    {
+        if (product.UnitType == Shared.Cart.CartItem.UnitTypeWeight)
+        {
+            weightModalProduct = product;
+        }
+        else
+        {
+            _ = CartState.AddItem(product);
+        }
+    }
+
+    private void CloseWeightModal()
+    {
+        weightModalProduct = null;
+    }
+
+    // Addable weight = available stock minus what is already in the cart for this
+    // product. Storefront cart lines carry the weight in Quantity (no Weight column).
+    private decimal GetWeightMax(StorefrontProductDto product)
+    {
+        var inCart = CartState.Items
+            .Where(i => i.ProductId == product.Id && i.UnitType == Shared.Cart.CartItem.UnitTypeWeight)
+            .Sum(i => i.Quantity);
+
+        return Math.Max(0, product.AvailableStock - inCart);
+    }
+
+    private async Task HandleWeightConfirmed(decimal weight)
+    {
+        var product = weightModalProduct;
+        if (product is null || weight <= 0)
+        {
+            CloseWeightModal();
+            return;
+        }
+
+        // StorefrontCartState has no AddItem(product, quantity) overload: AddItem steps
+        // by QuantityStepFor (0.5 for weight). So create/merge the line via AddItem and
+        // set the exact entered weight with the existing absolute UpdateQuantity API.
+        var existing = CartState.Items.FirstOrDefault(i => i.ProductId == product.Id)?.Quantity ?? 0m;
+        var step = Shared.Cart.CartItem.QuantityStepFor(product.UnitType);
+
+        await CartState.AddItem(product);
+
+        // Skip the second sync when AddItem alone produced the exact requested weight
+        // (no prior line and the requested weight equals the step).
+        if (existing > 0 || weight != step)
+        {
+            await CartState.UpdateQuantity(product.Id, existing + weight);
+        }
+
+        CloseWeightModal();
+    }
+
     private async Task LoadProducts()
     {
         try
@@ -370,6 +429,17 @@ public partial class Storefront : IDisposable
             _ => "🛒"
         };
     }
+
+    // Cart quantity editing (issue #263, task 3.1): the stepper's Max already clamps to
+    // available stock (line Stock, captured from the product at add time); UpdateQuantity
+    // in StorefrontCartState removes the line when the quantity reaches zero.
+    private Task HandleCartQuantityChanged(ArggonStores.Shared.Cart.CartItem item, decimal quantity)
+        => CartState.UpdateQuantity(item.ProductId, quantity);
+
+    // Cap = the line's captured stock. Zero/unknown stock (e.g. server-restored lines
+    // before this field is carried end-to-end) does not cap — overselling stays gated
+    // server-side (see StorefrontCartState.UpdateQuantity).
+    private static decimal GetCartLineMax(ArggonStores.Shared.Cart.CartItem item) => item.Stock > 0 ? item.Stock : decimal.MaxValue;
 
     private void HandleCheckout()
     {

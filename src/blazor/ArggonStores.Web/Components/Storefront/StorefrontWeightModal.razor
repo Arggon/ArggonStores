@@ -1,0 +1,146 @@
+@namespace ArggonStores.Web.Components.Storefront
+
+@* Storefront weight-entry modal (issue #263, task 2.1). Deliberately NOT the POS
+   PosAddItemModalLayout: that layout is typed to POS ProductDto and hardcodes POS copy.
+   This modal keeps the Cart Arc visual language of Storefront.razor (hand-rolled
+   fixed inset-0 z-50 overlay with backdrop blur), consumes the shared
+   StorefrontProductDto, and delegates the number entry to the shared QuantityStepper. *@
+
+@if (Show && Product != null)
+{
+    var unitLabel = GetUnitLabel(Product.UnitType);
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
+         tabindex="-1"
+         @onkeydown="HandleKeyDown"
+         @onclick="HandleBackdropClick">
+        <div data-testid="storefront-weight-modal"
+             class="w-full max-w-md rounded-3xl bg-surface-container-lowest p-6 shadow-[0_12px_40px_rgba(26,111,255,0.12)]"
+             @onclick:stopPropagation>
+            <div class="mb-4 flex items-start justify-between gap-3">
+                <div>
+                    <h2 class="text-lg font-bold font-headline text-on-surface">@Product.Name</h2>
+                    <p class="text-sm font-semibold font-headline text-primary">
+                        @FormatMoney(Product.Price)/@unitLabel
+                    </p>
+                </div>
+                <button type="button" data-testid="storefront-weight-modal-close" @onclick="HandleCancel" aria-label="Cerrar"
+                        class="flex h-9 w-9 items-center justify-center rounded-full text-on-surface-variant transition-colors duration-200 hover:bg-surface-container-high hover:text-on-surface">
+                    <span class="material-symbols-outlined">close</span>
+                </button>
+            </div>
+
+            <p class="mb-2 text-sm text-on-surface-variant">Seleccionar cantidad (@unitLabel)</p>
+            <QuantityStepper Value="@_quantity"
+                             ValueChanged="HandleQuantityChanged"
+                             Step="0.1m"
+                             Min="0.1m"
+                             Max="@StepperMax"
+                             Unit="@unitLabel"
+                             InputId="storefront-weight-input" />
+            <p class="mt-2 text-center text-sm text-on-surface-variant">
+                Disponible: @FormatQuantity(MaxWeight, Product.UnitType)
+            </p>
+
+            <div class="mt-4 flex items-center justify-between rounded-2xl bg-surface px-4 py-3">
+                <span class="text-sm text-on-surface-variant">Subtotal estimado</span>
+                <span data-testid="storefront-weight-modal-subtotal" class="font-bold font-headline text-on-surface">
+                    @FormatMoney(EstimatedSubtotal)
+                </span>
+            </div>
+
+            @if (ValidationMessage is not null)
+            {
+                <p data-testid="storefront-weight-modal-error" class="mt-3 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">
+                    @ValidationMessage
+                </p>
+            }
+
+            <div class="mt-4 grid grid-cols-2 gap-3">
+                <button type="button" @onclick="HandleCancel"
+                        class="rounded-2xl border border-outline-variant px-4 py-3 text-sm font-medium text-on-surface-variant transition-colors duration-200 hover:bg-surface-container-low">
+                    Cancelar
+                </button>
+                <button type="button" data-testid="storefront-weight-modal-confirm" @onclick="Confirm" disabled="@(!CanConfirm)"
+                        class="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-3 text-sm font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(26,111,255,0.3)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+                        style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                    Confirmar
+                </button>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    [Parameter] public bool Show { get; set; }
+
+    [Parameter] public StorefrontProductDto? Product { get; set; }
+
+    /// <summary>Maximum addable weight: available stock minus in-cart weight (caller-computed).</summary>
+    [Parameter] public decimal MaxWeight { get; set; }
+
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    [Parameter] public EventCallback<decimal> OnConfirm { get; set; }
+
+    // Draft quantity; reset to the 0.1 minimum each time the modal opens or the
+    // product changes (same reset semantics as the POS WeightEntryModal).
+    private decimal _quantity;
+    private bool _wasShowing;
+    private Guid? _lastProductId;
+
+    private decimal EstimatedSubtotal => Product is null ? 0 : _quantity * Product.Price;
+
+    private bool CanConfirm => Product is not null && _quantity >= 0.1m && _quantity <= MaxWeight;
+
+    // Math.Clamp inside the stepper throws when min > max, so a fully-in-cart product
+    // (MaxWeight = 0) still gets a valid stepper range; Confirm stays gated on the real
+    // MaxWeight and the validation message explains the block.
+    private decimal StepperMax => Math.Max(MaxWeight, 0.1m);
+
+    // The stepper clamps typed values at Max, so this branch is defensive (it guards a
+    // direct Confirm call against racing a MaxWeight that shrank after render).
+    private string? ValidationMessage => _quantity > MaxWeight
+        ? $"Stock insuficiente. Disponible: {FormatQuantity(MaxWeight, Product?.UnitType ?? "Weight")}"
+        : null;
+
+    protected override void OnParametersSet()
+    {
+        var opening = Show && !_wasShowing;
+        var productChanged = Show && Product?.Id != _lastProductId;
+
+        if (opening || productChanged)
+        {
+            _quantity = Math.Min(0.1m, MaxWeight);
+            _lastProductId = Product?.Id;
+        }
+
+        _wasShowing = Show;
+    }
+
+    private void HandleQuantityChanged(decimal value)
+    {
+        _quantity = value;
+    }
+
+    public async Task Confirm()
+    {
+        if (!CanConfirm)
+        {
+            return;
+        }
+
+        await OnConfirm.InvokeAsync(_quantity);
+    }
+
+    private async Task HandleCancel() => await OnCancel.InvokeAsync();
+
+    private void HandleBackdropClick() => OnCancel.InvokeAsync();
+
+    private void HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            OnCancel.InvokeAsync();
+        }
+    }
+}
