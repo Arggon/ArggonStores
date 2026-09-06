@@ -11,8 +11,15 @@ public class CartItem
     public string UnitType { get; set; } = UnitTypeUnit;
     public decimal UnitPrice { get; set; }
     public decimal TaxRate { get; set; }
-    public int Quantity { get; set; }
+    public decimal Quantity { get; set; }
     public decimal? Weight { get; set; }
     public decimal LineTotal { get; set; }
     public decimal Stock { get; set; }
+
+    /// <summary>
+    /// Quantity step for a given unit type: weight-based products step in 0.5 increments,
+    /// unit-based products in whole units.
+    /// </summary>
+    public static decimal QuantityStepFor(string? unitType) =>
+        unitType == UnitTypeWeight ? 0.5m : 1m;
 }
