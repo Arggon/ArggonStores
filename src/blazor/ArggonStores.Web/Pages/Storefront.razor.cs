@@ -436,6 +436,9 @@ public partial class Storefront : IDisposable
     private Task HandleCartQuantityChanged(ArggonStores.Shared.Cart.CartItem item, decimal quantity)
         => CartState.UpdateQuantity(item.ProductId, quantity);
 
+    private Task HandleRemoveCartItem(ArggonStores.Shared.Cart.CartItem item)
+        => CartState.RemoveItem(item.ProductId);
+
     // Cap = the line's captured stock. Zero/unknown stock (e.g. server-restored lines
     // before this field is carried end-to-end) does not cap — overselling stays gated
     // server-side (see StorefrontCartState.UpdateQuantity).

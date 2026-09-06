@@ -180,6 +180,13 @@ else
                                                          InputId="@($"cart-qty-{item.ProductId}")" />
                                     </div>
                                     <span class="font-semibold font-headline text-on-surface">@FormatMoney(item.UnitPrice * item.Quantity * (1 + item.TaxRate))</span>
+                                    <button type="button"
+                                            @onclick="@(e => HandleRemoveCartItem(item))"
+                                            aria-label="@($"Eliminar {item.ProductName}")"
+                                            data-testid="cart-remove-@item.ProductId"
+                                            class="w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-error/10 hover:text-error transition-all active:scale-90">
+                                        <span class="material-symbols-outlined">delete</span>
+                                    </button>
                                 </div>
                             }
                         </div>
