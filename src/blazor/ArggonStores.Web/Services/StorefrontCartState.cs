@@ -480,7 +480,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             Code: insufficientStock ? "insufficient-stock" : "cart-sync-failed",
             DisplayMessage: insufficientStock
                 ? available is > 0
-                    ? $"No hay suficiente stock disponible: solo quedan {available} unidades."
+                    ? $"No hay suficiente stock disponible: solo quedan {Formatting.FormatQuantityValue(available.Value)} unidades."
                     : "No hay suficiente stock disponible para este producto."
                 : "No se pudo guardar el carrito. Vuelve a intentarlo.",
             ServerQuantity: available is > 0 ? available : null);
