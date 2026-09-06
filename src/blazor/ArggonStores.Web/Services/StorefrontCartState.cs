@@ -146,7 +146,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                                 UnitType = item.UnitType ?? CartItem.UnitTypeUnit,
                                 UnitPrice = item.UnitPrice ?? 0,
                                 TaxRate = item.TaxRate ?? 0,
-                                Quantity = item.Quantity
+                                Quantity = item.Quantity,
+                                Stock = item.Stock ?? 0
                             });
                         }
                         NotifyStateChanged();
@@ -432,7 +433,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         if (_pendingMutationKind == CartMutationKind.Add)
         {
             resolved = MergeServerCartWithLocalItems(
-                MapServerCartItems(refreshed), MutableItems,
+                await MapServerCartItemsAsync(refreshed), MutableItems,
                 _pendingAddProductId, _pendingAddQuantityDelta);
         }
         else
@@ -456,7 +457,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             // retry upsert invalidated the cart cache, so this read reaches the API).
             // Fall back to the pre-retry snapshot if the fresh read fails.
             var adopted = await TryReadServerCartAsync() ?? refreshed;
-            ReplaceItems(MapServerCartItems(adopted));
+            ReplaceItems(await MapServerCartItemsAsync(adopted));
             _currentCartId = adopted.Id;
             SchedulePersist();
         }
@@ -497,18 +498,52 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     }
 
     // Maps server cart lines into local cart items. The server DTO carries no unit type
-    // (a POS-side display concern), so server-originated lines default to Unit.
-    private static List<CartItem> MapServerCartItems(PublicCartDto cart) =>
-        cart.Items.Select(i => new CartItem
+    // (a POS-side display concern), so the unit type is resolved client-side per line:
+    // first from the line already in the local cart for that product (no extra lookups),
+    // then from the storefront catalog (issue #263), falling back to Unit when the
+    // product is unknown (not in the catalog / lookup unavailable).
+    private async Task<List<CartItem>> MapServerCartItemsAsync(PublicCartDto cart)
+    {
+        var items = new List<CartItem>(cart.Items.Count);
+        foreach (var i in cart.Items)
         {
-            ProductId = i.ProductId,
-            ProductName = i.ProductName,
-            Barcode = i.Barcode,
-            UnitPrice = i.UnitPrice,
-            TaxRate = i.TaxRate,
-            UnitType = CartItem.UnitTypeUnit,
-            Quantity = i.Quantity
-        }).ToList();
+            items.Add(new CartItem
+            {
+                ProductId = i.ProductId,
+                ProductName = i.ProductName,
+                Barcode = i.Barcode,
+                UnitPrice = i.UnitPrice,
+                TaxRate = i.TaxRate,
+                UnitType = await ResolveUnitTypeAsync(i.ProductId),
+                Quantity = i.Quantity
+            });
+        }
+
+        return items;
+    }
+
+    // Resolves a product's unit type without disturbing the cart: the local line (when
+    // present) is authoritative; otherwise the storefront product lookup answers, and any
+    // failure (product removed, API error) falls back to Unit so mapping never throws.
+    private async Task<string> ResolveUnitTypeAsync(Guid productId)
+    {
+        var local = MutableItems.FirstOrDefault(x => x.ProductId == productId);
+        if (local is not null)
+            return local.UnitType;
+
+        try
+        {
+            var result = await _storefrontService.GetStorefrontProductAsync(productId);
+            if (result?.Data is { } product && !string.IsNullOrEmpty(product.UnitType))
+                return product.UnitType;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not resolve unit type for product {ProductId}; defaulting to Unit.", productId);
+        }
+
+        return CartItem.UnitTypeUnit;
+    }
 
     // Pure merge used to re-apply an ADD intent on top of the refreshed server cart
     // (design D3, OpenSpec 241 task 2.2). Server lines are authoritative and kept as-is;
@@ -591,7 +626,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 UnitPrice = i.UnitPrice,
                 TaxRate = i.TaxRate,
                 UnitType = i.UnitType,
-                Quantity = i.Quantity
+                Quantity = i.Quantity,
+                Stock = i.Stock
             }).ToList()
         };
 
@@ -612,5 +648,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         public decimal? TaxRate { get; set; }
         public string? UnitType { get; set; }
         public decimal Quantity { get; set; }
+        public decimal? Stock { get; set; }
     }
 }

@@ -104,7 +104,7 @@ else
                                         <span class="text-xl font-bold font-headline text-primary">@FormatMoney(product.Price)/@GetUnitLabel(product.UnitType)</span>
                                         @if (product.InStock)
                                         {
-                                            <button type="button" data-testid="storefront-add-@product.Id" @onclick="() => CartState.AddItem(product)" @onclick:stopPropagation class="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-300 hover:scale-105" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                                            <button type="button" data-testid="storefront-add-@product.Id" @onclick="() => HandleAddClick(product)" @onclick:stopPropagation class="flex items-center gap-2 rounded-xl bg-primary px-4 py-2 text-sm font-semibold text-on-primary transition-transform duration-300 hover:scale-105" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
                                                 <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
                                                 Agregar
                                             </button>
@@ -166,11 +166,18 @@ else
 
                             @foreach (var item in CartState.Items)
                             {
-                                <div class="flex items-center gap-3">
+                                <div @key="item.ProductId" data-testid="cart-line-@item.ProductId" class="flex items-center gap-3">
                                     <span class="text-2xl">@GetProductEmoji(item)</span>
                                     <div class="flex-1 min-w-0">
                                         <p class="text-[0.9375rem] font-medium truncate">@item.ProductName</p>
-                                        <p class="text-xs text-on-surface-variant">x@(Formatting.FormatQuantity(item.Quantity, item.UnitType))</p>
+                                        <QuantityStepper Value="@item.Quantity"
+                                                         ValueChanged="@(q => HandleCartQuantityChanged(item, q))"
+                                                         Step="@(item.UnitType == Shared.Cart.CartItem.UnitTypeWeight ? 0.1m : 1m)"
+                                                         ButtonStep="@(item.UnitType == Shared.Cart.CartItem.UnitTypeWeight ? 0.5m : 1m)"
+                                                         Min="0"
+                                                         Max="@GetCartLineMax(item)"
+                                                         Unit="@GetUnitLabel(item.UnitType)"
+                                                         InputId="@($"cart-qty-{item.ProductId}")" />
                                     </div>
                                     <span class="font-semibold font-headline text-on-surface">@FormatMoney(item.UnitPrice * item.Quantity * (1 + item.TaxRate))</span>
                                 </div>
@@ -287,4 +294,10 @@ else
             </div>
         </div>
     </div>
+
+    <StorefrontWeightModal Show="@(weightModalProduct != null)"
+                           Product="@weightModalProduct"
+                           MaxWeight="@(weightModalProduct is null ? 0 : GetWeightMax(weightModalProduct))"
+                           OnConfirm="HandleWeightConfirmed"
+                           OnCancel="CloseWeightModal" />
 }

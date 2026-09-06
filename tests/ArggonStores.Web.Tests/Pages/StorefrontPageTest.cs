@@ -206,4 +206,103 @@ public class StorefrontPageTest : BunitContext
         var expectedSubtotal = p1.Price + p2.Price;
         Assert.Equal(expectedSubtotal, _cartState.Object.GetSubTotal());
     }
+
+    // Weight-branch tests (issue #263, task 2.3): Weight "Agregar" opens the modal
+    // instead of adding directly; confirming adds the entered weight.
+    [Fact]
+    public void WeightProductAdd_OpensModal_DoesNotAddDirectly()
+    {
+        var product = MakeProduct(name: "Manzanas", unitType: "Weight", availableStock: 5);
+        SetupProducts(product);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+
+        Assert.Contains("storefront-weight-modal", cut.Markup);
+        Assert.Contains("Disponible: 5 kg", cut.Markup);
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>()), Times.Never);
+    }
+
+    [Fact]
+    public void WeightProductModalConfirm_AddsEnteredWeight()
+    {
+        var product = MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
+        SetupProducts(product);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+        cut.Find("#storefront-weight-input").Change("1.5");
+        cut.Find("[data-testid='storefront-weight-modal-confirm']").Click();
+
+        cut.WaitForAssertion(() =>
+            _cartState.Verify(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Once));
+        cut.WaitForAssertion(() =>
+            _cartState.Verify(c => c.UpdateQuantity(product.Id, 1.5m), Times.Once));
+        cut.WaitForAssertion(() => Assert.DoesNotContain("storefront-weight-modal", cut.Markup));
+    }
+
+    [Fact]
+    public void WeightProductModalCancel_AddsNothing()
+    {
+        var product = MakeProduct(name: "Manzanas", unitType: "Weight", availableStock: 5);
+        SetupProducts(product);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+        cut.Find("#storefront-weight-input").Change("2");
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "Cancelar").Click();
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("storefront-weight-modal", cut.Markup));
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>()), Times.Never);
+        _cartState.Verify(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()), Times.Never);
+    }
+
+    // GetWeightMax must subtract in-cart weight: stock 5 with 2 kg already in the cart
+    // leaves 3 kg addable, and the modal's "Disponible:" line renders that value.
+    [Fact]
+    public void WeightProductModal_ShowsStockMinusInCartWeight()
+    {
+        var product = MakeProduct(name: "Manzanas", unitType: "Weight", availableStock: 5);
+        _trackedItems.Add(new CartItem
+        {
+            ProductId = product.Id,
+            ProductName = product.Name,
+            UnitPrice = product.Price,
+            TaxRate = product.TaxRate,
+            Quantity = 2.0m,
+            UnitType = product.UnitType,
+        });
+        SetupProducts(product);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+
+        Assert.Contains("storefront-weight-modal", cut.Markup);
+        Assert.Contains("Disponible: 3 kg", cut.Markup);
+    }
+
+    // Unit (non-Weight) products keep the one-click add: exactly one AddItem and no modal.
+    [Fact]
+    public void UnitProductAdd_CallsAddItemOnce_NeverOpensModal()
+    {
+        var product = MakeProduct(name: "Pan", unitType: "Unit");
+        SetupProducts(product);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Pan", cut.Markup));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+
+        cut.WaitForAssertion(() =>
+            _cartState.Verify(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Once));
+        Assert.DoesNotContain("Seleccionar cantidad", cut.Markup);
+    }
 }
