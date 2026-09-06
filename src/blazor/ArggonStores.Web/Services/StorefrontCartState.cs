@@ -16,6 +16,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     private string _subdomain = string.Empty;
     private Guid? _currentCartId;
     private const string StorageKeyPrefix = "storefront_cart_";
+    private const string CartSyncFailedMessage = "No pudimos guardar tu carrito. Inténtalo de nuevo.";
 
     // Idempotency marker (design D4, OpenSpec 227): subdomain whose storage this instance
     // has already loaded. Null until an initialization completes a storage read for a
@@ -413,7 +414,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 // remove-and-sync-errors). LogWarning above stays.
                 _cartError = new CartLineError(
                     Code: "cart-sync-failed",
-                    DisplayMessage: "No pudimos guardar tu carrito. Inténtalo de nuevo.",
+                    DisplayMessage: CartSyncFailedMessage,
                     ServerQuantity: null);
             }
 
@@ -457,20 +458,25 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             ? _pendingAddProductId
             : _pendingUpdateProductId;
 
-        if (productId is not { } id || !MutableItems.Any(i => i.ProductId == id))
+        var line = MutableItems.FirstOrDefault(i => i.ProductId == productId);
+        if (line is null)
         {
             _cartError = new CartLineError(
                 Code: "cart-sync-failed",
-                DisplayMessage: "No pudimos guardar tu carrito. Inténtalo de nuevo.",
+                DisplayMessage: CartSyncFailedMessage,
                 ServerQuantity: null);
             return;
         }
 
-        var insufficientStock = ex.Message.Contains("Insufficient stock", StringComparison.OrdinalIgnoreCase);
-        var available = insufficientStock
-            ? MutableItems.FirstOrDefault(i => i.ProductId == id)?.Stock
-            : null;
-        _lineErrors[id] = new CartLineError(
+        // The API returns stock rejections as a bare-string body ("Insufficient stock
+        // for {name}."), which ApiException.GetMessage collapses to the HTTP reason
+        // phrase — so the description only survives in ResponseBody. Match both to
+        // keep the insufficient-stock classification alive in production (Refit-style
+        // Message-only checks silently degraded to cart-sync-failed).
+        var errorText = $"{ex.Message} {(ex as ApiException)?.ResponseBody}";
+        var insufficientStock = errorText.Contains("Insufficient stock", StringComparison.OrdinalIgnoreCase);
+        var available = insufficientStock ? (decimal?)line.Stock : null;
+        _lineErrors[line.ProductId] = new CartLineError(
             Code: insufficientStock ? "insufficient-stock" : "cart-sync-failed",
             DisplayMessage: insufficientStock
                 ? available is > 0

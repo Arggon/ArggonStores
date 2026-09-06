@@ -1631,6 +1631,32 @@ public class StorefrontCartStateTest : IDisposable
         "Insufficient stock for Test Product.",
         "Insufficient stock for Test Product.");
 
+    // Production shape: the API writes the validation description as a bare-string
+    // body, so ApiException.Message collapses to the HTTP reason phrase and only
+    // ResponseBody carries "Insufficient stock".
+    private static ApiException StockRejectionBodyOnlyError() => new(
+        (int)System.Net.HttpStatusCode.BadRequest,
+        "\"Insufficient stock for Test Product.\"",
+        "Bad Request");
+
+    [Fact]
+    public async Task SyncFailure_StockRejectionInResponseBodyOnly_ClassifiesInsufficientStock()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionBodyOnlyError());
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal("insufficient-stock", error.Code);
+        Assert.Equal(5, error.ServerQuantity);
+        Assert.Contains("5", error.DisplayMessage);
+    }
+
     // Spec: "Server sync rejections surface as per-line feedback" — a non-409 rejection
     // of a line mutation populates the error map for the affected line only, while the
     // pre-existing LogWarning observability (cart-persistence-error-observability) stays.
