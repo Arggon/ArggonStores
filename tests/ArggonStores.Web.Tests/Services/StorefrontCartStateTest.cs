@@ -1729,4 +1729,63 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Empty(_cart.LineErrors);
         Assert.DoesNotContain(_cart.Items, i => i.ProductId == productId);
     }
+
+    // Spec: "Generic sync failure" — a non-409 sync failure with no attributable pending
+    // line (a bare sync here) surfaces as a cart-level error, not a per-line one.
+    [Fact]
+    public async Task SyncFailure_WithoutApplicableProduct_SetsCartLevelError()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+        Assert.Null(_cart.CartError);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionError());
+
+        await _cart.SyncCartWithServer();
+
+        Assert.Empty(_cart.LineErrors);
+        Assert.NotNull(_cart.CartError);
+        Assert.Equal("cart-sync-failed", _cart.CartError!.Code);
+        Assert.Equal("No pudimos guardar tu carrito. Inténtalo de nuevo.", _cart.CartError.DisplayMessage);
+    }
+
+    // Spec: "Generic sync failure" — a successful retry clears the cart-level error.
+    [Fact]
+    public async Task SyncFailure_SuccessfulRetry_ClearsCartLevelError()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionError());
+        await _cart.SyncCartWithServer();
+        Assert.NotNull(_cart.CartError);
+
+        EnqueueUpsertSuccess(new PublicCartDto { Id = Guid.NewGuid() });
+        await _cart.SyncCartWithServer();
+
+        Assert.Null(_cart.CartError);
+    }
+
+    // Spec: "Generic sync failure" — an empty-cart delete failure with no line to
+    // attribute also surfaces at cart level, and a successful retry clears it.
+    [Fact]
+    public async Task EmptyCartDeleteFailure_SetsCartLevelError_SuccessfulRetryClears()
+    {
+        var productId = Guid.NewGuid();
+        _mockStorefrontService
+            .Setup(s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new Exception("network down"));
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+        await _cart.RemoveItem(productId); // empty cart; the delete fails with no line to attribute
+        Assert.NotNull(_cart.CartError);
+        Assert.Equal("cart-sync-failed", _cart.CartError!.Code);
+
+        _mockStorefrontService
+            .Setup(s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        await _cart.SyncCartWithServer();
+        Assert.Null(_cart.CartError);
+    }
 }

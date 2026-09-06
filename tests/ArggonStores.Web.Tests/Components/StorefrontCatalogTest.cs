@@ -22,6 +22,10 @@ public class StorefrontCatalogTest : BunitContext
             .Returns(new List<CartItem>());
 
         _cartState
+            .Setup(s => s.LineErrors)
+            .Returns(new Dictionary<Guid, CartLineError>());
+
+        _cartState
             .Setup(s => s.GetSubTotal())
             .Returns(0m);
 

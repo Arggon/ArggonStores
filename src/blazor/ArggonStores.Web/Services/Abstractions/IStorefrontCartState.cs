@@ -13,6 +13,14 @@ public interface IStorefrontCartState
     /// clear on a successful sync, a quantity change, or removal of the line.
     /// </summary>
     IReadOnlyDictionary<Guid, CartLineError> LineErrors { get; }
+    /// <summary>
+    /// Cart-level sync failure that no single line is attributable to (OpenSpec
+    /// add-storefront-cart-line-remove-and-sync-errors, "Generic sync failure"): set
+    /// when a sync fails without a pending Add/Update product (bare sync, remove/clear,
+    /// empty-cart delete). Clears on a successful sync, subdomain re-initialization,
+    /// or a successful retry.
+    /// </summary>
+    CartLineError? CartError { get; }
     event Action? OnChange;
     void SetSubdomain(string subdomain);
     Task InitializeAsync();

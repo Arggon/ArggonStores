@@ -100,7 +100,11 @@ public partial class Storefront : IDisposable
 
     protected override void OnInitialized()
     {
-        CartState.OnChange += StateHasChanged;
+        // Seed the live-region baselines with the state as of the first render, so the
+        // first OnChange can diff against it (e.g. a removal from 1 → 0 lines).
+        lastSeenItemCount = CartState.Items.Count;
+        lastSeenLineErrors = new Dictionary<Guid, CartLineError>(CartState.LineErrors);
+        CartState.OnChange += HandleCartStateChanged;
         CustomerSession.OnChange += OnCustomerSessionChanged;
     }
 
@@ -439,6 +443,58 @@ public partial class Storefront : IDisposable
     private Task HandleRemoveCartItem(ArggonStores.Shared.Cart.CartItem item)
         => CartState.RemoveItem(item.ProductId);
 
+    // Per-line error banner (task 3.1): "Ajustar a cantidad disponible" applies the
+    // server-known quantity (the state falls back to the local stock) and clears the
+    // error; "Eliminar artículo" delegates to the ordinary remove path.
+    private Task HandleAdjustLineError(Guid productId)
+        => CartState.ApplyServerQuantity(productId);
+
+    // The adjust action only makes sense when a quantity is known: either the server
+    // reported one, or the insufficient-stock fallback resolved to the line's locally
+    // captured stock (non-zero). Without a known quantity the action would no-op.
+    private static bool CanAdjustLineError(CartLineError error)
+        => error.ServerQuantity is not null;
+
+    // Cart-level error banner ("Generic sync failure"): "Reintentar" re-runs the
+    // public gated sync; a successful sync clears CartError inside the state, so no
+    // extra clearing logic belongs here.
+    private Task HandleCartRetrySync()
+        => CartState.SyncCartWithServer();
+
+    // Cart live region (task 3.2): messages live outside the line collection with a
+    // stable key, always rendered (empty on first render). This handler fills them
+    // from state transitions before rerendering: line errors announce assertively
+    // (role="alert"), removals/quantity updates politely (role="status").
+    private string liveStatusMessage = string.Empty;
+    private string liveAlertMessage = string.Empty;
+    private int lastSeenItemCount;
+    private Dictionary<Guid, CartLineError> lastSeenLineErrors = new();
+
+    private void HandleCartStateChanged()
+    {
+        var errors = new Dictionary<Guid, CartLineError>(CartState.LineErrors);
+
+        var announcedError = errors.Count > lastSeenLineErrors.Count
+            ? errors.FirstOrDefault(e => !lastSeenLineErrors.ContainsKey(e.Key)).Value
+            : null;
+        liveAlertMessage = announcedError?.DisplayMessage ?? string.Empty;
+
+        var itemCount = CartState.Items.Count;
+        liveStatusMessage = itemCount switch
+        {
+            var n when n < lastSeenItemCount => "Artículo eliminado del carrito.",
+            var n when n > lastSeenItemCount => "Producto agregado al carrito.",
+            _ => "Cantidad actualizada."
+        };
+
+        lastSeenItemCount = itemCount;
+        lastSeenLineErrors = errors;
+
+        // Deferred: OnChange can fire synchronously from within an event handler /
+        // mutation already in progress, and a nested StateHasChanged there throws.
+        _ = InvokeAsync(StateHasChanged);
+    }
+
     // Cap = the line's captured stock. Zero/unknown stock (e.g. server-restored lines
     // before this field is carried end-to-end) does not cap — overselling stays gated
     // server-side (see StorefrontCartState.UpdateQuantity).
@@ -598,7 +654,7 @@ public partial class Storefront : IDisposable
 
     public void Dispose()
     {
-        CartState.OnChange -= StateHasChanged;
+        CartState.OnChange -= HandleCartStateChanged;
         CustomerSession.OnChange -= OnCustomerSessionChanged;
         searchTimer?.Dispose();
     }

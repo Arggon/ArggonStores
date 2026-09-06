@@ -26,6 +26,7 @@ public class StorefrontCustomerSessionTest : BunitContext
     public StorefrontCustomerSessionTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
+        _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
 
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
