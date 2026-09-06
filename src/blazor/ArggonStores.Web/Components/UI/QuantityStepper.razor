@@ -5,7 +5,7 @@
 <div @attributes="AdditionalAttributes" class="flex items-center bg-surface-container rounded-xl p-1 w-full max-w-[240px] mx-auto">
     <button type="button"
             @onclick="Decrement"
-            disabled="@(Value <= Min)"
+            disabled="@(_value <= Min)"
             aria-label="Decrement"
             class="w-12 h-12 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
         <span class="material-symbols-outlined">remove</span>
@@ -30,7 +30,7 @@
     </div>
     <button type="button"
             @onclick="Increment"
-            disabled="@(Value >= Max)"
+            disabled="@(_value >= Max)"
             aria-label="Increment"
             class="w-12 h-12 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
         <span class="material-symbols-outlined">add</span>
@@ -54,12 +54,20 @@
     [Parameter] public string? InputId { get; set; }
     [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 
+    /// <summary>
+    /// Last committed quantity. Kept internally (never mutating the <see cref="Value"/>
+    /// parameter — a Blazor anti-pattern) and resynced from the parameter on each render.
+    /// Bounds checks and arithmetic use this so button disabled states stay correct even
+    /// before the parent re-renders.
+    /// </summary>
+    private decimal _value;
     /// <summary>Raw text shown in the input; kept as typed while editing so typing is not reformatted.</summary>
     private string _displayText = "";
     private bool _isEditing;
 
     protected override void OnParametersSet()
     {
+        _value = Value;
         // Only resync the displayed text from the parameter when the user is not
         // mid-edit; otherwise typing would be reformatted under their fingers.
         if (!_isEditing)
@@ -79,26 +87,26 @@
 
     private async Task Increment()
     {
-        await SetValueAsync(Clamp(Value + EffectiveButtonStep));
+        await SetValueAsync(Clamp(_value + EffectiveButtonStep));
     }
 
     private async Task Decrement()
     {
-        await SetValueAsync(Clamp(Value - EffectiveButtonStep));
+        await SetValueAsync(Clamp(_value - EffectiveButtonStep));
     }
 
     private async Task SetValueAsync(decimal newValue)
     {
         _isEditing = false;
 
-        if (newValue == Value)
+        if (newValue == _value)
         {
             // Already at a bound (or unchanged): normalize display, no event.
-            _displayText = Format(Value);
+            _displayText = Format(_value);
             return;
         }
 
-        Value = newValue;
+        _value = newValue;
         _displayText = Format(newValue);
         await ValueChanged.InvokeAsync(newValue);
     }
@@ -137,7 +145,7 @@
         if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
         {
             // Invalid/empty input: revert display, do not raise ValueChanged.
-            _displayText = Format(Value);
+            _displayText = Format(_value);
             return;
         }
 

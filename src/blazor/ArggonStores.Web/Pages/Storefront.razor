@@ -166,7 +166,7 @@ else
 
                             @foreach (var item in CartState.Items)
                             {
-                                <div data-testid="cart-line-@item.ProductId" class="flex items-center gap-3">
+                                <div @key="item.ProductId" data-testid="cart-line-@item.ProductId" class="flex items-center gap-3">
                                     <span class="text-2xl">@GetProductEmoji(item)</span>
                                     <div class="flex-1 min-w-0">
                                         <p class="text-[0.9375rem] font-medium truncate">@item.ProductName</p>
