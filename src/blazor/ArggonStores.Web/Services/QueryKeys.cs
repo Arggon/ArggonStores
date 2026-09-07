@@ -88,6 +88,9 @@ public static class QueryKeys
     public static string StorefrontProducts(object? parameters = null)
         => parameters != null ? $"storefront:products:{SerializeParams(parameters)}" : "storefront:products";
 
+    public static string StorefrontCategories(string? subdomain = null)
+        => subdomain != null ? $"storefront:categories:{subdomain}" : "storefront:categories";
+
     public static string StorefrontProduct(Guid id) => $"storefront:product:{id}";
 
     public static string Cart(Guid cartId) => $"cart:{cartId}";

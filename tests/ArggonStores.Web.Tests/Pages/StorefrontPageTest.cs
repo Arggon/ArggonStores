@@ -91,7 +91,7 @@ public class StorefrontPageTest : BunitContext
     private void SetupProducts(params StorefrontProductDto[] products)
     {
         _storefrontService
-            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
                 new PaginatedResponse<StorefrontProductDto>
                 {
