@@ -304,6 +304,11 @@ h1, h2, h3, .font-headline {
   body::before {
     animation: none;
   }
+
+  /* Focus-triggered scrolls must be instant when motion is reduced */
+  html {
+    scroll-behavior: auto;
+  }
 }
 
 /* Shadow scale system */

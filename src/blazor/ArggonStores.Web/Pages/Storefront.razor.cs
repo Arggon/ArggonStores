@@ -59,6 +59,8 @@ public partial class Storefront : IDisposable
     // Checkout detail form is revealed by "Finalizar Compra" (task 2.2); pre-fill happens
     // when the customer session is authenticated.
     private bool showCheckoutForm = false;
+    private ElementReference checkoutCustomerNameInput;
+    private bool pendingCheckoutFocus;
 
     /// <summary>
     /// Order-local, mutable checkout form state. Edits here NEVER write back to the
@@ -586,11 +588,26 @@ public partial class Storefront : IDisposable
     private void HandleCheckout()
     {
         showCheckoutForm = true;
+        // The checkout form (and its first input) is not in the DOM yet,
+        // so defer focusing to OnAfterRenderAsync via a pending flag.
+        pendingCheckoutFocus = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (pendingCheckoutFocus)
+        {
+            // Reset before awaiting so a re-render during focus doesn't double-invoke.
+            pendingCheckoutFocus = false;
+            await checkoutCustomerNameInput.FocusAsync();
+        }
     }
 
     private void CancelCheckout()
     {
         showCheckoutForm = false;
+        // Clear any deferred focus so a later render doesn't try to focus the removed input.
+        pendingCheckoutFocus = false;
     }
 
     private void HandleFulfillmentChange(ChangeEventArgs e)
