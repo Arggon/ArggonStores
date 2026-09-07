@@ -13,6 +13,7 @@ public sealed class ToastService : IToastService
 {
     private readonly TimeProvider _timeProvider;
     private ITimer? _dismissTimer;
+    private long _sequence;
 
     public ToastMessage? Current { get; private set; }
 
@@ -25,7 +26,7 @@ public sealed class ToastService : IToastService
 
     public void Show(string message, ToastType type = ToastType.Info, int durationMs = 3000)
     {
-        Current = new ToastMessage(message, type, durationMs);
+        Current = new ToastMessage(message, type, durationMs, Interlocked.Increment(ref _sequence));
         RestartDismissTimer(durationMs);
         OnChange?.Invoke();
     }

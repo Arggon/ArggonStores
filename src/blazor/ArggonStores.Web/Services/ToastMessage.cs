@@ -16,4 +16,6 @@ public enum ToastType
 /// <param name="Message">Buyer-facing text (e.g. "Producto agregado al carrito").</param>
 /// <param name="Type">Visual severity.</param>
 /// <param name="DurationMs">Time before the toast auto-dismisses.</param>
-public sealed record ToastMessage(string Message, ToastType Type, int DurationMs);
+/// <param name="Sequence">Monotonic instance id assigned by <c>ToastService.Show</c>;
+/// lets the host distinguish a closing stale instance from a freshly shown one.</param>
+public sealed record ToastMessage(string Message, ToastType Type, int DurationMs, long Sequence);
