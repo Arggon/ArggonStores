@@ -74,9 +74,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     public Guid? CurrentCartId => _currentCartId;
 
     /// <summary>
-    /// Clears the server cart identity. Kept only for the legacy-race documentation test
-    /// (StorefrontCatalogClearCartTest.OldFireAndForgetPattern_*); it has had no production
-    /// callers since OpenSpec 241 task 3.1 and is a candidate for removal in a hygiene pass.
+    /// Clears the server cart identity. It has had no production callers since OpenSpec
+    /// 241 task 3.1 and is a candidate for removal in a hygiene pass.
     /// </summary>
     // Not gated: a bare reference write with no awaits, only ever called externally (void
     // signature — the mutation gate is async-only and non-reentrant, so blocking on it here
@@ -105,8 +104,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     private string StorageKey => $"{StorageKeyPrefix}{_subdomain}";
 
     // Idempotent per storage key (design D4, OpenSpec 227): the storefront page
-    // (Storefront.razor.cs) and the catalog (StorefrontCatalog.razor.cs) both run
-    // SetSubdomain + InitializeAsync on the same scoped instance, so a re-invocation for
+    // (Storefront.razor.cs) runs SetSubdomain + InitializeAsync, and a re-invocation for
     // the active key is a no-op instead of re-appending the stored lines (spec: "Two
     // components initialize the same cart instance"). A subdomain change invalidates the
     // marker and forces a fresh load, which replaces in-memory contents so lines of the

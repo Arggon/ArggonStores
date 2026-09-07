@@ -1,0 +1,24 @@
+<article data-testid="storefront-product-@Product.Id" class="group cursor-pointer rounded-[1.75rem] bg-surface-container-lowest p-8 shadow-[0_4px_24px_rgba(26,111,255,0.08)] transition-all duration-400 hover:-translate-y-1 hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)]" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+    <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/5 text-4xl">
+        @GetProductEmoji(Product)
+    </div>
+    <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
+    <p class="text-sm text-on-surface-variant">@(Product.Description ?? "Disponible")</p>
+    <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <span class="text-xl font-bold font-headline text-primary">@FormatMoney(Product.Price)/@GetUnitLabel(Product.UnitType)</span>
+        @if (Product.InStock)
+        {
+            <Button Variant="primary" class="w-full sm:w-auto" data-testid="@($"storefront-add-{Product.Id}")" OnClick="() => OnAddToCart.InvokeAsync(Product)">
+                <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
+                Agregar
+            </Button>
+        }
+        else
+        {
+            <span class="flex items-center gap-2 rounded-xl bg-surface-container-high px-4 py-2 text-sm font-semibold text-on-surface-variant">
+                <span class="material-symbols-outlined" style="font-size: 1rem;">block</span>
+                Agotado
+            </span>
+        }
+    </div>
+</article>

@@ -1,6 +1,6 @@
 @namespace ArggonStores.Web.Components.UI
 
-<button type="@Type" class="@GetClasses()" disabled="@(Disabled || Loading)" @onclick="OnClickCallback" @attributes="AdditionalAttributes">
+<button type="@Type" class="@GetClasses()" disabled="@(Disabled || Loading)" @onclick="OnClickCallback" @attributes="GetSplatAttributes()">
     <span class="@(Loading ? "opacity-0" : "opacity-100") transition-opacity duration-200 inline-flex items-center justify-center">
         @ChildContent
     </span>
@@ -28,6 +28,25 @@
         {
             await OnClick.InvokeAsync(e);
         }
+    }
+
+    private Dictionary<string, object> GetSplatAttributes()
+    {
+        // `class` is already merged into GetClasses(); splatting it again would
+        // override the computed classes (last duplicate attribute wins in Blazor).
+        if (AdditionalAttributes is not { Count: > 0 })
+        {
+            return AdditionalAttributes ?? new Dictionary<string, object>();
+        }
+
+        if (AdditionalAttributes.Count == 1 && !AdditionalAttributes.ContainsKey("class"))
+        {
+            return AdditionalAttributes;
+        }
+
+        var attributes = new Dictionary<string, object>(AdditionalAttributes);
+        attributes.Remove("class");
+        return attributes;
     }
 
     private string GetClasses()

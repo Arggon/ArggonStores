@@ -264,9 +264,9 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Empty(_cart.Items);
     }
 
-    // Spec: "Two components initialize the same cart instance" — Storefront.razor.cs and
-    // StorefrontCatalog.razor.cs both run SetSubdomain + InitializeAsync on the same
-    // scoped instance; the second call must skip re-reading instead of re-appending the
+    // Spec: "Two components initialize the same cart instance" — two consumers of the same
+    // scoped instance both run SetSubdomain + InitializeAsync (Storefront.razor.cs:100-101
+    // pattern); the second call must skip re-reading instead of re-appending the
     // stored lines (design D4). Regression test for the duplicate-line defect.
     [Fact]
     public async Task InitializeAsync_Twice_LinesNotDuplicated()
@@ -283,7 +283,7 @@ public class StorefrontCartStateTest : IDisposable
         _cart.OnChange += () => notifications++;
 
         await _cart.InitializeAsync(); // Storefront.razor.cs:100-101
-        await _cart.InitializeAsync(); // StorefrontCatalog.razor.cs:47-48
+        await _cart.InitializeAsync(); // second consumer of the same scoped instance
 
         Assert.Equal(2, _cart.Items.Count);
         var lineA = _cart.Items.Single(i => i.ProductId == productA);
