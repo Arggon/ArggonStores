@@ -439,7 +439,9 @@ public partial class Storefront : IDisposable
 
     private void HandleToastClose()
     {
-        if (ToastService.Current?.Sequence == toastSequence)
+        // Staleness policy lives in the service: only dismiss if this instance is
+        // still the current toast (a new Show may have replaced it mid-animation).
+        if (ToastService.Current is { } toast && ToastService.IsCurrent(toast))
         {
             ToastService.Dismiss();
         }

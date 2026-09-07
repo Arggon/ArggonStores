@@ -356,10 +356,12 @@ else
        restart the entrance animation (design D5 replacement). *@
     @if (ToastService.Current is { } currentToast)
     {
-        <Toast @key="toastSequence"
-               Message="@currentToast.Message"
-               Type="@currentToast.Type.ToString().ToLowerInvariant()"
-               Duration="0"
-               OnClose="HandleToastClose" />
+        <div data-testid="toast-host">
+            <Toast @key="toastSequence"
+                   Message="@currentToast.Message"
+                   Type="@currentToast.Type.ToString().ToLowerInvariant()"
+                   Duration="0"
+                   OnClose="HandleToastClose" />
+        </div>
     }
 }

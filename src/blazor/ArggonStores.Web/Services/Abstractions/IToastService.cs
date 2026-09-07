@@ -6,6 +6,17 @@ namespace ArggonStores.Web.Services.Abstractions;
 /// it only holds the current toast message and raises <see cref="OnChange"/>; a
 /// single toast host renders it with the existing <c>Toast.razor</c> component.
 /// </summary>
+/// <remarks>
+/// <para>
+/// <see cref="OnChange"/> may be raised from a thread-pool thread (the
+/// auto-dismiss timer), not from the Blazor synchronization context: subscribers
+/// must marshal UI updates (e.g. <c>InvokeAsync(StateHasChanged)</c>).
+/// </para>
+/// <para>
+/// The service is app-global and designed for Blazor WebAssembly. Do not register
+/// it as a singleton in Blazor Server — circuits would share toast state.
+/// </para>
+/// </remarks>
 public interface IToastService
 {
     /// <summary>The currently visible toast, or null when nothing is shown.</summary>
@@ -15,9 +26,18 @@ public interface IToastService
     /// <summary>
     /// Shows a toast, replacing any currently visible one (single-active-toast
     /// policy, design D5), and schedules its auto-dismiss after
-    /// <paramref name="durationMs"/>.
+    /// <paramref name="durationMs"/>. A <paramref name="durationMs"/> of zero or
+    /// less means the toast is persistent: it stays visible until dismissed
+    /// manually via <see cref="Dismiss"/>.
     /// </summary>
     void Show(string message, ToastType type = ToastType.Info, int durationMs = 3000);
     /// <summary>Dismisses the current toast (if any) immediately.</summary>
     void Dismiss();
+    /// <summary>
+    /// Indicates whether <paramref name="toast"/> is still the currently visible
+    /// toast. Lets hosts guard manual close actions so a stale close (from an
+    /// instance already replaced by a newer <c>Show</c>) does not dismiss the
+    /// replacement.
+    /// </summary>
+    bool IsCurrent(ToastMessage toast);
 }

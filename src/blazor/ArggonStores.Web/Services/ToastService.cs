@@ -44,6 +44,8 @@ public sealed class ToastService : IToastService
         OnChange?.Invoke();
     }
 
+    public bool IsCurrent(ToastMessage toast) => Current?.Sequence == toast.Sequence;
+
     private void RestartDismissTimer(int durationMs)
     {
         _dismissTimer?.Dispose();

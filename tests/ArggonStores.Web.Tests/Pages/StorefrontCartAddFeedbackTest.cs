@@ -145,7 +145,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            var toast = cut.Find("div[role='alert']");
+            var toast = cut.Find("[data-testid='toast-host'] div[role='alert']");
             Assert.Contains("Producto agregado al carrito", toast.TextContent);
         });
 
@@ -171,7 +171,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            var toast = cut.Find("div[role='alert']");
+            var toast = cut.Find("[data-testid='toast-host'] div[role='alert']");
             Assert.Contains("Producto agregado al carrito", toast.TextContent);
             Assert.Contains("Manzanas", cut.Find("aside").TextContent);
         });
@@ -197,7 +197,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             Assert.True(_toastService.Current!.Sequence > firstSequence);
 
             // Exactly ONE toast is rendered — no duplicates.
-            Assert.Single(cut.FindAll("div[role='alert']"));
+            Assert.Single(cut.FindAll("[data-testid='toast-host'] div[role='alert']"));
 
             // The live region keeps exactly one announcement span.
             Assert.Single(cut.FindAll("[data-testid='cart-live-region'] span[role='status']"));
@@ -220,7 +220,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindAll("div[role='alert']"));
+            Assert.Empty(cut.FindAll("[data-testid='toast-host'] div[role='alert']"));
             var status = cut.Find("[data-testid='cart-live-region'] span[role='status']");
             Assert.Equal(string.Empty, status.TextContent);
         });
