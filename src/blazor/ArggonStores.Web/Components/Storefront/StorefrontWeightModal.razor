@@ -20,7 +20,7 @@
                 <div>
                     <h2 class="text-lg font-bold font-headline text-on-surface">@Product.Name</h2>
                     <p class="text-sm font-semibold font-headline text-primary">
-                        @FormatMoney(Product.Price)/@unitLabel
+                        @FormatMoney(Product.Price, CurrencySymbol)/@unitLabel
                     </p>
                 </div>
                 <button type="button" data-testid="storefront-weight-modal-close" @onclick="HandleCancel" aria-label="Cerrar"
@@ -44,7 +44,7 @@
             <div class="mt-4 flex items-center justify-between rounded-2xl bg-surface px-4 py-3">
                 <span class="text-sm text-on-surface-variant">Subtotal estimado</span>
                 <span data-testid="storefront-weight-modal-subtotal" class="font-bold font-headline text-on-surface">
-                    @FormatMoney(EstimatedSubtotal)
+                    @FormatMoney(EstimatedSubtotal, CurrencySymbol)
                 </span>
             </div>
 
@@ -77,6 +77,9 @@
 
     /// <summary>Maximum addable weight: available stock minus in-cart weight (caller-computed).</summary>
     [Parameter] public decimal MaxWeight { get; set; }
+
+    /// <summary>Store-configured currency symbol (design D4); null falls back to "$".</summary>
+    [Parameter] public string? CurrencySymbol { get; set; }
 
     [Parameter] public EventCallback OnCancel { get; set; }
 

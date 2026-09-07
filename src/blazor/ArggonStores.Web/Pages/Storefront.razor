@@ -101,7 +101,7 @@ else
                         {
                             @foreach (var product in products)
                             {
-                                <ProductCard Product="product" OnAddToCart="HandleAddClick" />
+                                <ProductCard Product="product" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" />
                             }
                         }
                     </div>
@@ -227,7 +227,7 @@ else
                                                              Unit="@GetUnitLabel(item.UnitType)"
                                                              InputId="@($"cart-qty-{item.ProductId}")" />
                                         </div>
-                                        <span class="font-semibold font-headline text-on-surface">@FormatMoney(item.UnitPrice * item.Quantity * (1 + item.TaxRate))</span>
+                                        <span class="font-semibold font-headline text-on-surface">@FormatMoney(item.UnitPrice * item.Quantity * (1 + item.TaxRate), CurrencySymbol)</span>
                                         <button type="button"
                                                 @onclick="@(e => HandleRemoveCartItem(item))"
                                                 aria-label="@($"Eliminar {item.ProductName}")"
@@ -269,15 +269,15 @@ else
                         <div class="mb-6 flex flex-col gap-3 border-t border-outline-variant pt-6">
                             <div class="flex items-center justify-between text-[0.9375rem]">
                                 <span class="text-on-surface-variant">Subtotal</span>
-                                <span>@FormatMoney(CartState.GetSubTotal())</span>
+                                <span>@FormatMoney(CartState.GetSubTotal(), CurrencySymbol)</span>
                             </div>
                             <div class="flex items-center justify-between text-[0.9375rem]">
                                 <span class="text-on-surface-variant">IVA</span>
-                                <span>@FormatMoney(CartState.GetTaxTotal())</span>
+                                <span>@FormatMoney(CartState.GetTaxTotal(), CurrencySymbol)</span>
                             </div>
                             <div class="flex items-center justify-between border-t border-outline-variant pt-3 font-bold font-headline text-lg">
                                 <span>Total</span>
-                                <span>@FormatMoney(CartState.GetTotal())</span>
+                                <span>@FormatMoney(CartState.GetTotal(), CurrencySymbol)</span>
                             </div>
                         </div>
 
@@ -380,6 +380,7 @@ else
     <StorefrontWeightModal Show="@(weightModalProduct != null)"
                            Product="@weightModalProduct"
                            MaxWeight="@(weightModalProduct is null ? 0 : GetWeightMax(weightModalProduct))"
+                           CurrencySymbol="@CurrencySymbol"
                            OnConfirm="HandleWeightConfirmed"
                            OnCancel="CloseWeightModal" />
 

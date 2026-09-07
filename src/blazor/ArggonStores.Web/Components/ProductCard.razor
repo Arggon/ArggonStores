@@ -5,7 +5,7 @@
     <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
     <p class="text-sm text-on-surface-variant">@(Product.Description ?? "Disponible")</p>
     <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <span class="text-xl font-bold font-headline text-primary">@FormatMoney(Product.Price)/@GetUnitLabel(Product.UnitType)</span>
+        <span class="text-xl font-bold font-headline text-primary">@FormatMoney(Product.Price, CurrencySymbol)/@GetUnitLabel(Product.UnitType)</span>
         @if (Product.InStock)
         {
             <Button Variant="primary" class="w-full sm:w-auto" data-testid="@($"storefront-add-{Product.Id}")" OnClick="() => OnAddToCart.InvokeAsync(Product)">

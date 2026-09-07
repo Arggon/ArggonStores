@@ -54,6 +54,37 @@ public class ProductCardTest : BunitContext
         Assert.Contains("$4.90/und", unitCard.Find($"article[data-testid='storefront-product-{unit.Id}']").TextContent);
     }
 
+    [Theory]
+    [InlineData("₡", "₡15.50/kg")]
+    [InlineData("S/", "S/15.50/kg")]
+    public void PriceLabel_WithConfiguredCurrencySymbol_PrefixesSymbol(string symbol, string expected)
+    {
+        var product = Product("Manzanas", 15.5m, "Weight");
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, _ => { })
+            .Add(c => c.CurrencySymbol, symbol));
+
+        Assert.Contains(expected, cut.Find($"article[data-testid='storefront-product-{product.Id}']").TextContent);
+    }
+
+    [Theory]
+    [InlineData(null, "$15.50/kg")]
+    [InlineData("", "$15.50/kg")]
+    [InlineData("   ", "$15.50/kg")]
+    public void PriceLabel_WithMissingOrBlankCurrencySymbol_FallsBackToDollar(string? symbol, string expected)
+    {
+        var product = Product("Manzanas", 15.5m, "Weight");
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, _ => { })
+            .Add(c => c.CurrencySymbol, symbol));
+
+        Assert.Contains(expected, cut.Find($"article[data-testid='storefront-product-{product.Id}']").TextContent);
+    }
+
     [Fact]
     public void AddButton_InvokesOnAddToCartWithProduct()
     {

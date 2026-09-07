@@ -23,8 +23,17 @@ public static class Formatting
             ? value.ToString("0.###", CultureInfo.InvariantCulture)
             : value.ToString("0", CultureInfo.InvariantCulture);
 
+    /// <summary>Client-side mirror of <see cref="PosSettings.DefaultCurrencySymbol"/> (Web does not reference Domain).</summary>
+    public const string DefaultCurrencySymbol = "$";
+
     public static string FormatMoney(decimal value)
-        => "$" + value.ToString("N2", CultureInfo.InvariantCulture);
+        => FormatMoney(value, null);
+
+    // Storefront variant (design D2): renders with the store-configured symbol
+    // delivered by PublicStoreDto.CurrencySymbol; falls back to "$" when the
+    // symbol is missing (cached payloads, empty server config).
+    public static string FormatMoney(decimal value, string? symbol)
+        => (string.IsNullOrWhiteSpace(symbol) ? DefaultCurrencySymbol : symbol) + value.ToString("N2", CultureInfo.InvariantCulture);
 
     public static string GetItemSummary(CartItem item)
     {

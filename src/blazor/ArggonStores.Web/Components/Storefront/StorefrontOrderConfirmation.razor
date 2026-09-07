@@ -39,7 +39,7 @@
             </div>
             <div>
                 <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Total</p>
-                <p class="mt-1 text-sm font-semibold">@FormatMoney(OrderConfirmation?.Total ?? 0)</p>
+                <p class="mt-1 text-sm font-semibold">@FormatMoney(OrderConfirmation?.Total ?? 0, Store?.CurrencySymbol)</p>
             </div>
             <div>
                 <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Estado</p>

@@ -1,5 +1,7 @@
 using ArggonStores.Application.Stores;
+using ArggonStores.Domain.Configuration;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -8,11 +10,13 @@ namespace ArggonStores.Api.Controllers;
 public class PublicController : ControllerBase
 {
     private readonly IStoreService _storeService;
+    private readonly PosSettings _posSettings;
     private readonly ILogger<PublicController> _logger;
 
-    public PublicController(IStoreService storeService, ILogger<PublicController> logger)
+    public PublicController(IStoreService storeService, IOptions<PosSettings> posSettings, ILogger<PublicController> logger)
     {
         _storeService = storeService;
+        _posSettings = posSettings.Value;
         _logger = logger;
     }
 
@@ -35,7 +39,9 @@ public class PublicController : ControllerBase
             LogoUrl = store.LogoUrl,
             Latitude = store.Latitude,
             Longitude = store.Longitude,
-            Subdomain = store.Subdomain
+            Subdomain = store.Subdomain,
+            CurrencySymbol = _posSettings.CurrencySymbol,
+            CurrencyCode = _posSettings.CurrencyCode
         };
 
         return Ok(publicStore);

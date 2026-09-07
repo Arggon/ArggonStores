@@ -14,6 +14,10 @@ public partial class ProductCard
     [Parameter]
     public EventCallback<StorefrontProductDto> OnAddToCart { get; set; }
 
+    /// <summary>Store-configured currency symbol (design D4); null falls back to "$".</summary>
+    [Parameter]
+    public string? CurrencySymbol { get; set; }
+
     private static string GetProductEmoji(StorefrontProductDto product)
     {
         var name = product.Name.ToLowerInvariant();

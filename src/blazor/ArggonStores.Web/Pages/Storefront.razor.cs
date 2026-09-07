@@ -44,6 +44,10 @@ public partial class Storefront : IDisposable
     public string Subdomain { get; set; } = string.Empty;
 
     private PublicStoreDto? store;
+
+    // Store-configured currency symbol (design D4): from the loaded PublicStoreDto;
+    // FormatMoney's overload falls back to "$" when null/whitespace.
+    private string? CurrencySymbol => store?.CurrencySymbol;
     private List<StorefrontProductDto> products = new();
     private bool isLoadingProducts = true;
 
