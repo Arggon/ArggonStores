@@ -88,6 +88,35 @@ public class StorefrontPageTest : BunitContext
         };
     }
 
+    // Category chip tests (task 5.1): the page must render chips from the API's
+    // category list — never hardcoded names — and pass the selected category id
+    // through to GetStorefrontProductsAsync (server-side filtering).
+    private readonly List<StorefrontCategoryDto> _categories = new();
+
+    private void SetupCategories(params StorefrontCategoryDto[] categories)
+    {
+        _categories.Clear();
+        _categories.AddRange(categories);
+        _storefrontService
+            .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(_categories, false, false, null, false));
+    }
+
+    private static StorefrontCategoryDto MakeCategory(string name) =>
+        new() { Id = Guid.NewGuid(), Name = name };
+
+    private void VerifyProductsCalledOnce(Guid? categoryId) =>
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(
+                Subdomain, It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), categoryId, It.IsAny<CancellationToken>()),
+            Times.Once);
+
+    private void VerifyProductsCalledNever(Guid? categoryId) =>
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(
+                Subdomain, It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), categoryId, It.IsAny<CancellationToken>()),
+            Times.Never);
+
     private void SetupProducts(params StorefrontProductDto[] products)
     {
         _storefrontService
@@ -207,6 +236,101 @@ public class StorefrontPageTest : BunitContext
         // Verify totals reflect both items
         var expectedSubtotal = p1.Price + p2.Price;
         Assert.Equal(expectedSubtotal, _cartState.Object.GetSubTotal());
+    }
+
+    // Task 5.1: chips come from the categories endpoint; "Todas" clears the filter.
+    [Fact]
+    public void CategoryChips_RenderOnePerApiCategory_PlusTodas()
+    {
+        var frutas = MakeCategory("Frutas");
+        var lacteos = MakeCategory("Lácteos");
+        SetupCategories(frutas, lacteos);
+        SetupProducts(MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var chipNames = cut.FindAll("[data-testid^='category-chip-']")
+            .Select(b => b.TextContent.Trim())
+            .ToList();
+        Assert.Equal(new[] { "Todas", "Frutas", "Lácteos" }, chipNames);
+        Assert.NotNull(cut.Find($"button[data-testid='category-chip-{frutas.Id}']"));
+        Assert.NotNull(cut.Find($"button[data-testid='category-chip-{lacteos.Id}']"));
+    }
+
+    [Fact]
+    public void CategoryChipClick_RequestsProductsWithCategoryId_AndMarksOnlyThatChipPressed()
+    {
+        var frutas = MakeCategory("Frutas");
+        var lacteos = MakeCategory("Lácteos");
+        SetupCategories(frutas, lacteos);
+        SetupProducts(MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(frutas.Id));
+        VerifyProductsCalledNever(lacteos.Id);
+
+        var pressed = cut.FindAll("button[aria-pressed='true']").Select(b => b.GetAttribute("data-testid")).ToList();
+        Assert.Equal(new[] { $"category-chip-{frutas.Id}" }, pressed);
+    }
+
+    [Fact]
+    public void TodasChipClick_RequestsProductsWithNullCategoryId_AndIsOnlyPressedChip()
+    {
+        var frutas = MakeCategory("Frutas");
+        var lacteos = MakeCategory("Lácteos");
+        SetupCategories(frutas, lacteos);
+        SetupProducts(MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(frutas.Id));
+
+        _storefrontService.Invocations.Clear();
+        cut.Find("button[data-testid='category-chip-all']").Click();
+
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(null));
+        var pressed = cut.FindAll("button[aria-pressed='true']").Select(b => b.GetAttribute("data-testid")).ToList();
+        Assert.Equal(new[] { "category-chip-all" }, pressed);
+    }
+
+    // Task 5.2: a categories failure must degrade gracefully — no chips, but the
+    // product grid still renders and the page does not error.
+    [Fact]
+    public void CategoriesRequestFails_RendersNoChips_ButProductsStillLoad()
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(null, true, false, "categories failed", false));
+        SetupProducts(MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Single(cut.FindAll("[data-testid^='category-chip-']")); // only "Todas"
+        Assert.NotNull(cut.Find("button[data-testid='category-chip-all']"));
+        Assert.Single(cut.FindAll("article"));
+    }
+
+    [Fact]
+    public void CategoriesRequestThrows_RendersNoChips_ButProductsStillLoad()
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("network down"));
+        SetupProducts(MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Single(cut.FindAll("[data-testid^='category-chip-']")); // only "Todas"
+        Assert.Single(cut.FindAll("article"));
     }
 
     // Weight-branch tests (issue #263, task 2.3): Weight "Agregar" opens the modal
