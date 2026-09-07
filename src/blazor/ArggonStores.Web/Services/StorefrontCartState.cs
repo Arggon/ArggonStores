@@ -70,6 +70,24 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
     public CartLineError? CartError => _cartError;
 
+    // Sync-in-progress flag (OpenSpec add-storefront-cart-add-feedback-and-sync-status,
+    // design D3): true only while SyncCartWithServerCoreAsync's whole cycle runs — the
+    // upsert, the 404 re-create retry, and the 409 conflict resolution all live inside
+    // it. Toggled through SetSyncing, which notifies only on real transitions so the UI
+    // indicator appears/disappears without redundant OnChange storms.
+    private bool _isSyncing;
+
+    public bool IsSyncing => _isSyncing;
+
+    private void SetSyncing(bool value)
+    {
+        if (_isSyncing == value)
+            return;
+
+        _isSyncing = value;
+        NotifyStateChanged();
+    }
+
     /// <summary>Server-side cart identifier, if one has been synced.</summary>
     public Guid? CurrentCartId => _currentCartId;
 
@@ -366,9 +384,26 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // Shared mutation core; must only run while holding the mutation gate (from RunGatedAsync).
     // The public SyncCartWithServer is itself gated, and internal callers (AddItem, RemoveItem,
     // UpdateQuantity, ClearCart) already hold the gate — they must use this core, not the public
-    // entry, or the non-reentrant gate would deadlock. The 404 retry recurses through the core;
-    // 409 version conflicts resolve through one bounded refresh → re-apply → retry round (D3).
+    // entry, or the non-reentrant gate would deadlock. Wraps the sync lifecycle in the IsSyncing
+    // flag (OpenSpec add-storefront-cart-add-feedback-and-sync-status, task 2.1): true around the
+    // whole cycle, false on completion — success, failure, or early return (try/finally).
     private async Task SyncCartWithServerCoreAsync()
+    {
+        SetSyncing(true);
+        try
+        {
+            await SyncCartWithServerCoreInternalAsync();
+        }
+        finally
+        {
+            SetSyncing(false);
+        }
+    }
+
+    // Sync body behind SyncCartWithServerCoreAsync; recursive paths (404 re-create retry,
+    // 409-conflict retry) re-enter THIS method, not the wrapper, so the IsSyncing flag is
+    // toggled exactly once per sync cycle. Must only run while holding the mutation gate.
+    private async Task SyncCartWithServerCoreInternalAsync()
     {
         SchedulePersist();
 
@@ -435,7 +470,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _logger.LogWarning(ex, "Server cart {CartId} not found, clearing and retrying.", _currentCartId);
             _currentCartId = null;
             _deletePending = false;
-            await SyncCartWithServerCoreAsync();
+            await SyncCartWithServerCoreInternalAsync();
             return;
         }
         catch (Exception ex)
@@ -581,7 +616,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             // the recursive core cannot 409 again with a null identity).
             _currentCartId = null;
             _deletePending = false;
-            await SyncCartWithServerCoreAsync();
+            await SyncCartWithServerCoreInternalAsync();
         }
         catch (Exception ex)
         {
