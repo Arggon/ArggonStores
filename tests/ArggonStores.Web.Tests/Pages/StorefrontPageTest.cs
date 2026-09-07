@@ -276,6 +276,10 @@ public class StorefrontPageTest : BunitContext
 
         var pressed = cut.FindAll("button[aria-pressed='true']").Select(b => b.GetAttribute("data-testid")).ToList();
         Assert.Equal(new[] { $"category-chip-{frutas.Id}" }, pressed);
+
+        var liveRegion = cut.Find("[data-testid='product-list-live-region']");
+        Assert.Equal("polite", liveRegion.GetAttribute("aria-live"));
+        cut.WaitForAssertion(() => Assert.NotEqual(string.Empty, liveRegion.TextContent.Trim()));
     }
 
     [Fact]
