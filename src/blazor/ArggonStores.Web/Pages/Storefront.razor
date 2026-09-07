@@ -59,26 +59,33 @@ else
         <div class="mx-auto max-w-7xl px-6 py-10 md:px-8 lg:py-14">
             <div class="flex flex-col gap-10 lg:flex-row lg:gap-12">
                 <section class="min-w-0 flex-1">
-                    <div class="mb-10 flex flex-wrap gap-3">
-                        <button type="button" class="rounded-full border border-primary bg-primary px-5 py-2.5 text-[0.9375rem] font-medium text-on-primary shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                    @* Category filter chips (task 4.1): rendered from the API's category
+                       list plus a "Todas" chip that clears the filter. aria-pressed and
+                       the active class both derive from the same selectedCategoryId state
+                       (design D4), so the visual and semantic state cannot diverge. *@
+                    <div class="mb-10 flex flex-wrap gap-3" role="group" aria-label="Filtrar por categoría">
+                        <button type="button" data-testid="category-chip-all"
+                                aria-pressed="@(selectedCategoryId is null ? "true" : "false")"
+                                class="@(selectedCategoryId is null ? activeChipClass : idleChipClass)"
+                                @onclick="ClearCategoryFilter">
                             Todas
                         </button>
-                        <button type="button" class="rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2.5 text-[0.9375rem] font-medium text-on-surface-variant shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md hover:bg-surface-container-low" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
-                            Frutas
-                        </button>
-                        <button type="button" class="rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2.5 text-[0.9375rem] font-medium text-on-surface-variant shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md hover:bg-surface-container-low" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
-                            Verduras
-                        </button>
-                        <button type="button" class="rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2.5 text-[0.9375rem] font-medium text-on-surface-variant shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md hover:bg-surface-container-low" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
-                            Lácteos
-                        </button>
-                        <button type="button" class="rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2.5 text-[0.9375rem] font-medium text-on-surface-variant shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md hover:bg-surface-container-low" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
-                            Panadería
-                        </button>
-                        <button type="button" class="rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2.5 text-[0.9375rem] font-medium text-on-surface-variant shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md hover:bg-surface-container-low" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
-                            Bebidas
-                        </button>
+                        @foreach (var category in categories)
+                        {
+                            <button type="button" data-testid="category-chip-@category.Id"
+                                    aria-pressed="@(selectedCategoryId == category.Id ? "true" : "false")"
+                                    class="@(selectedCategoryId == category.Id ? activeChipClass : idleChipClass)"
+                                    @onclick="() => SelectCategory(category.Id)">
+                                @category.Name
+                            </button>
+                        }
                     </div>
+
+                    @* Product-list live region (task 4.2): announces polite product list
+                       updates triggered by category filtering without moving focus. Kept
+                       separate from the cart live region so cart announcements don't
+                       overwrite filter announcements. *@
+                    <p aria-live="polite" class="sr-only" data-testid="product-list-live-region">@productListAnnouncement</p>
 
                     @if (isLoadingProducts)
                     {

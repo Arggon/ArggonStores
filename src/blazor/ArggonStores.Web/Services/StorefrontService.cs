@@ -36,15 +36,26 @@ public class StorefrontService : IStorefrontService
 
     public Task<QueryResult<PaginatedResponse<StorefrontProductDto>>> GetStorefrontProductsAsync(
         string? subdomain = null, string? search = null, int page = 1, int pageSize = 24,
-        CancellationToken ct = default)
+        Guid? categoryId = null, CancellationToken ct = default)
     {
         var query = $"?page={page}&pageSize={pageSize}";
         if (subdomain != null) query += $"&subdomain={Uri.EscapeDataString(subdomain)}";
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
-        var key = QueryKeys.StorefrontProducts(new { subdomain, search, page, pageSize });
+        if (categoryId.HasValue) query += $"&categoryId={categoryId.Value}";
+        var key = QueryKeys.StorefrontProducts(new { subdomain, search, page, pageSize, categoryId });
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.PublicGetAsync<PaginatedResponse<StorefrontProductDto>>("/api/storefront/products" + query, ct),
             ProductListOptions,
+            ct);
+    }
+
+    public Task<QueryResult<List<StorefrontCategoryDto>>> GetStorefrontCategoriesAsync(string? subdomain = null, CancellationToken ct = default)
+    {
+        var query = subdomain != null ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
+        var key = QueryKeys.StorefrontCategories(subdomain);
+        return _cache.GetOrFetchAsync(key,
+            () => _apiClient.PublicGetAsync<List<StorefrontCategoryDto>>("/api/storefront/categories" + query, ct),
+            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 },
             ct);
     }
 

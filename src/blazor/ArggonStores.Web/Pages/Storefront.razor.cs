@@ -163,6 +163,7 @@ public partial class Storefront : IDisposable
 
         CartState.SetSubdomain(Subdomain);
         await CartState.InitializeAsync();
+        await LoadCategories();
         await LoadProducts();
 
         accountsBaseUrl = Configuration.GetValue<string?>("Accounts:BaseUrl");
@@ -293,12 +294,15 @@ public partial class Storefront : IDisposable
             {
                 store = storeResult.Data;
             }
-            var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize);
+            var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize, selectedCategoryId);
             if (productResponse.Data != null)
             {
                 products = productResponse.Data.Items.ToList();
                 totalPages = productResponse.Data.TotalPages;
             }
+            productListAnnouncement = selectedCategoryId is null
+                ? $"Mostrando todos los productos ({products.Count})."
+                : $"Productos filtrados por categoría ({products.Count}).";
         }
         catch (Exception ex)
         {
@@ -311,6 +315,45 @@ public partial class Storefront : IDisposable
             isLoadingProducts = false;
         }
     }
+
+    // Category chips (task 4.1): categories load once at startup; a failure leaves the
+    // list empty (no chips) while the page keeps working — same tolerated-degradation
+    // pattern as the payment-preference fetch above. Chips are toggle buttons whose
+    // aria-pressed and classes both derive from selectedCategoryId (design D4).
+    private async Task LoadCategories()
+    {
+        try
+        {
+            var categoriesResult = await StorefrontService.GetStorefrontCategoriesAsync(Subdomain);
+            if (categoriesResult.Data != null)
+            {
+                categories = categoriesResult.Data;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Error loading categories for storefront {Subdomain}", Subdomain);
+        }
+    }
+
+    private Task SelectCategory(Guid categoryId)
+    {
+        selectedCategoryId = categoryId;
+        currentPage = 1;
+        return LoadProducts();
+    }
+
+    private Task ClearCategoryFilter()
+    {
+        selectedCategoryId = null;
+        currentPage = 1;
+        return LoadProducts();
+    }
+
+    // Filter-chip styles: both rendered states come from these constants so the
+    // visual style and aria-pressed can never disagree (design D4).
+    private const string activeChipClass = "rounded-full border border-primary bg-primary px-5 py-2.5 text-[0.9375rem] font-medium text-on-primary shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md";
+    private const string idleChipClass = "rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2.5 text-[0.9375rem] font-medium text-on-surface-variant shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md hover:bg-surface-container-low";
 
     private void HandleSearchInput(ChangeEventArgs e)
     {
@@ -406,6 +449,10 @@ public partial class Storefront : IDisposable
     // from state transitions before rerendering: line errors announce assertively
     // (role="alert"), removals/quantity updates politely (role="status").
     private string liveStatusMessage = string.Empty;
+
+    // Product-list live region (task 4.2): filled after each LoadProducts so filter
+    // changes are announced politely without moving focus.
+    private string productListAnnouncement = string.Empty;
     private string liveAlertMessage = string.Empty;
     private int lastSeenItemCount;
     private Dictionary<Guid, CartLineError> lastSeenLineErrors = new();
@@ -511,6 +558,8 @@ public partial class Storefront : IDisposable
     };
 
     private string searchTerm = "";
+    private Guid? selectedCategoryId;
+    private List<StorefrontCategoryDto> categories = new();
     private int currentPage = 1;
     private int pageSize = 24;
     private int totalPages = 1;

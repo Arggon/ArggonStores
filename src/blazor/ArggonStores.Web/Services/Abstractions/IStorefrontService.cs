@@ -8,10 +8,12 @@ namespace ArggonStores.Web.Services.Abstractions;
 /// </summary>
 public interface IStorefrontService
 {
-    /// <summary>Gets a paginated list of products for the storefront, optionally filtered by search.</summary>
+    /// <summary>Gets a paginated list of products for the storefront, optionally filtered by search and category.</summary>
     Task<QueryResult<PaginatedResponse<StorefrontProductDto>>> GetStorefrontProductsAsync(
         string? subdomain = null, string? search = null, int page = 1, int pageSize = 24,
-        CancellationToken ct = default);
+        Guid? categoryId = null, CancellationToken ct = default);
+    /// <summary>Gets the categories that have active products for the storefront (public reference data).</summary>
+    Task<QueryResult<List<StorefrontCategoryDto>>> GetStorefrontCategoriesAsync(string? subdomain = null, CancellationToken ct = default);
     /// <summary>Gets a single storefront product by its ID.</summary>
     Task<QueryResult<StorefrontProductDto>> GetStorefrontProductAsync(Guid id, CancellationToken ct = default);
     /// <summary>Gets the current state of a storefront cart.</summary>

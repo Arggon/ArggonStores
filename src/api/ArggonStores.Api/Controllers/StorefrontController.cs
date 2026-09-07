@@ -107,6 +107,20 @@ public class StorefrontController : ControllerBase
         return product is null ? NotFound() : Ok(product);
     }
 
+    [HttpGet("categories")]
+    [AllowAnonymous]
+    public async Task<ActionResult<List<StorefrontCategoryDto>>> GetCategories([FromQuery] string subdomain)
+    {
+        var (storeId, _, error) = await ResolveRequiredStoreAsync(subdomain);
+        if (error is not null)
+        {
+            return error;
+        }
+
+        var categories = await _productService.GetCategoriesAsync(storeId!.Value, HttpContext.RequestAborted);
+        return Ok(categories);
+    }
+
     [HttpGet("carts/{id:guid}")]
     [AllowAnonymous]
     public async Task<ActionResult<PublicCartDto>> GetCartById(Guid id, [FromQuery] string subdomain)
