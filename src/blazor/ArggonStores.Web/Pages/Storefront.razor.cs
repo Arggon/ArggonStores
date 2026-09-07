@@ -355,6 +355,9 @@ public partial class Storefront : IDisposable
             if (requestId == productsRequestId)
             {
                 isLoadingProducts = false;
+                // LocationChanged (back/forward) is a plain .NET event: no automatic
+                // re-render like UI event handlers, so refresh the grid explicitly.
+                StateHasChanged();
             }
         }
     }
@@ -656,7 +659,7 @@ public partial class Storefront : IDisposable
         return 1;
     }
 
-    private void SyncPageToUrl()
+    private void SyncPageToUrl(bool replace = true)
     {
         var uri = new Uri(NavigationManager.Uri);
         var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
@@ -673,12 +676,15 @@ public partial class Storefront : IDisposable
         var target = uri.GetLeftPart(UriPartial.Path)
             + (string.IsNullOrEmpty(newQuery) ? string.Empty : "?" + newQuery)
             + uri.Fragment;
-        NavigationManager.NavigateTo(target, forceLoad: false, replace: true);
+        // User-driven page changes push a history entry so the browser back button
+        // restores the previous page; programmatic syncs (search/category reset,
+        // out-of-range clamp) replace to avoid polluting history.
+        NavigationManager.NavigateTo(target, forceLoad: false, replace: replace);
     }
 
-    // Single entry point for pagination controls (task 4.1 will bind these): one URL
-    // replace + one LoadProducts — the LocationChanged handler sees the same page and
-    // stays out of the way, so the load never happens twice.
+    // Single entry point for pagination controls: one URL update (history push) +
+    // one LoadProducts — the LocationChanged handler sees the same page and stays
+    // out of the way, so the load never happens twice.
     private async Task ChangePage(int page)
     {
         var clamped = Math.Max(1, page);
@@ -688,7 +694,7 @@ public partial class Storefront : IDisposable
         }
 
         currentPage = clamped;
-        SyncPageToUrl();
+        SyncPageToUrl(replace: false);
         await LoadProducts();
     }
 
