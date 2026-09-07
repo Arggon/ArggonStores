@@ -72,7 +72,7 @@ public class StorefrontPageTest : BunitContext
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
     }
 
-    private static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50, string unitType = "Unit")
+    private static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50, string unitType = "Unit", decimal taxRate = 0.13m)
     {
         return new StorefrontProductDto
         {
@@ -80,7 +80,7 @@ public class StorefrontPageTest : BunitContext
             Name = name,
             Barcode = "123456",
             Price = price,
-            TaxRate = 0.13m,
+            TaxRate = taxRate,
             UnitType = unitType,
             CategoryName = "Frutas",
             InStock = inStock,
@@ -335,6 +335,35 @@ public class StorefrontPageTest : BunitContext
 
         Assert.Single(cut.FindAll("[data-testid^='category-chip-']")); // only "Todas"
         Assert.Single(cut.FindAll("article"));
+    }
+
+    // Tax summary tests (fix-storefront-iva-label, task 2.1): the cart tax row
+    // uses the generic "IVA" label (no fixed percentage) and the amount is the
+    // per-product tax sum (Sum(UnitPrice*Quantity*TaxRate)) across mixed rates.
+    [Fact]
+    public void CartSummary_MixedTaxRates_ShowsGenericIvaLabel_AndPerProductTaxSum()
+    {
+        var standardRate = MakeProduct(id: Guid.NewGuid(), name: "Manzanas", price: 10m); // TaxRate 0.13
+        var higherRate = MakeProduct(id: Guid.NewGuid(), name: "Vino", price: 10m, taxRate: 0.21m);
+        SetupProducts(standardRate, higherRate);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var addButtons = () => cut.FindAll("button").Where(b => b.TextContent.Contains("Agregar")).ToList();
+        addButtons().First().Click();
+        cut.WaitForAssertion(() => Assert.Single(_trackedItems));
+        addButtons().Last().Click();
+        cut.WaitForAssertion(() => Assert.Equal(2, _trackedItems.Count));
+
+        // 10 * 1 * 0.13 + 10 * 1 * 0.21 = 3.40
+        var summary = cut.Find("aside").TextContent;
+        Assert.Contains("$3.40", summary);
+        Assert.DoesNotContain("13%", summary);
+        Assert.DoesNotContain("21%", summary);
+
+        var taxLabel = cut.FindAll("span.text-on-surface-variant").Single(s => s.TextContent.Trim() == "IVA");
+        Assert.Equal("IVA", taxLabel.TextContent.Trim());
     }
 
     // Weight-branch tests (issue #263, task 2.3): Weight "Agregar" opens the modal

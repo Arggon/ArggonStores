@@ -104,7 +104,7 @@ public class StorefrontCartLineRemoveTest : BunitContext
         {
             Assert.DoesNotContain($"cart-line-{apples.ProductId}", cut.Markup);
             Assert.Contains($"cart-line-{bread.ProductId}", cut.Markup);
-            // Remaining line: 5 * 2 = 10, IVA 13% => 11.30
+            // Remaining line: 5 * 2 = 10, plus the generic IVA row (no fixed %) => 11.30
             Assert.Contains("$11.30", cut.Find("aside").TextContent);
         });
         Assert.Single(_trackedItems, i => i.ProductId == bread.ProductId);
