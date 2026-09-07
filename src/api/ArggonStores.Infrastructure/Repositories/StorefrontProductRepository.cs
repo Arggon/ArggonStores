@@ -74,4 +74,21 @@ public class StorefrontProductRepository : Repository<Product>, IStorefrontProdu
             .Where(p => p.IsActive && p.StoreProducts.Any(sp => sp.StoreId == storeId && sp.IsActive))
             .ToListAsync(cancellationToken);
     }
+
+    /// <summary>
+    /// Returns the store's categories that have at least one active product linked
+    /// to the store. Only server-translatable predicates are used so the filter
+    /// runs fully in SQL.
+    /// </summary>
+    public async Task<List<Category>> GetCategoriesWithActiveProductsAsync(Guid storeId, CancellationToken cancellationToken = default)
+    {
+        return await _context.Categories
+            .AsNoTracking()
+            .Where(c => c.Products.Any(p =>
+                p.IsActive &&
+                p.StoreProducts.Any(sp => sp.StoreId == storeId && sp.IsActive)))
+            .OrderBy(c => c.Name)
+            .ThenBy(c => c.Id)
+            .ToListAsync(cancellationToken);
+    }
 }

@@ -63,6 +63,7 @@ public class StorefrontProductService : IStorefrontProductService
                     Price = resolvedPrices.GetValueOrDefault(p.Id),
                     TaxRate = p.TaxRate,
                     UnitType = p.UnitType.ToString(),
+                    CategoryId = p.CategoryId,
                     CategoryName = p.Category?.Name,
                     AvailableStock = stock,
                     InStock = stock > 0
@@ -105,9 +106,23 @@ public class StorefrontProductService : IStorefrontProductService
             Price = resolvedPrice,
             TaxRate = product.TaxRate,
             UnitType = product.UnitType.ToString(),
+            CategoryId = product.CategoryId,
             CategoryName = product.Category?.Name,
             AvailableStock = availableStock,
             InStock = availableStock > 0
         };
+    }
+
+    public async Task<List<StorefrontCategoryDto>> GetCategoriesAsync(Guid storeId, CancellationToken cancellationToken = default)
+    {
+        var categories = await _storefrontProductRepository.GetCategoriesWithActiveProductsAsync(storeId, cancellationToken);
+
+        return categories
+            .Select(c => new StorefrontCategoryDto
+            {
+                Id = c.Id,
+                Name = c.Name
+            })
+            .ToList();
     }
 }
