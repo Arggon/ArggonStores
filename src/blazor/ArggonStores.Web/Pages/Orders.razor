@@ -28,7 +28,7 @@
     @if (orders != null && orders.Count > 0)
     {
         <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
-            <Card Hover="false" Class="p-5 shadow-[0_2px_8px_rgba(26,111,255,0.06)] hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] hover:-translate-y-0.5 transition-all duration-300">
+            <Card Hover="false" Class="p-5 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">orders</span>
@@ -39,7 +39,7 @@
                     </div>
                 </div>
             </Card>
-            <Card Hover="false" Class="p-5 shadow-[0_2px_8px_rgba(26,111,255,0.06)] hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] hover:-translate-y-0.5 transition-all duration-300">
+            <Card Hover="false" Class="p-5 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-secondary/10 text-secondary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">pending</span>
@@ -50,7 +50,7 @@
                     </div>
                 </div>
             </Card>
-            <Card Hover="false" Class="p-5 shadow-[0_2px_8px_rgba(26,111,255,0.06)] hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] hover:-translate-y-0.5 transition-all duration-300">
+            <Card Hover="false" Class="p-5 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-primary-fixed-dim text-primary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">check_circle</span>
@@ -61,7 +61,7 @@
                     </div>
                 </div>
             </Card>
-            <Card Hover="false" Class="p-5 shadow-[0_2px_8px_rgba(26,111,255,0.06)] hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] hover:-translate-y-0.5 transition-all duration-300">
+            <Card Hover="false" Class="p-5 shadow-sm hover:shadow-lg hover:-translate-y-0.5 transition-all duration-300">
                 <div class="flex items-center gap-3">
                     <div class="w-10 h-10 rounded-full bg-tertiary/10 text-tertiary flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">payments</span>
@@ -73,7 +73,7 @@
                 </div>
             </Card>
         </div>
-        <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-hidden">
+        <div class="bg-surface-container-lowest rounded-2xl shadow-md overflow-hidden">
             <table class="w-full">
                 <thead class="bg-surface-container-low">
                     <tr>
@@ -135,7 +135,7 @@
     }
     else
     {
-        <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)]">No hay pedidos</div>
+        <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-2xl shadow-md">No hay pedidos</div>
     }
 </div>
 

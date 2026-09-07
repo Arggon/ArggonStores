@@ -14,7 +14,7 @@
          @onkeydown="HandleKeyDown"
          @onclick="HandleBackdropClick">
         <div data-testid="storefront-weight-modal"
-             class="w-full max-w-md rounded-3xl bg-surface-container-lowest p-6 shadow-[0_12px_40px_rgba(26,111,255,0.12)]"
+             class="w-full max-w-md rounded-3xl bg-surface-container-lowest p-6 shadow-lg"
              @onclick:stopPropagation>
             <div class="mb-4 flex items-start justify-between gap-3">
                 <div>
@@ -61,7 +61,7 @@
                     Cancelar
                 </button>
                 <button type="button" data-testid="storefront-weight-modal-confirm" @onclick="Confirm" disabled="@(!CanConfirm)"
-                        class="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-3 text-sm font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(26,111,255,0.3)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+                        class="flex items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-3 text-sm font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
                         style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
                     Confirmar
                 </button>

@@ -5,7 +5,7 @@
 
 <PageTitle>Iniciar Sesión - ArggonStores</PageTitle>
 
-<div id="page-login" class="min-h-screen bg-chrome-dark flex items-center justify-center p-4 relative overflow-hidden grid-pattern bg-[radial-gradient(ellipse_at_top,_rgba(26,111,255,0.08),_transparent_60%)]">
+<div id="page-login" class="min-h-screen bg-chrome-dark flex items-center justify-center p-4 relative overflow-hidden grid-pattern bg-ambient">
     <div class="relative z-10 flex flex-col items-center gap-8 max-w-[420px] w-full animate-fade-in">
         <svg class="w-16 h-16 text-primary animate-pulse shrink-0" viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg">
             <path d="M10 80C8 34 56 2 112 26C60 8 16 40 18 80ZM108 24L116 18L112 30Z" fill="currentColor"/>
@@ -18,7 +18,7 @@
             <p class="text-sm uppercase tracking-[0.2em] text-on-dark/60 font-body">Punto de Venta</p>
         </div>
 
-        <div class="w-full bg-on-dark/[0.06] backdrop-blur-xl border border-on-dark/10 rounded-3xl px-8 py-10 shadow-[0_8px_32px_rgba(26,111,255,0.08),0_2px_8px_rgba(0,0,0,0.2)]">
+        <div class="w-full bg-on-dark/[0.06] backdrop-blur-xl border border-on-dark/10 rounded-3xl px-8 py-10 shadow-md">
             <form @onsubmit="HandleSubmit" class="flex flex-col gap-6">
                 <div class="relative flex flex-col">
                     <input data-testid="login-username" @bind="username" @onfocus="OnInputFocus" type="text" required autofocus placeholder=" "
@@ -47,7 +47,7 @@
                 </div>
 
                 <button type="submit" data-testid="login-submit" disabled="@isLoading"
-                        class="btn-spring w-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-semibold text-base rounded-xl py-4 min-h-[44px] shadow-[0_4px_16px_rgba(26,111,255,0.3)] hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center">
+                        class="btn-spring w-full bg-gradient-to-br from-primary to-primary-container text-on-dark font-semibold text-base rounded-xl py-4 min-h-[44px] shadow-glow hover:scale-[1.02] active:scale-[0.98] disabled:opacity-60 disabled:cursor-not-allowed inline-flex items-center justify-center">
                     @if (isLoading)
                     {
                         <span class="mr-2 animate-spin">⟳</span>

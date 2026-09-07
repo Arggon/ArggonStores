@@ -23,7 +23,7 @@
 else
 {
     <div id="page-storefront" class="min-h-screen bg-surface text-on-surface">
-        <section class="relative overflow-hidden bg-chrome-dark bg-[radial-gradient(ellipse_at_top_left,_rgba(26,111,255,0.08),_transparent_50%)]">
+        <section class="relative overflow-hidden bg-chrome-dark bg-hero-glow">
             <div class="mx-auto max-w-7xl px-6 py-16 md:px-8 md:py-20 lg:py-24">
                 <div class="relative z-10 max-w-2xl">
                     <h1 class="text-4xl font-headline font-extrabold tracking-tight text-on-dark md:text-6xl lg:text-[4rem]">
@@ -135,7 +135,7 @@ else
                 </section>
 
                 <aside class="w-full lg:sticky lg:top-6 lg:w-[25rem] lg:self-start">
-                    <div class="rounded-3xl bg-surface-container-lowest p-6 shadow-[0_8px_32px_rgba(26,111,255,0.1)]">
+                    <div class="rounded-3xl bg-surface-container-lowest p-6 shadow-md">
                         <div class="flex items-center gap-3 border-b border-outline-variant pb-4 mb-4">
                             <span class="material-symbols-outlined text-on-surface">shopping_cart</span>
                             <h2 class="text-xl font-bold font-headline">Tu Carrito</h2>
@@ -353,7 +353,7 @@ else
                                 }
 
                                 <button type="button" data-testid="checkout-confirm" @onclick="SubmitOrder" disabled="@(CartState.Items.Count == 0)"
-                                        class="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-3 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(26,111,255,0.3)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+                                        class="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-3 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
                                         style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
                                     Confirmar Pedido
                                     <span class="material-symbols-outlined">check_circle</span>
@@ -366,7 +366,7 @@ else
                         }
                         else
                         {
-                            <button type="button" @onclick="HandleCheckout" disabled="@(CartState.Items.Count == 0)" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-4 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-[0_8px_24px_rgba(26,111,255,0.3)] disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+                            <button type="button" @onclick="HandleCheckout" disabled="@(CartState.Items.Count == 0)" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-4 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
                                 Finalizar Compra
                                 <span class="material-symbols-outlined">arrow_forward</span>
                             </button>
