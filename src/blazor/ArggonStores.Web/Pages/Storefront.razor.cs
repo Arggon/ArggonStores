@@ -285,6 +285,12 @@ public partial class Storefront : IDisposable
 
     private async Task LoadProducts()
     {
+        // Cancel any in-flight load and start a fresh linked CTS for this request.
+        productsCts?.Cancel();
+        productsCts?.Dispose();
+        productsCts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
+        var requestId = ++productsRequestId;
+
         try
         {
             isLoadingProducts = true;
@@ -294,7 +300,13 @@ public partial class Storefront : IDisposable
             {
                 store = storeResult.Data;
             }
-            var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize, selectedCategoryId);
+            var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize, selectedCategoryId, productsCts.Token);
+            if (requestId != productsRequestId)
+            {
+                // A newer load superseded this one (rapid page/search/category change);
+                // discard the stale response instead of clobbering the UI.
+                return;
+            }
             if (productResponse.Data != null)
             {
                 products = productResponse.Data.Items.ToList();
@@ -304,6 +316,11 @@ public partial class Storefront : IDisposable
                 ? $"Mostrando todos los productos ({products.Count})."
                 : $"Productos filtrados por categoría ({products.Count}).";
         }
+        catch (OperationCanceledException)
+        {
+            // Cancelled by a newer load or by disposal: not an error, leave the UI as-is.
+            return;
+        }
         catch (Exception ex)
         {
             // The UI already shows a generic message; log the detail so it reaches diagnostics.
@@ -312,7 +329,10 @@ public partial class Storefront : IDisposable
         }
         finally
         {
-            isLoadingProducts = false;
+            if (requestId == productsRequestId)
+            {
+                isLoadingProducts = false;
+            }
         }
     }
 
@@ -565,6 +585,14 @@ public partial class Storefront : IDisposable
     private int totalPages = 1;
     private System.Timers.Timer? searchTimer;
 
+    // Request cancellation + staleness (pagination tasks 2.1/2.2): each LoadProducts
+    // gets its own CTS linked to the dispose CTS; a new load cancels the previous one.
+    // Because WASM fetches are not abortable, the sequence guard below is what actually
+    // keeps stale results out of the UI (design decisions 4 and 5).
+    private int productsRequestId;
+    private CancellationTokenSource? productsCts;
+    private readonly CancellationTokenSource disposeCts = new();
+
     private async Task SubmitOrder()
     {
         checkoutError = null;
@@ -684,5 +712,8 @@ public partial class Storefront : IDisposable
         CustomerSession.OnChange -= OnCustomerSessionChanged;
         ToastService.OnChange -= HandleToastChanged;
         searchTimer?.Dispose();
+        disposeCts.Cancel();
+        disposeCts.Dispose();
+        productsCts?.Dispose();
     }
 }
