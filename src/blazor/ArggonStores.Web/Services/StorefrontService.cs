@@ -42,7 +42,7 @@ public class StorefrontService : IStorefrontService
         if (subdomain != null) query += $"&subdomain={Uri.EscapeDataString(subdomain)}";
         if (!string.IsNullOrEmpty(search)) query += $"&search={Uri.EscapeDataString(search)}";
         if (categoryId.HasValue) query += $"&categoryId={categoryId.Value}";
-        var key = QueryKeys.StorefrontProducts(new { subdomain, search, page, pageSize, categoryId });
+        var key = QueryKeys.StorefrontProducts(subdomain, search, page, categoryId);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.PublicGetAsync<PaginatedResponse<StorefrontProductDto>>("/api/storefront/products" + query, ct),
             ProductListOptions,

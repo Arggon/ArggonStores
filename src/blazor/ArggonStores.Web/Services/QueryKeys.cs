@@ -85,8 +85,8 @@ public static class QueryKeys
     public static string MarketplaceSearch(string query, int page = 1, int pageSize = 20)
         => $"marketplace:search:{query}:page{page}:size{pageSize}";
 
-    public static string StorefrontProducts(object? parameters = null)
-        => parameters != null ? $"storefront:products:{SerializeParams(parameters)}" : "storefront:products";
+    public static string StorefrontProducts(string? subdomain, string? search, int page, Guid? categoryId)
+        => $"storefront:products:{subdomain ?? ""}:{search ?? ""}:{categoryId?.ToString() ?? ""}:p{page}";
 
     public static string StorefrontCategories(string? subdomain = null)
         => subdomain != null ? $"storefront:categories:{subdomain}" : "storefront:categories";
