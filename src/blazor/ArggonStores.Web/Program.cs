@@ -110,6 +110,9 @@ builder.Services.AddScoped<IShiftActionService, ShiftActionService>();
 builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();
 builder.Services.AddScoped<IDateTimeZoneService, DateTimeZoneService>();
 builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();
+// Singleton: app-global toast state (OpenSpec add-storefront-cart-add-feedback-
+// and-sync-status); the storefront toast host subscribes to its OnChange event.
+builder.Services.AddSingleton<IToastService, ToastService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IOrdersHubClient, OrdersHubClient>();
 builder.Services.AddScoped<IPendingOrdersPoller>(sp =>

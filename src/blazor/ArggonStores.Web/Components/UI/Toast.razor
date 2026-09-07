@@ -28,6 +28,9 @@
 
     protected override void OnInitialized()
     {
+        // When paired with the centralized IToastService, pass Duration="0": the
+        // service owns auto-dismiss, and a non-zero Duration here would create a
+        // second, conflicting dismiss policy (double timers / early dismiss).
         if (Duration > 0)
         {
             dismissTimer = new System.Threading.Timer(_ => InvokeAsync(StartDismiss), null, Duration, Timeout.Infinite);

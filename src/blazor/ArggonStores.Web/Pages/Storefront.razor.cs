@@ -36,6 +36,9 @@ public partial class Storefront : IDisposable
     [Inject]
     private IJSRuntime JSRuntime { get; set; } = default!;
 
+    [Inject]
+    private IToastService ToastService { get; set; } = default!;
+
     [Parameter]
     public string Subdomain { get; set; } = string.Empty;
 
@@ -106,6 +109,7 @@ public partial class Storefront : IDisposable
         lastSeenLineErrors = new Dictionary<Guid, CartLineError>(CartState.LineErrors);
         CartState.OnChange += HandleCartStateChanged;
         CustomerSession.OnChange += OnCustomerSessionChanged;
+        ToastService.OnChange += HandleToastChanged;
     }
 
     protected override async Task OnInitializedAsync()
@@ -228,6 +232,9 @@ public partial class Storefront : IDisposable
         else
         {
             _ = CartState.AddItem(product);
+            // Toast confirms the optimistic local add immediately (design D4); it does
+            // not wait for the server sync. The live region announcement above is kept.
+            ToastService.Show("Producto agregado al carrito", ToastType.Success);
         }
     }
 
@@ -271,6 +278,7 @@ public partial class Storefront : IDisposable
             await CartState.UpdateQuantity(product.Id, existing + weight);
         }
 
+        ToastService.Show("Producto agregado al carrito", ToastType.Success);
         CloseWeightModal();
     }
 
@@ -401,6 +409,43 @@ public partial class Storefront : IDisposable
     private string liveAlertMessage = string.Empty;
     private int lastSeenItemCount;
     private Dictionary<Guid, CartLineError> lastSeenLineErrors = new();
+
+    // Toast host state (task 3.1): the toast's Sequence remounts Toast.razor on
+    // rapid successive adds so the entrance animation restarts (design D5).
+    // Dismissal is owned by ToastService's auto-dismiss timer (design D2); the
+    // component's close button routes back through the service via
+    // HandleToastClose, which only dismisses when the closing instance is still
+    // the current one — a manual close can overlap the ~300ms exit animation with
+    // a new Show, and the stale OnClose must not kill the new toast.
+    private long toastSequence;
+
+    private void HandleToastChanged()
+    {
+        if (ToastService.Current is { } toast)
+        {
+            toastSequence = toast.Sequence;
+            // Spec (announcement region cleared): the toast replaces the prior polite
+            // announcement while visible; clearing on show keeps one message channel.
+            liveStatusMessage = toast.Message;
+        }
+        else
+        {
+            // Toast dismissed (auto or manual): clear the announcement region.
+            liveStatusMessage = string.Empty;
+        }
+
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void HandleToastClose()
+    {
+        // Staleness policy lives in the service: only dismiss if this instance is
+        // still the current toast (a new Show may have replaced it mid-animation).
+        if (ToastService.Current is { } toast && ToastService.IsCurrent(toast))
+        {
+            ToastService.Dismiss();
+        }
+    }
 
     private void HandleCartStateChanged()
     {
@@ -588,6 +633,7 @@ public partial class Storefront : IDisposable
     {
         CartState.OnChange -= HandleCartStateChanged;
         CustomerSession.OnChange -= OnCustomerSessionChanged;
+        ToastService.OnChange -= HandleToastChanged;
         searchTimer?.Dispose();
     }
 }

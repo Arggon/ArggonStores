@@ -68,6 +68,7 @@ public class StorefrontPageTest : BunitContext
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton<ICustomerSessionState>(Mock.Of<ICustomerSessionState>());
         Services.AddSingleton<IAddressService>(Mock.Of<IAddressService>());
+        Services.AddSingleton(Mock.Of<IToastService>());
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
     }
 

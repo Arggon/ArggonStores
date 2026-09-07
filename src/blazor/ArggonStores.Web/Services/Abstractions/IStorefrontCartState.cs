@@ -21,6 +21,14 @@ public interface IStorefrontCartState
     /// or a successful retry.
     /// </summary>
     CartLineError? CartError { get; }
+    /// <summary>
+    /// True while a server-cart synchronization is in flight (OpenSpec
+    /// add-storefront-cart-add-feedback-and-sync-status, D3): set around the whole
+    /// sync cycle (including 404 retry and 409 conflict resolution) and cleared on
+    /// completion — success, failure, or early return. Drives the storefront
+    /// "Guardando…" indicator without replacing the error banners.
+    /// </summary>
+    bool IsSyncing { get; }
     event Action? OnChange;
     void SetSubdomain(string subdomain);
     Task InitializeAsync();

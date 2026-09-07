@@ -65,6 +65,7 @@ public class StorefrontCustomerSessionTest : BunitContext
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_customerSession.Object);
         Services.AddSingleton(_addressService.Object);
+        Services.AddSingleton(Mock.Of<IToastService>());
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?> { ["Accounts:BaseUrl"] = AccountsBaseUrl })
             .Build());
