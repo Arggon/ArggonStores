@@ -19,12 +19,23 @@ public record StorefrontProductDto
     public decimal TaxRate { get; init; }
     /// <summary>Unit of measure for the product.</summary>
     public string UnitType { get; init; } = string.Empty;
+    /// <summary>Identifier of the assigned category.</summary>
+    public Guid? CategoryId { get; init; }
     /// <summary>Display name of the assigned category.</summary>
     public string? CategoryName { get; init; }
     /// <summary>Current stock available for purchase.</summary>
     public decimal AvailableStock { get; init; }
     /// <summary>Whether the product is currently in stock.</summary>
     public bool InStock { get; init; }
+}
+
+/// <summary>Category displayed as a filter option on the public storefront.</summary>
+public record StorefrontCategoryDto
+{
+    /// <summary>Unique identifier for the category.</summary>
+    public Guid Id { get; init; }
+    /// <summary>Display name of the category.</summary>
+    public string Name { get; init; } = string.Empty;
 }
 
 /// <summary>Product and quantity pair for a shopping cart line.</summary>
