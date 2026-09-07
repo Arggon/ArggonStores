@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Services;
@@ -107,6 +108,7 @@ public partial class Storefront : IDisposable
         // first OnChange can diff against it (e.g. a removal from 1 → 0 lines).
         lastSeenItemCount = CartState.Items.Count;
         lastSeenLineErrors = new Dictionary<Guid, CartLineError>(CartState.LineErrors);
+        NavigationManager.LocationChanged += HandleLocationChanged;
         CartState.OnChange += HandleCartStateChanged;
         CustomerSession.OnChange += OnCustomerSessionChanged;
         ToastService.OnChange += HandleToastChanged;
@@ -155,6 +157,15 @@ public partial class Storefront : IDisposable
             {
                 Logger.LogWarning(ex, "Error fetching order status");
             }
+        }
+
+        // URL page sync (pagination task 3.1): read the ?page= query param before the
+        // first load so deep links land on the right page; out-of-range values are
+        // clamped after the load reveals the real totalPages.
+        var requestedPage = ReadPageFromUri();
+        if (requestedPage != 1)
+        {
+            currentPage = requestedPage;
         }
 
         searchTimer = new System.Timers.Timer(500);
@@ -285,24 +296,53 @@ public partial class Storefront : IDisposable
 
     private async Task LoadProducts()
     {
+        // Cancel any in-flight load and start a fresh linked CTS for this request.
+        productsCts?.Cancel();
+        productsCts?.Dispose();
+        productsCts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
+        var requestId = ++productsRequestId;
+
         try
         {
             isLoadingProducts = true;
             productsLoadError = null;
             var storeResult = await StoreService.GetPublicStoreAsync(Subdomain);
+            var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize, selectedCategoryId, productsCts.Token);
+            if (requestId != productsRequestId)
+            {
+                // A newer load superseded this one (rapid page/search/category change);
+                // discard the stale response instead of clobbering the UI.
+                return;
+            }
             if (storeResult.Data != null)
             {
                 store = storeResult.Data;
             }
-            var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize, selectedCategoryId);
             if (productResponse.Data != null)
             {
+                // Deep links beyond the last page (task 3.1): once the real total is
+                // known, clamp and reload the clamped page. The recursive call
+                // supersedes this request id, so the outer finally won't clear the
+                // loading flag early and no further clamping can loop.
+                if (currentPage > productResponse.Data.TotalPages && productResponse.Data.TotalPages >= 1)
+                {
+                    currentPage = productResponse.Data.TotalPages;
+                    SyncPageToUrl();
+                    await LoadProducts();
+                    return;
+                }
+
                 products = productResponse.Data.Items.ToList();
                 totalPages = productResponse.Data.TotalPages;
             }
             productListAnnouncement = selectedCategoryId is null
                 ? $"Mostrando todos los productos ({products.Count})."
                 : $"Productos filtrados por categoría ({products.Count}).";
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled by a newer load or by disposal: not an error, leave the UI as-is.
+            return;
         }
         catch (Exception ex)
         {
@@ -312,7 +352,21 @@ public partial class Storefront : IDisposable
         }
         finally
         {
-            isLoadingProducts = false;
+            if (requestId == productsRequestId)
+            {
+                isLoadingProducts = false;
+                // LocationChanged (back/forward) is a plain .NET event: no automatic
+                // re-render like UI event handlers, so refresh the grid explicitly.
+                // Disposal cancels the in-flight load while it is still the current
+                // request; re-rendering a disposed component throws, so guard it.
+                try
+                {
+                    StateHasChanged();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
         }
     }
 
@@ -340,6 +394,7 @@ public partial class Storefront : IDisposable
     {
         selectedCategoryId = categoryId;
         currentPage = 1;
+        SyncPageToUrl();
         return LoadProducts();
     }
 
@@ -347,6 +402,7 @@ public partial class Storefront : IDisposable
     {
         selectedCategoryId = null;
         currentPage = 1;
+        SyncPageToUrl();
         return LoadProducts();
     }
 
@@ -359,6 +415,9 @@ public partial class Storefront : IDisposable
     {
         searchTerm = e.Value?.ToString() ?? "";
         currentPage = 1;
+        // The debounced load still comes from the timer; sync the URL now so the
+        // address bar never shows a stale ?page=N once the search settles.
+        SyncPageToUrl();
         searchTimer?.Stop();
         searchTimer?.Start();
     }
@@ -565,6 +624,90 @@ public partial class Storefront : IDisposable
     private int totalPages = 1;
     private System.Timers.Timer? searchTimer;
 
+    // Request cancellation + staleness (pagination tasks 2.1/2.2): each LoadProducts
+    // gets its own CTS linked to the dispose CTS; a new load cancels the previous one.
+    // Because WASM fetches are not abortable, the sequence guard below is what actually
+    // keeps stale results out of the UI (design decisions 4 and 5).
+    private int productsRequestId;
+    private CancellationTokenSource? productsCts;
+    private readonly CancellationTokenSource disposeCts = new();
+
+    // URL sync (pagination tasks 3.1/3.2): `page` is the only query param the component
+    // owns (search/category are component state per design D3). HandleLocationChanged
+    // skips when the parsed page equals the current one — that covers our own
+    // replace-navigation from SyncPageToUrl, so back/forward are the only events that
+    // trigger a reload from here.
+    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        var page = ReadPageFromUri();
+        if (page == currentPage)
+        {
+            return;
+        }
+
+        currentPage = page;
+        _ = InvokeAsync(LoadProducts);
+    }
+
+    private int ReadPageFromUri()
+    {
+        var query = new Uri(NavigationManager.Uri).Query;
+        foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
+        {
+            var separator = pair.IndexOf('=');
+            if (separator <= 0 || pair[..separator] != "page")
+            {
+                continue;
+            }
+
+            // Anything non-numeric, zero, or negative falls back to page 1.
+            return int.TryParse(pair[(separator + 1)..], out var page) && page >= 1 ? page : 1;
+        }
+
+        return 1;
+    }
+
+    private void SyncPageToUrl(bool replace = true)
+    {
+        var uri = new Uri(NavigationManager.Uri);
+        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
+        if (currentPage <= 1)
+        {
+            query.Remove("page");
+        }
+        else
+        {
+            query["page"] = currentPage.ToString();
+        }
+
+        var newQuery = query.ToString();
+        var target = uri.GetLeftPart(UriPartial.Path)
+            + (string.IsNullOrEmpty(newQuery) ? string.Empty : "?" + newQuery)
+            + uri.Fragment;
+        // User-driven page changes push a history entry so the browser back button
+        // restores the previous page; programmatic syncs (search/category reset,
+        // out-of-range clamp) replace to avoid polluting history.
+        NavigationManager.NavigateTo(target, forceLoad: false, replace: replace);
+    }
+
+    // Single entry point for pagination controls: one URL update (history push) +
+    // one LoadProducts — the LocationChanged handler sees the same page and stays
+    // out of the way, so the load never happens twice.
+    private async Task ChangePage(int page)
+    {
+        // Upper clamp mirrors StoreSearch.ChangePageAsync: don't rely solely on the
+        // disabled state of the Next button (totalPages may have changed since render).
+        var clamped = Math.Clamp(page, 1, Math.Max(1, totalPages));
+        if (clamped == currentPage)
+        {
+            return;
+        }
+
+        currentPage = clamped;
+        SyncPageToUrl(replace: false);
+        await LoadProducts();
+    }
+
     private async Task SubmitOrder()
     {
         checkoutError = null;
@@ -680,9 +823,13 @@ public partial class Storefront : IDisposable
 
     public void Dispose()
     {
+        NavigationManager.LocationChanged -= HandleLocationChanged;
         CartState.OnChange -= HandleCartStateChanged;
         CustomerSession.OnChange -= OnCustomerSessionChanged;
         ToastService.OnChange -= HandleToastChanged;
         searchTimer?.Dispose();
+        disposeCts.Cancel();
+        disposeCts.Dispose();
+        productsCts?.Dispose();
     }
 }
