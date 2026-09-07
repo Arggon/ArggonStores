@@ -357,7 +357,15 @@ public partial class Storefront : IDisposable
                 isLoadingProducts = false;
                 // LocationChanged (back/forward) is a plain .NET event: no automatic
                 // re-render like UI event handlers, so refresh the grid explicitly.
-                StateHasChanged();
+                // Disposal cancels the in-flight load while it is still the current
+                // request; re-rendering a disposed component throws, so guard it.
+                try
+                {
+                    StateHasChanged();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
             }
         }
     }
@@ -687,7 +695,9 @@ public partial class Storefront : IDisposable
     // out of the way, so the load never happens twice.
     private async Task ChangePage(int page)
     {
-        var clamped = Math.Max(1, page);
+        // Upper clamp mirrors StoreSearch.ChangePageAsync: don't rely solely on the
+        // disabled state of the Next button (totalPages may have changed since render).
+        var clamped = Math.Clamp(page, 1, Math.Max(1, totalPages));
         if (clamped == currentPage)
         {
             return;
