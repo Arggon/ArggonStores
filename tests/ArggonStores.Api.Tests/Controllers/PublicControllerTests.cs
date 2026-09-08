@@ -5,6 +5,7 @@ using ArggonStores.Shared.Store;
 using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 
 namespace ArggonStores.Tests.Controllers;
@@ -87,5 +88,40 @@ public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Pub
         var response = await client.GetAsync("/api/public/stores/no-such-store");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    // Footer message mapping (issue #275, task 3.2): the public store payload must
+    // expose footerMessage when the store has one, and null otherwise.
+    [Fact]
+    public async Task GetBySubdomain_WithFooterMessage_ReturnsFooterMessage()
+    {
+        await using (var context = _fixture.CreateContext())
+        {
+            await context.Stores
+                .Where(s => s.Subdomain == TestDataBuilder.StoreSubdomain)
+                .ExecuteUpdateAsync(s => s.SetProperty(st => st.FooterMessage, "Directo de nuestra finca."));
+        }
+
+        using var client = CreateClient(null, null);
+
+        var response = await client.GetAsync($"/api/public/stores/{TestDataBuilder.StoreSubdomain}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var store = await response.Content.ReadFromJsonAsync<PublicStoreDto>();
+        Assert.NotNull(store);
+        Assert.Equal("Directo de nuestra finca.", store.FooterMessage);
+    }
+
+    [Fact]
+    public async Task GetBySubdomain_WithoutFooterMessage_ReturnsNullFooterMessage()
+    {
+        using var client = CreateClient(null, null);
+
+        var response = await client.GetAsync($"/api/public/stores/{TestDataBuilder.StoreSubdomain}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        Assert.True(json.RootElement.TryGetProperty("footerMessage", out var footerMessage));
+        Assert.Equal(JsonValueKind.Null, footerMessage.ValueKind);
     }
 }

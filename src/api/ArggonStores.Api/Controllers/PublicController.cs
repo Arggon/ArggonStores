@@ -36,6 +36,7 @@ public class PublicController : ControllerBase
             Phone = store.Phone,
             Email = store.Email,
             Hours = store.Hours,
+            FooterMessage = store.FooterMessage,
             LogoUrl = store.LogoUrl,
             Latitude = store.Latitude,
             Longitude = store.Longitude,

@@ -251,6 +251,7 @@ public class StoreService : IStoreService
         Email = store.Email,
         Hours = store.Hours,
         LogoUrl = store.LogoUrl,
+        FooterMessage = store.FooterMessage,
         Latitude = store.Latitude,
         Longitude = store.Longitude,
         Subdomain = store.Subdomain,

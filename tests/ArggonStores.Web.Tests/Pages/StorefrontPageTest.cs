@@ -448,6 +448,76 @@ public class StorefrontPageTest : BunitContext
         Assert.Contains("Disponible: 3 kg", cut.Markup);
     }
 
+    // Hero footer message tests (issue #275, task 3.1): the hero tagline renders the
+    // store's FooterMessage when set, and falls back to the generic copy otherwise.
+    private void SetupStore(PublicStoreDto store) =>
+        _marketplaceService
+            .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PublicStoreDto>(store, false, false, null, false));
+
+    [Fact]
+    public void Hero_ShowsStoreFooterMessage_WhenSet()
+    {
+        SetupStore(new PublicStoreDto
+        {
+            Id = Guid.NewGuid(),
+            Name = "Mi Tienda",
+            Subdomain = Subdomain,
+            FooterMessage = "Ventas mayoristas todos los viernes."
+        });
+        SetupProducts(MakeProduct());
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Contains("Ventas mayoristas todos los viernes.", cut.Markup);
+        Assert.DoesNotContain("Directo del campo", cut.Markup);
+    }
+
+    [Fact]
+    public void Hero_ShowsFallbackMessage_WhenFooterMessageMissing()
+    {
+        SetupStore(new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain });
+        SetupProducts(MakeProduct());
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Contains("Directo del campo", cut.Markup);
+    }
+
+    // Hero hours tests (issue #275, task 3.1): hours render only when the store has them.
+    [Fact]
+    public void Hero_ShowsHours_WhenStoreHasHours()
+    {
+        SetupStore(new PublicStoreDto
+        {
+            Id = Guid.NewGuid(),
+            Name = "Mi Tienda",
+            Subdomain = Subdomain,
+            Hours = "Lun-Sáb 8:00 - 18:00"
+        });
+        SetupProducts(MakeProduct());
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Contains("Lun-Sáb 8:00 - 18:00", cut.Markup);
+    }
+
+    [Fact]
+    public void Hero_OmitsHours_WhenStoreHasNoHours()
+    {
+        SetupStore(new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain });
+        SetupProducts(MakeProduct());
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.DoesNotContain("Lun-Sáb 8:00 - 18:00", cut.Markup);
+        Assert.DoesNotContain(cut.FindAll(".material-symbols-outlined"), e => e.TextContent.Trim() == "schedule");
+    }
+
     // Unit (non-Weight) products keep the one-click add: exactly one AddItem and no modal.
     [Fact]
     public void UnitProductAdd_CallsAddItemOnce_NeverOpensModal()
