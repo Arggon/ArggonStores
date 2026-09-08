@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Routing;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.Extensions.Configuration;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Services;
@@ -123,23 +124,17 @@ public partial class Storefront : IDisposable
     protected override async Task OnInitializedAsync()
     {
         var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
-        var query = uri.Query;
-        if (query.Contains("orderId="))
+        var query = QueryHelpers.ParseQuery(uri.Query);
+        if (query.TryGetValue("orderId", out var orderIdValues))
         {
-            var start = query.IndexOf("orderId=") + 8;
-            var end = query.IndexOf("&", start);
-            paymentReturnOrderId = end == -1 ? query.Substring(start) : query.Substring(start, end - start);
-            paymentReturnOrderId = Uri.UnescapeDataString(paymentReturnOrderId);
+            paymentReturnOrderId = orderIdValues.ToString();
         }
-        if (query.Contains("paymentStatus="))
+        if (query.TryGetValue("paymentStatus", out var paymentStatusValues))
         {
-            var start = query.IndexOf("paymentStatus=") + 14;
-            var end = query.IndexOf("&", start);
-            paymentReturnStatus = end == -1 ? query.Substring(start) : query.Substring(start, end - start);
-            paymentReturnStatus = Uri.UnescapeDataString(paymentReturnStatus);
+            paymentReturnStatus = paymentStatusValues.ToString();
         }
 
-        if (query.Contains("orderId=") && query.Contains("paymentStatus="))
+        if (query.ContainsKey("orderId") && query.ContainsKey("paymentStatus"))
         {
             returningFromPayment = true;
             try
@@ -162,6 +157,18 @@ public partial class Storefront : IDisposable
             catch (Exception ex)
             {
                 Logger.LogWarning(ex, "Error fetching order status");
+            }
+
+            // Task 3.1: strip the return params from the URL (keeping e.g. ?page) so a
+            // refresh or re-initialization cannot re-process the payment return. The
+            // in-memory display fields are kept so the confirmation stays visible.
+            var remainingParams = query
+                .Where(kvp => kvp.Key is not ("orderId" or "paymentStatus"))
+                .ToDictionary(kvp => kvp.Key, kvp => (string?)kvp.Value.ToString());
+            var cleanUrl = QueryHelpers.AddQueryString(uri.GetLeftPart(UriPartial.Path), remainingParams);
+            if (cleanUrl != NavigationManager.Uri)
+            {
+                NavigationManager.NavigateTo(cleanUrl, forceLoad: false, replace: true);
             }
         }
 

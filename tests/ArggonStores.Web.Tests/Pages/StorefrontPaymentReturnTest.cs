@@ -1,0 +1,165 @@
+using ArggonStores.Web.Pages;
+using ArggonStores.Web.Services.Abstractions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ArggonStores.Web.Tests.Pages;
+
+// OpenSpec fix-storefront-payment-return-query-parsing, tasks 4.1–4.3: the
+// Storefront page must parse the payment-return query params with exact keys
+// (QueryHelpers.ParseQuery), and after processing must strip orderId/paymentStatus
+// from the URL (keeping e.g. ?page) via a replace navigation.
+public class StorefrontPaymentReturnTest : BunitContext
+{
+    private const string Subdomain = "mi-tienda";
+
+    private readonly Mock<IMarketplaceClientService> _marketplaceService;
+    private readonly Mock<IStorefrontService> _storefrontService;
+    private readonly Mock<IStorefrontCartState> _cartState;
+
+    public StorefrontPaymentReturnTest()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
+        _marketplaceService = new Mock<IMarketplaceClientService>();
+        _marketplaceService
+            .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PublicStoreDto>(
+                new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
+                false, false, null, false));
+
+        _storefrontService = new Mock<IStorefrontService>();
+        _storefrontService
+            .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
+                new List<StorefrontCategoryDto>(), false, false, null, false));
+        _storefrontService
+            .Setup(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublicCartDto { Id = Guid.NewGuid() });
+
+        _cartState = new Mock<IStorefrontCartState>();
+        _cartState.Setup(c => c.Items).Returns(new List<CartItem>().AsReadOnly());
+        _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
+        _cartState.Setup(c => c.GetSubTotal()).Returns(0m);
+        _cartState.Setup(c => c.GetTaxTotal()).Returns(0m);
+        _cartState.Setup(c => c.GetTotal()).Returns(0m);
+
+        Services.AddSingleton(_marketplaceService.Object);
+        Services.AddSingleton(_storefrontService.Object);
+        Services.AddSingleton(_cartState.Object);
+        Services.AddSingleton<ICustomerSessionState>(Mock.Of<ICustomerSessionState>());
+        Services.AddSingleton<IAddressService>(Mock.Of<IAddressService>());
+        Services.AddSingleton(Mock.Of<IToastService>());
+        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+    }
+
+    private static StorefrontProductDto MakeProduct(string name)
+    {
+        return new StorefrontProductDto
+        {
+            Id = Guid.NewGuid(),
+            Name = name,
+            Barcode = "123456",
+            Price = 2.5m,
+            TaxRate = 0.13m,
+            UnitType = "Unit",
+            CategoryName = "Frutas",
+            InStock = true,
+            AvailableStock = 50,
+        };
+    }
+
+    private void SetupProducts(params StorefrontProductDto[] items)
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                new PaginatedResponse<StorefrontProductDto>
+                {
+                    Items = items.ToList().AsReadOnly(),
+                    PageSize = 24,
+                    // Enough pages that a ?page=2 deep link survives the post-load clamp.
+                    TotalCount = 10 * 24,
+                },
+                false, false, null, false));
+    }
+
+    private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();
+
+    private void NavigateTo(string relativeUri) => Nav.NavigateTo(relativeUri, forceLoad: false);
+
+    private IRenderedComponent<Storefront> RenderStorefront(params StorefrontProductDto[] products)
+    {
+        SetupProducts(products.Length > 0 ? products : new[] { MakeProduct("Manzanas") });
+        return Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+    }
+
+    // Task 4.1: an exact `?orderId=...&paymentStatus=...` return enters the
+    // payment-return state — the confirmation section renders in its
+    // "returning from payment" mode.
+    [Fact]
+    public void PaymentReturnQuery_EntersPaymentReturnState_AndRendersConfirmation()
+    {
+        NavigateTo("/?orderId=abc-123&paymentStatus=approved");
+
+        var cut = RenderStorefront();
+
+        // The page swaps the catalog grid for the confirmation section while a
+        // payment return is in memory (paymentReturnOrderId set), rendered in the
+        // returning-from-payment mode rather than the "order created" mode.
+        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        Assert.Contains("Tu pedido está en espera de pago.", cut.Markup);
+        Assert.DoesNotContain("Pedido Creado", cut.Markup);
+        Assert.DoesNotContain("Manzanas", cut.Markup);
+
+        // No saved token in localStorage → the order fetch is skipped but the
+        // return state must not crash the page.
+        _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Task 4.2: similarly-named parameters (`foo_orderId`) must NOT trigger the
+    // payment-return state — parsing is exact-key only.
+    [Fact]
+    public void SimilarlyNamedQueryParams_DoNotTriggerPaymentReturnState()
+    {
+        NavigateTo("/?foo_orderId=abc-123&paymentStatus=approved");
+
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
+        Assert.DoesNotContain("Pedido Creado", cut.Markup);
+        Assert.Contains("Manzanas", cut.Markup); // catalog grid renders instead
+
+        // URL must be left untouched: nothing to clean up.
+        Assert.Contains("foo_orderId=abc-123", Nav.Uri);
+        _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Task 4.3: after processing a return, the URL is rewritten without
+    // orderId/paymentStatus while other params (page=2) survive the cleanup.
+    [Fact]
+    public void PaymentReturn_NavigatesToCleanUrl_KeepingOtherParams()
+    {
+        NavigateTo("/?orderId=abc-123&paymentStatus=approved&page=2");
+
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("orderId", Nav.Uri);
+            Assert.DoesNotContain("paymentStatus", Nav.Uri);
+            Assert.Contains("page=2", Nav.Uri);
+        });
+
+        // The grid honors the surviving ?page=2 deep link (initial load plus the
+        // LocationChanged-triggered reload both request page 2).
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(
+                Subdomain, It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+            Times.AtLeastOnce);
+    }
+}
