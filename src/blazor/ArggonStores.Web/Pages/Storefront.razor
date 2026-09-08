@@ -335,30 +335,45 @@ else
 
                                 @if (checkoutModel.FulfillmentMethod == "Delivery")
                                 {
-                                    <label class="flex flex-col gap-1">
-                                        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Dirección</span>
-                                        <input data-testid="checkout-shipping-line1" type="text" value="@checkoutModel.ShippingAddressLine1"
-                                               @oninput="e => checkoutModel.ShippingAddressLine1 = e.Value?.ToString()"
-                                               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary" />
-                                    </label>
-                                    <input data-testid="checkout-shipping-line2" type="text" value="@checkoutModel.ShippingAddressLine2"
-                                           @oninput="e => checkoutModel.ShippingAddressLine2 = e.Value?.ToString()"
-                                           placeholder="Departamento, piso (opcional)"
-                                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
-                                    <div class="grid grid-cols-2 gap-2">
-                                        <input data-testid="checkout-shipping-city" type="text" value="@checkoutModel.City"
-                                               @oninput="e => checkoutModel.City = e.Value?.ToString()"
-                                               placeholder="Ciudad"
-                                               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
-                                        <input data-testid="checkout-shipping-state" type="text" value="@checkoutModel.StateOrProvince"
-                                               @oninput="e => checkoutModel.StateOrProvince = e.Value?.ToString()"
-                                               placeholder="Provincia"
-                                               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
-                                        <input data-testid="checkout-shipping-postal" type="text" value="@checkoutModel.PostalCode"
-                                               @oninput="e => checkoutModel.PostalCode = e.Value?.ToString()"
-                                               placeholder="Código postal"
-                                               class="col-span-2 rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
-                                    </div>
+                                    <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
+                                        <legend class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Dirección de envío</legend>
+                                        <label class="flex flex-col gap-1">
+                                            <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Dirección</span>
+                                            <input data-testid="checkout-shipping-line1" type="text" value="@checkoutModel.ShippingAddressLine1"
+                                                   @oninput="e => checkoutModel.ShippingAddressLine1 = e.Value?.ToString()"
+                                                   class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary" />
+                                        </label>
+                                        <label class="flex flex-col gap-1">
+                                            <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Dirección línea 2</span>
+                                            <input data-testid="checkout-shipping-line2" type="text" value="@checkoutModel.ShippingAddressLine2"
+                                                   @oninput="e => checkoutModel.ShippingAddressLine2 = e.Value?.ToString()"
+                                                   placeholder="Departamento, piso (opcional)"
+                                                   class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                                        </label>
+                                        <div class="grid grid-cols-2 gap-2">
+                                            <label class="flex flex-col gap-1">
+                                                <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Ciudad</span>
+                                                <input data-testid="checkout-shipping-city" type="text" value="@checkoutModel.City"
+                                                       @oninput="e => checkoutModel.City = e.Value?.ToString()"
+                                                       placeholder="Ciudad"
+                                                       class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                                            </label>
+                                            <label class="flex flex-col gap-1">
+                                                <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Provincia</span>
+                                                <input data-testid="checkout-shipping-state" type="text" value="@checkoutModel.StateOrProvince"
+                                                       @oninput="e => checkoutModel.StateOrProvince = e.Value?.ToString()"
+                                                       placeholder="Provincia"
+                                                       class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                                            </label>
+                                            <label class="col-span-2 flex flex-col gap-1">
+                                                <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Código postal</span>
+                                                <input data-testid="checkout-shipping-postal" type="text" value="@checkoutModel.PostalCode"
+                                                       @oninput="e => checkoutModel.PostalCode = e.Value?.ToString()"
+                                                       placeholder="Código postal"
+                                                       class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                                            </label>
+                                        </div>
+                                    </fieldset>
                                 }
 
                                 <button type="button" data-testid="checkout-confirm" @onclick="SubmitOrder" disabled="@(CartState.Items.Count == 0)"
