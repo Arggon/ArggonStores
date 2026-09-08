@@ -4,6 +4,7 @@
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
 @using Microsoft.Extensions.Logging
+@using ArggonStores.Web.Helpers
 @inject ILogger<Orders> Logger
 
 <PageTitle>Pedidos - ArggonStores Manager</PageTitle>
@@ -93,7 +94,7 @@
                             </td>
                             <td class="px-4 py-4 text-sm">
                                 <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @GetStatusClass(order.Status)">
-                                    @order.Status
+                                    @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
                                 </span>
                             </td>
                             <td class="px-4 py-4 text-sm text-right font-medium text-on-surface">@FormatMoney(order.Total)</td>
@@ -206,12 +207,12 @@
                     <div class="mb-2">
                         <span class="text-sm text-on-surface-variant mr-2">Estado:</span>
                         <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @GetStatusClass(selectedOrder.Status)">
-                            @selectedOrder.Status
+                            @OrderStatusDisplay.GetOrderStatusLabel(selectedOrder.Status)
                         </span>
                     </div>
                     <div>
                         <span class="text-sm text-on-surface-variant mr-2">Pago:</span>
-                        <span class="text-sm font-medium text-on-surface">@selectedOrder.PaymentStatus</span>
+                        <span class="text-sm font-medium text-on-surface">@OrderStatusDisplay.GetPaymentStatusLabel(selectedOrder.PaymentStatus)</span>
                     </div>
                     <div class="mt-2 text-xs text-on-surface-variant">
                         Creado: @FormatCreatedAt(selectedOrder.CreatedAt)

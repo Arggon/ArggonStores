@@ -378,7 +378,7 @@ public class AccountPagesTest : BunitContext
         Assert.Contains("Mi Tienda", cut.Markup);
         Assert.Contains("(mi-tienda)", cut.Markup);
         Assert.Contains("Otra Tienda", cut.Markup);
-        Assert.Contains("Paid", cut.Find($"[data-testid='order-status-{order2.Id}']").TextContent);
+        Assert.Contains("Pagada", cut.Find($"[data-testid='order-status-{order2.Id}']").TextContent);
         // Full page loaded → no load-more control.
         Assert.Empty(cut.FindAll("[data-testid='orders-load-more']"));
     }

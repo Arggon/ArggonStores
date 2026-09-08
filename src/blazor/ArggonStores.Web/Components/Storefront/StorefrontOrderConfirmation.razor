@@ -1,3 +1,4 @@
+@using ArggonStores.Web.Helpers
 <div id="page-storefront" class="min-h-screen bg-surface px-6 md:px-8 py-10 text-on-surface">
     <div class="mx-auto max-w-3xl rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-8 shadow-xl">
         <p class="text-sm font-semibold uppercase tracking-[0.24em] text-primary">
@@ -43,11 +44,11 @@
             </div>
             <div>
                 <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Estado</p>
-                <p class="mt-1 text-sm font-semibold">@OrderConfirmation?.Status</p>
+                <p class="mt-1 text-sm font-semibold">@OrderStatusDisplay.GetOrderStatusLabel(OrderConfirmation?.Status)</p>
             </div>
             <div>
                 <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pago</p>
-                <p class="mt-1 text-sm font-semibold text-secondary">@OrderConfirmation?.PaymentStatus</p>
+                <p class="mt-1 text-sm font-semibold text-secondary">@OrderStatusDisplay.GetPaymentStatusLabel(OrderConfirmation?.PaymentStatus)</p>
             </div>
         </div>
 
