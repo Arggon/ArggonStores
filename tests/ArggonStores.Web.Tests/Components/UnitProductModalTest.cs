@@ -342,6 +342,48 @@ public class UnitProductModalTest : BunitContext
 
     [Fact]
 
+    public void AvailableStock_ExcludesWeightLines()
+
+    {
+
+        var product = MakeUnitProduct(stock: 10);
+
+        // Weight >= 1 so that the test fails if the unit-type filter is removed
+
+        // (1.5 + 2 would floor to 3, yielding 7 available instead of 8).
+
+        var weightItem = MakeUnitItem(product.Id, qty: 1, stock: 10);
+
+        weightItem.UnitType = CartItem.UnitTypeWeight;
+
+        weightItem.Weight = 1.5m;
+
+        var unitItem = MakeUnitItem(product.Id, qty: 2, stock: 10);
+
+        _cartState
+
+            .SetupGet(x => x.Items)
+
+            .Returns(new List<CartItem> { weightItem, unitItem }.AsReadOnly());
+
+
+
+        var cut = Render<UnitProductModal>(p => p
+
+            .Add(c => c.Show, true)
+
+            .Add(c => c.Product, product));
+
+
+
+        Assert.Contains("Stock disponible: 8", cut.Markup);
+
+    }
+
+
+
+    [Fact]
+
     public void ActionButtons_AreInSameRow()
 
     {
