@@ -33,6 +33,13 @@ public interface IStorefrontCartState
     void SetSubdomain(string subdomain);
     Task InitializeAsync();
     Task AddItem(StorefrontProductDto product);
+    /// <summary>
+    /// Adds the product with an explicit quantity in a single mutation: creates or
+    /// merges the line with the given quantity, using the confirmed quantity itself
+    /// as the merge delta for the server-sync flow. See <see cref="AddItem(StorefrontProductDto)"/>
+    /// for the default-step variant.
+    /// </summary>
+    Task AddItem(StorefrontProductDto product, decimal quantity);
     Task RemoveItem(Guid productId);
     Task UpdateQuantity(Guid productId, decimal quantity);
     /// <summary>

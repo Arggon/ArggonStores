@@ -311,20 +311,9 @@ public partial class Storefront : IDisposable
             return;
         }
 
-        // StorefrontCartState has no AddItem(product, quantity) overload: AddItem steps
-        // by QuantityStepFor (0.1 for weight). So create/merge the line via AddItem and
-        // set the exact entered weight with the existing absolute UpdateQuantity API.
-        var existing = CartState.Items.FirstOrDefault(i => i.ProductId == product.Id)?.Quantity ?? 0m;
-        var step = Shared.Cart.CartItem.QuantityStepFor(product.UnitType);
-
-        await CartState.AddItem(product);
-
-        // Skip the second sync when AddItem alone produced the exact requested weight
-        // (no prior line and the requested weight equals the step).
-        if (existing > 0 || weight != step)
-        {
-            await CartState.UpdateQuantity(product.Id, existing + weight);
-        }
+        // AddItem(product, quantity) creates or merges the line with the exact entered
+        // weight in a single sync/persist — no compensation arithmetic needed.
+        await CartState.AddItem(product, weight);
 
         ToastService.Show("Producto agregado al carrito", ToastType.Success);
         CloseWeightModal();

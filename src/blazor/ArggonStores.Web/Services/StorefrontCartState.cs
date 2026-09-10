@@ -212,24 +212,25 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         });
     }
 
-    public async Task AddItem(StorefrontProductDto product)
+    public Task AddItem(StorefrontProductDto product)
+        => AddItem(product, CartItem.QuantityStepFor(product.UnitType));
+
+    public async Task AddItem(StorefrontProductDto product, decimal quantity)
     {
         await RunGatedAsync(async () =>
         {
-            if (!product.InStock)
+            if (!product.InStock || quantity <= 0)
                 return;
 
-            var step = CartItem.QuantityStepFor(product.UnitType);
             var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id);
-            // The delta for the Add intent is always the step (never the whole line), so
-            // a conflict merge can re-apply only what this call added — see
-            // MergeServerCartWithLocalItems.
-            var addedQuantityDelta = step;
+            // The delta for the Add intent is the quantity this call adds (never the
+            // whole line), so a conflict merge can re-apply only what this call added —
+            // see MergeServerCartWithLocalItems.
 
             if (existingIndex >= 0)
             {
                 var existing = MutableItems[existingIndex];
-                existing.Quantity += step;
+                existing.Quantity += quantity;
             }
             else
             {
@@ -241,14 +242,14 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                     UnitType = product.UnitType,
                     UnitPrice = product.Price,
                     TaxRate = product.TaxRate,
-                    Quantity = step,
+                    Quantity = quantity,
                     Stock = product.AvailableStock
                 });
             }
 
             SchedulePersist();
             _pendingMutationKind = CartMutationKind.Add;
-            _pendingAddQuantityDelta = addedQuantityDelta;
+            _pendingAddQuantityDelta = quantity;
             _pendingAddProductId = product.Id;
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();

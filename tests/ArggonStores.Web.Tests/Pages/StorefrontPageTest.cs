@@ -55,6 +55,28 @@ public class StorefrontPageTest : BunitContext
                 _cartState.Raise(c => c.OnChange += null);
             })
             .Returns(Task.CompletedTask);
+        // OpenSpec add-storefront-additem-quantity-overload: the weight modal confirm path
+        // now uses the exact-quantity overload (one mutation, no UpdateQuantity follow-up).
+        _cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()))
+            .Callback<StorefrontProductDto, decimal>((p, quantity) =>
+            {
+                if (!p.InStock) return;
+                var existing = _trackedItems.FirstOrDefault(i => i.ProductId == p.Id);
+                if (existing is not null)
+                    existing.Quantity += quantity;
+                else
+                    _trackedItems.Add(new CartItem
+                    {
+                        ProductId = p.Id,
+                        ProductName = p.Name,
+                        UnitPrice = p.Price,
+                        TaxRate = p.TaxRate,
+                        Quantity = quantity,
+                        UnitType = p.UnitType
+                    });
+                _cartState.Raise(c => c.OnChange += null);
+            })
+            .Returns(Task.CompletedTask);
         _cartState.Setup(c => c.ClearCart())
             .Callback(() =>
             {
@@ -387,6 +409,7 @@ public class StorefrontPageTest : BunitContext
         Assert.Contains("storefront-weight-modal", cut.Markup);
         Assert.Contains("Disponible: 5 kg", cut.Markup);
         _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>()), Times.Never);
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
     }
 
     [Fact]
@@ -402,10 +425,15 @@ public class StorefrontPageTest : BunitContext
         cut.Find("#storefront-weight-input").Change("1.5");
         cut.Find("[data-testid='storefront-weight-modal-confirm']").Click();
 
+        // OpenSpec add-storefront-additem-quantity-overload: the confirm applies the
+        // entered weight through the exact-quantity overload in ONE call — the old
+        // two-step pattern (step add + UpdateQuantity) is gone.
         cut.WaitForAssertion(() =>
-            _cartState.Verify(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Once));
-        cut.WaitForAssertion(() =>
-            _cartState.Verify(c => c.UpdateQuantity(product.Id, 1.5m), Times.Once));
+            _cartState.Verify(
+                c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id), 1.5m),
+                Times.Once));
+        _cartState.Verify(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Never);
+        _cartState.Verify(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()), Times.Never);
         cut.WaitForAssertion(() => Assert.DoesNotContain("storefront-weight-modal", cut.Markup));
     }
 
@@ -424,6 +452,7 @@ public class StorefrontPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.DoesNotContain("storefront-weight-modal", cut.Markup));
         _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>()), Times.Never);
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
         _cartState.Verify(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()), Times.Never);
     }
 

@@ -66,16 +66,25 @@ public class StorefrontCartAddFeedbackTest : BunitContext
                 _cartState.Raise(c => c.OnChange += null);
             })
             .Returns(Task.CompletedTask);
-        _cartState.Setup(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()))
-            .Callback<Guid, decimal>((productId, quantity) =>
+        // OpenSpec add-storefront-additem-quantity-overload: weight-modal confirm goes
+        // through the exact-quantity overload; mirror the cart merge so the toast and
+        // badge render.
+        _cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()))
+            .Callback<StorefrontProductDto, decimal>((p, quantity) =>
             {
-                var item = _trackedItems.FirstOrDefault(i => i.ProductId == productId);
-                if (item is null)
-                    return;
-                if (quantity <= 0)
-                    _trackedItems.Remove(item);
+                var existing = _trackedItems.FirstOrDefault(i => i.ProductId == p.Id);
+                if (existing is not null)
+                    existing.Quantity += quantity;
                 else
-                    item.Quantity = quantity;
+                    _trackedItems.Add(new CartItem
+                    {
+                        ProductId = p.Id,
+                        ProductName = p.Name,
+                        UnitPrice = p.Price,
+                        TaxRate = p.TaxRate,
+                        Quantity = quantity,
+                        UnitType = p.UnitType
+                    });
                 _cartState.Raise(c => c.OnChange += null);
             })
             .Returns(Task.CompletedTask);

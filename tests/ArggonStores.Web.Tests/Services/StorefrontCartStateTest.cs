@@ -492,6 +492,177 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(0.3m, lastRequest.Items[0].Quantity);
     }
 
+    // ── AddItem(product, quantity) — single-mutation weight confirm ──
+    // OpenSpec add-storefront-additem-quantity-overload, task 3.1: the exact-quantity
+    // overload creates or merges the line in ONE mutation with one server sync and one
+    // debounced local persistence — no intermediate default-step quantity (0.1) anywhere.
+
+    [Fact]
+    public async Task AddItem_Quantity_NewWeightLine_ExactQuantity_SingleMutation()
+    {
+        var product = MakeStorefrontProduct(id: Guid.NewGuid(), unitType: "Weight");
+
+        await _cart.AddItem(product, 1.5m);
+
+        // One line, exact confirmed quantity — never an intermediate 0.1.
+        Assert.Single(_cart.Items);
+        Assert.Equal(product.Id, _cart.Items[0].ProductId);
+        Assert.Equal(CartItem.UnitTypeWeight, _cart.Items[0].UnitType);
+        Assert.Equal(1.5m, _cart.Items[0].Quantity);
+
+        // Exactly one server sync carrying the confirmed quantity.
+        Assert.Single(_syncRequests);
+        Assert.Null(_syncRequests[0].CartId);
+        Assert.Single(_syncRequests[0].Items);
+        Assert.Equal(product.Id, _syncRequests[0].Items[0].ProductId);
+        Assert.Equal(1.5m, _syncRequests[0].Items[0].Quantity);
+
+        // Exactly one debounced local persistence, of the final state.
+        Assert.Empty(_setItemWrites); // debounced write has not landed yet
+        await _cart.FlushPendingPersistAsync();
+        Assert.Single(_setItemWrites);
+        using var stored = System.Text.Json.JsonDocument.Parse(PayloadOf(_setItemWrites[^1]));
+        var line = stored.RootElement.GetProperty("Items").EnumerateArray().Single();
+        Assert.Equal(1.5m, line.GetProperty("Quantity").GetDecimal());
+    }
+
+    [Fact]
+    public async Task AddItem_Quantity_MergesIntoExistingWeightLine_SingleMutation()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload((productId, "Manzanas", 0.5m, "Weight")));
+        await _cart.InitializeAsync();
+
+        var product = MakeStorefrontProduct(id: productId, unitType: "Weight");
+        await _cart.AddItem(product, 1.5m);
+
+        // 0.5 + 1.5 = 2.0 on a single line, one mutation.
+        Assert.Single(_cart.Items);
+        Assert.Equal(2.0m, _cart.Items[0].Quantity);
+        Assert.Single(_syncRequests);
+        Assert.Single(_syncRequests[0].Items);
+        Assert.Equal(2.0m, _syncRequests[0].Items[0].Quantity);
+
+        await _cart.FlushPendingPersistAsync();
+        Assert.Single(_setItemWrites);
+        using var stored = System.Text.Json.JsonDocument.Parse(PayloadOf(_setItemWrites[^1]));
+        var line = stored.RootElement.GetProperty("Items").EnumerateArray().Single();
+        Assert.Equal(2.0m, line.GetProperty("Quantity").GetDecimal());
+    }
+
+    // The pending-add delta for the overload is the CONFIRMED quantity (never the whole
+    // line, never the default step): a 409 mid-sync re-applies exactly what this call
+    // added. Case 1 — the server cart lacks the product, so the delta lands as 1.5.
+    [Fact]
+    public async Task AddItem_Quantity_NewLine_ConflictRetryCarriesConfirmedDelta()
+    {
+        var existingProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(existingProduct); // successful sync establishes the cart identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        var weightProduct = MakeStorefrontProduct(id: Guid.NewGuid(), unitType: "Weight");
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = existingProduct.Id, ProductName = existingProduct.Name, Quantity = 1 }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        await _cart.AddItem(weightProduct, 1.5m);
+
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Equal(1.5m, retryRequest.Items.Single(l => l.ProductId == weightProduct.Id).Quantity);
+        Assert.Single(_cart.Items, i => i.ProductId == weightProduct.Id);
+        Assert.Equal(1.5m, _cart.Items.Single(i => i.ProductId == weightProduct.Id).Quantity);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // Case 2 — the server already holds 0.5 for the product; the confirmed delta 1.5 is
+    // re-applied once on top: 0.5 + 1.5 = 2.0 in the retried payload.
+    [Fact]
+    public async Task AddItem_Quantity_ExistingLine_ConflictRetryReappliesConfirmedDeltaOnce()
+    {
+        var weightProduct = MakeStorefrontProduct(id: Guid.NewGuid(), unitType: "Weight");
+        var existingProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(existingProduct); // successful sync establishes the cart identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = existingProduct.Id, ProductName = existingProduct.Name, Quantity = 1 },
+                // Concurrent server writer added the same product: 0.5 on the server.
+                new EcommerceCartItemDto { ProductId = weightProduct.Id, ProductName = weightProduct.Name, Quantity = 0.5m }
+            ]
+        };
+        var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertSuccess(retryCart);
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        await _cart.AddItem(weightProduct, 1.5m);
+
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(_serverCart.Id, retryRequest.CartId);
+        Assert.Equal(2.0m, retryRequest.Items.Single(l => l.ProductId == weightProduct.Id).Quantity);
+        Assert.Equal(2.0m, _cart.Items.Single(i => i.ProductId == weightProduct.Id).Quantity);
+        Assert.Equal(retryCart.Id, _cart.CurrentCartId);
+    }
+
+    // Task 3.2: one AddItem(product, quantity) call → exactly one scheduled persist and
+    // exactly one server sync.
+    [Fact]
+    public async Task AddItem_Quantity_SingleCall_TriggersExactlyOnePersistAndOneSync()
+    {
+        var product = MakeStorefrontProduct(id: Guid.NewGuid(), unitType: "Weight");
+
+        await _cart.AddItem(product, 1.5m);
+
+        Assert.Single(_syncRequests);
+        _mockStorefrontService.Verify(
+            s => s.CreateOrUpdateCartAsync(
+                It.IsAny<CreateOrUpdateCartRequest>(),
+                It.IsAny<string?>(),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        await _cart.FlushPendingPersistAsync();
+        Assert.Single(_setItemWrites);
+    }
+
+    // Spec: "Default-step confirmation remains single mutation" — confirming the default
+    // step (0.1) goes through the same single-mutation path: one sync, one persist.
+    [Fact]
+    public async Task AddItem_DefaultStepWeight_SingleMutationSingleSyncSinglePersist()
+    {
+        var product = MakeStorefrontProduct(id: Guid.NewGuid(), unitType: "Weight");
+
+        await _cart.AddItem(product); // wrapper → AddItem(product, 0.1)
+
+        Assert.Single(_cart.Items);
+        Assert.Equal(0.1m, _cart.Items[0].Quantity);
+        Assert.Single(_syncRequests);
+        Assert.Equal(0.1m, _syncRequests[0].Items[0].Quantity);
+
+        await _cart.FlushPendingPersistAsync();
+        Assert.Single(_setItemWrites);
+    }
+
     [Fact]
     public async Task AddItem_InStockFalse_DoesNotAdd()
     {
