@@ -352,9 +352,9 @@ public class CartServiceUnitTests
     }
 
     [Theory]
-    [InlineData(0.25)]
-    [InlineData(1.51)]
-    public async Task UpsertCart_WeightProductNonHalfStepQuantity_ReturnsValidationError(decimal quantity)
+    [InlineData(0.001)]
+    [InlineData(1.735)]
+    public async Task UpsertCart_WeightProductMoreThanTwoDecimals_ReturnsValidationError(decimal quantity)
     {
         var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 
@@ -373,13 +373,17 @@ public class CartServiceUnitTests
 
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
-        Assert.Equal("Invalid quantity for Tomatoes: multiples of 0.5 only.", result.FirstError.Description);
+        Assert.Equal("Invalid quantity for Tomatoes: at most 2 decimal places for weight products.", result.FirstError.Description);
     }
 
     [Theory]
+    [InlineData(0.1)]
     [InlineData(0.5)]
     [InlineData(1.5)]
-    public async Task UpsertCart_WeightProductHalfStepQuantity_Succeeds(decimal quantity)
+    [InlineData(1.7)]
+    [InlineData(1.75)]
+    [InlineData(0.05)]
+    public async Task UpsertCart_WeightProductTwoDecimalQuantity_Succeeds(decimal quantity)
     {
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
 

@@ -44,7 +44,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // Add path only: the quantity THIS AddItem call added (it may merge into an existing
     // line by incrementing), so a conflict merge can re-apply the delta, not the whole
     // line. Decimal because CartItem.Quantity (Shared/Cart/CartItem.cs) is decimal and
-    // weight-based products step in 0.5 increments (OpenSpec fix-storefront-cart-weight-
+    // weight-based products step in 0.1 increments (OpenSpec fix-storefront-cart-weight-
     // quantities, D1/D2).
     private decimal _pendingAddQuantityDelta;
 

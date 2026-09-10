@@ -312,7 +312,7 @@ public partial class Storefront : IDisposable
         }
 
         // StorefrontCartState has no AddItem(product, quantity) overload: AddItem steps
-        // by QuantityStepFor (0.5 for weight). So create/merge the line via AddItem and
+        // by QuantityStepFor (0.1 for weight). So create/merge the line via AddItem and
         // set the exact entered weight with the existing absolute UpdateQuantity API.
         var existing = CartState.Items.FirstOrDefault(i => i.ProductId == product.Id)?.Quantity ?? 0m;
         var step = Shared.Cart.CartItem.QuantityStepFor(product.UnitType);

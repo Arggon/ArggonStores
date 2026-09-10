@@ -17,9 +17,9 @@ public class CartItem
     public decimal Stock { get; set; }
 
     /// <summary>
-    /// Quantity step for a given unit type: weight-based products step in 0.5 increments,
+    /// Quantity step for a given unit type: weight-based products step in 0.1 increments,
     /// unit-based products in whole units.
     /// </summary>
     public static decimal QuantityStepFor(string? unitType) =>
-        unitType == UnitTypeWeight ? 0.5m : 1m;
+        unitType == UnitTypeWeight ? 0.1m : 1m;
 }

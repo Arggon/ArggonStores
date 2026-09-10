@@ -12,6 +12,9 @@ namespace ArggonStores.Application.Cart;
 
 public class CartService : ICartService
 {
+    // Accepts any 0.1-step UI entry (including 1.75); see openspec change align-weight-quantity-granularity / issue #285.
+    private const int WeightQuantityMaxDecimalPlaces = 2;
+
     private readonly ICartRepository _cartRepository;
     private readonly IStoreInventoryRepository _storeInventoryRepository;
     private readonly IProductRepository _productRepository;
@@ -127,13 +130,9 @@ public class CartService : ICartService
                 (requestItem.Quantity < 1 || requestItem.Quantity != Math.Floor(requestItem.Quantity)))
                 return Error.Validation(description: $"Invalid quantity for {product.Name}: whole units only.");
 
-            if (unitType == CartItem.UnitTypeWeight)
-            {
-                var weightStep = CartItem.QuantityStepFor(unitType);
-
-                if (decimal.Remainder(requestItem.Quantity, weightStep) != 0m)
-                    return Error.Validation(description: $"Invalid quantity for {product.Name}: multiples of {weightStep} only.");
-            }
+            if (unitType == CartItem.UnitTypeWeight &&
+                decimal.Round(requestItem.Quantity, WeightQuantityMaxDecimalPlaces, MidpointRounding.ToEven) != requestItem.Quantity)
+                return Error.Validation(description: $"Invalid quantity for {product.Name}: at most {WeightQuantityMaxDecimalPlaces} decimal places for weight products.");
 
             if (product.Price <= 0)
                 return Error.Validation(description: $"Product {product.Name} has no price configured for this store.");

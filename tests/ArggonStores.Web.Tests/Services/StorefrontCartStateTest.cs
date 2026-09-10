@@ -448,7 +448,7 @@ public class StorefrontCartStateTest : IDisposable
     }
 
     [Fact]
-    public async Task AddItem_WeightProduct_UsesStep05()
+    public async Task AddItem_WeightProduct_UsesStep01()
     {
         var product = MakeStorefrontProduct(unitType: "Weight");
 
@@ -456,27 +456,27 @@ public class StorefrontCartStateTest : IDisposable
 
         Assert.Single(_cart.Items);
         Assert.Equal(CartItem.UnitTypeWeight, _cart.Items[0].UnitType);
-        Assert.Equal(0.5m, _cart.Items[0].Quantity);
+        Assert.Equal(0.1m, _cart.Items[0].Quantity);
     }
 
-    // Spec: "Increment weight-based line" — weight lines step by 0.5 (0.5 → 1 → 1.5).
+    // Spec: "Increment weight-based line" — weight lines step by 0.1 (0.1 → 0.2 → 0.3).
     [Fact]
-    public async Task AddItem_WeightProduct_RepeatedAddsStepByHalf()
+    public async Task AddItem_WeightProduct_RepeatedAddsStepByTenth()
     {
         var product = MakeStorefrontProduct(id: Guid.NewGuid(), unitType: "Weight");
 
         await _cart.AddItem(product);
-        Assert.Equal(0.5m, _cart.Items[0].Quantity);
+        Assert.Equal(0.1m, _cart.Items[0].Quantity);
 
         await _cart.AddItem(product);
-        Assert.Equal(1m, _cart.Items[0].Quantity);
+        Assert.Equal(0.2m, _cart.Items[0].Quantity);
 
         await _cart.AddItem(product);
-        Assert.Equal(1.5m, _cart.Items[0].Quantity);
+        Assert.Equal(0.3m, _cart.Items[0].Quantity);
     }
 
     // Spec: "Checkout sends exact quantities" — the upsert payload for a weight line
-    // carries the exact decimal quantity (1.5), not a truncated integer.
+    // carries the exact decimal quantity (0.3), not a truncated integer.
     [Fact]
     public async Task AddItem_WeightProduct_SyncPayloadCarriesExactFraction()
     {
@@ -489,7 +489,7 @@ public class StorefrontCartStateTest : IDisposable
         var lastRequest = _syncRequests[^1];
         Assert.Single(lastRequest.Items);
         Assert.Equal(product.Id, lastRequest.Items[0].ProductId);
-        Assert.Equal(1.5m, lastRequest.Items[0].Quantity);
+        Assert.Equal(0.3m, lastRequest.Items[0].Quantity);
     }
 
     [Fact]
@@ -1307,15 +1307,15 @@ public class StorefrontCartStateTest : IDisposable
     }
 
     // Spec: "Conflict merge accumulates fractions" — during an Add conflict on a weight
-    // product, the refreshed server line (1.0) plus the local add delta (0.5) must merge
-    // to exactly 1.5 in both the retried payload and the displayed cart.
+    // product, the refreshed server line (1.0) plus the local add delta (0.1) must merge
+    // to exactly 1.1 in both the retried payload and the displayed cart.
     [Fact]
     public async Task SyncCartWithServer_ConflictDuringAdd_WeightProduct_MergesFractionalDelta()
     {
         var productId = Guid.NewGuid();
         var product = MakeStorefrontProduct(id: productId, unitType: "Weight");
-        await _cart.AddItem(product); // local 0.5; successful sync establishes the identity
-        Assert.Equal(0.5m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+        await _cart.AddItem(product); // local 0.1; successful sync establishes the identity
+        Assert.Equal(0.1m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
 
         // Server truth moved on: the same weight product is now at quantity 1.0.
         var refreshedCart = new PublicCartDto
@@ -1333,13 +1333,13 @@ public class StorefrontCartStateTest : IDisposable
         SetupServerCartReads(refreshedCart);
         InstallQueuedUpsertHandler();
 
-        await _cart.AddItem(product); // conflicts; delta = +0.5 for the weight product
+        await _cart.AddItem(product); // conflicts; delta = +0.1 for the weight product
 
-        // Merged line: server 1.0 + delta 0.5 = 1.5, exact decimals, no truncation.
+        // Merged line: server 1.0 + delta 0.1 = 1.1, exact decimals, no truncation.
         var retryRequest = _syncRequests[^1];
         Assert.Single(retryRequest.Items);
-        Assert.Equal(1.5m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
-        Assert.Equal(1.5m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+        Assert.Equal(1.1m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
+        Assert.Equal(1.1m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
     }
 
@@ -1508,7 +1508,7 @@ public class StorefrontCartStateTest : IDisposable
     // DTO carries UnitType "Weight" (even with the product absent from the client's
     // catalog: no storefront product setup) restores with UnitType Weight: quantity 1.5
     // preserved exactly, formatted as "1.5 kg" (never "×2"), and the line steps by the
-    // weight quantity step (0.5).
+    // weight quantity step (0.1).
     [Fact]
     public async Task ConflictResolution_ServerWeightLine_UsesDtoUnitType_KeepsWeightUnitType()
     {
@@ -1542,7 +1542,7 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(CartItem.UnitTypeWeight, weightLine.UnitType);
         Assert.Equal(1.5m, weightLine.Quantity);
         Assert.Equal("1.5 kg", Formatting.FormatQuantity(weightLine.Quantity, weightLine.UnitType));
-        Assert.Equal(0.5m, CartItem.QuantityStepFor(weightLine.UnitType));
+        Assert.Equal(0.1m, CartItem.QuantityStepFor(weightLine.UnitType));
     }
 
     // Task 3.2, spec: a server line whose DTO carries UnitType "Unit" restores with

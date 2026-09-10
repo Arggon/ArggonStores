@@ -16,9 +16,9 @@ public class CartItemQuantityStepTests
     }
 
     [Fact]
-    public void QuantityStepFor_Weight_IsHalfKilogram()
+    public void QuantityStepFor_Weight_IsTenthKilogram()
     {
-        Assert.Equal(0.5m, CartItem.QuantityStepFor(CartItem.UnitTypeWeight));
+        Assert.Equal(0.1m, CartItem.QuantityStepFor(CartItem.UnitTypeWeight));
     }
 
     [Fact]
