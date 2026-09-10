@@ -1,5 +1,6 @@
 using ArggonStores.Api.Extensions;
 using ArggonStores.Application.Cart;
+using ArggonStores.Shared.Payment;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Sales;
 using ArggonStores.Shared.Store;
@@ -338,7 +339,7 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("orders/{orderId:guid}/payment-preference")]
     [AllowAnonymous]
-    public async Task<ActionResult<object>> CreatePaymentPreference(Guid orderId)
+    public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference(Guid orderId)
     {
         var token = Request.Headers["X-Order-Token"].FirstOrDefault();
 
@@ -379,7 +380,12 @@ public class StorefrontController : ControllerBase
                 storePublicKey = credentials?.PublicKey ?? string.Empty;
             }
 
-            return Ok(new { init_point = initPoint, preference_id = preferenceId, public_key = storePublicKey });
+            return Ok(new PaymentPreferenceResponse
+            {
+                InitPoint = initPoint,
+                PreferenceId = preferenceId,
+                PublicKey = storePublicKey
+            });
         }
         catch (DomainValidationException ex)
         {

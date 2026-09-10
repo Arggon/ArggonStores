@@ -151,6 +151,30 @@ public class PaymentServiceUnitTests
             r.Items[0].Quantity == 2)), Times.Once);
     }
 
+    [Fact]
+    public async Task CreatePaymentPreference_FractionalWeightQuantity_SendsQuantityOneWithLineTotalAsUnitPrice()
+    {
+        var service = CreateService(out var transactionRepository, out _, out _, out var gateway);
+
+        transactionRepository
+            .Setup(r => r.GetByOrderIdAsync(OrderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((PaymentTransaction?)null);
+
+        // Weight-based line: 0.5 kg at $1.39/kg — MercadoPago rejects quantity 0.
+        var order = BuildOrder();
+        order.Items =
+        [
+            new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Bananas", "1234567890", 1.39m, 0.5m, 0m, 0.695m, 0m, 0.695m)
+        ];
+
+        await service.CreatePaymentPreferenceAsync(OrderId, order);
+
+        gateway.Verify(g => g.CreatePreferenceAsync(It.IsAny<Guid>(), It.Is<MercadoPagoPreferenceRequest>(r =>
+            r.Items.Count == 1 &&
+            r.Items[0].Quantity == 1 &&
+            r.Items[0].UnitPrice == 0.695m)), Times.Once);
+    }
+
     // ── CreatePosPaymentPreferenceAsync ──────────────────────────────
 
     [Theory]

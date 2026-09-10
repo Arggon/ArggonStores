@@ -125,14 +125,14 @@ public class StorefrontService : IStorefrontService
             ct);
     }
 
-    public Task<object> CreatePaymentPreferenceAsync(Guid orderId, string? token, CancellationToken ct = default)
+    public Task<PaymentPreferenceResponse> CreatePaymentPreferenceAsync(Guid orderId, string? token, CancellationToken ct = default)
     {
         if (string.IsNullOrEmpty(token))
         {
-            return Task.FromResult<object>(new { error = "Token is required" });
+            throw new InvalidOperationException("Token is required");
         }
         var headers = new Dictionary<string, string> { ["X-Order-Token"] = token };
-        return _apiClient.PublicPostWithHeadersAsync<object>($"/api/storefront/orders/{orderId}/payment-preference",
+        return _apiClient.PublicPostWithHeadersAsync<PaymentPreferenceResponse>($"/api/storefront/orders/{orderId}/payment-preference",
             new { }, headers, ct);
     }
 }

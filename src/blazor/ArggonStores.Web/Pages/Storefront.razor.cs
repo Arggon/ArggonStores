@@ -5,9 +5,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
-using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Store;
-using ArggonStores.Shared.Payment;
+using ArggonStores.Web.Components.Storefront;
 using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Pages;
@@ -54,52 +53,17 @@ public partial class Storefront : IDisposable
 
     private bool isRedirecting = false;
     private bool returningFromPayment = false;
-    private CheckoutFormModel checkoutModel = new() { FulfillmentMethod = "Delivery" };
 
     // Central accounts host links render only when configured (task 2.1): in dev the
     // accounts host runs separately (appsettings.Development.json `Accounts:BaseUrl`);
     // unset in an environment means the storefront hides them rather than guessing.
     private string? accountsBaseUrl;
 
-    // Checkout detail form is revealed by "Finalizar Compra" (task 2.2); pre-fill happens
-    // when the customer session is authenticated.
+    // Checkout form visibility is page state (revealed by "Finalizar Compra"); the
+    // form itself (CheckoutFormModel, validation, focus, submit) moved into the
+    // StorefrontCheckout child component (refactor-storefront-checkout-extraction,
+    // design D1) — the page only receives the created order upward via EventCallback.
     private bool showCheckoutForm = false;
-    private ElementReference checkoutCustomerNameInput;
-    private bool pendingCheckoutFocus;
-
-    /// <summary>
-    /// Order-local, mutable checkout form state. Edits here NEVER write back to the
-    /// customer profile — the only profile write from checkout is the explicit
-    /// save-address action in <see cref="AddressSelector"/> (task 2.2).
-    /// </summary>
-    private sealed class CheckoutFormModel
-    {
-        public string CustomerName { get; set; } = string.Empty;
-        public string CustomerEmail { get; set; } = string.Empty;
-        public string? CustomerPhone { get; set; }
-        public string FulfillmentMethod { get; set; } = "Delivery";
-        public string? ShippingAddressLine1 { get; set; }
-        public string? ShippingAddressLine2 { get; set; }
-        public string? City { get; set; }
-        public string? StateOrProvince { get; set; }
-        public string? PostalCode { get; set; }
-        public string? Notes { get; set; }
-
-        public CreateOrderRequest ToRequest(Guid cartId) => new()
-        {
-            CartId = cartId,
-            CustomerName = CustomerName,
-            CustomerEmail = CustomerEmail,
-            CustomerPhone = CustomerPhone,
-            FulfillmentMethod = FulfillmentMethod,
-            ShippingAddressLine1 = ShippingAddressLine1,
-            ShippingAddressLine2 = ShippingAddressLine2,
-            City = City,
-            StateOrProvince = StateOrProvince,
-            PostalCode = PostalCode,
-            Notes = Notes
-        };
-    }
 
     private EcommerceOrderDto? orderConfirmation;
     private string? paymentPreferenceUrl;
@@ -109,69 +73,30 @@ public partial class Storefront : IDisposable
     private string? paymentReturnOrderId;
     private string? paymentReturnStatus;
 
+    // Payment-return binding (design D3): the two return params are bound from the
+    // query string, so SPA navigations to the storefront route carrying them update
+    // the parameters too — OnParametersSetAsync then picks the return up, not just
+    // the initial full-page load.
+    [SupplyParameterFromQuery(Name = "orderId")]
+    public string? OrderIdQuery { get; set; }
+
+    [SupplyParameterFromQuery(Name = "paymentStatus")]
+    public string? PaymentStatusQuery { get; set; }
+
+    // Once-per-return guard: the exact (orderId, paymentStatus) pair that has been
+    // processed already never re-triggers the flow (re-renders, our own replace
+    // navigation below, refreshes of the cleaned URL all pass through here again).
+    private (string? OrderId, string? Status)? processedReturn;
+
     protected override void OnInitialized()
     {
-        // Seed the live-region baselines with the state as of the first render, so the
-        // first OnChange can diff against it (e.g. a removal from 1 → 0 lines).
-        lastSeenItemCount = CartState.Items.Count;
-        lastSeenLineErrors = new Dictionary<Guid, CartLineError>(CartState.LineErrors);
         NavigationManager.LocationChanged += HandleLocationChanged;
-        CartState.OnChange += HandleCartStateChanged;
         CustomerSession.OnChange += OnCustomerSessionChanged;
         ToastService.OnChange += HandleToastChanged;
     }
 
     protected override async Task OnInitializedAsync()
     {
-        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
-        var query = QueryHelpers.ParseQuery(uri.Query);
-        if (query.TryGetValue("orderId", out var orderIdValues))
-        {
-            paymentReturnOrderId = orderIdValues.ToString();
-        }
-        if (query.TryGetValue("paymentStatus", out var paymentStatusValues))
-        {
-            paymentReturnStatus = paymentStatusValues.ToString();
-        }
-
-        if (query.ContainsKey("orderId") && query.ContainsKey("paymentStatus"))
-        {
-            returningFromPayment = true;
-            try
-            {
-                if (Guid.TryParse(paymentReturnOrderId, out var orderId))
-                {
-                    var tokenKey = $"order_token_{orderId}";
-                    var savedToken = await JSRuntime.InvokeAsync<string>("localStorage.getItem", tokenKey);
-                    if (!string.IsNullOrEmpty(savedToken))
-                    {
-                        var orderResult = await StorefrontService.GetOrderStatusAsync(savedToken);
-                        if (orderResult.Data != null)
-                        {
-                            orderConfirmation = orderResult.Data;
-                            paymentReturnStatus = orderResult.Data.PaymentStatus?.ToLowerInvariant() ?? paymentReturnStatus;
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Logger.LogWarning(ex, "Error fetching order status");
-            }
-
-            // Task 3.1: strip the return params from the URL (keeping e.g. ?page) so a
-            // refresh or re-initialization cannot re-process the payment return. The
-            // in-memory display fields are kept so the confirmation stays visible.
-            var remainingParams = query
-                .Where(kvp => kvp.Key is not ("orderId" or "paymentStatus"))
-                .ToDictionary(kvp => kvp.Key, kvp => (string?)kvp.Value.ToString());
-            var cleanUrl = QueryHelpers.AddQueryString(uri.GetLeftPart(UriPartial.Path), remainingParams);
-            if (cleanUrl != NavigationManager.Uri)
-            {
-                NavigationManager.NavigateTo(cleanUrl, forceLoad: false, replace: true);
-            }
-        }
-
         // URL page sync (pagination task 3.1): read the ?page= query param before the
         // first load so deep links land on the right page; out-of-range values are
         // clamped after the load reveals the real totalPages.
@@ -218,6 +143,60 @@ public partial class Storefront : IDisposable
         ApplyAuthenticatedSession();
     }
 
+    // Payment-return processing (design D3): runs on every parameter set — the
+    // initial load and every SPA navigation that changes the bound query params.
+    protected override async Task OnParametersSetAsync()
+    {
+        // Exact keys only: both orderId and paymentStatus must be present, and the
+        // pair must not have been processed already (once-per-return guard).
+        if (OrderIdQuery is null || PaymentStatusQuery is null || processedReturn == (OrderIdQuery, PaymentStatusQuery))
+        {
+            return;
+        }
+
+        processedReturn = (OrderIdQuery, PaymentStatusQuery);
+        paymentReturnOrderId = OrderIdQuery;
+        paymentReturnStatus = PaymentStatusQuery;
+        returningFromPayment = true;
+
+        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+        var query = QueryHelpers.ParseQuery(uri.Query);
+        try
+        {
+            if (Guid.TryParse(paymentReturnOrderId, out var orderId))
+            {
+                var tokenKey = $"order_token_{orderId}";
+                var savedToken = await JSRuntime.InvokeAsync<string>("localStorage.getItem", tokenKey);
+                if (!string.IsNullOrEmpty(savedToken))
+                {
+                    var orderResult = await StorefrontService.GetOrderStatusAsync(savedToken);
+                    if (orderResult.Data != null)
+                    {
+                        orderConfirmation = orderResult.Data;
+                        paymentReturnStatus = orderResult.Data.PaymentStatus?.ToLowerInvariant() ?? paymentReturnStatus;
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Error fetching order status");
+        }
+
+        // Strip the return params from the URL (keeping e.g. ?page) so a refresh or
+        // re-initialization cannot re-process the payment return. The in-memory
+        // display fields are kept so the confirmation stays visible. Replace-state
+        // semantics: no new history entry.
+        var remainingParams = query
+            .Where(kvp => kvp.Key is not ("orderId" or "paymentStatus"))
+            .ToDictionary(kvp => kvp.Key, kvp => (string?)kvp.Value.ToString());
+        var cleanUrl = QueryHelpers.AddQueryString(uri.GetLeftPart(UriPartial.Path), remainingParams);
+        if (cleanUrl != NavigationManager.Uri)
+        {
+            NavigationManager.NavigateTo(cleanUrl, forceLoad: false, replace: true);
+        }
+    }
+
     /// <summary>
     /// Pre-fills the checkout form from the customer profile (task 2.2). Only empty
     /// fields are filled, so edits the shopper already made are never clobbered.
@@ -231,13 +210,8 @@ public partial class Storefront : IDisposable
         // stamps the cart with the customer id.
         CartState.SetCustomerToken(CustomerSession.AccessToken);
 
-        var customer = CustomerSession.Customer;
-        if (string.IsNullOrWhiteSpace(checkoutModel.CustomerName))
-            checkoutModel.CustomerName = customer.FullName;
-        if (string.IsNullOrWhiteSpace(checkoutModel.CustomerEmail))
-            checkoutModel.CustomerEmail = customer.Email;
-        if (string.IsNullOrWhiteSpace(checkoutModel.CustomerPhone))
-            checkoutModel.CustomerPhone = customer.Phone;
+        // Checkout prefill moved into StorefrontCheckout (design D1): the page only
+        // forwards the customer context as parameters when rendering the form.
     }
 
     // Session became authenticated mid-session (e.g. login on the accounts host, then
@@ -264,8 +238,6 @@ public partial class Storefront : IDisposable
             Logger.LogWarning(ex, "Post-login cart sync failed for storefront {Subdomain}", Subdomain);
         }
     }
-
-    private string CustomerFirstName => CustomerSession.Customer?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var first, ..] ? first : (CustomerSession.Customer?.FullName ?? string.Empty);
 
     // Weight-based add flow (issue #263, task 2.2): "Agregar" on a Weight product opens
     // the quantity modal instead of adding directly; unit-based keeps one-click add.
@@ -444,48 +416,9 @@ public partial class Storefront : IDisposable
 
     // CartItem carries no category; look it up from the currently loaded product page
     // when possible, otherwise null falls back to name-only matching in ProductEmoji.
+    // Passed into StorefrontCartAside as its CategoryLookup parameter (design D4).
     private string? GetCartLineCategory(Shared.Cart.CartItem item) =>
         products.FirstOrDefault(p => p.Id == item.ProductId)?.CategoryName;
-
-    // Cart quantity editing (issue #263, task 3.1): the stepper's Max already clamps to
-    // available stock (line Stock, captured from the product at add time); UpdateQuantity
-    // in StorefrontCartState removes the line when the quantity reaches zero.
-    private Task HandleCartQuantityChanged(ArggonStores.Shared.Cart.CartItem item, decimal quantity)
-        => CartState.UpdateQuantity(item.ProductId, quantity);
-
-    private Task HandleRemoveCartItem(ArggonStores.Shared.Cart.CartItem item)
-        => CartState.RemoveItem(item.ProductId);
-
-    // Per-line error banner (task 3.1): "Ajustar a cantidad disponible" applies the
-    // server-known quantity (the state falls back to the local stock) and clears the
-    // error; "Eliminar artículo" delegates to the ordinary remove path.
-    private Task HandleAdjustLineError(Guid productId)
-        => CartState.ApplyServerQuantity(productId);
-
-    // The adjust action only makes sense when a quantity is known: either the server
-    // reported one, or the insufficient-stock fallback resolved to the line's locally
-    // captured stock (non-zero). Without a known quantity the action would no-op.
-    private static bool CanAdjustLineError(CartLineError error)
-        => error.ServerQuantity is not null;
-
-    // Cart-level error banner ("Generic sync failure"): "Reintentar" re-runs the
-    // public gated sync; a successful sync clears CartError inside the state, so no
-    // extra clearing logic belongs here.
-    private Task HandleCartRetrySync()
-        => CartState.SyncCartWithServer();
-
-    // Cart live region (task 3.2): messages live outside the line collection with a
-    // stable key, always rendered (empty on first render). This handler fills them
-    // from state transitions before rerendering: line errors announce assertively
-    // (role="alert"), removals/quantity updates politely (role="status").
-    private string liveStatusMessage = string.Empty;
-
-    // Product-list live region (task 4.2): filled after each LoadProducts so filter
-    // changes are announced politely without moving focus.
-    private string productListAnnouncement = string.Empty;
-    private string liveAlertMessage = string.Empty;
-    private int lastSeenItemCount;
-    private Dictionary<Guid, CartLineError> lastSeenLineErrors = new();
 
     // Toast host state (task 3.1): the toast's Sequence remounts Toast.razor on
     // rapid successive adds so the entrance animation restarts (design D5).
@@ -501,16 +434,10 @@ public partial class Storefront : IDisposable
         if (ToastService.Current is { } toast)
         {
             toastSequence = toast.Sequence;
-            // Spec (announcement region cleared): the toast replaces the prior polite
-            // announcement while visible; clearing on show keeps one message channel.
-            liveStatusMessage = toast.Message;
-        }
-        else
-        {
-            // Toast dismissed (auto or manual): clear the announcement region.
-            liveStatusMessage = string.Empty;
         }
 
+        // The cart live region moved into StorefrontCartAside (design D4); it
+        // subscribes to the toast service itself for the announcement channel.
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -524,83 +451,21 @@ public partial class Storefront : IDisposable
         }
     }
 
-    private void HandleCartStateChanged()
-    {
-        var errors = new Dictionary<Guid, CartLineError>(CartState.LineErrors);
+    // Product-list live region (task 4.2): filled after each LoadProducts so filter
+    // changes are announced politely without moving focus.
+    private string productListAnnouncement = string.Empty;
 
-        var announcedError = errors.Count > lastSeenLineErrors.Count
-            ? errors.FirstOrDefault(e => !lastSeenLineErrors.ContainsKey(e.Key)).Value
-            : null;
-        liveAlertMessage = announcedError?.DisplayMessage ?? string.Empty;
-
-        var itemCount = CartState.Items.Count;
-        liveStatusMessage = itemCount switch
-        {
-            var n when n < lastSeenItemCount => "Artículo eliminado del carrito.",
-            var n when n > lastSeenItemCount => "Producto agregado al carrito.",
-            _ => "Cantidad actualizada."
-        };
-
-        lastSeenItemCount = itemCount;
-        lastSeenLineErrors = errors;
-
-        // Deferred: OnChange can fire synchronously from within an event handler /
-        // mutation already in progress, and a nested StateHasChanged there throws.
-        _ = InvokeAsync(StateHasChanged);
-    }
-
-    // Cap = the line's captured stock. Zero/unknown stock (e.g. server-restored lines
-    // before this field is carried end-to-end) does not cap — overselling stays gated
-    // server-side (see StorefrontCartState.UpdateQuantity).
-    private static decimal GetCartLineMax(ArggonStores.Shared.Cart.CartItem item) => item.Stock > 0 ? item.Stock : decimal.MaxValue;
-
+    // Checkout reveal is page state: the aside raises OnCheckout ("Finalizar
+    // Compra") and the page flips the flag (design D1/D4).
     private void HandleCheckout()
     {
         showCheckoutForm = true;
-        // The checkout form (and its first input) is not in the DOM yet,
-        // so defer focusing to OnAfterRenderAsync via a pending flag.
-        pendingCheckoutFocus = true;
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (pendingCheckoutFocus)
-        {
-            // Reset before awaiting so a re-render during focus doesn't double-invoke.
-            pendingCheckoutFocus = false;
-            await checkoutCustomerNameInput.FocusAsync();
-        }
-    }
-
-    private void CancelCheckout()
+    private void HandleCheckoutCancelled()
     {
         showCheckoutForm = false;
-        // Clear any deferred focus so a later render doesn't try to focus the removed input.
-        pendingCheckoutFocus = false;
     }
-
-    private void HandleFulfillmentChange(ChangeEventArgs e)
-    {
-        checkoutModel.FulfillmentMethod = e.Value?.ToString() ?? "Delivery";
-    }
-
-    private void HandleAddressSelected(CustomerAddressDto address)
-    {
-        checkoutModel.ShippingAddressLine1 = address.Line1;
-        checkoutModel.ShippingAddressLine2 = address.Line2;
-        checkoutModel.City = address.City;
-        checkoutModel.StateOrProvince = address.StateOrProvince;
-        checkoutModel.PostalCode = address.PostalCode;
-    }
-
-    private CustomerAddressRequest BuildCurrentAddressRequest() => new()
-    {
-        Line1 = checkoutModel.ShippingAddressLine1 ?? string.Empty,
-        Line2 = checkoutModel.ShippingAddressLine2,
-        City = checkoutModel.City ?? string.Empty,
-        StateOrProvince = checkoutModel.StateOrProvince ?? string.Empty,
-        PostalCode = checkoutModel.PostalCode
-    };
 
     private string searchTerm = "";
     private Guid? selectedCategoryId;
@@ -694,70 +559,30 @@ public partial class Storefront : IDisposable
         await LoadProducts();
     }
 
-    private async Task SubmitOrder()
+    /// <summary>
+    /// Receives the order created by the StorefrontCheckout child component: stores
+    /// the confirmation, persists the order token for the payment-return flow, and
+    /// keeps the payment preference result (init_point or its error) for the
+    /// confirmation screen's "Pagar Ahora" action.
+    /// </summary>
+    private async Task HandleOrderCreated(StorefrontCheckoutOrderCreated created)
     {
-        checkoutError = null;
+        orderConfirmation = created.Order;
 
-        if (CartState.Items.Count == 0)
+        if (!string.IsNullOrEmpty(created.Order.OrderToken))
         {
-            checkoutError = "Agrega al menos un producto antes de crear un pedido.";
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(checkoutModel.CustomerName) || string.IsNullOrWhiteSpace(checkoutModel.CustomerEmail))
-        {
-            checkoutError = "El nombre y email del cliente son requeridos.";
-            return;
-        }
-
-        if (checkoutModel.FulfillmentMethod == "Delivery" &&
-            (string.IsNullOrWhiteSpace(checkoutModel.ShippingAddressLine1) ||
-             string.IsNullOrWhiteSpace(checkoutModel.City) ||
-             string.IsNullOrWhiteSpace(checkoutModel.StateOrProvince)))
-        {
-            checkoutError = "Los pedidos con delivery requieren dirección, ciudad y provincia.";
-            return;
-        }
-
-        try
-        {
-            await CartState.SyncCartWithServer();
-            if (!CartState.CurrentCartId.HasValue)
-            {
-                checkoutError = "Error al sincronizar el carrito. Tus cambios se guardaron localmente.";
-                return;
-            }
-
-            var order = await StorefrontService.CreateOrderAsync(checkoutModel.ToRequest(CartState.CurrentCartId.Value), Subdomain);
-            orderConfirmation = order;
-
-            if (!string.IsNullOrEmpty(order.OrderToken))
-            {
-                await JSRuntime.InvokeVoidAsync("localStorage.setItem", $"order_token_{order.Id}", order.OrderToken);
-            }
-
             try
             {
-                var prefResponse = (PaymentPreferenceResponse)await StorefrontService.CreatePaymentPreferenceAsync(order.Id, order.OrderToken);
-                paymentPreferenceUrl = prefResponse.InitPoint;
+                await JSRuntime.InvokeVoidAsync("localStorage.setItem", $"order_token_{created.Order.Id}", created.Order.OrderToken);
             }
-            catch (Exception ex)
+            catch (JSException ex)
             {
-                checkoutError = "La orden se creó pero hubo un error al generar el enlace de pago. Contacta al vendedor.";
-                Logger.LogWarning(ex, "Error creating payment preference for order {OrderId}", order.Id);
+                Logger.LogWarning(ex, "Error saving order token for order {OrderId}", created.Order.Id);
             }
+        }
 
-            // Identity lifecycle is owned by the state class (OpenSpec 241 task 3.1):
-            // ClearCart deletes the server cart on success, confirms a 404, or retains
-            // the id as a retry handle when the delete fails. This checkout stays on the
-            // same storefront, so a retained id can never target a different store.
-            await CartState.ClearCart();
-        }
-        catch (Exception ex)
-        {
-            checkoutError = "Error al crear la orden. Intenta de nuevo más tarde.";
-            Logger.LogWarning(ex, "Error creating order for storefront {Subdomain}", Subdomain);
-        }
+        checkoutError = created.PreferenceError;
+        paymentPreferenceUrl = created.InitPoint;
     }
 
     private async Task HandlePayNow()
@@ -768,9 +593,14 @@ public partial class Storefront : IDisposable
 
         try
         {
-            var token = orderConfirmation.OrderToken;
-            var response = (PaymentPreferenceResponse)await StorefrontService.CreatePaymentPreferenceAsync(orderConfirmation.Id, token);
-            paymentPreferenceUrl = response.InitPoint;
+            // Reuse the link obtained at checkout when available; only pay-per-click
+            // retries (expired link) hit the API again.
+            if (string.IsNullOrEmpty(paymentPreferenceUrl))
+            {
+                var token = orderConfirmation.OrderToken;
+                var response = await StorefrontService.CreatePaymentPreferenceAsync(orderConfirmation.Id, token);
+                paymentPreferenceUrl = response.InitPoint;
+            }
 
             if (!string.IsNullOrEmpty(paymentPreferenceUrl))
             {
@@ -803,14 +633,12 @@ public partial class Storefront : IDisposable
         // A cross-store mismatch would surface as a scoped 404, which the sync already
         // treats as a confirmed delete and releases the identity.
         await CartState.ClearCart();
-        checkoutModel = new CheckoutFormModel { FulfillmentMethod = "Delivery" };
         NavigationManager.NavigateTo(AppRoutes.MarketplaceStoreDetail(Subdomain), forceLoad: false);
     }
 
     public void Dispose()
     {
         NavigationManager.LocationChanged -= HandleLocationChanged;
-        CartState.OnChange -= HandleCartStateChanged;
         CustomerSession.OnChange -= OnCustomerSessionChanged;
         ToastService.OnChange -= HandleToastChanged;
         searchTimer?.Dispose();

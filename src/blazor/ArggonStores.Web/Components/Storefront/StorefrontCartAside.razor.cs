@@ -1,0 +1,162 @@
+using Microsoft.AspNetCore.Components;
+using ArggonStores.Web.Services;
+using ArggonStores.Web.Services.Abstractions;
+
+namespace ArggonStores.Web.Components.Storefront;
+
+/// <summary>
+/// Storefront cart aside (OpenSpec refactor-storefront-checkout-extraction, design
+/// D4): header with badge, live region, cart lines, totals, and the "Finalizar
+/// Compra" trigger. The component subscribes to the cart state container itself so
+/// cart events re-render only this subtree instead of the whole page, and MUST
+/// unsubscribe in <see cref="Dispose"/> (classic WASM leak otherwise). Parent →
+/// child state is passed as explicit parameters (design D1, no CascadingValue);
+/// child → parent is <see cref="EventCallback"/> only.
+/// </summary>
+public partial class StorefrontCartAside : ComponentBase, IDisposable
+{
+    [Inject]
+    private IStorefrontCartState CartState { get; set; } = default!;
+
+    [Inject]
+    private ICustomerSessionState CustomerSession { get; set; } = default!;
+
+    [Inject]
+    private IToastService ToastService { get; set; } = default!;
+
+    /// <summary>Store-configured currency symbol; FormatMoney falls back to "$".</summary>
+    [Parameter]
+    public string? CurrencySymbol { get; set; }
+
+    /// <summary>Central accounts host base URL; the customer/guest blocks hide when unset.</summary>
+    [Parameter]
+    public string? AccountsBaseUrl { get; set; }
+
+    /// <summary>
+    /// Resolves a cart line's category name for its emoji. The catalog lives on the
+    /// page, so the page supplies the lookup; null falls back to name-only matching
+    /// in ProductEmoji.
+    /// </summary>
+    [Parameter]
+    public Func<Shared.Cart.CartItem, string?>? CategoryLookup { get; set; }
+
+    /// <summary>Whether the checkout form (supplied as <see cref="CheckoutForm"/>)
+    /// replaces the trigger button.</summary>
+    [Parameter]
+    public bool ShowCheckoutForm { get; set; }
+
+    /// <summary>Raised when the shopper clicks "Finalizar Compra"; the page reveals the form.</summary>
+    [Parameter]
+    public EventCallback OnCheckout { get; set; }
+
+    /// <summary>The checkout form (StorefrontCheckout), rendered in place of the trigger.</summary>
+    [Parameter]
+    public RenderFragment? CheckoutForm { get; set; }
+
+    // Cart live region (task 3.2): messages live outside the line collection with a
+    // stable key, always rendered (empty on first render). Handlers fill them from
+    // state transitions before rerendering: line errors announce assertively
+    // (role="alert"), removals/quantity updates politely (role="status").
+    private string liveStatusMessage = string.Empty;
+    private string liveAlertMessage = string.Empty;
+    private int lastSeenItemCount;
+    private Dictionary<Guid, CartLineError> lastSeenLineErrors = new();
+
+    protected override void OnInitialized()
+    {
+        // Seed the live-region baselines with the state as of the first render, so the
+        // first OnChange can diff against it (e.g. a removal from 1 → 0 lines).
+        lastSeenItemCount = CartState.Items.Count;
+        lastSeenLineErrors = new Dictionary<Guid, CartLineError>(CartState.LineErrors);
+
+        // Design D4: the aside owns its subscriptions so cart (and live-region feed)
+        // events re-render only this subtree. Every one is matched in Dispose.
+        CartState.OnChange += HandleCartStateChanged;
+        CustomerSession.OnChange += HandleCustomerSessionChanged;
+        ToastService.OnChange += HandleToastChanged;
+    }
+
+    private void HandleCartStateChanged()
+    {
+        var errors = new Dictionary<Guid, CartLineError>(CartState.LineErrors);
+
+        var announcedError = errors.Count > lastSeenLineErrors.Count
+            ? errors.FirstOrDefault(e => !lastSeenLineErrors.ContainsKey(e.Key)).Value
+            : null;
+        liveAlertMessage = announcedError?.DisplayMessage ?? string.Empty;
+
+        var itemCount = CartState.Items.Count;
+        liveStatusMessage = itemCount switch
+        {
+            var n when n < lastSeenItemCount => "Artículo eliminado del carrito.",
+            var n when n > lastSeenItemCount => "Producto agregado al carrito.",
+            _ => "Cantidad actualizada."
+        };
+
+        lastSeenItemCount = itemCount;
+        lastSeenLineErrors = errors;
+
+        // Deferred: OnChange can fire synchronously from within an event handler /
+        // mutation already in progress, and a nested StateHasChanged there throws.
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    // Toast announcement (kept from the page's behavior): the toast replaces the prior
+    // polite announcement while visible and the region clears on dismissal — one
+    // message channel.
+    private void HandleToastChanged()
+    {
+        liveStatusMessage = ToastService.Current?.Message ?? string.Empty;
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    // A mid-session login flips the greeting/guest blocks (e.g. login on the accounts
+    // host, then return); the page separately rebinds the cart.
+    private void HandleCustomerSessionChanged()
+        => _ = InvokeAsync(StateHasChanged);
+
+    private string CustomerFirstName => CustomerSession.Customer?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var first, ..] ? first : (CustomerSession.Customer?.FullName ?? string.Empty);
+
+    // Cart quantity editing (issue #263, task 3.1): the stepper's Max already clamps to
+    // available stock (line Stock, captured from the product at add time); UpdateQuantity
+    // in StorefrontCartState removes the line when the quantity reaches zero.
+    private Task HandleCartQuantityChanged(Shared.Cart.CartItem item, decimal quantity)
+        => CartState.UpdateQuantity(item.ProductId, quantity);
+
+    private Task HandleRemoveCartItem(Shared.Cart.CartItem item)
+        => CartState.RemoveItem(item.ProductId);
+
+    // Per-line error banner (task 3.1): "Ajustar a cantidad disponible" applies the
+    // server-known quantity (the state falls back to the local stock) and clears the
+    // error; "Eliminar artículo" delegates to the ordinary remove path.
+    private Task HandleAdjustLineError(Guid productId)
+        => CartState.ApplyServerQuantity(productId);
+
+    // The adjust action only makes sense when a quantity is known: either the server
+    // reported one, or the insufficient-stock fallback resolved to the line's locally
+    // captured stock (non-zero). Without a known quantity the action would no-op.
+    private static bool CanAdjustLineError(CartLineError error)
+        => error.ServerQuantity is not null;
+
+    // Cart-level error banner ("Generic sync failure"): "Reintentar" re-runs the
+    // public gated sync; a successful sync clears CartError inside the state, so no
+    // extra clearing logic belongs here.
+    private Task HandleCartRetrySync()
+        => CartState.SyncCartWithServer();
+
+    // Cap = the line's captured stock. Zero/unknown stock (e.g. server-restored lines
+    // before this field is carried end-to-end) does not cap — overselling stays gated
+    // server-side (see StorefrontCartState.UpdateQuantity).
+    private static decimal GetCartLineMax(Shared.Cart.CartItem item) => item.Stock > 0 ? item.Stock : decimal.MaxValue;
+
+    private string? GetCartLineCategory(Shared.Cart.CartItem item) => CategoryLookup?.Invoke(item);
+
+    private void HandleCheckout() => OnCheckout.InvokeAsync();
+
+    public void Dispose()
+    {
+        CartState.OnChange -= HandleCartStateChanged;
+        CustomerSession.OnChange -= HandleCustomerSessionChanged;
+        ToastService.OnChange -= HandleToastChanged;
+    }
+}

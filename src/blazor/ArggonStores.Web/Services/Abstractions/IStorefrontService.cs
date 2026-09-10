@@ -35,5 +35,5 @@ public interface IStorefrontService
     Task<QueryResult<EcommerceOrderDto?>> GetOrderStatusAsync(string token, CancellationToken ct = default);
     /// <summary>Creates a payment preference for a storefront order.</summary>
     /// <param name="token">Optional access token for unauthenticated order payment.</param>
-    Task<object> CreatePaymentPreferenceAsync(Guid orderId, string? token, CancellationToken ct = default);
+    Task<PaymentPreferenceResponse> CreatePaymentPreferenceAsync(Guid orderId, string? token, CancellationToken ct = default);
 }

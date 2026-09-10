@@ -162,4 +162,46 @@ public class StorefrontPaymentReturnTest : BunitContext
                 Subdomain, It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.AtLeastOnce);
     }
+
+    // Change task 3.2 (design D3): the return params are evaluated on every
+    // navigation, not only the initial load — an SPA navigation to the storefront
+    // URL carrying ?orderId&paymentStatus after initial render must enter the
+    // payment-return state, exactly once (no re-processing on the replace
+    // navigation or subsequent re-renders).
+    [Fact]
+    public void SpaNavigationWithReturnParams_EntersPaymentReturnState_ExactlyOnce()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = "approved" },
+                false, false, null, false));
+
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        Assert.DoesNotContain("Manzanas", cut.Markup);
+
+        // Cleanup strips both params (replace navigation, no history entry).
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("orderId", Nav.Uri);
+            Assert.DoesNotContain("paymentStatus", Nav.Uri);
+        });
+
+        // Once-only: extra renders after the URL was cleaned must not re-process
+        // the same return — the order-status fetch happened exactly one time.
+        cut.Render();
+        Assert.Contains("Estado del Pedido", cut.Markup);
+        _storefrontService.Verify(
+            s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
 }
