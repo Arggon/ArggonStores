@@ -119,13 +119,18 @@ public class StorefrontPageTest : BunitContext
 
     private void SetupProducts(params StorefrontProductDto[] products)
     {
+        SetupPagedProducts(products.Length, products);
+    }
+
+    private void SetupPagedProducts(int totalCount, params StorefrontProductDto[] products)
+    {
         _storefrontService
             .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
                 new PaginatedResponse<StorefrontProductDto>
                 {
                     Items = products.ToList().AsReadOnly(),
-                    TotalCount = products.Length,
+                    TotalCount = totalCount,
                     PageSize = 24,
                 },
                 false, false, null, false));
@@ -533,5 +538,75 @@ public class StorefrontPageTest : BunitContext
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Once));
         Assert.DoesNotContain("Seleccionar cantidad", cut.Markup);
+    }
+
+    // Storefront-single-store-load, tasks 2.2: the store fetch moved to
+    // OnInitializedAsync must happen exactly once per page visit — search (via the
+    // 500 ms debounce timer), category change, and pagination must all reuse the
+    // store loaded at initialization instead of re-fetching it.
+    [Fact]
+    public void StoreFetchedExactlyOnce_AcrossSearchCategoryAndPageChanges()
+    {
+        var frutas = MakeCategory("Frutas");
+        SetupCategories(frutas);
+        // Enough pages for the Next button to be enabled.
+        SetupPagedProducts(10 * 24, MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Search term change: debounced through the System.Timers.Timer (500 ms).
+        cut.Find("[data-testid='storefront-search']").Input("manzanas");
+        cut.WaitForAssertion(() =>
+            _storefrontService.Verify(
+                s => s.GetStorefrontProductsAsync(Subdomain, "manzanas", It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+                Times.Once));
+
+        // Intermediate check: the search phase alone must not have re-fetched the store.
+        _marketplaceService.Verify(
+            s => s.GetPublicStoreAsync(Subdomain, It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        // Category change.
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+        cut.WaitForAssertion(() =>
+            _storefrontService.Verify(
+                s => s.GetStorefrontProductsAsync(Subdomain, "manzanas", It.IsAny<int>(), It.IsAny<int>(), frutas.Id, It.IsAny<CancellationToken>()),
+                Times.Once));
+
+        // Page change.
+        cut.Find("[data-testid='storefront-pagination'] button:last-child").Click();
+        cut.WaitForAssertion(() =>
+            _storefrontService.Verify(
+                s => s.GetStorefrontProductsAsync(Subdomain, "manzanas", 2, It.IsAny<int>(), frutas.Id, It.IsAny<CancellationToken>()),
+                Times.Once));
+
+        // All three catalog loads together triggered exactly one store fetch.
+        _marketplaceService.Verify(
+            s => s.GetPublicStoreAsync(Subdomain, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Storefront-single-store-load, task 2.3: a deep link with catalog state
+    // (?page=2) must load the store during initialization before the first catalog
+    // load, so branding renders alongside the requested page.
+    [Fact]
+    public void DeepLinkWithPageParam_RendersBranding_AndFetchesStoreOnce()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/?page=2", forceLoad: false);
+        SetupPagedProducts(10 * 24, MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Mi Tienda", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Mostrando página 2 de 10", cut.Markup));
+
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(Subdomain, It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+            Times.AtLeastOnce);
+        _marketplaceService.Verify(
+            s => s.GetPublicStoreAsync(Subdomain, It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 }

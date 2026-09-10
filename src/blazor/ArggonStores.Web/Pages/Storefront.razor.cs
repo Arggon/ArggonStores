@@ -188,6 +188,29 @@ public partial class Storefront : IDisposable
         CartState.SetSubdomain(Subdomain);
         await CartState.InitializeAsync();
         await LoadCategories();
+
+        // The store only feeds branding and is immutable for the visit, so
+        // fetch it exactly once here — before the first LoadProducts (which handles
+        // URL-sync page clamping that can re-invoke it recursively).
+        try
+        {
+            var storeResult = await StoreService.GetPublicStoreAsync(Subdomain, disposeCts.Token);
+            if (storeResult.Data != null)
+            {
+                store = storeResult.Data;
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancellation during disposal is expected and must not be logged as an error.
+        }
+        catch (Exception ex)
+        {
+            // Preserve the previous error handling: a store-load failure is logged and
+            // must not leave the page half-initialized or block the catalog load.
+            Logger.LogError(ex, "Error loading store for storefront {Subdomain}", Subdomain);
+        }
+
         await LoadProducts();
 
         accountsBaseUrl = Configuration.GetValue<string?>("Accounts:BaseUrl");
@@ -319,17 +342,12 @@ public partial class Storefront : IDisposable
         {
             isLoadingProducts = true;
             productsLoadError = null;
-            var storeResult = await StoreService.GetPublicStoreAsync(Subdomain);
             var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize, selectedCategoryId, productsCts.Token);
             if (requestId != productsRequestId)
             {
                 // A newer load superseded this one (rapid page/search/category change);
                 // discard the stale response instead of clobbering the UI.
                 return;
-            }
-            if (storeResult.Data != null)
-            {
-                store = storeResult.Data;
             }
             if (productResponse.Data != null)
             {
