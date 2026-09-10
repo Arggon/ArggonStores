@@ -129,10 +129,10 @@ public class DashboardPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Reabastecer", cut.Markup));
 
         var links = cut.FindAll("a").Where(a => a.TextContent.Trim() == "Reabastecer").ToList();
-        Assert.Equal(stats.CriticalStockAlerts.Count, links.Count);
-        for (var i = 0; i < links.Count; i++)
+        Assert.Equal(stats.CriticalStockAlerts.Count * 2, links.Count);
+        foreach (var alert in stats.CriticalStockAlerts)
         {
-            Assert.Equal($"/inventory/products?productId={stats.CriticalStockAlerts[i].ProductId}", links[i].GetAttribute("href"));
+            Assert.Contains(links, l => l.GetAttribute("href") == $"/inventory/products?productId={alert.ProductId}");
         }
     }
 
@@ -171,8 +171,73 @@ public class DashboardPageTest : BunitContext
 
         var cut = Render<Dashboard>();
 
-        cut.WaitForAssertion(() => Assert.Contains("No hay alertas críticas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("No hay alertas de Stock", cut.Markup));
+        Assert.DoesNotContain("Alertas Críticas", cut.Markup);
         Assert.Contains("No hay movimientos recientes", cut.Markup);
         Assert.Contains("Sin datos", cut.Markup);
+    }
+
+    [Fact]
+    public void EmptyAlerts_NoSectionHeader()
+    {
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(new DashboardStatsResponse(), false, false, null, false));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Alertas Críticas", cut.Markup));
+    }
+
+    [Fact]
+    public void OnlyLowStock_SinStockGroupHidden()
+    {
+        var stats = new DashboardStatsResponse
+        {
+            TotalSkuCount = 42,
+            InventoryValue = 12345.67m,
+            TurnoverRate = 3.5m,
+            TurnoverRateChange = 2.5m,
+            CriticalStockAlerts = new List<CriticalStockAlertDto>
+            {
+                new() { ProductId = Guid.NewGuid(), Name = "Leche", Barcode = "222222", CategoryName = "Lácteos", CurrentStock = 5, MinStock = 10 },
+            },
+            RecentMovements = new List<RecentMovementDto>(),
+            StockByCategory = new List<CategoryStockDto>(),
+        };
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null, false));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Stock Bajo", cut.Markup));
+        Assert.DoesNotContain("Sin Stock", cut.Markup);
+    }
+
+    [Fact]
+    public void OnlyEmptyStock_StockBajoGroupHidden()
+    {
+        var stats = new DashboardStatsResponse
+        {
+            TotalSkuCount = 42,
+            InventoryValue = 12345.67m,
+            TurnoverRate = 3.5m,
+            TurnoverRateChange = 2.5m,
+            CriticalStockAlerts = new List<CriticalStockAlertDto>
+            {
+                new() { ProductId = Guid.NewGuid(), Name = "Manzanas", Barcode = "111111", CategoryName = "Frutas", CurrentStock = 0, MinStock = 10 },
+            },
+            RecentMovements = new List<RecentMovementDto>(),
+            StockByCategory = new List<CategoryStockDto>(),
+        };
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(stats, false, false, null, false));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Sin Stock", cut.Markup));
+        Assert.DoesNotContain("Stock Bajo", cut.Markup);
     }
 }
