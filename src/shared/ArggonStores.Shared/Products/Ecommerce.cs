@@ -212,6 +212,8 @@ public record EcommerceCartItemDto
     public decimal UnitPrice { get; init; }
     /// <summary>Quantity of the product.</summary>
     public decimal Quantity { get; init; }
+    /// <summary>Unit type of the product ("Unit" or "Weight"), populated from the product by the server.</summary>
+    public string UnitType { get; init; } = string.Empty;
     /// <summary>Tax rate applied to this line item.</summary>
     public decimal TaxRate { get; init; }
     /// <summary>Subtotal for this line before tax.</summary>

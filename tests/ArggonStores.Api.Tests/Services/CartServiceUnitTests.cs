@@ -601,6 +601,66 @@ public class CartServiceUnitTests
         unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    // ── Unit type population on cart response ────────────────────────
+
+    [Fact]
+    public async Task UpsertCart_Response_PopulatesUnitTypeFromProduct()
+    {
+        var service = CreateService(out _, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+
+        var weightProduct = BuildProduct(ProductId, unitType: ArggonStores.Domain.Enums.UnitType.Weight, name: "Tomatoes");
+        var unitProduct = BuildProduct(OtherProductId, unitType: ArggonStores.Domain.Enums.UnitType.Unit, name: "Milk");
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 100m), BuildInventory(OtherProductId, 100m)],
+            [weightProduct, unitProduct],
+            [
+                new StoreProductPrice { ProductId = ProductId, Price = 10m },
+                new StoreProductPrice { ProductId = OtherProductId, Price = 5m }
+            ]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items =
+            [
+                new CartLineRequest { ProductId = ProductId, Quantity = 1.5m },
+                new CartLineRequest { ProductId = OtherProductId, Quantity = 2 }
+            ]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.False(result.IsError);
+        Assert.NotNull(result.Value.Cart);
+        var weightLine = result.Value.Cart.Items.Single(i => i.ProductId == ProductId);
+        var unitLine = result.Value.Cart.Items.Single(i => i.ProductId == OtherProductId);
+        Assert.Equal(ArggonStores.Shared.Cart.CartItem.UnitTypeWeight, weightLine.UnitType);
+        Assert.Equal(ArggonStores.Shared.Cart.CartItem.UnitTypeUnit, unitLine.UnitType);
+    }
+
+    [Fact]
+    public async Task GetCartById_PopulatesUnitTypeFromProduct()
+    {
+        var service = CreateService(out var cartRepo, out _, out var productRepo, out _, out _);
+
+        var cart = new EcommerceCart(Guid.NewGuid(), StoreId, DateTime.UtcNow);
+        cart.Items =
+        [
+            new EcommerceCartItem(Guid.NewGuid(), ProductId, "Tomatoes", "1234567890", 10m, 1.5m, 0.21m, 15m, 3.15m, 18.15m)
+        ];
+        cartRepo
+            .Setup(r => r.GetWithItemsAsync(cart.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cart);
+        productRepo
+            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([BuildProduct(ProductId, unitType: ArggonStores.Domain.Enums.UnitType.Weight, name: "Tomatoes")]);
+
+        var result = await service.GetCartByIdAsync(cart.Id, StoreId);
+
+        Assert.NotNull(result);
+        var item = Assert.Single(result.Items);
+        Assert.Equal(ArggonStores.Shared.Cart.CartItem.UnitTypeWeight, item.UnitType);
+    }
+
     // ── GetCartByIdAsync & DeleteCartAsync ───────────────────────────
 
     [Fact]
@@ -621,7 +681,7 @@ public class CartServiceUnitTests
     [Fact]
     public async Task GetCartById_StoreMatches_ReturnsMappedDto()
     {
-        var service = CreateService(out var cartRepo, out _, out _, out _, out _);
+        var service = CreateService(out var cartRepo, out _, out var productRepo, out _, out _);
 
         var cart = new EcommerceCart(Guid.NewGuid(), StoreId, DateTime.UtcNow, "jane@example.com", 20m, 4.20m, 24.20m);
         cart.Items =
@@ -631,6 +691,9 @@ public class CartServiceUnitTests
         cartRepo
             .Setup(r => r.GetWithItemsAsync(cart.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(cart);
+        productRepo
+            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([BuildProduct(ProductId)]);
 
         var result = await service.GetCartByIdAsync(cart.Id, StoreId);
 

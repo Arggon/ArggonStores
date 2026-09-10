@@ -54,7 +54,7 @@ public class CartService : ICartService
         if (cart is null || cart.StoreId != storeId)
             return null;
 
-        return MapCart(cart);
+        return MapCart(cart, await GetUnitTypesByProductIdAsync(cart, cancellationToken));
     }
 
     public async Task<bool> DeleteCartAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
@@ -102,6 +102,10 @@ public class CartService : ICartService
         if (products.Count != productIds.Count)
             return Error.Validation(description: "One or more products are unavailable.");
 
+        var unitTypesByProductId = products.ToDictionary(
+            p => p.Key,
+            p => MapUnitType(p.Value.UnitType));
+
         var cartItems = new List<EcommerceCartItem>();
         decimal subtotal = 0m;
         decimal taxTotal = 0m;
@@ -117,11 +121,7 @@ public class CartService : ICartService
             if (product.AvailableStock < requestItem.Quantity)
                 return Error.Validation(description: $"Insufficient stock for {product.Name}.");
 
-            var unitType = product.UnitType switch
-            {
-                Domain.Enums.UnitType.Weight => CartItem.UnitTypeWeight,
-                _ => CartItem.UnitTypeUnit
-            };
+            var unitType = MapUnitType(product.UnitType);
 
             if (unitType == CartItem.UnitTypeUnit &&
                 (requestItem.Quantity < 1 || requestItem.Quantity != Math.Floor(requestItem.Quantity)))
@@ -129,11 +129,10 @@ public class CartService : ICartService
 
             if (unitType == CartItem.UnitTypeWeight)
             {
-                const decimal WeightStep = 0.5m;
-                const decimal ScaleEpsilon = 0.0001m;
+                var weightStep = CartItem.QuantityStepFor(unitType);
 
-                if (Math.Abs(requestItem.Quantity / WeightStep - Math.Round(requestItem.Quantity / WeightStep)) > ScaleEpsilon)
-                    return Error.Validation(description: $"Invalid quantity for {product.Name}: multiples of {WeightStep} only.");
+                if (decimal.Remainder(requestItem.Quantity, weightStep) != 0m)
+                    return Error.Validation(description: $"Invalid quantity for {product.Name}: multiples of {weightStep} only.");
             }
 
             if (product.Price <= 0)
@@ -200,7 +199,7 @@ public class CartService : ICartService
                 return Error.Conflict(description: "The cart was modified by another operation. Please try again.");
             }
 
-            return new UpsertCartResult(MapCart(cart), created, true);
+            return new UpsertCartResult(MapCart(cart, unitTypesByProductId), created, true);
         }
 
         // The barrier runs BEFORE the guarded write: a retry by the Npgsql
@@ -239,8 +238,26 @@ public class CartService : ICartService
             customerEmail,
             now);
 
-        return new UpsertCartResult(MapCart(cart), created, true);
+        return new UpsertCartResult(MapCart(cart, unitTypesByProductId), created, true);
     }
+
+    private async Task<Dictionary<Guid, string>> GetUnitTypesByProductIdAsync(EcommerceCart cart, CancellationToken cancellationToken)
+    {
+        var productIds = cart.Items.Select(i => i.ProductId).Distinct().ToList();
+        var products = await _productRepository.GetByIdsAsync(productIds, cancellationToken);
+
+        return products.ToDictionary(
+            p => p.Id,
+            p => MapUnitType(p.UnitType));
+    }
+
+    /// <summary>
+    /// Maps the domain enum to the shared wire constant. Mirrors
+    /// <see cref="Domain.Enums.UnitType"/> onto <see cref="CartItem"/> unit type strings;
+    /// update both together if a new unit type is added.
+    /// </summary>
+    private static string MapUnitType(Domain.Enums.UnitType unitType) =>
+        unitType == Domain.Enums.UnitType.Weight ? CartItem.UnitTypeWeight : CartItem.UnitTypeUnit;
 
     private async Task<Dictionary<Guid, ProductAvailability>> GetProductAvailabilityAsync(
         IReadOnlyCollection<Guid> productIds,
@@ -273,7 +290,7 @@ public class CartService : ICartService
                 });
     }
 
-    private static EcommerceCartDto MapCart(EcommerceCart cart)
+    private static EcommerceCartDto MapCart(EcommerceCart cart, IReadOnlyDictionary<Guid, string> unitTypesByProductId)
     {
         return new EcommerceCartDto
         {
@@ -293,6 +310,7 @@ public class CartService : ICartService
                     Barcode = i.Barcode,
                     UnitPrice = i.UnitPrice,
                     Quantity = i.Quantity,
+                    UnitType = unitTypesByProductId.GetValueOrDefault(i.ProductId, CartItem.UnitTypeUnit),
                     TaxRate = i.TaxRate,
                     LineSubTotal = i.LineSubTotal,
                     LineTaxTotal = i.LineTaxTotal,

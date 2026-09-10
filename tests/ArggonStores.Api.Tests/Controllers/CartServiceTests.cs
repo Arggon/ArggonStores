@@ -79,6 +79,48 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     }
 
     [Fact]
+    public async Task GetCartById_CartLines_IncludeProductUnitType()
+    {
+        // Make the weighable Bananas product purchasable in the test store.
+        new TestDataBuilder()
+            .WithStoreProduct(StoreId, ProductBananasId)
+            .WithInventory(StoreId, ProductBananasId, 100m, 10)
+            .WithPrice(StoreId, ProductBananasId, 10m)
+            .SaveAsync(_fixture.ConnectionString)
+            .GetAwaiter().GetResult();
+
+        var createRequest = new CreateOrUpdateCartRequest
+        {
+            Items =
+            [
+                new CartLineRequest { ProductId = ProductMilkId, Quantity = 2m },
+                new CartLineRequest { ProductId = ProductBananasId, Quantity = 1.5m }
+            ]
+        };
+
+        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        var cart = await createResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
+        Assert.NotNull(cart);
+        Assert.Equal(2, cart.Items.Count);
+
+        var milkLine = cart.Items.Single(i => i.ProductId == ProductMilkId);
+        var bananasLine = cart.Items.Single(i => i.ProductId == ProductBananasId);
+        Assert.Equal("Unit", milkLine.UnitType);
+        Assert.Equal("Weight", bananasLine.UnitType);
+        Assert.Equal(2m, milkLine.Quantity);
+        Assert.Equal(1.5m, bananasLine.Quantity);
+
+        var getResponse = await _client.GetAsync($"/api/storefront/carts/{cart.Id}?subdomain={StoreSubdomain}");
+        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
+        var restored = await getResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
+        Assert.NotNull(restored);
+        Assert.Equal("Unit", restored.Items.Single(i => i.ProductId == ProductMilkId).UnitType);
+        Assert.Equal("Weight", restored.Items.Single(i => i.ProductId == ProductBananasId).UnitType);
+    }
+
+    [Fact]
     public async Task GetCartById_NonExistentCart_Returns404()
     {
         var response = await _client.GetAsync($"/api/storefront/carts/{Guid.NewGuid()}?subdomain={StoreSubdomain}");

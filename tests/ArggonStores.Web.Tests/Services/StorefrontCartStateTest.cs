@@ -71,7 +71,7 @@ public class StorefrontCartStateTest : IDisposable
                 HandleCreateOrUpdateCartAsync(request));
 
         // Default product lookup: an unknown product (no data). Individual tests override
-        // this via SetupStorefrontProduct to make the catalog resolve a unit type.
+        // this when they need the catalog to resolve a product.
         _mockStorefrontService
             .Setup(s => s.GetStorefrontProductAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<StorefrontProductDto>(null, false, false, null, false));
@@ -1489,21 +1489,11 @@ public class StorefrontCartStateTest : IDisposable
             Times.Once);
     }
 
-    // ── Server-cart mapping unit-type resolution (issue #263, tasks 4.1–4.2) ──
-
-    // Makes the storefront catalog resolve the given product with the given unit type
-    // (issue #263, task 4.2): MapServerCartItems consults this lookup for lines whose
-    // product is not already in the local cart.
-    private void SetupStorefrontProduct(StorefrontProductDto product)
-    {
-        _mockStorefrontService
-            .Setup(s => s.GetStorefrontProductAsync(product.Id, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<StorefrontProductDto>(product, false, false, null, false));
-    }
+    // ── Server-cart mapping: unit type from the DTO (issue #282, tasks 3.1–3.2) ──
 
     // Arrangement shared by the server-cart unit-type tests: an identity is established,
     // the next Add conflicts, and the refreshed server cart serves the given lines —
-    // so MapServerCartItemsAsync maps the refreshed snapshot's lines.
+    // so MapServerCartItems maps the refreshed snapshot's lines.
     private void ArrangeConflictServingServerCart(PublicCartDto refreshedCart)
     {
         var retryCart = new PublicCartDto { Id = Guid.NewGuid() };
@@ -1514,15 +1504,15 @@ public class StorefrontCartStateTest : IDisposable
         InstallQueuedUpsertHandler();
     }
 
-    // Task 4.2, spec: "Weight line restored from the server" — a server cart line for a
-    // weight-based product (resolvable through the storefront catalog) restores with
-    // UnitType Weight: quantity 1.5 preserved exactly, formatted as "1.5 kg", and the
-    // line steps by the weight quantity step (0.5).
+    // Task 3.2, spec: "Weight line restored from the server" — a server cart line whose
+    // DTO carries UnitType "Weight" (even with the product absent from the client's
+    // catalog: no storefront product setup) restores with UnitType Weight: quantity 1.5
+    // preserved exactly, formatted as "1.5 kg" (never "×2"), and the line steps by the
+    // weight quantity step (0.5).
     [Fact]
-    public async Task ConflictResolution_ServerWeightLine_ResolvedFromCatalog_KeepsWeightUnitType()
+    public async Task ConflictResolution_ServerWeightLine_UsesDtoUnitType_KeepsWeightUnitType()
     {
-        var weightProductId = Guid.NewGuid();
-        SetupStorefrontProduct(MakeStorefrontProduct(id: weightProductId, unitType: "Weight"));
+        var weightProductId = Guid.NewGuid(); // absent from the storefront catalog
 
         // Identity via an ordinary (unit) product; its line is absent from the refreshed
         // server cart, whose only line is the weight product not present locally.
@@ -1539,7 +1529,8 @@ public class StorefrontCartStateTest : IDisposable
                     ProductName = "Tomatoes",
                     UnitPrice = 10m,
                     TaxRate = 0.21m,
-                    Quantity = 1.5m
+                    Quantity = 1.5m,
+                    UnitType = CartItem.UnitTypeWeight
                 }
             ]
         };
@@ -1554,12 +1545,12 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(0.5m, CartItem.QuantityStepFor(weightLine.UnitType));
     }
 
-    // Task 4.2, spec fallback — a server line whose product cannot be resolved (not in
-    // the catalog) falls back to UnitType "Unit", the pre-#263 behavior.
+    // Task 3.2, spec: a server line whose DTO carries UnitType "Unit" restores with
+    // UnitType Unit and renders as "×N".
     [Fact]
-    public async Task ConflictResolution_UnknownServerProduct_FallsBackToUnitUnitType()
+    public async Task ConflictResolution_ServerUnitLine_UsesDtoUnitType_RendersTimesN()
     {
-        var unknownProductId = Guid.NewGuid(); // no SetupStorefrontProduct: lookup yields no data
+        var unitProductId = Guid.NewGuid();
         await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
 
         var refreshedCart = new PublicCartDto
@@ -1567,42 +1558,23 @@ public class StorefrontCartStateTest : IDisposable
             Id = _serverCart.Id,
             Items =
             [
-                new EcommerceCartItemDto { ProductId = unknownProductId, ProductName = "GhostLine", Quantity = 2 }
+                new EcommerceCartItemDto
+                {
+                    ProductId = unitProductId,
+                    ProductName = "Canned Beans",
+                    Quantity = 3,
+                    UnitType = CartItem.UnitTypeUnit
+                }
             ]
         };
         ArrangeConflictServingServerCart(refreshedCart);
 
         await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid())); // conflicts
 
-        var line = _cart.Items.Single(i => i.ProductId == unknownProductId);
-        Assert.Equal(CartItem.UnitTypeUnit, line.UnitType);
-        Assert.Equal(2, line.Quantity);
-    }
-
-    [Fact]
-    public async Task ConflictResolution_CatalogLookupThrows_FallsBackToUnitUnitType()
-    {
-        var failingProductId = Guid.NewGuid();
-        _mockStorefrontService
-            .Setup(s => s.GetStorefrontProductAsync(failingProductId, It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new HttpRequestException("catalog unavailable"));
-        await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
-
-        var refreshedCart = new PublicCartDto
-        {
-            Id = _serverCart.Id,
-            Items =
-            [
-                new EcommerceCartItemDto { ProductId = failingProductId, ProductName = "FailingLookup", Quantity = 3 }
-            ]
-        };
-        ArrangeConflictServingServerCart(refreshedCart);
-
-        await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid())); // conflicts
-
-        var line = _cart.Items.Single(i => i.ProductId == failingProductId);
+        var line = _cart.Items.Single(i => i.ProductId == unitProductId);
         Assert.Equal(CartItem.UnitTypeUnit, line.UnitType);
         Assert.Equal(3, line.Quantity);
+        Assert.Equal("3", Formatting.FormatQuantity(line.Quantity, line.UnitType));
     }
 
     // ── Storage key includes subdomain ─────────────────────────────
