@@ -120,7 +120,7 @@
         {
             if ((item.Weight ?? 0m) < CartState.GetStockCap(item))
             {
-                await CartState.UpdateQuantity(index, (item.Weight ?? 0) + 0.5m);
+                await CartState.UpdateQuantity(index, (item.Weight ?? 0) + 0.1m);
             }
         }
         else if (item.Quantity < CartState.GetStockCap(item))
@@ -134,7 +134,7 @@
         var item = CartState.Items[index];
         if (item.UnitType == "Weight")
         {
-            var newWeight = Math.Max(0.1m, (item.Weight ?? 0) - 0.5m);
+            var newWeight = Math.Max(0.1m, (item.Weight ?? 0) - 0.1m);
             await CartState.UpdateQuantity(index, newWeight);
         }
         else

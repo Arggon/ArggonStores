@@ -230,7 +230,7 @@ else
                                             <QuantityStepper Value="@item.Quantity"
                                                              ValueChanged="@(q => HandleCartQuantityChanged(item, q))"
                                                              Step="@(item.UnitType == Shared.Cart.CartItem.UnitTypeWeight ? 0.1m : 1m)"
-                                                             ButtonStep="@(item.UnitType == Shared.Cart.CartItem.UnitTypeWeight ? 0.5m : 1m)"
+                                                             ButtonStep="@(item.UnitType == Shared.Cart.CartItem.UnitTypeWeight ? 0.1m : 1m)"
                                                              Min="0"
                                                              Max="@GetCartLineMax(item)"
                                                              Unit="@GetUnitLabel(item.UnitType)"

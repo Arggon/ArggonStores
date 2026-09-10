@@ -7,7 +7,7 @@ namespace ArggonStores.Web.Tests.Pages;
 
 /// <summary>
 /// Storefront cart line editing (OpenSpec storefront-weight-quantity-selection, task 3.2):
-/// QuantityStepper per line with weight lines stepping 0.1 input / 0.5 buttons, unit lines
+/// QuantityStepper per line with weight lines stepping 0.1 (input and buttons), unit lines
 /// stepping 1, stock clamping via the line's captured Stock, and 0 removing the line
 /// (UpdateQuantity with a non-positive quantity removes — StorefrontCartState behavior).
 /// </summary>
@@ -79,7 +79,7 @@ public class StorefrontCartEditingTest : BunitContext
     }
 
     [Fact]
-    public void WeightLine_PlusButton_StepsHalfKilo()
+    public void WeightLine_PlusButton_StepsTenthKilo()
     {
         var item = MakeItem(quantity: 0.5m);
         var cut = RenderWithItems(item);
@@ -87,9 +87,9 @@ public class StorefrontCartEditingTest : BunitContext
         cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Increment']").Click();
 
         cut.WaitForAssertion(() =>
-            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 1.0m), Times.Once));
-        cut.WaitForAssertion(() => Assert.Contains("$11.30", cut.Find("aside").TextContent));
-        Assert.Equal(1.0m, _trackedItems.Single(i => i.ProductId == item.ProductId).Quantity);
+            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 0.6m), Times.Once));
+        cut.WaitForAssertion(() => Assert.Contains("$6.78", cut.Find("aside").TextContent));
+        Assert.Equal(0.6m, _trackedItems.Single(i => i.ProductId == item.ProductId).Quantity);
     }
 
     [Fact]
@@ -111,7 +111,7 @@ public class StorefrontCartEditingTest : BunitContext
     }
 
     [Fact]
-    public void WeightLine_QuantityZero_RemovesLine()
+    public void WeightLine_DecrementButton_StepsTenthKilo()
     {
         var item = MakeItem(quantity: 0.5m);
         var cut = RenderWithItems(item);
@@ -119,9 +119,8 @@ public class StorefrontCartEditingTest : BunitContext
         cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Decrement']").Click();
 
         cut.WaitForAssertion(() =>
-            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 0m), Times.Once));
-        cut.WaitForAssertion(() => Assert.DoesNotContain($"cart-line-{item.ProductId}", cut.Markup));
-        Assert.Empty(_trackedItems);
+            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 0.4m), Times.Once));
+        Assert.Equal(0.4m, _trackedItems.Single(i => i.ProductId == item.ProductId).Quantity);
     }
 
     [Fact]

@@ -246,11 +246,11 @@ public class CartTest : BunitContext
         Assert.Null(incrementBtn.GetAttribute("disabled"));
         incrementBtn.Click();
 
-        cartState.Verify(x => x.UpdateQuantity(0, 3.5m), Times.Once);
+        cartState.Verify(x => x.UpdateQuantity(0, 3.1m), Times.Once);
     }
 
     [Fact]
-    public void IncrementButton_WeightItem_CallsUpdateQuantityWithHalf()
+    public void IncrementButton_WeightItem_CallsUpdateQuantityWithTenth()
     {
         var items = new List<CartItem> { MakeItem(unitType: "Weight", price: 5m, weight: 1m) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
@@ -266,7 +266,7 @@ public class CartTest : BunitContext
         var incrementBtn = plusButtons.First(b => b.TextContent.Trim() == "+");
         incrementBtn.Click();
 
-        cartState.Verify(x => x.UpdateQuantity(0, 1.5m), Times.Once);
+        cartState.Verify(x => x.UpdateQuantity(0, 1.1m), Times.Once);
     }
 
     [Fact]
@@ -323,7 +323,7 @@ public class CartTest : BunitContext
         var decrementBtn = buttons.First(b => b.TextContent.Trim() == "−");
         decrementBtn.Click();
 
-        cartState.Verify(x => x.UpdateQuantity(0, 1.5m), Times.Once);
+        cartState.Verify(x => x.UpdateQuantity(0, 1.9m), Times.Once);
     }
 
     [Fact]

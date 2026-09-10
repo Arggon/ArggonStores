@@ -139,7 +139,7 @@ public class StorefrontCartLineRemoveTest : BunitContext
     [Fact]
     public void DecrementToZero_StillRemovesLine()
     {
-        var item = MakeItem(quantity: 0.5m);
+        var item = MakeItem(quantity: 0.1m);
         var cut = RenderWithItems(item);
 
         cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Decrement']").Click();
