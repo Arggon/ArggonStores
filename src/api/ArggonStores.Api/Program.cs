@@ -1,4 +1,5 @@
 using System.Net;
+using System.Collections.Concurrent;
 using ArggonStores.Application.Auth;
 using ArggonStores.Application.Cart;
 using ArggonStores.Application.Categories;
@@ -29,10 +30,12 @@ using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Extensions;
 using MercadoPago.Config;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
+using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
@@ -147,6 +150,22 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("CartPolicy", context =>
         CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Cart", 60, 15));
 
+    // Order creation is an anonymous, stock-deducting write; the sliding window
+    // avoids the fixed-window 2x burst at window edges.
+    options.AddPolicy("OrderPolicy", context =>
+        CreateSlidingWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Order", 10, 60));
+
+    // Storefront payment-preference: the order token is identity-like (NAT-immune)
+    // but must resolve to an existing order before it can become a partition key —
+    // raw, unbounded header values never create partitions (memory-DoS guard).
+    // The chained limiter enforces both the per-token window and the per-IP
+    // window, so a client cycling many valid tokens is still capped by its IP.
+    options.AddPolicy("StorefrontPaymentPreferencePolicy", context =>
+        CreateChainedStorefrontPaymentPreferencePartition(
+            context,
+            context.RequestServices.GetRequiredService<IConfiguration>(),
+            context.RequestServices.GetRequiredService<IMemoryCache>()));
+
     // Generous budget for authenticated customer API usage (address book, orders):
     // protects the endpoints from runaway clients without disturbing normal shoppers.
     options.AddPolicy("AuthenticatedApiPolicy", context =>
@@ -164,6 +183,14 @@ builder.Services.AddRateLimiter(options =>
         var section = context.HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetSection($"RateLimiting:{sectionName}");
         var ws = section.GetValue<int>("WindowSeconds");
         var wm = section.GetValue<int>("WindowMinutes", 15);
+
+        // Policies with sub-partitions (e.g. StorefrontPaymentPreference:Token|Ip)
+        // keep their windows in the sub-sections; sliding-window limiters don't
+        // emit Retry-After metadata, so fall back to the configured window.
+        if (ws <= 0)
+        {
+            ws = section.GetSection("Token").GetValue<int>("WindowSeconds");
+        }
 
         var retryAfterSeconds = ws > 0 ? ws : wm * 60;
         if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
@@ -513,6 +540,8 @@ if (isMercadoPagoEnabled)
 
 var app = builder.Build();
 
+ConfigureForwardedHeaders(app);
+
 app.UseExceptionHandler(appBuilder =>
 {
     appBuilder.Run(async context =>
@@ -626,23 +655,346 @@ public partial class Program
             });
     }
 
-    private static string ResolveClientIp(HttpContext context)
+    private static RateLimitPartition<string> CreateSlidingWindowPartition(
+        HttpContext context,
+        IConfiguration config,
+        string sectionName,
+        int defaultPermits,
+        int defaultWindowSeconds)
     {
-        var forwardedFor = context.Request.Headers["X-Forwarded-For"].ToString();
-        if (!string.IsNullOrWhiteSpace(forwardedFor))
-        {
-            // The trusted ingress (Aspire dev proxy, ACA ingress) appends the client
-            // IP as the LAST value; earlier values are client-controlled and must
-            // not be trusted for partitioning. ToString() joins multi-line header
-            // entries (e.g. two separate header lines) into one comma-separated
-            // value so the last element is the one appended by the ingress.
-            var last = forwardedFor.Split(',').Select(p => p.Trim()).LastOrDefault();
-            if (!string.IsNullOrEmpty(last) && IPAddress.TryParse(last, out var ip))
+        var section = config.GetSection($"RateLimiting:{sectionName}");
+        var ws = section.GetValue<int>("WindowSeconds", defaultWindowSeconds);
+        var pl = section.GetValue<int>("PermitLimit", defaultPermits);
+        var window = TimeSpan.FromSeconds(ws > 0 ? ws : defaultWindowSeconds);
+        var permits = pl > 0 ? pl : defaultPermits;
+
+        return RateLimitPartition.GetSlidingWindowLimiter(
+            ResolveClientIp(context),
+            _ => new SlidingWindowRateLimiterOptions
             {
-                return ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4().ToString() : ip.ToString();
+                PermitLimit = permits,
+                Window = window,
+                SegmentsPerWindow = 4,
+                QueueLimit = 0
+            });
+    }
+
+    // Shared limiter instances for the chained storefront payment-preference
+    // policy. Token limiters must be shared across IPs and IP limiters across
+    // tokens, so they cannot be owned (and disposed) by a single partition —
+    // hence the non-owning chained wrapper below and static caches here.
+    private static readonly ConcurrentDictionary<string, RateLimiter> StorefrontPaymentPreferenceTokenLimiters = new();
+    private static readonly ConcurrentDictionary<string, RateLimiter> StorefrontPaymentPreferenceIpLimiters = new();
+    private static readonly ConcurrentDictionary<string, RateLimiter> StorefrontPaymentPreferencePartitionLimiters = new();
+
+    private static RateLimitPartition<string> CreateChainedStorefrontPaymentPreferencePartition(
+        HttpContext context,
+        IConfiguration config,
+        IMemoryCache validatedTokenCache)
+    {
+        var tokenSection = config.GetSection("RateLimiting:StorefrontPaymentPreference:Token");
+        var ipSection = config.GetSection("RateLimiting:StorefrontPaymentPreference:Ip");
+
+        var tokenPermits = tokenSection.GetValue("PermitLimit", 10);
+        var tokenWindow = TimeSpan.FromSeconds(tokenSection.GetValue("WindowSeconds", 60));
+        var ipPermits = ipSection.GetValue("PermitLimit", 30);
+        var ipWindow = TimeSpan.FromMinutes(ipSection.GetValue("WindowMinutes", 15));
+
+        var ip = ResolveClientIp(context);
+        var headerToken = context.Request.Headers["X-Order-Token"].FirstOrDefault();
+        var validatedToken = TryGetValidatedOrderToken(context, headerToken, validatedTokenCache);
+
+        // Composite partition key: "ip:<ip>" or "ip:<ip>|token:<token>".
+        // Parsed IP addresses cannot contain '|', so the shapes never collide.
+        // Without a validated token only the IP partition applies; the endpoint's
+        // own token check still runs and rejects afterwards.
+        var key = validatedToken is null ? $"ip:{ip}" : $"ip:{ip}|token:{validatedToken}";
+
+        return RateLimitPartition.Get(key, _ =>
+        {
+            // Wrappers are cached under our own keyed dictionary so their growth
+            // is bounded by the same idle-prune as the inner limiters — the
+            // middleware's partition cache never evicts, and it must not dispose
+            // shared inner limiters either (non-owning wrappers below).
+            var limiter = StorefrontPaymentPreferencePartitionLimiters.GetOrAdd(key, _ =>
+            {
+                var ipLimiter = StorefrontPaymentPreferenceIpLimiters.GetOrAdd(
+                    ip,
+                    static (_, o) => new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = o.Permits,
+                        Window = o.Window,
+                        QueueLimit = 0
+                    }),
+                    (Permits: ipPermits, Window: ipWindow));
+
+                if (validatedToken is null)
+                {
+                    return new NonOwningRateLimiter(ipLimiter);
+                }
+
+                var tokenLimiter = StorefrontPaymentPreferenceTokenLimiters.GetOrAdd(
+                    validatedToken,
+                    static (_, o) => new SlidingWindowRateLimiter(new SlidingWindowRateLimiterOptions
+                    {
+                        PermitLimit = o.Permits,
+                        Window = o.Window,
+                        SegmentsPerWindow = 4,
+                        QueueLimit = 0
+                    }),
+                    (Permits: tokenPermits, Window: tokenWindow));
+
+                return new NonOwningChainedRateLimiter(tokenLimiter, ipLimiter);
+            });
+
+            // Opportunistic cleanup: token, IP and wrapper partitions accumulate
+            // over the process lifetime; drop entries idle for more than twice
+            // their window. A raced removal at worst restarts a fresh partition.
+            if (StorefrontPaymentPreferencePartitionLimiters.Count > 1_000)
+            {
+                foreach (var (existingKey, existingLimiter) in StorefrontPaymentPreferencePartitionLimiters)
+                {
+                    if (existingLimiter.IdleDuration is { } idle && idle > ipWindow * 2)
+                    {
+                        StorefrontPaymentPreferencePartitionLimiters.TryRemove(KeyValuePair.Create(existingKey, existingLimiter));
+                    }
+                }
             }
+
+            if (StorefrontPaymentPreferenceIpLimiters.Count > 1_000)
+            {
+                foreach (var (existingIp, existingIpLimiter) in StorefrontPaymentPreferenceIpLimiters)
+                {
+                    if (existingIpLimiter.IdleDuration is { } ipIdle && ipIdle > ipWindow * 2)
+                    {
+                        StorefrontPaymentPreferenceIpLimiters.TryRemove(KeyValuePair.Create(existingIp, existingIpLimiter));
+                    }
+                }
+            }
+
+            if (StorefrontPaymentPreferenceTokenLimiters.Count > 1_000)
+            {
+                foreach (var (existingToken, existingLimiter) in StorefrontPaymentPreferenceTokenLimiters)
+                {
+                    if (existingLimiter.IdleDuration is { } idle && idle > tokenWindow * 2)
+                    {
+                        StorefrontPaymentPreferenceTokenLimiters.TryRemove(KeyValuePair.Create(existingToken, existingLimiter));
+                    }
+                }
+            }
+
+            return limiter;
+        });
+    }
+
+    /// <summary>
+    /// Returns the header token only when it resolves to an existing order, so it
+    /// is safe to use as a bounded partition key. Positive results are cached for
+    /// 5 minutes; negative results are deliberately NOT cached so that a token
+    /// created milliseconds earlier is validated immediately. The lookup is a
+    /// single synchronous indexed query: partition functions are synchronous by
+    /// design (no async overload in <see cref="RateLimiterOptions"/>), the query is
+    /// the same one the endpoint performs anyway, and ASP.NET Core has no
+    /// SynchronizationContext, so the synchronous call is safe here.
+    /// </summary>
+    private static string? TryGetValidatedOrderToken(HttpContext context, string? headerToken, IMemoryCache cache)
+    {
+        if (string.IsNullOrWhiteSpace(headerToken) || headerToken.Length > 128)
+        {
+            return null;
         }
 
+        var cacheKey = $"validated-order-token:{headerToken}";
+        if (cache.TryGetValue(cacheKey, out _))
+        {
+            return headerToken;
+        }
+
+        var db = context.RequestServices.GetRequiredService<PosDbContext>();
+        var exists = db.EcommerceOrders
+            .AsNoTracking()
+            .Any(o => o.OrderToken == headerToken);
+
+        if (!exists)
+        {
+            return null;
+        }
+
+        cache.Set(cacheKey, true, TimeSpan.FromMinutes(5));
+        return headerToken;
+    }
+
+    /// <summary>
+    /// Delegates to a shared limiter instance without owning it, so partition
+    /// cache eviction never disposes a limiter that other partitions still use.
+    /// </summary>
+    private sealed class NonOwningRateLimiter(RateLimiter inner) : RateLimiter
+    {
+        public override TimeSpan? IdleDuration => inner.IdleDuration;
+
+        protected override RateLimitLease AttemptAcquireCore(int permitCount) => inner.AttemptAcquire(permitCount);
+
+        protected override ValueTask<RateLimitLease> AcquireAsyncCore(int permitCount, CancellationToken cancellationToken) =>
+            inner.AcquireAsync(permitCount, cancellationToken);
+
+        public override RateLimiterStatistics GetStatistics() => inner.GetStatistics()!;
+
+        protected override void Dispose(bool disposing)
+        {
+        }
+
+        protected override ValueTask DisposeAsyncCore() => ValueTask.CompletedTask;
+    }
+
+    /// <summary>
+    /// Chains two shared limiter instances without owning them: both inner
+    /// limiters are shared across partitions (token limiters across IPs, IP
+    /// limiters across tokens), so this wrapper must never dispose them when the
+    /// partition cache evicts it. Attempt semantics mirror
+    /// <see cref="ChainedRateLimiter"/>: permits are taken from both limiters and
+    /// rolled back from the already-acquired ones when a later limiter rejects,
+    /// and the failed lease (with its Retry-After metadata) is surfaced to the
+    /// rate limiting middleware's OnRejected handler.
+    /// </summary>
+    private sealed class NonOwningChainedRateLimiter(RateLimiter first, RateLimiter second) : RateLimiter
+    {
+        // Expose the first limiter's idle state so idle wrappers can be pruned
+        // from the partition dictionary (null would make them immortal).
+        public override TimeSpan? IdleDuration => first.IdleDuration;
+
+        protected override RateLimitLease AttemptAcquireCore(int permitCount)
+        {
+            var firstLease = first.AttemptAcquire(permitCount);
+            if (!firstLease.IsAcquired)
+            {
+                return firstLease;
+            }
+
+            var secondLease = second.AttemptAcquire(permitCount);
+            if (secondLease.IsAcquired)
+            {
+                return secondLease;
+            }
+
+            Rollback(firstLease);
+            return secondLease;
+        }
+
+        protected override async ValueTask<RateLimitLease> AcquireAsyncCore(int permitCount, CancellationToken cancellationToken)
+        {
+            var firstLease = await first.AcquireAsync(permitCount, cancellationToken).ConfigureAwait(false);
+            if (!firstLease.IsAcquired)
+            {
+                return firstLease;
+            }
+
+            var secondLease = await second.AcquireAsync(permitCount, cancellationToken).ConfigureAwait(false);
+            if (secondLease.IsAcquired)
+            {
+                return secondLease;
+            }
+
+            Rollback(firstLease);
+            return secondLease;
+        }
+
+        public override RateLimiterStatistics GetStatistics() => first.GetStatistics()!;
+
+        // Inner limiters are shared across partitions — never dispose them.
+        protected override void Dispose(bool disposing)
+        {
+        }
+
+        protected override ValueTask DisposeAsyncCore() => ValueTask.CompletedTask;
+
+        private static void Rollback(RateLimitLease lease)
+        {
+            // Disposing a successful window lease replenishes its permits —
+            // this mirrors the BCL ChainedRateLimiter's rollback logic.
+            lease.Dispose();
+        }
+    }
+
+    /// <summary>
+    /// Applies Forwarded Headers Middleware as the first middleware so that
+    /// <c>Connection.RemoteIpAddress</c> reflects the real client when the
+    /// request arrives through a trusted reverse proxy (Aspire dev proxy,
+    /// Azure Container Apps ingress, nginx, ...).
+    /// <para>
+    /// Trusted proxies are read from the <c>ForwardedHeaders</c> configuration
+    /// section: <c>KnownProxies</c> accepts a list of IP addresses or CIDR
+    /// networks (e.g. "10.0.0.0/8"), <c>KnownNetworks</c> accepts CIDR networks,
+    /// and <c>ForwardLimit</c> (default 1) is the number of trusted hops.
+    /// Forwarded headers coming from any other source are ignored, so clients
+    /// cannot spoof <c>X-Forwarded-For</c> to escape rate-limit partitions.
+    /// </para>
+    /// </summary>
+    private static void ConfigureForwardedHeaders(WebApplication app)
+    {
+        var section = app.Configuration.GetSection("ForwardedHeaders");
+        var knownProxyEntries = section.GetSection("KnownProxies").GetChildren()
+            .Select(c => c.Value!).Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
+        var knownNetworkEntries = section.GetSection("KnownNetworks").GetChildren()
+            .Select(c => c.Value!).Where(v => !string.IsNullOrWhiteSpace(v)).ToList();
+
+        var options = new ForwardedHeadersOptions
+        {
+            ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto,
+            ForwardLimit = section.GetValue<int?>("ForwardLimit") ?? 1
+        };
+
+        // Clear the framework defaults (loopback network + IPv6 loopback) so
+        // that ONLY the explicitly configured proxies are trusted — otherwise
+        // a deployment behind no proxy would still honor spoofable headers
+        // coming from the local machine.
+        options.KnownProxies.Clear();
+        options.KnownIPNetworks.Clear();
+
+        foreach (var entry in knownProxyEntries.Concat(knownNetworkEntries))
+        {
+            // Plain IP address → KnownProxies.
+            if (IPAddress.TryParse(entry, out var ip))
+            {
+                options.KnownProxies.Add(ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4() : ip);
+                continue;
+            }
+
+            // CIDR network (e.g. "10.0.0.0/8") → KnownIPNetworks.
+            var slash = entry.IndexOf('/', StringComparison.Ordinal);
+            if (slash > 0 && IPAddress.TryParse(entry[..slash], out var prefix) && int.TryParse(entry[(slash + 1)..], out var prefixLength))
+            {
+                var maxPrefix = prefix.AddressFamily == System.Net.Sockets.AddressFamily.InterNetwork ? 32 : 128;
+                if (prefixLength >= 0 && prefixLength <= maxPrefix)
+                {
+                    options.KnownIPNetworks.Add(new System.Net.IPNetwork(prefix, prefixLength));
+                    continue;
+                }
+            }
+
+            app.Logger.LogWarning(
+                "ForwardedHeaders: invalid KnownProxies/KnownNetworks entry '{Entry}' was ignored. Expected an IP address or CIDR network.",
+                entry);
+        }
+
+        if (options.KnownProxies.Count == 0 && options.KnownIPNetworks.Count == 0 && !app.Environment.IsDevelopment())
+        {
+            app.Logger.LogWarning(
+                "ForwardedHeaders: no trusted proxies configured (ForwardedHeaders:KnownProxies/KnownNetworks). " +
+                "X-Forwarded-For/X-Forwarded-Proto headers will be ignored and rate limiting will partition on the " +
+                "direct connection IP. If this deployment sits behind a reverse proxy or ingress, configure the proxy " +
+                "addresses or every client shares one rate-limit partition.");
+        }
+
+        app.UseForwardedHeaders(options);
+    }
+
+    private static string ResolveClientIp(HttpContext context)
+    {
+        // Forwarded Headers Middleware (see ConfigureForwardedHeaders) already
+        // mapped X-Forwarded-For into Connection.RemoteIpAddress for requests
+        // coming through trusted proxies. Manual header parsing here would let
+        // untrusted clients spoof their rate-limit partition, so partitioning
+        // always uses the connection's resolved remote address.
         return context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
     }
 

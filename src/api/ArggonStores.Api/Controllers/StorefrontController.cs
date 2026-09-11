@@ -256,6 +256,7 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("orders")]
     [AllowAnonymous]
+    [EnableRateLimiting("OrderPolicy")]
     public async Task<ActionResult<AnonymousOrderResponseDto>> CreateOrder([FromBody] CreateOrderRequest request, [FromQuery] string subdomain)
     {
         try
@@ -339,6 +340,7 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("orders/{orderId:guid}/payment-preference")]
     [AllowAnonymous]
+    [EnableRateLimiting("StorefrontPaymentPreferencePolicy")]
     public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference(Guid orderId)
     {
         var token = Request.Headers["X-Order-Token"].FirstOrDefault();

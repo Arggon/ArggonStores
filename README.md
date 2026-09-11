@@ -202,6 +202,46 @@ En el campo **"Nombre del titular"** de la tarjeta, ingresar el código según e
 
 ---
 
+## Rate limiting y proxies de confianza (producción)
+
+La API aplica rate limiting por IP de cliente en los endpoints de storefront y login
+(sección `RateLimiting` de `appsettings.json`). La IP del cliente se resuelve con
+**Forwarded Headers Middleware** (`X-Forwarded-For` / `X-Forwarded-Proto`): los
+headers solo se honran si la conexión llega directamente de un proxy de confianza;
+de lo contrario se ignoran y se usa la IP de conexión directa. Esto impide que un
+cliente evite el límite enviando un `X-Forwarded-For` falso.
+
+### Requisito de producción: `ForwardedHeaders:KnownProxies`
+
+Si la API se despliega detrás de un reverse proxy o ingress (nginx, Azure Container
+Apps, Azure Front Door, ...), **es obligatorio** registrar la IP del proxy en
+`ForwardedHeaders:KnownProxies` (IPs individuales o CIDR) o
+`ForwardedHeaders:KnownNetworks` (solo CIDR). Sin esta configuración los headers
+reenviados se ignoran y **todos los clientes comparten una única partición de rate
+limiting** (la IP del proxy), bloqueando tráfico legítimo. La API registra un
+warning en el log al iniciar cuando no hay proxies de confianza configurados fuera
+de Development.
+
+```json
+"ForwardedHeaders": {
+  "ForwardLimit": 1,
+  "KnownProxies": ["10.0.0.5", "10.0.0.0/8"],
+  "KnownNetworks": ["172.16.0.0/12"]
+}
+```
+
+- `ForwardLimit`: cantidad de saltos de proxy de confianza (1 en el caso típico de
+  un único ingress; alinéalo con cuántos proxies agregan `X-Forwarded-For`).
+- `KnownProxies` acepta IPs y CIDR; `KnownNetworks` solo CIDR.
+
+En desarrollo (`aspire start`) no hace falta configurar nada: `appsettings.Development.json`
+registra loopback (`127.0.0.1`, `::1`) como proxy de confianza, así que el `X-Forwarded-For`
+del proxy de Aspire se honra. Ten en cuenta que los limiters son **in-memory por instancia**:
+si escalaras a N réplicas, el límite efectivo por cliente sería N× el configurado (mitígalo
+en el edge, p. ej. proxy/CDN, o con un limiter distribuido).
+
+---
+
 ## Estructura del proyecto
 
 ```
