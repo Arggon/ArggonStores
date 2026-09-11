@@ -8,6 +8,10 @@ namespace ArggonStores.Web.Tests.Components;
 
 
 
+/// <summary>
+/// Decimal assertions here ("0.1", "$1.00", etc.) rely on the invariant culture
+/// fixed process-wide by <see cref="TestCulture.NormalizeToInvariantCulture"/>.
+/// </summary>
 public class WeightEntryModalTest : BunitContext
 
 {
@@ -290,7 +294,7 @@ public class WeightEntryModalTest : BunitContext
 
 
 
-        var incrementBtn = cut.FindAll("button").First(b => b.TextContent.Trim() == "add");
+        var incrementBtn = cut.Find("button[data-testid='weight-entry-increment']");
 
         for (int i = 0; i < 100; i++)
 
@@ -422,13 +426,19 @@ public class WeightEntryModalTest : BunitContext
 
 
 
-        cut.FindAll("button").First(b => b.TextContent.Contains("add")).Click();
+        cut.Find("button[data-testid='weight-entry-increment']").Click();
 
 
 
-        Assert.Contains("value=\"0.1\"", cut.Markup);
+        cut.WaitForAssertion(() =>
 
-        Assert.Contains("$1.00", cut.Markup);
+        {
+
+            Assert.Contains("value=\"0.1\"", cut.Markup);
+
+            Assert.Contains("$1.00", cut.Markup);
+
+        });
 
     }
 
@@ -446,13 +456,19 @@ public class WeightEntryModalTest : BunitContext
 
         cut.Find("#weight-entry-input").Input("1");
 
-        cut.FindAll("button").First(b => b.TextContent.Contains("add")).Click();
+        cut.Find("button[data-testid='weight-entry-increment']").Click();
 
 
 
-        Assert.Contains("value=\"1.1\"", cut.Markup);
+        cut.WaitForAssertion(() =>
 
-        Assert.Contains("$11.00", cut.Markup);
+        {
+
+            Assert.Contains("value=\"1.1\"", cut.Markup);
+
+            Assert.Contains("$11.00", cut.Markup);
+
+        });
 
     }
 

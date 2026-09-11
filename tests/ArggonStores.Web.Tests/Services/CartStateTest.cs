@@ -14,6 +14,11 @@ public class CartStateTest
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
     private readonly Mock<IJSObjectReference> _module;
+    // Issue #295: getItem and setItem are backed by ONE in-memory store, so a value
+    // written via setItem is always visible to a later getItem — the mock can never
+    // diverge from real localStorage semantics. Strict mode fails fast on any
+    // un-interoped call instead of silently returning default mock values.
+    private readonly Dictionary<string, string?> _storage = new();
     private readonly FakeTimeProvider _fakeTime = new();
     private readonly PosCartState _cartState;
 
@@ -40,15 +45,19 @@ public class CartStateTest
     {
         LocalStorageTestReset.Reset();
 
-        _module = new Mock<IJSObjectReference>();
+        _module = new Mock<IJSObjectReference>(MockBehavior.Strict);
         _module
             .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
-            .ReturnsAsync((string?)null);
+            .Returns((string methodName, object?[]? args) =>
+            {
+                var key = args is [{ } k, ..] ? k.ToString() : null;
+                return ValueTask.FromResult(_storage.TryGetValue(key ?? string.Empty, out var value) ? value : null);
+            });
         _module
             .Setup(m => m.InvokeAsync<IJSVoidResult>("setItem", It.IsAny<object?[]?>()))
             .Returns((string methodName, object?[]? args) => HandleSetItem(args));
 
-        _jsRuntime = new Mock<IJSInProcessRuntime>();
+        _jsRuntime = new Mock<IJSInProcessRuntime>(MockBehavior.Strict);
         _jsRuntime
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
             .ReturnsAsync(_module.Object);
@@ -69,6 +78,10 @@ public class CartStateTest
     private ValueTask<IJSVoidResult> HandleSetItem(object?[]? args)
     {
         _setItemWrites.Add(args);
+        // Back the store FIRST: even a gated (in-flight) write must become readable by
+        // getItem once it completes, mirroring real localStorage write-then-read semantics.
+        if (args is [{ } key, { } payload, ..])
+            _storage[key.ToString() ?? string.Empty] = payload.ToString();
         var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _setItemWriteSignals.Add(signal.Task);
 
@@ -125,6 +138,11 @@ public class CartStateTest
 
         await _cartState.InitializeAsync();
 
+        // Issue #295: synchronize on the loaded state instead of asserting immediately —
+        // the awaited InitializeAsync is the completion signal, and the bounded poll
+        // (TestWait.UntilAsync) makes the assertion deterministic even if loading ever
+        // becomes fire-and-forget.
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
         Assert.Single(_cartState.Items);
         Assert.Equal("Item1", _cartState.Items[0].ProductName);
     }
