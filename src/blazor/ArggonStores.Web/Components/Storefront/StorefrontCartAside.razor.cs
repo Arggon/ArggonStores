@@ -137,11 +137,29 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     private static bool CanAdjustLineError(CartLineError error)
         => error.ServerQuantity is not null;
 
+    // Cart-level retry guard (OpenSpec disable-cart-retry-sync-button, design D2/D3):
+    // the disabled attribute alone is bypassable via devtools, so the handler drops
+    // activations while a sync is in flight; a leading-edge cooldown (~1.5s from the
+    // last attempt) also absorbs accidental double-clicks right after a sync. The
+    // mutation gate serializes, but does not throttle — this is the throttle.
+    private static readonly TimeSpan RetrySyncCooldown = TimeSpan.FromSeconds(1.5);
+    private DateTime _lastRetrySyncAttemptUtc;
+
     // Cart-level error banner ("Generic sync failure"): "Reintentar" re-runs the
     // public gated sync; a successful sync clears CartError inside the state, so no
     // extra clearing logic belongs here.
     private Task HandleCartRetrySync()
-        => CartState.SyncCartWithServer();
+    {
+        if (CartState.IsSyncing)
+            return Task.CompletedTask;
+
+        var now = DateTime.UtcNow;
+        if (now - _lastRetrySyncAttemptUtc < RetrySyncCooldown)
+            return Task.CompletedTask;
+
+        _lastRetrySyncAttemptUtc = now;
+        return CartState.SyncCartWithServer();
+    }
 
     // Cap = the line's captured stock. Zero/unknown stock (e.g. server-restored lines
     // before this field is carried end-to-end) does not cap — overselling stays gated
