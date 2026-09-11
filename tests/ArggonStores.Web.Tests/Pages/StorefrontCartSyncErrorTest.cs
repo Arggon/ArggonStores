@@ -3,7 +3,7 @@ using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
-using Moq;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -27,8 +27,7 @@ public class StorefrontCartSyncErrorTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        _cartState = new Mock<IStorefrontCartState>();
-        _cartState.Setup(c => c.Items).Returns(_trackedItems.AsReadOnly());
+        _cartState = CreateCartState(_trackedItems, withUpdateSemantics: false);
         _cartState.Setup(c => c.LineErrors).Returns(_lineErrors);
         _cartState.Setup(c => c.CartError).Returns(() => _cartError);
         _cartState.Setup(c => c.SyncCartWithServer())
@@ -40,11 +39,6 @@ public class StorefrontCartSyncErrorTest : BunitContext
                 _cartState.Raise(c => c.OnChange += null);
             })
             .Returns(Task.CompletedTask);
-        _cartState.Setup(c => c.GetSubTotal()).Returns(() => _trackedItems.Sum(i => i.UnitPrice * i.Quantity));
-        _cartState.Setup(c => c.GetTaxTotal()).Returns(() => _trackedItems.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
-        _cartState.Setup(c => c.GetTotal()).Returns(() =>
-            _trackedItems.Sum(i => i.UnitPrice * i.Quantity) +
-            _trackedItems.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
 
         _cartState.Setup(c => c.RemoveItem(It.IsAny<Guid>()))
             .Callback<Guid>(productId =>
@@ -105,21 +99,6 @@ public class StorefrontCartSyncErrorTest : BunitContext
         Services.AddSingleton(Mock.Of<IAddressService>());
         Services.AddSingleton(Mock.Of<IToastService>());
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-    }
-
-    private static CartItem MakeItem(Guid? id = null, string name = "Manzanas", decimal price = 10m,
-        decimal quantity = 0.5m, string unitType = "Weight", decimal stock = 0)
-    {
-        return new CartItem
-        {
-            ProductId = id ?? Guid.NewGuid(),
-            ProductName = name,
-            UnitPrice = price,
-            TaxRate = 0.13m,
-            Quantity = quantity,
-            UnitType = unitType,
-            Stock = stock
-        };
     }
 
     private IRenderedComponent<Storefront> RenderWithItems(params CartItem[] items)

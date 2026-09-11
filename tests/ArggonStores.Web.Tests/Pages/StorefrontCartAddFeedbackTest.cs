@@ -1,6 +1,7 @@
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -100,23 +101,6 @@ public class StorefrontCartAddFeedbackTest : BunitContext
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
     }
 
-    private static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m,
-        string unitType = "Unit", decimal availableStock = 50)
-    {
-        return new StorefrontProductDto
-        {
-            Id = id ?? Guid.NewGuid(),
-            Name = name,
-            Barcode = "123456",
-            Price = price,
-            TaxRate = 0.13m,
-            UnitType = unitType,
-            CategoryName = "Frutas",
-            InStock = true,
-            AvailableStock = availableStock,
-        };
-    }
-
     private void SetupProducts(params StorefrontProductDto[] products)
     {
         _storefrontService
@@ -147,7 +131,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     [Fact]
     public void UnitAdd_ShowsSuccessToast_AndKeepsLiveRegionAnnouncement()
     {
-        var product = MakeProduct(name: "Pan");
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
         var cut = RenderWithProducts(product);
 
         AddProduct(cut, product);
@@ -171,11 +155,11 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     [Fact]
     public void WeightModalConfirm_ShowsSuccessToast()
     {
-        var product = MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
         var cut = RenderWithProducts(product);
 
         AddProduct(cut, product);
-        cut.Find("#storefront-weight-input").Change("1.5");
+        StorefrontTestFixtures.EnterWeight(cut, "1.5");
         cut.Find("[data-testid='storefront-weight-modal-confirm']").Click();
 
         cut.WaitForAssertion(() =>
@@ -191,7 +175,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     [Fact]
     public void RapidSuccessiveAdds_SingleActiveToast_SequenceChanges_NoDuplicateAnnouncement()
     {
-        var product = MakeProduct(name: "Pan");
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
         var cut = RenderWithProducts(product);
 
         AddProduct(cut, product);
@@ -218,7 +202,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     [Fact]
     public void ToastDismissed_ToastGone_AndLiveRegionCleared()
     {
-        var product = MakeProduct(name: "Pan");
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
         var cut = RenderWithProducts(product);
 
         AddProduct(cut, product);
@@ -240,7 +224,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     [Fact]
     public void SyncInProgress_IndicatorVisible_IdleAgain_IndicatorGone()
     {
-        var product = MakeProduct(name: "Pan");
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
         var cut = RenderWithProducts(product);
 
         // In-flight upsert: the indicator appears with polite status semantics.
@@ -267,7 +251,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     [Fact]
     public void SyncFailed_BannerVisible_IndicatorHidden()
     {
-        var product = MakeProduct(name: "Pan");
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
         var cut = RenderWithProducts(product);
 
         _cartError = new CartLineError(

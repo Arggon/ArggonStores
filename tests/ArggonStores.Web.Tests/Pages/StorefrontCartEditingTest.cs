@@ -2,6 +2,7 @@ using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -22,29 +23,8 @@ public class StorefrontCartEditingTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        _cartState = new Mock<IStorefrontCartState>();
-        _cartState.Setup(c => c.Items).Returns(_trackedItems.AsReadOnly());
+        _cartState = CreateCartState(_trackedItems);
         _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
-        _cartState.Setup(c => c.GetSubTotal()).Returns(() => _trackedItems.Sum(i => i.UnitPrice * i.Quantity));
-        _cartState.Setup(c => c.GetTaxTotal()).Returns(() => _trackedItems.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
-        _cartState.Setup(c => c.GetTotal()).Returns(() =>
-            _trackedItems.Sum(i => i.UnitPrice * i.Quantity) +
-            _trackedItems.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
-
-        // Mirror the real StorefrontCartState semantics: absolute set; <= 0 removes the line.
-        _cartState.Setup(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()))
-            .Callback<Guid, decimal>((productId, quantity) =>
-            {
-                var item = _trackedItems.FirstOrDefault(i => i.ProductId == productId);
-                if (item is null)
-                    return;
-                if (quantity <= 0)
-                    _trackedItems.Remove(item);
-                else
-                    item.Quantity = quantity;
-                _cartState.Raise(c => c.OnChange += null);
-            })
-            .Returns(Task.CompletedTask);
 
         Services.AddSingleton(Mock.Of<IMarketplaceClientService>());
         Services.AddSingleton(Mock.Of<IStorefrontService>());
@@ -53,21 +33,6 @@ public class StorefrontCartEditingTest : BunitContext
         Services.AddSingleton(Mock.Of<IAddressService>());
         Services.AddSingleton(Mock.Of<IToastService>());
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-    }
-
-    private static CartItem MakeItem(Guid? id = null, string name = "Manzanas", decimal price = 10m,
-        decimal quantity = 0.5m, string unitType = "Weight", decimal stock = 0)
-    {
-        return new CartItem
-        {
-            ProductId = id ?? Guid.NewGuid(),
-            ProductName = name,
-            UnitPrice = price,
-            TaxRate = 0.13m,
-            Quantity = quantity,
-            UnitType = unitType,
-            Stock = stock
-        };
     }
 
     private IRenderedComponent<Storefront> RenderWithItems(params CartItem[] items)

@@ -4,23 +4,12 @@ using AngleSharp.Dom;
 
 using ArggonStores.Web.Components.Storefront;
 
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
+
 namespace ArggonStores.Web.Tests.Components;
 
 public class StorefrontWeightModalTest : BunitContext
 {
-    private static StorefrontProductDto MakeWeightProduct(decimal price = 10m)
-        => new()
-        {
-            Id = Guid.NewGuid(),
-            Name = "Manzanas",
-            Barcode = "123456",
-            UnitType = "Weight",
-            Price = price,
-            TaxRate = 0.13m,
-            InStock = true,
-            AvailableStock = 5m,
-        };
-
     private IRenderedComponent<StorefrontWeightModal> RenderModal(
         decimal maxWeight = 5m,
         decimal price = 10m,
@@ -29,14 +18,11 @@ public class StorefrontWeightModalTest : BunitContext
     {
         return Render<StorefrontWeightModal>(p => p
             .Add(c => c.Show, true)
-            .Add(c => c.Product, MakeWeightProduct(price))
+            .Add(c => c.Product, MakeProduct(price: price, unitType: "Weight", availableStock: 5m))
             .Add(c => c.MaxWeight, maxWeight)
             .Add(c => c.OnConfirm, EventCallback.Factory.Create<decimal>(this, d => onConfirm?.Invoke(d)))
             .Add(c => c.OnCancel, EventCallback.Factory.Create(this, () => onCancel?.Invoke())));
     }
-
-    private static void EnterWeight(IRenderedComponent<StorefrontWeightModal> cut, string weight)
-        => cut.Find("#storefront-weight-input").Change(weight);
 
     private static void SetDraftQuantity(IRenderedComponent<StorefrontWeightModal> cut, decimal value)
     {
@@ -127,7 +113,7 @@ public class StorefrontWeightModalTest : BunitContext
     {
         var cut = Render<StorefrontWeightModal>(p => p
             .Add(c => c.Show, false)
-            .Add(c => c.Product, MakeWeightProduct())
+            .Add(c => c.Product, MakeProduct(unitType: "Weight", availableStock: 5m))
             .Add(c => c.MaxWeight, 5m));
 
         Assert.DoesNotContain("storefront-weight-modal", cut.Markup);

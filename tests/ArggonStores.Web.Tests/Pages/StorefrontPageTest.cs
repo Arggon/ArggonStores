@@ -1,6 +1,7 @@
 using System.Net;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -94,22 +95,6 @@ public class StorefrontPageTest : BunitContext
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
     }
 
-    private static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50, string unitType = "Unit", decimal taxRate = 0.13m)
-    {
-        return new StorefrontProductDto
-        {
-            Id = id ?? Guid.NewGuid(),
-            Name = name,
-            Barcode = "123456",
-            Price = price,
-            TaxRate = taxRate,
-            UnitType = unitType,
-            CategoryName = "Frutas",
-            InStock = inStock,
-            AvailableStock = availableStock,
-        };
-    }
-
     // Category chip tests (task 5.1): the page must render chips from the API's
     // category list — never hardcoded names — and pass the selected category id
     // through to GetStorefrontProductsAsync (server-side filtering).
@@ -123,9 +108,6 @@ public class StorefrontPageTest : BunitContext
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(_categories, false, false, null, false));
     }
-
-    private static StorefrontCategoryDto MakeCategory(string name) =>
-        new() { Id = Guid.NewGuid(), Name = name };
 
     private void VerifyProductsCalledOnce(Guid? categoryId) =>
         _storefrontService.Verify(
@@ -161,9 +143,9 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void ProductPriceLabels_CompositeMoneyAndUnitFormat()
     {
-        var weight = MakeProduct(name: "Manzanas", price: 15.5m, unitType: "Weight");
-        var volume = MakeProduct(name: "Agua", price: 8m, unitType: "Volume");
-        var unit = MakeProduct(name: "Pan", price: 4.9m);
+        var weight = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 15.5m, unitType: "Weight");
+        var volume = StorefrontTestFixtures.MakeProduct(name: "Agua", price: 8m, unitType: "Volume");
+        var unit = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 4.9m);
         SetupProducts(weight, volume, unit);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -177,7 +159,7 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void Renders_ProductsFromMockedService()
     {
-        SetupProducts(MakeProduct(name: "Manzanas", price: 2.5m), MakeProduct(name: "Plátanos", price: 1.2m));
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 2.5m), StorefrontTestFixtures.MakeProduct(name: "Plátanos", price: 1.2m));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
 
@@ -192,7 +174,7 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void AddToCart_InvokesCartSyncService()
     {
-        var product = MakeProduct(name: "Manzanas");
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas");
         SetupProducts(product);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -210,7 +192,7 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void OutOfStockProduct_CannotBeAddedToCart()
     {
-        var product = MakeProduct(name: "Manzanas Sin Stock", inStock: false, availableStock: 0);
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas Sin Stock", inStock: false, availableStock: 0);
         SetupProducts(product);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -227,7 +209,7 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void CartSync_WhenServerReturns404_ItemStillAppearsInCart()
     {
-        var product = MakeProduct(name: "Manzanas");
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas");
         SetupProducts(product);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -243,8 +225,8 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void CartSync_AddMultipleItems_UpdatesCartSidebar()
     {
-        var p1 = MakeProduct(id: Guid.NewGuid(), name: "Manzanas", price: 2.5m);
-        var p2 = MakeProduct(id: Guid.NewGuid(), name: "Plátanos", price: 1.2m);
+        var p1 = StorefrontTestFixtures.MakeProduct(id: Guid.NewGuid(), name: "Manzanas", price: 2.5m);
+        var p2 = StorefrontTestFixtures.MakeProduct(id: Guid.NewGuid(), name: "Plátanos", price: 1.2m);
         SetupProducts(p1, p2);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -269,10 +251,10 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void CategoryChips_RenderOnePerApiCategory_PlusTodas()
     {
-        var frutas = MakeCategory("Frutas");
-        var lacteos = MakeCategory("Lácteos");
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
         SetupCategories(frutas, lacteos);
-        SetupProducts(MakeProduct(name: "Manzanas"));
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
@@ -288,10 +270,10 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void CategoryChipClick_RequestsProductsWithCategoryId_AndMarksOnlyThatChipPressed()
     {
-        var frutas = MakeCategory("Frutas");
-        var lacteos = MakeCategory("Lácteos");
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
         SetupCategories(frutas, lacteos);
-        SetupProducts(MakeProduct(name: "Manzanas"));
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
@@ -312,10 +294,10 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void TodasChipClick_RequestsProductsWithNullCategoryId_AndIsOnlyPressedChip()
     {
-        var frutas = MakeCategory("Frutas");
-        var lacteos = MakeCategory("Lácteos");
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
         SetupCategories(frutas, lacteos);
-        SetupProducts(MakeProduct(name: "Manzanas"));
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
@@ -339,7 +321,7 @@ public class StorefrontPageTest : BunitContext
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(null, true, false, "categories failed", false));
-        SetupProducts(MakeProduct(name: "Manzanas"));
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
@@ -355,7 +337,7 @@ public class StorefrontPageTest : BunitContext
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ThrowsAsync(new HttpRequestException("network down"));
-        SetupProducts(MakeProduct(name: "Manzanas"));
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
@@ -370,8 +352,8 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void CartSummary_MixedTaxRates_ShowsGenericIvaLabel_AndPerProductTaxSum()
     {
-        var standardRate = MakeProduct(id: Guid.NewGuid(), name: "Manzanas", price: 10m); // TaxRate 0.13
-        var higherRate = MakeProduct(id: Guid.NewGuid(), name: "Vino", price: 10m, taxRate: 0.21m);
+        var standardRate = StorefrontTestFixtures.MakeProduct(id: Guid.NewGuid(), name: "Manzanas", price: 10m); // TaxRate 0.13
+        var higherRate = StorefrontTestFixtures.MakeProduct(id: Guid.NewGuid(), name: "Vino", price: 10m, taxRate: 0.21m);
         SetupProducts(standardRate, higherRate);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -398,7 +380,7 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void WeightProductAdd_OpensModal_DoesNotAddDirectly()
     {
-        var product = MakeProduct(name: "Manzanas", unitType: "Weight", availableStock: 5);
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", unitType: "Weight", availableStock: 5);
         SetupProducts(product);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -415,14 +397,14 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void WeightProductModalConfirm_AddsEnteredWeight()
     {
-        var product = MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
         SetupProducts(product);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
-        cut.Find("#storefront-weight-input").Change("1.5");
+        StorefrontTestFixtures.EnterWeight(cut, "1.5");
         cut.Find("[data-testid='storefront-weight-modal-confirm']").Click();
 
         // OpenSpec add-storefront-additem-quantity-overload: the confirm applies the
@@ -440,14 +422,14 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void WeightProductModalCancel_AddsNothing()
     {
-        var product = MakeProduct(name: "Manzanas", unitType: "Weight", availableStock: 5);
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", unitType: "Weight", availableStock: 5);
         SetupProducts(product);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
-        cut.Find("#storefront-weight-input").Change("2");
+        StorefrontTestFixtures.EnterWeight(cut, "2");
         cut.FindAll("button").First(b => b.TextContent.Trim() == "Cancelar").Click();
 
         cut.WaitForAssertion(() => Assert.DoesNotContain("storefront-weight-modal", cut.Markup));
@@ -461,7 +443,7 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void WeightProductModal_ShowsStockMinusInCartWeight()
     {
-        var product = MakeProduct(name: "Manzanas", unitType: "Weight", availableStock: 5);
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", unitType: "Weight", availableStock: 5);
         _trackedItems.Add(new CartItem
         {
             ProductId = product.Id,
@@ -499,7 +481,7 @@ public class StorefrontPageTest : BunitContext
             Subdomain = Subdomain,
             FooterMessage = "Ventas mayoristas todos los viernes."
         });
-        SetupProducts(MakeProduct());
+        SetupProducts(StorefrontTestFixtures.MakeProduct());
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
@@ -512,7 +494,7 @@ public class StorefrontPageTest : BunitContext
     public void Hero_ShowsFallbackMessage_WhenFooterMessageMissing()
     {
         SetupStore(new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain });
-        SetupProducts(MakeProduct());
+        SetupProducts(StorefrontTestFixtures.MakeProduct());
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
@@ -531,7 +513,7 @@ public class StorefrontPageTest : BunitContext
             Subdomain = Subdomain,
             Hours = "Lun-Sáb 8:00 - 18:00"
         });
-        SetupProducts(MakeProduct());
+        SetupProducts(StorefrontTestFixtures.MakeProduct());
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
@@ -543,7 +525,7 @@ public class StorefrontPageTest : BunitContext
     public void Hero_OmitsHours_WhenStoreHasNoHours()
     {
         SetupStore(new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain });
-        SetupProducts(MakeProduct());
+        SetupProducts(StorefrontTestFixtures.MakeProduct());
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
@@ -556,7 +538,7 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void UnitProductAdd_CallsAddItemOnce_NeverOpensModal()
     {
-        var product = MakeProduct(name: "Pan", unitType: "Unit");
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan", unitType: "Unit");
         SetupProducts(product);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -576,10 +558,10 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void StoreFetchedExactlyOnce_AcrossSearchCategoryAndPageChanges()
     {
-        var frutas = MakeCategory("Frutas");
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
         SetupCategories(frutas);
         // Enough pages for the Next button to be enabled.
-        SetupPagedProducts(10 * 24, MakeProduct(name: "Manzanas"));
+        SetupPagedProducts(10 * 24, StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
@@ -623,7 +605,7 @@ public class StorefrontPageTest : BunitContext
     public void DeepLinkWithPageParam_RendersBranding_AndFetchesStoreOnce()
     {
         Services.GetRequiredService<NavigationManager>().NavigateTo("/?page=2", forceLoad: false);
-        SetupPagedProducts(10 * 24, MakeProduct(name: "Manzanas"));
+        SetupPagedProducts(10 * 24, StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
 
