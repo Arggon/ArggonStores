@@ -75,6 +75,36 @@
             </div>
         }
 
+        @if (CartState.PendingUndo is { } pendingUndo)
+        {
+            @* Inline undo bar (OpenSpec add-storefront-cart-line-remove-undo,
+               tasks 2.1-2.3): names the removed product with "Deshacer" and an
+               explicit dismiss control. role="status" + the live region below
+               announce the offer politely; no focus is moved here (WAI-ARIA APG
+               alert pattern). Tokens only: bg-primary/10 + text-primary from
+               DESIGN.md, entrance via .animate-spring-enter (--spring-bezier-
+               enter), and both controls meet the 48x48px touch-target rule. *@
+            <div data-testid="cart-undo-bar" role="status"
+                 class="animate-spring-enter mb-4 flex items-center gap-2 rounded-xl bg-primary/10 px-3 py-1.5 text-sm text-on-surface">
+                <p class="flex-1 min-w-0 truncate">
+                    Producto eliminado del carrito: <span class="font-semibold">@pendingUndo.ProductName</span>
+                </p>
+                <button type="button"
+                        @onclick="HandleUndoRemove"
+                        data-testid="cart-undo-restore"
+                        class="h-12 min-h-[48px] min-w-[48px] shrink-0 rounded-lg border border-primary px-2.5 text-xs font-semibold text-primary transition-colors duration-200 hover:bg-primary hover:text-on-primary">
+                    Deshacer
+                </button>
+                <button type="button"
+                        @onclick="HandleDismissPendingUndo"
+                        aria-label="Cerrar aviso de deshacer"
+                        data-testid="cart-undo-dismiss"
+                        class="h-12 w-12 min-h-[48px] min-w-[48px] shrink-0 rounded-lg flex items-center justify-center text-on-surface-variant hover:bg-primary/10 hover:text-on-surface transition-colors duration-200">
+                    <span class="material-symbols-outlined" aria-hidden="true">close</span>
+                </button>
+            </div>
+        }
+
         <div class="mb-6 flex flex-col gap-4">
             @if (CartState.Items.Count == 0)
             {

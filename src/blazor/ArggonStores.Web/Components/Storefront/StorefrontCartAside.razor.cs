@@ -69,9 +69,18 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
         lastSeenItemCount = CartState.Items.Count;
         lastSeenLineErrors = new Dictionary<Guid, CartLineError>(CartState.LineErrors);
 
+        // Undo bar: a snapshot can already be pending at mount (e.g. the page
+        // re-rendered the aside after a removal); treat it like a fresh offer.
+        if (CartState.PendingUndo is { } pendingUndo)
+        {
+            liveStatusMessage = $"{pendingUndo.ProductName} eliminado del carrito. Deshacer disponible.";
+            RestartUndoTimer();
+        }
+
         // Design D4: the aside owns its subscriptions so cart (and live-region feed)
         // events re-render only this subtree. Every one is matched in Dispose.
         CartState.OnChange += HandleCartStateChanged;
+        CartState.OnPendingUndoChanged += HandlePendingUndoChanged;
         CustomerSession.OnChange += HandleCustomerSessionChanged;
         ToastService.OnChange += HandleToastChanged;
     }
@@ -113,6 +122,84 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     // host, then return); the page separately rebinds the cart.
     private void HandleCustomerSessionChanged()
         => _ = InvokeAsync(StateHasChanged);
+
+    // Undo bar (OpenSpec add-storefront-cart-line-remove-undo, tasks 2.2/2.3): the
+    // state container owns the snapshot lifecycle (newer removals replace it, other
+    // mutations clear it) and fires OnPendingUndoChanged for both directions. Here we
+    // only (a) announce the offer politely with the product name and (b) run the
+    // >=8s expiry timer; the bar hides whenever PendingUndo becomes null.
+    private static readonly TimeSpan UndoOfferTimeout = TimeSpan.FromSeconds(8);
+
+    private CancellationTokenSource? _undoTimerCts;
+    private bool _disposed;
+
+    private void HandlePendingUndoChanged()
+    {
+        if (CartState.PendingUndo is { } undo)
+        {
+            liveStatusMessage = $"{undo.ProductName} eliminado del carrito. Deshacer disponible.";
+            RestartUndoTimer();
+        }
+        else
+        {
+            CancelUndoTimer();
+        }
+
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    // Timer expiry (design D4): one CTS per offer; cancelling on replace/dispose.
+    // The callback checks the disposed guard and re-checks PendingUndo before
+    // dismissing (the state may have changed while the delay ran).
+    private void RestartUndoTimer()
+    {
+        CancelUndoTimer();
+        var cts = new CancellationTokenSource();
+        _undoTimerCts = cts;
+        _ = RunUndoTimerAsync(cts.Token);
+    }
+
+    private async Task RunUndoTimerAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            await Task.Delay(UndoOfferTimeout, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        if (_disposed)
+            return;
+
+        await InvokeAsync(() =>
+        {
+            if (!_disposed && CartState.PendingUndo is not null)
+                CartState.DismissPendingUndo();
+        });
+    }
+
+    private void CancelUndoTimer()
+    {
+        if (_undoTimerCts is null)
+            return;
+        _undoTimerCts.Cancel();
+        _undoTimerCts.Dispose();
+        _undoTimerCts = null;
+    }
+
+    private Task HandleUndoRemove()
+    {
+        CancelUndoTimer();
+        return CartState.UndoRemoveAsync();
+    }
+
+    private void HandleDismissPendingUndo()
+    {
+        CancelUndoTimer();
+        CartState.DismissPendingUndo();
+    }
 
     private string CustomerFirstName => CustomerSession.Customer?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var first, ..] ? first : (CustomerSession.Customer?.FullName ?? string.Empty);
 
@@ -172,7 +259,10 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
 
     public void Dispose()
     {
+        _disposed = true;
+        CancelUndoTimer();
         CartState.OnChange -= HandleCartStateChanged;
+        CartState.OnPendingUndoChanged -= HandlePendingUndoChanged;
         CustomerSession.OnChange -= HandleCustomerSessionChanged;
         ToastService.OnChange -= HandleToastChanged;
     }

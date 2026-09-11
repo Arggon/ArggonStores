@@ -2025,4 +2025,412 @@ public class StorefrontCartStateTest : IDisposable
         await _cart.SyncCartWithServer();
         Assert.Null(_cart.CartError);
     }
+
+    // ── Pending-undo snapshot and restore (OpenSpec add-storefront-cart-line-remove-undo, group 1) ──
+
+    // Task 1.2, spec: "Undo offered after delete-button removal" — removing a line via
+    // RemoveItem captures the removed line (product, name, quantity, unit, price/tax)
+    // as the pending-undo snapshot and fires the undo lifecycle notification.
+    [Fact]
+    public async Task RemoveItem_DeleteButtonPath_CapturesUndoSnapshotAndNotifies()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product);
+
+        var notifications = 0;
+        _cart.OnPendingUndoChanged += () => notifications++;
+
+        await _cart.RemoveItem(productId);
+
+        var snapshot = _cart.PendingUndo;
+        Assert.NotNull(snapshot);
+        Assert.Equal(productId, snapshot!.ProductId);
+        Assert.Equal(product.Name, snapshot.ProductName);
+        Assert.Equal(1, snapshot.Quantity);
+        Assert.Equal(CartItem.UnitTypeUnit, snapshot.UnitType);
+        Assert.Equal(product.Price, snapshot.UnitPrice);
+        Assert.Equal(product.TaxRate, snapshot.TaxRate);
+        Assert.Equal(1, notifications);
+    }
+
+    // Task 1.2, spec: "Undo offered after quantity-to-zero removal" — the quantity→0
+    // path delegates to the same removal core, so it produces the identical undo offer.
+    [Fact]
+    public async Task UpdateQuantity_Zero_CapturesUndoSnapshot()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product);
+        await _cart.UpdateQuantity(productId, 3);
+
+        await _cart.UpdateQuantity(productId, 0);
+
+        var snapshot = _cart.PendingUndo;
+        Assert.NotNull(snapshot);
+        Assert.Equal(productId, snapshot!.ProductId);
+        Assert.Equal(3, snapshot.Quantity);
+    }
+
+    // Design D4: "a newer removal replaces the snapshot" — removing a second line while
+    // an offer is pending replaces it (no multi-level stack).
+    [Fact]
+    public async Task RemoveItem_SecondRemoval_ReplacesSnapshotWithNewestLine()
+    {
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: firstId));
+        await _cart.AddItem(MakeStorefrontProduct(id: secondId));
+
+        await _cart.RemoveItem(firstId);
+        await _cart.RemoveItem(secondId);
+
+        var snapshot = _cart.PendingUndo;
+        Assert.NotNull(snapshot);
+        Assert.Equal(secondId, snapshot!.ProductId);
+    }
+
+    // Task 1.3, spec: "Successful restore" — undo re-adds the line with the snapshot's
+    // quantity and unit (the catalog lookup fails/off-catalog here, so snapshot values
+    // are authoritative), clears the offer, and syncs through the normal pipeline.
+    [Fact]
+    public async Task UndoRemoveAsync_RestoresPreviousQuantityAndUnit_AndClearsOffer()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, unitType: "Weight");
+        await _cart.AddItem(product, 1.5m);
+        await _cart.RemoveItem(productId);
+        Assert.NotNull(_cart.PendingUndo);
+
+        await _cart.UndoRemoveAsync();
+
+        var line = _cart.Items.Single(i => i.ProductId == productId);
+        Assert.Equal(1.5m, line.Quantity);
+        Assert.Equal(CartItem.UnitTypeWeight, line.UnitType);
+        Assert.Null(_cart.PendingUndo);
+
+        // The restore went through the server-sync pipeline carrying the restored line.
+        var lastRequest = _syncRequests[^1];
+        Assert.Single(lastRequest.Items);
+        Assert.Equal(productId, lastRequest.Items[0].ProductId);
+        Assert.Equal(1.5m, lastRequest.Items[0].Quantity);
+
+        // Restore IS acting on the offer: the lifecycle notification fired (cleared).
+        // (Covered implicitly by PendingUndo being null after a non-null before.)
+    }
+
+    // Design risk mitigation: the snapshot's price may be stale — when the catalog still
+    // resolves the product, the restored line re-prices from it while keeping the
+    // snapshot's quantity and unit.
+    [Fact]
+    public async Task UndoRemoveAsync_CatalogResolvesProduct_RestoresWithFreshPriceAndStock()
+    {
+        var productId = Guid.NewGuid();
+        var removed = MakeStorefrontProduct(id: productId, price: 10m, taxRate: 0.21m, stock: 100);
+        await _cart.AddItem(removed, 2);
+        await _cart.RemoveItem(productId);
+
+        // The product repriced since the removal.
+        _mockStorefrontService
+            .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<StorefrontProductDto>(
+                MakeStorefrontProduct(id: productId, price: 12m, taxRate: 0.10m, stock: 50), false, false, null, false));
+
+        await _cart.UndoRemoveAsync();
+
+        var line = _cart.Items.Single(i => i.ProductId == productId);
+        Assert.Equal(2, line.Quantity); // snapshot quantity kept
+        Assert.Equal(12m, line.UnitPrice); // fresh price
+        Assert.Equal(0.10m, line.TaxRate); // fresh tax
+        Assert.Equal(50, line.Stock); // fresh stock
+    }
+
+    // Optimistic restore: the line reappears (and the offer is consumed) from the
+    // snapshot BEFORE the re-price lookup completes, so the UI renders instantly and
+    // only reconciles price/stock when the lookup resolves.
+    [Fact]
+    public async Task UndoRemoveAsync_RestoresLineImmediately_BeforeRepriceLookupCompletes()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, price: 10m), 2);
+        await _cart.RemoveItem(productId);
+
+        var lookupGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mockStorefrontService
+            .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<CancellationToken>()))
+            .Returns(() => lookupGate.Task.ContinueWith(
+                _ => new QueryResult<StorefrontProductDto>(
+                    MakeStorefrontProduct(id: productId, price: 14m, stock: 40), false, false, null, false),
+                TaskScheduler.Default));
+
+        var undoTask = _cart.UndoRemoveAsync();
+
+        // Snapshot values render before the lookup resolves; offer already consumed.
+        var line = _cart.Items.Single(i => i.ProductId == productId);
+        Assert.Equal(2, line.Quantity);
+        Assert.Equal(10m, line.UnitPrice);
+        Assert.Null(_cart.PendingUndo);
+
+        lookupGate.SetResult();
+        await undoTask;
+
+        line = _cart.Items.Single(i => i.ProductId == productId);
+        Assert.Equal(14m, line.UnitPrice); // reconciled after lookup
+        Assert.Equal(40, line.Stock);
+    }
+
+    // Optimistic removal: the line disappears (and the undo offer fires) BEFORE the
+    // server sync completes, so the delete button feels instant regardless of backend
+    // latency or a queued mutation holding the gate.
+    [Fact]
+    public async Task RemoveItem_RemovesLineImmediately_BeforeServerSyncCompletes()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId), 2);
+
+        ArmSyncGate();
+        var notifications = 0;
+        _cart.OnChange += () => notifications++;
+
+        var removeTask = _cart.RemoveItem(productId);
+
+        // Frozen sync: the line is already gone from local state and the undo offer fired.
+        await _syncStarted.Task;
+        Assert.DoesNotContain(_cart.Items, i => i.ProductId == productId);
+        Assert.NotNull(_cart.PendingUndo);
+        Assert.True(notifications >= 1);
+
+        _syncGate!.SetResult();
+        await removeTask;
+        _cart.OnChange -= () => notifications++;
+    }
+
+    // The post-restore re-price reconciles only real changes: an unchanged product must
+    // not trigger a second notification (the spurious "refresh" seen after undo).
+    [Fact]
+    public async Task UndoRemoveAsync_RepriceUnchanged_DoesNotNotifyAgain()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, price: 10m, stock: 100);
+        await _cart.AddItem(product, 2);
+        await _cart.RemoveItem(productId);
+        ArmSyncGate();
+
+        var lookupGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        _mockStorefrontService
+            .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<CancellationToken>()))
+            .Returns(() => lookupGate.Task.ContinueWith(
+                _ => new QueryResult<StorefrontProductDto>(
+                    MakeStorefrontProduct(id: productId, price: 10m, stock: 100), false, false, null, false),
+                TaskScheduler.Default));
+
+        var undoTask = _cart.UndoRemoveAsync();
+
+        // The offer is consumed during the optimistic phase, before the lookup resolves:
+        // once PendingUndo is null we are parked inside the re-price await.
+        await WaitUntilAsync(() => _cart.PendingUndo is null);
+
+        // Release the lookup (unchanged product) while the upsert stays frozen by the
+        // sync gate: the whole reconcile window must produce zero notifications, so no
+        // spurious post-undo refresh is observed even though a sync is about to run.
+        var notifications = 0;
+        _cart.OnChange += () => notifications++;
+        lookupGate.SetResult();
+        await _syncStarted.Task;
+        _cart.OnChange -= () => notifications++;
+
+        Assert.Equal(0, notifications);
+        _syncGate!.SetResult();
+        await undoTask;
+    }
+
+    private static async Task WaitUntilAsync(Func<bool> condition)
+    {
+        for (var i = 0; i < 200 && !condition(); i++)
+            await Task.Delay(5);
+        Assert.True(condition(), "Condition not met within the wait window.");
+    }
+
+    // Task 1.3, spec: "Restore clamped to available stock". The storefront never clamps
+    // quantities client-side (see UpdateQuantity comment) — clamping happens through the
+    // existing insufficient-stock feedback path: the restore sync is rejected, a per-line
+    // error with the server-known available quantity is set, and the line stays at the
+    // restored (unclamped) quantity until the customer adjusts.
+    [Fact]
+    public async Task UndoRemoveAsync_ServerRejectsStock_SurfacesLineErrorWithAvailableQuantity()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product, 4);
+        await _cart.RemoveItem(productId);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionProblemDetailsError(availableQuantity: 2));
+
+        await _cart.UndoRemoveAsync();
+
+        // The line was restored, and the existing insufficient-stock feedback path
+        // applied unchanged (reusing the Add intent for the conflict handling).
+        var line = _cart.Items.Single(i => i.ProductId == productId);
+        Assert.Equal(4, line.Quantity);
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal("insufficient-stock", error.Code);
+        Assert.Equal(2, error.ServerQuantity);
+    }
+
+    // Task 1.3 / design D4: "Any other cart mutation dismisses a pending undo" — adding
+    // a product clears the snapshot.
+    [Fact]
+    public async Task AddItem_AfterRemoval_ClearsPendingUndo()
+    {
+        var removedId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: removedId));
+        await _cart.RemoveItem(removedId);
+        Assert.NotNull(_cart.PendingUndo);
+
+        await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
+
+        Assert.Null(_cart.PendingUndo);
+    }
+
+    // Task 1.3 / design D4: a quantity change (non-removal) also dismisses the offer.
+    [Fact]
+    public async Task UpdateQuantity_AfterRemoval_ClearsPendingUndo()
+    {
+        var removedId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: removedId));
+        await _cart.AddItem(MakeStorefrontProduct(id: otherId));
+        await _cart.RemoveItem(removedId);
+        Assert.NotNull(_cart.PendingUndo);
+
+        await _cart.UpdateQuantity(otherId, 7);
+
+        Assert.Null(_cart.PendingUndo);
+    }
+
+    // Task 1.3 / design D4: clearing the cart wholesale dismisses the offer too —
+    // a stale single-line undo would restore one line out of many.
+    [Fact]
+    public async Task ClearCart_ClearsPendingUndo()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId));
+        await _cart.RemoveItem(productId);
+        Assert.NotNull(_cart.PendingUndo);
+
+        await _cart.ClearCart();
+
+        Assert.Null(_cart.PendingUndo);
+    }
+
+    // Design D3/D4: the restore itself consumes the offer — a second undo is a no-op.
+    [Fact]
+    public async Task UndoRemoveAsync_Twice_SecondCallIsNoOp()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product);
+        await _cart.RemoveItem(productId);
+
+        await _cart.UndoRemoveAsync();
+        await _cart.UndoRemoveAsync();
+
+        // Still exactly one line at the restored quantity — no double restore.
+        Assert.Single(_cart.Items);
+        Assert.Equal(1, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+    }
+
+    // Spec: "Explicit dismissal" — DismissPendingUndo clears the offer without
+    // restoring the line.
+    [Fact]
+    public async Task DismissPendingUndo_ClearsOfferAndKeepsLineRemoved()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId);
+        await _cart.AddItem(product);
+        await _cart.RemoveItem(productId);
+        Assert.NotNull(_cart.PendingUndo);
+
+        _cart.DismissPendingUndo();
+
+        Assert.Null(_cart.PendingUndo);
+        Assert.DoesNotContain(_cart.Items, i => i.ProductId == productId);
+    }
+
+    // Design risk: "the product found its way back into the cart" — undo merges the
+    // removed quantity on top instead of duplicating the line. The line returns without
+    // touching the offer only through the 409 conflict resolution (the adopt-server-
+    // state branch re-adds the removed line from the server snapshot; ordinary mutations
+    // like AddItem would clear the offer by design).
+    [Fact]
+    public async Task UndoRemoveAsync_ProductAlreadyBackInCart_MergesQuantity()
+    {
+        var productId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId), 2);
+        await _cart.AddItem(MakeStorefrontProduct(id: otherId)); // establishes identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        // Remove 409s; the retried (absolute) payload 409s again; the cart adopts the
+        // server's fresh state, whose snapshot still holds the "removed" line at 1.
+        var adoptedCart = new PublicCartDto
+        {
+            Id = Guid.NewGuid(),
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = productId, ProductName = "Back", Quantity = 1 },
+                new EcommerceCartItemDto { ProductId = otherId, ProductName = "Other", Quantity = 1 }
+            ]
+        };
+        EnqueueUpsertConflict();
+        EnqueueUpsertConflict();
+        SetupServerCartReads(new PublicCartDto { Id = _serverCart.Id }, adoptedCart);
+        InstallQueuedUpsertHandler();
+
+        await _cart.RemoveItem(productId);
+        Assert.Single(_cart.Items, i => i.ProductId == productId); // adopted back at 1
+        Assert.NotNull(_cart.PendingUndo); // conflict adoption does not consume the offer
+
+        await _cart.UndoRemoveAsync();
+
+        var line = _cart.Items.Single(i => i.ProductId == productId);
+        Assert.Equal(3, line.Quantity); // 1 (adopted) + 2 (snapshot), no duplicate line
+        Assert.Null(_cart.PendingUndo);
+    }
+
+    // Task 1.3, spec: "Undo during an in-flight sync" — the mutation gate serializes
+    // the restore behind the in-flight removal's server sync, exactly like any other
+    // mutation. Deterministic via the group-2 sync gate.
+    [Fact]
+    public async Task UndoRemoveAsync_WhileSyncInFlight_WaitsForMutationGate()
+    {
+        var productId = Guid.NewGuid();
+        var otherId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId));
+        await _cart.AddItem(MakeStorefrontProduct(id: otherId)); // keeps the cart non-empty so the removal syncs via upsert
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        ArmSyncGate();
+
+        // The removal itself parks on its gated server sync (non-empty cart → upsert).
+        var removal = _cart.RemoveItem(productId);
+        await _syncStarted.Task;
+        Assert.False(removal.IsCompleted);
+
+        // The undo arrives while the removal's sync is in flight: without the gate it
+        // would complete here and restore a line whose removal had not yet synced.
+        var undo = _cart.UndoRemoveAsync();
+        Assert.False(undo.IsCompleted);
+
+        _syncGate!.SetResult();
+        await Task.WhenAll(removal, undo);
+
+        // The restore ran after the removal completed: line back with its quantity,
+        // offer consumed, and both mutations synced in order.
+        var line = _cart.Items.Single(i => i.ProductId == productId);
+        Assert.Equal(1, line.Quantity);
+        Assert.Null(_cart.PendingUndo);
+        Assert.Equal(4, _syncRequests.Count); // add, add, remove, restore
+    }
 }

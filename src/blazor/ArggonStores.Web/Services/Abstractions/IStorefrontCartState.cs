@@ -29,7 +29,22 @@ public interface IStorefrontCartState
     /// "Guardando…" indicator without replacing the error banners.
     /// </summary>
     bool IsSyncing { get; }
+    /// <summary>
+    /// Snapshot of the most recently removed line (OpenSpec
+    /// add-storefront-cart-line-remove-undo, design D2/D4): non-null while an undo
+    /// offer is active. A newer removal replaces it; any other cart mutation, the
+    /// restore itself, or an explicit dismissal clears it. In-memory only — it never
+    /// survives a page reload.
+    /// </summary>
+    StorefrontRemovedLineSnapshot? PendingUndo { get; }
     event Action? OnChange;
+    /// <summary>
+    /// Fires when the pending-undo snapshot appears, is replaced, or is cleared
+    /// (OpenSpec add-storefront-cart-line-remove-undo, task 1.1): lets the cart aside
+    /// react to undo-offer lifecycle changes independently of general cart changes.
+    /// Fires alongside <see cref="OnChange"/> for the same mutations.
+    /// </summary>
+    event Action? OnPendingUndoChanged;
     void SetSubdomain(string subdomain);
     Task InitializeAsync();
     Task AddItem(StorefrontProductDto product);
@@ -41,6 +56,20 @@ public interface IStorefrontCartState
     /// </summary>
     Task AddItem(StorefrontProductDto product, decimal quantity);
     Task RemoveItem(Guid productId);
+    /// <summary>
+    /// Restores the most recently removed line from the pending-undo snapshot (OpenSpec
+    /// add-storefront-cart-line-remove-undo, design D3): runs through the same mutation
+    /// gate → persist → server-sync pipeline as any other mutation, so the existing
+    /// 409/404 and insufficient-stock feedback paths apply unchanged. Merges into the
+    /// line when the product is already back in the cart. Clears the snapshot on
+    /// success; a no-op when no undo offer is pending.
+    /// </summary>
+    Task UndoRemoveAsync();
+    /// <summary>
+    /// Clears the pending-undo snapshot without restoring the line (the undo bar's
+    /// explicit dismiss control and timer expiry). No-op when no offer is pending.
+    /// </summary>
+    void DismissPendingUndo();
     Task UpdateQuantity(Guid productId, decimal quantity);
     /// <summary>
     /// Recovery action for a line error (OpenSpec add-storefront-cart-line-remove-and-

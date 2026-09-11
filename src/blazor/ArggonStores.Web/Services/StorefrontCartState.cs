@@ -63,6 +63,32 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
     public IReadOnlyDictionary<Guid, CartLineError> LineErrors => _lineErrors;
 
+    // Pending-undo snapshot (OpenSpec add-storefront-cart-line-remove-undo, design D2/D4):
+    // the most recently removed line, captured in RemoveItemCoreAsync so BOTH removal
+    // paths (delete button, quantity → 0) produce an undo offer. A newer removal replaces
+    // it; any other cart mutation, the restore itself, or an explicit dismissal clears it.
+    // Set/cleared only while holding the mutation gate. In-memory only — never persisted.
+    private StorefrontRemovedLineSnapshot? _pendingUndo;
+
+    public StorefrontRemovedLineSnapshot? PendingUndo => _pendingUndo;
+
+    /// <inheritdoc cref="IStorefrontCartState.OnPendingUndoChanged" />
+    public event Action? OnPendingUndoChanged;
+
+    // Raises the undo-offer lifecycle notification with the same error isolation the
+    // base OnChange provides (a failing subscriber must not crash the state container).
+    private void NotifyPendingUndoChanged()
+    {
+        try
+        {
+            OnPendingUndoChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Storefront cart OnPendingUndoChanged subscriber threw");
+        }
+    }
+
     // Cart-level sync error (OpenSpec add-storefront-cart-line-remove-and-sync-errors,
     // "Generic sync failure"): set only when a swallowed sync failure has no applicable
     // pending product line. Same mutation/lifecycle discipline as _lineErrors.
@@ -251,6 +277,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _pendingMutationKind = CartMutationKind.Add;
             _pendingAddQuantityDelta = quantity;
             _pendingAddProductId = product.Id;
+            // Any non-removal cart mutation dismisses a pending undo offer (design D4).
+            ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         });
@@ -285,14 +313,133 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         var existingIndex = MutableItems.FindIndex(i => i.ProductId == productId);
         if (existingIndex >= 0)
         {
+            // Capture the undo snapshot BEFORE the line is gone (design D2): the removed
+            // item itself is the snapshot. A newer removal replaces any previous offer.
+            var removed = MutableItems[existingIndex];
+            _pendingUndo = new StorefrontRemovedLineSnapshot(
+                removed.ProductId,
+                removed.ProductName,
+                removed.Quantity,
+                removed.UnitType,
+                removed.UnitPrice,
+                removed.TaxRate);
             MutableItems.RemoveAt(existingIndex);
             // The line is gone: its sync error (if any) must not outlive it.
             _lineErrors.Remove(productId);
             SchedulePersist();
+            // Optimistic removal (issue #293 follow-up): the line disappears from the UI
+            // immediately; the server sync happens below and reconciles via 409/insufficient-
+            // stock feedback if the server disagrees.
+            NotifyStateChanged();
+            NotifyPendingUndoChanged();
             _pendingMutationKind = CartMutationKind.Remove;
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         }
+    }
+
+    // Undo-offer lifecycle helpers; must only run while holding the mutation gate.
+    private void ClearPendingUndoCore()
+    {
+        if (_pendingUndo is null)
+            return;
+
+        _pendingUndo = null;
+        NotifyPendingUndoChanged();
+    }
+
+    public void DismissPendingUndo()
+        // Not gated: a bare reference write with no awaits, and the mutation gate is
+        // async-only and non-reentrant — blocking on it from a void signature could
+        // deadlock the UI thread. Gated mutations clear the snapshot inline instead.
+        => ClearPendingUndoCore();
+
+    public async Task UndoRemoveAsync()
+        => await RunGatedAsync(UndoRemoveCoreAsync);
+
+    // Restore core; must only run while holding the mutation gate (from RunGatedAsync),
+    // so an undo arriving while another mutation's server sync is in flight is serialized
+    // behind it like any other mutation (design: "Undo during an in-flight sync").
+    private async Task UndoRemoveCoreAsync()
+    {
+        if (_pendingUndo is not { } snapshot)
+            return;
+
+        // Optimistic restore first (issue #293 follow-up: the line must reappear
+        // instantly). The snapshot's own values render the line; server round-trips
+        // (re-price lookup + upsert) happen afterwards and reconcile in place.
+        var existingIndex = MutableItems.FindIndex(i => i.ProductId == snapshot.ProductId);
+        if (existingIndex >= 0)
+        {
+            // The product found its way back into the cart: undo merges the removed
+            // quantity on top instead of duplicating the line.
+            MutableItems[existingIndex].Quantity += snapshot.Quantity;
+        }
+        else
+        {
+            MutableItems.Add(new CartItem
+            {
+                ProductId = snapshot.ProductId,
+                ProductName = snapshot.ProductName,
+                UnitType = snapshot.UnitType,
+                UnitPrice = snapshot.UnitPrice,
+                TaxRate = snapshot.TaxRate,
+                Quantity = snapshot.Quantity
+            });
+        }
+
+        SchedulePersist();
+        // The offer is consumed: restoring IS the customer acting on it. Clearing before
+        // the notification keeps observers consistent with the cart contents.
+        ClearPendingUndoCore();
+        NotifyStateChanged();
+
+        // Re-price from the current product when the catalog still resolves it (design
+        // risk mitigation: the snapshot's price may be stale after a repricing) — but
+        // keep the snapshot's quantity/unit. A failed or absent lookup keeps the
+        // snapshot values, so an off-catalog line still restores.
+        StorefrontProductDto? product = null;
+        try
+        {
+            var result = await _storefrontService.GetStorefrontProductAsync(snapshot.ProductId, CancellationToken.None);
+            product = result.Data;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not refresh product {ProductId} for undo restore; using snapshot values.", snapshot.ProductId);
+        }
+
+        if (product is { } fresh)
+        {
+            existingIndex = MutableItems.FindIndex(i => i.ProductId == snapshot.ProductId);
+            if (existingIndex >= 0)
+            {
+                var line = MutableItems[existingIndex];
+                // Reconcile only real changes: notifying unconditionally re-renders the
+                // cart seconds after the restore when nothing moved, which reads as a
+                // spurious "refresh" (issue #293 follow-up).
+                if (line.ProductName != fresh.Name || line.Barcode != fresh.Barcode
+                    || line.UnitPrice != fresh.Price || line.TaxRate != fresh.TaxRate
+                    || line.Stock != fresh.AvailableStock)
+                {
+                    line.ProductName = fresh.Name;
+                    line.Barcode = fresh.Barcode;
+                    line.UnitPrice = fresh.Price;
+                    line.TaxRate = fresh.TaxRate;
+                    line.Stock = fresh.AvailableStock;
+                    SchedulePersist();
+                    NotifyStateChanged();
+                }
+            }
+        }
+
+        // Reuse the Add intent: the restored quantity is the delta this mutation adds,
+        // so the existing 409/insufficient-stock conflict handling applies unchanged.
+        _pendingMutationKind = CartMutationKind.Add;
+        _pendingAddQuantityDelta = snapshot.Quantity;
+        _pendingAddProductId = snapshot.ProductId;
+        await SyncCartWithServerCoreWithIntentResetAsync();
+        NotifyStateChanged();
     }
 
     // Quantities are intentionally NOT clamped client-side in the storefront. The
@@ -324,6 +471,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             SchedulePersist();
             _pendingMutationKind = CartMutationKind.Update;
             _pendingUpdateProductId = productId;
+            // Any non-removal cart mutation dismisses a pending undo offer (design D4).
+            ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         }
@@ -354,6 +503,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         SchedulePersist();
         _pendingMutationKind = CartMutationKind.Update;
         _pendingUpdateProductId = productId;
+        // Any non-removal cart mutation dismisses a pending undo offer (design D4).
+        ClearPendingUndoCore();
         await SyncCartWithServerCoreWithIntentResetAsync();
         NotifyStateChanged();
     }
@@ -366,6 +517,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _lineErrors.Clear();
             SchedulePersist();
             _pendingMutationKind = CartMutationKind.Clear;
+            // The cart was emptied wholesale: a stale single-line undo offer would
+            // restore one line out of many (design D4: other mutations dismiss it).
+            ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         });
