@@ -6,7 +6,7 @@
             @if (Step == CheckoutModalStep.Method)
             {
                 <div class="text-center mb-6">
-                    <p class="text-4xl font-headline font-black text-primary">@FormatMoney(Total)</p>
+                    <p class="text-4xl font-headline font-extrabold text-primary">@FormatMoney(Total)</p>
                     <p class="text-sm text-on-surface-variant mt-1">Selecciona el método de pago</p>
                 </div>
 
@@ -47,7 +47,7 @@
 
                 <div class="text-center mb-6">
                     <p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-1">Monto a Pagar</p>
-                    <p class="text-4xl font-headline font-black text-primary">@FormatMoney(Total)</p>
+                    <p class="text-4xl font-headline font-extrabold text-primary">@FormatMoney(Total)</p>
                 </div>
 
                 <div class="mb-4">
@@ -57,7 +57,7 @@
 
                 <div class="mb-6">
                     <p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-2">Cambio</p>
-                    <p class="text-2xl font-headline font-black @(Change >= 0 ? "text-primary" : "text-error")">
+                    <p class="text-2xl font-headline font-extrabold @(Change >= 0 ? "text-primary" : "text-error")">
                         @(Change >= 0 ? FormatMoney(Change) : "Insuficiente")
                     </p>
                 </div>
