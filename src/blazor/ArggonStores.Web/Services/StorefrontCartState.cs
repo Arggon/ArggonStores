@@ -502,16 +502,56 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             return;
         }
 
-        // The API returns stock rejections as a bare-string body ("Insufficient stock
-        // for {name}."), which ApiException.GetMessage collapses to the HTTP reason
-        // phrase — so the description only survives in ResponseBody. Match both to
-        // keep the insufficient-stock classification alive in production (Refit-style
-        // Message-only checks silently degraded to cart-sync-failed).
+        // Classify by structured ProblemDetails extension code first (design D2): the
+        // API returns stock rejections as 400 + ProblemDetails with code/productId/
+        // availableQuantity. The substring matching stays only as a legacy fallback for
+        // bare-string bodies (pre-ProblemDetails responses), where ApiException.GetMessage
+        // collapses to the HTTP reason phrase and the description only survives in
+        // ResponseBody.
+        string? code = null;
+        decimal? serverAvailableQuantity = null;
+        if (ex is ApiException apiException && apiException.TryGetProblemDetails(out var problemDetails)
+            && problemDetails?.Extensions is { } extensions)
+        {
+            if (extensions.TryGetValue(CartErrorCodes.CodeKey, out var codeElement)
+                && codeElement.ValueKind == JsonValueKind.String)
+            {
+                code = codeElement.GetString();
+            }
+
+            if (extensions.TryGetValue(CartSyncErrorMetadata.AvailableQuantity, out var quantityElement)
+                && quantityElement.ValueKind == JsonValueKind.Number
+                && quantityElement.TryGetDecimal(out var quantity))
+            {
+                serverAvailableQuantity = quantity;
+            }
+        }
+
+        var structuredInsufficientStock = code == CartErrorCodes.InsufficientStock;
         var errorText = $"{ex.Message} {(ex as ApiException)?.ResponseBody}";
-        var insufficientStock = errorText.Contains("Insufficient stock", StringComparison.OrdinalIgnoreCase);
-        var available = insufficientStock ? (decimal?)line.Stock : null;
+        var legacyInsufficientStock = !structuredInsufficientStock
+            && errorText.Contains("Insufficient stock", StringComparison.OrdinalIgnoreCase);
+        var insufficientStock = structuredInsufficientStock || legacyInsufficientStock;
+
+        // Prefer the server-reported availableQuantity; fall back to the locally
+        // captured stock only when the server reports none (legacy string path).
+        // A server-reported 0 is honored as-is: no stale local fallback and no
+        // adjust action (ServerQuantity stays null), the generic message applies.
+        decimal? available;
+        if (!insufficientStock)
+        {
+            available = null;
+        }
+        else if (serverAvailableQuantity.HasValue)
+        {
+            available = serverAvailableQuantity;
+        }
+        else
+        {
+            available = line.Stock > 0 ? line.Stock : null;
+        }
         _lineErrors[line.ProductId] = new CartLineError(
-            Code: insufficientStock ? "insufficient-stock" : "cart-sync-failed",
+            Code: insufficientStock ? CartErrorCodes.InsufficientStock : "cart-sync-failed",
             DisplayMessage: insufficientStock
                 ? available is > 0
                     ? $"No hay suficiente stock disponible: solo quedan {Formatting.FormatQuantityValue(available.Value)} unidades."

@@ -1774,6 +1774,74 @@ public class StorefrontCartStateTest : IDisposable
         "Insufficient stock for Test Product.",
         "Insufficient stock for Test Product.");
 
+    // Task 3.2: the server-reported availableQuantity (structured ProblemDetails
+    // extension) wins over the locally captured line.Stock.
+    private static ApiException StockRejectionProblemDetailsError(decimal availableQuantity) => new(
+        (int)System.Net.HttpStatusCode.BadRequest,
+        $$"""{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"One or more validation errors occurred.","status":400,"code":"insufficient-stock","availableQuantity":{{availableQuantity.ToString(System.Globalization.CultureInfo.InvariantCulture)}}}""",
+        "Bad Request");
+
+    [Fact]
+    public async Task SyncFailure_StructuredInsufficientStockCode_ClassifiesByCodeAndPrefersServerQuantity()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionProblemDetailsError(availableQuantity: 2));
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal("insufficient-stock", error.Code);
+        Assert.Equal(2, error.ServerQuantity); // server-reported, not local stock (5)
+        Assert.Contains("2", error.DisplayMessage);
+    }
+
+    [Fact]
+    public async Task SyncFailure_StructuredCodeWithoutServerQuantity_FallsBackToLocalStock()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product);
+
+        InstallQueuedUpsertHandler();
+        var ex = new ApiException(
+            (int)System.Net.HttpStatusCode.BadRequest,
+            """{"title":"One or more validation errors occurred.","status":400,"code":"insufficient-stock"}""",
+            "Bad Request");
+        EnqueueUpsertFailure(ex);
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal("insufficient-stock", error.Code);
+        Assert.Equal(5, error.ServerQuantity);
+    }
+
+    [Fact]
+    public async Task SyncFailure_StructuredCodeWithZeroServerQuantity_DoesNotFallBackToLocalStock()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product);
+
+        InstallQueuedUpsertHandler();
+        var ex = new ApiException(
+            (int)System.Net.HttpStatusCode.BadRequest,
+            $$"""{"title":"Bad Request","status":400,"code":"insufficient-stock","availableQuantity":0}""",
+            "Bad Request");
+        EnqueueUpsertFailure(ex);
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal("insufficient-stock", error.Code);
+        Assert.Null(error.ServerQuantity); // server said 0: no stale local fallback, no adjust action
+        Assert.DoesNotContain("5", error.DisplayMessage);
+    }
+
     // Production shape: the API writes the validation description as a bare-string
     // body, so ApiException.Message collapses to the HTTP reason phrase and only
     // ResponseBody carries "Insufficient stock".

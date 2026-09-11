@@ -80,20 +80,19 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     {
         var errors = new Dictionary<Guid, CartLineError>(CartState.LineErrors);
 
-        var announcedError = errors.Count > lastSeenLineErrors.Count
-            ? errors.FirstOrDefault(e => !lastSeenLineErrors.ContainsKey(e.Key)).Value
-            : null;
-        liveAlertMessage = announcedError?.DisplayMessage ?? string.Empty;
+        // Task 4.1: pure diff helper — errors are compared by identity AND content,
+        // and an unchanged count with unchanged errors announces nothing new.
+        var (statusMessage, alertMessage) = CartLiveRegionAnnouncer.ComputeLiveMessages(
+            lastSeenItemCount,
+            lastSeenLineErrors,
+            CartState.Items.Count,
+            errors);
+        liveAlertMessage = alertMessage;
+        // Empty status means "no new announcement": leave the prior polite message.
+        if (statusMessage.Length > 0)
+            liveStatusMessage = statusMessage;
 
-        var itemCount = CartState.Items.Count;
-        liveStatusMessage = itemCount switch
-        {
-            var n when n < lastSeenItemCount => "Artículo eliminado del carrito.",
-            var n when n > lastSeenItemCount => "Producto agregado al carrito.",
-            _ => "Cantidad actualizada."
-        };
-
-        lastSeenItemCount = itemCount;
+        lastSeenItemCount = CartState.Items.Count;
         lastSeenLineErrors = errors;
 
         // Deferred: OnChange can fire synchronously from within an event handler /

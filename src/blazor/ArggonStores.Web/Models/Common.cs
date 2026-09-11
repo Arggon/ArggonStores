@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace ArggonStores.Web.Models;
 
@@ -99,6 +100,12 @@ public record ProblemDetails
     public int? Status { get; init; }
     public string? Detail { get; init; }
     public Dictionary<string, JsonElement>? Errors { get; init; }
+
+    // ASP.NET Core serializes ProblemDetails extension entries at the root of the
+    // JSON body, so non-standard members (e.g. code, productId, availableQuantity)
+    // land here via [JsonExtensionData].
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extensions { get; init; }
 }
 
 public class StockVersionResponse

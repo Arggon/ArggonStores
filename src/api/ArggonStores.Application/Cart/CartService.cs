@@ -1,6 +1,6 @@
 using ArggonStores.Application.Cart;
-using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Cart;
+using ArggonStores.Shared.Products;
 using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
@@ -122,7 +122,15 @@ public class CartService : ICartService
                 return Error.Validation(description: "One or more products are unavailable.");
 
             if (product.AvailableStock < requestItem.Quantity)
-                return Error.Validation(description: $"Insufficient stock for {product.Name}.");
+                return Error.Validation(
+                    code: CartErrorCodes.InsufficientStock,
+                    description: $"Insufficient stock for {product.Name}.",
+                    metadata: new Dictionary<string, object>
+                    {
+                        [CartSyncErrorMetadata.ProductId] = product.ProductId,
+                        [CartSyncErrorMetadata.AvailableQuantity] = product.AvailableStock,
+                        [CartSyncErrorMetadata.RequestedQuantity] = requestItem.Quantity
+                    });
 
             var unitType = MapUnitType(product.UnitType);
 

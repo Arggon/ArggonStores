@@ -344,6 +344,33 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
         Assert.Equal(StoreId, storedCart.StoreId);
     }
 
+    // ── UpsertCart – insufficient stock ProblemDetails ───────────────
+
+    [Fact]
+    public async Task UpsertCart_InsufficientStock_Returns400ProblemDetailsWithExtensions()
+    {
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 6m }]
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal("application/problem+json", response.Content.Headers.ContentType!.MediaType);
+
+        var body = await response.Content.ReadAsStringAsync();
+        using var problem = JsonDocument.Parse(body);
+        var root = problem.RootElement;
+
+        Assert.Equal(400, root.GetProperty("status").GetInt32());
+        Assert.Equal("Insufficient stock for Whole Milk 1L.", root.GetProperty("detail").GetString());
+        Assert.Equal("insufficient-stock", root.GetProperty("code").GetString());
+        Assert.Equal(ProductMilkId, root.GetProperty("productId").GetGuid());
+        Assert.Equal(5m, root.GetProperty("availableQuantity").GetDecimal());
+        Assert.Equal(6m, root.GetProperty("requestedQuantity").GetDecimal());
+    }
+
     [Fact]
     public async Task UpsertCart_WithSubdomainQueryOnHttpRequestMessage_AssociatesCartWithStore()
     {

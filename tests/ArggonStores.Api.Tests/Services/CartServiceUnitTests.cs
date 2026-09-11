@@ -3,6 +3,7 @@ using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Shared.Cart;
 using ArggonStores.Shared.Products;
 using ErrorOr;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -278,6 +279,10 @@ public class CartServiceUnitTests
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
         Assert.Equal("Insufficient stock for Milk.", result.FirstError.Description);
+        Assert.Equal(CartErrorCodes.InsufficientStock, result.FirstError.Code);
+        Assert.Equal(ProductId, Assert.IsType<Guid>(result.FirstError.Metadata[CartSyncErrorMetadata.ProductId]));
+        Assert.Equal(5m, Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.AvailableQuantity]));
+        Assert.Equal(6m, Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.RequestedQuantity]));
     }
 
     [Fact]
