@@ -82,12 +82,11 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     public async Task GetCartById_CartLines_IncludeProductUnitType()
     {
         // Make the weighable Bananas product purchasable in the test store.
-        new TestDataBuilder()
+        await new TestDataBuilder()
             .WithStoreProduct(StoreId, ProductBananasId)
             .WithInventory(StoreId, ProductBananasId, 100m, 10)
             .WithPrice(StoreId, ProductBananasId, 10m)
-            .SaveAsync(_fixture.ConnectionString)
-            .GetAwaiter().GetResult();
+            .SaveAsync(_fixture.ConnectionString);
 
         var createRequest = new CreateOrUpdateCartRequest
         {

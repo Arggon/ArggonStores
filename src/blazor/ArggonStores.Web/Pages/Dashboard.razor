@@ -225,7 +225,7 @@
                         Movimientos Recientes
                     </h2>
                 </div>
-                <div class="p-0 overflow-x-auto">
+                <div class="hidden lg:block p-0 overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-surface-container/50 text-on-surface-variant text-center text-xs uppercase tracking-wider">
@@ -269,6 +269,36 @@
                             }
                         </tbody>
                     </table>
+                </div>
+                <div class="block lg:hidden flex flex-col gap-3 p-4">
+                    @foreach (var mov in stats.RecentMovements)
+                    {
+                        var typeLower = mov.Type.ToLower();
+                        var typeColor = typeLower.Contains("in") || typeLower.Contains("entrada") ? "bg-primary-fixed text-primary" :
+                                        typeLower.Contains("out") || typeLower.Contains("salida") ? "bg-error-container text-error" :
+                                        "bg-primary-fixed-dim text-primary";
+                        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2">
+                            <div class="flex items-center justify-between">
+                                <p class="font-bold text-on-surface text-sm">@mov.ProductName</p>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold @typeColor">
+                                    @mov.Type
+                                </span>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <p class="text-sm font-medium text-on-surface">
+                                    @(mov.Quantity > 0 ? "+" : "")@Formatting.FormatQuantityValue(mov.Quantity)
+                                </p>
+                                <p class="text-xs text-on-surface-variant">@mov.UserName</p>
+                            </div>
+                            <p class="text-xs text-on-surface-variant">@FormatCreatedAt(mov.CreatedAt)</p>
+                        </div>
+                    }
+                    @if (!stats.RecentMovements.Any())
+                    {
+                        <p class="p-4 text-center text-on-surface-variant text-sm">
+                            No hay movimientos recientes
+                        </p>
+                    }
                 </div>
             </div>
         </div>
