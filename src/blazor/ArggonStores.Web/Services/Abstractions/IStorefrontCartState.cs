@@ -79,7 +79,6 @@ public interface IStorefrontCartState
     /// </summary>
     Task ApplyServerQuantity(Guid productId);
     Task ClearCart();
-    void ClearServerCartId();
     decimal GetSubTotal();
     decimal GetTaxTotal();
     decimal GetTotal();

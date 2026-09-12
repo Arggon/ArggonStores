@@ -117,16 +117,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     /// <summary>Server-side cart identifier, if one has been synced.</summary>
     public Guid? CurrentCartId => _currentCartId;
 
-    /// <summary>
-    /// Clears the server cart identity. It has had no production callers since OpenSpec
-    /// 241 task 3.1 and is a candidate for removal in a hygiene pass.
-    /// </summary>
-    // Not gated: a bare reference write with no awaits, only ever called externally (void
-    // signature — the mutation gate is async-only and non-reentrant, so blocking on it here
-    // could deadlock the UI thread). Gated sequences clear _currentCartId inline through
-    // SyncCartWithServerCoreAsync instead.
-    public void ClearServerCartId() => _currentCartId = null;
-
     public StorefrontCartState(IJSRuntime jsRuntime, IStorefrontService storefrontService, ILogger<StorefrontCartState> logger, TimeProvider? timeProvider = null)
         : base(jsRuntime, logger, timeProvider)
     {
