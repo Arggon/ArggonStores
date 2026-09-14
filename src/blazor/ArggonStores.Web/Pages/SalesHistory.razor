@@ -12,15 +12,15 @@
 <PageTitle>Historial de Ventas - ArggonStores Manager</PageTitle>
 
 <div class="p-2 lg:p-6 animate-fade-in">
-    <div class="grid justify-between items-center mb-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-center justify-between mb-6">
         <div>
             <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Historial de Ventas</h1>
             <p class="text-on-surface-variant">Revisa todas las transacciones.</p>
         </div>
-        <div class="grid items-center gap-4 px-4">
+        <div class="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
             <div class="relative">
                 <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]">search</span>
-                <input type="text" placeholder="Buscar por recibo o cajero..." @bind="searchTerm" @bind:event="oninput" @bind:after="HandleSearchInput" class="pl-10 pr-4 py-2.5 bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary w-64" />
+                <input type="text" placeholder="Buscar por recibo o cajero..." @bind="searchTerm" @bind:event="oninput" @bind:after="HandleSearchInput" class="pl-10 pr-4 py-2.5 bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary w-full md:w-64" />
             </div>
             <div class="flex items-center gap-2">
                 <label class="text-sm text-on-surface-variant">Desde:</label>
@@ -118,7 +118,7 @@
 
     @if (filteredSales != null && filteredSales.Count > 0)
     {
-        <div class="bg-surface-container-lowest rounded-2xl shadow-md overflow-auto">
+        <div class="hidden lg:block bg-surface-container-lowest rounded-2xl shadow-md overflow-auto">
             <table class="w-full">
                 <thead class="bg-surface-container-low">
                     <tr>
@@ -170,6 +170,52 @@
             @if (totalPages > 1)
             {
                 <div class="px-4 py-3 border-t border-outline-variant/10 flex items-center justify-between bg-surface-container/30">
+                    <div class="text-sm text-on-surface-variant">
+                        Mostrando página <span class="font-medium text-on-surface">@currentPage</span> de <span class="font-medium text-on-surface">@totalPages</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <button @onclick="PreviousPage" disabled="@(currentPage == 1)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Anterior</button>
+                        <button @onclick="NextPage" disabled="@(currentPage == totalPages)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Siguiente</button>
+                    </div>
+                </div>
+            }
+        </div>
+
+        <div class="block lg:hidden flex flex-col gap-3 p-4">
+            @foreach (var sale in filteredSales)
+            {
+                <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 cursor-pointer @(sale.Status == "Voided" ? "opacity-60" : "")" @onclick="() => ShowSaleDetails(sale)">
+                    <div class="flex items-center justify-between">
+                        <span class="text-sm font-medium text-on-surface">@sale.ReceiptNumber</span>
+                        <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @(sale.Status == "Voided" ? "bg-error-container text-error" : "bg-primary/10 text-primary")">
+                            @(sale.Status == "Voided" ? "Anulada" : "Completada")
+                        </span>
+                    </div>
+                    <span class="text-sm text-on-surface-variant">@sale.CashierName</span>
+                    @{
+                        var methodLabel = PaymentMethodHelper.GetSpanishLabel(sale.PaymentMethod);
+                        var methodVariant = sale.PaymentMethod?.Equals("Card", StringComparison.OrdinalIgnoreCase) == true ? "secondary" : "primary";
+                    }
+                    <div>
+                        <Badge Variant="@methodVariant" Size="sm">@methodLabel</Badge>
+                    </div>
+                    <span class="text-base font-bold text-on-surface @(sale.Status == "Voided" ? "line-through" : "")">@FormatMoney(sale.Total)</span>
+                    <span class="text-xs text-on-surface-variant">@FormatCreatedAt(sale.CreatedAt)</span>
+                    @if (sale.Status != "Voided")
+                    {
+                        <div class="flex items-center gap-2 mt-2 pt-2 border-t border-outline-variant/20" @onclick:stopPropagation="true">
+                            <button @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
+                                <span class="material-symbols-outlined text-sm align-middle">print</span>
+                            </button>
+                            <button @onclick="() => VoidSale(sale.Id)" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (totalPages > 1)
+            {
+                <div class="px-4 py-3 border-t border-outline-variant/10 flex items-center justify-between bg-surface-container/30 rounded-xl">
                     <div class="text-sm text-on-surface-variant">
                         Mostrando página <span class="font-medium text-on-surface">@currentPage</span> de <span class="font-medium text-on-surface">@totalPages</span>
                     </div>
