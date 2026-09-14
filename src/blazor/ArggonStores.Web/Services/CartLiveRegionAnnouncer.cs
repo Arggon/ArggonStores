@@ -12,8 +12,16 @@ namespace ArggonStores.Web.Services;
 public static class CartLiveRegionAnnouncer
 {
     public const string RemovedMessage = "Artículo eliminado del carrito.";
-    public const string AddedMessage = "Producto agregado al carrito.";
     public const string QuantityUpdatedMessage = "Cantidad actualizada.";
+
+    /// <summary>
+    /// Cart-state count announcement for a count increase (OpenSpec
+    /// update-toast-a11y-and-cleanup): the live region reports the new cart size
+    /// and never repeats the visible toast's "added" text (the toast is the single
+    /// live-channel announcer of the success feedback).
+    /// </summary>
+    public static string CountMessage(int count)
+        => count == 1 ? "Carrito: 1 artículo." : $"Carrito: {count} artículos.";
 
     /// <summary>
     /// Computes the live-region messages for a cart state transition.
@@ -34,7 +42,7 @@ public static class CartLiveRegionAnnouncer
         var statusMessage = newCount switch
         {
             var n when n < previousCount => RemovedMessage,
-            var n when n > previousCount => AddedMessage,
+            var n when n > previousCount => CountMessage(n),
             // Same count and same error content: nothing new to announce.
             _ when alertMessage.Length == 0 && ErrorsEqual(previousErrors, newErrors) => string.Empty,
             _ => QuantityUpdatedMessage

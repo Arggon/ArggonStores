@@ -21,9 +21,6 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     [Inject]
     private ICustomerSessionState CustomerSession { get; set; } = default!;
 
-    [Inject]
-    private IToastService ToastService { get; set; } = default!;
-
     /// <summary>Store-configured currency symbol; FormatMoney falls back to "$".</summary>
     [Parameter]
     public string? CurrencySymbol { get; set; }
@@ -82,7 +79,6 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
         CartState.OnChange += HandleCartStateChanged;
         CartState.OnPendingUndoChanged += HandlePendingUndoChanged;
         CustomerSession.OnChange += HandleCustomerSessionChanged;
-        ToastService.OnChange += HandleToastChanged;
     }
 
     private void HandleCartStateChanged()
@@ -106,15 +102,6 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
 
         // Deferred: OnChange can fire synchronously from within an event handler /
         // mutation already in progress, and a nested StateHasChanged there throws.
-        _ = InvokeAsync(StateHasChanged);
-    }
-
-    // Toast announcement (kept from the page's behavior): the toast replaces the prior
-    // polite announcement while visible and the region clears on dismissal — one
-    // message channel.
-    private void HandleToastChanged()
-    {
-        liveStatusMessage = ToastService.Current?.Message ?? string.Empty;
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -264,6 +251,5 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
         CartState.OnChange -= HandleCartStateChanged;
         CartState.OnPendingUndoChanged -= HandlePendingUndoChanged;
         CustomerSession.OnChange -= HandleCustomerSessionChanged;
-        ToastService.OnChange -= HandleToastChanged;
     }
 }

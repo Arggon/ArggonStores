@@ -26,9 +26,11 @@ public interface IToastService
     /// <summary>
     /// Shows a toast, replacing any currently visible one (single-active-toast
     /// policy, design D5), and schedules its auto-dismiss after
-    /// <paramref name="durationMs"/>. A <paramref name="durationMs"/> of zero or
-    /// less means the toast is persistent: it stays visible until dismissed
-    /// manually via <see cref="Dismiss"/>.
+    /// <paramref name="durationMs"/>. A positive duration is clamped to
+    /// [<c>MinAutoDismissMs</c>, <c>MaxAutoDismissMs</c>] (2000–10000 ms)
+    /// before the timer is scheduled. A <paramref name="durationMs"/> of zero or
+    /// less is never clamped and means the toast is persistent: it stays visible
+    /// until dismissed manually via <see cref="Dismiss"/>.
     /// </summary>
     void Show(string message, ToastType type = ToastType.Info, int durationMs = 3000);
     /// <summary>Dismisses the current toast (if any) immediately.</summary>

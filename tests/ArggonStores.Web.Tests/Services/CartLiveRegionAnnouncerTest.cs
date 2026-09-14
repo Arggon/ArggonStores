@@ -74,12 +74,23 @@ public class CartLiveRegionAnnouncerTest
     }
 
     [Fact]
-    public void ItemAdded_ProducesAddedAnnouncement()
+    public void ItemAdded_AnnouncesNewCartCount_NotToastText()
     {
         var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(
             1, new Dictionary<Guid, CartLineError>(), 2, new Dictionary<Guid, CartLineError>());
 
-        Assert.Equal(CartLiveRegionAnnouncer.AddedMessage, status);
+        Assert.Equal("Carrito: 2 artículos.", status);
+        Assert.DoesNotContain("Producto agregado al carrito", status);
+        Assert.Equal(string.Empty, alert);
+    }
+
+    [Fact]
+    public void FirstItemAdded_UsesSingularCountAnnouncement()
+    {
+        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(
+            0, new Dictionary<Guid, CartLineError>(), 1, new Dictionary<Guid, CartLineError>());
+
+        Assert.Equal("Carrito: 1 artículo.", status);
         Assert.Equal(string.Empty, alert);
     }
 

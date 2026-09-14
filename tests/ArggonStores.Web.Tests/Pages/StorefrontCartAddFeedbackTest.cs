@@ -9,11 +9,14 @@ namespace ArggonStores.Web.Tests.Pages;
 
 /// <summary>
 /// Storefront cart add-feedback and sync-status (OpenSpec add-storefront-cart-add-
-/// feedback-and-sync-status, tasks 4.1-4.4): the success toast renders through the
-/// toast host (real <see cref="ToastService"/> registered in DI) after a unit add and
-/// a weight-modal confirm, rapid successive adds keep a single active toast while the
-/// sequence remounts it, the live-region announcement is kept (and cleared on
-/// dismissal), and the "Guardando…" sync indicator tracks <c>IsSyncing</c>.
+/// feedback-and-sync-status, tasks 4.1-4.4; a11y split per update-toast-a11y-and-
+/// cleanup): the success toast renders through the toast host (real <see
+/// cref="ToastService"/> registered in DI) after a unit add and a weight-modal
+/// confirm, rapid successive adds keep a single active toast while the sequence
+/// remounts it, the visible toast is the single live-channel announcer (status
+/// semantics) while the persistent cart live region keeps announcing cart state
+/// only (item count — never the toast text), and the "Guardando…" sync indicator
+/// tracks <c>IsSyncing</c>.
 /// </summary>
 public class StorefrontCartAddFeedbackTest : BunitContext
 {
@@ -126,10 +129,10 @@ public class StorefrontCartAddFeedbackTest : BunitContext
     private void AddProduct(IRenderedComponent<Storefront> cut, StorefrontProductDto product)
         => cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
 
-    // ── 4.1 — unit add shows the success toast, live region kept ──
+    // ── 4.1 — unit add shows the success toast; live region announces cart state ──
 
     [Fact]
-    public void UnitAdd_ShowsSuccessToast_AndKeepsLiveRegionAnnouncement()
+    public void UnitAdd_ShowsSuccessToast_LiveRegionAnnouncesCartCountNotToastText()
     {
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
         var cut = RenderWithProducts(product);
@@ -138,13 +141,15 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            var toast = cut.Find("[data-testid='toast-host'] div[role='alert']");
+            var toast = cut.Find("[data-testid='toast-host'] div[role='status']");
             Assert.Contains("Producto agregado al carrito", toast.TextContent);
         });
 
-        // The pre-existing live region announcement is preserved.
+        // The live region announces the cart state (new count) and never mirrors
+        // the toast text while the toast is visible (update-toast-a11y-and-cleanup).
         var status = cut.Find("[data-testid='cart-live-region'] span[role='status']");
-        Assert.Contains("Producto agregado al carrito", status.TextContent);
+        Assert.Contains("Carrito: 1 artículo.", status.TextContent);
+        Assert.DoesNotContain("Producto agregado al carrito", status.TextContent);
 
         // And the cart badge still updated (no regression in the add flow).
         cut.WaitForAssertion(() => Assert.Contains("1", cut.Find("aside").TextContent));
@@ -164,7 +169,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
         cut.WaitForAssertion(() =>
         {
-            var toast = cut.Find("[data-testid='toast-host'] div[role='alert']");
+            var toast = cut.Find("[data-testid='toast-host'] div[role='status']");
             Assert.Contains("Producto agregado al carrito", toast.TextContent);
             Assert.Contains("Manzanas", cut.Find("aside").TextContent);
         });
@@ -189,18 +194,21 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             // Replacement happened with a new sequence (host remounts Toast.razor via @key).
             Assert.True(_toastService.Current!.Sequence > firstSequence);
 
-            // Exactly ONE toast is rendered — no duplicates.
-            Assert.Single(cut.FindAll("[data-testid='toast-host'] div[role='alert']"));
+            // Exactly ONE toast is rendered — no duplicates (polite status semantics).
+            Assert.Single(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
 
-            // The live region keeps exactly one announcement span.
+            // The live region keeps exactly one announcement span, carrying the cart
+            // count (state) — never the toast text. The mock merges the second add
+            // into the same line, so the line count (and announcement) is unchanged.
             Assert.Single(cut.FindAll("[data-testid='cart-live-region'] span[role='status']"));
             var status = cut.Find("[data-testid='cart-live-region'] span[role='status']");
-            Assert.Contains("Producto agregado al carrito", status.TextContent);
+            Assert.Contains("Carrito: 1 artículo.", status.TextContent);
+            Assert.DoesNotContain("Producto agregado al carrito", status.TextContent);
         });
     }
 
     [Fact]
-    public void ToastDismissed_ToastGone_AndLiveRegionCleared()
+    public void ToastDismissed_ToastGone_LiveRegionDoesNotRepeatToastText()
     {
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
         var cut = RenderWithProducts(product);
@@ -208,14 +216,15 @@ public class StorefrontCartAddFeedbackTest : BunitContext
         AddProduct(cut, product);
         cut.WaitForAssertion(() => Assert.Contains("Producto agregado al carrito", cut.Markup));
 
-        // The toast SERVICE owns dismissal (design D2); the host clears the live region.
+        // The toast SERVICE owns dismissal (design D2); the live region keeps its
+        // last cart-state announcement and never repeats the toast text.
         _toastService.Dismiss();
 
         cut.WaitForAssertion(() =>
         {
-            Assert.Empty(cut.FindAll("[data-testid='toast-host'] div[role='alert']"));
+            Assert.Empty(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
             var status = cut.Find("[data-testid='cart-live-region'] span[role='status']");
-            Assert.Equal(string.Empty, status.TextContent);
+            Assert.DoesNotContain("Producto agregado al carrito", status.TextContent);
         });
     }
 

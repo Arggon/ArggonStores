@@ -253,7 +253,8 @@ public partial class Storefront : IDisposable
         {
             _ = CartState.AddItem(product);
             // Toast confirms the optimistic local add immediately (design D4); it does
-            // not wait for the server sync. The live region announcement above is kept.
+            // not wait for the server sync. The toast element is the single
+            // live-channel announcer for this feedback.
             ToastService.Show("Producto agregado al carrito", ToastType.Success);
         }
     }
@@ -436,8 +437,9 @@ public partial class Storefront : IDisposable
             toastSequence = toast.Sequence;
         }
 
-        // The cart live region moved into StorefrontCartAside (design D4); it
-        // subscribes to the toast service itself for the announcement channel.
+        // The toast element itself is the single live-channel announcer (OpenSpec
+        // update-toast-a11y-and-cleanup); the cart live region in StorefrontCartAside
+        // announces cart state only and never mirrors this text.
         _ = InvokeAsync(StateHasChanged);
     }
 

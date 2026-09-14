@@ -7,10 +7,17 @@ namespace ArggonStores.Web.Services;
 /// and-sync-status, design D1/D2). Keeps at most one active toast: a new Show
 /// replaces the current message and restarts its auto-dismiss timer.
 /// <see cref="IToastService.OnChange"/> fires on show, replacement, and dismiss
-/// so the host can render the message and clear its live region.
+/// so the host can render or remove the toast, whose element is the single
+/// live-channel announcer for the message.
 /// </summary>
 public sealed class ToastService : IToastService
 {
+    /// <summary>Lower bound (ms) applied to positive auto-dismiss durations.</summary>
+    public const int MinAutoDismissMs = 2000;
+
+    /// <summary>Upper bound (ms) applied to positive auto-dismiss durations.</summary>
+    public const int MaxAutoDismissMs = 10000;
+
     private readonly TimeProvider _timeProvider;
     private ITimer? _dismissTimer;
     private long _sequence;
@@ -24,9 +31,20 @@ public sealed class ToastService : IToastService
         _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
+    /// <summary>
+    /// Shows a toast, replacing any currently visible one. A positive
+    /// <paramref name="durationMs"/> is clamped to
+    /// [<see cref="MinAutoDismissMs"/>, <see cref="MaxAutoDismissMs"/>] before
+    /// the auto-dismiss timer is scheduled. Zero or negative keeps the toast
+    /// persistent (no timer): it closes only through explicit dismissal.
+    /// </summary>
     public void Show(string message, ToastType type = ToastType.Info, int durationMs = 3000)
     {
-        Current = new ToastMessage(message, type, durationMs, Interlocked.Increment(ref _sequence));
+        Current = new ToastMessage(message, type, Interlocked.Increment(ref _sequence));
+        if (durationMs > 0)
+        {
+            durationMs = Math.Clamp(durationMs, MinAutoDismissMs, MaxAutoDismissMs);
+        }
         RestartDismissTimer(durationMs);
         OnChange?.Invoke();
     }

@@ -23,7 +23,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
 {
     private readonly Mock<IStorefrontCartState> _cartState = new();
     private readonly Mock<ICustomerSessionState> _customerSession = new();
-    private readonly Mock<IToastService> _toastService = new();
 
     public StorefrontCartAsideRetryTest()
     {
@@ -36,7 +35,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
 
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_customerSession.Object);
-        Services.AddSingleton(_toastService.Object);
     }
 
     private IRenderedComponent<StorefrontCartAside> RenderAside()
