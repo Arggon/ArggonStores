@@ -42,6 +42,16 @@ var dataProtectionBlobUri = !string.IsNullOrWhiteSpace(builder.Configuration["Pa
 var dataProtectionKeyVaultKeyId = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:dataprotection-keyvault-key-id"])
     ? builder.AddParameter("dataprotection-keyvault-key-id")
     : null;
+// Trusted-proxy configuration for Forwarded Headers (storefront public read
+// hardening): behind the ACA ingress every request's socket address is the
+// Envoy hop, so without trusted proxies the per-IP public read rate limiter
+// would collapse ALL anonymous visitors into one partition. Optional by the
+// same pattern as Data Protection: only injected when configured, so local dev
+// never prompts. Value: one IP or CIDR network (e.g. the ingress VNet CIDR)
+// via Parameters__forwarded_headers_known_networks at deploy time.
+var forwardedHeadersKnownNetwork = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:forwarded-headers-known-networks"])
+    ? builder.AddParameter("forwarded-headers-known-networks")
+    : null;
 var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: true);
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
@@ -140,6 +150,11 @@ if (dataProtectionBlobUri is not null)
 if (dataProtectionKeyVaultKeyId is not null)
 {
     api.WithEnvironment("DataProtection__AzureKeyVault__KeyIdentifier", dataProtectionKeyVaultKeyId);
+}
+
+if (forwardedHeadersKnownNetwork is not null)
+{
+    api.WithEnvironment("ForwardedHeaders__KnownNetworks__0", forwardedHeadersKnownNetwork);
 }
 
 // ═══════════════════════════════════════════

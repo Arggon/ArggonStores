@@ -62,6 +62,23 @@ public sealed class TestDataBuilder
     }
 
     /// <summary>
+    /// Registers a <see cref="Store"/> with the given identity and subdomain,
+    /// seeded inactive (<c>IsActive = false</c>) — storefront endpoints must treat
+    /// it like an unknown store.
+    /// </summary>
+    public TestDataBuilder WithInactiveStore(Guid id, string name, string address, string subdomain)
+    {
+        _seedActions.Add(async (context, now) =>
+        {
+            if (await context.Stores.AnyAsync(s => s.Id == id)) return;
+            var store = new Store(id, name, address, null, null, null, null, null, null, subdomain, now);
+            store.Deactivate();
+            context.Stores.Add(store);
+        });
+        return this;
+    }
+
+    /// <summary>
     /// Registers a <see cref="Category"/>, optionally nested under a parent.
     /// </summary>
     public TestDataBuilder WithCategory(Guid id, string name, Guid? parentCategoryId = null)

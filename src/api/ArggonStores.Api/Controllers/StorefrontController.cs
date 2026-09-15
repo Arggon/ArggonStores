@@ -1,4 +1,5 @@
 using ArggonStores.Api.Extensions;
+using ArggonStores.Api.Filters;
 using ArggonStores.Application.Cart;
 using ArggonStores.Shared.Payment;
 using ArggonStores.Shared.Products;
@@ -14,6 +15,7 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
@@ -50,6 +52,10 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("products")]
     [AllowAnonymous]
+    [EnableRateLimiting("PublicReadPolicy")]
+    [OutputCache(PolicyName = "PublicRead")]
+    [ResponseCache(CacheProfileName = "PublicRead")]
+    [CacheSuccessfulResponsesOnly]
     public async Task<ActionResult<PaginatedResponse<StorefrontProductDto>>> GetProducts(
         [FromQuery] string? subdomain = null,
         [FromQuery] string? search = null,
@@ -57,59 +63,38 @@ public class StorefrontController : ControllerBase
         [FromQuery] int pageSize = 24,
         [FromQuery] Guid? categoryId = null)
     {
-        if (string.IsNullOrWhiteSpace(subdomain))
+        var (storeId, _, error) = await ResolveRequiredStoreAsync(subdomain);
+        if (error is not null)
         {
-            return Ok(new PaginatedResponse<StorefrontProductDto>
-            {
-                Items = [],
-                Page = page,
-                PageSize = pageSize,
-                TotalCount = 0
-            });
+            return error;
         }
 
-        var normalizedSubdomain = subdomain.Trim().ToLower();
-        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
-
-        if (store is null || !store.IsActive)
-        {
-            return Ok(new PaginatedResponse<StorefrontProductDto>
-            {
-                Items = [],
-                Page = page,
-                PageSize = pageSize,
-                TotalCount = 0
-            });
-        }
-
-        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, store.Id, HttpContext.RequestAborted);
+        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, storeId!.Value, HttpContext.RequestAborted);
 
         return Ok(result);
     }
 
     [HttpGet("products/{id:guid}")]
     [AllowAnonymous]
+    [EnableRateLimiting("PublicReadPolicy")]
     public async Task<ActionResult<StorefrontProductDto>> GetProductById(Guid id, [FromQuery] string? subdomain = null)
     {
-        if (string.IsNullOrWhiteSpace(subdomain))
+        var (storeId, _, storeError) = await ResolveRequiredStoreAsync(subdomain);
+        if (storeError is not null)
         {
-            return NotFound();
+            return storeError;
         }
 
-        var normalizedSubdomain = subdomain.Trim().ToLower();
-        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
-
-        if (store is null || !store.IsActive)
-        {
-            return NotFound();
-        }
-
-        var product = await _productService.GetProductByIdAsync(id, store.Id, HttpContext.RequestAborted);
+        var product = await _productService.GetProductByIdAsync(id, storeId!.Value, HttpContext.RequestAborted);
         return product is null ? NotFound() : Ok(product);
     }
 
     [HttpGet("categories")]
     [AllowAnonymous]
+    [EnableRateLimiting("PublicReadPolicy")]
+    [OutputCache(PolicyName = "PublicRead")]
+    [ResponseCache(CacheProfileName = "PublicRead")]
+    [CacheSuccessfulResponsesOnly]
     public async Task<ActionResult<List<StorefrontCategoryDto>>> GetCategories([FromQuery] string subdomain)
     {
         var (storeId, _, error) = await ResolveRequiredStoreAsync(subdomain);
@@ -124,6 +109,7 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("carts/{id:guid}")]
     [AllowAnonymous]
+    [EnableRateLimiting("PublicReadPolicy")]
     public async Task<ActionResult<PublicCartDto>> GetCartById(Guid id, [FromQuery] string subdomain)
     {
         var (storeId, normalizedSubdomain, error) = await ResolveRequiredStoreAsync(subdomain);
@@ -310,6 +296,7 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("orders/status")]
     [AllowAnonymous]
+    [EnableRateLimiting("PublicReadPolicy")]
     public async Task<ActionResult<PublicOrderDto>> GetOrderStatus()
     {
         var token = Request.Headers["X-Order-Token"].FirstOrDefault();

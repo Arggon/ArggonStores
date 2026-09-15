@@ -15,6 +15,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using ArggonStores.Api.HealthChecks;
 using ArggonStores.Api.Auth;
@@ -61,6 +62,11 @@ builder.WebHost.ConfigureKestrel(options =>
     }
 });
 
+// Shared source of truth for the public-read cache duration: the ResponseCache
+// profile (Cache-Control headers) and the OutputCache policy (server-side TTL)
+// must never diverge, or shared caches would expire at a different pace than
+// the origin caches. Both read the value lazily (DI-resolved configuration /
+// first-request policy build) so configuration overrides apply.
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
@@ -69,6 +75,18 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip;
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
+
+builder.Services.AddOptions<MvcOptions>().Configure<IConfiguration>((options, config) =>
+{
+    options.CacheProfiles["PublicRead"] = new CacheProfile
+    {
+        Duration = config.GetValue("Caching:PublicReadSeconds", 60),
+        // Emit Vary: Origin so downstream shared caches (future CDN) keep the
+        // CORS echo (computed per request origin) from being replayed across
+        // origins; the server-side OutputCache already varies by Origin.
+        VaryByHeader = "Origin"
+    };
+});
 
 builder.Services.AddSignalR();
 
@@ -166,6 +184,13 @@ builder.Services.AddRateLimiter(options =>
             context.RequestServices.GetRequiredService<IConfiguration>(),
             context.RequestServices.GetRequiredService<IMemoryCache>()));
 
+    // Anonymous public reads (storefront catalog, public stores, marketplace
+    // search): one shared, deliberately generous per-IP budget. The sliding
+    // window smooths the fixed-window 2x burst at window edges for bursty
+    // catalog browsing.
+    options.AddPolicy("PublicReadPolicy", context =>
+        CreateSlidingWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "PublicRead", 100, 60));
+
     // Generous budget for authenticated customer API usage (address book, orders):
     // protects the endpoints from runaway clients without disturbing normal shoppers.
     options.AddPolicy("AuthenticatedApiPolicy", context =>
@@ -207,6 +232,28 @@ builder.Services.AddRateLimiter(options =>
         var response = new { error = $"Demasiados intentos. Intente nuevamente en {waitText}", retryAfter = retryAfterSeconds };
         await context.HttpContext.Response.WriteAsJsonAsync(response, cancellationToken);
     };
+});
+
+// ── Output Caching ──
+
+// Server-side cache for the anonymous public reads tagged with
+// [OutputCache(PolicyName = "PublicRead")]. Default output-cache rules pair
+// cleanly with the 404/400 contract: only 200 GET/HEAD responses without
+// cookies or an Authorization header are stored, and the cache key is the
+// scheme + host + port + path + full query string, so per-subdomain entries
+// never cross. The TTL must stay below the Blazor client's own freshness
+// windows (2–5 min) so the caches compose instead of compounding staleness.
+builder.Services.AddOutputCache(options =>
+{
+    // Built at registration from startup configuration — appsettings, environment
+    // and test overrides are already applied by this point (there is no
+    // "compiled on first use" late binding here).
+    options.AddPolicy("PublicRead", cachePolicy => cachePolicy
+        .Expire(TimeSpan.FromSeconds(builder.Configuration.GetValue("Caching:PublicReadSeconds", 60)))
+        // The CORS policy echoes the request Origin with credentials; varying
+        // by Origin keeps a cached response from being replayed to another
+        // origin with the wrong Access-Control-Allow-Origin.
+        .SetVaryByHeader("Origin"));
 });
 
 // ── Health Checks ──
@@ -572,6 +619,7 @@ app.UseHttpLogging();
 app.UseRouting();
 app.UseCors("ApiCors");
 app.UseRateLimiter();
+app.UseOutputCache();
 app.UseMiddleware<SubdomainMiddleware>();
 
 app.UseAuthentication();

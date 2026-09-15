@@ -70,6 +70,18 @@ public partial class Storefront : IDisposable
     private string? productsLoadError;
     private string? checkoutError;
 
+    // Store not-found state (openspec storefront-public-read-hardening, task 4.1,
+    // design D4): a 404 from the products or categories call means the subdomain
+    // does not resolve to an active store (uniform API contract), so the page swaps
+    // the catalog area for the same "Tienda no encontrada" EmptyState that
+    // StoreDetail.razor renders, instead of an empty grid that reads as a store
+    // without products. Trigger is the result path: QueryCacheService surfaces an
+    // exhausted fetch as QueryResult{IsError, StatusCode} (the HTTP status of the
+    // last attempt). Sticky for the visit: the store-resolution outcome cannot
+    // legitimately flip back, and only 404 maps here — transient failures keep
+    // today's behavior.
+    private bool storeNotFound;
+
     private string? paymentReturnOrderId;
     private string? paymentReturnStatus;
 
@@ -337,6 +349,15 @@ public partial class Storefront : IDisposable
                 // discard the stale response instead of clobbering the UI.
                 return;
             }
+            // Store not-found via the result path (primary trigger): the query cache
+            // never re-throws past its retry loop — a failed fetch arrives as
+            // IsError with the last attempt's HTTP status. Only a 404 (uniform store
+            // contract) maps to the not-found state; any other failure keeps
+            // today's degraded rendering.
+            if (productResponse.IsError && productResponse.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
+            {
+                storeNotFound = true;
+            }
             if (productResponse.Data != null)
             {
                 // Deep links beyond the last page (task 3.1): once the real total is
@@ -410,6 +431,15 @@ public partial class Storefront : IDisposable
         try
         {
             var categoriesResult = await StorefrontService.GetStorefrontCategoriesAsync(Subdomain);
+            // Same uniform store contract as the products load, via the result path:
+            // a categories 404 (IsError + StatusCode) also means the store does not
+            // resolve, so the not-found flag flips here too (the spec triggers on
+            // either request). Any other failure keeps the tolerated-degradation
+            // path below — valid store keeps all products without chips (design D4).
+            if (categoriesResult.IsError && categoriesResult.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
+            {
+                storeNotFound = true;
+            }
             if (categoriesResult.Data != null)
             {
                 categories = categoriesResult.Data;

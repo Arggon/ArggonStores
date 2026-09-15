@@ -66,6 +66,18 @@ else
         </section>
 
         <div class="mx-auto max-w-7xl px-6 py-10 md:px-8 lg:py-14">
+            @* Store not-found state (task 4.1, design D4): a 404 from the products or
+               categories request means the subdomain does not resolve to an active
+               store, so the catalog area (chips, grid, pager, cart) is replaced by the
+               same EmptyState StoreDetail.razor renders — an unknown store must not
+               read as a store that simply has no products. Transient (non-404)
+               failures keep the in-grid error message below. *@
+            @if (storeNotFound)
+            {
+                <EmptyState Icon="store_off" Title="Tienda no encontrada" Description="La tienda que buscas no existe o no está disponible." />
+            }
+            else
+            {
             <div class="flex flex-col gap-10 lg:flex-row lg:gap-12">
                 <section class="min-w-0 flex-1">
                     @* Category filter chips (task 4.1): rendered from the API's category
@@ -165,6 +177,7 @@ else
                     </CheckoutForm>
                 </StorefrontCartAside>
             </div>
+            }
         </div>
     </div>
 

@@ -24,6 +24,9 @@ public class StorefrontCategoriesTests : IClassFixture<PostgreSqlDatabaseFixture
     };
 
     private const string StoreSubdomain = "newstore1777320395";
+    private const string InactiveStoreSubdomain = "closedcatstore1777320395";
+
+    private static readonly Guid InactiveStoreId = Guid.Parse("99999999-9999-9999-9999-999999999999");
 
     private static readonly Guid DairyCategoryId = Guid.Parse("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa");
     private static readonly Guid ProduceCategoryId = Guid.Parse("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb");
@@ -52,6 +55,7 @@ public class StorefrontCategoriesTests : IClassFixture<PostgreSqlDatabaseFixture
             .WithProduct(OrphanProductId, "6001234567890", "Orphan Product", UnitType.Unit, 0.10m, EmptyCategoryId, true)
             .WithProduct(Guid.Parse("66666666-2222-2222-2222-222222222222"), "6001234567891", "Inactive Store Product", UnitType.Unit, 0.10m, EmptyCategoryId, false)
             .WithStoreProduct(TestDataBuilder.StoreId, Guid.Parse("66666666-2222-2222-2222-222222222222"))
+            .WithInactiveStore(InactiveStoreId, "Closed Categories Store", "3 Closed Blvd", InactiveStoreSubdomain)
             .SaveAsync(_fixture.ConnectionString);
     }
 
@@ -87,6 +91,22 @@ public class StorefrontCategoriesTests : IClassFixture<PostgreSqlDatabaseFixture
         var response = await _client.GetAsync("/api/storefront/categories?subdomain=does-not-exist");
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetCategories_InactiveStore_ReturnsNotFound()
+    {
+        var response = await _client.GetAsync($"/api/storefront/categories?subdomain={InactiveStoreSubdomain}");
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task GetCategories_WithoutSubdomain_ReturnsBadRequest()
+    {
+        var response = await _client.GetAsync("/api/storefront/categories");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]
