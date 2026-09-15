@@ -192,26 +192,8 @@
                 }
             </div>
 
-            @if (totalPages > 1)
-            {
-                <div class="flex items-center justify-center gap-4 mt-10">
-                    <button @onclick="() => ChangePageAsync(currentPage - 1)"
-                            disabled="@(currentPage <= 1)"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container text-on-surface text-sm font-medium hover:bg-surface-container-high transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-                        <span class="material-symbols-outlined text-base">chevron_left</span>
-                        Anterior
-                    </button>
-                    <span class="font-headline text-sm font-semibold text-on-surface-variant">
-                        Página @currentPage de @totalPages
-                    </span>
-                    <button @onclick="() => ChangePageAsync(currentPage + 1)"
-                            disabled="@(currentPage >= totalPages)"
-                            class="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-surface-container text-on-surface text-sm font-medium hover:bg-surface-container-high transition-colors disabled:opacity-40 disabled:cursor-not-allowed">
-                        Siguiente
-                        <span class="material-symbols-outlined text-base">chevron_right</span>
-                    </button>
-                </div>
-            }
+            <PagerNav CurrentPage="currentPage" TotalPages="totalPages" IsBusy="isSearchingProducts"
+                      PageChanged="ChangePageAsync" Class="mt-10" data-testid="store-search-pagination" />
         }
         else
         {

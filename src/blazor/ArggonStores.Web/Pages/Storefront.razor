@@ -128,32 +128,12 @@ else
                         }
                     </div>
 
-                    @* Pagination (task 4.1): same Prev/Next + counter pattern as
-                       StoreSearch.razor / Inventory.razor. Hidden entirely when there is
-                       at most one page. Buttons disabled at bounds and while a load is in
-                       flight (task 4.2, reusing isLoadingProducts) plus aria-busy on the
-                       nav so the transition is announced. *@
-                    @if (totalPages > 1)
-                    {
-                        <nav aria-label="paginación" aria-busy="@(isLoadingProducts ? "true" : "false")"
-                             class="mt-10 flex items-center justify-center gap-4" data-testid="storefront-pagination">
-                            <button type="button" @onclick="() => ChangePage(currentPage - 1)"
-                                    disabled="@(currentPage <= 1 || isLoadingProducts)"
-                                    class="inline-flex items-center gap-1.5 rounded-full bg-surface-container px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40">
-                                <span class="material-symbols-outlined text-base">chevron_left</span>
-                                Anterior
-                            </button>
-                            <span aria-current="page" class="font-headline text-sm font-semibold text-on-surface-variant">
-                                Mostrando página @currentPage de @totalPages
-                            </span>
-                            <button type="button" @onclick="() => ChangePage(currentPage + 1)"
-                                    disabled="@(currentPage >= totalPages || isLoadingProducts)"
-                                    class="inline-flex items-center gap-1.5 rounded-full bg-surface-container px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40">
-                                Siguiente
-                                <span class="material-symbols-outlined text-base">chevron_right</span>
-                            </button>
-                        </nav>
-                    }
+                    @* Pagination (task 4.1): shared PagerNav (add-shared-pagernav-component).
+                       Hidden entirely when there is at most one page. Buttons disabled at
+                       bounds and while a load is in flight (task 4.2, reusing
+                       isLoadingProducts) plus aria-busy on the nav so the transition is
+                       announced. *@
+                    <PagerNav CurrentPage="currentPage" TotalPages="totalPages" IsBusy="isLoadingProducts" PageChanged="ChangePage" Class="mt-10" data-testid="storefront-pagination" />
                 </section>
 
                 <StorefrontCartAside CurrencySymbol="@CurrencySymbol"

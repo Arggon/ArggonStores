@@ -96,16 +96,10 @@
             </tbody>
         </table>
         
-        @if (totalPages > 1)
-        {
-            <div class="flex items-center justify-between px-4 py-3 border-t border-outline-variant/20 bg-surface-container/30">
-                <span class="text-sm text-on-surface-variant">Mostrando página @currentPage de @totalPages</span>
-                <div class="flex gap-2">
-                    <button @onclick="() => ChangePage(currentPage - 1)" disabled="@(currentPage == 1)" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-surface-container hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Anterior</button>
-                    <button @onclick="() => ChangePage(currentPage + 1)" disabled="@(currentPage == totalPages)" class="px-3 py-1.5 rounded-lg text-sm font-medium bg-surface-container hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Siguiente</button>
-                </div>
-            </div>
-        }
+        @* justify-between! beats the component's justify-center base (table-footer layout, design D3/D5) *@
+        <PagerNav CurrentPage="currentPage" TotalPages="totalPages" PageChanged="ChangePage"
+                  Class="justify-between! px-4 py-3 border-t border-outline-variant/20 bg-surface-container/30"
+                  data-testid="inventory-pagination" />
     </div>
 </div>
 

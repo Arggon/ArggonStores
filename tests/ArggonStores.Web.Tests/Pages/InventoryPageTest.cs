@@ -1,3 +1,4 @@
+using AngleSharp.Dom;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
 using Bunit;
@@ -113,6 +114,40 @@ public class InventoryPageTest : BunitContext
                     },
                     isLoading: false, isError: false, error: null, isStale: false);
             });
+    }
+
+    // OpenSpec add-shared-pagernav-component, task 3.2: multi-page data for the
+    // PagerNav assertions. PaginatedResponse.TotalPages is computed from
+    // TotalCount / PageSize, so `totalPages * 20` products "exist" server-side
+    // while the page only receives its own slice — mirroring the storefront's
+    // SetupPagedProducts pattern (StorefrontPaginationTest) at Inventory's
+    // PageSize of 20.
+    private void SetupPagedProducts(int totalPages, params ProductDto[] items)
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(
+                new PaginatedResponse<ProductDto>
+                {
+                    Items = items.ToList().AsReadOnly(),
+                    TotalCount = totalPages * 20,
+                    PageSize = 20,
+                },
+                isLoading: false, isError: false, error: null, isStale: false));
+    }
+
+    private void SetupPagedProductsForPage(int page, int totalPages, params ProductDto[] items)
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(
+                new PaginatedResponse<ProductDto>
+                {
+                    Items = items.ToList().AsReadOnly(),
+                    TotalCount = totalPages * 20,
+                    PageSize = 20,
+                },
+                isLoading: false, isError: false, error: null, isStale: false));
     }
 
     private void NavigateTo(string uri)
@@ -514,5 +549,49 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
 
         Assert.Empty(cut.FindAll("tbody input[type=\"number\"]"));
+    }
+
+    // ---- OpenSpec add-shared-pagernav-component, task 3.2: the inventory
+    // table footer is the shared PagerNav (data-testid="inventory-pagination"). ----
+
+    [Fact]
+    public void Pagination_Rendered_WhenMultiplePages()
+    {
+        SetupPagedProducts(totalPages: 3, MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var nav = cut.Find("nav[data-testid='inventory-pagination']");
+        Assert.Equal("paginación", nav.GetAttribute("aria-label"));
+        Assert.Contains("Mostrando página 1 de 3", nav.TextContent);
+    }
+
+    [Fact]
+    public void Pagination_Hidden_WhenSinglePage()
+    {
+        SetupPagedProducts(totalPages: 1, MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Empty(cut.FindAll("nav[data-testid='inventory-pagination']"));
+    }
+
+    [Fact]
+    public void SiguienteDisabled_OnLastPage()
+    {
+        SetupPagedProductsForPage(1, totalPages: 2, MakeProduct(name: "Manzanas"));
+        SetupPagedProductsForPage(2, totalPages: 2, MakeProduct(name: "Plátanos Página 2"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("nav[data-testid='inventory-pagination'] button:last-child").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut.Markup));
+
+        var buttons = cut.FindAll("nav[data-testid='inventory-pagination'] button").ToList();
+        Assert.False(buttons[0].IsDisabled());
+        Assert.True(buttons[^1].IsDisabled());
     }
 }
