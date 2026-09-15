@@ -9,12 +9,12 @@
 
 <PageTitle>Reconciliación de Caja - ArggonStores Manager</PageTitle>
 
-<div class="p-6 animate-fade-in">
+<div class="p-2 lg:p-6 animate-fade-in">
     @if (!string.IsNullOrEmpty(toastMessage))
     {
         <Toast Message="@toastMessage" Type="@toastType" OnClose="ClearToast" />
     }
-    <div class="flex justify-between items-center mb-6">
+    <div class="flex flex-col gap-4 lg:flex-row lg:items-center mb-6">
         <div>
             <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Reconciliación de Caja</h1>
             <p class="text-on-surface-variant">Aprueba o ajusta los cierres de caja pendientes.</p>
@@ -34,7 +34,8 @@
     else
     {
         <Card Hover="false" Class="overflow-hidden">
-            <div class="overflow-x-auto">
+            <!-- ==================== DESKTOP TABLE ==================== -->
+            <div class="hidden lg:block overflow-x-auto">
                 <table class="w-full">
                     <thead>
                         <tr class="border-b border-outline-variant/20">
@@ -108,31 +109,110 @@
                         }
                     </tbody>
                 </table>
+
+                @if (shifts.TotalPages > 1)
+                {
+                    <nav class="flex justify-between items-center px-6 py-4 border-t border-outline-variant/20" aria-label="Paginación">
+                        <span class="text-sm text-on-surface-variant">
+                            Mostrando @((shifts.Page - 1) * shifts.PageSize + 1) - @(Math.Min(shifts.Page * shifts.PageSize, shifts.TotalCount)) de @shifts.TotalCount
+                        </span>
+                        <div class="flex gap-2">
+                            <button @onclick="PreviousPage"
+                                    disabled="@(shifts.Page <= 1)"
+                                    class="px-3 py-1.5 text-sm border border-outline-variant/20 rounded-lg hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                                Anterior
+                            </button>
+                            <span class="px-3 py-1.5 text-sm text-on-surface-variant">
+                                Página @shifts.Page de @shifts.TotalPages
+                            </span>
+                            <button @onclick="NextPage"
+                                    disabled="@(shifts.Page >= shifts.TotalPages)"
+                                    class="px-3 py-1.5 text-sm border border-outline-variant/20 rounded-lg hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
+                                Siguiente
+                            </button>
+                        </div>
+                    </nav>
+                }
             </div>
 
-            @if (shifts.TotalPages > 1)
-            {
-                <div class="flex justify-between items-center px-6 py-4 border-t border-outline-variant/20">
-                    <span class="text-sm text-on-surface-variant">
-                        Mostrando @((shifts.Page - 1) * shifts.PageSize + 1) - @(Math.Min(shifts.Page * shifts.PageSize, shifts.TotalCount)) de @shifts.TotalCount
-                    </span>
-                    <div class="flex gap-2">
-                        <button @onclick="PreviousPage"
-                                disabled="@(shifts.Page <= 1)"
-                                class="px-3 py-1.5 text-sm border border-outline-variant/20 rounded-lg hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
-                            Anterior
-                        </button>
-                        <span class="px-3 py-1.5 text-sm text-on-surface-variant">
-                            Página @shifts.Page de @shifts.TotalPages
-                        </span>
-                        <button @onclick="NextPage"
-                                disabled="@(shifts.Page >= shifts.TotalPages)"
-                                class="px-3 py-1.5 text-sm border border-outline-variant/20 rounded-lg hover:bg-surface-container-high disabled:opacity-50 disabled:cursor-not-allowed transition-colors">
-                            Siguiente
-                        </button>
+            <!-- ==================== MOBILE CARD LIST ==================== -->
+            <div class="lg:hidden flex flex-col gap-3 p-4">
+                @foreach (var shift in shifts.Items)
+                {
+                    <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center gap-3 min-w-0">
+                                <div class="w-8 h-8 rounded-full bg-primary/10 flex items-center justify-center text-primary text-xs font-bold shrink-0">
+                                    @(shift.CashierName.Length >= 2 ? shift.CashierName[..2].ToUpper() : "??")
+                                </div>
+                                <span class="text-sm font-medium text-on-surface truncate">@shift.CashierName</span>
+                            </div>
+                            <Badge Variant="primary" Size="sm">Pendiente</Badge>
+                        </div>
+                        <span class="text-xs text-on-surface-variant">Abierto: @FormatShiftTime(shift.OpenedAt, DateTimeFormats.ListDateTime)</span>
+                        <span class="text-xs text-on-surface-variant">Cerrado: @(shift.ClosedAt is { } closedAt ? FormatShiftTime(closedAt, DateTimeFormats.ListDateTime) : "-")</span>
+                        <div class="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-outline-variant/20">
+                            <div class="text-center">
+                                <p class="text-[10px] text-on-surface-variant uppercase">Esperado</p>
+                                <p class="text-xs font-medium text-on-surface">$@shift.ExpectedBalance.ToString("N2")</p>
+                            </div>
+                            <div class="text-center">
+                                <p class="text-[10px] text-on-surface-variant uppercase">Declarado</p>
+                                <p class="text-xs font-medium text-on-surface">@(shift.ClosingBalance?.ToString("N2") ?? "-")</p>
+                            </div>
+                        </div>
+                        <div class="mt-1">
+                            <span class="text-[10px] text-on-surface-variant uppercase">Diferencia: </span>
+                            @if (shift.Difference.HasValue)
+                            {
+                                <span class="text-xs font-bold @(shift.Difference.Value > 0 ? "text-primary" : shift.Difference.Value < 0 ? "text-error" : "text-on-surface")">
+                                    @(shift.Difference.Value > 0 ? "+" : "")$@shift.Difference.Value.ToString("N2")
+                                </span>
+                            }
+                            else
+                            {
+                                <span class="text-xs text-on-surface/40">-</span>
+                            }
+                        </div>
+                        <div class="mt-2 pt-2 border-t border-outline-variant/20">
+                            @if (confirmingApproveId == shift.Id)
+                            {
+                                <div class="flex items-center justify-between">
+                                    <span class="text-sm text-on-surface-variant">¿Aprobar este cierre?</span>
+                                    <div class="flex gap-2">
+                                        <Button Variant="ghost" Size="sm" OnClick="CancelApprove">No</Button>
+                                        <Button Variant="primary" Size="sm" Loading="@approving" OnClick="ConfirmApprove">Sí</Button>
+                                    </div>
+                                </div>
+                            }
+                            else
+                            {
+                                <div class="flex justify-between gap-2">
+                                    <Button Variant="secondary" Size="sm" OnClick="() => StartApprove(shift.Id)">
+                                        <span class="material-symbols-outlined text-[18px] mr-1">check_circle</span>Aprobar
+                                    </Button>
+                                    <Button Variant="primary" Size="sm" OnClick="() => OnAdjust(shift.Id)">
+                                        <span class="material-symbols-outlined text-[18px] mr-1">edit</span>Ajustar
+                                    </Button>
+                                </div>
+                            }
+                        </div>
                     </div>
-                </div>
-            }
+                }
+
+                @if (shifts.TotalPages > 1)
+                {
+                    <nav class="px-4 py-3 border-t border-outline-variant/10 flex items-center justify-between bg-surface-container/30 rounded-xl" aria-label="Paginación">
+                        <div class="text-sm text-on-surface-variant">
+                            Mostrando página <span class="font-medium text-on-surface">@shifts.Page</span> de <span class="font-medium text-on-surface">@shifts.TotalPages</span>
+                        </div>
+                        <div class="flex gap-2">
+                            <button @onclick="PreviousPage" disabled="@(shifts.Page <= 1)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Anterior</button>
+                            <button @onclick="NextPage" disabled="@(shifts.Page >= shifts.TotalPages)" class="px-3 py-1 border border-outline-variant/20 rounded-md text-sm font-medium text-on-surface hover:bg-surface-container disabled:opacity-50 disabled:cursor-not-allowed transition-colors">Siguiente</button>
+                        </div>
+                    </nav>
+                }
+            </div>
         </Card>
     }
 
