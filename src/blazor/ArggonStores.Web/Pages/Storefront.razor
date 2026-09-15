@@ -91,10 +91,11 @@ else
                     </div>
 
                     @* Product-list live region (task 4.2): announces polite product list
-                       updates triggered by category filtering without moving focus. Kept
-                       separate from the cart live region so cart announcements don't
-                       overwrite filter announcements. *@
-                    <p aria-live="polite" class="sr-only" data-testid="product-list-live-region">@productListAnnouncement</p>
+                       updates (category filter, search, pagination) atomically
+                       (design D4) without moving focus. Kept separate from the cart
+                       live region so cart announcements don't overwrite filter
+                       announcements. *@
+                    <p aria-live="polite" aria-atomic="true" class="sr-only" data-testid="product-list-live-region">@productListAnnouncement</p>
 
                     @if (isLoadingProducts)
                     {

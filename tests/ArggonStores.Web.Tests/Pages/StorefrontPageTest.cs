@@ -140,6 +140,85 @@ public class StorefrontPageTest : BunitContext
                 false, false, null, false));
     }
 
+    // OpenSpec update-storefront-init-parallelism-and-filter-feedback, tasks 4.1/4.2
+    // (design D6): per-category and per-search-term setups with mutually exclusive
+    // matchers, so one request's response can be held in flight (TaskCompletionSource
+    // gate, same pattern as StorefrontPaginationTest — no real timing races) while a
+    // newer filter change supersedes it.
+    private void SetupProductsForCategory(Guid? categoryId, params StorefrontProductDto[] items)
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(
+                It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(),
+                It.Is<Guid?>(c => c == categoryId), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                new PaginatedResponse<StorefrontProductDto>
+                {
+                    Items = items.ToList().AsReadOnly(),
+                    TotalCount = items.Length,
+                    PageSize = 24,
+                },
+                false, false, null, false));
+    }
+
+    private void SetupDelayedProductsForCategory(Guid? categoryId, TaskCompletionSource gate, params StorefrontProductDto[] items)
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(
+                It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(),
+                It.Is<Guid?>(c => c == categoryId), It.IsAny<CancellationToken>()))
+            .Returns(new Func<string?, string?, int, int, Guid?, CancellationToken, Task<QueryResult<PaginatedResponse<StorefrontProductDto>>>>(
+                async (_, _, _, _, _, _) =>
+                {
+                    await gate.Task;
+                    return new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                        new PaginatedResponse<StorefrontProductDto>
+                        {
+                            Items = items.ToList().AsReadOnly(),
+                            TotalCount = items.Length,
+                            PageSize = 24,
+                        },
+                        false, false, null, false);
+                }));
+    }
+
+    private void SetupProductsForSearch(string searchTerm, params StorefrontProductDto[] items)
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(
+                It.IsAny<string?>(), It.Is<string?>(t => t == searchTerm), It.IsAny<int>(), It.IsAny<int>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                new PaginatedResponse<StorefrontProductDto>
+                {
+                    Items = items.ToList().AsReadOnly(),
+                    TotalCount = items.Length,
+                    PageSize = 24,
+                },
+                false, false, null, false));
+    }
+
+    private void SetupDelayedProductsForSearch(string searchTerm, TaskCompletionSource gate, params StorefrontProductDto[] items)
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(
+                It.IsAny<string?>(), It.Is<string?>(t => t == searchTerm), It.IsAny<int>(), It.IsAny<int>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .Returns(new Func<string?, string?, int, int, Guid?, CancellationToken, Task<QueryResult<PaginatedResponse<StorefrontProductDto>>>>(
+                async (_, _, _, _, _, _) =>
+                {
+                    await gate.Task;
+                    return new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                        new PaginatedResponse<StorefrontProductDto>
+                        {
+                            Items = items.ToList().AsReadOnly(),
+                            TotalCount = items.Length,
+                            PageSize = 24,
+                        },
+                        false, false, null, false);
+                }));
+    }
+
     [Fact]
     public void ProductPriceLabels_CompositeMoneyAndUnitFormat()
     {
@@ -288,7 +367,15 @@ public class StorefrontPageTest : BunitContext
 
         var liveRegion = cut.Find("[data-testid='product-list-live-region']");
         Assert.Equal("polite", liveRegion.GetAttribute("aria-live"));
-        cut.WaitForAssertion(() => Assert.NotEqual(string.Empty, liveRegion.TextContent.Trim()));
+        // Design D4: the whole message must be announced atomically, not per changed digit.
+        Assert.Equal("true", liveRegion.GetAttribute("aria-atomic"));
+
+        // Task 3.3 (design D3): the filtered announcement names the selected category
+        // and the number of products shown.
+        cut.WaitForAssertion(() =>
+            Assert.Equal(
+                "1 producto en la categoría Frutas.",
+                cut.Find("[data-testid='product-list-live-region']").TextContent.Trim()));
     }
 
     [Fact]
@@ -311,6 +398,51 @@ public class StorefrontPageTest : BunitContext
         cut.WaitForAssertion(() => VerifyProductsCalledOnce(null));
         var pressed = cut.FindAll("button[aria-pressed='true']").Select(b => b.GetAttribute("data-testid")).ToList();
         Assert.Equal(new[] { "category-chip-all" }, pressed);
+
+        // Task 3.3 (design D3): clearing the filter announces the all-products
+        // message with the total count.
+        cut.WaitForAssertion(() =>
+            Assert.Equal(
+                "Mostrando todos los productos (1).",
+                cut.Find("[data-testid='product-list-live-region']").TextContent.Trim()));
+    }
+
+    // OpenSpec update-storefront-init-parallelism-and-filter-feedback, task 3.3
+    // (design D3): switching between two categories that yield the SAME product
+    // count must still produce different announcement texts — an identical text
+    // would not be re-announced by assistive technologies (WCAG 4.1.3).
+    [Fact]
+    public void CategorySwitch_SameProductCount_AnnouncementsDifferByName()
+    {
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        SetupCategories(frutas, lacteos);
+        // Both categories resolve to the same single product, so only the category
+        // name can differ between the two announcements.
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var frutasAnnouncement = string.Empty;
+        var lacteosAnnouncement = string.Empty;
+
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+        cut.WaitForAssertion(() =>
+        {
+            frutasAnnouncement = cut.Find("[data-testid='product-list-live-region']").TextContent.Trim();
+            Assert.Equal("1 producto en la categoría Frutas.", frutasAnnouncement);
+        });
+
+        cut.Find($"button[data-testid='category-chip-{lacteos.Id}']").Click();
+        cut.WaitForAssertion(() =>
+        {
+            lacteosAnnouncement = cut.Find("[data-testid='product-list-live-region']").TextContent.Trim();
+            // The core regression: equal counts (1 and 1), yet the text differs
+            // because each announcement names its own category — the two Equal
+            // assertions above carry the check.
+            Assert.Equal("1 producto en la categoría Lácteos.", lacteosAnnouncement);
+        });
     }
 
     // Task 5.2: a categories failure must degrade gracefully — no chips, but the
@@ -620,4 +752,227 @@ public class StorefrontPageTest : BunitContext
             s => s.GetPublicStoreAsync(Subdomain, It.IsAny<CancellationToken>()),
             Times.Once);
     }
+
+    // OpenSpec update-storefront-init-parallelism-and-filter-feedback, task 2.2
+    // (design D1): the three independent initial fetches (cart init, categories,
+    // store) must all start before any of them completes, and the products load must
+    // start only after all three finish — proving both the parallelization and the
+    // store-before-products ordering. Gating follows the StorefrontPaginationTest
+    // delayed-response pattern: TaskCompletionSource, no real timing races.
+    [Fact]
+    public void InitialFetches_RunConcurrently_ProductsWaitForStore()
+    {
+        var categoriesGate = new TaskCompletionSource();
+        var storeGate = new TaskCompletionSource();
+        var cartGate = new TaskCompletionSource();
+        var categoriesStarted = 0;
+        var storeStarted = 0;
+        var cartStarted = 0;
+        var productsStarted = 0;
+
+        _storefrontService
+            .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Callback(() => categoriesStarted++)
+            .Returns(new Func<string?, CancellationToken, Task<QueryResult<List<StorefrontCategoryDto>>>>(
+                async (_, _) =>
+                {
+                    await categoriesGate.Task;
+                    return new QueryResult<List<StorefrontCategoryDto>>(_categories, false, false, null, false);
+                }));
+
+        _marketplaceService
+            .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback(() => storeStarted++)
+            .Returns(new Func<string, CancellationToken, Task<QueryResult<PublicStoreDto>>>(
+                async (_, _) =>
+                {
+                    await storeGate.Task;
+                    return new QueryResult<PublicStoreDto>(
+                        new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
+                        false, false, null, false);
+                }));
+
+        _cartState
+            .Setup(c => c.InitializeAsync())
+            .Callback(() => cartStarted++)
+            .Returns(() => cartGate.Task);
+
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .Callback(() => productsStarted++)
+            .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                new PaginatedResponse<StorefrontProductDto>
+                {
+                    Items = new[] { StorefrontTestFixtures.MakeProduct(name: "Manzanas") }.ToList().AsReadOnly(),
+                    TotalCount = 1,
+                    PageSize = 24,
+                },
+                false, false, null, false));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+
+        // Overlap: all three initial fetches have started while none has completed
+        // (each is parked on its gate), so LoadProducts — strictly after the WhenAll —
+        // cannot have issued its request yet.
+        cut.WaitForAssertion(() => Assert.Equal(1, cartStarted));
+        cut.WaitForAssertion(() => Assert.Equal(1, categoriesStarted));
+        cut.WaitForAssertion(() => Assert.Equal(1, storeStarted));
+        Assert.Equal(0, productsStarted);
+
+        categoriesGate.SetResult();
+        storeGate.SetResult();
+        cartGate.SetResult();
+
+        // Ordering: products are requested exactly once, only after the gates
+        // release, and the grid renders the result.
+        cut.WaitForAssertion(() => Assert.Equal(1, productsStarted));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+    }
+
+    // OpenSpec update-storefront-init-parallelism-and-filter-feedback, task 4.1
+    // (design D6): category select while the previous category's response is still
+    // in flight — the stale response must be discarded without touching the grid,
+    // the live region (D5: stale responses never announce), the pressed chip, or the
+    // error state. The gated fixtures are the StorefrontPaginationTest pattern.
+    [Fact]
+    public void StaleCategoryResponse_Discarded_GridAndAnnouncementShowNewestCategory()
+    {
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        var staleGate = new TaskCompletionSource();
+        SetupCategories(frutas, lacteos);
+        SetupProductsForCategory(null, StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+        SetupDelayedProductsForCategory(frutas.Id, staleGate, StorefrontTestFixtures.MakeProduct(name: "Producto Viejo Frutas"));
+        SetupProductsForCategory(lacteos.Id,
+            StorefrontTestFixtures.MakeProduct(name: "Yogur"),
+            StorefrontTestFixtures.MakeProduct(name: "Queso"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Frutas is requested first; its response is held in flight by the gate.
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(frutas.Id));
+
+        // Lácteos supersedes it before Frutas ever answers.
+        cut.Find($"button[data-testid='category-chip-{lacteos.Id}']").Click();
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(lacteos.Id));
+        cut.WaitForAssertion(() => Assert.Contains("Yogur", cut.Markup));
+
+        // The stale Frutas response lands late; it must never reach the grid, the
+        // announcement (which must still name only Lácteos), or the error state.
+        staleGate.SetResult();
+        cut.WaitForAssertion(() => cut.Render());
+
+        Assert.Contains("Yogur", cut.Markup);
+        Assert.Contains("Queso", cut.Markup);
+        Assert.DoesNotContain("Producto Viejo Frutas", cut.Markup);
+        Assert.Equal(
+            "2 productos en la categoría Lácteos.",
+            cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
+        var pressed = cut.FindAll("button[aria-pressed='true']").Select(b => b.GetAttribute("data-testid")).ToList();
+        Assert.Equal(new[] { $"category-chip-{lacteos.Id}" }, pressed);
+        Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
+    }
+
+    // Task 4.1, second direction: select then clear ("Todas") — the stale category
+    // response must not overwrite the all-products grid or the all-products
+    // announcement either.
+    [Fact]
+    public void StaleResponse_Discarded_WhenFilterCleared_GridAndAnnouncementShowAllProducts()
+    {
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        var staleGate = new TaskCompletionSource();
+        SetupCategories(frutas, lacteos);
+        SetupProductsForCategory(null,
+            StorefrontTestFixtures.MakeProduct(name: "Manzanas"),
+            StorefrontTestFixtures.MakeProduct(name: "Arroz"));
+        SetupDelayedProductsForCategory(frutas.Id, staleGate, StorefrontTestFixtures.MakeProduct(name: "Producto Viejo Frutas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Frutas is requested first; its response is held in flight by the gate.
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(frutas.Id));
+
+        // "Todas" supersedes it before Frutas ever answers. Invocations are cleared
+        // first so the null-category request is counted on its own — the initial load
+        // was also unfiltered (same convention as TodasChipClick_RequestsProducts...).
+        _storefrontService.Invocations.Clear();
+        cut.Find("button[data-testid='category-chip-all']").Click();
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(null));
+        cut.WaitForAssertion(() => Assert.Contains("Arroz", cut.Markup));
+
+        // The stale Frutas response lands late; the grid, announcement, and pressed
+        // chip must all still describe the unfiltered state.
+        staleGate.SetResult();
+        cut.WaitForAssertion(() => cut.Render());
+
+        Assert.Contains("Manzanas", cut.Markup);
+        Assert.Contains("Arroz", cut.Markup);
+        Assert.DoesNotContain("Producto Viejo Frutas", cut.Markup);
+        Assert.Equal(
+            "Mostrando todos los productos (2).",
+            cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
+        var pressed = cut.FindAll("button[aria-pressed='true']").Select(b => b.GetAttribute("data-testid")).ToList();
+        Assert.Equal(new[] { "category-chip-all" }, pressed);
+        Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
+    }
+
+    // OpenSpec update-storefront-init-parallelism-and-filter-feedback, task 4.2
+    // (design D6): a debounced search load superseded by a newer search must have
+    // its late response discarded — grid and live region reflect only the newest
+    // search. The 500 ms System.Timers.Timer is real and is flushed by observing the
+    // debounced request itself: bUnit's WaitForAssertion only re-checks on renders,
+    // and a gated (parked) response never renders, so the request-start wait uses the
+    // repo's WaitUntil helper (same rationale as its other callers). The response
+    // race itself stays fully deterministic via the TaskCompletionSource gate.
+    [Fact]
+    public async Task StaleSearchResponse_Discarded_GridAndAnnouncementReflectNewestSearch()
+    {
+        var staleGate = new TaskCompletionSource();
+        SetupProductsForSearch(string.Empty, StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+        SetupDelayedProductsForSearch("vieja", staleGate, StorefrontTestFixtures.MakeProduct(name: "Producto Viejo de Búsqueda"));
+        SetupProductsForSearch("nueva",
+            StorefrontTestFixtures.MakeProduct(name: "Pan Integral"),
+            StorefrontTestFixtures.MakeProduct(name: "Tostadas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // First debounced load — response held in flight by the gate.
+        cut.Find("[data-testid='storefront-search']").Input("vieja");
+        await WaitUntil.WaitUntilAsync(
+            () => CountProductCalls("vieja") >= 1,
+            description: "debounced request for the stale search term started");
+
+        // A newer search supersedes it before the first response lands (the input
+        // restarts the debounce timer; its request is awaited the same way).
+        cut.Find("[data-testid='storefront-search']").Input("nueva");
+        await WaitUntil.WaitUntilAsync(
+            () => CountProductCalls("nueva") >= 1,
+            description: "debounced request for the newest search term started");
+        cut.WaitForAssertion(() => Assert.Contains("Pan Integral", cut.Markup));
+
+        // The stale search response lands late; it must never reach the grid, the
+        // announcement must keep the newest load's count, and no error may surface.
+        staleGate.SetResult();
+        cut.WaitForAssertion(() => cut.Render());
+
+        Assert.Contains("Pan Integral", cut.Markup);
+        Assert.Contains("Tostadas", cut.Markup);
+        Assert.DoesNotContain("Producto Viejo de Búsqueda", cut.Markup);
+        Assert.Equal(
+            "Mostrando todos los productos (2).",
+            cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
+        Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
+    }
+
+    // Number of GetStorefrontProductsAsync invocations carrying an exact search term.
+    private int CountProductCalls(string searchTerm) =>
+        _storefrontService.Invocations.Count(i =>
+            i.Method.Name == nameof(IStorefrontService.GetStorefrontProductsAsync)
+            && Equals(i.Arguments[1], searchTerm));
 }

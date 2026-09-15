@@ -34,6 +34,14 @@ public class StorefrontService : IStorefrontService
         RetryCount = 3,
     };
 
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions CatalogOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(5),
+        RetryCount = 2,
+    };
+
     public Task<QueryResult<PaginatedResponse<StorefrontProductDto>>> GetStorefrontProductsAsync(
         string? subdomain = null, string? search = null, int page = 1, int pageSize = 24,
         Guid? categoryId = null, CancellationToken ct = default)
@@ -55,7 +63,7 @@ public class StorefrontService : IStorefrontService
         var key = QueryKeys.StorefrontCategories(subdomain);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.PublicGetAsync<List<StorefrontCategoryDto>>("/api/storefront/categories" + query, ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 },
+            CatalogOptions,
             ct);
     }
 
@@ -64,7 +72,7 @@ public class StorefrontService : IStorefrontService
         var key = QueryKeys.StorefrontProduct(id);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.PublicGetAsync<StorefrontProductDto>($"/api/storefront/products/{id}", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 },
+            CatalogOptions,
             ct);
     }
 

@@ -1,6 +1,7 @@
 using AngleSharp.Dom;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -128,6 +129,10 @@ public class StorefrontPaginationTest : BunitContext
             s => s.GetStorefrontProductsAsync(
                 Subdomain, It.IsAny<string>(), page, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             times);
+
+    // Task 4.3: LocationChanged is driven through the test NavigationManager,
+    // exactly as StorefrontPaymentReturnTest drives its SPA navigations.
+    private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();
 
     private IElement PaginationNav() => cut!.Find("nav[data-testid='storefront-pagination']");
 
@@ -317,6 +322,45 @@ public class StorefrontPaginationTest : BunitContext
         cut.WaitForAssertion(() => cut.Render());
 
         Assert.Contains("Producto Página 3", cut.Markup);
+        Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
+    }
+
+    // OpenSpec update-storefront-init-parallelism-and-filter-feedback, task 4.3
+    // (design D6): the back/forward entry point — LocationChanged with a URL whose
+    // parsed page differs from the current one — must also discard a superseded
+    // in-flight response; the sequence guard is entry-point independent.
+    [Fact]
+    public void StalePageResponse_Discarded_WhenLocationChangedSupersedesRequest()
+    {
+        var page2Gate = new TaskCompletionSource();
+        SetupPagedProductsForPage(1, totalPages: 3, MakeProduct("Manzanas"));
+        SetupDelayedProductsForPage(2, page2Gate, totalPages: 3, MakeProduct("Viejo Producto Página 2"));
+        SetupPagedProductsForPage(3, totalPages: 3, MakeProduct("Nuevo Producto Página 3"));
+
+        cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
+
+        // "Forward": page 2 requested, response held in flight by the gate. The
+        // history push from SyncPageToUrl also raises LocationChanged, but the parsed
+        // page equals the current one, so it must not trigger a second load.
+        var (_, siguiente) = PagerButtons();
+        siguiente.Click();
+        VerifyProductsCalledWithPage(2, Times.Once());
+
+        // "Back/forward" via the test NavigationManager (the only LocationChanged
+        // that reloads): a URL whose page differs from the current one.
+        Nav.NavigateTo("/?page=3", forceLoad: false);
+        cut.WaitForAssertion(() => Assert.Contains("Nuevo Producto Página 3", cut!.Markup));
+        VerifyProductsCalledWithPage(3, Times.Once());
+
+        // The superseded page-2 response lands late; it must never reach the grid,
+        // and neither its arrival nor its cancellation may surface as an error.
+        page2Gate.SetResult();
+        cut.WaitForAssertion(() => cut.Render());
+
+        Assert.Contains("Nuevo Producto Página 3", cut.Markup);
+        Assert.DoesNotContain("Viejo Producto Página 2", cut.Markup);
+        Assert.Contains("Mostrando página 3 de 3", PaginationNav().TextContent);
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
     }
 }

@@ -111,12 +111,43 @@ public partial class Storefront : IDisposable
         searchTimer.AutoReset = false;
 
         CartState.SetSubdomain(Subdomain);
-        await CartState.InitializeAsync();
-        await LoadCategories();
 
-        // The store only feeds branding and is immutable for the visit, so
-        // fetch it exactly once here — before the first LoadProducts (which handles
-        // URL-sync page clamping that can re-invoke it recursively).
+        // Design D1 (update-storefront-init-parallelism-and-filter-feedback): cart
+        // init, categories, and the store fetch are mutually independent, so they run
+        // concurrently. Branch-local catches keep per-failure behavior identical to
+        // the sequential version, so the WhenAll aggregate is not relied upon — a
+        // failure from CartState.InitializeAsync propagates exactly as the sequential
+        // await did (WhenAll rethrows the first exception); only the products load is
+        // skipped in that case, never the page as a whole. The
+        // OperationCanceledException catch is defensive: none of the three members
+        // surfaces OCE today (only LoadStoreAsync consumes disposeCts.Token and it
+        // self-catches), but a future member might.
+        try
+        {
+            await Task.WhenAll(CartState.InitializeAsync(), LoadCategories(), LoadStore());
+        }
+        catch (OperationCanceledException)
+        {
+            // Disposal during init is expected and must not be logged as an error.
+        }
+
+        // Store-before-products ordering (design D1): LoadProducts stays strictly
+        // after the WhenAll — the first render needs branding resolved for currency
+        // formatting, and the announcement composed inside LoadProducts reads the
+        // categories state the WhenAll produces.
+        await LoadProducts();
+
+        accountsBaseUrl = Configuration.GetValue<string?>("Accounts:BaseUrl");
+        await CustomerSession.InitializeAsync();
+        ApplyAuthenticatedSession();
+    }
+
+    // The store only feeds branding and is immutable for the visit, so it is
+    // fetched exactly once per visit — from OnInitializedAsync, before the first
+    // LoadProducts (which handles URL-sync page clamping that can re-invoke it
+    // recursively). One of the three concurrent initial fetches (design D1).
+    private async Task LoadStore()
+    {
         try
         {
             var storeResult = await StoreService.GetPublicStoreAsync(Subdomain, disposeCts.Token);
@@ -131,16 +162,11 @@ public partial class Storefront : IDisposable
         }
         catch (Exception ex)
         {
-            // Preserve the previous error handling: a store-load failure is logged and
-            // must not leave the page half-initialized or block the catalog load.
+            // A store-load failure is logged and leaves the page without branding
+            // (CurrencySymbol falls back to "$") while the catalog still loads —
+            // tolerated degradation, same as the categories load.
             Logger.LogError(ex, "Error loading store for storefront {Subdomain}", Subdomain);
         }
-
-        await LoadProducts();
-
-        accountsBaseUrl = Configuration.GetValue<string?>("Accounts:BaseUrl");
-        await CustomerSession.InitializeAsync();
-        ApplyAuthenticatedSession();
     }
 
     // Payment-return processing (design D3): runs on every parameter set — the
@@ -328,9 +354,21 @@ public partial class Storefront : IDisposable
                 products = productResponse.Data.Items.ToList();
                 totalPages = productResponse.Data.TotalPages;
             }
+            // Design D3: the filtered announcement names the category (resolved from
+            // the already-loaded category list by selectedCategoryId) so the text
+            // differs on every filter change even when the product count does not.
+            // The generic wording is a defensive fallback — currently unreachable,
+            // since selectedCategoryId can only come from rendered chips — kept so a
+            // future id source (e.g. a URL param) can never announce an empty name.
+            var categoryName = categories.FirstOrDefault(c => c.Id == selectedCategoryId)?.Name;
+            // Count agrees with the noun ("1 producto", "2 productos") — the region is
+            // read verbatim by assistive technology.
+            var productWord = products.Count == 1 ? "producto" : "productos";
             productListAnnouncement = selectedCategoryId is null
                 ? $"Mostrando todos los productos ({products.Count})."
-                : $"Productos filtrados por categoría ({products.Count}).";
+                : categoryName is null
+                    ? $"Productos filtrados por categoría ({products.Count})."
+                    : $"{products.Count} {productWord} en la categoría {categoryName}.";
         }
         catch (OperationCanceledException)
         {
