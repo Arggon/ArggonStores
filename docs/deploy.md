@@ -15,6 +15,22 @@ not by hand:
   auth** (provisioned by `aspire deploy`; local dev uses the `postgres`
   container instead — never remove `RunAsContainer()`).
 - POS static frontend: Azure Static Web Apps (`arggonstores-pos`, free tier).
+  The SWA serves a strict `Content-Security-Policy` (and immutable caching for
+  `/fonts/*`) from `wwwroot/staticwebapp.config.json` (`globalHeaders` +
+  per-route headers). Directive intent, in brief: `script-src 'self'
+  'wasm-unsafe-eval' https://sdk.mercadopago.com` (Blazor WASM needs
+  `wasm-unsafe-eval`; the MP SDK is the only third-party script),
+  `frame-src https://*.mercadopago.com` (payment brick iframe),
+  `connect-src 'self' https://*.azurecontainerapps.io https://api.mercadopago.com`
+  (the API FQDN is generated at deploy time under the Azure Container Apps
+  domain, so the CSP pins the domain wildcard, not a hostname — `https:` in
+  `connect-src` also covers the SignalR `wss://` connection),
+  `style-src 'self' 'unsafe-inline'` (Blazor inline styles), everything else
+  locks to `'self'` with `default-src 'self'`, `object-src 'none'`,
+  `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'self'`. This
+  header only applies when served by SWA; to test locally, serve `wwwroot`
+  with `npx @azure/static-web-apps-cli start` (or `swa start`), which honors
+  the same config file — plain `dotnet run`/`python -m http.server` will not.
 - Post-deploy verification: health, CORS, and login smoke tests; teardown is
   **deliberately manual** (cost control) — runbook in
   [`docs/azure-deploy.md`](azure-deploy.md).

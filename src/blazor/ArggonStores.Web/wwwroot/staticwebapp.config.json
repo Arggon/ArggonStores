@@ -1,4 +1,15 @@
 {
+  "globalHeaders": {
+    "Content-Security-Policy": "default-src 'self'; base-uri 'self'; object-src 'none'; frame-ancestors 'self'; script-src 'self' 'wasm-unsafe-eval' https://sdk.mercadopago.com; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; manifest-src 'self'; form-action 'self'; connect-src 'self' https://*.azurecontainerapps.io https://api.mercadopago.com; frame-src https://*.mercadopago.com; upgrade-insecure-requests"
+  },
+  "routes": [
+    {
+      "route": "/fonts/*",
+      "headers": {
+        "Cache-Control": "public, max-age=31536000, immutable"
+      }
+    }
+  ],
   "navigationFallback": {
     "rewrite": "/index.html"
   }
