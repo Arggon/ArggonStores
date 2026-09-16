@@ -33,3 +33,6 @@ Referencias: #374 (robustez operativa del rate limiting), #375 (extraer infra de
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #9
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #118: auditoría completa — antiforgery → AntiforgeryPolicy sliding 10/60s + no-store/no-cache; refresh/logout (account y auth) → LoginPolicy 5/15min reutilizada (1 refresh/2h por sesión vs 5 permits: sin lockout de silent-refresh); OAuth callback → PublicReadPolicy. 995/995 Api.Tests con tests de 429+Retry-After y uso normal bajo el límite. Hallazgo para follow-up: POST /api/webhooks/mercadopago anónimo sin throttle (deliberado aquí: rechazar retries legítimos de MP sería peor; la defensa primaria es la firma).
