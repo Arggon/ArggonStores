@@ -9,22 +9,18 @@ created: 2026-09-16
 
 ## Purpose
 
-Define controlled database migration and seeding behavior to prevent race conditions in multi-instance deployments.
+In multi-instance deployments, unconditional startup migrations race (two replicas migrating simultaneously) and demo seed data must never leak into production. Migration and seeding are therefore independent, explicit configuration flags — off by default in committed appsettings, enabled per environment (dev: on; production ACA: injected at deploy time) — and always skipped in the Testing environment so integration tests own their schema.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/db-migration-control/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`db-migration-control` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+At startup, outside the Testing environment, the API reads `Database:AutoMigrate` and `Database:SeedData`; when either is set it opens a service scope, runs `MigrateAsync()` first and `DataSeeder.SeedAsync()` second, in that order. Committed `appsettings.json` defaults both flags to `false`; `appsettings.Development.json` sets both to `true`; the AppHost injects them at deploy time via parameters. In the Testing environment neither operation ever runs, regardless of configuration.
 
 ## Acceptance criteria
 
 ### Requirement: Configurable auto-migration
-Database migration on startup SHALL be controlled by a configuration flag, not unconditional.
+Database migration on startup SHALL be controlled by the `Database:AutoMigrate` configuration flag, not unconditional.
 
-#### Scenario: Auto-migration disabled (default)
+#### Scenario: Auto-migration disabled (committed default)
 - **WHEN** `Database:AutoMigrate` is `false`
 - **THEN** the startup process SHALL NOT call `db.Database.MigrateAsync()`
 
@@ -37,13 +33,13 @@ Database migration on startup SHALL be controlled by a configuration flag, not u
 - **THEN** `db.Database.MigrateAsync()` SHALL NOT be called regardless of `AutoMigrate`
 
 ### Requirement: Explicit seed data flag
-Data seeding SHALL be controlled by a separate configuration flag, independent of migration.
+Data seeding SHALL be controlled by the separate `Database:SeedData` configuration flag, independent of migration.
 
 #### Scenario: Seed data enabled
 - **WHEN** `Database:SeedData` is `true`
 - **THEN** the startup process SHALL call `DataSeeder.SeedAsync()`
 
-#### Scenario: Seed data disabled (default)
+#### Scenario: Seed data disabled (committed default)
 - **WHEN** `Database:SeedData` is `false`
 - **THEN** the startup process SHALL NOT call `DataSeeder.SeedAsync()`
 
@@ -51,22 +47,27 @@ Data seeding SHALL be controlled by a separate configuration flag, independent o
 - **WHEN** the environment is `Testing`
 - **THEN** `DataSeeder.SeedAsync()` SHALL NOT be called regardless of `SeedData`
 
+#### Scenario: Migration precedes seeding
+- **WHEN** both `AutoMigrate` and `SeedData` are `true`
+- **THEN** `MigrateAsync()` SHALL complete before `SeedAsync()` starts
+
 ### Requirement: Configuration defaults by environment
-The configuration SHALL provide sensible defaults per environment.
+The committed configuration SHALL default both flags to `false`, with Development enabling them and deploy-time injection supplying them for production.
 
 #### Scenario: Development defaults
-- **WHEN** the environment is `Development`
+- **WHEN** the environment is `Development` with no additional overrides
 - **THEN** `Database:AutoMigrate` SHALL default to `true`
-- **THEN** `Database:SeedData` SHALL default to `true`
+- **AND** `Database:SeedData` SHALL default to `true`
 
-#### Scenario: Production defaults
-- **WHEN** the environment is `Production`
+#### Scenario: Committed and production defaults
+- **WHEN** the environment is `Production` (or the base `appsettings.json` is inspected)
 - **THEN** `Database:AutoMigrate` SHALL default to `false`
-- **THEN** `Database:SeedData` SHALL default to `false`
+- **AND** `Database:SeedData` SHALL default to `false`
 
 ### Verification checklist
 
-- [ ] Configurable auto-migration — scenarios below stay green
-- [ ] Explicit seed data flag — scenarios below stay green
-- [ ] Configuration defaults by environment — scenarios below stay green
+- [ ] Configurable auto-migrate — toggle `Database:AutoMigrate` and assert `MigrateAsync()` runs or not; assert no migration under `Testing`
+- [ ] Explicit seed data flag — toggle `Database:SeedData` and assert `SeedAsync()` runs or not; assert no seeding under `Testing` and migration-before-seed ordering
+- [ ] Configuration defaults by environment — inspect base vs Development appsettings for `false`/`true` defaults
 
+*Migrated from `openspec/specs/db-migration-control/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16); retired OpenSpec tree archived under `backup/2026-09-16/openspec/`.*
