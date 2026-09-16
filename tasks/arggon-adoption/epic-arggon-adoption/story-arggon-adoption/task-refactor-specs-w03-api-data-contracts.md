@@ -26,3 +26,25 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Family wave of the spec-corpus contract refactor (ADR-0001, `docs/adr/0001-capability-spec-contract.md`). Specs in this wave (16):
+
+- `spec-public-endpoint-caching`
+- `spec-server-side-pagination`
+- `spec-product-search`
+- `spec-receipt-count-query`
+- `spec-rate-limiting`
+- `spec-store-isolation`
+- `spec-store-mercadopago-credentials`
+- `spec-store-settings`
+- `spec-store-price-only`
+- `spec-storefront-unknown-store-contract`
+- `spec-storefront-test-fixtures`
+- `spec-centralized-app-routes`
+- `spec-money-formatting`
+- `spec-stock-quantity-formatting`
+- `spec-order-status-localization`
+- `spec-catalog-caching`
+
+Per spec: (1) replace the Design migration-provenance boilerplate with a real `## Synopsis` (behavior in one glance, 3-6 normative sentences); (2) Purpose without placeholders — fix any TBD; (3) error/failure scenarios verified against the actual code in `src/` (grep the capability's controllers/services) — document what IS, file gaps as findings back to the coordinator, never invent SHALLs; (4) fix vague quantifiers; (5) keep Given/When/Then acceptance + per-requirement verification checklist consistent with the requirements; (6) one-requirement-one-owner: if this wave's spec restates another spec's normative statement, cross-reference instead. Gates before PR: `arggon spec validate --json` ok 0/0; `arggon spec analyze --json` with no new findings vs baseline (record before/after); `arggon validate` ok. Docs-only: no changes to src/ or tests/. One commit per spec or small groups; conventional commits; stage explicit paths.
