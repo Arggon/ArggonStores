@@ -1,6 +1,6 @@
 ---
 type: bug
-status: in_progress
+status: done
 id: bug-issue-59
 title: "issue #59: MyOrders: página queda en 'Cargando pedidos...' al navegar directo por race de restauración de sesión"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [bug, blazor]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T20:54:46.591Z"
 issue: 59
 worktree_path: /home/arggon/Projects/ArggonStores-am-bug-issue-59
 ---
