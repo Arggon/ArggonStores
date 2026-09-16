@@ -38,3 +38,6 @@ Receipt numbering is COUNT-based (`GetDailyReceiptCountAsync + 1`). Inventory ro
 
 ### 2026-09-16 @Arggon
 Origen: ola W03 (task-refactor-specs-w03-api-data-contracts, PR #92). Carrera de número de recibo misma tienda (productos distintos) pega el unique index y sube como 500 no manejado — deuda ya anotada en `SaleService.cs:172`. `spec-receipt-count-query-088` documenta el comportamiento real. Mitigar: catch → 409 con reintento de numeración, o asignación atómica (secuencia por tienda).
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #117: reintento acotado (3 intentos transaccionales, re-lectura de GetDailyReceiptCountAsync, ClearChangeTracker entre intentos vía IUnitOfWork), detección por SQLSTATE 23505 vía IDbExceptionInspector (sin matching de mensajes, per spec 092), agotamiento → ReceiptNumberConflictException → 409 en ambas rutas de venta. Tests PostgreSQL de colisión y agotamiento. 993/993 Api.Tests. Secuencia por tienda queda anotada como opción de largo plazo. Deuda relacionada reportada: CreateSaleFromOrderAsync asigna recibo no transaccional (fuera de alcance).
