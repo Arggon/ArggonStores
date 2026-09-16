@@ -1,13 +1,17 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-issue-82
 title: "issue #82: API: clamp superior de page/pageSize en paginación (overflow en Skip) y rate limit para storefront products"
+assignee: Arggon
+branch: fix/bug-issue-82
 parent: story-imported-issues
 labels: [bug, api, security]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T20:54:47.368Z"
 issue: 82
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-issue-82
 ---
 Follow-up de #268 (PR #307), hallazgo de code review de seguridad (Medium).
 
