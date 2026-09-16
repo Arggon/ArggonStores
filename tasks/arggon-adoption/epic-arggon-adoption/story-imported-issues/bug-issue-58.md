@@ -10,7 +10,6 @@ labels: [bug, api]
 created: "2026-09-16"
 updated: "2026-09-16"
 issue: 58
-worktree_path: /home/arggon/Projects/ArggonStores-am-bug-issue-58
 ---
 ### Problema
 Detectado en el smoke manual de #278. Checkout de invitado en la tienda principal muestra "No se pudo guardar el carrito": `400` en `POST /api/storefront/carts?subdomain=principal` (persistencia de carrito invitado) y un `404` posterior al eliminar el carrito. El checkout igualmente se completa, pero la persistencia/limpieza del carrito invitado falla.

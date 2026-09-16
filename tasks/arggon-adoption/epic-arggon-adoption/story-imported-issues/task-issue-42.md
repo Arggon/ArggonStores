@@ -10,7 +10,6 @@ labels: [security]
 created: "2026-09-16"
 updated: "2026-09-16"
 issue: 42
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-42
 ---
 Follow-up from the #287 code review (security).
 
