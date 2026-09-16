@@ -25,3 +25,16 @@ Detectado en el smoke manual de #278. La API expone `POST /api/account/register`
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #57
+
+---
+
+## Acceptance
+
+- [x] `/account/register` existe (`Pages/Account/AccountRegister.razor`, `PublicLayout`, sin `CustomerAuthGate` — accesible a invitados); visitante autenticado que se registra es llevado a su perfil.
+- [x] Formulario: nombre completo, email, teléfono (opcional), contraseña + confirmación, con etiquetas visibles (patrón label-wrapper PR #336 / task-issue-63).
+- [x] Validación cliente espejo de la API (`CustomerAccountService`): nombre requerido, formato email, contraseña ≥8 con letra y dígito, confirmación coincide.
+- [x] `ICustomerAccountClient.RegisterAsync` / `CustomerAccountClient` añadidos, reutilizando el pipeline antiforgery existente (`CustomerHttpService`); errores del servidor (email duplicado, contraseña débil) se muestran con el mensaje del API.
+- [x] Registro exitoso hace auto sign-in (`CustomerSession.ApplySignIn`) y navega a `account/profile` (contrato: API ya fija la cookie de refresh y devuelve `CustomerAuthResponse{AccessToken, Customer}`).
+- [x] Enlace "¿No tienes cuenta? Regístrate" en el panel de `CustomerAuthGate`.
+- [x] 7 tests bUnit nuevos (`AccountRegisterPageTest`): etiquetas visibles, validaciones cliente, error de servidor renderizado, submit deshabilitado mientras carga, éxito llama RegisterAsync + ApplySignIn + navega a perfil. Suite completa `dotnet test tests/ArggonStores.Web.Tests`: 912 passed, 0 failed.
+- [x] `dotnet build` raíz verde; `arggon validate --json` ok.
