@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-47
 title: "issue #47: API: limitar número de líneas por request en CartService.UpsertCartAsync"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T23:41:18.562Z"
 issue: 47
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-47
 ---
