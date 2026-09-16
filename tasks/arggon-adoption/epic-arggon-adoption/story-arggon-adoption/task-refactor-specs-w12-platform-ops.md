@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-refactor-specs-w12-platform-ops
 title: "Refactor specs w12: platform ops"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T19:19:49.886Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w12-platform-ops
 ---
 <!--
