@@ -9,15 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-Unit tests for the three core Blazor services: BarcodeScanService, CartState, and KeyboardShortcutService. Each service is tested with mocked JS interop and external dependencies to verify lifecycle, event handling, and state management.
+The POS's input pipeline — barcode scanner, cart state, keyboard shortcuts — lives in Blazor services that wrap JS interop. If these regress, cashiers cannot scan, totals go wrong, or shortcuts die, and only slow browser tests would notice. This spec scopes the unit-test layer for the three core Blazor services (`BarcodeScanService`, `CartState`, `KeyboardShortcutService`) in `tests/ArggonStores.Web.Tests/Services/`: every behavior is exercised with mocked `IJSRuntime`/JS-module mocks so lifecycle idempotency, validation, events, and state math are verified without a browser. API-side Application service unit tests are owned by `spec_id` application-service-unit-tests-007; determinism rules for the shared static LocalStorage cache these tests touch are owned by `spec_id` test-suite-determinism-129.
 
-## Design
+*Provenance: migrated from `openspec/specs/service-unit-tests/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16).*
 
-Migrated verbatim from `openspec/specs/service-unit-tests/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`service-unit-tests` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+## Synopsis
+
+`BarcodeScanService` and `KeyboardShortcutService` SHALL manage their JS-module lifecycle idempotently (start/stop/dispose each no-op when already in that state) and SHALL surface scan or shortcut events only for valid input (barcodes of at least 3 non-empty characters; each JS callback firing exactly its own event). `CartState` SHALL load persisted carts from localStorage at initialization (tolerating invalid JSON by starting empty), merge duplicate unit items on add, keep weight items as separate lines, adjust selection on remove, recalculate line totals on every quantity change, and expose subtotal/tax/total rounded to 2 decimals. JS interop failures during start/stop/dispose SHALL be handled without crashing the service — silently for `BarcodeScanService`, logged as warnings for `KeyboardShortcutService`.
 
 ## Acceptance criteria
 
