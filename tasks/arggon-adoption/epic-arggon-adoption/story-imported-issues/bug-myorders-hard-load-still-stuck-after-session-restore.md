@@ -1,12 +1,16 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-myorders-hard-load-still-stuck-after-session-restore
 title: MyOrders hard load still stuck after session restore
+assignee: Arggon
+branch: fix/bug-myorders-hard-load-still-stuck-after-session-restore
 parent: story-imported-issues
 labels: [blazor, reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T22:16:11.164Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-myorders-hard-load-still-stuck-after-session-restore
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/bug-myorders-hard-load-still-stuck-after-session-restore.md
