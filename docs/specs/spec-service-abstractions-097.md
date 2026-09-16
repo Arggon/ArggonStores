@@ -11,13 +11,9 @@ created: 2026-09-16
 
 Define service interface contracts in the Application layer to enable dependency inversion — controllers depend on abstractions rather than concrete implementations, supporting unit testing through mocking and decoupling HTTP concerns from business logic.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/service-abstractions/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`service-abstractions` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Every Application service (`SaleService`, `ProductService`, `OrderService`, `CategoryService`, `CartService`, `StoreService`, `StoreProductService`, `StoreInventoryService`, `StoreProductPriceService`, `StorefrontProductService`, `MarketplaceSearchService`, `DashboardService`, `PaymentService`, `AuthService`) has an interface in `Application/Abstractions/` that controllers inject instead of concrete classes, with DI mapping each interface to a scoped implementation. `AuthService` lives in the Application layer (`Application/Auth/`) and no controller injects `PosDbContext` directly. Service interfaces declare `CancellationToken` on every async method (propagated to repository and I/O calls), and list-returning methods accept `page`/`pageSize` and return `PaginatedResponse<T>`. An authentication failure surfaces as a `null` result from the service and an HTTP 401 from the controller, not an exception.
 
 ## Acceptance criteria
 
@@ -41,12 +37,17 @@ All API controllers SHALL inject service interfaces rather than concrete service
 - **THEN** each interface SHALL be registered with its concrete implementation as a scoped service: `services.AddScoped<ISaleService, SaleService>()`
 
 ### Requirement: AuthService moved to Application layer
-The `AuthService` SHALL be relocated from `Api/Services/` to `Application/Services/` and SHALL implement `IAuthService` defined in `Application/Abstractions/`.
+The `AuthService` SHALL be relocated from `Api/Services/` to the Application layer and SHALL implement `IAuthService` defined in `Application/Abstractions/`.
 
 #### Scenario: AuthService lives in Application
 - **WHEN** building the project
-- **THEN** `AuthService` SHALL be located in `ArggonStores.Application.Services`
+- **THEN** `AuthService` SHALL be located in the `ArggonStores.Application` assembly (`Application/Auth/AuthService.cs`)
 - **AND** `Api/Services/AuthService.cs` SHALL no longer exist
+
+#### Scenario: Invalid credentials are not an exception
+- **WHEN** a login is attempted with an unknown username, an inactive user, or a wrong password
+- **THEN** `AuthService` SHALL return `null` rather than throwing
+- **AND** the controller SHALL respond with HTTP 401 Unauthorized
 
 ### Requirement: No PosDbContext in any controller
 After this change, no API controller SHALL inject `PosDbContext` directly. All data access SHALL be through service and repository interfaces.
@@ -72,10 +73,10 @@ Every service method that returns a list SHALL accept `page` and `pageSize` para
 
 ### Verification checklist
 
-- [ ] Service interfaces in Application/Abstractions — scenarios below stay green
-- [ ] Controllers inject service interfaces instead of concrete classes — scenarios below stay green
-- [ ] AuthService moved to Application layer — scenarios below stay green
-- [ ] No PosDbContext in any controller — scenarios below stay green
-- [ ] Service methods accept CancellationToken — scenarios below stay green
-- [ ] Service methods accept pagination parameters — scenarios below stay green
+- [ ] Service interfaces in Application/Abstractions — every interface listed in the requirement exists in `Application/Abstractions/` and is implemented by its concrete service
+- [ ] Controllers inject service interfaces instead of concrete classes — no controller constructor parameter names a concrete `*Service` class; DI registrations map interface → scoped implementation
+- [ ] AuthService moved to Application layer — `src/api/ArggonStores.Application/Auth/AuthService.cs` exists; `Api/Services/AuthService.cs` does not; bad credentials return HTTP 401 without an exception
+- [ ] No PosDbContext in any controller — no controller in `ArggonStores.Api.Controllers` has a `PosDbContext` constructor parameter
+- [ ] Service methods accept CancellationToken — every async method on the interfaces declares a `CancellationToken` and the implementations propagate it
+- [ ] Service methods accept pagination parameters — list methods take `page`/`pageSize` and return `PaginatedResponse<T>`
 

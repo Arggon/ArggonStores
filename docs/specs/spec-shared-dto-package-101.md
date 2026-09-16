@@ -13,13 +13,9 @@ Create a shared class library project (`ArggonStores.Shared`) containing canonic
 
 _Absorbs `api-dto-consolidation-002` (API DTO consolidation) and `blazor-dto-migration-014` (Blazor DTO migration), consolidated 2026-09-16._
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/shared-dto-package/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`shared-dto-package` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+`src/shared/ArggonStores.Shared/` is a dependency-free `net10.0` class library whose `record` DTOs (Guid identifiers, `DateTime`/`DateTimeOffset` fields) are the single canonical definition consumed by both the API (Application layer) and Blazor; neither side keeps its own copy of a shared type, and the inverted API → Blazor project reference is gone. DTOs are organized into domain-area directories (Account, Auth, Cart, CashShift, Inventory, Payment, Products, Sales, Store), and single-side types stay local: Blazor keeps its client-only models in `Models/Common.cs`, and API-only requests (e.g., marketplace `SearchRequest`) stay in the Application layer. Deserialization binds API responses directly onto Shared types, so a Guid `id` on the wire becomes a `Guid` property on the client. A type removed or renamed in Shared breaks both consumers at compile time, so drift between the two sides fails the build rather than surfacing at runtime.
 
 ## Acceptance criteria
 
@@ -50,23 +46,24 @@ All shared DTOs SHALL use `record` types with `Guid` for entity identifiers and 
 
 ### Requirement: DTOs organized by domain area
 
-The shared project SHALL organize DTOs into category files matching the proposal's domain areas: Auth, Product, Sale, Store, Dashboard, Ecommerce, MercadoPago.
+The shared project SHALL organize DTOs into directories matching the domain areas: Account, Auth, Cart, CashShift, Inventory, Payment, Products, Sales, Store.
 
-#### Scenario: Files map to domain areas
-- **WHEN** listing files under `src/shared/ArggonStores.Shared/`
-- **THEN** files SHALL include `Auth.cs`, `Product.cs`, `Sale.cs`, `Store.cs`, `Dashboard.cs`, `Ecommerce.cs`, `MercadoPago.cs`
+#### Scenario: Directories map to domain areas
+- **WHEN** listing directories under `src/shared/ArggonStores.Shared/`
+- **THEN** they SHALL include `Account/`, `Auth/`, `Cart/`, `CashShift/`, `Inventory/`, `Payment/`, `Products/`, `Sales/`, and `Store/`
+- **AND** each domain's DTO file (e.g., `Auth/Auth.cs`, `Products/Product.cs`, `Sales/Dashboard.cs`, `Payment/MercadoPago.cs`) lives inside its area
 
 ### Requirement: Blazor-specific and API-only types stay local
 
 Types that are only used by one side SHALL NOT be moved to Shared.
 
-#### Scenario: ApiResponse stays in Blazor
-- **WHEN** searching for `ApiResponse<T>` in Shared
-- **THEN** it SHALL NOT exist there
+#### Scenario: Client-only models stay in Blazor
+- **WHEN** searching Shared for Blazor client-only types (`ApiException`, `ProblemDetails` binding helpers, `StockVersionResponse`)
+- **THEN** they SHALL NOT exist there — they remain in `ArggonStores.Web/Models/`
 
 #### Scenario: SearchRequest stays in API
 - **WHEN** searching for `SearchRequest` in Shared
-- **THEN** it SHALL NOT exist there
+- **THEN** it SHALL NOT exist there — the API-only marketplace request types remain in the Application layer (`Application/Marketplace/SearchDtos.cs`)
 
 ### Requirement: API consumer — API references Shared project
 
@@ -129,12 +126,12 @@ Controller action parameters and return types in `ArggonStores.Api.Controllers` 
 
 ### Requirement: Blazor consumer — Blazor Models/ duplicates are removed
 
-All DTO types that now live in Shared SHALL be removed from `ArggonStores.Web/Models/`. The remaining types (`CartItem`, `ApiResponse<T>`, `ApiException`, `PaymentSubmitResult`, `StoreCartLine`) SHALL stay. The removed `ApiError` type SHALL NOT be referenced by this capability.
+All DTO types that now live in Shared SHALL be removed from `ArggonStores.Web/Models/`. Only the client-only types with no Shared counterpart SHALL remain there (`Common.cs`: `ApiException`, `ProblemDetails`, `StockVersionResponse`); types the API also returns (including `CartItem`) SHALL come from Shared.
 
 #### Scenario: Duplicate DTOs removed from Models/
 - **WHEN** listing files in `ArggonStores.Web/Models/`
-- **THEN** files SHALL only contain: `Cart.cs`, `CashShift.cs`, `Common.cs`, `PaymentResult.cs`, `StorefrontModels.cs` (types not shared)
-- **AND** no file named after a Shared DTO (e.g., `Auth.cs`, `Product.cs`, `Sale.cs`, `Store.cs`, `Dashboard.cs`, `Inventory.cs`) SHALL exist in `Models/`
+- **THEN** only `Common.cs` (client-only types) SHALL remain
+- **AND** no file named after a Shared DTO area (e.g., `Auth.cs`, `Product.cs`, `Sale.cs`, `Store.cs`, `Dashboard.cs`, `Inventory.cs`, `Cart.cs`) SHALL exist in `Models/`
 
 #### Scenario: Blazor builds with Shared types
 - **WHEN** `dotnet build` runs on `ArggonStores.Web.csproj`
@@ -168,17 +165,17 @@ The `ApiClient` SHALL deserialize API responses directly into Shared DTO types (
 
 ### Verification checklist
 
-- [ ] Shared class library exists at src/shared/ArggonStores.Shared/ — scenarios below stay green
-- [ ] DTOs use record types with Guid IDs — scenarios below stay green
-- [ ] DTOs organized by domain area — scenarios below stay green
-- [ ] Blazor-specific and API-only types stay local — scenarios below stay green
-- [ ] API consumer — API references Shared project — scenarios below stay green
-- [ ] API consumer — Duplicate DTOs removed from Application/DTOs/ — scenarios below stay green
-- [ ] API consumer — Inverted API → Blazor reference removed — scenarios below stay green
-- [ ] API consumer — Services in Application use Shared DTOs — scenarios below stay green
-- [ ] API consumer — API controllers use Shared DTOs — scenarios below stay green
-- [ ] Blazor consumer — Blazor references Shared project — scenarios below stay green
-- [ ] Blazor consumer — Blazor Models/ duplicates are removed — scenarios below stay green
-- [ ] Blazor consumer — Blazor uses Guid IDs consistently — scenarios below stay green
-- [ ] Blazor consumer — Blazor receives Shared types from API — scenarios below stay green
+- [ ] Shared class library exists at src/shared/ArggonStores.Shared/ — `ArggonStores.Shared.csproj` targets `net10.0` with zero `<PackageReference>` and builds clean
+- [ ] DTOs use record types with Guid IDs — `ProductDto.Id` is `Guid`, `CreatedAt`/`UpdatedAt` are `DateTime`, `LoginResponse.User.Id` is `Guid`
+- [ ] DTOs organized by domain area — `Account/`…`Store/` directories exist and contain the domain DTO files
+- [ ] Blazor-specific and API-only types stay local — client-only types live in `Web/Models/`, `SearchRequest` lives in `Application/Marketplace/`; neither exists in Shared
+- [ ] API consumer — API references Shared project — `ArggonStores.Application.csproj` contains the Shared `ProjectReference`
+- [ ] API consumer — Duplicate DTOs removed from Application/DTOs/ — `Application/DTOs/` holds no type that duplicates Shared; the build resolves Shared types
+- [ ] API consumer — Inverted API → Blazor reference removed — `ArggonStores.Api.csproj` references no Blazor project
+- [ ] API consumer — Services in Application use Shared DTOs — `StoreService` signatures reference `ArggonStores.Shared.StoreDto`
+- [ ] API consumer — API controllers use Shared DTOs — `AuthController.Login` binds `LoginRequest` from `ArggonStores.Shared`
+- [ ] Blazor consumer — Blazor references Shared project — `ArggonStores.Web.csproj` contains the Shared `ProjectReference`
+- [ ] Blazor consumer — Blazor Models/ duplicates are removed — `Models/` contains only `Common.cs`; no Shared-named DTO files remain
+- [ ] Blazor consumer — Blazor uses Guid IDs consistently — `CartState`/`ProductSearch` use `Guid` product ids with Guid equality
+- [ ] Blazor consumer — Blazor receives Shared types from API — `ApiClient` deserializes `ProductDto` (Guid `Id`) and serializes `LoginRequest` with a Guid user id
 
