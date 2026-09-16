@@ -92,6 +92,8 @@ input[type="number"] {
   --color-chrome-dark-hover: #1e293b;
   --color-chrome-light: #f8fafc;
   --color-on-dark: #ffffff;
+  /* WCAG AA secondary text on dark chrome: ≥4.5:1 on both chrome-dark (6.96:1) and chrome-dark-hover (5.71:1) */
+  --color-on-dark-muted: #94a3b8;
   --font-family-headline: 'Manrope', sans-serif;
   --font-family-body: 'Inter', sans-serif;
   --font-family-label: 'Inter', sans-serif;

@@ -100,4 +100,18 @@ public class PendingOrdersSidebarTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains(expected, cut.Markup));
     }
+
+    [Fact]
+    public void SecondaryText_UsesAaMutedToken_NotLowOpacityWhite()
+    {
+        // WCAG 2.1 AA regression (bug-issue-52): text-white/40 fails 4.5:1 on
+        // chrome-dark/chrome-dark-hover; informational metadata must use text-on-dark-muted.
+        var cut = Render<PendingOrdersSidebar>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
+
+        Assert.NotEmpty(cut.FindAll(".text-on-dark-muted"));
+        Assert.DoesNotContain("text-white/30", cut.Markup);
+        Assert.DoesNotContain("text-white/40", cut.Markup);
+    }
 }

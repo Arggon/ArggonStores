@@ -73,7 +73,7 @@
                             <span class="text-lg font-extrabold text-white tracking-tight font-headline">ArggonStores</span>
                         </a>
                     }
-                    <p class="text-sm text-white/40 leading-relaxed max-w-xs">Tu mercado, en un solo lugar.</p>
+                    <p class="text-sm text-on-dark-muted leading-relaxed max-w-xs">Tu mercado, en un solo lugar.</p>
                 </div>
 
                 <div>
@@ -81,19 +81,19 @@
                     <ul class="space-y-2.5">
                         @if (FeatureFlags.IsMarketplaceEnabled)
                         {
-                            <li><a href="/marketplace" class="text-sm text-white/40 hover:text-white/80 transition-colors">Marketplace</a></li>
+                            <li><a href="/marketplace" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Marketplace</a></li>
                             @if (!_isStoresPage)
                             {
-                                <li><a href="/marketplace/stores" class="text-sm text-white/40 hover:text-white/80 transition-colors">Tiendas</a></li>
+                                <li><a href="/marketplace/stores" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Tiendas</a></li>
                             }
                         }
-                        <li><a href="/login" class="text-sm text-white/40 hover:text-white/80 transition-colors">Iniciar Sesión</a></li>
+                        <li><a href="/login" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Iniciar Sesión</a></li>
                     </ul>
                 </div>
             </div>
 
             <div class="mt-14 pt-6 border-t border-white/8">
-                <p class="text-xs text-white/30">&copy; @(DateTime.UtcNow.Year) ArggonStores</p>
+                <p class="text-xs text-on-dark-muted">&copy; @(DateTime.UtcNow.Year) ArggonStores</p>
             </div>
         </div>
     </footer>

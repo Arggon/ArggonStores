@@ -42,6 +42,9 @@ Maintain a minimum clear space equal to the wheel radius (≈ 25% of logo height
 | `on-primary-container` | `#ffffff` | Text on primary-container |
 | `secondary` | `#b6171e` | Destructive actions only (Clear Cart, Cancel) |
 | `on-dark` | `#ffffff` | Text on dark surfaces (sidebar, header) |
+| `on-dark-muted` | `#94a3b8` | Secondary/informational text on dark chrome (copyrights, taglines, metadata, footer links) |
+
+**Contrast rule (WCAG 2.1 AA, refs `bug-issue-52`):** informational text on `chrome-dark` / `chrome-dark-hover` MUST use `on-dark` or `on-dark-muted` — never low-opacity white utilities (`text-white/30`, `text-white/40`). Measured ratios: `white/30` ≈ 2.7:1 and `white/40` ≈ 3.6–3.8:1 (both fail the 4.5:1 AA minimum for normal text); `on-dark-muted` (`#94a3b8`) yields 6.96:1 on `chrome-dark` and 5.71:1 on `chrome-dark-hover`. Incidental/decorative text and disabled controls are exempt (WCAG 1.4.3 exceptions).
 
 ### Surface Tokens
 
