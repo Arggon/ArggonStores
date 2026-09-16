@@ -1,6 +1,6 @@
 ---
 type: bug
-status: in_progress
+status: done
 id: bug-receipt-collision-race-surfaces-as-unhandled-500
 title: Receipt collision race surfaces as unhandled 500
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: []
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T22:16:45.125Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-bug-receipt-collision-race-surfaces-as-unhandled-500
 ---
 <!--
