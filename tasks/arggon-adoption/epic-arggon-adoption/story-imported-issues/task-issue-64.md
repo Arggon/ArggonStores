@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-64
 title: "issue #64: Higiene de tokens de pedido en localStorage (order_token_*) nunca se eliminan"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, priority-low, reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T23:41:17.371Z"
 issue: 64
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-64
 ---
