@@ -9,46 +9,50 @@ created: 2026-09-16
 
 ## Purpose
 
-# API Exception
+The Blazor API client needs a single exception type that carries everything a caller needs to react to a failed HTTP response — the status code, the raw body, and the parsed RFC 7807 ProblemDetails when the server sent one — so error handling branches on structured data instead of string matching. This spec owns that exception contract (`ApiException` in `src/blazor/ArggonStores.Web/Models/Common.cs`); the HTTP status-code branching built on top of it is owned by `result-error-handling-092`.
 
-Defines the `ApiException` type, which preserves the server's `StatusCode`, `ResponseBody`, and `ProblemDetails` (RFC 7807) and replaces the removed `ApiError` type.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/api-exception/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`api-exception` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+`ApiClient` throws `ApiException` for any non-success API response, carrying the HTTP status code, the raw response body, and the `Retry-After` header value when present. `ApiException.TryGetProblemDetails()` parses the body as an RFC 7807 ProblemDetails when it contains `type`, `title`, or `detail`, and returns `false` for empty, malformed, or non-ProblemDetails bodies. The exception message resolves to the first available of ProblemDetails `detail`, `title`, the JSON `error` field, the body truncated at 300 characters, the caller-supplied fallback, or `"An error occurred"`. `ApiException` derives from `Exception`, so generic catch blocks keep working, and the retired `ApiError` type no longer exists.
 
 ## Acceptance criteria
 
-### Requirement: ApiException preserves StatusCode
-`ApiException` SHALL expose the HTTP status code that caused the exception.
+### Requirement: ApiException preserves the failure's structured data
+`ApiException` SHALL expose the HTTP status code that caused the exception, the raw response body, and the `Retry-After` header value when the server sent one.
 
-#### Scenario: ApiException created with status code
-- **WHEN** an `ApiException` is thrown from `ApiClient`
-- **THEN** `ApiException.StatusCode` SHALL equal the HTTP status code of the response
-
-#### Scenario: ApiException preserves ResponseBody
-- **WHEN** the HTTP response has a body
-- **THEN** `ApiException.ResponseBody` SHALL contain the raw JSON string of the response body
+#### Scenario: ApiException created from a non-success response
+- **WHEN** `ApiClient` receives a non-success HTTP response
+- **THEN** the thrown `ApiException.StatusCode` SHALL equal the HTTP status code of the response
+- **AND** `ApiException.ResponseBody` SHALL contain the raw body string
+- **AND** `ApiException.RetryAfter` SHALL carry the `Retry-After` header when present
 
 #### Scenario: ApiException with ProblemDetails
-- **WHEN** the response body contains a JSON object with `type`, `title`, `status`, `detail`, or `errors` fields (RFC 7807)
+- **WHEN** the response body contains a JSON object with a `type`, `title`, or `detail` field (RFC 7807)
 - **THEN** `ApiException.TryGetProblemDetails()` SHALL return the parsed `ProblemDetails`
-- **AND** `ApiException.Message` SHALL default to `ProblemDetails.Detail` if present, otherwise fall back to `ProblemDetails.Title` or the `ReasonPhrase`
+- **AND** ProblemDetails extension members (e.g. `code`, `productId`, `availableQuantity`) SHALL be available through the `Extensions` dictionary
 
-### Requirement: ApiException replaces ApiError
-The existing `ApiError` class SHALL be removed and replaced by `ApiException`.
+### Requirement: ApiException message resolution is deterministic
+`ApiException.Message` SHALL resolve to the first available value of: ProblemDetails `detail`, ProblemDetails `title`, the JSON `error` field, the response body truncated to 300 characters (plus an ellipsis), the caller-supplied fallback message, or `"An error occurred"`.
 
-#### Scenario: ApiError is removed
-- **WHEN** the codebase is searched for `class ApiError`
-- **THEN** it SHALL NOT exist
-- **AND** all references to `ApiError` SHALL be updated to `ApiException`
+#### Scenario: Message falls back through the chain
+- **WHEN** the response body has no parseable `detail`, `title`, or `error` string
+- **THEN** the message SHALL be the body itself if it is at most 300 characters, or its first 300 characters plus an ellipsis
 
-### Requirement: ApiException supports implicit conversion for backward compat
-`ApiException` SHALL be assignable to `Exception` (inherits from it naturally).
+### Requirement: Malformed bodies degrade gracefully
+A response body that is empty, is not valid JSON, or is JSON without ProblemDetails members SHALL NOT throw from the exception constructor or from `TryGetProblemDetails()`.
+
+#### Scenario: Non-JSON body
+- **WHEN** the response body is not valid JSON
+- **THEN** `TryGetProblemDetails()` SHALL return `false` with a null `ProblemDetails`
+- **AND** `Message` SHALL be the caller-supplied fallback or `"An error occurred"`
+
+#### Scenario: Empty body
+- **WHEN** the response has no body
+- **THEN** `TryGetProblemDetails()` SHALL return `false`
+- **AND** `Message` SHALL be the caller-supplied fallback (the HTTP reason phrase) or `"An error occurred"`
+
+### Requirement: ApiException replaces ApiError and remains an Exception
+The retired `ApiError` class SHALL NOT exist, and `ApiException` SHALL be catchable as `Exception`.
 
 #### Scenario: Generic catch blocks still work
 - **WHEN** code uses `catch (Exception)` after calling `ApiClient`
@@ -56,7 +60,9 @@ The existing `ApiError` class SHALL be removed and replaced by `ApiException`.
 
 ### Verification checklist
 
-- [ ] ApiException preserves StatusCode — scenarios below stay green
-- [ ] ApiException replaces ApiError — scenarios below stay green
-- [ ] ApiException supports implicit conversion for backward compat — scenarios below stay green
+- [ ] ApiException preserves the failure's structured data — throw on a non-success response; assert StatusCode, ResponseBody, RetryAfter, and ProblemDetails parsing including extensions
+- [ ] ApiException message resolution is deterministic — assert the detail → title → error → truncated body → fallback → default chain
+- [ ] Malformed bodies degrade gracefully — feed empty and non-JSON bodies; no throw, `TryGetProblemDetails()` returns false
+- [ ] ApiException replaces ApiError and remains an Exception — no `class ApiError` in the codebase; catch-as-`Exception` succeeds
 
+*Migrated from `openspec/specs/api-exception/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16); retired OpenSpec tree archived under `backup/2026-09-16/openspec/`.*
