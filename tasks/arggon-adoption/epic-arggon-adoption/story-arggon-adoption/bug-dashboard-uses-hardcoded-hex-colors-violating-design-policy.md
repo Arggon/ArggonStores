@@ -1,6 +1,6 @@
 ---
 type: bug
-status: in_progress
+status: done
 id: bug-dashboard-uses-hardcoded-hex-colors-violating-design-policy
 title: Dashboard uses hardcoded hex colors violating design policy
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [ux]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T23:41:19.418Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-bug-dashboard-uses-hardcoded-hex-colors-violating-design-policy
 ---
 <!--
