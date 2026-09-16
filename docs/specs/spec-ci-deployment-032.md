@@ -9,29 +9,23 @@ created: 2026-09-16
 
 ## Purpose
 
-# CI Deployment
+Merging to `master` must produce a verified production deployment without manual infrastructure steps or long-lived credentials. Scope: the `deploy` job in `.github/workflows/ci.yml` — when it runs, how it authenticates, where production values come from, how the WASM storefront is published, and how the deployment is verified and protected. Invariants: deploys are serialized and approval-gated, parameters are resolved fresh from the environment on every run, and a failed API deployment never publishes the storefront.
 
-Requirements for deploying the stack to Azure from CI: when deployments run, how they authenticate, where production values come from, how the WASM storefront is published, and how deployments are verified and protected.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/ci-deployment/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`ci-deployment` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The CI workflow's `deploy` job runs only on pushes (and manual dispatches) to `master`, after the `ci` job (build, tests with retry, coverage gate, format check) succeeds, gated by the `production` GitHub environment; a new push waits for an in-flight deployment instead of cancelling it (`cancel-in-progress: false`). The job authenticates to Azure via OIDC workload identity federation (`azure/login` with `id-token: write`), resolves `pos-origin` from the live Static Web Apps resource, and runs `aspire deploy --non-interactive` with all `Azure__*` and `Parameters__*` values from GitHub secrets and variables — a missing value fails the deployment instead of prompting. After deploying, the job runs the `db-scripts` ACA job, verifies `/health/ready` and `/health/live` over HTTPS, checks a CORS preflight from the SWA origin (204 with an `access-control-allow-origin` header), provisions the admin account through `/api/stores/register` (idempotently treating "already exists" as success), and smoke-tests login. Only after the API deployment and verification succeed does the job publish the WASM POS to Static Web Apps and verify the storefront over HTTPS (fresh `appsettings.Production.json`, Blazor framework files, `/login`).
 
 ## Acceptance criteria
 
 ### Requirement: Production deploy job
 
-The CI pipeline SHALL include a deploy job that deploys the stack to Azure, running only after the build, test, and format checks pass, and gated by the `production` environment.
+The CI pipeline SHALL include a deploy job that deploys the stack to Azure, running only after the `ci` job (build, test, coverage gate, format check) succeeds, and gated by the `production` environment.
 
 #### Scenario: Deploy runs on merge to master
 
 - **GIVEN** a push to `master` with passing CI checks
 - **WHEN** the workflow runs
-- **THEN** the deploy job starts after the build, test, and format job succeeds
+- **THEN** the deploy job starts after the `ci` job succeeds
 - **AND** the deploy job requires approval from the `production` environment
 
 #### Scenario: No deploy on pull requests
@@ -52,7 +46,7 @@ The deploy job SHALL authenticate to Azure using OpenID Connect workload identit
 
 #### Scenario: CI authenticates to Azure
 
-- **GIVEN** the deploy job has the OIDC token permission
+- **GIVEN** the deploy job has the OIDC token permission (`id-token: write`)
 - **WHEN** `azure/login` runs
 - **THEN** the workflow exchanges its GitHub identity for Azure credentials
 - **AND** the identity is scoped to the `production` environment
@@ -67,7 +61,7 @@ The production deploy job SHALL publish the WASM POS to Azure Static Web Apps af
 - **GIVEN** a push to `master` with passing CI checks and the deploy job approved
 - **WHEN** the API deployment and verification succeed
 - **THEN** the WASM POS is published to the SWA production environment
-- **AND** the job verifies the storefront over HTTPS
+- **AND** the job verifies the storefront over HTTPS (fresh `appsettings.Production.json` with the deployed API base URL, `blazor.webassembly.js`, and `/login` reachable)
 
 #### Scenario: No publish without API success
 
@@ -83,7 +77,7 @@ The `pos-origin` parameter SHALL be resolved from the live Static Web Apps resou
 #### Scenario: Origin follows the resource
 
 - **WHEN** the deploy job runs
-- **THEN** `pos-origin` is derived from the SWA resource's default hostname
+- **THEN** `pos-origin` is derived from the SWA resource's default hostname (`az staticwebapp show ... --query defaultHostname`)
 - **AND** the API CORS allows that origin
 
 #### Scenario: No POS_ORIGIN secret
@@ -108,7 +102,7 @@ The deploy SHALL resolve all Azure settings and AppHost parameters from GitHub s
 #### Scenario: Missing values fail the deployment
 
 - **GIVEN** a required parameter or Azure setting is not supplied
-- **WHEN** the deploy runs in non-interactive mode
+- **WHEN** `aspire deploy --non-interactive` runs
 - **THEN** the deployment fails with a clear error instead of prompting
 
 ### Requirement: Admin account provisioning
@@ -117,27 +111,33 @@ After deployment, the CI SHALL provision the production admin account through th
 
 #### Scenario: Account created after deploy
 
-- **WHEN** the workflow calls the store registration endpoint with owner credentials from secrets
-- **THEN** a store is registered with a manager user for those credentials
-- **AND** the credentials can log in through the authentication endpoint
+- **WHEN** the workflow calls `/api/stores/register` with owner credentials from secrets
+- **THEN** a store is registered with a manager user for those credentials (HTTP 201)
+- **AND** the credentials can log in through `/api/auth/login`
 
 #### Scenario: Redeploy is idempotent
 
 - **GIVEN** the store and user already exist from a previous deployment
 - **WHEN** the registration step runs again
-- **THEN** the already-exists response is treated as success
+- **THEN** the `400` "already exists" response is treated as success
+
+#### Scenario: Registration failure fails the job
+
+- **GIVEN** the registration endpoint returns any status other than `201` or `400` with "already exists"
+- **WHEN** the provisioning step runs
+- **THEN** the step logs the response body and fails the deploy job
 
 ### Requirement: Post-deploy verification
 
-The deploy job SHALL verify the deployment before reporting success: the API health endpoint, a CORS preflight from the Static Web Apps origin, and a login with the provisioned credentials.
+The deploy job SHALL verify the deployment before reporting success: the API readiness and liveness endpoints, a CORS preflight from the Static Web Apps origin, and a login with the provisioned credentials.
 
 #### Scenario: Deployed API is verified
 
 - **GIVEN** the deployment has completed
 - **WHEN** the verification steps run
-- **THEN** the API health endpoint returns healthy
-- **AND** a CORS preflight from the SWA origin is allowed
-- **AND** a login with the provisioned credentials returns a token
+- **THEN** `GET /health/ready` and `GET /health/live` return success over HTTPS
+- **AND** a CORS preflight from the SWA origin returns `204` with an `access-control-allow-origin` header
+- **AND** a login with the provisioned credentials returns a token (`accessToken` present in the response)
 
 ### Requirement: Accidental deploy prevention
 
@@ -148,7 +148,7 @@ Deployments SHALL be serialized and SHALL require approval; a new push SHALL NOT
 - **GIVEN** a deployment is in progress
 - **WHEN** another push to `master` occurs
 - **THEN** the new deployment waits for the in-flight one
-- **AND** the in-flight deployment is not cancelled
+- **AND** the in-flight deployment is not cancelled (`cancel-in-progress: false` on the deploy concurrency group)
 
 #### Scenario: Approval gate
 
@@ -158,12 +158,13 @@ Deployments SHALL be serialized and SHALL require approval; a new push SHALL NOT
 
 ### Verification checklist
 
-- [ ] Production deploy job — scenarios below stay green
-- [ ] OIDC authentication — scenarios below stay green
-- [ ] Storefront publish stage — scenarios below stay green
-- [ ] CORS origin resolved from the Static Web Apps resource — scenarios below stay green
-- [ ] Production values from GitHub secrets and variables — scenarios below stay green
-- [ ] Admin account provisioning — scenarios below stay green
-- [ ] Post-deploy verification — scenarios below stay green
-- [ ] Accidental deploy prevention — scenarios below stay green
+- [ ] Production deploy job — `ci.yml` deploy job has `if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'`, `needs: ci`, and `environment: production`
+- [ ] OIDC authentication — deploy job uses `azure/login` with `client-id`/`tenant-id`/`subscription-id` secrets and `id-token: write`, no client secret
+- [ ] Storefront publish stage — SWA publish and storefront smoke steps run only after the API verification steps succeed
+- [ ] CORS origin resolved from the Static Web Apps resource — `Resolve SWA origin` step queries `az staticwebapp show` and no `POS_ORIGIN` secret is referenced
+- [ ] Production values from GitHub secrets and variables — every `Azure__*`/`Parameters__*` value in the deploy step maps to `${{ secrets.* }}`/`${{ vars.* }}` or the derived `POS_ORIGIN`
+- [ ] Admin account provisioning — `/api/stores/register` call accepts `201` or `400` "already exists"; any other response exits non-zero
+- [ ] Post-deploy verification — steps assert `/health/ready`, `/health/live`, a `204` CORS preflight with `access-control-allow-origin`, and a login returning `accessToken`
+- [ ] Accidental deploy prevention — deploy job concurrency is `group: deploy-${{ github.ref }}`, `cancel-in-progress: false`
 
+*Migrated from `openspec/specs/ci-deployment/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16); retired OpenSpec tree archived under `backup/2026-09-16/openspec/`.*

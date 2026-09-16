@@ -9,15 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-Define the repository contribution health files: contribution guidelines, issue and PR templates, code owners, line-ending normalization, and CI enforcement of build/test/format conventions.
+New contributors need the contribution rules discoverable and enforced rather than tribal knowledge: contribution guidelines, issue/PR templates, code owners, line-ending normalization, and CI gates make every PR reviewable the same way. Scope: the repository health files under `.github/`, `CONTRIBUTING.md`, `.gitattributes`/`.editorconfig`, and the PR CI workflow. Invariant: the rules in the files match what CI and the tooling actually enforce — a documented convention that nothing checks is a defect.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/community-health-files/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`community-health-files` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+`CONTRIBUTING.md` documents the contribution workflow — work items under `tasks/`, conventional commits, branch naming via `arggon branch <id>` (or alternatively `{devName}/issue-<N>-<slug>`), PRs targeting `dev`, and the build/test commands. Issue templates (bug report and feature request forms with required fields, blank issues enabled) and a PR template with a review checklist live under `.github/`, and `.github/CODEOWNERS` requests `@Arggon @SebaRomeroX @shomsi94` as reviewers for every path. `.gitattributes` stores text files as LF and checks them out as CRLF on all platforms (`.sh` files stay LF), matching the `.editorconfig` `end_of_line = crlf` default. CI on PRs to `master` runs `dotnet build`, the test suites (with retry and coverage gate), and `dotnet format --verify-no-changes`; a failing step fails the PR.
 
 ## Acceptance criteria
 
@@ -26,18 +22,18 @@ The repository SHALL include a root `CONTRIBUTING.md` that documents how to cont
 
 #### Scenario: Guidelines cover commit and branch conventions
 - **WHEN** a contributor opens `CONTRIBUTING.md`
-- **THEN** it SHALL document conventional commits (`feat:`, `fix:`, `chore:`...) and the `{devName}/issue-<N>-<slug>` branch naming convention
+- **THEN** it SHALL document conventional commits (`feat:`, `fix:`, `chore:`...) and branch naming that identifies the work item — `arggon branch <item-id>` as the primary mechanism, with `{devName}/issue-<N>-<slug>` as an accepted alternative
 
 #### Scenario: Guidelines cover the PR workflow and local commands
 - **WHEN** a contributor opens `CONTRIBUTING.md`
-- **THEN** it SHALL describe the pull request workflow and list the commands to build (`dotnet build`) and test (`dotnet test`) the solution
+- **THEN** it SHALL describe the pull request workflow (PRs target `dev`) and list the commands to build (`dotnet build`) and test (`dotnet test`) the solution
 
-### Requirement: Branches reference a GitHub issue
-All development branches SHALL be named `{devName}/issue-<N>-<slug>`, where `<N>` is the GitHub issue number the branch implements.
+### Requirement: Branches reference their work item
+All development branches SHALL identify the work item they implement — via the `arggon branch <item-id>` naming derived from the claimed tracker item, or alternatively `{devName}/issue-<N>-<slug>` where `<N>` is the issue number.
 
-#### Scenario: Branch created from an issue
-- **WHEN** a developer starts work on a GitHub issue with number N
-- **THEN** the branch SHALL be named `{devName}/issue-N-<slug>` regardless of the issue tag (feature, fix, redesign, etc.)
+#### Scenario: Branch created from a work item
+- **WHEN** a developer starts work on a claimed work item or a GitHub issue with number N
+- **THEN** the branch name SHALL make the item/issue identifiable (either the `arggon` item-id form or `{devName}/issue-N-<slug>`)
 
 ### Requirement: Line endings normalized
 The repository SHALL normalize line endings so text files are stored as LF in the repository and checked out as CRLF on all platforms, matching the `.editorconfig` `end_of_line = crlf` rule; shell scripts SHALL remain LF.
@@ -47,7 +43,7 @@ The repository SHALL normalize line endings so text files are stored as LF in th
 - **THEN** the working-tree file SHALL use CRLF line endings and the repository blob SHALL remain LF, with no diff churn between Windows and Linux developers
 
 #### Scenario: Shell scripts checkout with LF
-- **WHEN** a developer checks out a `*.sh` file
+- **WHEN** a developer checks out a `*.sh` file (or `.githooks/` script)
 - **THEN** the file SHALL use LF line endings regardless of platform
 
 ### Requirement: GitHub issue templates available
@@ -95,12 +91,13 @@ The `.gitignore` SHALL NOT exclude the `.github` directory files (workflow and i
 
 ### Verification checklist
 
-- [ ] Contribution guidelines documented — scenarios below stay green
-- [ ] Branches reference a GitHub issue — scenarios below stay green
-- [ ] Line endings normalized — scenarios below stay green
-- [ ] GitHub issue templates available — scenarios below stay green
-- [ ] Pull request template available — scenarios below stay green
-- [ ] Code owners configured — scenarios below stay green
-- [ ] CI enforces conventions on PRs to master — scenarios below stay green
-- [ ] .github files tracked by git — scenarios below stay green
+- [ ] Contribution guidelines documented — `CONTRIBUTING.md` states conventional commits, the `arggon branch`/`{devName}/issue-N-slug` naming, the `dev`-targeting PR workflow, and `dotnet build`/`dotnet test`
+- [ ] Branches reference their work item — every active branch name contains its tracker item id or `issue-<N>`
+- [ ] Line endings normalized — `.gitattributes` declares `* text=auto eol=crlf` and `*.sh text eol=lf`; a fresh checkout shows CRLF text files and LF scripts
+- [ ] GitHub issue templates available — `.github/ISSUE_TEMPLATE/bug-report.yml`, `feature-request.yml`, and `config.yml` exist with the required fields and `blank_issues_enabled: true`
+- [ ] Pull request template available — `.github/PULL_REQUEST_TEMPLATE.md` covers related issue, description, testing, breaking changes
+- [ ] Code owners configured — `.github/CODEOWNERS` maps every path to `@Arggon @SebaRomeroX @shomsi94`
+- [ ] CI enforces conventions on PRs to master — `ci.yml` triggers on `pull_request` to `master` and runs build, tests, and format verification
+- [ ] .github files tracked by git — `.gitignore` contains no rule matching `.github/`
 
+*Migrated from `openspec/specs/community-health-files/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16); retired OpenSpec tree archived under `backup/2026-09-16/openspec/`.*
