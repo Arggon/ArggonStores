@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-refactor-specs-w10-blazor-ui
 title: "Refactor specs w10: blazor ui"
+assignee: Arggon
+branch: feat/task-refactor-specs-w10-blazor-ui
 parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T19:04:21.725Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w10-blazor-ui
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-refactor-specs-w10-blazor-ui.md
