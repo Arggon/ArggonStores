@@ -30,3 +30,6 @@ Origen: code review de PR #321 (Major #1/#2 y minors #3-#5). Se pospuso delibera
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #74
+
+### 2026-09-16 @Arggon
+Evidencia concreta de la ola W06 del refactor de specs (PR #94, task-refactor-specs-w06-storefront-pages): `ProductEmoji.cs` confirma matching por `name.Contains(...)` — p. ej. "Panceta" matchea la regla "pan" (🥖) y "té" se aproxima con un hack de string `"te "`. La spec `spec-product-emoji-mapping-083` fue reescrita al contrato (Propósito real, degradación null-category verificada) y documenta el matching actual; este item sigue siendo el place para migrar a tabla de datos + límite de palabra.
