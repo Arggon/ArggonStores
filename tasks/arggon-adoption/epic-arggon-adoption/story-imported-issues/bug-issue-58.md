@@ -35,3 +35,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Fix 404: nuevo `IStorefrontCartState.ClearCartAfterOrder()` limpia items/identidad local SIN llamar DELETE; `StorefrontCheckout.SubmitOrder` lo usa tras crear la orden. El DELETE genuino mantiene su contrato (204; 404 tratado como confirmación).
 - [x] Toast: las rutas benignas ya no producen error; los toasts se reservan para fallos reales (sin cambios de UI necesarios).
 - [x] Tests: integración `UpsertCart_MixedAvailableAndUnavailableProducts_PersistsAvailableLinesOnly`, `DeleteCart_AfterOrderCreation_Returns404_CartConsumedByOrder`, `DeleteCart_ExistingCart_Returns204AndCartIsGone` (Api.Tests); bUnit `ClearCartAfterOrder_...` (StorefrontCartStateTest) y checkout verifica `ClearCartAfterOrder` en vez de `ClearCart` (StorefrontCheckoutTest). Suite completa verde: Api.Tests 977 passed, Web.Tests 825 passed.
+
+### 2026-09-16 @Arggon
+Fix en draft PR #109 (fix/bug-issue-58): 400 = upsert completo rechazado por una línea huérfana no comprable (ahora se descarta la línea y se persiste el resto; carrito 100% no comprable sigue en 400). 404 = doble delete (CreateOrderAsync ya elimina el carrito; el checkout ahora limpia local con ClearCartAfterOrder sin DELETE). Api.Tests 977 / Web.Tests 825 verdes.
