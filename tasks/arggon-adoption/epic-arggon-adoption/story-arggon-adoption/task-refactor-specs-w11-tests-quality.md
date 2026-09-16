@@ -27,7 +27,7 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w11-tes
 
 ## Acceptance
 
-- [ ] 
+- [x] All 9 family specs refactored to the ADR-0001 contract (Purpose without placeholders, real Synopsis, verified failure paths, no new analyze findings; `arggon spec validate` 0/0; `arggon validate` ok; `arggon spec analyze` no-error-path 26→23, zero new findings).
 
 ## Notes
 
