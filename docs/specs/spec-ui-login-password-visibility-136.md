@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# Login Password Visibility
+A password field the user cannot verify turns every failed login into guesswork: was the password wrong, or was Caps Lock on? This capability adds a show/hide toggle to the login password field so users can confirm what they typed before submitting. Scope: the staff login form's password input; the form's error feedback is owned by `spec-login-error-display-061` and `spec-rate-limit-ui-feedback-086`.
 
-Provide a visibility toggle for the password field on the login form that allows the user to see the typed password in plain text.
+_Inherits the OpenSpec requirements migrated from `openspec/specs/ui/login-password-visibility/spec.md` (OpenSpec → ArggonManager governance migration, 2026-09-16)._
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/ui/login-password-visibility/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`ui-login-password-visibility` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The login password field SHALL render a visibility toggle inside the input area only while the field has content, and clicking it SHALL switch the input between `type="password"` and `type="text"`, swapping the Material icon between `visibility` and `visibility_off` accordingly. The toggle SHALL be a real button (keyboard operable) with an accessible label that reflects the action ("Mostrar contraseña" / "Ocultar contraseña"). Toggling SHALL NOT alter the bound value, so form submission always sends the typed password regardless of visibility.
 
 ## Acceptance criteria
 
@@ -49,6 +45,10 @@ The login form SHALL provide a visibility toggle for the password field that all
 - **WHEN** the user focuses the toggle button and presses Enter or Space
 - **THEN** the password visibility SHALL toggle, same as click behavior
 
+#### Scenario: Accessible label reflects current action
+- **WHEN** the toggle is rendered
+- **THEN** its accessible label SHALL read "Ocultar contraseña" while the password is visible and "Mostrar contraseña" while hidden
+
 #### Scenario: Form submission works with visible password
 - **WHEN** the password is visible (type="text") and the user submits the form
 - **THEN** the login request SHALL include the current password value in plain text
@@ -56,5 +56,4 @@ The login form SHALL provide a visibility toggle for the password field that all
 
 ### Verification checklist
 
-- [ ] Show password visibility toggle on login form — scenarios below stay green
-
+- [ ] Show password visibility toggle on login form (incl. accessible-label behavior) — scenarios below stay green

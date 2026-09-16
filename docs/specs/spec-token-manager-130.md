@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# Token Manager Specification
+When 401 interception, a proactive timer, and boot-time restoration can all decide to refresh independently, naively implemented refreshes race each other: duplicate `/api/auth/refresh` calls burn rotation (the second call sees an already-rotated token and triggers family revocation — logging the user out). This capability gives the WASM client one application-wide owner of refresh single-flight and token mutation, so refresh is cheap, at-most-once, and never resurrects a logged-out session. Scope: client-side token lifecycle only; the server rotation contract is owned by `spec-refresh-tokens-089`, and when refresh is triggered by 401s by `spec-session-persistence-100`.
 
-Client-side token lifecycle service that encapsulates access/refresh token state mutation and coordinates concurrent refresh attempts in the Blazor WASM client.
+_Inherits the OpenSpec requirements migrated from `openspec/specs/token-manager/spec.md` (OpenSpec → ArggonManager governance migration, 2026-09-16)._
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/token-manager/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`token-manager` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+`IAuthState` SHALL expose `AccessToken` and `RefreshToken` as read-only; all token mutation SHALL go through the singleton token manager, which SHALL update the access and refresh token pair atomically. Concurrent refresh attempts SHALL be serialized behind a single-application-wide lock so that at most one POST to `/api/auth/refresh` is in flight at any time, regardless of DI scope. A caller that waited on the lock while the tokens were rotated SHALL skip its own refresh call entirely (post-lock re-validation). A refresh that completes after a logout SHALL have its result discarded via a session-generation check, so the user remains logged out. A refresh attempt SHALL fail immediately (no HTTP call) when no refresh token is held, and when the refresh call returns non-success the manager SHALL report the failure to all waiting callers without mutating token state.
 
 ## Acceptance criteria
 
@@ -48,6 +44,16 @@ Token refresh SHALL be coordinated by a single application-wide token manager so
 - **WHEN** a caller waits for an in-flight refresh AND the tokens were already replaced while it waited
 - **THEN** no additional refresh call SHALL be made for that caller
 
+#### Scenario: Refresh without a stored refresh token fails without an HTTP call
+- **WHEN** `RefreshAsync` is invoked while no refresh token is held (anonymous session or post-logout)
+- **THEN** no POST SHALL be issued
+- **AND** the refresh SHALL report failure immediately
+
+#### Scenario: Failed refresh call mutates no token state
+- **WHEN** the `/api/auth/refresh` call returns a non-success status or an unreadable body
+- **THEN** no token values SHALL be written to `AuthState`
+- **AND** all waiting callers SHALL observe a failed refresh
+
 #### Scenario: Logout cancels an in-flight refresh result
 - **WHEN** the user logs out (or a remote-tab logout arrives) while a refresh is in flight
 - **THEN** the in-flight refresh result SHALL NOT be applied to the cleared session
@@ -56,5 +62,4 @@ Token refresh SHALL be coordinated by a single application-wide token manager so
 ### Verification checklist
 
 - [ ] Encapsulated token state — scenarios below stay green
-- [ ] Centralized refresh coordination — scenarios below stay green
-
+- [ ] Centralized refresh coordination (incl. no-token and failed-call failure paths) — scenarios below stay green
