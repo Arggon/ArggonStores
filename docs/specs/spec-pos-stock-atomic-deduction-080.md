@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# pos-stock-atomic-deduction Specification
-
 Guarantee that POS sale creation and voiding mutate store stock through single-statement atomic database operations inside one transaction, so concurrent sales or voids competing for the same inventory never oversell, never produce negative stock, and fail deterministically with an insufficient-stock validation error.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/pos-stock-atomic-deduction/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`pos-stock-atomic-deduction` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+POS sale creation deducts each item's store stock with a single conditional database statement (check and decrement in one operation) inside the same transaction that persists the sale and its stock movements. Items are processed in a deterministic order so concurrent multi-item sales cannot deadlock. If any item's deduction affects zero rows because available stock is below the requested quantity, the entire sale fails with an insufficient-stock validation error naming the product and nothing is persisted. Concurrent sales competing for the last unit never both succeed and the persisted stock never goes negative. Voiding a sale restores each item's quantity through an equally atomic increment, in the same transaction as the sale status change and inbound movements. The inventory's optimistic concurrency token remains configured as a backstop for other write paths, but POS deduction correctness does not depend on it.
+
+This spec owns the server-side stock deduction contract; the client-side stock-aware quantity entry it enables is owned by `pos-stock-validation-081`.
 
 ## Acceptance criteria
 
