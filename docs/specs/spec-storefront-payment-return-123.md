@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# storefront-payment-return Specification
+After paying on the gateway, the shopper lands back on the storefront with return parameters in the URL. The return must surface the order's outcome exactly once, survive refreshes and in-app navigations without re-processing, and never leave gateway parameters polluting the address bar. This capability covers the detection of the exact (`orderId`, `paymentStatus`) query-parameter pair, the once-per-return guard, the URL cleanup, and the resolution of the authoritative order status from the saved order token.
 
-Covers how the storefront detects and consumes payment-return query parameters (`orderId`, `paymentStatus`) when a shopper comes back from the payment flow, and ensures the URL is cleaned so the return is processed exactly once.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/storefront-payment-return/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`storefront-payment-return` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The storefront enters the payment-return state only when the URL carries both the exact `orderId` and `paymentStatus` query-parameter keys; the pair is evaluated on the initial load and on every SPA navigation that changes them. Detection consults the saved `order_token_{orderId}` localStorage entry and, when present, fetches the authoritative order status to overwrite the query-string status. After processing, `orderId` and `paymentStatus` are removed from the URL with replace-state semantics (no new history entry) while all other parameters are preserved. The exact processed pair is remembered so re-renders, the cleanup navigation, and refreshes never re-trigger the flow. On the confirmation screen, a successful payment-preference response navigates the browser to the gateway `init_point` link, and only a failed or link-less preference shows a recoverable payment error with a "Pagar Ahora" retry.
 
 ## Acceptance criteria
 
@@ -73,6 +67,17 @@ The storefront SHALL evaluate the payment-return query parameters on every navig
 - **WHEN** the shopper navigates within the app to the storefront URL with `?orderId=abc-123&paymentStatus=approved`
 - **THEN** the storefront enters the payment-return state with order id `abc-123` and status `approved`
 
+### Requirement: Order status resolution failure does not block the return
+When the order-status fetch during a payment return fails, or the `orderId` is not a valid GUID, or no order token is saved, the storefront SHALL still enter the payment-return state with the query-string status and SHALL still clean the URL; the failure SHALL be logged as a warning and SHALL NOT surface an error to the shopper.
+
+#### Scenario: Order status fetch fails
+- **WHEN** the storefront processes a payment return and the order-status request fails
+- **THEN** the payment-return state keeps the query-string `paymentStatus` and the URL cleanup still happens, with the failure logged as a warning
+
+#### Scenario: Non-GUID order id
+- **WHEN** the storefront processes a payment return whose `orderId` is not a valid GUID
+- **THEN** the storefront enters the payment-return state with the query-string status and cleans the URL without attempting an order-status request
+
 ### Verification checklist
 
 - [ ] Payment return detection from query parameters — scenarios below stay green
@@ -80,4 +85,5 @@ The storefront SHALL evaluate the payment-return query parameters on every navig
 - [ ] Refresh does not re-trigger payment return — scenarios below stay green
 - [ ] Payment redirect uses the returned gateway link — scenarios below stay green
 - [ ] Payment return detection on every navigation — scenarios below stay green
+- [ ] Order status resolution failure does not block the return — scenarios below stay green
 
