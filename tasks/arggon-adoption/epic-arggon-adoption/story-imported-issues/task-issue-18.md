@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-18
 title: "issue #18: UI: endurecer attribute splatting en Input, LoadingSpinner y QuantityStepper (mismo patrón que #299)"
+assignee: Arggon
+branch: feat/task-issue-18
 parent: story-imported-issues
 labels: [blazor, priority-medium, security, ui]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T21:17:25.366Z"
 issue: 18
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-18
 ---
 ### Problema
 El endurecimiento de #299 (PR #406) dejó a los otros 3 componentes UI con splat crudo y sin filtro:
