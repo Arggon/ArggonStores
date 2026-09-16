@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-42
 title: "issue #42: Payment redirect: allowlist init_point host before NavigateTo"
+assignee: Arggon
+branch: feat/task-issue-42
 parent: story-imported-issues
 labels: [security]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T20:25:54.161Z"
 issue: 42
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-42
 ---
 Follow-up from the #287 code review (security).
 
