@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W07 (PR #95). La spec original de `pos-add-item-modal-072` requería un header horizontal con miniatura; el código lo tiene apilado verticalmente en mobile. La spec ahora registra la realidad. Confirmar con producto si el layout horizontal era la intención (→ implementar) o si lo apilado es correcto (→ nada que hacer).
