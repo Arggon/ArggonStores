@@ -33,3 +33,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Sweep option evaluated and declined: enumerating arbitrary localStorage keys requires new JS interop surface + token timestamps (breaking format change); removal-at-consumption alone covers the consumed-token lifecycle per item guidance.
 - [x] bUnit tests (StorefrontPaymentReturnTest): terminal status → removeItem invoked with exact key, unrelated keys untouched; pending/authorized → no removeItem; Failed/Refunded/Cancelled → removeItem. 10/10 in class, 910/910 suite green (`dotnet test tests/ArggonStores.Web.Tests`).
 
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #123: remoción en el punto de consumo real — tras lookup de estado con PaymentStatus terminal (Paid/Failed/Refunded/Cancelled + spelling de URL), conservando el token para Pending/Authorized cuyo retorno de MP aún lo necesita (por eso NO en confirmación/ClearCartAfterOrder). 4 tests bUnit del ciclo. 910/910. Follow-up archivado: sweep de tokens abandonados (formato envelope {token, createdAt}).
