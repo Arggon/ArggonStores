@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-refactor-specs-w03-api-data-contracts
 title: "Refactor specs w03: api data contracts"
+assignee: Arggon
+branch: feat/task-refactor-specs-w03-api-data-contracts
 parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T18:20:52.967Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w03-api-data-contracts
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-refactor-specs-w03-api-data-contracts.md
@@ -23,7 +27,7 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] All 16 w03 api-data-contract specs refactored to the ADR-0001 contract (Purpose, Synopsis, verified error paths, concrete quantifiers, spec_id cross-references); `arggon spec validate` 0/0, `arggon spec analyze` with no new findings vs baseline, `arggon validate` ok.
 
 ## Notes
 

@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# Stock Quantity Formatting Specification
+Quantities are stored with up to three decimals (weight sells in fractions of a kilogram), but a cashier should never see `85.000` on a unit item or a weight rounded to `15.7` when the scale said `15.67` — a rounding failure at display or entry time hides real stock discrepancies. This capability defines one formatting rule per unit type — whole numbers for unit items, stored precision up to three decimals with `kg` suffix and trailing zeros trimmed for weight items — applied consistently to display, input, and receipts.
 
-Defines how stock quantities and item quantities are formatted and entered across POS, inventory, cart and receipts: unit items render as whole numbers, weight items render with their stored precision (up to three decimals, trailing zeros trimmed) and the unit suffix, and input precision follows the same rule.
+_Migrated from `openspec/specs/stock-quantity-formatting/spec.md` (2026-09-16)._
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/stock-quantity-formatting/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`stock-quantity-formatting` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Unit items (`UnitType == "Unit"`) SHALL render stock and quantity as a whole number rounded to the nearest integer, with no decimals, separators, or trailing zeros, everywhere they are shown (POS search, inventory, cart, receipts). Weight items (`UnitType == "Weight"`) SHALL render with their stored precision up to three decimal places, trailing zeros trimmed, and the `kg` suffix — never rounded to fewer decimals than stored. Every stock editor entry point SHALL show the trimmed stored value, accept whole numbers for unit items and up to three decimals for weight items, and preserve weight decimals on save; the Inventory table SHALL NOT offer inline stock inputs. Quantities rendered without the unit-type-aware helper SHALL still trim trailing zeros while preserving up to three decimals.
 
 ## Acceptance criteria
 
@@ -119,4 +115,3 @@ Quantity and stock values rendered without the unit-type-aware helper (dashboard
 - [ ] Stock input precision follows unit type — scenarios below stay green
 - [ ] Receipt quantities follow unit-type precision — scenarios below stay green
 - [ ] Raw quantity displays trim trailing zeros — scenarios below stay green
-

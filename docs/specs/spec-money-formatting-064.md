@@ -9,17 +9,15 @@ created: 2026-09-16
 
 ## Purpose
 
-# Money Formatting Specification
+Money rendered by whatever the device locale dictates produces inconsistent amounts (`1.234,50` on one device, `1,234.50` on another) for the same figure — unacceptable on receipts, totals, and payment confirmations. This capability pins one canonical money format for every surface, lets the storefront honor a store-configured currency symbol, and standardizes cart line summaries and unit labels so the same amount reads identically everywhere.
 
-Defines how the application renders money amounts, cart line summaries, and product unit labels across POS, storefront, and admin surfaces: one canonical money format applied identically on every surface regardless of device locale, one cart line summary format per unit type, and one set of unit labels.
+_Owner of UI money rendering. The receipt (printed ticket) rendering is owned by `api-money-formatting-005`; stock/quantity formatting is owned by `stock-quantity-formatting-107`._
 
-## Design
+_Migrated from `openspec/specs/money-formatting/spec.md` (2026-09-16)._
 
-Migrated verbatim from `openspec/specs/money-formatting/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`money-formatting` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+## Synopsis
+
+Every money amount shown across POS, storefront, and admin surfaces SHALL render as a currency symbol immediately followed by a grouped number with exactly two decimals (invariant culture: `N2` — comma thousands separator, period decimal), identically regardless of device or browser locale. Storefront surfaces SHALL use the symbol delivered by the server through `PublicStoreDto.CurrencySymbol`, falling back to `$` when it is missing or empty; POS and admin surfaces SHALL render `$`. Cart line summaries SHALL follow the item unit type — weight items as `0.5 kg × $20.00/kg`, unit items as `×3 @ $10.00` — with identical text on every cart surface. Price-per-unit labels SHALL be `kg` for weight, `lt` for volume, and `und` for any other unit type.
 
 ## Acceptance criteria
 
@@ -32,7 +30,7 @@ All money amounts shown across POS, storefront, and admin surfaces (cart totals,
 
 #### Scenario: Rendering is independent of device locale
 - **WHEN** the app runs on a device whose browser locale formats decimals with a comma (e.g. `es-AR`) and on one that uses a period (e.g. `en-US`)
-- **THEN** the same amount renders with the same grouping and decimals on both devices, differing only in nothing (symbol and number are locale-independent)
+- **THEN** the same amount renders with the same grouping and decimals on both devices (symbol and number are locale-independent)
 
 #### Scenario: Large amounts include thousands separators
 - **WHEN** the dashboard shows an inventory value of 12345.67
@@ -48,11 +46,11 @@ All money amounts shown across POS, storefront, and admin surfaces (cart totals,
 
 #### Scenario: Storefront falls back to the default symbol
 - **WHEN** the public store payload omits `currencySymbol` or reports an empty value
-- **THEN** storefront money amounts render with the default `$` symbol
+- **THEN** storefront money amounts render with the default `$` symbol without a formatting error
 
 #### Scenario: Symbol change is reflected without number-format change
 - **WHEN** the store's configured currency symbol changes
-- **THEN** storefront amounts render with the new symbol while keeping the grouped two-decimal invariant number format unchanged
+- **THEN** storefront amounts render with the new symbol while keeping the grouped two-decimal number format unchanged
 
 ### Requirement: Cart line summary follows the item unit type
 The cart line summary SHALL display weight items as the quantity with unit suffix, the unit price per kilogram, and money in the canonical money format (e.g. `0.5 kg × $20.00/kg`), and unit items as a quantity marker followed by price (e.g. `×3 @ $10.00`). The summary text SHALL be identical wherever the cart is rendered (POS cart panel and cart items grid).
@@ -89,4 +87,3 @@ Price-per-unit labels for products SHALL be `kg` for weight products, `lt` for v
 - [ ] Money amounts render in a single canonical format — scenarios below stay green
 - [ ] Cart line summary follows the item unit type — scenarios below stay green
 - [ ] Product unit labels are canonical — scenarios below stay green
-

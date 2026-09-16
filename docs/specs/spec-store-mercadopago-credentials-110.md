@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# store-mercadopago-credentials Specification
+Each store settles its payments in its own MercadoPago account. Holding credentials per store — encrypted at rest, resolved per request, never exposed to clients — is what makes a shared deployment work as a multi-seller platform: payments, preferences, and webhooks always use the owning store's token, and a store that never configured MercadoPago simply has no card payments instead of failing in confusing ways.
 
-Stores optional MercadoPago credentials per store so each store settles payments in its own MercadoPago account, and resolves those credentials at runtime so payments, preferences, and webhooks always use the owning store's token.
+_Migrated from `openspec/specs/store-mercadopago-credentials/spec.md` (2026-09-16)._
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/store-mercadopago-credentials/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`store-mercadopago-credentials` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Every store's `StoreSettings` SHALL carry optional MercadoPago credentials (AccessToken, PublicKey, test/production mode, CollectorId, OAuth RefreshToken); a store without them SHALL behave exactly as MercadoPago disabled. Credential secrets SHALL be encrypted before persistence and decrypted only in memory, SHALL be configurable only by a Manager of that store, and SHALL never be returned to clients — reads SHALL return masked values (`••••` plus the last 4 characters) or presence indicators. Credentials SHALL be acquired by manual entry or via the MercadoPago marketplace OAuth flow, where the authorization URL uses the static application `redirect_uri` and carries the storeId in the `state` parameter. At runtime the store's credentials SHALL be resolved per request — `StoreId` JWT claim for POS requests, `order.StoreId` for storefront requests — and passed to the SDK via per-request `RequestOptions.AccessToken`; the global static `MercadoPagoConfig.AccessToken` SHALL NOT be mutated.
 
 ## Acceptance criteria
 
@@ -52,7 +48,7 @@ The system SHALL encrypt MercadoPago credential values (AccessToken, WebhookSecr
 #### Scenario: Credentials persisted encrypted
 
 - **WHEN** a store's MercadoPago credentials are saved
-- **THEN** the stored values are encrypted
+- **THEN** the stored values are encrypted (via the store credential protector)
 - **AND** plaintext credentials are never written to storage or logs
 
 #### Scenario: Encrypted values are usable at runtime
@@ -79,7 +75,7 @@ Only a Manager of a store SHALL be able to configure or change that store's Merc
 #### Scenario: Manager cannot configure another store's credentials
 
 - **WHEN** a Manager of store A attempts to configure store B's MercadoPago credentials
-- **THEN** the system denies the request with 403 Forbidden
+- **THEN** the system denies the request with 403 Forbidden (per the `store-isolation-109` store scoping)
 - **AND** store B's credentials are not modified
 
 ### Requirement: Credential secrets are never exposed to clients
@@ -89,7 +85,7 @@ The system SHALL NOT return MercadoPago credential secrets (AccessToken, Webhook
 #### Scenario: Reads return masked secrets
 
 - **WHEN** an authorized user reads a store's settings or MercadoPago configuration
-- **THEN** credential fields are returned masked or as configured/not-configured indicators
+- **THEN** credential fields are returned masked (`••••` prefix plus at most the last 4 characters) or as configured/not-configured indicators
 - **AND** no plaintext credential value is included in the response
 
 #### Scenario: Client never receives a secret
@@ -119,12 +115,19 @@ The system SHALL support two acquisition paths for a store's MercadoPago credent
 - **THEN** the URL uses the static application `redirect_uri` (matching exactly the app's registered Redirect URL, with no per-store placeholder)
 - **AND** carries the storeId in the `state` parameter
 - **AND** the callback resolves the store from `state`, never from a per-store `redirect_uri`
+- **AND** a callback whose `state` is missing or not a valid store id SHALL be rejected without creating credentials
 
 #### Scenario: OAuth refresh keeps credentials valid
 
 - **WHEN** the store's access token expires or is due for rotation
 - **THEN** the system refreshes it using the stored RefreshToken
 - **AND** the updated token is persisted (re-encrypted) for that store
+
+#### Scenario: Lapsed refresh token forces re-authorization
+
+- **WHEN** the last successful OAuth rotation is older than the 180-day refresh-token lifetime
+- **THEN** the credential is treated as lapsed
+- **AND** the settings panel surfaces the re-authorization state instead of attempting refresh with a dead token
 
 ### Requirement: Runtime resolves the store's credentials per request
 
@@ -141,6 +144,12 @@ The system SHALL resolve the store's MercadoPago credentials from the request's 
 - **WHEN** a storefront payment or configuration request is made for an order
 - **THEN** the system resolves the store from the order's `StoreId`
 - **AND** uses that store's credentials for the operation
+
+#### Scenario: Order without a store cannot create a preference
+
+- **WHEN** a storefront payment request is made for an order with no associated store
+- **THEN** the request fails with a validation error ("The order has no associated store; MercadoPago is not configured.")
+- **AND** no MercadoPago payment or preference is created
 
 ### Requirement: Payments and preferences use per-request credentials
 
@@ -168,6 +177,12 @@ A store without configured MercadoPago credentials SHALL behave exactly as Merca
 - **THEN** the API responds 503 Service Unavailable
 - **AND** no MercadoPago payment or preference is created
 
+#### Scenario: Storefront preference failure stays generic
+
+- **WHEN** a storefront payment-preference creation fails (validation or gateway error)
+- **THEN** the anonymous client receives `400 Bad Request` with a generic client-safe message
+- **AND** the detailed exception is logged server-side only
+
 ### Verification checklist
 
 - [ ] Per-store MercadoPago credentials exist for every store — scenarios below stay green
@@ -178,4 +193,3 @@ A store without configured MercadoPago credentials SHALL behave exactly as Merca
 - [ ] Runtime resolves the store's credentials per request — scenarios below stay green
 - [ ] Payments and preferences use per-request credentials — scenarios below stay green
 - [ ] Store without credentials behaves as disabled — scenarios below stay green
-

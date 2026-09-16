@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# Store Settings Specification
+Stores differ in how they operate: whether shift closure requires an independent approver, which MercadoPago account settles their payments, which timezone their business day uses. This capability gives every store exactly one `StoreSettings` record holding those behaviors, ensured on first read, managed through store-scoped endpoints (writes Manager-only, with optimistic concurrency) and a Manager settings panel. The MercadoPago credential semantics on this record are owned by `store-mercadopago-credentials-110`; this spec owns the record's lifecycle, authorization, and concurrency.
 
-Per-store configuration: each store owns exactly one `StoreSettings` record holding its configurable behaviors. Settings default to conservative values when a store is created and are ensured on first read, are read and updated through store-scoped API endpoints (writes Manager-only), and are surfaced in a Manager settings panel. The reconciliation flow reads the store's setting to decide whether strict separation of duties applies.
+_Migrated from `openspec/specs/store-settings/spec.md` (2026-09-16)._
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/store-settings/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`store-settings` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The system SHALL maintain exactly one `StoreSettings` record per store — created with defaults at store creation (seeded, registered, or admin-created) and ensured on first read if missing — with `RequireIndependentApprover` defaulting to `true`, MercadoPago credential fields empty, and timezone unset. Reads SHALL be store-scoped (`GET /api/stores/{id}/settings`); updates SHALL be Manager-only (`PUT /api/stores/{id}/settings`), validated, and guarded by `RowVersion` optimistic concurrency — a stale `RowVersion` SHALL be rejected with `409 Conflict`. The timezone SHALL be an optional IANA identifier; an unrecognized value SHALL be rejected with a validation error. Subsequent reads SHALL always reflect the last saved values.
 
 ## Acceptance criteria
 
@@ -49,12 +45,13 @@ The system SHALL maintain exactly one `StoreSettings` record per store. The reco
 
 - **WHEN** settings are created or read for a store
 - **THEN** the system SHALL never produce more than one `StoreSettings` record for that store
+- **AND** a concurrent ensure that loses a unique-violation race SHALL return the existing record instead of failing
 
 #### Scenario: MercadoPago credential settings default to empty
 
 - **WHEN** a store is created
 - **THEN** its MercadoPago credential settings are empty
-- **AND** the store behaves as MercadoPago disabled until credentials are configured
+- **AND** the store behaves as MercadoPago disabled until credentials are configured (see `store-mercadopago-credentials-110`)
 
 ### Requirement: Settings are returned when read
 
@@ -71,10 +68,15 @@ The system SHALL expose a store-scoped read of a store's settings. When no setti
 - **THEN** the system SHALL create a settings record with the default values
 - **AND** the system SHALL return the default values
 
+#### Scenario: Reading settings of a nonexistent store
+
+- **WHEN** settings are read for a store id that does not exist
+- **THEN** the response SHALL be `404 Not Found`
+
 #### Scenario: Reading another store's settings is denied
 
 - **WHEN** an authenticated user of store A reads the settings of store B
-- **THEN** the system SHALL deny the request with `403 Forbidden`
+- **THEN** the system SHALL deny the request with `403 Forbidden` (per the `store-isolation-109` store scoping)
 - **AND** no settings from store B SHALL be returned
 
 ### Requirement: Settings are updated by a Manager of the store
@@ -136,12 +138,12 @@ Managers SHALL have a settings panel in the management surface to view and edit 
 
 #### Scenario: Panel shows save errors
 
-- **WHEN** the API rejects a settings update
+- **WHEN** the API rejects a settings update (validation failure or concurrency conflict)
 - **THEN** the panel SHALL show an error message to the Manager
 
 ### Requirement: MercadoPago credentials are managed through store settings
 
-The system SHALL expose the store's MercadoPago credentials through the existing store-scoped settings endpoints (`GET`/`PUT /api/stores/{id}/settings`) and the Manager settings panel. Reads SHALL return masked credential values, updates SHALL be Manager-only, and updates SHALL honor the same `RowVersion` concurrency as other settings.
+The system SHALL expose the store's MercadoPago credentials through the existing store-scoped settings endpoints (`GET`/`PUT /api/stores/{id}/settings`) and the Manager settings panel. Reads SHALL return masked credential values, updates SHALL be Manager-only, and updates SHALL honor the same `RowVersion` concurrency as other settings. Credential semantics are owned by `store-mercadopago-credentials-110`.
 
 #### Scenario: Read includes masked credential state
 
@@ -158,7 +160,7 @@ The system SHALL expose the store's MercadoPago credentials through the existing
 #### Scenario: Stale concurrency token is rejected
 
 - **WHEN** a Manager submits a settings update with a stale `RowVersion`
-- **THEN** the update is rejected
+- **THEN** the update is rejected with `409 Conflict`
 - **AND** the stored values are not modified
 
 ### Requirement: Store timezone is configurable per store
@@ -183,7 +185,13 @@ Each store's settings SHALL include a timezone identifier (IANA format) represen
 #### Scenario: Invalid timezone rejected
 
 - **WHEN** a Manager submits a value that is not a recognized IANA timezone identifier
-- **THEN** the update SHALL be rejected with a validation error and the stored value SHALL NOT change
+- **THEN** the update SHALL be rejected with a validation error naming the invalid value and the stored value SHALL NOT change
+
+#### Scenario: Empty timezone clears the override
+
+- **WHEN** a Manager saves the settings with an empty timezone value
+- **THEN** the stored override SHALL be cleared
+- **AND** the store falls back to the device/UTC resolution chain
 
 #### Scenario: Update honors concurrency rules
 
@@ -210,4 +218,3 @@ After a settings update is saved, subsequent reads of the settings SHALL return 
 - [ ] MercadoPago credentials are managed through store settings — scenarios below stay green
 - [ ] Store timezone is configurable per store — scenarios below stay green
 - [ ] Updated settings are reflected after save — scenarios below stay green
-
