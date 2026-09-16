@@ -10,7 +10,6 @@ labels: [bug, api, security]
 created: "2026-09-16"
 updated: "2026-09-16"
 issue: 82
-worktree_path: /home/arggon/Projects/ArggonStores-am-bug-issue-82
 ---
 Follow-up de #268 (PR #307), hallazgo de code review de seguridad (Medium).
 
