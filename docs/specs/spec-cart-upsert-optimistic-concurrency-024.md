@@ -11,22 +11,18 @@ created: 2026-09-16
 
 # cart-upsert-optimistic-concurrency Specification
 
-Optimistic concurrency on e-commerce cart upserts using RowVersion, preventing lost updates and phantom items between concurrent requests on the same cart, together with the transactional atomicity of the item replacement path.
+Optimistic concurrency on e-commerce cart upserts using the cart row's database-maintained concurrency token (PostgreSQL `xmin`), preventing lost updates and phantom items between concurrent requests on the same cart, together with the transactional atomicity of the item replacement path. Scope: the server-side cart write path (`CartService.UpsertCartAsync` and the cart repository's guarded update). Client-side conflict resolution and localStorage behavior are owned by `cart-state-unification-022`; per-store cart scoping by `store-isolation-109`.
 
 _Absorbs `cart-upsert-atomicity-023` (cart upsert atomicity), consolidated 2026-09-16._
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/cart-upsert-optimistic-concurrency/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`cart-upsert-optimistic-concurrency` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+When two concurrent upserts target the same cart, the cart row's database-maintained concurrency token (`xmin`-based) serializes them: exactly one succeeds, the loser fails with an explicit conflict that maps to HTTP 409 with a retry-suggesting message. When a cart is updated (a `CartId` is present), the item replacement is transactional — old items are deleted and new items inserted in one guarded save, staged only after all validation (positive quantity, whole units for unit products, weight decimal limit, sufficient stock, configured price) has passed, so any failure leaves the previous items persisted. When no `CartId` is present, a new cart is created with the requested items. Reads and upserts are scoped to the requesting store per `store-isolation-109`: an unknown or foreign-store cart id yields a not-found result.
 
 ## Acceptance criteria
 
 ### Requirement: Concurrent upserts on the same cart SHALL be serialized via optimistic concurrency
-When two concurrent upsert requests target the same cart, the system SHALL detect the conflict at save time and reject the second write. The second `SaveChanges` SHALL fail with a concurrency error that the service layer surfaces as an explicit Conflict result which maps to HTTP 409 Conflict. The conflict SHALL originate from the cart row's concurrency token, not only from the item delete/re-insert race.
+When two concurrent upsert requests target the same cart, the system SHALL detect the conflict at save time and reject the second write. The second `SaveChanges` SHALL fail with a concurrency error that the service layer surfaces as an explicit Conflict result which maps to HTTP 409 Conflict. The conflict SHALL originate from the cart row's database-maintained concurrency token (PostgreSQL `xmin`), not only from the item delete/re-insert race.
 
 #### Scenario: Second concurrent upsert fails
 - **WHEN** two requests concurrently upsert the same cart with different items

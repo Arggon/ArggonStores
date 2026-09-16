@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# cart-persistence-error-observability Specification
+Guarantees that failures to load or save the client-side shopping cart from browser localStorage are observable: they are logged through the application logging infrastructure and surface in the browser developer console, so cart data loss is never silent for shoppers or developers. Scope: the client-side cart state services (`CartStateBase`, POS and Storefront carts) and the payment brick unmount path. Server-side persistence errors are owned by `cart-upsert-optimistic-concurrency-024`; webhook persistence errors by `payment-webhook-inbox-071`.
 
-Guarantees that failures to load or save the client-side shopping cart from browser localStorage are observable: they are logged through the application logging infrastructure and surface in the browser developer console, so cart data loss is never silent for shoppers or developers.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/cart-persistence-error-observability/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`cart-persistence-error-observability` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+When a cart state service cannot read or parse the persisted cart during initialization, it logs a warning with the exception details and continues with an empty cart; a missing (empty) storage value starts empty without a warning. When a storage write fails, the failure is logged as a warning and the in-memory cart stays usable for the session. Cart persistence tasks and the payment brick unmount call are never discarded without observing their outcome: deliberately tolerated teardown exceptions (such as a disconnected circuit during disposal) are caught explicitly, and any other failure is logged.
 
 ## Acceptance criteria
 

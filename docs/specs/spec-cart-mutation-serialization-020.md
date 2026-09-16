@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# Cart Mutation Serialization Specification
-
 Guarantee the data integrity of client-side cart mutations (POS and storefront) by making each mutation sequence — read, modify, persist, notify — an atomic unit. Rapid or concurrent entry paths (barcode scan, keyboard quick-add, modal confirmation, button click) can never interleave partial state, produce duplicate cart lines, lose quantity updates, or persist stale snapshots.
 
-## Design
+Scope: this spec owns the client-side mutation serialization layer only (the `SemaphoreSlim` mutation gate in the shared cart state container). Server-side cart writes are owned by `cart-upsert-optimistic-concurrency-024`; server cart line contracts by `server-cart-unit-type-095`; per-store scoping of storage keys by `store-isolation-109`.
 
-Migrated verbatim from `openspec/specs/cart-mutation-serialization/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`cart-mutation-serialization` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+## Synopsis
+
+Every client-side cart mutation runs inside a single-flight mutation gate: while one mutation sequence is in progress, any other mutating operation on the same cart waits instead of interleaving. Repeated additions of the same product merge into exactly one cart line (per unit type), accumulating quantity or weight under the existing stock-cap rules. After concurrent mutations settle, the persisted cart (localStorage per context, server cart for the storefront) reflects every mutation exactly once — no lost writes, no stale snapshot overwriting a newer one. Cart operations issued from modal confirmations are fully processed before the confirmation flow completes, and their failures surface through the application's standard error handling.
 
 ## Acceptance criteria
 
@@ -42,11 +38,11 @@ The cart state container SHALL execute each cart mutation sequence (read, modify
 Repeated additions of the same product SHALL result in exactly one cart line per product (per unit type), with quantities accumulated and clamped by the existing stock rules. No duplicate lines SHALL be created regardless of how rapidly additions arrive or from which entry path.
 
 #### Scenario: Rapid repeated adds of the same unit product
-- **WHEN** the same unit product is added several times in quick succession
+- **WHEN** the same unit product is added twice or more in quick succession
 - **THEN** the cart contains exactly one line for that product whose quantity equals the sum of the additions, capped by available stock
 
 #### Scenario: Rapid repeated adds of the same weight product
-- **WHEN** the same weighable product is added several times in quick succession
+- **WHEN** the same weighable product is added twice or more in quick succession
 - **THEN** the cart contains exactly one weight line whose weight is the accumulated total, clamped by available stock
 
 #### Scenario: Same product added from different entry paths
@@ -57,7 +53,7 @@ Repeated additions of the same product SHALL result in exactly one cart line per
 After concurrent cart mutations settle, the stored cart (browser storage for both contexts, server cart for the storefront) SHALL reflect every mutation exactly once. No mutation SHALL be lost, and no stale snapshot of the cart SHALL overwrite a newer one.
 
 #### Scenario: Rapid adds produce a correct stored cart
-- **WHEN** several adds for the same product complete after being processed one at a time
+- **WHEN** two or more adds for the same product complete after being processed one at a time
 - **THEN** the stored cart contains the single merged line with the final accumulated quantity
 
 #### Scenario: Mutation followed by clear

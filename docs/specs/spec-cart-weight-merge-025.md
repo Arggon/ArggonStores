@@ -9,15 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-Define the cart consolidation of weighable products (`UnitType == "Weight"`) that are added repeatedly: the weights are summed into a single line and the total is recalculated, without regression to the unit product merge.
+Define the cart consolidation of weighable products (`UnitType == "Weight"`) that are added repeatedly: the weights are summed into a single line and the total is recalculated, without regression to the unit product merge. Scope: client-side POS cart merge behavior (`PosCartState`); the shared model fields. Server-side weight validation is owned by `server-cart-unit-type-095`; client-side mutation serialization by `cart-mutation-serialization-020`.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/cart-weight-merge/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`cart-weight-merge` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+When a weighable product is added and a line with the same product id and `UnitType == "Weight"` already exists, the cart consolidates both into one line: weights are summed, the `LineTotal` is recalculated from the total weight and unit price, and `Quantity` stays at 1. The combined weight is clamped to the stock cap `Max(existing line weight, current stock)`, so a stock drop below the weight already in the cart retains that weight instead of shrinking it. Unit products keep their quantity-merge behavior unchanged. Every merge persists through the debounced `LocalStorage` wrapper and notifies `OnChange` subscribers like any other mutation; a persist failure is logged and leaves the in-memory cart usable.
 
 ## Acceptance criteria
 
@@ -70,6 +66,11 @@ When a weighable product merge occurs, the cart state SHALL be persisted to loca
 - **THEN** the weights are summed into a single line
 - **AND** the cart persists via `LocalStorage.SetItemAsync` under key `pos_cart`
 - **AND** the `OnChange` event fires
+
+#### Scenario: Persist failure during a merge keeps the cart usable
+- **WHEN** the debounced persist of a merged cart fails (for example, storage quota exceeded)
+- **THEN** the failure is logged as a warning and the merged in-memory cart remains usable for the session
+- **AND** no error is thrown at the mutation site on the internal (timer/dispose) flush path
 
 ### Verification checklist
 

@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-refactor-specs-w04-cart-server
 title: "Refactor specs w04: cart server"
+assignee: Arggon
+branch: feat/task-refactor-specs-w04-cart-server
 parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T18:20:55.179Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w04-cart-server
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-refactor-specs-w04-cart-server.md
@@ -23,7 +27,9 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] All 11 family specs refactored to the ADR-0001 contract: migration-provenance `## Design` replaced with behavioral `## Synopsis`; Purposes placeholder-free; error paths verified against `src/` (CartService, OrderService, WebhookEventProcessor, MercadoPagoWebhookController, WebhookEventProcessingService, StockVersionService, StoreInventoryRepository, PosCartState/StorefrontCartState/CartStateBase); vague quantifiers fixed; one-requirement-one-owner cross-refs by spec_id (020/022 client vs 024/095 server split preserved; 071 owns webhook idempotency; 067 owns the paid stock gate; 109 for store scoping).
+- [x] Gates: `arggon spec validate` ok 0/0; `arggon spec analyze` no new findings (before → after: no-error-path 60→56, vague-quantifier 12→9, todo-marker 6→6, spec-orphaned 118→118); `arggon validate` ok.
+- [x] Docs-only: no changes to `src/` or `tests/`; spec-code gaps reported to coordinator, not absorbed into prose.
 
 ## Notes
 

@@ -9,15 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-Provide a server-driven per-store stock version that changes on every stock or catalog mutation and is exposed to clients so they can scope cache keys and serve only fresh stock data.
+Provide a server-driven per-store stock version that changes on every stock or catalog mutation and is exposed to clients so they can scope cache keys and serve only fresh stock data. Scope: the server-side version store (`StockVersionService` over the distributed cache), its bump sites, and the version endpoint. Client-side consumption of the version is owned by `stock-cache-freshness-106`.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/stock-version/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`stock-version` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The API maintains one stock version value per store, stored in the distributed cache under a per-store key with a 1-hour sliding window refreshed on every bump; each bump replaces the value with a new unique value. Every committed stock mutation (cash sale, card payment, void, stock adjustment, paid e-commerce order) and every catalog mutation affecting stock-bearing reads (product create/update/delete, store product membership, store product price) bumps the owning store's version. Clients read the current version via `GET /api/stores/{id}/version`; a store whose version entry does not yet exist reports the fallback version `"0"` until its first bump.
 
 ## Acceptance criteria
 
@@ -87,6 +83,18 @@ The API SHALL expose the current stock version per store through `GET /api/store
 
 - **WHEN** a stock mutation is committed between two requests to `GET /api/stores/{id}/version`
 - **THEN** the second response SHALL return a different stock version than the first
+
+#### Scenario: Store without a version entry reports the fallback
+
+- **WHEN** a client requests the stock version of a store whose version entry does not exist in the cache (never bumped, or entry aged out)
+- **THEN** the response reports the fallback version `"0"` rather than an error
+- **AND** the next committed mutation for that store replaces `"0"` with a new unique version value
+
+#### Scenario: Bump failure does not corrupt the committed mutation
+
+- **WHEN** the version bump fails after a stock mutation has already committed (for example, the cache is temporarily unavailable)
+- **THEN** the committed sale/order/adjustment is not rolled back
+- **AND** the failure surfaces to the caller as an error, leaving the version stale until the next successful bump — a known freshness gap until the bump is retried by a later mutation
 
 ### Verification checklist
 

@@ -9,15 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-Ensure stock-bearing client query cache entries are never served stale after a stock mutation, by scoping cache entries to a server-driven store stock version and broadcasting invalidations across tabs.
+Ensure stock-bearing client query cache entries are never served stale after a stock mutation, by scoping cache entries to a server-driven store stock version and broadcasting invalidations across tabs. Scope: the client-side POS query-cache versioning (`StockVersionService` client, query cache scoping, BroadcastChannel invalidation). The server-side version store and bump sites are owned by `stock-version-108`.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/stock-cache-freshness/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`stock-cache-freshness` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Every stock-bearing client cache entry (product lists, catalog, product detail, barcode lookups, top-selling products, store inventory, store products, dashboard stock stats) is keyed under the current store stock version fetched from the API (version entry cached with a 3-second stale time and 10-second absolute expiration). After a stock mutation the client invalidates its cached version, so the next read fetches the new version and old-versioned entries become unreachable. A stock mutation in one tab broadcasts a `stock-changed` event over BroadcastChannel so other tabs of the same browser invalidate immediately, without a round-trip. When the version fetch fails or returns no data, the client falls back to the version `"0"` scope for subsequent cache keys.
 
 ## Acceptance criteria
 
@@ -58,6 +54,12 @@ When a stock mutation completes in one tab of a browser, the POS SHALL broadcast
 
 - **WHEN** a stock adjustment is saved in one tab of the browser
 - **THEN** other tabs of the same browser SHALL invalidate their cached stock version and SHALL fetch fresh stock on the next stock read
+
+#### Scenario: Version fetch failure falls back to the default scope
+
+- **WHEN** the stock version request to the API fails or returns no version data
+- **THEN** the client scopes subsequent stock-bearing cache entries under the fallback version `"0"`
+- **AND** the next successful version fetch returns to the server-driven version scope
 
 ### Verification checklist
 
