@@ -30,3 +30,11 @@ Detectado en el smoke test del PR #389 (issue #293). Relacionado con #305 (semá
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #27
+
+## Acceptance
+- [x] The undo/restore re-pricing lookup sends the storefront store context (`?subdomain=`) on `GET /api/storefront/products/{id}`, matching the API contract of every other storefront call.
+- [x] `StorefrontCartState.UndoRemoveCoreAsync` passes the active `_subdomain` to `GetStorefrontProductAsync`.
+- [x] Query cache key for the single-product lookup is namespaced per subdomain (`storefront:product:{subdomain}:{id}`).
+- [x] bUnit regression test verifies the lookup is called with the active store subdomain (`UndoRemoveAsync_CatalogResolvesProduct_RestoresWithFreshPriceAndStock`).
+- [x] `dotnet build`, `dotnet test tests/ArggonStores.Web.Tests` (818 passed) and `dotnet format --verify-no-changes` all green.
+

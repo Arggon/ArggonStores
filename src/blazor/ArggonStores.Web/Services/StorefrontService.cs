@@ -67,11 +67,15 @@ public class StorefrontService : IStorefrontService
             ct);
     }
 
-    public Task<QueryResult<StorefrontProductDto>> GetStorefrontProductAsync(Guid id, CancellationToken ct = default)
+    public Task<QueryResult<StorefrontProductDto>> GetStorefrontProductAsync(Guid id, string? subdomain = null, CancellationToken ct = default)
     {
-        var key = QueryKeys.StorefrontProduct(id);
+        // The API resolves the product in a store context (ResolveRequiredStoreAsync), so
+        // the subdomain must travel with the request like every other storefront call —
+        // otherwise the unknown-store semantics return 404 (issue #27).
+        var query = subdomain != null ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
+        var key = QueryKeys.StorefrontProduct(id, subdomain);
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.PublicGetAsync<StorefrontProductDto>($"/api/storefront/products/{id}", ct),
+            () => _apiClient.PublicGetAsync<StorefrontProductDto>($"/api/storefront/products/{id}{query}", ct),
             CatalogOptions,
             ct);
     }
