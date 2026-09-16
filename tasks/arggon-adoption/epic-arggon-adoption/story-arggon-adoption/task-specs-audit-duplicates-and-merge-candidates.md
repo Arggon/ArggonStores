@@ -28,3 +28,6 @@ claimed_at: "2026-09-16T17:26:08.643Z"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+**Scope (designated NEXT work item, priority-high per backlog decision 2026-09-16):** docs/specs/ holds 138 migrated capability specs; this task delivers an exhaustive duplicate/merge validation: (1) programmatic similarity pass over all 138 (shingle/Jaccard + title/slug similarity + exact shared requirement lines), (2) manual review of every candidate pair against capability boundaries (api-* vs blazor-* layers, per-surface scoping, store-isolation semantics), (3) classification: exact-duplicate / merge-candidate / legitimately-separate, with evidence, (4) recommendations with proposed merge targets. Output lands as a report comment on this item; actionable consolidations are filed as follow-up tasks. No spec files are modified by the audit itself.
