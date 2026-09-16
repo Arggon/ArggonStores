@@ -33,7 +33,7 @@ The storefront product grid SHALL render pagination controls (Previous/Next butt
 
 #### Scenario: Single page hides controls
 - **WHEN** the product response reports one page or fewer
-- **THEN** the pagination controls SHALL NOT be rendered
+- **THEN** the pagination controls SHALL NOT be rendered (single-page hiding behavior owned by spec-shared-pager-navigation-102)
 
 #### Scenario: Page bounds are enforced
 - **WHEN** the shopper is on the first or last page

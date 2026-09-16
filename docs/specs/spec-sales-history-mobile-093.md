@@ -85,15 +85,7 @@ Each sales card SHALL include a footer row with action buttons. Non-voided sales
 - **AND** the card tap does not also open the sale detail modal
 
 ### Requirement: Sales card list spacing and container
-The mobile card list SHALL use a vertical flex layout with consistent gap between cards. Each card SHALL have a rounded border container with surface background matching the existing Dashboard alert card pattern.
-
-#### Scenario: Card list uses vertical stacking
-- **WHEN** the sales history renders its mobile card list
-- **THEN** cards are stacked vertically with a gap of 0.75rem (gap-3)
-
-#### Scenario: Card has rounded border container
-- **WHEN** a sales card renders
-- **THEN** it has a rounded-xl border with surface-container-lowest background and 1rem padding
+Card styling per spec-mobile-card-list-pattern-139 (vertical stacking, rounded-xl border container, surface background, gap).
 
 ### Requirement: Search and filter header is responsive on mobile
 The search input and date filter fields SHALL be fully visible and usable on mobile without horizontal overflow. The search input SHALL expand to full width on narrow viewports, and the filter fields SHALL stack below the title.
@@ -108,22 +100,14 @@ The search input and date filter fields SHALL be fully visible and usable on mob
 - **AND** no horizontal overflow occurs
 
 ### Requirement: Pagination is shared between table and card list
-The pagination controls (page indicator, Anterior/Siguiente buttons) SHALL be visible and functional regardless of whether the table or card-list view is active.
-
-#### Scenario: Pagination visible on mobile card list
-- **WHEN** the viewport is narrower than 1024 px and the card list is displayed
-- **THEN** the pagination footer appears below the card list
-
-#### Scenario: Pagination visible on desktop table
-- **WHEN** the viewport is 1024 px or wider and the table is displayed
-- **THEN** the pagination footer appears below the table
+Pagination visibility and behavior per spec-mobile-card-list-pattern-139 (pager visible below the card list on mobile and below the table on desktop).
 
 ### Verification checklist
 
 - [ ] Sales history table fits the viewport without lateral scrolling — scenarios below stay green
 - [ ] Sales card content structure — scenarios below stay green
 - [ ] Sales card action buttons — scenarios below stay green
-- [ ] Sales card list spacing and container — scenarios below stay green
+- [ ] Sales card list spacing and container — per spec-mobile-card-list-pattern-139
 - [ ] Search and filter header is responsive on mobile — scenarios below stay green
-- [ ] Pagination is shared between table and card list — scenarios below stay green
+- [ ] Pagination is shared between table and card list — per spec-mobile-card-list-pattern-139
 
