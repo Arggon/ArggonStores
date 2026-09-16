@@ -240,6 +240,7 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     [Fact]
     public async Task UpsertCart_UnavailableProduct_Returns400()
     {
+        // bug-issue-58: a cart consisting solely of unpurchasable lines is rejected.
         var request = new CreateOrUpdateCartRequest
         {
             Items = [new CartLineRequest { ProductId = ProductInactiveId, Quantity = 1m }]
@@ -247,6 +248,33 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
 
         var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var body = await response.Content.ReadAsStringAsync();
+        Assert.Contains("One or more products are unavailable", body);
+    }
+
+    [Fact]
+    public async Task UpsertCart_MixedAvailableAndUnavailableProducts_PersistsAvailableLinesOnly()
+    {
+        // bug-issue-58: a stale line (product no longer purchasable in the store, e.g.
+        // restored from localStorage after a re-seed) must not block persistence of
+        // the rest of the guest cart; the unavailable line is dropped server-side.
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items =
+            [
+                new CartLineRequest { ProductId = ProductMilkId, Quantity = 2m },
+                new CartLineRequest { ProductId = ProductInactiveId, Quantity = 1m }
+            ]
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var cart = await response.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
+        Assert.NotNull(cart);
+        var line = Assert.Single(cart.Items);
+        Assert.Equal(ProductMilkId, line.ProductId);
+        Assert.Equal(2m, line.Quantity);
     }
 
     [Fact]
@@ -423,5 +451,57 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
         var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    // ── DeleteCart – guest checkout flow (bug-issue-58) ──────────────
+
+    [Fact]
+    public async Task DeleteCart_AfterOrderCreation_Returns404_CartConsumedByOrder()
+    {
+        // bug-issue-58: order creation removes the server cart inside its own
+        // transaction, so a subsequent DELETE for the same cart is a double delete
+        // and can only 404. The Web checkout therefore clears local state without
+        // issuing this call; the test documents the API contract.
+        var createRequest = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 2m }]
+        };
+
+        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var cart = await createResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
+        Assert.NotNull(cart);
+
+        var orderResponse = await _client.PostAsJsonAsync($"/api/storefront/orders?subdomain={StoreSubdomain}", new CreateOrderRequest
+        {
+            CartId = cart.Id,
+            CustomerName = "Guest Shopper",
+            CustomerEmail = "guest@example.com",
+            FulfillmentMethod = "Pickup"
+        });
+        Assert.Equal(HttpStatusCode.Created, orderResponse.StatusCode);
+
+        var deleteResponse = await _client.DeleteAsync($"/api/storefront/carts/{cart.Id}?subdomain={StoreSubdomain}");
+        Assert.Equal(HttpStatusCode.NotFound, deleteResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteCart_ExistingCart_Returns204AndCartIsGone()
+    {
+        var createRequest = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 1m }]
+        };
+
+        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var cart = await createResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
+        Assert.NotNull(cart);
+
+        var deleteResponse = await _client.DeleteAsync($"/api/storefront/carts/{cart.Id}?subdomain={StoreSubdomain}");
+        Assert.Equal(HttpStatusCode.NoContent, deleteResponse.StatusCode);
+
+        var getResponse = await _client.GetAsync($"/api/storefront/carts/{cart.Id}?subdomain={StoreSubdomain}");
+        Assert.Equal(HttpStatusCode.NotFound, getResponse.StatusCode);
     }
 }

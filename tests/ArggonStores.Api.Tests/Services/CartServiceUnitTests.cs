@@ -303,9 +303,44 @@ public class CartServiceUnitTests
 
         var result = await service.UpsertCartAsync(request, StoreId);
 
+        // bug-issue-58: an unpriced product is unpurchasable (the storefront never
+        // lists it). A cart consisting solely of unpurchasable lines is still rejected.
         Assert.True(result.IsError);
         Assert.Equal(ErrorType.Validation, result.FirstError.Type);
-        Assert.Equal("Product Milk has no price configured for this store.", result.FirstError.Description);
+        Assert.Equal("One or more products are unavailable.", result.FirstError.Description);
+    }
+
+    [Fact]
+    public async Task UpsertCart_MixedPurchasableAndUnpurchasableLines_DropsUnpurchasableOnly()
+    {
+        // bug-issue-58: a stale line for a product that is no longer purchasable in
+        // the store must not block persistence of the rest of the guest cart.
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+
+        var purchasable = BuildProduct(ProductId, taxRate: 0.08m);
+        var stale = BuildProduct(OtherProductId, taxRate: 0.08m);
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 100m)],
+            [purchasable, stale],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items =
+            [
+                new CartLineRequest { ProductId = ProductId, Quantity = 2 },
+                new CartLineRequest { ProductId = OtherProductId, Quantity = 1 }
+            ]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.False(result.IsError);
+        var cart = result.Value.Cart;
+        Assert.NotNull(cart);
+        var line = Assert.Single(cart.Items);
+        Assert.Equal(ProductId, line.ProductId);
+        Assert.Equal(2m, line.Quantity);
     }
 
     [Fact]

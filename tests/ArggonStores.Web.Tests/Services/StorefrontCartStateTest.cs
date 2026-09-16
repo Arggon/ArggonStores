@@ -823,6 +823,33 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Empty(_cart.Items);
     }
 
+    // bug-issue-58: order creation removes the server cart itself, so the post-order
+    // cleanup must clear local state and identity WITHOUT issuing a DELETE — the
+    // server cart no longer exists and the call could only 404.
+    [Fact]
+    public async Task ClearCartAfterOrder_EmptiesItems_ReleasesIdentity_AndNeverCallsDelete()
+    {
+        await _cart.AddItem(MakeStorefrontProduct());
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        await _cart.ClearCartAfterOrder();
+
+        Assert.Empty(_cart.Items);
+        Assert.Null(_cart.CurrentCartId);
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        // The next mutation starts a fresh cart: the upsert creates (no stale CartId).
+        PublicCartDto? revived = null;
+        _mockStorefrontService
+            .Setup(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => revived = new PublicCartDto { Id = Guid.NewGuid() });
+        await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
+        Assert.NotNull(revived);
+        Assert.Equal(revived!.Id, _cart.CurrentCartId);
+    }
+
     // ── Totals ─────────────────────────────────────────────────────
 
     [Fact]
