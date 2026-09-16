@@ -9,15 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-Rich domain entity behavior: sale lifecycle (totals, completion, voiding), inventory stock operations with a never-negative invariant, e-commerce order state transitions and payment status changes, entity-boundary validation with domain exceptions, and value objects (Price, TaxRate, Quantity, Email, Phone).
+Business rules that live in application services are duplicated by every new caller and can be bypassed by a missed check; this repository pushes them to the entities so the rules hold no matter who calls. Scope: sale lifecycle (totals, completion, voiding), inventory stock operations with a never-negative invariant, e-commerce order state transitions and payment status changes, entity-boundary validation, and the value objects (Price, TaxRate, Quantity, Email, Phone). Invariants: stock is never negative; an invalid mutation always raises a domain exception (`DomainValidationException`, `InsufficientStockException`, `StockConcurrencyException`, `InvalidStatusException`) before any persistence occurs, regardless of the calling service.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/domain-entities/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`domain-entities` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+`Sale` computes SubTotal, TaxTotal, Total, and ChangeGiven from its items and payments via entity behavior, rejects insufficient cash tender, and permits voiding only from the Completed state. `StoreInventory` owns DeductStock/RestoreStock and rejects any deduction that would drive stock negative. `EcommerceOrder` enforces its status state machine (Draft → PendingPayment → Paid → Fulfilled, plus Cancelled/Failed from eligible states) via `TransitionTo`, requiring a linked store before an order can be paid. Value objects (Price, TaxRate, Quantity, Email, Phone) validate at construction and reject invalid data with a domain validation exception. Application services delegate every mutation to these entity methods and never raise `InvalidOperationException` for domain validation failures.
 
 ## Acceptance criteria
 
@@ -99,12 +95,12 @@ The EcommerceOrder SHALL expose a TransitionTo operation that validates every st
 
 ### Requirement: Domain invariants are enforced at the entity boundary
 
-Entities SHALL enforce their invariants on every mutation, failing fast with a dedicated domain validation exception. Application services SHALL delegate to entity methods before persisting and SHALL NOT throw InvalidOperationException for domain validation. Domain validation SHALL NOT depend on the application service calling sequence.
+Entities SHALL enforce their invariants on every mutation and SHALL raise the dedicated domain exception (e.g., `DomainValidationException`, `InsufficientStockException`, `InvalidStatusException`) before any persistence occurs. Application services SHALL delegate to entity methods before persisting and SHALL NOT throw `InvalidOperationException` for domain validation. Domain validation SHALL NOT depend on the application service calling sequence.
 
 #### Scenario: Invariant enforced without the service layer
 
 - **WHEN** an entity mutation violates an invariant, regardless of which caller invokes it
-- **THEN** the entity SHALL throw the domain validation exception itself
+- **THEN** the entity SHALL throw the domain validation exception itself before the change is persisted
 
 #### Scenario: Services delegate domain validation
 
@@ -142,10 +138,11 @@ Price, TaxRate, Quantity, Email and Phone SHALL be value objects that validate t
 
 ### Verification checklist
 
-- [ ] Sale totals are computed by the entity — scenarios below stay green
-- [ ] Sale voiding is guarded by the entity — scenarios below stay green
-- [ ] Inventory stock never goes negative — scenarios below stay green
-- [ ] E-commerce order state machine is enforced by the entity — scenarios below stay green
-- [ ] Domain invariants are enforced at the entity boundary — scenarios below stay green
-- [ ] Value objects validate their data — scenarios below stay green
+- [ ] Sale totals are computed by the entity — unit tests compute totals/change from seeded items and assert an insufficient-cash completion raises a domain exception
+- [ ] Sale voiding is guarded by the entity — voiding a Completed sale transitions to Voided; voiding any other status raises and leaves the status unchanged
+- [ ] Inventory stock never goes negative — deduct to exactly zero succeeds; deduct below zero raises and leaves stock unchanged; restore adds the quantity back
+- [ ] E-commerce order state machine is enforced by the entity — each allowed transition applies (Paid also sets payment status and requires a store); each disallowed transition raises and leaves the status unchanged
+- [ ] Domain invariants are enforced at the entity boundary — calling entity methods directly (no service) still raises the domain exceptions; no service throws `InvalidOperationException` for domain validation
+- [ ] Value objects validate their data — constructing each value object with an out-of-range/malformed value raises; valid values construct
 
+*Migrated from `openspec/specs/domain-entities/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16); retired OpenSpec tree archived under `backup/2026-09-16/openspec/`.*
