@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W01 (PR #90). `spec-customer-session-044`: `CustomerHttpService` no tiene interceptor de 401 ni renewal proactivo — solo se renueva al cargar la página (`CustomerSessionState.InitializeAsync`). Un JWT de acceso expirado a mitad de sesión deja al cliente trabado hasta recargar. Especifica el gap vs el contrato de silent-refresh que sí tiene el staff (spec-session-persistence-100).
