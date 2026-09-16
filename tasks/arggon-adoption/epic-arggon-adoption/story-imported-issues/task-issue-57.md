@@ -38,3 +38,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Enlace "¿No tienes cuenta? Regístrate" en el panel de `CustomerAuthGate`.
 - [x] 7 tests bUnit nuevos (`AccountRegisterPageTest`): etiquetas visibles, validaciones cliente, error de servidor renderizado, submit deshabilitado mientras carga, éxito llama RegisterAsync + ApplySignIn + navega a perfil. Suite completa `dotnet test tests/ArggonStores.Web.Tests`: 912 passed, 0 failed.
 - [x] `dotnet build` raíz verde; `arggon validate --json` ok.
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #127: página /account/register fuera del CustomerAuthGate (guests la alcanzan), label-wrapper visible en todos los campos, validación client espejo de la API, errores tipados del server renderizados, auto sign-in con CustomerAuthResponse + navegación a profile (contrato verificado: refresh cookie HttpOnly + token). Links desde login/gate. 7 tests bUnit; 912/912. Smoke E2E del flujo antiforgery en navegador real delegado al coordinator.
