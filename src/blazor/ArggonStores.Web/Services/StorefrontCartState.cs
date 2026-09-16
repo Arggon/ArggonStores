@@ -695,6 +695,20 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
 
         var structuredInsufficientStock = code == CartErrorCodes.InsufficientStock;
+
+        // Structured line-cap rejection (issue #47): the server refused the whole
+        // upsert because the cart exceeds its per-request line cap. Surface a clear
+        // message instead of the generic "sync failed" one; no per-line quantity
+        // applies, so the adjust-to-stock recovery action must not be offered.
+        if (code == CartErrorCodes.TooManyLines)
+        {
+            _lineErrors[line.ProductId] = new CartLineError(
+                Code: CartErrorCodes.TooManyLines,
+                DisplayMessage: "El carrito tiene demasiados productos. Elimina algunas líneas e inténtalo de nuevo.",
+                ServerQuantity: null);
+            return;
+        }
+
         var errorText = $"{ex.Message} {(ex as ApiException)?.ResponseBody}";
         var legacyInsufficientStock = !structuredInsufficientStock
             && errorText.Contains("Insufficient stock", StringComparison.OrdinalIgnoreCase);

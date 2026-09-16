@@ -10,4 +10,7 @@ public static class CartErrorCodes
     public const string CodeKey = "code";
 
     public const string InsufficientStock = "insufficient-stock";
+
+    /// <summary>Upsert rejected because the request exceeds the per-cart line cap (issue #47).</summary>
+    public const string TooManyLines = "too-many-lines";
 }
