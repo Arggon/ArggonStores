@@ -1,12 +1,16 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-stock-version-bump-failure-leaves-stale-version-after-commit
 title: Stock version bump failure leaves stale version after commit
+assignee: Arggon
+branch: fix/bug-stock-version-bump-failure-leaves-stale-version-after-commit
 parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T22:46:55.382Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-stock-version-bump-failure-leaves-stale-version-after-commit
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/bug-stock-version-bump-failure-leaves-stale-version-after-commit.md
@@ -23,7 +27,12 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] A post-commit `BumpAsync` failure never fails the already-committed business operation (sale, order, adjustment, catalog mutation)
+- [x] Bounded retry: initial attempt + 2 retries with linear backoff inside `StockVersionService.BumpAsync`
+- [x] On exhaustion, an Error-level (alert-worthy) log is emitted naming the store, the attempts, and the 1 hour TTL self-heal window
+- [x] Single implementation covers all 12 post-commit bump call sites (SaleService x3, OrderService x2, ProductService x3, StoreProductService x2, StoreProductPriceService, StoreInventoryService) via the shared `IStockVersionService`
+- [x] Tests: bump throwing (write-failing cache double) -> operation succeeds, 3 write attempts, Error logged with TTL; healthy path unchanged (version changes each bump); cancellation still propagates. `spec-stock-version-108` scenario updated to the mitigated behavior
+- [x] `dotnet build` green; full `tests/ArggonStores.Api.Tests` green (1004 passed)
 
 ## Notes
 

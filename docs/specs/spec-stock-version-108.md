@@ -90,11 +90,12 @@ The API SHALL expose the current stock version per store through `GET /api/store
 - **THEN** the response reports the fallback version `"0"` rather than an error
 - **AND** the next committed mutation for that store replaces `"0"` with a new unique version value
 
-#### Scenario: Bump failure does not corrupt the committed mutation
+#### Scenario: Bump failure degrades tolerantly after the committed mutation
 
 - **WHEN** the version bump fails after a stock mutation has already committed (for example, the cache is temporarily unavailable)
 - **THEN** the committed sale/order/adjustment is not rolled back
-- **AND** the failure surfaces to the caller as an error, leaving the version stale until the next successful bump — a known freshness gap until the bump is retried by a later mutation
+- **AND** the bump is retried a bounded number of times (two retries) before degrading
+- **AND** if the bump still fails, the failure is logged at Error level for alerting and the version remains stale until the entry expires (1 hour TTL) or the next successful bump refreshes it
 
 ### Verification checklist
 
