@@ -1,12 +1,14 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-fill-tbd-purposes-in-6-migrated-specs
 title: Fill TBD purposes in 6 migrated specs
+assignee: Arggon
 parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T19:04:17.838Z"
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-fill-tbd-purposes-in-6-migrated-specs.md
