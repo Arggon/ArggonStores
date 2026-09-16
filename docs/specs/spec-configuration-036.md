@@ -9,16 +9,16 @@ created: 2026-09-16
 
 ## Purpose
 
-The solution runs identically in Aspire-orchestrated local development and in deployed Azure Container Apps, so every environment-specific value (database connection, API URL, secrets) must arrive through Aspire's configuration injection — never hardcoded — and missing critical values must fail fast with actionable messages rather than misbehave at request time. This spec owns the configuration-injection contract; per-capability settings (connection pool tuning, CORS, migration flags) are owned by their own specs (`connection-pool-config-037`, `cors-config-039`, `db-migration-control-047`).
+The solution runs identically in Aspire-orchestrated local development and in deployed Azure Container Apps, so every environment-specific value (database connection, API URL, secrets) must arrive through Aspire's configuration injection — never hardcoded — and missing critical values must abort startup with an actionable error message rather than misbehave at request time. This spec owns the configuration-injection contract; per-capability settings (connection pool tuning, CORS, migration flags) are owned by their own specs (`connection-pool-config-037`, `cors-config-039`, `db-migration-control-047`).
 
 ## Synopsis
 
-The AppHost injects the PostgreSQL connection string as `ConnectionStrings__DefaultConnection` (Aspire's default name differs; this mapping is deliberate), and the API fails fast at startup with `InvalidOperationException` when it is absent. AppHost parameters (JWT secret, MercadoPago credentials, seed values) are injected as environment variables sourced from AppHost user-secrets, never committed to git, and `appsettings.json` ships non-sensitive defaults only. The Blazor WASM client resolves the API base URL from its `ApiBaseUrl` configuration value, falling back to Aspire's `services__api__http__0` endpoint then the host's own base address. Environment variables override file values per standard ASP.NET Core precedence, and production differs from development by using Entra ID authentication (credential-free connection strings) through `EnrichAzureNpgsqlDbContext`.
+The AppHost injects the PostgreSQL connection string as `ConnectionStrings__DefaultConnection` (Aspire's default name differs; this mapping is deliberate), and the API aborts startup with `InvalidOperationException` when it is absent. AppHost parameters (JWT secret, MercadoPago credentials, seed values) are injected as environment variables sourced from AppHost user-secrets, never committed to git, and `appsettings.json` ships non-sensitive defaults only. The Blazor WASM client resolves the API base URL from its `ApiBaseUrl` configuration value, falling back to Aspire's `services__api__http__0` endpoint then the host's own base address. Environment variables override file values per standard ASP.NET Core precedence, and production differs from development by using Entra ID authentication (credential-free connection strings) through `EnrichAzureNpgsqlDbContext`.
 
 ## Acceptance criteria
 
 ### Requirement: Connection string injection
-The API SHALL receive its PostgreSQL connection string via Aspire's environment injection, and SHALL fail fast when it is missing.
+The API SHALL receive its PostgreSQL connection string via Aspire's environment injection, and SHALL abort startup with `InvalidOperationException` when it is missing.
 
 #### Scenario: Connection string auto-injected
 - **GIVEN** the AppHost references the Postgres database resource
@@ -82,7 +82,7 @@ Configuration SHALL support both development (Aspire) and production (ACA deploy
 
 ### Verification checklist
 
-- [ ] Connection string injection — start via AppHost; assert `ConnectionStrings__DefaultConnection` is injected; remove it and assert fail-fast `InvalidOperationException`
+- [ ] Connection string injection — start via AppHost; assert `ConnectionStrings__DefaultConnection` is injected; remove it and assert startup aborts with `InvalidOperationException`
 - [ ] API URL discovery — start the WASM client; assert base-address resolution chain and graceful skip of a missing environment config file
 - [ ] Secret preservation — assert values reach the API via AppHost parameters and that committed files carry none
 - [ ] Dev vs production configuration — assert minimal committed defaults and env-var-over-file precedence

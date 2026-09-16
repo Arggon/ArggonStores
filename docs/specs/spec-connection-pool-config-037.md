@@ -50,7 +50,7 @@ All Npgsql connection pool settings SHALL be configurable via the `Database:Conn
 - **WHEN** `Database:ConnectionPool:CommandTimeoutSeconds` is not set
 - **THEN** the default SHALL be `60`
 
-#### Scenario: Malformed values fail fast
+#### Scenario: Malformed values abort startup
 - **WHEN** a `Database:ConnectionPool` value is not a valid integer
 - **THEN** startup SHALL fail with a configuration-binding error rather than silently using a partial pool configuration
 

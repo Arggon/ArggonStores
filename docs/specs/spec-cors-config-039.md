@@ -18,7 +18,7 @@ The `ApiCors` policy reads `Cors:AllowedOrigins` and applies `WithOrigins(...).A
 ## Acceptance criteria
 
 ### Requirement: Config-driven allowed origins
-CORS allowed origins SHALL be read from the `Cors:AllowedOrigins` configuration section, and the API SHALL fail fast when the section is empty outside Development and Testing.
+CORS allowed origins SHALL be read from the `Cors:AllowedOrigins` configuration section, and the API SHALL refuse to start when the section is empty outside Development and Testing.
 
 #### Scenario: Origins configured
 - **WHEN** `Cors:AllowedOrigins` contains one or more origins
