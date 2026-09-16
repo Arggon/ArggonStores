@@ -1,4 +1,6 @@
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
@@ -19,6 +21,7 @@ public sealed class ToastService : IToastService
     public const int MaxAutoDismissMs = 10000;
 
     private readonly TimeProvider _timeProvider;
+    private readonly ILogger _logger;
     private ITimer? _dismissTimer;
     private long _sequence;
 
@@ -26,9 +29,12 @@ public sealed class ToastService : IToastService
 
     public event Action? OnChange;
 
-    public ToastService(TimeProvider? timeProvider = null)
+    // Logger is optional so existing composition/tests without DI keep working;
+    // subscriber faults then fall back to a null logger (isolation still holds).
+    public ToastService(TimeProvider? timeProvider = null, ILogger? logger = null)
     {
         _timeProvider = timeProvider ?? TimeProvider.System;
+        _logger = logger ?? NullLogger.Instance;
     }
 
     /// <summary>
@@ -46,7 +52,7 @@ public sealed class ToastService : IToastService
             durationMs = Math.Clamp(durationMs, MinAutoDismissMs, MaxAutoDismissMs);
         }
         RestartDismissTimer(durationMs);
-        OnChange?.Invoke();
+        NotifyStateChanged();
     }
 
     public void Dismiss()
@@ -59,8 +65,12 @@ public sealed class ToastService : IToastService
         _dismissTimer?.Dispose();
         _dismissTimer = null;
         Current = null;
-        OnChange?.Invoke();
+        NotifyStateChanged();
     }
+
+    // Error isolation (spec state-container-error-isolation-105): a throwing
+    // subscriber must not break co-subscribers or propagate to the mutator.
+    private void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, _logger, nameof(ToastService));
 
     public bool IsCurrent(ToastMessage toast) => Current?.Sequence == toast.Sequence;
 

@@ -281,5 +281,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         GC.SuppressFinalize(this);
     }
 
-    private void NotifyStateChanged() => OnChange?.Invoke();
+    // Error isolation (spec state-container-error-isolation-105): a throwing
+    // subscriber must not break co-subscribers or propagate to the mutator.
+    private void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, _logger, nameof(AuthState));
 }
