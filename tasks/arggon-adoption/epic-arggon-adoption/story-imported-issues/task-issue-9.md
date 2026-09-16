@@ -10,7 +10,6 @@ labels: [api, priority-medium, security]
 created: "2026-09-16"
 updated: "2026-09-16"
 issue: 9
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-9
 ---
 Follow-up del review de seguridad de #305 (PR #421): la shared `PublicReadPolicy` cubre los GET anónimos de lectura, pero quedan superficies anónimas sin throttling (todas pre-existentes, no empeoradas por #305):
 

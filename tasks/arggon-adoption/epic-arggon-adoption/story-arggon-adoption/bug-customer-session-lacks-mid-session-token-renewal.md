@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
-worktree_path: /home/arggon/Projects/ArggonStores-am-bug-customer-session-lacks-mid-session-token-renewal
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/bug-customer-session-lacks-mid-session-token-renewal.md

@@ -10,7 +10,6 @@ labels: [blazor, priority-medium, security, ui]
 created: "2026-09-16"
 updated: "2026-09-16"
 issue: 18
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-18
 ---
 ### Problema
 El endurecimiento de #299 (PR #406) dejó a los otros 3 componentes UI con splat crudo y sin filtro:

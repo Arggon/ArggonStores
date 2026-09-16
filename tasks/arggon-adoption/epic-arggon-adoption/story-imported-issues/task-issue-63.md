@@ -10,7 +10,6 @@ labels: [enhancement, blazor, ux, priority-medium]
 created: "2026-09-16"
 updated: "2026-09-16"
 issue: 63
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-63
 ---
 ### Problema
 `src/blazor/ArggonStores.Web/Pages/Account/MyProfile.razor` (~líneas 142–150) tiene inputs de dirección placeholder-only, sin `<label>` ni `aria-label` — el mismo defecto corregido en el checkout por #277 / PR #336.

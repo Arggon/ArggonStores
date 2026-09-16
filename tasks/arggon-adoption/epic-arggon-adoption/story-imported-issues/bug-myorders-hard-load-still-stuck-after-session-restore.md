@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
-worktree_path: /home/arggon/Projects/ArggonStores-am-bug-myorders-hard-load-still-stuck-after-session-restore
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/bug-myorders-hard-load-still-stuck-after-session-restore.md

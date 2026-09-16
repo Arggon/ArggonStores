@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: []
 created: "2026-09-16"
 updated: "2026-09-16"
-worktree_path: /home/arggon/Projects/ArggonStores-am-bug-receipt-collision-race-surfaces-as-unhandled-500
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/bug-receipt-collision-race-surfaces-as-unhandled-500.md

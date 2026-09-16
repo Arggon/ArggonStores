@@ -10,7 +10,6 @@ labels: [blazor, priority-medium, reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
 issue: 8
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-8
 ---
 Follow-up del change `storefront-public-read-hardening` (#305, PR #421).
 
