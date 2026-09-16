@@ -1,12 +1,16 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-unguarded-onchange-invocations-break-co-subscribers
 title: Unguarded OnChange invocations break co-subscribers
+assignee: Arggon
+branch: fix/bug-unguarded-onchange-invocations-break-co-subscribers
 parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T19:59:02.282Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-unguarded-onchange-invocations-break-co-subscribers
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/bug-unguarded-onchange-invocations-break-co-subscribers.md
