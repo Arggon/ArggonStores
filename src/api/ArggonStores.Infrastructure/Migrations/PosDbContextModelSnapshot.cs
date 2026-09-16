@@ -449,6 +449,9 @@ namespace ArggonStores.Infrastructure.Migrations
 
                     b.HasIndex("CustomerId");
 
+                    b.HasIndex("OrderToken")
+                        .IsUnique();
+
                     b.HasIndex("SourceCartId")
                         .IsUnique();
 

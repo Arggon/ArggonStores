@@ -513,6 +513,13 @@ public class PosDbContext : DbContext
 
             entity.HasIndex(o => o.StoreId);
 
+            // OrderToken is a per-order random GUID (hex) used as the anonymous
+            // lookup key for payment-preference requests. Unique index so lookups
+            // don't seq scan; PostgreSQL unique indexes allow multiple NULLs, so
+            // legacy orders without a token are unaffected.
+            entity.HasIndex(o => o.OrderToken)
+                .IsUnique();
+
             entity.Property(o => o.CustomerName)
                 .IsRequired()
                 .HasMaxLength(200);
