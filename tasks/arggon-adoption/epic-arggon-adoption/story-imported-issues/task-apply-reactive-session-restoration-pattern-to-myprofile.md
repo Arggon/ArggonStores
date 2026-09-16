@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: review del coordinator de PR #110 (bug-issue-59). MyProfile.razor tiene el mismo gate de inicialización (return temprano si !IsAuthenticated antes de cargar direcciones/prefill). El fix del gate reactivo en CustomerAuthGate mitiga gran parte del síntoma (la página ahora monta solo autenticado), pero la página carece de la guardia reactiva OnChange si algún path futuro la monta antes de la restauración. Aplicar el mismo patrón MyOrders (suscripción + guardia de carga única). Nota para la spec customer-session-044: InitializeAsync setea _initialized=true ANTES del await, así que dos bootstrappers concurrentes (header + gate) pueden early-return mientras la restauración sigue en curso — es lo que hace alcanzable el race en producción.
