@@ -47,3 +47,6 @@ Follow-up del change `storefront-public-read-hardening` (#305, PR #421).
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #8
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #112: corto-circuito de 4xx determinísticos (400/401/403/404/429) en el primer intento; 5xx/red conservan el presupuesto; lastStatusCode reseteado a null en fallo no-ApiException. Tests con RetryDelay inyectado; nota del coordinator: el default real era RetryCount=3 (no 2 como decía el body del ítem) — tests fijan valores explícitos. 857/857.
