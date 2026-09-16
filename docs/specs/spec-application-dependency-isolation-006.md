@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# application-dependency-isolation
+The `ArggonStores.Application` layer holds the business rules of the POS and storefront. If it depends on infrastructure capabilities (password hashing, JWT issuance, refresh-token persistence, the MercadoPago SDK, `IConfiguration`), those rules become untestable without real infrastructure and the layer couples to vendor SDKs. This spec scopes the dependency direction: Application defines abstractions; Infrastructure implements them; nothing infrastructural leaks into Application. The invariant is enforced structurally (package references and constructor signatures), not by convention alone.
 
-Ensure the `ArggonStores.Application` layer stays framework-agnostic: infrastructure capabilities (password hashing, JWT, refresh tokens, MercadoPago) are consumed exclusively through Application-defined interfaces, with implementations hosted in the Infrastructure layer.
+*Provenance: migrated from `openspec/specs/application-dependency-isolation/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16).*
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/application-dependency-isolation/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`application-dependency-isolation` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The `ArggonStores.Application` project SHALL NOT reference packages that provide infrastructure capabilities (`BCrypt.Net-Next`, `mercadopago-sdk`, `Microsoft.Extensions.Configuration.Abstractions`, `System.IdentityModel.Tokens.Jwt`, `Microsoft.IdentityModel.Tokens`). Every Application service consumes password hashing, access-token generation, refresh-token lifecycle, and MercadoPago interactions exclusively through Application-defined interfaces (`IPasswordHasher`, `ITokenGenerator`, `IRefreshTokenService`, `IMercadoPagoGateway`) whose implementations live in the Infrastructure layer. No Application service constructor takes `IConfiguration`, an SDK client class, or a concrete Application service — only Application/Domain interfaces or plain configuration POCOs. When a login, store creation, checkout, or POS card payment runs, the SDK and crypto calls originate in Infrastructure implementations while Application services orchestrate business rules only.
 
 ## Acceptance criteria
 
@@ -34,6 +30,11 @@ The `ArggonStores.Application` project SHALL NOT reference packages that provide
 #### Scenario: Build after removing leaked packages
 - **WHEN** the five infrastructure packages are removed from `ArggonStores.Application.csproj`
 - **THEN** `dotnet build` SHALL succeed for the Application project and its dependents
+
+#### Scenario: Leaked package today has no automated gate (known gap)
+- **WHEN** an infrastructure package is re-added to `ArggonStores.Application.csproj` today
+- **THEN** no automated check fails the build — the architecture test in `tests/ArggonStores.Api.Tests/Build/SharedProjectTests.cs` covers only `ArggonStores.Shared.csproj`, not the Application project
+- **AND** the violation is detected only by code review until a gap task adds an Application-scoped package check
 
 ### Requirement: Application services depend only on interfaces
 Every constructor dependency of a service in the `ArggonStores.Application` layer SHALL be an interface the Application or Domain layer defines, or a plain Domain configuration type. No service SHALL depend on an `IConfiguration`, on SDK client classes, or on a concrete Application service.

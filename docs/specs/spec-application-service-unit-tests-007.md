@@ -9,15 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-Unit tests for Application-layer services (Cart, Order, Payment, Store, StoreProduct, StorefrontProduct) with mocked repositories and no infrastructure dependencies.
+Application-layer services (Cart, Order, Payment, Store, StoreProduct, StorefrontProduct) carry the POS and storefront business rules — totals, status transitions, multi-tenant scoping, idempotency. If those rules could only be exercised through the API against a real database, every change would need a container-backed run to get feedback, and failures would be hard to localize. This spec scopes the mock-based unit-test layer for the API side: every Application service's logic is exercisable in isolation, with all repository and gateway dependencies replaced by mocks. Database- and container-backed behavior of the same services is owned by `spec_id` postgresql-testcontainers-082; Blazor-side service unit tests are owned by `spec_id` service-unit-tests-099.
 
-## Design
+*Provenance: migrated from `openspec/specs/application-service-unit-tests/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16).*
 
-Migrated verbatim from `openspec/specs/application-service-unit-tests/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`application-service-unit-tests` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+## Synopsis
+
+Each Application-layer service (Cart, Order, Payment, Store, StoreProduct, StorefrontProduct) SHALL have unit tests in `tests/ArggonStores.Api.Tests/Services/` that construct it with mocked repositories (`IRepository<T>`, `IUnitOfWork`) and mocked service dependencies only. The tests SHALL assert business behavior — cart merging and totals, order status transitions accepting valid and rejecting invalid states, payment success/failure/idempotency, and pricing/availability/storefront selection — without a database or HTTP server. A unit test that needs real infrastructure SHALL be refactored to inject mocks rather than wire in a live dependency.
 
 ## Acceptance criteria
 
