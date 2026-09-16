@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-refactor-specs-w02-api-core
 title: "Refactor specs w02: api core"
+assignee: Arggon
+branch: feat/task-refactor-specs-w02-api-core
 parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T18:05:07.056Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w02-api-core
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-refactor-specs-w02-api-core.md
@@ -23,7 +27,7 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] All 11 family specs rewritten to ADR-0001 (Purpose / Synopsis / verified error paths / checklists); `arggon spec validate` 0/0; `arggon spec analyze` no new findings (207 → 204, 3 `no-error-path` resolved); `arggon validate` ok. Gaps found reported in the PR body (WebhookEventProcessor message-text classification, Blazor WASM has no OTel, explicit OTel service names unset, health-endpoint/check mapping drifted from spec).
 
 ## Notes
 
