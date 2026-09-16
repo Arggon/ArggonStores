@@ -23,3 +23,6 @@ bUnit `NavigationManager` soporta simular navegación; es directamente testeable
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #81
+
+### 2026-09-16 @Arggon
+Specs citadas (migración OpenSpec → docs/specs/): **spec-storefront-catalog-pagination-119** (URL-sync y clamp de página en el catálogo storefront — el comportamiento a cubrir) y **spec-bunit-component-tests-019** (convenciones de la suite bUnit donde van estos tests). Este item es el ex change proposal openspec `add-storefront-url-sync-bunit-coverage`; el proposal nunca llegó al árbol de este fork (master/dev solo tienen changes/archive) y vivía como issue #81, por eso se trackedea aquí.
