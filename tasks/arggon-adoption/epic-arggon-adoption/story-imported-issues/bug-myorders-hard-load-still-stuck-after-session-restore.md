@@ -40,3 +40,6 @@ Origen: smoke E2E delegado post-merge de bug-issue-59 (PR #110 ya mergeado). Rep
 
 ### 2026-09-16 @Arggon
 Review verdict (coordinator): APPROVED. PR #116: causa raíz precisa — InvokeAsync ejecuta el delegate pero NUNCA re-renderiza al completar; LoadPageAsync mutaba isLoading/órdenes sin StateHasChanged, y el test de #110 lo enmascaraba (WaitForAssertion re-renderiza por poll + ReturnsAsync síncrono colapsa el interleaving). Fix: StateHasChanged() en el finally (todos los paths y triggers). Test compuesto con TaskCompletionSource reproduce el hard-load real, rojo→verde. 847/847. Smoke de verificación en curso por el coordinador.
+
+### 2026-09-16 @Arggon
+Verificación E2E post-fix (smoke delegado re-run, PASS): dev @ d4f44e5 con el fix de PR #116 — 5/5 hard loads (3x goto, 1x F5 in-place, 1x clean con +8s de estabilidad) resuelven al estado vacío en 1.7-6.5s con cadena completa 200 (antiforgery → refresh → /me → orders); 'Cargando pedidos...' nunca quedó colgado. SPA control sin cambios. Evidencia: /tmp/smoke-re-s2-*.png. Nota operacional: los 429 observados durante el test agresivo son el AntiforgeryPolicy (10/60s, PR #118) funcionando — el gate de login aparece correctamente; presupuestos razonables para uso real, monitorear si telemetría muestra 429 en recargas rápidas (~3 reqs antiforgery por hard load).
