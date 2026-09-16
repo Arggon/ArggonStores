@@ -15,6 +15,14 @@ public class CartService : ICartService
     // Accepts any 0.1-step UI entry (including 1.75); see openspec change align-weight-quantity-granularity / issue #285.
     private const int WeightQuantityMaxDecimalPlaces = 2;
 
+    /// <summary>
+    /// Upper bound on the number of lines accepted per upsert request (issue #47).
+    /// Real storefront carts are far smaller; the cap prevents unbounded per-request
+    /// work (payload size + one availability lookup per distinct product). Checked
+    /// before any DB access so oversized payloads are rejected cheaply.
+    /// </summary>
+    public const int MaxLinesPerUpsert = 100;
+
     private readonly ICartRepository _cartRepository;
     private readonly IStoreInventoryRepository _storeInventoryRepository;
     private readonly IProductRepository _productRepository;
@@ -76,6 +84,17 @@ public class CartService : ICartService
     {
         if (request.Items.Count == 0)
             return Error.Validation(description: "At least one item is required.");
+
+        // Checked against the raw request (not the purchasable-filtered list) and
+        // before any repository call: an oversized payload must not pay for lookups.
+        if (request.Items.Count > MaxLinesPerUpsert)
+            return Error.Validation(
+                code: CartErrorCodes.TooManyLines,
+                description: $"The cart cannot contain more than {MaxLinesPerUpsert} lines.",
+                metadata: new Dictionary<string, object>
+                {
+                    [CartSyncErrorMetadata.MaxLines] = MaxLinesPerUpsert
+                });
 
         var now = DateTime.UtcNow;
         EcommerceCart cart;

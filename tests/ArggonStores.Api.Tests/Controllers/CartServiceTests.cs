@@ -1,7 +1,9 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ArggonStores.Application.Cart;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Shared.Cart;
 using ArggonStores.Tests.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -235,6 +237,31 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
         var root = json.RootElement;
         Assert.True(root.TryGetProperty("errors", out var errors));
         Assert.True(errors.TryGetProperty("items", out _), "ModelState errors must mention the Items field");
+    }
+
+    [Fact]
+    public async Task UpsertCart_OverLineCap_Returns400WithTooManyLinesCode()
+    {
+        // issue #47: over-cap upserts are rejected before any DB work, with a
+        // structured ProblemDetails code the client can message on.
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = Enumerable.Range(0, CartService.MaxLinesPerUpsert + 1)
+                .Select(_ => new CartLineRequest { ProductId = Guid.NewGuid(), Quantity = 1m })
+                .ToList()
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        // ProblemDetails extension members are serialized top-level (RFC 9457).
+        Assert.True(root.TryGetProperty(CartErrorCodes.CodeKey, out var code));
+        Assert.Equal(CartErrorCodes.TooManyLines, code.GetString());
+        Assert.True(root.TryGetProperty(CartSyncErrorMetadata.MaxLines, out var maxLines));
+        Assert.Equal(CartService.MaxLinesPerUpsert, maxLines.GetInt32());
     }
 
     [Fact]

@@ -233,6 +233,60 @@ public class CartServiceUnitTests
         Assert.Equal("At least one item is required.", result.FirstError.Description);
     }
 
+    [Fact]
+    public async Task UpsertCart_AtLineCap_IsAccepted()
+    {
+        // issue #47: exactly MaxLinesPerUpsert distinct purchasable lines is allowed.
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out var unitOfWork);
+
+        var productIds = Enumerable.Range(0, CartService.MaxLinesPerUpsert)
+            .Select(_ => Guid.NewGuid())
+            .ToList();
+
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            productIds.Select(id => BuildInventory(id, 100m)).ToList(),
+            productIds.Select(id => BuildProduct(id)).ToList(),
+            productIds.Select(id => new StoreProductPrice { ProductId = id, Price = 10m }).ToList());
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = productIds.Select(id => new CartLineRequest { ProductId = id, Quantity = 1m }).ToList()
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.False(result.IsError);
+        Assert.Equal(CartService.MaxLinesPerUpsert, result.Value.Cart!.Items.Count);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task UpsertCart_OverLineCap_ReturnsCodedValidationErrorBeforeLookups()
+    {
+        // issue #47: cap+1 lines is rejected with the structured code; the rejection
+        // happens before any repository access (availability lookups must not run).
+        var service = CreateService(out _, out var inventoryRepo, out _, out _, out _);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = Enumerable.Range(0, CartService.MaxLinesPerUpsert + 1)
+                .Select(_ => new CartLineRequest { ProductId = Guid.NewGuid(), Quantity = 1m })
+                .ToList()
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        var error = result.FirstError;
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal(CartErrorCodes.TooManyLines, error.Code);
+        Assert.Equal(CartService.MaxLinesPerUpsert, Assert.IsType<int>(error.Metadata![CartSyncErrorMetadata.MaxLines]));
+
+        inventoryRepo.Verify(
+            r => r.GetByStoreProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
     [Theory]
     [InlineData(0)]
     [InlineData(-3)]
