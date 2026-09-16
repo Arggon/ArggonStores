@@ -190,6 +190,25 @@ public class DashboardPageTest : BunitContext
     }
 
     [Fact]
+    public void LowStockBanner_UsesDesignTokenClasses_NotInlineStyles()
+    {
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(MakeStats(), false, false, null, false));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Stock Bajo", cut.Markup));
+
+        Assert.Contains("bg-warning-container", cut.Markup);
+        Assert.Contains("text-on-warning-container", cut.Markup);
+        Assert.Contains("shadow-card-soft", cut.Markup);
+        Assert.DoesNotContain("#fef3c7", cut.Markup);
+        Assert.DoesNotContain("#92400e", cut.Markup);
+        Assert.DoesNotContain("rgba(26,111,255", cut.Markup);
+    }
+
+    [Fact]
     public void OnlyLowStock_SinStockGroupHidden()
     {
         var stats = new DashboardStatsResponse
