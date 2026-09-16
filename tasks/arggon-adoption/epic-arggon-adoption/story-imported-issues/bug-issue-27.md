@@ -26,3 +26,6 @@ Detectado en el smoke test del PR #389 (issue #293). Relacionado con #305 (semá
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #27
+
+### 2026-09-16 @Arggon
+Verdict (code review, lead architect): **APPROVED**. Diff mínimo y correcto: la raíz era que `GetStorefrontProductAsync` era la única llamada storefront sin `?subdomain=` (la API la resuelve vía `ResolveRequiredStoreAsync` → unknown-store 404). Revisé los call sites: el undo era el único consumidor en producción. El cache key por subdominio corrige de paso un problema multi-tenant (key compartida entre tiendas). Regression test con Verify(subdomain: "test-store", Times.Once). Gates: build ok, 818 Web.Tests ok, format ok. Merge del PR #85.
