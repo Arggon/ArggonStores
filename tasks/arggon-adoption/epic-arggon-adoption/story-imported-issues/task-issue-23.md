@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-23
 title: "issue #23: Security: agregar CSP estricta al frontend (staticwebapp.config.json) — desbloqueado por #296"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [security]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T23:41:17.369Z"
 issue: 23
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-23
 ---
