@@ -22,3 +22,11 @@ Mitigación: migración EF con `HasIndex(o => o.OrderToken)` (único o no único
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #37
+
+## Acceptance
+
+- [x] EF configuration adds `HasIndex(o => o.OrderToken).IsUnique()` in `PosDbContext` (EcommerceOrder block).
+- [x] Migration `20260916202715_AddIndexOnEcommerceOrdersOrderToken` contains only `CreateIndex` (unique) in Up / `DropIndex` in Down — no destructive ops, snapshot diff limited to the new index.
+- [x] **Uniqueness decision: unique index.** `OrderToken` is generated per order as `Guid.NewGuid().ToString("N")` (`OrderService.GenerateOrderToken`), random and collision-free in practice; it is the anonymous lookup key. PostgreSQL unique indexes allow multiple NULLs, so legacy orders with `OrderToken = NULL` are unaffected (covered by test).
+- [x] Tests: `EcommerceOrderTokenIndexTests` (Testcontainers PostgreSQL) assert the unique index exists in `pg_indexes`/`pg_index`, duplicate tokens reject with `DbUpdateException`, and multiple NULL-token orders insert successfully.
+- [x] `dotnet build` green; full `dotnet test tests/ArggonStores.Api.Tests` green (976 passed, 0 failed).
