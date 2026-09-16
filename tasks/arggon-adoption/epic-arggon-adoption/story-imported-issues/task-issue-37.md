@@ -18,3 +18,6 @@ Mitigación: migración EF con `HasIndex(o => o.OrderToken)` (único o no único
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #37
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #108: índice ÚNICO en OrderToken con justificación sólida (GUID hex por orden, PG permite múltiples NULL para filas legacy), migración solo CreateIndex sin drift, tests de pg_indexes + DbUpdateException en duplicado + NULLs múltiples. 976/976 Api.Tests. Cubre ambos sitios de seq scan (repo lookup + partición de rate limit).

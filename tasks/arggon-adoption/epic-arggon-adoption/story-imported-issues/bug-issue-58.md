@@ -38,3 +38,5 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-16 @Arggon
 Fix en draft PR #109 (fix/bug-issue-58): 400 = upsert completo rechazado por una línea huérfana no comprable (ahora se descarta la línea y se persiste el resto; carrito 100% no comprable sigue en 400). 404 = doble delete (CreateOrderAsync ya elimina el carrito; el checkout ahora limpia local con ClearCartAfterOrder sin DELETE). Api.Tests 977 / Web.Tests 825 verdes.
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #109: 400 era rechazo all-or-nothing del upsert ante cualquier línea no comprable (línea stale de localStorage envenenaba todo el carrito invitado) — ahora se filtran y persisten las válidas (400 solo si nada queda); 404 era doble delete (orden consume el carrito + ClearCart()) — resuelto con ClearCartAfterOrder local sin DELETE; contrato DELETE intacto (404 = ya eliminado). 977 Api.Tests + 825 Web.Tests. Pendiente del ítem: smoke manual de checkout invitado post-merge.
