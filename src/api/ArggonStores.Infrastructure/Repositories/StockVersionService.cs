@@ -11,6 +11,8 @@ public class StockVersionService : IStockVersionService
     private readonly ILogger<StockVersionService> _logger;
 
     private const string VersionKeyPrefix = "cache:stock:version:";
+    private const int MaxBumpAttempts = 3; // initial attempt + 2 retries
+    private static readonly TimeSpan BumpRetryBaseDelay = TimeSpan.FromMilliseconds(50);
 
     private static readonly DistributedCacheEntryOptions VersionCacheOptions = new()
     {
@@ -40,6 +42,36 @@ public class StockVersionService : IStockVersionService
 
     public async Task BumpAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
-        await _cache.SetStringAsync(VersionKeyPrefix + storeId, Guid.NewGuid().ToString(), VersionCacheOptions, cancellationToken);
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await _cache.SetStringAsync(VersionKeyPrefix + storeId, Guid.NewGuid().ToString(), VersionCacheOptions, cancellationToken);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (attempt >= MaxBumpAttempts)
+                {
+                    // Tolerant degradation (spec-stock-version-108): callers bump
+                    // after their mutation has already committed, so throwing here
+                    // would fail an already-committed sale/order without fixing the
+                    // stale version either way. Retry a bounded number of times,
+                    // then log an alert-worthy error: clients may serve stale
+                    // stock/catalog data until the version entry expires (1 hour
+                    // TTL) or the next successful bump refreshes it.
+                    _logger.LogError(ex,
+                        "Stock version bump failed for store {StoreId} after {Attempts} attempts; the committed mutation remains but clients may serve stale data until the version entry expires (1 hour TTL) or the next successful bump",
+                        storeId, attempt);
+                    return;
+                }
+
+                await Task.Delay(BumpRetryBaseDelay * attempt, CancellationToken.None);
+            }
+        }
     }
 }
