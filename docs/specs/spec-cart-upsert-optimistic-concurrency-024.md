@@ -11,7 +11,9 @@ created: 2026-09-16
 
 # cart-upsert-optimistic-concurrency Specification
 
-Optimistic concurrency on e-commerce cart upserts using RowVersion, preventing lost updates and phantom items between concurrent requests on the same cart.
+Optimistic concurrency on e-commerce cart upserts using RowVersion, preventing lost updates and phantom items between concurrent requests on the same cart, together with the transactional atomicity of the item replacement path.
+
+_Absorbs `cart-upsert-atomicity-023` (cart upsert atomicity), consolidated 2026-09-16._
 
 ## Design
 
@@ -50,13 +52,39 @@ The concurrency token of the cart row SHALL be maintained by the database and SH
 - **THEN** the concurrency token of the cart row is different from before the upsert
 - **AND** a direct database read confirms the token changed after the update
 
-### Requirement: Atomicity of item replacement is preserved
-The existing atomicity guarantee from #157 SHALL remain: the delete and re-add of items happens in a single `SaveChangesAsync`. The concurrency check happens as part of that same save, not as a separate operation.
+### Requirement: Cart upsert update is atomic
+When a storefront cart is updated (the `CartId` is present in the request), the replacement of the cart's items SHALL be transactional: the existing items are removed and the new items are inserted in a single atomic operation (a single `SaveChangesAsync`, inherited from the #157 atomicity guarantee). If any part of the update fails, the cart SHALL retain its previous items. The concurrency check happens as part of that same save, not as a separate operation.
 
 #### Scenario: Atomic replacement with concurrency check
 - **WHEN** an upsert replaces all items in a cart
 - **THEN** the delete of old items and insert of new items commit together or not at all
 - **AND** if the concurrency token conflicts, the entire operation rolls back and the cart retains its previous items
+
+#### Scenario: Successful update replaces items
+- **WHEN** an existing cart is updated with a valid set of items
+- **THEN** the cart contains exactly the new items
+- **AND** the cart totals reflect the new items
+
+#### Scenario: Failed update keeps previous items
+- **WHEN** an existing cart update fails for any reason after the delete point (for example insufficient stock, a non-positive quantity, or a product without a configured price)
+- **THEN** the cart keeps its previous items in the database
+- **AND** no partial state (zero or partially replaced items) is persisted
+
+### Requirement: Cart create path is unchanged
+When a cart is created (no `CartId` in the request), the behavior SHALL remain as before: a new cart with the requested items is created.
+
+#### Scenario: Create new cart
+- **WHEN** a new cart is created with valid items
+- **THEN** a new cart is persisted with those items
+- **AND** the operation reports the cart as created
+
+### Requirement: Failed update does not corrupt item count
+A failed update SHALL never leave the cart with zero items in the database as a side effect of the failed operation.
+
+#### Scenario: Validation failure leaves item count intact
+- **WHEN** an update to a cart that currently holds one or more items fails validation
+- **THEN** the cart continues to hold its previous items
+- **AND** the item count after the failed update equals the item count before the update
 
 ### Requirement: Error message SHALL be descriptive
 When a concurrency conflict is detected, the conflict result returned to the client SHALL carry a message indicating that the cart was modified by another operation and suggesting a retry. The mapping from conflict to HTTP 409 SHALL NOT depend on this message's wording.
@@ -69,6 +97,8 @@ When a concurrency conflict is detected, the conflict result returned to the cli
 
 - [ ] Concurrent upserts on the same cart SHALL be serialized via optimistic concurrency — scenarios below stay green
 - [ ] Successful upsert SHALL update the concurrency token — scenarios below stay green
-- [ ] Atomicity of item replacement is preserved — scenarios below stay green
+- [ ] Cart upsert update is atomic — scenarios below stay green
+- [ ] Cart create path is unchanged — scenarios below stay green
+- [ ] Failed update does not corrupt item count — scenarios below stay green
 - [ ] Error message SHALL be descriptive — scenarios below stay green
 
