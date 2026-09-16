@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W09 (task-refactor-specs-w09-inventory-dashboard, PR #97). Presupuesto de descomposición (`spec-inventory-component-decomposition-056`, cap 300 líneas) violado: `Storefront.razor.cs` 719 líneas (+186 razor), `Inventory.razor.cs` 413; no existe el componente `StorefrontCatalog` que la spec describe. Extraer subcomponentes/catálogo según la spec.
