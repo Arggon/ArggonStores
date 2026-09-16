@@ -1,6 +1,6 @@
 ---
 type: bug
-status: in_progress
+status: done
 id: bug-cache-read-failures-fail-requests-instead-of-degrading
 title: Cache read failures fail requests instead of degrading
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T19:58:59.334Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-bug-cache-read-failures-fail-requests-instead-of-degrading
 ---
 <!--
