@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W05 (task-refactor-specs-w05-cart-storefront-ux, PR #93). `spec-customer-checkout-042` exige que el formulario revelado haga scroll-into-view con smooth behavior respetando `prefers-reduced-motion` y sin quedar oculto por elementos sticky; el código solo hace `FocusAsync` del campo nombre (`StorefrontCheckout.OnAfterRenderAsync`). El SHALL queda en la spec con nota de implementation-status; implementar el orchestration o degradar la spec con decisión de producto.
