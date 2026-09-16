@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W09 (PR #97). `ManagerLayout` no tiene try/catch alrededor de `GetStoreAsync` (`ApiClient` lanza en fallo): un error de API al cargar el layout del manager tumba la página completa. `spec-inventory-ecommerce-link-057` documenta el gap. Manejar el error con estado de UI (retry/empty).
