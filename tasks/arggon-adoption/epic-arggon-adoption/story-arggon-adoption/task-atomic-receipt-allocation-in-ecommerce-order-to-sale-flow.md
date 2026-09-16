@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: review de PR #117 (bug-receipt-collision-race-surfaces-as-unhandled-500). CreateSaleFromOrderAsync (ecommerce order → sale) asigna número de recibo de forma NO transaccional; el fix de #117 cubrió solo el camino POS (SaleService). Si dos órdenes de la misma tienda se convierten concurrentemente, aplica la misma carrera de unique index. Evaluar mismo patrón de reintento + 409, o resolución atómica (secuencia por tienda) si se decide para ambos caminos.
