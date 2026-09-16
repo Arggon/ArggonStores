@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-refactor-specs-w01-auth-session
 title: "Refactor specs w01: auth session"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T18:05:04.848Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w01-auth-session
 ---
 <!--
