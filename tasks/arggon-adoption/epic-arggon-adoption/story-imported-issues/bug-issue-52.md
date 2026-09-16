@@ -50,3 +50,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 **DESIGN.md:** fila nueva en Core Tokens + regla AA para texto secundario sobre chrome oscuro.
 
 **Tests:** 2 tests bUnit nuevos (PublicLayoutTest, PendingOrdersSidebarTest) que afirman `text-on-dark-muted` presente y `/30`–`/40` ausentes — 11/11 pasan. Confirmación visual fuera de alcance.
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #119: auditoría con ratios medidos (white/30 = 2.65-2.69 fail; white/40 = 3.61-3.80 fail) → nuevo token semántico on-dark-muted #94a3b8 (5.71:1 sobre chrome-dark-hover, 6.96:1 sobre chrome-dark) en vez de subir opacidad (white/50 solo llega a 4.29:1 — la premisa del bump simple era insuficiente). Exenciones WCAG correctas (disabled 1.4.3, /50 interactivos pasan). Login.razor no tenía usos /30-/40 (premisa parcialmente incorrecta en el body). DESIGN.md actualizado con token + regla AA. 2 tests bUnit de regresión.
