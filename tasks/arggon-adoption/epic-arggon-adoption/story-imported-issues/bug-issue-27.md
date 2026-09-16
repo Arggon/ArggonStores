@@ -10,7 +10,6 @@ labels: [bug]
 created: "2026-09-16"
 updated: "2026-09-16"
 issue: 27
-worktree_path: /home/arggon/Projects/ArggonStores-am-bug-issue-27
 ---
 ## Problema
 Al restaurar una línea con Undo, el re-pricing llama `GET /api/storefront/products/{id}` sin el parámetro de subdominio de la tienda y obtiene 404 (3 reintentos observados en smoke test). El fallback al snapshot de precio/cantidad salva el flujo, pero el cliente pierde el precio/stock actualizado del servidor.
