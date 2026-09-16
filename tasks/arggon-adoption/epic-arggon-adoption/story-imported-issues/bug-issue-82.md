@@ -28,6 +28,15 @@ Propuesta:
 
 Relacionado: #305 (rate limiting de categorías).
 
+## Acceptance
+
+- [x] `Pagination.Normalize` clamps `page` to `1..Pagination.MaxPage` (`MaxPage = 10_000`); `pageSize` keeps its existing `1..100` bound.
+- [x] SKIP offsets are computed overflow-safely via new `Pagination.ToSkip` (long math + clamp); applied to all repository `Skip` call sites (StorefrontProductRepository, ProductRepository, OrderRepository, StoreProductRepository, CashShiftRepository, SaleRepository, MarketplaceSearchRepository).
+- [x] `page=2147483647&pageSize=100` on `GET /api/storefront/products` returns 200 with `page=10000` and empty items (integration test) — no 500.
+- [x] Rate limiting: already satisfied by merged task-issue-9/39/6 work — the action carries `[EnableRateLimiting("PublicReadPolicy")]` (100 req/60s sliding window per IP) and is covered by `PublicReadRateLimitTests`.
+- [x] `PaginationTests` extended: max-page clamp, `ToSkip` overflow + sanity cases.
+- [x] `dotnet build` clean; full `tests/ArggonStores.Api.Tests` green (988 passed).
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #82
