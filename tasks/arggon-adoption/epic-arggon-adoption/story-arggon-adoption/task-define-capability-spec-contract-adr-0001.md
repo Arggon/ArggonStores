@@ -22,10 +22,12 @@ claimed_at: "2026-09-16T17:52:54.833Z"
 
 ## Context
 
-<!-- Why this task exists. -->
+The spec corpus refactor (consolidation + contract rewrite waves) needs a ratified definition of "compliant with the ArggonManager spec contract" before any wave edits specs. This task ratifies it as ADR-0001 and encodes the enforceable rules in `docs/engineering.md`.
 
 ## Acceptance
 
-- [ ] 
+- [x] ADR-0001 drafted: template (Purpose / Synopsis / Acceptance criteria + verification checklist), one-requirement-one-owner rule, code-verified error-path rule, consolidation-before-rewrite ordering, gates (spec validate clean; analyze with zero non-orphan findings; orphan warns accepted, never gamed).
+- [x] `docs/engineering.md` writing standards updated to reference and enforce the contract.
+- [x] Alternatives considered and rejected with rationale (delta model, layer-level mega-specs, code-generated specs).
 
 ## Notes
