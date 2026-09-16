@@ -280,7 +280,7 @@ public class OrderService : IOrderService
             {
                 if (!inventoryByProduct.TryGetValue(item.ProductId, out var inventory) || inventory.Stock < item.Quantity)
                 {
-                    throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
+                    throw new InsufficientStockException($"Insufficient stock for product {item.ProductName}.");
                 }
             }
         }
@@ -300,7 +300,7 @@ public class OrderService : IOrderService
                     var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(deductionStoreId, item.ProductId, item.Quantity, ct);
                     if (!deducted)
                     {
-                        throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
+                        throw new InsufficientStockException($"Insufficient stock for product {item.ProductName}.");
                     }
                 }
 
@@ -418,7 +418,7 @@ public class OrderService : IOrderService
                     var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(deductionStoreId, item.ProductId, item.Quantity, ct);
                     if (!deducted)
                     {
-                        throw new DomainValidationException($"Insufficient stock for product {item.ProductName}.");
+                        throw new InsufficientStockException($"Insufficient stock for product {item.ProductName}.");
                     }
                 }
 
