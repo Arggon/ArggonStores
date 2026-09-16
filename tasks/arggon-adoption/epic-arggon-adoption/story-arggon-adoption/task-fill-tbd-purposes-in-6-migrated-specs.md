@@ -30,3 +30,6 @@ updated: "2026-09-16"
 
 ### 2026-09-16 @Arggon
 Specs con `TBD` heredado del sync de OpenSpec en el Purpose (warn todo-marker de spec analyze): spec-pos-shift-modals-079, spec-product-emoji-mapping-083, spec-restock-deep-link-091, spec-shift-header-badge-103, spec-shift-onboarding-104, spec-storefront-hero-121. Redactar un Purpose real por capacidad (el resto del contenido ya es válido); son advertencias, no bloqueantes.
+
+### 2026-09-16 @Arggon
+Resuelto dentro del refactor por olas: 083 (emoji) y 121 (hero) en W06 (PR #94); 079 (shift-modals), 103 (shift-badge), 104 (shift-onboarding) y 091 (restock-deep-link) en W08 (PR #96). `spec analyze` todo-marker: 6 → 0. Cada Purpose se redactó desde el código verificado, no como relleno.
