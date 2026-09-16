@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W03 (task-refactor-specs-w03-api-data-contracts, PR #92). Lecturas de `IDistributedCache` sin manejo de excepciones en `ProductRepository.cs` y `StoreProductPriceResolver.cs`: si Redis/cache falla, la request falla en vez de degradar a la DB. `spec-public-endpoint-caching-085` y `spec-catalog-caching-028` documentan los TTLs reales pero el comportamiento de fallo es este gap. Envolver en try/catch con degradación a DB (fail-open) según criticidad.
