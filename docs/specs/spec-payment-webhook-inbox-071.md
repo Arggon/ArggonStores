@@ -11,15 +11,11 @@ created: 2026-09-16
 
 # payment-webhook-inbox Specification
 
-Durably ingests payment webhook notifications from providers such as MercadoPago, acknowledges them only after persisting, and processes them asynchronously with deduplication, bounded retries, a dead-letter state for inspection and manual replay, and lifecycle logging. Guarantees no payment notification is lost across restarts.
+Durably ingests payment webhook notifications from providers such as MercadoPago, acknowledges them only after persisting, and processes them asynchronously with deduplication, bounded retries, a dead-letter state for inspection and manual replay, and lifecycle logging. Guarantees no payment notification is lost across restarts. Scope: webhook ingestion, the inbox table, and the background processor. The paid-order stock gate the processor triggers is owned by `order-paid-stock-validation-067`; per-store credential resolution and scoping by `store-isolation-109`.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/payment-webhook-inbox/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`payment-webhook-inbox` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The webhook endpoint resolves the owning store (from the `cliente` notification-URL query parameter, else the payload `user_id`/CollectorId matched against store settings), validates the HMAC signature against that store's `WebhookSecret`, and persists an inbox event with the raw payload before responding 200; persistence failures propagate as error statuses so the provider retries, and only the dedup unique-violation is tolerated with a 200. Duplicates are rejected durably by a database unique constraint on `(StoreId, Provider, ProviderReference)`. A background worker claims pending events in batches with `FOR UPDATE SKIP LOCKED` leasing (5-minute lease), fetches authoritative payment details from the provider API with the store's access token, and applies the status through the existing payment-status flow. Transient failures retry with capped exponential backoff and full jitter (base 30 s, cap 15 min) up to a default maximum of 10 attempts, then dead-letter as Failed for inspection and manual requeue; successfully processed events are purged after a default 30-day retention while Failed events are retained.
 
 ## Acceptance criteria
 
@@ -39,8 +35,16 @@ The system SHALL resolve the store that owns the payment, validate the request s
 - **THEN** each request is acknowledged within the provider's 22-second timeout window
 
 #### Scenario: Provider disabled keeps existing behavior
-- **WHEN** a webhook notification arrives for a store without configured MercadoPago credentials
+- **WHEN** a webhook notification arrives for a store without configured MercadoPago credentials, or a store cannot be resolved
 - **THEN** the endpoint responds 503 and no event or order change is recorded
+
+#### Scenario: Signature failure is rejected
+- **WHEN** a notification's `x-signature` header is missing, malformed, or does not match the HMAC computed from the resolved store's `WebhookSecret`
+- **THEN** the endpoint responds 403 Forbidden and no event is recorded
+
+#### Scenario: Non-payment notifications are acknowledged without storage
+- **WHEN** a signature-valid notification arrives whose topic is not `payment`, whose payment id is missing, or whose action is not `payment.created`/`payment.updated`
+- **THEN** the endpoint responds 200 and no inbox event is created
 
 ### Requirement: Duplicate deliveries are deduplicated durably
 The system SHALL reject duplicate ingestion using a database-level unique constraint on `(StoreId, Provider, ProviderReference)` instead of in-memory state. A duplicate delivery SHALL still be acknowledged successfully.

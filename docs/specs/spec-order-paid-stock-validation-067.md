@@ -9,15 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-Define server-side stock validation for the e-commerce order-to-`Paid` flow: stock is validated BEFORE the order transitions to `Paid`, a rejected transition leaves the order in its original status, and inventory is fetched once per item set and mutated through the domain entity.
+Define server-side stock validation for the e-commerce order-to-`Paid` flow: stock is validated BEFORE the order transitions to `Paid`, a rejected transition leaves the order in its original status, and inventory is fetched once per item set and deducted atomically at the database. Scope: the paid-transition stock gate (`OrderService` status and payment-status updates); cart-level stock validation is owned by `cart-upsert-optimistic-concurrency-024`, the stock version bump after a committed mutation by `stock-version-108`, and the webhook-driven entry into this flow by `payment-webhook-inbox-071`.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/order-paid-stock-validation/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`order-paid-stock-validation` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+When an order transitions to `Paid` (via status update or payment-status update), sufficient stock is validated for every item before the transition commits; a rejection leaves the order in its original status with no stock deducted and no sale created. Inventory for all items is loaded in one batch per transition, and each deduction is an atomic conditional database update guarded by available stock, so persisted stock is never negative and concurrent paid transitions on the last unit cannot both succeed. The transition, deductions, and sale creation commit in a single transaction; a rejected transition persists nothing. Orders already in `Paid` do not re-run validation or deduction.
 
 ## Acceptance criteria
 

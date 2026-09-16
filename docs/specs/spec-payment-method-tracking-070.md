@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# payment-method-tracking Specification
-
 Distinguish every sale by its canonical payment method (Cash or Card), replacing the previous free-form string convention. Legacy sales are migrated as Cash. The method is visible on completed sales, receipts, and POS sales history for cashier and manager, and sales statistics include a per-method revenue and transaction-count breakdown.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/payment-method-tracking/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`payment-method-tracking` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Every sale carries exactly one canonical payment method — Cash or Card — determined by the checkout flow that created it: POS cash sales record Cash, POS MercadoPago card charges record Card, and e-commerce orders paid through the order flow record Card. Sale creation requests with a payment method outside the fixed set are rejected with a domain validation error and no sale is created. Completed sales, receipts, and POS sales history display the actual method rather than a default; sales statistics report revenue and transaction count per method, summing to the period totals.
 
 ## Acceptance criteria
 
@@ -37,7 +31,7 @@ Each sale SHALL carry exactly one payment method from a fixed set: Cash or Card.
 
 #### Scenario: Unknown payment methods are rejected
 - **WHEN** a sale creation request carries a payment method outside the supported set
-- **THEN** the request is rejected and no sale is created
+- **THEN** the request is rejected with a domain validation error naming the unsupported value and no sale is created
 
 ### Requirement: Legacy sales are migrated as Cash
 
