@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# storefront-cart-tax-display Specification
+Argentina's tax law varies by product category, so a cart-level tax figure computed from one flat percentage would misstate what the customer owes. This capability scopes the storefront cart summary's tax row: the displayed tax total is the sum of tax computed per cart item (unit price × quantity × the item's own tax rate), and the label asserts no fixed percentage. Invariant: the displayed amount matches the total later charged at checkout.
 
-The storefront cart summary displays the tax total computed by summing tax per cart item, so customers always see an accurate tax amount even when products carry different tax rates, labeled without asserting any fixed tax percentage.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/storefront-cart-tax-display/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`storefront-cart-tax-display` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The storefront cart summary shows a tax row labeled generically ("IVA") with no fixed percentage in the label. The tax amount equals the sum over cart lines of unit price × quantity × the line's own tax rate, so mixed-rate carts display the correct combined tax. The summary also shows the subtotal (pre-tax) and the grand total (subtotal + tax) consistently with that per-item computation.
 
 ## Acceptance criteria
 
@@ -33,6 +27,14 @@ The storefront cart summary SHALL display the tax amount computed by summing tax
 #### Scenario: Cart with a single uniform tax rate
 - **WHEN** all products in the cart share the same tax rate
 - **THEN** the tax amount shown equals the per-product tax sum for that rate
+
+#### Scenario: Line without a tax rate contributes zero tax
+- **WHEN** the cart contains a line whose tax rate is missing or zero (e.g. a server-restored line stored without a rate)
+- **THEN** that line contributes zero to the displayed tax total and the rest of the lines' tax is summed unchanged
+
+#### Scenario: Cart empties and the tax row resets
+- **WHEN** the last cart line is removed or the cart is cleared
+- **THEN** the displayed tax total is zero alongside an empty cart
 
 ### Verification checklist
 

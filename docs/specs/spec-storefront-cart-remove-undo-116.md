@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# storefront-cart-remove-undo Specification
+One wrong tap deletes minutes of basket building; an undo affordance turns an irreversible mistake into a one-click recovery. This capability scopes the undo offer shown after a storefront cart line is removed by any removal path (delete control or quantity reduced to zero): offering the undo, restoring the removed line from its removal snapshot, dismissal rules, and assistive-technology announcement. Invariants: the removed line is the snapshot (product, quantity, unit, price, tax rate), held in memory only — never persisted; the restore is optimistic and rendered from the snapshot before any server round-trip, with server-side disagreement owned by `storefront-cart-sync-feedback-117`.
 
-Governs the undo affordance offered after a storefront cart line is removed (delete control or quantity reduced to zero): offering the undo, restoring the removed line, dismissal rules, and assistive-technology announcement.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/storefront-cart-remove-undo/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`storefront-cart-remove-undo` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Every cart-line removal — delete control or quantity to zero — produces a non-blocking undo offer naming the removed product. Activating the offer restores the line immediately with the snapshot's quantity, unit, price, and tax rate, updates totals and badge, and consumes the offer. Only one offer exists at a time: a newer removal replaces it, any other cart mutation or explicit dismissal clears it, and it expires automatically after 8 seconds. The offer is announced politely through the cart's live region without moving focus, and both controls are keyboard-operable at the 48×48 px touch-target size. The restore then re-prices from the catalog and synchronizes with the server cart; reconciliation applies only real changes and never a spurious refresh.
 
 ## Acceptance criteria
 
@@ -59,7 +53,7 @@ The system SHALL restore the removed line with its previous product, quantity, a
 - **THEN** the existing cart sync feedback and recovery actions are used, without losing the customer's intent to re-add the item
 
 ### Requirement: Undo offer dismissal
-The undo offer SHALL remain visible long enough for the customer to act on it — at least 8 seconds — and SHALL provide an explicit dismiss control. The system SHALL dismiss the undo offer when a new cart mutation occurs, and SHALL replace it when another line is removed.
+The undo offer SHALL remain visible for 8 seconds unless dismissed earlier, and SHALL provide an explicit dismiss control. The system SHALL dismiss the undo offer when a new cart mutation occurs, and SHALL replace it when another line is removed.
 
 #### Scenario: Explicit dismissal
 - **WHEN** the customer activates the dismiss control on the undo offer
@@ -105,7 +99,22 @@ The undo restore SHALL re-render the restored line immediately from the removal 
 #### Scenario: Reconciliation applies real changes
 - **GIVEN** the line was restored and the product has since repriced or its stock changed
 - **WHEN** the reconciliation runs
-- **THEN** the restored line's price, tax rate, and stock are updated in place to the server values
+- **THEN** the restored line's price, tax rate, and stock are updated in place to the server values'
+
+#### Scenario: Product lookup fails during restore
+- **GIVEN** a line was removed and the undo offer is active
+- **WHEN** the catalog lookup for the removed product fails or cannot resolve it (e.g. delisted product, network error)
+- **THEN** the line is still restored and displayed using the removal snapshot's product name, quantity, unit, and price, and the server synchronization proceeds with the snapshot values
+
+#### Scenario: Restore merges when the product is back in the cart
+- **GIVEN** a line was removed, the undo offer is active, and the same product has meanwhile re-entered the cart (e.g. re-added from the product list)
+- **WHEN** the customer activates the undo action
+- **THEN** the snapshot's quantity is added on top of the existing line instead of duplicating the product line
+
+#### Scenario: Expired-timer dismissal re-checks the offer
+- **GIVEN** the undo offer's 8-second expiry timer elapsed
+- **WHEN** the timer callback runs after the offer was already cleared by another mutation or dismissal
+- **THEN** the callback dismisses nothing (it re-checks the pending offer before dismissing) and the cart state is unchanged
 
 ### Verification checklist
 
