@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W04 (task-refactor-specs-w04-cart-server, PR #91). `BumpAsync` del version-cache se hace await post-commit sin guard en `SaleService`/`OrderService` etc.: si el bump falla, la mutación ya está commiteada pero la versión queda stale y los clientes no se invalidan. `spec-stock-version-108` documenta el escenario como comportamiento real (gap verificado). Mitigar: retry/outbox del bump o degradación tolerante con log de alerta.
