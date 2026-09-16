@@ -212,11 +212,9 @@ public partial class StorefrontCheckout : ComponentBase
                 Logger.LogWarning(ex, "Error creating payment preference for order {OrderId}", order.Id);
             }
 
-            // Identity lifecycle is owned by the state class (OpenSpec 241 task 3.1):
-            // ClearCart deletes the server cart on success, confirms a 404, or retains
-            // the id as a retry handle when the delete fails. This checkout stays on the
-            // same storefront, so a retained id can never target a different store.
-            await CartState.ClearCart();
+            // bug-issue-58: order creation already removed the server cart; clearing
+            // locally must not issue a DELETE (guaranteed 404 round-trip).
+            await CartState.ClearCartAfterOrder();
 
             await OnOrderCreated.InvokeAsync(new StorefrontCheckoutOrderCreated(order, initPoint, preferenceError));
         }

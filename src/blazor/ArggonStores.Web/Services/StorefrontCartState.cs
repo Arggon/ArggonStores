@@ -515,6 +515,29 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         });
     }
 
+    // bug-issue-58: order creation consumes (removes) the server cart as part of its
+    // transaction, so the checkout's post-order cleanup must not issue a DELETE — it
+    // could only ever 404 (the smoke's "404 posterior al eliminar el carrito"). This
+    // clears local state and the server-cart identity without touching the network.
+    public async Task ClearCartAfterOrder()
+    {
+        await RunGatedAsync(() =>
+        {
+            MutableItems.Clear();
+            _lineErrors.Clear();
+            _cartError = null;
+            SchedulePersist();
+            _currentCartId = null;
+            _deletePending = false;
+            _pendingMutationKind = CartMutationKind.None;
+            // The cart was emptied wholesale: a stale single-line undo offer would
+            // restore one line out of many (design D4: other mutations dismiss it).
+            ClearPendingUndoCore();
+            NotifyStateChanged();
+            return Task.CompletedTask;
+        });
+    }
+
     public decimal GetSubTotal() =>
         RoundMoney(MutableItems.Sum(i => i.UnitPrice * i.Quantity));
 

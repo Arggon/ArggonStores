@@ -102,7 +102,17 @@ public class CartService : ICartService
         var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
         var products = await GetProductAvailabilityAsync(productIds, storeId, cancellationToken);
 
-        if (products.Count != productIds.Count)
+        // Lines for products that are no longer purchasable in this store (inactive,
+        // not stocked, or unpriced — the storefront never lists them) are dropped
+        // instead of rejecting the whole upsert (bug-issue-58): the client re-sends
+        // every persisted line on each sync, so one stale localStorage line must not
+        // block persistence of the rest of the guest cart. If nothing valid remains,
+        // the upsert is rejected as before.
+        var purchasableItems = request.Items
+            .Where(i => products.TryGetValue(i.ProductId, out var product) && product.Price > 0m)
+            .ToList();
+
+        if (purchasableItems.Count == 0)
             return Error.Validation(description: "One or more products are unavailable.");
 
         var unitTypesByProductId = products.ToDictionary(
@@ -113,7 +123,7 @@ public class CartService : ICartService
         decimal subtotal = 0m;
         decimal taxTotal = 0m;
 
-        foreach (var requestItem in request.Items)
+        foreach (var requestItem in purchasableItems)
         {
             if (requestItem.Quantity <= 0)
                 return Error.Validation(description: "Quantity must be greater than zero.");
@@ -141,9 +151,6 @@ public class CartService : ICartService
             if (unitType == CartItem.UnitTypeWeight &&
                 decimal.Round(requestItem.Quantity, WeightQuantityMaxDecimalPlaces, MidpointRounding.ToEven) != requestItem.Quantity)
                 return Error.Validation(description: $"Invalid quantity for {product.Name}: at most {WeightQuantityMaxDecimalPlaces} decimal places for weight products.");
-
-            if (product.Price <= 0)
-                return Error.Validation(description: $"Product {product.Name} has no price configured for this store.");
 
             var lineSubtotal = Money.Round(product.Price * requestItem.Quantity);
             var lineTaxTotal = Money.Round(lineSubtotal * product.TaxRate);

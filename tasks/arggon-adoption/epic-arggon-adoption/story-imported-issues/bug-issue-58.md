@@ -26,3 +26,12 @@ Detectado en el smoke manual de #278. Checkout de invitado en la tienda principa
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #58
+
+---
+### Acceptance
+- [x] Causa raíz 400 diagnosticada: `CartService.UpsertCartAsync` rechazaba el upsert COMPLETO con `400 "One or more products are unavailable."` si CUALQUIER línea referenciaba un producto no comprable en la tienda (inactivo / sin stock en la tienda / sin precio). El cliente re-envía todas las líneas persistidas en cada sync, así que una línea huérfana de localStorage (p. ej. tras re-seed con ids nuevos) envenenaba toda la persistencia del carrito invitado y disparaba el toast "No se pudo guardar el carrito".
+- [x] Causa raíz 404 diagnosticada (reproducida contra API real sembrada): `OrderService.CreateOrderAsync` elimina el carrito servidor dentro de su transacción; el checkout luego llamaba `ClearCart()` que emite `DELETE /api/storefront/carts/{id}` → 404 garantizado (doble delete).
+- [x] Fix 400: `CartService.UpsertCartAsync` ahora descarta las líneas no comprables y persiste el resto; si no queda ninguna línea válida sigue respondiendo `400 "One or more products are unavailable."`. Errores accionables (stock insuficiente con códigos estructurados, cantidad inválida) se mantienen como 400.
+- [x] Fix 404: nuevo `IStorefrontCartState.ClearCartAfterOrder()` limpia items/identidad local SIN llamar DELETE; `StorefrontCheckout.SubmitOrder` lo usa tras crear la orden. El DELETE genuino mantiene su contrato (204; 404 tratado como confirmación).
+- [x] Toast: las rutas benignas ya no producen error; los toasts se reservan para fallos reales (sin cambios de UI necesarios).
+- [x] Tests: integración `UpsertCart_MixedAvailableAndUnavailableProducts_PersistsAvailableLinesOnly`, `DeleteCart_AfterOrderCreation_Returns404_CartConsumedByOrder`, `DeleteCart_ExistingCart_Returns204AndCartIsGone` (Api.Tests); bUnit `ClearCartAfterOrder_...` (StorefrontCartStateTest) y checkout verifica `ClearCartAfterOrder` en vez de `ClearCart` (StorefrontCheckoutTest). Suite completa verde: Api.Tests 977 passed, Web.Tests 825 passed.

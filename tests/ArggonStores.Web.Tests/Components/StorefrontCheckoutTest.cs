@@ -26,7 +26,7 @@ public class StorefrontCheckoutTest : BunitContext
         }.AsReadOnly());
         _cartState.Setup(c => c.SyncCartWithServer()).Returns(Task.CompletedTask);
         _cartState.SetupGet(c => c.CurrentCartId).Returns(Guid.NewGuid());
-        _cartState.Setup(c => c.ClearCart()).Returns(Task.CompletedTask);
+        _cartState.Setup(c => c.ClearCartAfterOrder()).Returns(Task.CompletedTask);
 
         _storefrontService
             .Setup(s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<string?>()))
@@ -138,7 +138,10 @@ public class StorefrontCheckoutTest : BunitContext
         Assert.Equal("https://pay.test/init", raised!.InitPoint);
         Assert.Null(raised.PreferenceError);
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Once);
-        _cartState.Verify(c => c.ClearCart(), Times.Once);
+        // bug-issue-58: order creation consumed the server cart, so the checkout
+        // clears locally without issuing a doomed DELETE round-trip.
+        _cartState.Verify(c => c.ClearCartAfterOrder(), Times.Once);
+        _cartState.Verify(c => c.ClearCart(), Times.Never);
         // The created order reaches the parent so the page owns the confirmation state.
         _storefrontService.Verify(
             s => s.CreateOrderAsync(

@@ -79,6 +79,13 @@ public interface IStorefrontCartState
     /// </summary>
     Task ApplyServerQuantity(Guid productId);
     Task ClearCart();
+    /// <summary>
+    /// Clears the local cart after the server cart was already consumed by order
+    /// creation (bug-issue-58): wipes items, the server-cart identity, and any
+    /// pending delete/retry state WITHOUT issuing a server DELETE — order creation
+    /// removed the server cart itself, so a DELETE here could only ever 404.
+    /// </summary>
+    Task ClearCartAfterOrder();
     decimal GetSubTotal();
     decimal GetTaxTotal();
     decimal GetTotal();
