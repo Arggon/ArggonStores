@@ -9,15 +9,15 @@ created: 2026-09-16
 
 ## Purpose
 
-Improve catalog and price lookup performance by caching product catalog and store-specific price resolution with `IDistributedCache`.
+The authenticated POS product catalog and per-store price resolution are read on every POS interaction, but the underlying data changes rarely. Caching them with `IDistributedCache` removes the repeated full-table reads without weakening correctness: catalog and price caches are invalidated when the data they mirror changes (product create/update/soft-delete, price update), and the catalog stays a global read — it is never scoped to the requesting user's store.
 
-## Design
+_Boundary with `public-endpoint-caching-085`: that spec owns the anonymous HTTP response/output caching of storefront reads; this spec owns the application-level `IDistributedCache` data caches for the authenticated catalog and store price resolution._
 
-Migrated verbatim from `openspec/specs/catalog-caching/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`catalog-caching` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+_Migrated from `openspec/specs/catalog-caching/spec.md` (2026-09-16)._
+
+## Synopsis
+
+`ProductRepository.GetCatalogAsync()` results SHALL be cached in `IDistributedCache` with a 60-second TTL as a single global entry of all active products, and the entry SHALL be removed when products are created, updated, or soft-deleted. Paginated catalog requests SHALL be served by slicing the cached global catalog in memory, without an additional per-page full-table database load. Store-specific product prices SHALL be cached in `IDistributedCache` with a 30-second TTL, version-bumped per store on price changes; both `GetPriceAsync` and `GetPricesAsync` SHALL go through this cache layer. When a cache entry is absent the system SHALL fall back to querying the database and repopulate the entry.
 
 ## Acceptance criteria
 
@@ -32,9 +32,14 @@ The system SHALL cache `ProductRepository.GetCatalogAsync()` results using `IDis
 - **WHEN** a product is created via `ProductService.CreateAsync`
 - **THEN** the catalog cache SHALL be invalidated
 
+#### Scenario: Product update and soft-delete invalidate the cache
+- **WHEN** a product is updated via `ProductService.UpdateAsync` or deactivated via `SoftDeleteAsync`
+- **THEN** the catalog cache entry SHALL be removed
+- **AND** the next catalog read SHALL reflect the change
+
 #### Scenario: Cache miss falls back to DB
-- **WHEN** the cache is empty or unavailable
-- **THEN** the system SHALL query the database directly and repopulate the cache
+- **WHEN** the cache entry is absent (expired or invalidated)
+- **THEN** the system SHALL query the database for active products and repopulate the cache
 
 #### Scenario: Paginated catalog reads from the global cache
 - **WHEN** a client requests the catalog with `page`/`pageSize`
@@ -49,11 +54,19 @@ The system SHALL cache store-specific product prices using `IDistributedCache` w
 - **THEN** the cached price SHALL be returned without querying the database
 
 #### Scenario: Price cache invalidation
-- **WHEN** a store product price is updated
+- **WHEN** a store product price is updated (e.g. `ProductService.UpdateAsync` changes the `StoreProductPrice`)
 - **THEN** the corresponding price cache entry SHALL be invalidated
+- **AND** the next price read for that product and store SHALL reflect the new price
+
+#### Scenario: Price cache miss falls back to DB
+- **WHEN** the price cache entry for a product and store is absent
+- **THEN** the resolver SHALL read the `StoreProductPrice` from the database and repopulate the cache entry
+
+#### Scenario: Cache read failure propagates
+- **WHEN** the distributed cache raises an exception on a catalog or price read
+- **THEN** the failure propagates and the request errors — there is no degrade-to-database-on-cache-error handling (recorded gap; the registered cache implementation is expected to be available)
 
 ### Verification checklist
 
 - [ ] Product catalog cached with IDistributedCache — scenarios below stay green
 - [ ] Store price resolution cached with IDistributedCache — scenarios below stay green
-
