@@ -24,6 +24,13 @@ namespace ArggonStores.Api.Controllers;
 [Route("api/storefront")]
 public class StorefrontController : ControllerBase
 {
+    // Generic, client-safe messages for anonymous 4xx bodies (task-issue-40):
+    // the full exception detail is logged server-side and must never reach an
+    // unauthenticated caller.
+    private const string AnonymousCartError = "The cart could not be processed.";
+    private const string AnonymousOrderError = "The order could not be created. Please review your cart and try again.";
+    private const string AnonymousPaymentPreferenceError = "The payment preference could not be created. Please try again later.";
+
     private readonly IStorefrontProductService _productService;
     private readonly ICartService _cartService;
     private readonly IOrderService _orderService;
@@ -200,7 +207,7 @@ public class StorefrontController : ControllerBase
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error deleting cart {CartId}", id);
-            return BadRequest(ex.Message);
+            return BadRequest(AnonymousCartError);
         }
     }
 
@@ -279,7 +286,7 @@ public class StorefrontController : ControllerBase
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error creating order for subdomain {Subdomain}", subdomain);
-            return BadRequest(ex.Message);
+            return BadRequest(AnonymousOrderError);
         }
     }
 
@@ -376,17 +383,14 @@ public class StorefrontController : ControllerBase
                 PublicKey = storePublicKey
             });
         }
-        catch (DomainValidationException ex)
+        // Exception details stay server-side (logged); anonymous clients only ever
+        // see the generic message (task-issue-40). Gateway/infrastructure messages
+        // from InvalidOperationException can carry internal MercadoPago details.
+        catch (Exception ex) when (ex is DomainValidationException or InvalidOperationException)
         {
             _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
 
-            return BadRequest(ex.Message);
-        }
-        catch (InvalidOperationException ex)
-        {
-            _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
-
-            return BadRequest(ex.Message);
+            return BadRequest(AnonymousPaymentPreferenceError);
         }
     }
 
