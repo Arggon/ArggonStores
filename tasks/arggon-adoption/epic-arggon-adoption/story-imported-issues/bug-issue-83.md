@@ -22,5 +22,17 @@ Impacto real: bajo — cache client-side de catálogo público; peor caso es mos
 Propuesta: reusar el patrón de `SerializeParams` (`Uri.EscapeDataString`, líneas 100-107) o un delimitador que no aparezca en texto libre, para `StorefrontProducts` y revisar `MarketplaceSearch` que comparte el patrón.
 
 ---
+
+### Acceptance
+
+- [x] `QueryKeys.StorefrontProducts` escapes `subdomain` and `search` with `Uri.EscapeDataString` — a `search` containing `:` can no longer collide with the structured form of another key.
+- [x] Same-pattern free-text builders reviewed and fixed: `MarketplaceSearch` (query), `StoreBySubdomain`, `PublicStore`, `StorefrontCategories`, `StorefrontProduct` (subdomain), `ProductByBarcode` (barcode). New private `Esc` helper mirrors `SerializeParams`.
+- [x] Keys remain stable for sane inputs: `EscapeDataString` leaves unreserved characters (letters, digits, `-`, `_`, `.`, `~`) unchanged, so typical subdomains/searches produce byte-identical keys; inputs with reserved chars change key shape (acceptable — ephemeral client-side cache, 2–15 min).
+- [x] Unit tests added (`QueryKeysFreeTextEscapingTests`, 14 cases): colon-bearing search/subdomain cannot produce a key equal to a structurally-different key; empty/unicode/`:`-cluster inputs produce stable keys; sanity assertions on legacy plain-key shapes.
+- [x] `dotnet build` at root: 0 errors. `dotnet test tests/ArggonStores.Web.Tests`: 902/902 pass (one unrelated timing-flaky `Orders_HardLoad_SessionRestoresLate` run passed on retry and in isolation).
+- [x] `QueryCacheService` untouched.
+
+---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #83
+
