@@ -77,10 +77,15 @@ public class AccountController : ControllerBase
     /// <see cref="AntiforgeryHeaderName"/> header (double-submit pattern, design D5).
     /// </summary>
     [AllowAnonymous]
+    [EnableRateLimiting("AntiforgeryPolicy")]
     [HttpGet("antiforgery/token")]
     public IActionResult GetAntiforgeryToken()
     {
         var tokens = _antiforgery.GetAndStoreTokens(HttpContext);
+        // The response carries a fresh token+cookie pair; it must never be cached
+        // by intermediaries or the browser (task-issue-9).
+        Response.Headers.CacheControl = "no-store";
+        Response.Headers.Pragma = "no-cache";
         return Ok(new AntiforgeryTokenResponse
         {
             Token = tokens.RequestToken ?? string.Empty,
@@ -94,6 +99,7 @@ public class AccountController : ControllerBase
     /// token (reuse detection revokes the family) and re-issues the cookie.
     /// </summary>
     [AllowAnonymous]
+    [EnableRateLimiting("LoginPolicy")]
     [ValidateCustomerAntiforgery]
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] CustomerRefreshRequest? request)
@@ -121,6 +127,7 @@ public class AccountController : ControllerBase
     }
 
     [Authorize(Policy = "Customer")]
+    [EnableRateLimiting("LoginPolicy")]
     [ValidateCustomerAntiforgery]
     [HttpPost("logout")]
     public async Task<IActionResult> Logout()

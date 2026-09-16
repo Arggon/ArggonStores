@@ -184,6 +184,14 @@ builder.Services.AddRateLimiter(options =>
             context.RequestServices.GetRequiredService<IConfiguration>(),
             context.RequestServices.GetRequiredService<IMemoryCache>()));
 
+    // Antiforgery token issuance (task-issue-9): every call stores a new
+    // antiforgery cookie, so an unthrottled loop inflates cookies on the
+    // client and burns server crypto. Tight per-IP budget; the WASM client
+    // fetches one token per session restore / mutation batch, well under it.
+    // Sliding window avoids the fixed-window 2x burst at window edges.
+    options.AddPolicy("AntiforgeryPolicy", context =>
+        CreateSlidingWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Antiforgery", 10, 60));
+
     // Anonymous public reads (storefront catalog, public stores, marketplace
     // search): one shared, deliberately generous per-IP budget. The sliding
     // window smooths the fixed-window 2x burst at window edges for bursty
