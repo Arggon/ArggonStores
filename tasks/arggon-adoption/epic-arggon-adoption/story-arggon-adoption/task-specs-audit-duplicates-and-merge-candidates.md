@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-specs-audit-duplicates-and-merge-candidates
 title: "Specs audit: duplicates and merge candidates"
 assignee: Arggon
@@ -8,7 +8,6 @@ parent: story-arggon-adoption
 labels: [priority-high]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T17:26:08.643Z"
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-specs-audit-duplicates-and-merge-candidates.md
