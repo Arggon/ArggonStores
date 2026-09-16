@@ -28,6 +28,11 @@ The storefront cart summary SHALL display the tax amount computed by summing tax
 - **WHEN** all products in the cart share the same tax rate
 - **THEN** the tax amount shown equals the per-product tax sum for that rate
 
+#### Scenario: Corrupted persisted line is discarded before the tax sum
+- **GIVEN** the locally stored cart contains a corrupted line (zero or negative quantity, or a negative price) alongside valid lines
+- **WHEN** the cart is loaded from storage
+- **THEN** the corrupted line is dropped instead of being loaded, guarding the tax total against a storage error, and the displayed tax sums only the valid lines
+
 #### Scenario: Line without a tax rate contributes zero tax
 - **WHEN** the cart contains a line whose tax rate is missing or zero (e.g. a server-restored line stored without a rate)
 - **THEN** that line contributes zero to the displayed tax total and the rest of the lines' tax is summed unchanged

@@ -9,7 +9,7 @@ created: 2026-09-16
 
 ## Purpose
 
-The POS checkout page used to orchestrate sale creation, cart clearing, shift refresh, and receipt previews across several injected services, each call site re-mapping sale lines and drifting independently. This capability scopes the POS checkout orchestration service: completing cash sales, processing card payments, generating receipt previews, and retrieving the current cash shift as cohesive operations behind a single `ICheckoutFacade` interface, with one sale-line mapping source and no duplication of cache invalidation or broadcast concerns. Boundary: this is the POS cashier flow; the storefront shopper checkout is owned by `spec-customer-checkout-042`. Invariant: facade operations return result objects (not exceptions), and persistence side effects (cache invalidation, stock broadcast) stay in the sale service.
+The POS checkout page used to orchestrate sale creation, cart clearing, shift refresh, and receipt previews across four injected services, each call site re-mapping sale lines and drifting independently. This capability scopes the POS checkout orchestration service: completing cash sales, processing card payments, generating receipt previews, and retrieving the current cash shift as cohesive operations behind a single `ICheckoutFacade` interface, with one sale-line mapping source and no duplication of cache invalidation or broadcast concerns. Boundary: this is the POS cashier flow; the storefront shopper checkout is owned by `spec-customer-checkout-042`. Invariant: facade operations return result objects (not exceptions), and persistence side effects (cache invalidation, stock broadcast) stay in the sale service.
 
 ## Synopsis
 

@@ -9,7 +9,7 @@ created: 2026-09-16
 
 ## Purpose
 
-Shoppers need a direct way to drop a product from the cart without nudging a quantity stepper to zero, especially for weight lines where "zero" is several taps away. This capability scopes the explicit per-line removal in the storefront cart: a dedicated remove control on each cart line, the quantity-to-zero path that must keep working beside it, optimistic UI updates that never wait on the server, and removal feedback announced to assistive technology. Invariants: removal is a single gated cart mutation that persists locally and synchronizes with the server cart; server-side disagreement (409 conflict, insufficient stock) is reconciled through `storefront-cart-sync-feedback-117`, and restoring a removed line is owned by `storefront-cart-remove-undo-116`.
+Shoppers need a direct way to drop a product from the cart without nudging a quantity stepper to zero, especially for weight lines where "zero" is multiple stepper taps away. This capability scopes the explicit per-line removal in the storefront cart: a dedicated remove control on each cart line, the quantity-to-zero path that must keep working beside it, optimistic UI updates that never wait on the server, and removal feedback announced to assistive technology. Invariants: removal is a single gated cart mutation that persists locally and synchronizes with the server cart; server-side disagreement (409 conflict, insufficient stock) is reconciled through `storefront-cart-sync-feedback-117`, and restoring a removed line is owned by `storefront-cart-remove-undo-116`.
 
 ## Synopsis
 

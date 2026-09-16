@@ -9,7 +9,7 @@ created: 2026-09-16
 
 ## Purpose
 
-Cashiers weigh fast and type fast: an input that reformats or re-rounds mid-keystroke corrupts the weight being charged. This capability scopes the POS modal weight input (`WeightEntryModal`) for weighable products: preserving the typed text during editing, parsing independently of the browser culture, and keeping the `+`/`−` controls in sync with the input. Scope boundary: this is the POS cashier flow, not the storefront customer flow (`storefront-weight-entry-127`); the weight-granularity contract with the server is owned by `server-cart-unit-type-095`.
+Cashiers enter weights at typing speed: an input that reformats or re-rounds mid-keystroke corrupts the weight being charged. This capability scopes the POS modal weight input (`WeightEntryModal`) for weighable products: preserving the typed text during editing, parsing independently of the browser culture, and keeping the `+`/`−` controls in sync with the input. Scope boundary: this is the POS cashier flow, not the storefront customer flow (`storefront-weight-entry-127`); the weight-granularity contract with the server is owned by `server-cart-unit-type-095`.
 
 ## Synopsis
 
@@ -57,7 +57,7 @@ The "+" and "−" buttons SHALL adjust the weight in 0.1 kg steps and update the
 
 #### Scenario: Unparseable input blocks the add
 - **WHEN** the cashier types text the input cannot parse as a decimal and confirms
-- **THEN** the parsed weight is treated as zero and the add is blocked
+- **THEN** the parse error leaves the parsed weight at zero, no validation message is shown, and the add is blocked
 
 #### Scenario: Weight above the hard limit is rejected
 - **WHEN** the cashier enters a weight greater than 100 and confirms

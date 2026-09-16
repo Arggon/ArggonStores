@@ -53,10 +53,10 @@ When a customer presses "Add" on a storefront product card for a weight-based pr
 
 #### Scenario: Modal for a product already fully in the cart
 - **WHEN** the customer opens the modal for a weight-based product whose addable stock is zero (all of it is already in the cart)
-- **THEN** the stepper still renders a valid range, the confirm action stays blocked, and the validation message explains the available quantity
+- **THEN** the stepper still renders a valid range, the confirm action stays blocked, and the validation error message explains the available quantity
 
 #### Scenario: Unparseable input does not raise a value change
-- **WHEN** the customer types text the stepper cannot parse as a decimal (e.g. empty input on commit)
+- **WHEN** the customer types text the stepper cannot parse as a decimal (a parse failure, e.g. empty input on commit)
 - **THEN** the displayed value reverts to the last committed quantity and no value-changed event is raised
 
 ### Requirement: Weight confirmation applies in a single cart mutation
