@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-34
-title: "issue #34: Web: retirar fallback legacy por substring \"Insufficient stock\" en clasificación de rechazos de carrito"
+title: "issue #34: Web: retirar fallback legacy por substring \\\\\\\\\\\\\\\"Insufficient stock\\\\\\\\\\\\\\\" en clasificación de rechazos de carrito"
+assignee: Arggon
+branch: feat/task-issue-34
 parent: story-imported-issues
 labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T23:59:57.402Z"
 issue: 34
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-34
 ---
 ## Contexto
 Follow-up de #291 (PR #381): la clasificación de rechazos de sync del carrito ahora usa el código estructurado `insufficient-stock` de ProblemDetails. El matching por substring del mensaje (`StorefrontCartState.RecordLineErrorFromSyncFailure`, bloque `legacyInsufficientStock`) y sus tests de formato bare-string se conservaron solo como compatibilidad transicional.
