@@ -27,7 +27,7 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w01-aut
 
 ## Acceptance
 
-- [ ] 
+- [x] All 11 family specs rewritten to ADR-0001 contract (Purpose / Synopsis / verified error paths), `arggon spec validate` 0/0, `arggon spec analyze` no new findings vs baseline, `arggon validate` ok; PR opened (docs-only wave; spec-code divergences reported to coordinator, not fixed).
 
 ## Notes
 
