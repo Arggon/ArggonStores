@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# product-emoji-mapping Specification
+The storefront has no product photography; emojis are its product imagery, on product cards and cart line items alike. Each store's catalog uses free-text Spanish names and categories, so the mapping must resolve an emoji from those strings alone, with a deterministic priority (name rule, then category, then a neutral default) and a single canonical implementation so every surface renders the same glyph for the same product. Invariant: adding a surface never forks the mapping — components call the one shared mapper (`ProductEmoji.GetEmoji(name, category)`).
 
-TBD - created by archiving change consolidate-product-emoji. Update Purpose after archive.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/product-emoji-mapping/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`product-emoji-mapping` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+A single shared mapper (`ProductEmoji.GetEmoji`) resolves the emoji for every storefront surface — product cards and cart line items — from the product name and category name, both matched case-insensitively as substrings. Name rules are evaluated first, in a fixed order; when no name rule matches, an exact category switch (carnicería, verduras, frutas, lácteos, bebidas, panadería, snacks/golosinas, congelados, limpieza, higiene) supplies the emoji; anything else falls back to the shopping-cart emoji 🛒. Some name rules also consult the category substring (e.g. the fruit rule), and the category name may be null, in which case only the name rules apply.
 
 ## Acceptance criteria
 
@@ -52,9 +46,17 @@ The category fallback SHALL apply to every storefront surface, including cart li
 - **WHEN** the cart contains a product whose name matches no rule but whose category does
 - **THEN** the category emoji is shown instead of the default
 
+### Requirement: Missing category degrades to name-only matching
+When the category name is null or empty (for example a cart line whose product is not on the currently loaded catalog page, so no category lookup is available), the mapping SHALL still resolve from the name rules alone and SHALL never fail or return an empty glyph.
+
+#### Scenario: Cart line without a resolvable category
+- **WHEN** a cart line item's category lookup yields no match for the product id
+- **THEN** the emoji is resolved from the product name alone, falling back to 🛒 when no name rule matches
+
 ### Verification checklist
 
 - [ ] Single canonical product emoji mapping — scenarios below stay green
 - [ ] Name match takes priority over category — scenarios below stay green
 - [ ] Category-based fallback applies consistently — scenarios below stay green
+- [ ] Missing category degrades to name-only matching — scenarios below stay green
 
