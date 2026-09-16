@@ -38,3 +38,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-bug-customer-session-lacks-
 
 ### 2026-09-16 @Arggon
 Origen: ola W01 (PR #90). `spec-customer-session-044`: `CustomerHttpService` no tiene interceptor de 401 ni renewal proactivo — solo se renueva al cargar la página (`CustomerSessionState.InitializeAsync`). Un JWT de acceso expirado a mitad de sesión deja al cliente trabado hasta recargar. Especifica el gap vs el contrato de silent-refresh que sí tiene el staff (spec-session-persistence-100).
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #113: renovación reactiva (401 → single-flight TrySilentRefreshAsync → retry único con CSRF re-resuelto; fallo → SignOut a estado invitado sin loops). Elección reactiva-vs-proactiva justificada (credencial durable es la cookie; el timer proactivo puede Added later sin tocar callers). Hooks virtuales en el pipeline base; 401 de invitado y endpoints de sesión excluidos. 851/851.
