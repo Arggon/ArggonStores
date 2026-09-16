@@ -1,12 +1,16 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-webhook-transient-detection-uses-message-substring
 title: Webhook transient detection uses message substring
+assignee: Arggon
+branch: fix/bug-webhook-transient-detection-uses-message-substring
 parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T19:59:00.821Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-webhook-transient-detection-uses-message-substring
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/bug-webhook-transient-detection-uses-message-substring.md
