@@ -11,9 +11,11 @@ created: 2026-09-16
 
 Shared mobile card-list pattern for manager screens that switch from a table layout to a vertical card list below the `lg` breakpoint (1024 px): card container styling, list stacking, and pagination visibility. Consumed by the cash screens (Cash Shifts, Cash Reconciliation), sales history, and the dashboard stock-alerts and recent-movements widgets, so each page does not restate the styling boilerplate (mirrors `spec-shared-pager-navigation-102`).
 
-## Design
+*Extracted 2026-09-16 from the verbatim styling and pagination requirements previously duplicated across `cash-screens-mobile-027`, `dashboard-recent-movements-mobile-045`, `dashboard-stock-alerts-mobile-046`, and `sales-history-mobile-093`; page-specific card content and actions remain owned by the consuming page specs.*
 
-Extracted 2026-09-16 from the verbatim styling and pagination requirements previously duplicated across `cash-screens-mobile-027`, `dashboard-recent-movements-mobile-045`, `dashboard-stock-alerts-mobile-046`, and `sales-history-mobile-093`. Page-specific card content structure and actions remain owned by the consuming page specs, which cross-reference this spec for styling.
+## Synopsis
+
+Each consuming screen renders its data twice behind breakpoint classes: a table visible only at 1024 px viewport width and above (`hidden lg:block`) and a vertical card list visible only below it (`lg:hidden`), so exactly one of the two layouts is ever in the DOM per viewport. Cards are rounded-xl bordered containers (`surface-container-lowest` background, `p-4` padding) stacked with a 0.75rem (`gap-3`) gap. The pagination footer sits outside both layouts and stays visible and functional whichever view is active.
 
 ## Acceptance criteria
 
@@ -47,8 +49,16 @@ The consuming screen's pagination controls (page indicator, Anterior/Siguiente b
 - **WHEN** the viewport is 1024 px or wider and the table is displayed
 - **THEN** the pagination footer appears below the table
 
+### Requirement: Table and card list are mutually exclusive per viewport
+The table layout and the card list SHALL be gated on opposite sides of the 1024 px breakpoint (`hidden lg:block` for the table, `lg:hidden` for the card list), so exactly one of the two layouts is rendered for a given viewport and neither duplicates the other's content.
+
+#### Scenario: Only one layout renders
+- **WHEN** a consuming screen renders at any viewport width
+- **THEN** either the table (at 1024 px and above) or the card list (below 1024 px) is rendered, never both
+
 ### Verification checklist
 
 - [ ] Mobile card list uses vertical stacking — scenarios below stay green
 - [ ] Card has rounded border container — scenarios below stay green
 - [ ] Pagination is visible for both table and card list — scenarios below stay green
+- [ ] Table and card list are mutually exclusive per viewport — scenarios below stay green

@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# Storefront Product Card Specification
+The product card is the storefront's atomic commerce unit: every product a shopper sees is presented through it, on viewports from 320 px phones to wide desktops. Because it is the element the shopper taps to buy, its layout must never let the add-to-cart action collide with the price, its action must always meet the 44 px minimum touch target, and it must never fake interactivity it does not have. This capability covers the card's responsive price/action layout, the touch-target and single-component invariants, and the out-of-stock presentation.
 
-Defines how the storefront renders product cards: the responsive layout of the price and the add-to-cart action, the minimum touch target of the action, and the requirement that cards come from a single reusable component.
+*Card-list stacking and container styling on mobile are the shared pattern owned by `mobile-card-list-pattern-139`; the card's own internal layout is owned here.*
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/storefront-product-card/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`storefront-product-card` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The storefront renders every product card through a single reusable card component whose add-to-cart action uses the shared design system button primitive (which enforces the 44x44 CSS-pixel minimum touch target). Price and action stack vertically on narrow screens and may share one row from the `sm:` breakpoint upward with at least 12px of separation, never overlapping at any viewport width of 320px or more. Only the add-to-cart action signals clickability; the card body shows no pointer cursor, hover lift, or shadow affordances. An out-of-stock product renders a non-interactive "Agotado" badge instead of the add-to-cart action.
 
 ## Acceptance criteria
 
@@ -81,6 +77,13 @@ The system SHALL NOT retain the unreferenced `StorefrontCatalog` component or it
 - **WHEN** the codebase is searched for `StorefrontCatalog`
 - **THEN** no component, page, or route references the deleted component, and the test suite passes
 
+### Requirement: Out-of-stock products render a non-interactive badge
+When a product has no stock, the card SHALL render a non-interactive "Agotado" badge (with a block icon) in place of the add-to-cart action; the badge SHALL NOT be a button and SHALL NOT trigger add-to-cart.
+
+#### Scenario: Out-of-stock card shows the badge
+- **WHEN** a product card renders for a product without stock
+- **THEN** an "Agotado" badge is shown instead of the add-to-cart button, and activating it adds nothing to the cart
+
 ### Verification checklist
 
 - [ ] Price and Add-to-Cart Button Layout — scenarios below stay green
@@ -88,4 +91,5 @@ The system SHALL NOT retain the unreferenced `StorefrontCatalog` component or it
 - [ ] Single Reusable Product Card Component — scenarios below stay green
 - [ ] No False Clickability Affordances on Product Card — scenarios below stay green
 - [ ] Zombie Catalog Component Removal — scenarios below stay green
+- [ ] Out-of-stock products render a non-interactive badge — scenarios below stay green
 

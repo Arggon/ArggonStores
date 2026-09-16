@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# storefront-catalog-pagination Specification
+The storefront product grid serves up to hundreds of products per store, far more than one page of 24 items. This capability defines how shoppers move through those pages: the pager controls, the URL state that makes a paginated view shareable, the loading feedback during a page transition, and the client-side protections (request cancellation, staleness guard, per-combination cache keys) that keep the grid from ever showing results of a page or filter the shopper already left. Invariant: the grid always reflects the shopper's most recent page selection, and a shared URL always reproduces the page it names.
 
-Pagination behavior of the storefront product grid: page controls, URL state sync, loading state, cancellation of stale requests, and per-page client cache keys, so shoppers can reach every product of a store beyond the first page.
+*This spec owns client-side catalog pagination state (URL sync, cache keys, cancellation). The shared pager component itself is owned by `shared-pager-navigation-102`; API-side pagination semantics are owned by `server-side-pagination-096`.*
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/storefront-catalog-pagination/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`storefront-catalog-pagination` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The storefront renders a Previous/Next pager with a "showing page X of Y" indicator whenever the product response reports more than one page, hiding it entirely on single-page results. The current page lives in the URL `page` query parameter: user-driven page changes push a history entry, and opening a URL with `?page=N` loads page N, clamped to the valid `1..TotalPages` range after the first load reveals the real total. Each page change cancels the previous in-flight product request and discards any response whose request id no longer matches the latest one. While a transition is in flight the pager is marked busy and disabled and the grid keeps its loading indicator. The store's public data is fetched exactly once per page visit, before the first catalog load, and is never re-fetched by pagination, search, or filter changes. Cached product entries are keyed by page, search term, and category, so one combination can never serve another.
 
 ## Acceptance criteria
 
@@ -89,6 +85,22 @@ Client-side caching of storefront products SHALL include the page number togethe
 - **WHEN** page 1 results are cached and the shopper requests page 2
 - **THEN** page 2 SHALL be fetched from the API rather than served from the page-1 cache entry
 
+### Requirement: Catalog load failures degrade gracefully
+When a product load fails for a reason other than an unknown store, the storefront SHALL surface a transient error message in the catalog area, keep any previously rendered products and the pager visible, and allow the shopper to retry. When the products or categories request answers HTTP 404 (the uniform unknown-store contract), the storefront SHALL replace the catalog area (chips, grid, pager, cart) with the "Tienda no encontrada" empty state. A cancelled in-flight load (superseded request or page disposal) SHALL NOT surface any error.
+
+#### Scenario: Transient product-load failure
+- **WHEN** the products request fails with a non-404 error
+- **THEN** the catalog area shows the error message "No se pudieron cargar los productos. Intenta de nuevo más tarde."
+- **AND** the failure is logged for diagnostics
+
+#### Scenario: Unknown store shows the not-found state
+- **WHEN** the products or categories request answers HTTP 404 for the visited subdomain
+- **THEN** the storefront renders the "Tienda no encontrada" empty state instead of an empty grid
+
+#### Scenario: Cancellation is not surfaced as an error
+- **WHEN** an in-flight product load is cancelled by a newer load or by page disposal
+- **THEN** no error message is shown and the UI state is left as-is
+
 ### Verification checklist
 
 - [ ] Storefront catalog exposes pagination controls — scenarios below stay green
@@ -97,4 +109,5 @@ Client-side caching of storefront products SHALL include the page number togethe
 - [ ] Pagination shows a loading state — scenarios below stay green
 - [ ] Store branding data is loaded once per page visit — scenarios below stay green
 - [ ] Cache entries are scoped per page and filter combination — scenarios below stay green
+- [ ] Catalog load failures degrade gracefully — scenarios below stay green
 

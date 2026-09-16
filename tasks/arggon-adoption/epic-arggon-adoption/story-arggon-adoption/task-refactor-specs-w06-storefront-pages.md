@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-refactor-specs-w06-storefront-pages
 title: "Refactor specs w06: storefront pages"
+assignee: Arggon
+branch: feat/task-refactor-specs-w06-storefront-pages
 parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T18:39:29.666Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w06-storefront-pages
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-refactor-specs-w06-storefront-pages.md
@@ -23,7 +27,7 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] All 9 specs refactored to ADR-0001 contract (Purpose / Synopsis / verified error paths / 1:1 verification checklists); `arggon spec validate` 0/0, `arggon spec analyze` no new findings (ambiguity 62 → 58, 0 new), `arggon validate` ok.
 
 ## Notes
 

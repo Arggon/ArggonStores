@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# storefront-category-filter Specification
+A store's catalog spans categories (produce, butcher, bakery, ...) and anonymous shoppers need to narrow it without an account or a page reload. This capability covers the anonymous categories endpoint, the dynamically rendered filter chips with an accessible active state, the assistive-technology announcements of every filter change, and the server-side filtering contract that keeps the Blazor frontend from filtering in memory. Invariant: chip semantics (`aria-pressed`) and the visual active style derive from the same selected-category state, so they can never disagree, and every filter change produces a distinct announcement.
 
-Enables anonymous storefront visitors to narrow the product catalog by category using dynamically loaded filter chips with an accessible active state, backed by server-side filtering.
+*Category filtering interacts with catalog pagination state (URL sync, cancellation, cache keys) owned by `storefront-catalog-pagination-119`; selecting a category resets that spec's page state to page 1.*
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/storefront-category-filter/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`storefront-category-filter` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The storefront fetches categories from the anonymous `GET /api/storefront/categories` endpoint, which returns only the store's categories that have at least one active product. The page renders one chip per returned category plus a "Todas" chip that clears the filter; selecting a chip resets the catalog to page 1 and passes the category id to the products endpoint so filtering happens server-side. Every chip is a native toggle button whose `aria-pressed="true"`/`"false"` value and active style derive from the same selected-category state. Product-list updates are announced through an `aria-live="polite"` atomic region whose text names the selected category (or states that all products are shown) and differs on every filter change; a superseded in-flight load writes no announcement.
 
 ## Acceptance criteria
 
@@ -56,8 +52,9 @@ The storefront SHALL render one filter chip per category returned by the API, pl
 - **THEN** the page shows one chip per returned category in addition to "Todas"
 
 #### Scenario: Categories request fails
-- **WHEN** the categories request fails
-- **THEN** the page still shows all products and no category chips, without breaking the page
+- **WHEN** the categories request fails with a non-404 error
+- **THEN** the page still shows all products and no category chips, without breaking the page, and the failure is logged
+- **AND** a 404 answer maps to the store-not-found state owned by spec-storefront-catalog-pagination-119
 
 ### Requirement: Accessible active state
 Each filter chip SHALL be a native toggle button whose `aria-pressed` attribute and active visual style are derived from the same selected-category state, with `aria-pressed` rendered explicitly as `"true"` or `"false"`.
