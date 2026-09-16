@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-63
 title: "issue #63: MyProfile: labels visibles faltantes en formulario de dirección (mismo defecto que #277)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement, blazor, ux, priority-medium]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T22:16:10.350Z"
 issue: 63
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-63
 ---
