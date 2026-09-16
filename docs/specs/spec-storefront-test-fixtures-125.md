@@ -9,17 +9,15 @@ created: 2026-09-16
 
 ## Purpose
 
-# Storefront Test Fixtures Specification
+bUnit storefront tests repeatedly need storefront products, cart items, a cart-state mock with computed totals, and weight-entry interaction. When each test class builds its own, defaults drift (one suite's product is `$2.50`, another's `$3.00`) and a change to cart semantics breaks tests in waves. This capability defines shared, stateless builders and a cart-state mock factory — defined once in `tests/ArggonStores.Web.Tests/Common/StorefrontTestFixtures.cs` and reused across test classes — so product/item creation, tracked totals, and weight entry have one definition.
 
-Shared, stateless builders and cart-state mock factory for storefront bUnit tests, so product/item creation, tracked cart totals, and weight-entry interaction are defined once and reused across test classes.
+_This is a test-infrastructure spec; its "implementation" is the shared fixture code in `tests/ArggonStores.Web.Tests/StorefrontTestFixtures`._
 
-## Design
+_Migrated from `openspec/specs/storefront-test-fixtures/spec.md` (2026-09-16)._
 
-Migrated verbatim from `openspec/specs/storefront-test-fixtures/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`storefront-test-fixtures` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+## Synopsis
+
+The test suite SHALL provide one shared product builder and one shared cart-item builder, each with sensible defaults and per-call overrides, returning a fresh instance per call. It SHALL provide a cart-state mock factory that binds a fresh `IStorefrontCartState` mock to a caller-owned tracked item list with `GetSubTotal`, `GetTaxTotal`, `GetTotal`, and `Items` computed from that list, optional `UpdateQuantity` semantics (absolute quantity, removal at zero or below, `OnChange` raised), with no shared state between tests. It SHALL provide a weight-entry helper that types a weight value into a rendered storefront weight input. A fixture misuse that cannot be satisfied (e.g. entering weight without a rendered input) SHALL fail the test rather than silently pass.
 
 ## Acceptance criteria
 
@@ -79,10 +77,14 @@ The test suite SHALL provide a helper that enters a weight value into the storef
 - **WHEN** a test calls the helper with a rendered weight modal and a weight string
 - **THEN** the weight input reflects the entered value
 
+#### Scenario: Helper without a rendered modal fails the test
+
+- **WHEN** a test calls the weight-entry helper without a rendered weight input in the cut
+- **THEN** the helper SHALL fail (the input is not found) rather than silently doing nothing
+
 ### Verification checklist
 
 - [ ] Shared product builder — scenarios below stay green
 - [ ] Shared cart-item builder — scenarios below stay green
 - [ ] Shared cart-state mock factory — scenarios below stay green
 - [ ] Shared weight-entry helper — scenarios below stay green
-
