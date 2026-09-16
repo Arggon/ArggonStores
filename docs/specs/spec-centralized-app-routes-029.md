@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# centralized-app-routes Specification
+When programmatic navigation targets are raw URL literals scattered across components, layouts, guards, and services, renaming a route becomes a repo-wide string hunt — and a missed literal is a broken link discovered by a user. This capability centralizes every in-app navigation target used by programmatic navigation in one definitions file (`AppRoutes.cs`), so a route change is a single edit.
 
-Ensures every in-app navigation target used by programmatic navigation is defined exactly once in central route definitions, so route changes require a single edit and no raw URL literals are scattered across components, layouts, guards, and services.
+_Migrated from `openspec/specs/centralized-app-routes/spec.md` (2026-09-16)._
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/centralized-app-routes/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`centralized-app-routes` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Every in-app navigation target used by programmatic navigation (`NavigateTo`) SHALL be defined as a named constant in a single central location, and components, layouts, route guards, and client services SHALL reference those constants instead of raw URL string literals when navigating programmatically. Introducing or changing the constants SHALL NOT alter any navigation destination or query-string format, including search-parameterized marketplace URLs.
 
 ## Acceptance criteria
 
@@ -43,8 +39,16 @@ Introducing central route constants SHALL NOT change any existing navigation des
 - **WHEN** a user submits a search from the marketplace home page
 - **THEN** navigation goes to the same stores listing URL shape including the encoded search term as before
 
+#### Scenario: Unknown route renders the not-found page
+- **WHEN** a user requests a URL that matches no route
+- **THEN** the app SHALL render the not-found page instead of a blank screen
+
+#### Scenario: Referencing an undefined route constant fails the build
+- **WHEN** a component references a route constant that does not exist in the central definitions
+- **THEN** the compilation fails with an error at build time
+- **AND** no broken navigation target can reach a deployed build
+
 ### Verification checklist
 
 - [ ] In-app navigation targets are defined in one place — scenarios below stay green
 - [ ] Route constants preserve existing destinations — scenarios below stay green
-
