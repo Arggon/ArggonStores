@@ -27,7 +27,8 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w10-bla
 
 ## Acceptance
 
-- [ ] 
+- [x] All 10 family specs refactored to ADR-0001 contract: Purpose (no placeholders), Synopsis, Given/When/Then acceptance + per-requirement verification checklist, error paths verified against `src/blazor/ArggonStores.Web`
+- [x] Gates: `arggon spec validate` ok 0/0; `arggon spec analyze` ambiguity warns 39 → 31 with zero findings in this wave's 10 specs and no new findings; `arggon validate` ok
 
 ## Notes
 
