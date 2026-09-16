@@ -39,3 +39,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-bug-dashboard-uses-hardcode
 
 ### 2026-09-16 @Arggon
 Origen: ola W10 (task-refactor-specs-w10-blazor-ui, PR #98). `Pages/Dashboard.razor` es la única violación de la política cero-hex en .razor (scan completo): inline `#fef3c7`/`#92400e` (líneas 141-142) y sombras `rgba(26,111,255,0.07)` literales (líneas 73, 200). Migrar a tokens `@theme` per `DESIGN.md`/`spec-ui-design-foundation-134`.
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #124: mapping literal→token completo (#fef3c7→bg-warning-container, #92400e→text-on-warning-container — paleta warning M3-style nueva; rgba glow→shadow-card-soft con color-mix desde --color-primary, geometría exacta). Re-scan cero-hex limpio en todos los .razor. CSS regenerado con build:css y utilities verificadas en output. Guard bUnit anti-regresión. 905/905.
