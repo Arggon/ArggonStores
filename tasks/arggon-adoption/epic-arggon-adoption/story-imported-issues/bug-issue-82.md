@@ -40,3 +40,6 @@ Relacionado: #305 (rate limiting de categorías).
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #82
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #111: Normalize clampea page a 1..MaxPage (10_000), nuevo Pagination.ToSkip calcula el offset en long sobre entradas clampeadas — adoptado en los 10 sitios Skip de repositorios (defense in depth en StorefrontProductRepository aunque el servicio normaliza antes). Punto 2 del ítem resuelto como ya-satisfecho: verificado que GET /api/storefront/products ya lleva [EnableRateLimiting("PublicReadPolicy")] (trabajo previo mergeado; la premisa del ítem estaba desactualizada). Test de integración page=int.MaxValue → 200. 988/988 Api.Tests.
