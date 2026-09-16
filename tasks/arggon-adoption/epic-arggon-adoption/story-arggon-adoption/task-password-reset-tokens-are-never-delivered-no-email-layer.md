@@ -1,0 +1,28 @@
+---
+type: task
+status: todo
+id: task-password-reset-tokens-are-never-delivered-no-email-layer
+title: Password reset tokens are never delivered (no email layer)
+parent: story-arggon-adoption
+labels: [reliability]
+created: "2026-09-16"
+updated: "2026-09-16"
+---
+<!--
+  Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-password-reset-tokens-are-never-delivered-no-email-layer.md
+  Leaves live only under a story. id is the filename stem: task-password-reset-tokens-are-never-delivered-no-email-layer.
+  CLI `arggon create task password-reset-tokens-are-never-delivered-no-email-layer` adds the task- prefix (do not pass it twice).
+  parent MUST be the story id. Omit assignee when unassigned. Omit blocked_reason unless status is blocked.
+-->
+
+# Password reset tokens are never delivered (no email layer)
+
+## Context
+
+<!-- Why this task exists. -->
+
+## Acceptance
+
+- [ ] 
+
+## Notes
