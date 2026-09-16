@@ -5,6 +5,7 @@
 @inject IBarcodeScanService BarcodeScanService
 @inject IStoreCrudService StoreService
 @inject IFeatureFlags FeatureFlags
+@inject ILogger<ManagerLayout> Logger
 
 <div id="layout-manager" class="flex flex-col h-screen bg-surface overflow-hidden">
     <header class="h-12 bg-chrome-dark flex items-center justify-between px-4 shrink-0 z-30 relative">
@@ -27,6 +28,14 @@
                 <a href="/marketplace/stores/@_storeSubdomain" class="hidden rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/80 transition-colors hover:bg-white/10 sm:inline-flex">
                     Ver Ecommerce
                 </a>
+            }
+            @if (_storeLoadFailed)
+            {
+                <button type="button" data-testid="store-subdomain-retry" @onclick="LoadStoreSubdomainAsync" title="No se pudo cargar la tienda. Click para reintentar."
+                        class="hidden sm:inline-flex items-center gap-1 rounded-full border border-white/15 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-white/60 transition-colors hover:bg-white/10 hover:text-white">
+                    <span class="material-symbols-outlined text-[14px]">cloud_off</span>
+                    Ecommerce no disponible
+                </button>
             }
             <a href="/" class="p-2 rounded-full hover:bg-chrome-dark-hover text-white/80 hover:text-white transition-colors active:scale-90 transition-transform" title="Ver POS">
                 <span class="material-symbols-outlined text-[20px]">point_of_sale</span>
@@ -106,6 +115,7 @@
 @code {
     private bool mobileSidebarOpen = false;
     private string? _storeSubdomain;
+    private bool _storeLoadFailed;
 
     private class NavItem
     {
@@ -161,10 +171,29 @@ private static bool IsGroupDivider(int index) => index == 4;
             Navigation.NavigateTo(AppRoutes.Home);
             return;
         }
-        var storeResult = await StoreService.GetStoreAsync(Guid.Parse(AuthState.StoreId!));
-        _storeSubdomain = storeResult?.Data?.Subdomain;
+        await LoadStoreSubdomainAsync();
 
         await BarcodeScanService.StartListeningAsync();
+    }
+
+    // Non-critical load: the subdomain only feeds the optional "Ver Ecommerce"
+    // header link, so a thrown error (network/API failure) must degrade to a
+    // hidden link plus a retry chip — never crash the whole manager layout
+    // (spec-inventory-ecommerce-link-057, bug-managerlayout-crashes-on-getstoreasync-failure).
+    private async Task LoadStoreSubdomainAsync()
+    {
+        try
+        {
+            var storeResult = await StoreService.GetStoreAsync(Guid.Parse(AuthState.StoreId!));
+            _storeSubdomain = storeResult?.Data?.Subdomain;
+            _storeLoadFailed = false;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to resolve store subdomain for the ManagerLayout ecommerce link");
+            _storeSubdomain = null;
+            _storeLoadFailed = true;
+        }
     }
 
     public async ValueTask DisposeAsync()
