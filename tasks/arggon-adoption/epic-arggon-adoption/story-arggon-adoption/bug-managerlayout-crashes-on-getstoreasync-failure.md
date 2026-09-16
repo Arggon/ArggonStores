@@ -1,12 +1,16 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-managerlayout-crashes-on-getstoreasync-failure
 title: ManagerLayout crashes on GetStoreAsync failure
+assignee: Arggon
+branch: fix/bug-managerlayout-crashes-on-getstoreasync-failure
 parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T20:25:54.084Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-managerlayout-crashes-on-getstoreasync-failure
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/bug-managerlayout-crashes-on-getstoreasync-failure.md
@@ -23,7 +27,11 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] `ManagerLayout.OnInitializedAsync` wraps store subdomain resolution in try/catch; a thrown `GetStoreAsync` error no longer crashes the layout (extracted `LoadStoreSubdomainAsync`, reused by retry).
+- [x] On failure the "Ver Ecommerce" link stays hidden (spec-inventory-ecommerce-link-057 invariant) and a non-blocking retry chip ("Ecommerce no disponible", `data-testid=store-subdomain-retry`) renders in the header; error logged via `ILogger`.
+- [x] Retry re-invokes the same load path and recovers on success (chip disappears, link renders).
+- [x] bUnit tests: throw -> layout still renders with retry chip and no link; retry click -> recovers and shows link, `GetStoreAsync` called exactly twice (`ManagerLayoutTest`).
+- [x] `dotnet build` root solution green; full `ArggonStores.Web.Tests` suite green (826 passed).
 
 ## Notes
 
