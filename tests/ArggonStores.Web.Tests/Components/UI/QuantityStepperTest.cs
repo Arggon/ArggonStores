@@ -2,6 +2,10 @@ using System.Globalization;
 
 using AngleSharp.Dom;
 
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
+
 namespace ArggonStores.Web.Tests.Components;
 
 public class QuantityStepperTest : BunitContext
@@ -165,5 +169,88 @@ public class QuantityStepperTest : BunitContext
 
         Assert.Equal(5m, raised);
         Assert.Contains("value=\"5.0\"", cut.Markup);
+    }
+
+    // --- Attribute-splat hardening (issue #18, same pattern as #299) ---
+
+    [Fact]
+    public void Splat_WithAllowedAttributes_SplatsThemOntoWrapperDiv()
+    {
+        var cut = Render<QuantityStepper>(p =>
+        {
+            p.Add(c => c.InputId, "quantity-stepper-input");
+            p.Add(c => c.AdditionalAttributes, new Dictionary<string, object>
+            {
+                ["data-testid"] = "cart-stepper",
+                ["aria-label"] = "Quantity",
+                ["title"] = "Quantity",
+            });
+        });
+
+        var wrapper = cut.Find("div.flex");
+        Assert.Equal("cart-stepper", wrapper.GetAttribute("data-testid"));
+        Assert.Equal("Quantity", wrapper.GetAttribute("aria-label"));
+    }
+
+#if DEBUG
+    [Fact]
+    public void Splat_WithOnChange_ThrowsInDebug()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => Render<QuantityStepper>(p =>
+        {
+            p.Add(c => c.InputId, "quantity-stepper-input");
+            p.Add(c => c.AdditionalAttributes, new Dictionary<string, object> { ["onchange"] = "evil()" });
+        }));
+
+        Assert.Contains("onchange", exception.Message);
+    }
+
+    [Fact]
+    public void Splat_WithMixedCasingOnAttribute_ThrowsNamingOffender()
+    {
+        var exception = Assert.Throws<InvalidOperationException>(() => Render<QuantityStepper>(p =>
+        {
+            p.Add(c => c.InputId, "quantity-stepper-input");
+            p.Add(c => c.AdditionalAttributes, new Dictionary<string, object> { ["ONINPUT"] = "evil()" });
+        }));
+
+        Assert.Contains("ONINPUT", exception.Message);
+    }
+#else
+    [Fact]
+    public void Splat_WithOnAttribute_DropsItAndKeepsAllowed()
+    {
+        var cut = Render<QuantityStepper>(p =>
+        {
+            p.Add(c => c.InputId, "quantity-stepper-input");
+            p.Add(c => c.AdditionalAttributes, new Dictionary<string, object>
+            {
+                ["onchange"] = "evil()",
+                ["ONINPUT"] = "evil()",
+                ["data-testid"] = "cart-stepper",
+            });
+        });
+
+        var wrapper = cut.Find("div.flex");
+        Assert.False(wrapper.HasAttribute("onchange"));
+        Assert.False(wrapper.HasAttribute("ONINPUT"));
+        Assert.Equal("cart-stepper", wrapper.GetAttribute("data-testid"));
+    }
+#endif
+
+    [Fact]
+    public void Splat_WithClassAttribute_MergesCaseInsensitivelyIntoWrapperClasses()
+    {
+        var cut = Render<QuantityStepper>(p =>
+        {
+            p.Add(c => c.InputId, "quantity-stepper-input");
+            p.Add(c => c.AdditionalAttributes, new Dictionary<string, object> { ["Class"] = "max-w-none" });
+        });
+
+        var classAttribute = cut.Find("div.flex").GetAttribute("class");
+
+        Assert.NotNull(classAttribute);
+        Assert.Contains("rounded-xl", classAttribute);
+        Assert.Contains("max-w-none", classAttribute);
     }
 }

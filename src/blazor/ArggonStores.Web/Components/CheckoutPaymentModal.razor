@@ -52,7 +52,7 @@
 
                 <div class="mb-4">
                     <p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-2">Efectivo Recibido</p>
-                    <Input @ref="cashInputRef" Value="@cashInput" ValueChanged="OnCashInputChanged" Type="text" Prefix="$" AdditionalAttributes="CashInputAttributes" />
+                    <Input @ref="cashInputRef" Value="@cashInput" ValueChanged="OnCashInputChanged" OnKeyDown="OnCashInputKeyDown" Type="text" Prefix="$" AdditionalAttributes="CashInputAttributes" />
                 </div>
 
                 <div class="mb-6">
@@ -114,11 +114,13 @@
 
     [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
 
+    // `onkeydown` used to be splatted here; Input now blocks on* splat
+    // attributes (issue #18, same denylist as #299) and exposes the declared
+    // OnKeyDown parameter instead.
     private Dictionary<string, object> CashInputAttributes => new()
     {
         ["inputmode"] = "decimal",
-        ["placeholder"] = "0.00",
-        ["onkeydown"] = EventCallback.Factory.Create<KeyboardEventArgs>(this, OnCashInputKeyDown)
+        ["placeholder"] = "0.00"
     };
 
     private IAsyncDisposable? _shortcutHandle;

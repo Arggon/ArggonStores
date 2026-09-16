@@ -1,6 +1,7 @@
 @namespace ArggonStores.Web.Components.UI
+@using Microsoft.Extensions.Logging
 
-<svg class="@GetClasses()" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" @attributes="AdditionalAttributes">
+<svg class="@GetClasses()" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" @attributes="GetSplatAttributes()">
     <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle>
     <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
 </svg>
@@ -9,7 +10,17 @@
     [Parameter] public string Size { get; set; } = "md";
     [Parameter] public string Color { get; set; } = "current";
     [Parameter] public string Class { get; set; } = "";
-    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    [Inject]
+    private ILogger<LoadingSpinner> Logger { get; set; } = default!;
+
+    private Dictionary<string, object> GetSplatAttributes()
+    {
+        // Filtered out instead of splatted: `class` (merged into GetClasses(),
+        // #265) and `on*` event-handler attributes (#299) via the shared
+        // SplatGuard contract (#18).
+        return SplatGuard.Filter(AdditionalAttributes, "LoadingSpinner", Logger);
+    }
 
     string GetClasses()
     {
@@ -27,6 +38,12 @@
             "white" => "text-on-dark",
             _ => "text-current"
         };
-        return $"animate-spin {sizeClass} {colorClass} {Class}".Trim();
+
+        // Case-insensitive lookup (shared helper), mirroring the `class`
+        // exclusion in GetSplatAttributes() (#265): a splatted `class` is
+        // merged next to the declared Class parameter, never splatted raw.
+        var splattedClass = SplatGuard.FindClass(AdditionalAttributes) ?? "";
+
+        return $"animate-spin {sizeClass} {colorClass} {Class} {splattedClass}".Trim();
     }
 }
