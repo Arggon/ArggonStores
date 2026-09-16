@@ -21,3 +21,6 @@ Referencia: PR #392, comment de validación en #295.
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #26
+
+### 2026-09-16 @Arggon
+Datapoint (coordinator, review de PR #107, ola 2): se observó StorefrontCartStateTest.UndoRemoveAsync_RepriceUnchanged_DoesNotNotifyAgain fallar 1 vez en corrida completa (esperaba 0 notificaciones, hubo 2), verde aislado y en 4 corridas completas posteriores. Consistente con el flake residual de baja frecuencia que este ítem ya investiga — sumar a la evidencia.
