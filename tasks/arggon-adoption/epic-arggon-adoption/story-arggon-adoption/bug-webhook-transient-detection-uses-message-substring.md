@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W02 del refactor de specs (task-refactor-specs-w02-api-core, PR #89). `WebhookEventProcessor.IsTransient` clasifica excepciones transitorias vía `ex.Message.Contains("Insufficient stock")` — viola el contrato de `spec-result-error-handling-092` (clasificación por tipo/Resultado, no por texto del mensaje). Frágil ante cambios de copy y localización. Migrar a tipo de error tipado (Result error code) con test de regresión.
