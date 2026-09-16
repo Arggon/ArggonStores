@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# Frontend CDN Independence Specification
+The POS frontend holds authentication tokens, so any script it loads is inside the trust boundary. Loading scripts, styles, or fonts from third-party CDNs would let a CDN compromise or outage inject code into clients or break the UI. This capability covers asset provenance for the Blazor WASM frontend: all JavaScript from the application origin, fonts vendored into `wwwroot/fonts` with a SHA-256 provenance manifest (`fonts/README.md`), and no third-party script origins or SRI attributes left to maintain — the precondition for a strict Content-Security-Policy later.
 
-The POS frontend must load all scripts, styles, and fonts from its own origin so that compromise or outage of third-party CDNs cannot inject code into clients (including the POS, which holds auth tokens) or degrade the UI. This capability covers asset provenance (vendored fonts with manifests) and the absence of third-party script origins, enabling strict Content-Security-Policy in the future.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/frontend-cdn-independence/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`frontend-cdn-independence` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The POS `index.html` loads every script from the application's own origin; no third-party script CDN is referenced or required, so no `integrity`/`crossorigin` attributes remain to maintain. Material Symbols Outlined, Inter, and Manrope render from self-hosted font files under `wwwroot/fonts`, and every vendored font file is recorded in the fonts manifest with its upstream family, exact version, source URL, and SHA-256 hash. Blocking all third-party origins therefore has no effect on the POS: it loads, renders icons as glyphs, and functions normally.
 
 ## Acceptance criteria
 

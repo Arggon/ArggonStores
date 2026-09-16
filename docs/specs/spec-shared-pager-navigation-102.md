@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# shared-pager-navigation Specification
+Three list pages — the storefront catalog, manager inventory, and marketplace store search — paginated with copy-pasted Previous/Next markup whose accessibility and busy behavior had already drifted apart once. This capability defines one shared pager component (`PagerNav`) as the single source of that markup: a labeled navigation region with a page indicator, disabled states at page bounds and while the host loads, and host-controlled layout. Invariant: the host page owns pagination state and request gating; the pager only renders state and forwards page requests.
 
-Shared Previous/Next pagination controls for list pages: a single accessible pager (labeled navigation region, page indicator, disabled states at page bounds and while the host is loading) consumed by the storefront catalog, manager inventory, and marketplace store search, so every paginated list presents identical behavior and styling without duplicating markup.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/shared-pager-navigation/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`shared-pager-navigation` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The shared pager renders Previous/Next buttons and a "Mostrando página X de Y" indicator inside a `<nav>` labeled "paginación", and renders nothing when `TotalPages` is one or fewer. The indicator carries `aria-current="page"`, both buttons are real buttons, and the region is marked `aria-busy` with both controls disabled while the host reports a load in flight. Page requests go through one `PageChanged` callback guarded to the `1..TotalPages` bounds, so an out-of-bounds click can never reach the host. Layout is host-controlled via a `Class` parameter and extra attributes (such as a stable `data-testid`) flow onto the region, while splatted `on*` handler attributes are rejected.
 
 ## Acceptance criteria
 
@@ -89,6 +83,17 @@ A host page SHALL be able to give the pager region a stable identifier so automa
 - **WHEN** the storefront catalog renders the shared pager
 - **THEN** the pager region SHALL carry the storefront's stable test identifier
 
+### Requirement: Misuse fails loudly instead of misbehaving silently
+When a host requests a page outside `1..TotalPages`, or when no `PageChanged` delegate is attached, the pager SHALL ignore the request without raising an event. When a host splats an inline event-handler attribute (an attribute whose name starts with `on`) onto the pager, the pager SHALL reject it — throwing in debug builds, logging a warning and dropping the attribute in release builds — so inline handlers can never reach the rendered region.
+
+#### Scenario: Out-of-bounds page request is ignored
+- **WHEN** the pager's internal handler receives a page request below 1 or above `TotalPages`
+- **THEN** no `PageChanged` event is raised to the host
+
+#### Scenario: Splatted inline handler is rejected
+- **WHEN** a host passes an `on*` attribute (e.g. `onclick`) to the pager
+- **THEN** debug builds throw an `InvalidOperationException` naming the attribute, and release builds log a warning and render the region without it
+
 ### Verification checklist
 
 - [ ] Paginated lists present shared Previous/Next pager controls — scenarios below stay green
@@ -97,4 +102,5 @@ A host page SHALL be able to give the pager region a stable identifier so automa
 - [ ] Pager is announced as a labeled navigation region — scenarios below stay green
 - [ ] Pager adapts to its host page layout — scenarios below stay green
 - [ ] Pager exposes a stable identifier for automated tests — scenarios below stay green
+- [ ] Misuse fails loudly instead of misbehaving silently — scenarios below stay green
 
