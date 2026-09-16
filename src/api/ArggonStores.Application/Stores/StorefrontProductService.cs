@@ -45,13 +45,13 @@ public class StorefrontProductService : IStorefrontProductService
             .GroupBy(si => si.ProductId)
             .ToDictionary(g => g.Key, g => g.Sum(si => si.Stock));
 
-        var pagedProducts = products
-            .Where(p => resolvedPrices.GetValueOrDefault(p.Id) > 0)
-            .ToList();
-
+        // The "priceable" (positive configured price) filter is owned by the
+        // repository query, applied before Skip/Take and before the count, so
+        // pages are full and TotalCount matches the displayed items. No
+        // post-paging filtering here (bug-pagination-underfills-pages-with-price-filter).
         return new PaginatedResponse<StorefrontProductDto>
         {
-            Items = pagedProducts.Select(p =>
+            Items = products.Select(p =>
             {
                 availableStockByProduct.TryGetValue(p.Id, out var stock);
                 return new StorefrontProductDto
