@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W05 (PR #93). El comentario en `QuantityStepper.razor` afirma pasos de 0.5 para líneas de peso del storefront, pero los call sites usan 0.1 en todos lados (verificado en W05, consistente con `spec-server-cart-unit-type-095`). Ajustar el comentario (o el step si la intención era 0.5 — verificar con producto).
