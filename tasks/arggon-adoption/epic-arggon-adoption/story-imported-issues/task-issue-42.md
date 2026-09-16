@@ -30,3 +30,5 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Happy path unchanged for legit MercadoPago URLs (existing `StorefrontPaymentRedirectTest` still green)
 - [x] Unit tests: `PaymentRedirectValidatorTest` (allow/reject matrix incl. `mercadopago.com.evil.io`, `evil.com?u=mercadopago.com`, uppercase host, non-http schemes); bUnit `StorefrontPaymentRedirectHostValidationTest` (lookalike host → error state, no navigation)
 - [x] `dotnet build` clean; `tests/ArggonStores.Web.Tests` 840/840 green
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #106: allowlist por Uri.Host (sin Contains; lookalikes y query-string tricks rechazados), estado de error recuperable con retry, happy path intacto, 840/840 Web.Tests. Nota aceptada en review: se permite http además de https (links sandbox históricos); el gate principal es el host. Hardening futuro opcional: https-only para hosts no-sandbox.
