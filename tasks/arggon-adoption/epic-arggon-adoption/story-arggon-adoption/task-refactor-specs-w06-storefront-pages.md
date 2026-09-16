@@ -27,7 +27,7 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w06-sto
 
 ## Acceptance
 
-- [ ] 
+- [x] All 9 specs refactored to ADR-0001 contract (Purpose / Synopsis / verified error paths / 1:1 verification checklists); `arggon spec validate` 0/0, `arggon spec analyze` no new findings (ambiguity 62 → 58, 0 new), `arggon validate` ok.
 
 ## Notes
 
