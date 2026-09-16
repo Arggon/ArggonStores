@@ -9,19 +9,15 @@ created: 2026-09-16
 
 ## Purpose
 
-# Rate Limiting
-
-Rate limiting on the public API endpoints (login, store registration, payment preference, cart creation, storefront order creation, anonymous public reads) to prevent brute force and unauthenticated abuse, using .NET 10's built-in `System.Threading.RateLimiting` middleware.
+The public API surface accepts anonymous traffic: login, store registration, MercadoPago preference creation, cart creation, storefront order creation, and anonymous catalog reads. Every one of those is an abuse vector (credential brute force, store/cart/order flooding, stock pressure via orders). This capability bounds each of them with .NET's built-in `System.Threading.RateLimiting` middleware, partitioned by client IP (or, for storefront payment preferences, by the validated order token), with every limit configurable and rejections carrying a `Retry-After` hint.
 
 _Absorbs `storefront-order-rate-limiting-122` (storefront order rate limiting), consolidated 2026-09-16._
 
-## Design
+_Migrated from `openspec/specs/rate-limiting/spec.md` (2026-09-16)._
 
-Migrated verbatim from `openspec/specs/rate-limiting/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`rate-limiting` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+## Synopsis
+
+The rate-limited endpoints SHALL each be bound to a named policy: `LoginPolicy` (5 requests per 15-minute fixed window, `RateLimiting:Login`), `RegisterPolicy` (10 per 15-minute fixed window, `RateLimiting:Register`), `PaymentPreferencePolicy` (30 per 15-minute fixed window, `RateLimiting:PaymentPreference`), `CartPolicy` (60 per 15-minute fixed window, `RateLimiting:Cart`), `OrderPolicy` (10 per 60-second sliding window, `RateLimiting:Order`), `PublicReadPolicy` (100 per 60-second sliding window shared by the anonymous reads, `RateLimiting:PublicRead`), and `StorefrontPaymentPreferencePolicy` (chained per-token 10 per 60 seconds plus per-IP 30 per 15 minutes, `RateLimiting:StorefrontPaymentPreference:Token|Ip`). All partitions SHALL be keyed on the client IP as resolved by Forwarded Headers Middleware with explicit trusted proxies only. Every rejection SHALL return `429 Too Many Requests` with a `Retry-After` header and a JSON body containing a human-readable Spanish wait-time `error` message. Invalid requests (validation or model-binding failures) SHALL still consume budget, so malformed payloads cannot bypass a limit.
 
 ## Acceptance criteria
 
@@ -72,15 +68,15 @@ Rate limiting parameters SHALL be configurable via `appsettings.json`.
 
 #### Scenario: Rate limit values read from config
 - **WHEN** the application starts
-- **THEN** `PermitLimit` and `WindowMinutes` SHALL be read from the `RateLimiting:Login` configuration section
-- **AND** they SHALL default to 5 and 15 respectively if not configured
+- **THEN** `PermitLimit` and window (`WindowSeconds` or `WindowMinutes`) SHALL be read from the `RateLimiting:Login` configuration section
+- **AND** they SHALL default to 5 permits and 15 minutes respectively if not configured
 
-### Requirement: Rate limiting scoped to login endpoint
+### Requirement: Rate limiting scoped to the listed endpoints
 The rate limit policies SHALL apply to the `/api/auth/login`, `/api/stores/register`, `/api/sales/payment-preference`, `/api/storefront/carts` (cart creation), and `/api/storefront/orders` (order creation) endpoints. A shared public read policy SHALL additionally apply to the anonymous read endpoints: `/api/storefront/products`, `/api/storefront/products/{id}`, `/api/storefront/categories`, `/api/storefront/carts/{id}`, `/api/storefront/orders/status`, `/api/public/stores`, `/api/public/stores/{subdomain}`, and `/api/marketplace/search`.
 
 #### Scenario: Other endpoints not rate limited
-- **WHEN** a request is made to any endpoint other than `/api/auth/login`, `/api/stores/register`, `/api/sales/payment-preference`, cart creation on `/api/storefront/carts`, order creation on `/api/storefront/orders`, and the anonymous read endpoints covered by the public read policy (`/api/storefront/products`, `/api/storefront/products/{id}`, `/api/storefront/categories`, `/api/storefront/carts/{id}`, `/api/storefront/orders/status`, `/api/public/stores`, `/api/public/stores/{subdomain}`, `/api/marketplace/search`)
-- **THEN** it SHALL NOT be subject to any rate limit policy
+- **WHEN** a request is made to any endpoint other than the ones listed in this requirement (including `/api/storefront/orders/{orderId}/payment-preference`, which is covered by its own storefront policy)
+- **THEN** it SHALL NOT be subject to any of the policies listed in this requirement
 
 #### Scenario: Public store detail is rate limited
 - **WHEN** an anonymous client sends requests to `GET /api/public/stores/{subdomain}` beyond the public read limit within the configured window
@@ -96,7 +92,7 @@ The `POST /api/stores/register` endpoint SHALL be rate limited per IP address to
 
 #### Scenario: Register rate limit applied per IP
 
-- **WHEN** more than N register requests are made from the same IP address within the configured window
+- **WHEN** more than 10 register requests are made from the same IP address within the 15-minute window
 - **THEN** the next request SHALL receive a `429 Too Many Requests` response
 
 #### Scenario: Rate limited register response includes Retry-After
@@ -117,6 +113,11 @@ The `POST /api/stores/register` endpoint SHALL be rate limited per IP address to
 - **THEN** the rate limit partition SHALL be keyed on the client IP address
 - **AND** it SHALL NOT be keyed on request-controlled values such as subdomain or owner username
 
+#### Scenario: Invalid registration payloads consume budget
+
+- **WHEN** register requests are rejected with `400 Bad Request` by input validation
+- **THEN** those requests SHALL still count toward the register policy limit
+
 ### Requirement: Registration input validated
 
 The store registration flow SHALL validate the subdomain and owner contact format before creating a store.
@@ -133,6 +134,12 @@ The store registration flow SHALL validate the subdomain and owner contact forma
 - **THEN** the response SHALL be `400 Bad Request`
 - **AND** no user SHALL be created
 
+#### Scenario: Duplicate subdomain or username rejected
+
+- **WHEN** a register request carries a subdomain or owner username that already exists
+- **THEN** the response SHALL be `400 Bad Request` with a descriptive validation message
+- **AND** no store or user SHALL be created
+
 #### Scenario: Valid registration succeeds
 
 - **WHEN** a register request contains a valid subdomain, valid email, and unique subdomain/username
@@ -143,7 +150,7 @@ The store registration flow SHALL validate the subdomain and owner contact forma
 `POST /api/sales/payment-preference` SHALL be rate limited per IP address to prevent abuse of MercadoPago preference creation.
 
 #### Scenario: Payment preference rate limit applied per IP
-- **WHEN** more than N payment-preference requests are made from the same IP address within the configured window
+- **WHEN** more than 30 payment-preference requests are made from the same IP address within the 15-minute window
 - **THEN** the next request SHALL receive a `429 Too Many Requests` response
 - **AND** the response SHALL include a `Retry-After` header with the remaining seconds
 
@@ -156,7 +163,7 @@ The store registration flow SHALL validate the subdomain and owner contact forma
 Cart creation on `/api/storefront/carts` SHALL be rate limited per IP address to prevent cart spam.
 
 #### Scenario: Cart creation rate limit applied per IP
-- **WHEN** more than N cart creation requests are made from the same IP address within the configured window
+- **WHEN** more than 60 cart creation requests are made from the same IP address within the 15-minute window
 - **THEN** the next request SHALL receive a `429 Too Many Requests` response
 - **AND** the response SHALL include a `Retry-After` header with the remaining seconds
 
@@ -173,11 +180,6 @@ The rate-limit partition key SHALL resolve the client IP through the Forwarded H
 - **THEN** the rate-limit partition SHALL be keyed on the client IP as resolved by the Forwarded Headers Middleware from that trusted proxy's value
 - **AND** it SHALL NOT be keyed on `RemoteIpAddress` (the proxy address)
 
-#### Scenario: Partition key uses forwarded client IP
-- **WHEN** a rate-limited request arrives through a proxy that sets `X-Forwarded-For`
-- **THEN** the rate-limit partition SHALL be keyed on the forwarded client IP value from that trusted proxy
-- **AND** it SHALL NOT be keyed on `RemoteIpAddress` (the proxy address)
-
 #### Scenario: Forwarded header from untrusted source is ignored
 - **WHEN** a rate-limited request carries an `X-Forwarded-For` header but does not come from a configured trusted proxy or network
 - **THEN** the header value SHALL NOT be used as the rate-limit partition key
@@ -188,9 +190,8 @@ The rate-limit partition key SHALL resolve the client IP through the Forwarded H
 - **THEN** the rate-limit partition SHALL be keyed on `RemoteIpAddress`
 - **AND** it SHALL NOT be keyed on request-controlled values such as subdomain or owner username
 
-
 ### Requirement: Anonymous public reads rate limited per client IP
-The anonymous storefront, public stores, and marketplace search read endpoints SHALL be rate limited by a single shared policy partitioned per client IP address, with a configurable permit limit and window (defaulting to 100 requests per 60 seconds). Rejections SHALL use `429 Too Many Requests` with a `Retry-After` header and a rejection body consistent with the existing rate limit rejections.
+The anonymous storefront, public stores, and marketplace search read endpoints SHALL be rate limited by a single shared policy partitioned per client IP address, with a configurable permit limit and window (defaulting to 100 requests per 60 seconds, sliding window). Rejections SHALL use `429 Too Many Requests` with a `Retry-After` header and a rejection body consistent with the existing rate limit rejections.
 
 #### Scenario: Read limit applied per IP
 - **WHEN** more than the configured number of read requests arrive from the same client IP within the configured window
@@ -215,10 +216,10 @@ The anonymous storefront, public stores, and marketplace search read endpoints S
 - **AND** new requests from that IP are processed normally
 
 ### Requirement: Storefront order creation rate limited
-`POST /api/storefront/orders` SHALL be rate limited per client IP address to prevent unauthenticated order-creation abuse (stock pressure and orders-table flooding).
+`POST /api/storefront/orders` SHALL be rate limited per client IP address (10 requests per 60-second sliding window by default) to prevent unauthenticated order-creation abuse (stock pressure and orders-table flooding).
 
 #### Scenario: Order creation rate limit applied per IP
-- **WHEN** more than N order creation requests are made from the same client IP within the configured window
+- **WHEN** more than 10 order creation requests are made from the same client IP within the 60-second window
 - **THEN** the next request SHALL receive a `429 Too Many Requests` response
 
 #### Scenario: Rate limited order creation response includes Retry-After
@@ -229,7 +230,7 @@ The anonymous storefront, public stores, and marketplace search read endpoints S
 #### Scenario: Order creation rate limit reads config
 - **WHEN** the application starts
 - **THEN** the order creation limits SHALL be read from the `RateLimiting:Order` configuration section
-- **AND** they SHALL default to 10 requests per minute if not configured
+- **AND** they SHALL default to 10 requests per 60 seconds if not configured
 
 #### Scenario: Order creation limit resets after window
 - **WHEN** the configured window has elapsed since the earliest limited request
@@ -242,7 +243,7 @@ The anonymous storefront, public stores, and marketplace search read endpoints S
 - **AND** an attacker SHALL NOT be able to bypass the limit by sending malformed payloads
 
 ### Requirement: Storefront payment preference rate limited per order token
-`POST /api/storefront/orders/{orderId}/payment-preference` on the storefront SHALL be rate limited, partitioned by the validated order token when one is presented, falling back to the client IP otherwise. (The POS `POST /api/sales/payment-preference` policy above remains a distinct endpoint with its own per-IP policy.)
+`POST /api/storefront/orders/{orderId}/payment-preference` on the storefront SHALL be rate limited, partitioned by the validated order token when one is presented, falling back to the client IP otherwise. The chained limiter enforces both the per-token window (10 per 60 seconds, `RateLimiting:StorefrontPaymentPreference:Token`) and the per-IP window (30 per 15 minutes, `RateLimiting:StorefrontPaymentPreference:Ip`). Raw, unvalidated header values SHALL never create partitions; only tokens that resolve to an existing order become a partition key. (The POS `POST /api/sales/payment-preference` policy above remains a distinct endpoint with its own per-IP policy.)
 
 #### Scenario: Valid token partitions independently of IP
 - **WHEN** payment-preference requests present a valid order token
@@ -257,13 +258,14 @@ The anonymous storefront, public stores, and marketplace search read endpoints S
 #### Scenario: Combined limit applies
 - **WHEN** either the token-partitioned limit or the IP-partitioned limit is exhausted
 - **THEN** further payment-preference requests SHALL receive `429 Too Many Requests` with a `Retry-After` header
+- **AND** a client cycling many valid tokens is still capped by its IP budget
 
 ### Verification checklist
 
 - [ ] Login endpoint rate limited — scenarios below stay green
 - [ ] Rate limiting middleware registered — scenarios below stay green
 - [ ] Rate limiting configurable — scenarios below stay green
-- [ ] Rate limiting scoped to login endpoint — scenarios below stay green
+- [ ] Rate limiting scoped to the listed endpoints — scenarios below stay green
 - [ ] Store registration endpoint rate limited — scenarios below stay green
 - [ ] Registration input validated — scenarios below stay green
 - [ ] Payment preference endpoint rate limited — scenarios below stay green
@@ -272,4 +274,3 @@ The anonymous storefront, public stores, and marketplace search read endpoints S
 - [ ] Anonymous public reads rate limited per client IP — scenarios below stay green
 - [ ] Storefront order creation rate limited — scenarios below stay green
 - [ ] Storefront payment preference rate limited per order token — scenarios below stay green
-
