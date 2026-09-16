@@ -1,6 +1,6 @@
 ---
 type: bug
-status: in_progress
+status: done
 id: bug-customer-session-lacks-mid-session-token-renewal
 title: Customer session lacks mid-session token renewal
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T21:17:21.190Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-bug-customer-session-lacks-mid-session-token-renewal
 ---
 <!--
