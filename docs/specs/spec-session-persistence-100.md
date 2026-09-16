@@ -13,6 +13,8 @@ created: 2026-09-16
 
 Blazor WASM silent auth refresh, proactive token renewal timer, cross-tab auth sync, and resilient 401 handling in ApiClient.
 
+_Absorbs `api-client-error-handling-001`'s 401 silent-refresh requirement (API client error handling), consolidated 2026-09-16. Where the two specs diverged, the token-manager routing here is authoritative; `api-client-error-handling-001` keeps the `ApiException` contract and defers 401 behavior to this spec._
+
 ## Design
 
 Migrated verbatim from `openspec/specs/session-persistence/spec.md` during the OpenSpec →
@@ -43,6 +45,17 @@ The Blazor `ApiClient` SHALL attempt to refresh the access token before redirect
 - **THEN** only the first request SHALL trigger the refresh call
 - **AND** subsequent requests SHALL wait for the refresh to complete
 - **AND** all queued requests SHALL be retried with the new token on success
+
+#### Scenario: 401 on retry after successful refresh → logout + redirect
+- **WHEN** the refresh succeeds and the retried request returns `401` again
+- **THEN** the user SHALL be logged out (local state cleared)
+- **AND** redirected to `/login`
+- **AND** an `ApiException` SHALL NOT be thrown to the original caller (redirect takes precedence)
+
+#### Scenario: Raw methods handle 401 like other authenticated methods
+- **WHEN** `GetRawAsync` or `PostRawAsync` receives `401`
+- **THEN** the token refresh SHALL be attempted through the token manager and the request retried with the new token
+- **AND** if the refresh fails, the user SHALL be logged out and redirected to `/login`
 
 #### Scenario: 401 on Public* methods not intercepted
 - **WHEN** a `Public*` method in `ApiClient` receives `401`
@@ -117,7 +130,7 @@ Authentication state SHALL be synchronized across browser tabs using event signa
 
 ### Verification checklist
 
-- [ ] Silent 401 handling — scenarios below stay green
+- [ ] Silent 401 handling (incl. 401 retry-after-refresh logout, raw-method 401 handling) — scenarios below stay green
 - [ ] Proactive token refresh — scenarios below stay green
 - [ ] Access token in memory only — scenarios below stay green
 - [ ] Boot-time token restoration — scenarios below stay green

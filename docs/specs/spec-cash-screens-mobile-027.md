@@ -126,26 +126,10 @@ The page title and filter controls SHALL stack vertically on narrow viewports to
 - **AND** no horizontal overflow occurs
 
 ### Requirement: Cash card list spacing and container
-The mobile card list SHALL use a vertical flex layout with consistent gap between cards. Each card SHALL have a rounded border container with surface background matching the existing Dashboard alert card pattern.
-
-#### Scenario: Card list uses vertical stacking
-- **WHEN** a cash screen renders its mobile card list
-- **THEN** cards are stacked vertically with a gap of 0.75rem (gap-3)
-
-#### Scenario: Card has rounded border container
-- **WHEN** a cash card renders
-- **THEN** it has a rounded-xl border with surface-container-lowest background and 1rem padding
+Card styling per spec-mobile-card-list-pattern-139 (vertical stacking, rounded-xl border container, surface background, gap).
 
 ### Requirement: Cash card list pagination is visible on mobile
-The pagination controls (page indicator, Anterior/Siguiente buttons) SHALL be visible and functional below the card list on mobile.
-
-#### Scenario: Pagination visible on mobile card list
-- **WHEN** the viewport is narrower than 1024 px and the card list is displayed
-- **THEN** the pagination footer appears below the card list
-
-#### Scenario: Pagination visible on desktop table
-- **WHEN** the viewport is 1024 px or wider and the table is displayed
-- **THEN** the pagination footer appears below the table
+Pagination visibility and behavior per spec-mobile-card-list-pattern-139 (pager visible below the card list on mobile and below the table on desktop).
 
 ### Verification checklist
 
@@ -154,6 +138,6 @@ The pagination controls (page indicator, Anterior/Siguiente buttons) SHALL be vi
 - [ ] Cash Reconciliation card content structure — scenarios below stay green
 - [ ] Reconciliation card action buttons — scenarios below stay green
 - [ ] Cash screen headers are responsive on mobile — scenarios below stay green
-- [ ] Cash card list spacing and container — scenarios below stay green
-- [ ] Cash card list pagination is visible on mobile — scenarios below stay green
+- [ ] Cash card list spacing and container — per spec-mobile-card-list-pattern-139
+- [ ] Cash card list pagination is visible on mobile — per spec-mobile-card-list-pattern-139
 

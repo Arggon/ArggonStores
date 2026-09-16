@@ -82,8 +82,8 @@ details; this file and `AGENTS.md` (root) win.
   (`stock-version`); payment success gates stock changes for online orders
   (`order-paid-stock-validation`, `pos-stock-atomic-deduction`).
 - Cart upserts are atomic and serialized per cart
-  (`cart-upsert-atomicity`, `cart-upsert-optimistic-concurrency`,
-  `cart-mutation-serialization`).
+  (`cart-upsert-optimistic-concurrency` — absorbs the former
+  `cart-upsert-atomicity`, `cart-mutation-serialization`).
 - MercadoPago webhook processing is idempotent via the inbox pattern
   (`payment-webhook-inbox`).
 - Money display goes through the shared money-formatting helpers — no
