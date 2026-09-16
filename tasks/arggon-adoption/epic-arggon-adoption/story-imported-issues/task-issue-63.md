@@ -23,6 +23,14 @@ Aplicar el mismo patrón de `<label>`-wrapper visible usado en `Storefront.razor
 - axe scan o revisión manual sin violaciones de `label`.
 - Agregar cobertura axe si el change de #336 dejó infraestructura reutilizable (Deque.AxeCore.Playwright ya está en Directory.Packages.props).
 
+### Acceptance
+- [x] Los 6 inputs del formulario de dirección (`address-label`, `address-line1`, `address-line2`, `address-city`, `address-state`, `address-postal`) están envueltos en `<label>` visible (patrón label-wrapper de StorefrontCheckout.razor / PR #336), conservando los placeholders como hint.
+- [x] El grupo de dirección usa `<fieldset>` con `<legend>` (sr-only; el título visible sigue siendo el `h3` para no duplicar texto).
+- [x] Sin cambios en la lógica de carga/guardado de la página (solo markup).
+- [x] Cobertura bUnit: `Profile_AddressForm_EveryInputHasVisibleLabel` en `tests/ArggonStores.Web.Tests/Pages/AccountPagesTest.cs` (label visible por input + fieldset/legend).
+- [x] No se agregó scan axe Playwright: la página requiere sesión de cliente autenticada y no existe infra E2E de registro/login de cliente — se prefirieron aserciones bUnit (lo permitido por el ítem).
+- [x] `dotnet build` OK; `dotnet test tests/ArggonStores.Web.Tests` 846/846 passed.
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #63

@@ -293,6 +293,39 @@ public class AccountPagesTest : BunitContext
 
     // ── 3.2 addresses ──
 
+    // Regression coverage for task-issue-63 (same defect class as #277 / PR #336):
+    // every address-form input must be wrapped in a visible <label> (label-wrapper
+    // pattern from StorefrontCheckout) instead of relying on placeholder-only text,
+    // and the group must be a <fieldset> with a <legend>.
+    [Fact]
+    public void Profile_AddressForm_EveryInputHasVisibleLabel()
+    {
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-profile-page']")));
+
+        var fieldset = cut.Find("fieldset:has([data-testid='address-label'])");
+        Assert.NotNull(fieldset.QuerySelector("legend"));
+
+        var inputIds = new[]
+        {
+            "address-label", "address-line1", "address-line2",
+            "address-city", "address-state", "address-postal"
+        };
+
+        foreach (var testId in inputIds)
+        {
+            var input = cut.Find($"[data-testid='{testId}']");
+            var wrappingLabel = input.Closest("label");
+            Assert.NotNull(wrappingLabel);
+
+            // The label must have visible text content (not just a placeholder).
+            var labelText = wrappingLabel.TextContent.Trim();
+            Assert.False(string.IsNullOrWhiteSpace(labelText),
+                $"Address input '{testId}' lacks a visible label.");
+        }
+    }
+
     [Fact]
     public void Profile_Addresses_RendersList_WithDefaultBadge()
     {
