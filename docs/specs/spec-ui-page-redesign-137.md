@@ -11,7 +11,9 @@ created: 2026-09-16
 
 # Page Redesign
 
-Redesign all 14 pages to premium dark quality. Fix 4 generic pages (Login, NotFound, StartSelling, CreateStore), improve 6 pages with density and hardcoded-color issues (Inventory, SalesHistory, Orders, Receipt, PendingOrdersSidebar, DonutChart), and give 5 marketplace pages full editorial treatment.
+Redesign all 14 pages to premium dark quality. Fix 4 generic pages (Login, NotFound, StartSelling, CreateStore), improve 6 pages with density and hardcoded-color issues (Inventory, SalesHistory, Orders, Receipt, PendingOrdersSidebar, DonutChart), give 5 marketplace pages full editorial treatment, and align feature component styling (Cart, CheckoutPanel, ProductPicker) with the design tokens.
+
+_Absorbs `ui-component-upgrades-133`'s component token-fix requirements (UI component upgrades), consolidated 2026-09-16._
 
 ## Design
 
@@ -141,6 +143,57 @@ The Storefront page SHALL be verified and updated to ensure all colors use desig
 - **WHEN** styles are applied
 - **THEN** all colors come from CSS tokens — no hardcoded hex values
 
+### Requirement: PendingOrdersSidebar Hardcoded Color Fix
+
+The PendingOrdersSidebar component SHALL have all hardcoded color values replaced with design tokens. The sidebar MUST use surface-container and primary tokens for its visual hierarchy.
+
+#### Scenario: PendingOrdersSidebar uses tokens
+- **GIVEN** the PendingOrdersSidebar renders
+- **WHEN** styles are applied
+- **THEN** all colors come from CSS tokens — no hardcoded hex values
+
+### Requirement: DonutChart Hardcoded Color Fix
+
+The DonutChart component (both .razor and .razor.cs) SHALL have all hardcoded color values replaced with design tokens or CSS-custom-property-driven values. Chart colors MUST be themeable and respond to the design token system.
+
+#### Scenario: DonutChart uses themeable colors
+- **GIVEN** the DonutChart renders
+- **WHEN** colors are applied to chart segments
+- **THEN** colors come from CSS tokens or configurable token-based palette
+
+### Requirement: Receipt Component Token Alignment
+
+The Receipt component SHALL have all hardcoded colors replaced with design tokens. The receipt layout MUST maintain print-friendliness while using the token system.
+
+#### Scenario: Receipt uses design tokens
+- **GIVEN** the Receipt component renders
+- **WHEN** styles are applied
+- **THEN** all colors come from CSS tokens — no hardcoded hex values
+
+#### Scenario: Receipt still prints correctly
+- **GIVEN** a user triggers print on a receipt
+- **WHEN** the print preview renders
+- **THEN** the receipt prints with correct layout and readable text
+
+### Requirement: Remaining Feature Component Color Fixes
+
+Cart, CheckoutPanel, and ProductPicker components SHALL have any remaining hardcoded color values replaced with design tokens.
+
+#### Scenario: Cart uses design tokens
+- **GIVEN** the Cart component renders
+- **WHEN** styles are applied
+- **THEN** all colors come from CSS tokens
+
+#### Scenario: CheckoutPanel uses design tokens
+- **GIVEN** the CheckoutPanel component renders
+- **WHEN** styles are applied
+- **THEN** all colors come from CSS tokens
+
+#### Scenario: ProductPicker uses design tokens
+- **GIVEN** the ProductPicker component renders
+- **WHEN** styles are applied
+- **THEN** all colors come from CSS tokens
+
 ### Verification checklist
 
 - [ ] Login Page Redesign — scenarios below stay green
@@ -155,4 +208,8 @@ The Storefront page SHALL be verified and updated to ensure all colors use desig
 - [ ] StoreSearch Editorial Redesign — scenarios below stay green
 - [ ] Checkout, Dashboard, Categories Pages Token Alignment — scenarios below stay green
 - [ ] Storefront Page Token Alignment — scenarios below stay green
+- [ ] PendingOrdersSidebar Hardcoded Color Fix — scenarios below stay green
+- [ ] DonutChart Hardcoded Color Fix — scenarios below stay green
+- [ ] Receipt Component Token Alignment — scenarios below stay green
+- [ ] Remaining Feature Component Color Fixes — scenarios below stay green
 

@@ -13,6 +13,8 @@ created: 2026-09-16
 
 Overhaul the CSS foundation including design tokens, tinted shadows, grain/noise texture overlays, spring-physics animations, loading screen, PWA manifest, and HTML meta tags.
 
+_Absorbs `ui-component-upgrades-133`'s motion and interactive-primitive requirements (UI component upgrades), consolidated 2026-09-16. Where both specs described the button press effect, this spec's spring-feedback scenario (with overshoot) is authoritative._
+
 ## Design
 
 Migrated verbatim from `openspec/specs/ui/design-foundation.md` during the OpenSpec →
@@ -131,6 +133,66 @@ index.html SHALL include complete meta tags: viewport, theme-color, description,
 - **WHEN** the <head> is parsed
 - **THEN** viewport, theme-color, description, and OpenGraph tags are present
 
+### Requirement: Button Primitive Enhancement
+
+The Button UI primitive SHALL have enhanced hover and active states with spring-physics easing. Primary buttons MUST have a subtle gradient shift on hover. All buttons MUST have a tactile press-down effect on :active using spring easing.
+
+#### Scenario: Button hover has spring transition
+- **GIVEN** a user hovers over a primary button
+- **WHEN** the :hover state triggers
+- **THEN** the button transitions with spring easing and subtle visual change
+
+#### Scenario: Button active has press effect
+- **GIVEN** a user clicks a button
+- **WHEN** the :active state triggers
+- **THEN** the button scales down slightly with spring easing and returns with overshoot (per the Spring Physics Animations requirement's spring feedback)
+
+### Requirement: Input Primitive Enhancement
+
+The Input UI primitive SHALL have enhanced focus states with a primary-colored ring animation, floating label support, and spring-physics transitions.
+
+#### Scenario: Input focus has animated ring
+- **GIVEN** a user focuses an input field
+- **WHEN** the :focus state triggers
+- **THEN** a primary-colored ring animates in with spring easing
+
+### Requirement: Card Primitive Enhancement
+
+The Card UI primitive SHALL have enhanced hover states with shadow elevation change and subtle scale transform using spring easing. Cards MUST lift on hover.
+
+#### Scenario: Card hover lifts with shadow
+- **GIVEN** a user hovers over a card
+- **WHEN** the :hover state triggers
+- **THEN** the card elevates with increased shadow and subtle scale
+
+### Requirement: Badge, EmptyState, LoadingSpinner, NumericKeypad, Skeleton, Toast Enhancements
+
+The remaining 6 UI primitives SHALL have their hover/active/transition states enhanced to match the premium brand feel. Each MUST use design tokens and spring-physics easing where applicable.
+
+#### Scenario: Badge has refined appearance
+- **GIVEN** a Badge renders
+- **WHEN** styles are applied
+- **THEN** the badge uses design tokens with refined padding and typography
+
+#### Scenario: Toast uses spring animation
+- **GIVEN** a toast notification appears
+- **WHEN** the enter animation plays
+- **THEN** the toast slides in with spring easing
+
+#### Scenario: LoadingSpinner matches brand
+- **GIVEN** a loading spinner renders
+- **WHEN** it animates
+- **THEN** the spinner uses the primary color and smooth easing
+
+### Requirement: Global Zero-Hardcoded-Color Policy
+
+After all component upgrades, NO .razor file in the entire Blazor project SHALL contain hardcoded hex color values. All colors MUST reference CSS custom properties or Tailwind token classes.
+
+#### Scenario: Zero hardcoded colors in entire project
+- **GIVEN** the complete Blazor project
+- **WHEN** all .razor files are scanned
+- **THEN** zero instances of hardcoded hex color values are found
+
 ### Verification checklist
 
 - [ ] CSS Token System Overhaul — scenarios below stay green
@@ -140,4 +202,9 @@ index.html SHALL include complete meta tags: viewport, theme-color, description,
 - [ ] Loading Screen — scenarios below stay green
 - [ ] PWA Manifest — scenarios below stay green
 - [ ] HTML Meta Tags — scenarios below stay green
+- [ ] Button Primitive Enhancement — scenarios below stay green
+- [ ] Input Primitive Enhancement — scenarios below stay green
+- [ ] Card Primitive Enhancement — scenarios below stay green
+- [ ] Badge, EmptyState, LoadingSpinner, NumericKeypad, Skeleton, Toast Enhancements — scenarios below stay green
+- [ ] Global Zero-Hardcoded-Color Policy — scenarios below stay green
 
