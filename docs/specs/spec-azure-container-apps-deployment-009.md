@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# Azure Container Apps Deployment
+The stack needs a repeatable path to production that does not depend on hand-built infrastructure artifacts: `aspire deploy` provisions the Azure environment (Container Apps, registry, identity, managed PostgreSQL) directly from the AppHost resource model. Scope: the AppHost's deploy-time declarations (`aspire/ArggonStores.AppHost/Program.cs`) and what a deployment produces. Invariants: production configuration enters only through deploy-time parameters (never baked-in development fallbacks), production never receives demo seed data, and the local development topology is untouched by deployment concerns.
 
-Requirements for deploying the stack to Azure Container Apps via `aspire deploy`, provisioning infrastructure automatically and keeping production configuration out of the AppHost code.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/azure-container-apps-deployment/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`azure-container-apps-deployment` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The AppHost declares an Azure Container Apps environment (`aca-env`); a deploy provisions the environment, container registry, and managed identity automatically, deploys `api` as a container app with an external HTTPS endpoint (scale 0–10 replicas), and provisions PostgreSQL as the managed Azure database owned by `managed-postgres-062`. The Blazor POS is excluded from the deployment manifest and is hosted on Azure Static Web Apps, with its origin reaching the API as the `pos-origin` CORS parameter resolved from the live SWA resource on every run. All secrets and environment values (`Jwt__Secret`, MercadoPago application credentials, seed credentials, `Database__AutoMigrate`/`Database__SeedData`) are supplied as Aspire parameters at deploy time; production runs with `db-automigrate=true` and `db-seeddata=false` so the schema is created but no demo data is seeded. Non-interactive deployments (CI) fail with a clear error when a required parameter is missing rather than prompting — the CI-side parameter contract is owned by `ci-deployment-032`. Outside Development the API pins `ASPNETCORE_URLS=http://+:8080` so the process binds the ACA ingress target port; without the pin the app binds :5000 and health probes fail.
 
 ## Acceptance criteria
 
@@ -46,6 +40,13 @@ The stack SHALL be deployable to Azure Container Apps via `aspire deploy` (authe
 - **AND** the API allows the SWA origin via the `pos-origin` CORS parameter
 - **AND** the deployed storefront serves `appsettings.Production.json` with `ApiBaseUrl` pointing to the deployed API
 
+#### Scenario: Missing parameters fail the deployment instead of prompting
+
+- **GIVEN** a non-interactive deploy (CI) that is missing a required parameter value
+- **WHEN** `aspire deploy --non-interactive` runs
+- **THEN** the deployment fails with a clear error instead of waiting for interactive input
+- **AND** the CI-side resolution of those parameters is owned by `ci-deployment-032`
+
 ### Requirement: External HTTP endpoints
 
 The `api` compute resource SHALL be exposed with an external HTTP endpoint so it is publicly reachable from the browser, upgraded to HTTPS in the deployed environment.
@@ -56,6 +57,12 @@ The `api` compute resource SHALL be exposed with an external HTTP endpoint so it
 - **WHEN** I check the `api` project
 - **THEN** it uses `WithExternalHttpEndpoints()`
 - **AND** the HTTP endpoint is upgraded to HTTPS in the deployed environment
+
+#### Scenario: Container binds the ACA ingress port outside Development
+
+- **WHEN** the AppHost runs in a non-Development environment
+- **THEN** the API is pinned to `ASPNETCORE_URLS=http://+:8080` because ACA maps the endpoint to container port 8080
+- **AND** without the pin the app would fall back to binding :5000 and the ACA health probes would fail
 
 ### Requirement: Production configuration via parameters
 
@@ -81,6 +88,14 @@ Production secrets and environment configuration SHALL be supplied through Aspir
 - **GIVEN** `aspire start` is executed without parameters
 - **WHEN** the stack runs locally
 - **THEN** the development fallback values are used only in the local topology
+
+#### Scenario: Optional infrastructure parameters are omitted when unset
+
+- **GIVEN** the optional Data Protection (`dataprotection-blob-uri`, `dataprotection-keyvault-key-id`) and trusted-proxy (`forwarded-headers-known-networks`) parameters are not configured
+- **WHEN** the AppHost runs
+- **THEN** no corresponding environment variable is injected and the API falls back to its default in-memory/file-system key ring
+- **AND** a local run never fails or prompts for the unset optional parameters
+
 ### Requirement: Production seed data disabled
 
 The production deployment SHALL create the database schema but SHALL NOT seed demo data: seeder categories, products, inventory, and users SHALL NOT be created in the production database.
@@ -111,9 +126,10 @@ CI deployments SHALL resolve Azure settings and AppHost parameters from environm
 
 ### Verification checklist
 
-- [ ] Deploy to Azure Container Apps — scenarios below stay green
-- [ ] External HTTP endpoints — scenarios below stay green
-- [ ] Production configuration via parameters — scenarios below stay green
-- [ ] Production seed data disabled — scenarios below stay green
-- [ ] CI deployments resolve parameters from the environment — scenarios below stay green
+- [ ] Deploy to Azure Container Apps — run `aspire deploy` and confirm the ACA environment, registry, identity, managed PostgreSQL resource, and the `api` container app exist, with no `pos` resource in the manifest
+- [ ] External HTTP endpoints — `aspire/ArggonStores.AppHost/Program.cs` configures `WithExternalHttpEndpoints()` on `api` and pins `ASPNETCORE_URLS=http://+:8080` outside Development; deployed health probes pass
+- [ ] Production configuration via parameters — deployed configuration contains parameter-supplied values and no `dev-secret-12345`/localhost fallbacks; unset optional parameters inject nothing
+- [ ] Production seed data disabled — after deploy, the schema exists and seeder tables contain no demo rows
+- [ ] CI deployments resolve parameters from the environment — two consecutive CI deploys with different `Parameters__*` values each observe their own values
 
+*Migrated from `openspec/specs/azure-container-apps-deployment/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16); retired OpenSpec tree archived under `backup/2026-09-16/openspec/`.*

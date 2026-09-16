@@ -11,13 +11,9 @@ created: 2026-09-16
 
 Define repository and unit of work abstractions in the Domain layer to decouple persistence from business logic, enabling Clean Architecture compliance, unit testing, and persistence strategy flexibility.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/repository-abstractions/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`repository-abstractions` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+`Domain/Abstractions/` defines a generic `IRepository<T>` (GetById, GetAll, Add, Update, Remove, Exists — all CancellationToken-aware) plus per-entity repository interfaces that extend it with domain-specific queries, and `IUnitOfWork.SaveChangesAsync` for transaction coordination. Every interface has an EF Core implementation in `Infrastructure/Repositories/` registered as scoped services via Infrastructure extension methods; Application and Domain carry no EF Core references. Store inventory exposes atomic stock mutation operations (`TryDeductStockAtomicallyAsync`, `TryRestoreStockAtomicallyAsync`) that apply their effect in a single database statement and report success by rows affected — insufficient stock returns `false` rather than throwing. Repository query methods push filtering, aggregation, and pagination to SQL, replacing full-table `GetAllAsync()` loads in hot paths, and `StoreInventoryRepository.Update` merges onto a tracked twin while adopting the incoming `RowVersion` as the concurrency check value so a conflicting write surfaces as a concurrency exception on save instead of a silent overwrite.
 
 ## Acceptance criteria
 
@@ -82,6 +78,11 @@ The store inventory repository interface SHALL expose atomic stock mutation oper
 #### Scenario: Implementation executes against the database without loading the entity
 - **WHEN** either atomic mutation operation is invoked
 - **THEN** the implementation SHALL update the target row directly in the database without fetching the entity into memory
+
+#### Scenario: Insufficient stock does not throw
+- **WHEN** the atomic deduction is invoked for a quantity exceeding the persisted stock
+- **THEN** the operation SHALL return `false` (zero rows updated) without throwing
+- **AND** the stored stock SHALL remain unchanged, and the caller decides how to surface the failure
 
 #### Scenario: ICategoryRepository provides hierarchical queries
 - **WHEN** inspecting `ICategoryRepository`
@@ -162,6 +163,10 @@ All repository interfaces SHALL have concrete implementations in `Infrastructure
 - **WHEN** `StoreInventoryRepository.Update(entity)` is called and no `StoreInventory` with the same `Id` exists in the local change tracker
 - **THEN** the override SHALL delegate to `Repository<StoreInventory>.Update` (base behavior)
 
+#### Scenario: Conflicting concurrent write fails loudly
+- **WHEN** `SaveChangesAsync` saves a `StoreInventory` whose `RowVersion` was adopted from the incoming entity and another writer has changed the row in the meantime
+- **THEN** the concurrency check SHALL cause the save to throw a concurrency exception rather than silently overwriting the other writer's stock change
+
 ### Requirement: DI registration in Infrastructure Extensions
 All repository interfaces and their implementations SHALL be registered via `IServiceCollection` extension methods in `Infrastructure/Extensions/`. The existing `ServiceCollectionExtensions.cs` SHALL be updated to register repositories, and a new `AddRepositories()` method SHALL be added.
 
@@ -215,15 +220,15 @@ Services that currently materialize large tables with `GetAllAsync()` and aggreg
 
 ### Verification checklist
 
-- [ ] Generic IRepository<T> interface — scenarios below stay green
-- [ ] Per-entity repository interfaces — scenarios below stay green
-- [ ] Atomic stock mutation operations on IStoreInventoryRepository — scenarios below stay green
-- [ ] IUnitOfWork for transaction coordination — scenarios below stay green
-- [ ] IStoreProductPriceResolver moved to Domain/Abstractions — scenarios below stay green
-- [ ] Repository implementations in Infrastructure/Repositories — scenarios below stay green
-- [ ] DI registration in Infrastructure Extensions — scenarios below stay green
-- [ ] No Entity Framework references in Application or Domain — scenarios below stay green
-- [ ] InMemory DB check removed from production code — scenarios below stay green
-- [ ] Repository query methods push aggregation and pagination to SQL — scenarios below stay green
-- [ ] Existing full-table loads removed from hot paths — scenarios below stay green
+- [ ] Generic IRepository<T> interface — `Domain/Abstractions/IRepository.cs` declares GetById/GetAll/Add/Update/Remove/Exists with `CancellationToken`; a missing id returns `null`
+- [ ] Per-entity repository interfaces — every interface named in the requirement exists in `Domain/Abstractions/` and extends `IRepository<T>` with the listed query methods
+- [ ] Atomic stock mutation operations on IStoreInventoryRepository — `TryDeductStockAtomicallyAsync`/`TryRestoreStockAtomicallyAsync` return `bool`; deduction beyond stock returns `false` without throwing and leaves stock unchanged
+- [ ] IUnitOfWork for transaction coordination — services call `IUnitOfWork.SaveChangesAsync`; manual transactions still wrap the call
+- [ ] IStoreProductPriceResolver moved to Domain/Abstractions — the interface lives in `Domain/Abstractions/` with its original signature
+- [ ] Repository implementations in Infrastructure/Repositories — `Repository<T>` delegates to `DbSet`; `StoreInventoryRepository.Update` merges onto a tracked twin, adopts the incoming `RowVersion`, and a conflicting save throws a concurrency exception
+- [ ] DI registration in Infrastructure Extensions — repositories registered as scoped via Infrastructure extension methods
+- [ ] No Entity Framework references in Application or Domain — `ArggonStores.Application.csproj` has no EF Core packages; `ArggonStores.Domain.csproj` has zero package/project references
+- [ ] InMemory DB check removed from production code — `grep -r "ProviderName\|InMemory" src/api/ArggonStores.Application/` returns nothing
+- [ ] Repository query methods push aggregation and pagination to SQL — dashboard statistics aggregate in one SQL query; marketplace search and catalog return only the requested page
+- [ ] Existing full-table loads removed from hot paths — no dashboard/pagination hot path calls `GetAllAsync()` followed by LINQ-to-Objects aggregation
 
