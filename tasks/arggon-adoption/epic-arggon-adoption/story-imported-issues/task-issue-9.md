@@ -34,3 +34,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-16 @Arggon
 Review verdict (coordinator): APPROVED. PR #118: auditoría completa — antiforgery → AntiforgeryPolicy sliding 10/60s + no-store/no-cache; refresh/logout (account y auth) → LoginPolicy 5/15min reutilizada (1 refresh/2h por sesión vs 5 permits: sin lockout de silent-refresh); OAuth callback → PublicReadPolicy. 995/995 Api.Tests con tests de 429+Retry-After y uso normal bajo el límite. Hallazgo para follow-up: POST /api/webhooks/mercadopago anónimo sin throttle (deliberado aquí: rechazar retries legítimos de MP sería peor; la defensa primaria es la firma).
+
+### 2026-09-16 @Arggon
+Observación operacional (coordinator, smoke E2E post-merge): cada hard page load del WASM consume ~3 requests a GET /api/account/antiforgery/token, así que AntiforgeryPolicy (10/60s per-IP) permite ~3-4 recargas plenas por minuto por IP antes de 429. El smoke automatizado las vio; uso real humano está lejos del presupuesto. El 429 degrada correctamente al gate de login (sin colgado). Si telemetría futura muestra 429 en usuarios reales, subir a 20-30/60s es el ajuste de una línea.
