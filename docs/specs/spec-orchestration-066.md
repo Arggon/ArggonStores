@@ -13,7 +13,7 @@ Developers must be able to run the whole stack with one command and no hand-main
 
 ## Synopsis
 
-The AppHost project references the API and Blazor WASM projects and declares PostgreSQL, `api`, and `pos` resources via `AddProject<T>()`. PostgreSQL runs as a local container (data volume, pgAdmin) in development and provisions as an Azure Database for PostgreSQL Flexible Server on publish/deploy; compute deploys to an Azure Container Apps environment with `pos` excluded from the manifest (hosted on Static Web Apps). Services reference their dependencies so connection strings and URLs are injected automatically (`ConnectionStrings__DefaultConnection` for the API, the API endpoint URL for Blazor), and `WaitFor` ordering starts Postgres before the API and the API before the POS — with HTTP health checks (`/health/ready` for the API, `/` for the POS) surfacing waiting resources in the dashboard. Docker Compose files are absent, and no source project carries a standalone Dockerfile or nginx config.
+The AppHost project references the API and Blazor WASM projects and declares PostgreSQL, `api`, and `pos` resources via `AddProject<T>()`. PostgreSQL runs as a local container (data volume, pgAdmin) in development and provisions as the managed Azure database owned by `managed-postgres-062` on publish/deploy; compute deploys to an Azure Container Apps environment with `pos` excluded from the manifest (hosted on Static Web Apps). Services reference their dependencies so connection strings and URLs are injected automatically (`ConnectionStrings__DefaultConnection` for the API, the API endpoint URL for Blazor), and `WaitFor` ordering starts Postgres before the API and the API before the POS — with HTTP health checks (`/health/ready` for the API, `/` for the POS) surfacing waiting resources in the dashboard. Docker Compose files are absent, and no source project carries a standalone Dockerfile or nginx config.
 
 ## Acceptance criteria
 
@@ -94,9 +94,10 @@ Resources SHALL start in correct dependency order, and a dependency that never b
 - **WHEN** I observe resource startup
 - **THEN** Blazor POS starts only after API is available (`WaitFor(api)` with a `/` HTTP health check)
 
-#### Scenario: Unhealthy dependency blocks startup
-- **WHEN** a dependency of a resource never reaches its healthy state (e.g., Postgres never becomes healthy)
-- **THEN** the dependent resource stays in the waiting state and does not start against a missing dependency
+#### Scenario: Dependency failure blocks startup
+- **GIVEN** a resource whose dependency fails to become healthy (e.g., Postgres never reports healthy)
+- **WHEN** the dependent resource is scheduled to start
+- **THEN** it stays in the waiting state and does not start against the failed dependency
 
 ### Requirement: Docker Compose Removal
 The project SHALL not depend on docker-compose for local development.
@@ -128,7 +129,7 @@ All compute resources SHALL be containerized and orchestrated via Aspire `AddPro
 ### Verification checklist
 
 - [ ] AppHost Project — `aspire/ArggonStores.AppHost/AppHost.csproj` references `ArggonStores.Api` and `ArggonStores.Web`; `Program.cs` declares postgres, api, pos via `AddProject<T>`
-- [ ] PostgreSQL Resource — `aspire start` dashboard shows a healthy postgres container with data volume and pgAdmin; publish output declares `Microsoft.DBforPostgreSQL/flexibleServers`
+- [ ] PostgreSQL Resource — `aspire start` dashboard shows a healthy postgres container with data volume and pgAdmin; publish output declares the managed Azure PostgreSQL server resource (contract owned by `managed-postgres-062`)
 - [ ] Azure Container Apps deployment target — `Program.cs` contains `AddAzureContainerAppEnvironment("aca-env")` and `pos` carries `.ExcludeFromManifest()`
 - [ ] Service References — API receives `ConnectionStrings__DefaultConnection`; Blazor resolves the API URL via `WithReference(api)`/`services__api__http__0`
 - [ ] Dependency Ordering — startup order postgres → api → pos with `WaitFor`; stopping Postgres leaves the API waiting rather than crash-looping

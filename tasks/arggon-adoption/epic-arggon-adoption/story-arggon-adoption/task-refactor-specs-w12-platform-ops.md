@@ -27,7 +27,7 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w12-pla
 
 ## Acceptance
 
-- [ ] 
+- [x] All 14 platform-ops specs refactored to ADR-0001 contract: real `## Purpose` + `## Synopsis`, verified failure paths, concrete verification checklists, vague quantifiers fixed; `arggon spec validate` 0/0, `arggon spec analyze` no new findings (all 7 `no-error-path` warns in this family resolved; remaining 7 `vague-quantifier` warns are the "Flexible Server" Azure product name), `arggon validate` ok.
 
 ## Notes
 
