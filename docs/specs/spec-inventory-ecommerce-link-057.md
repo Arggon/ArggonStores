@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# Inventory Ecommerce Link
+Give the store manager a one-click path from the manager back office to their own public storefront, so they can see the shop customers see without copying URLs. The link lives in the ManagerLayout header, resolves the store subdomain once per layout initialization, and stays out of the way when the marketplace feature is disabled or the subdomain cannot be resolved. Invariant: the link never appears for a store without a resolvable subdomain.
 
-Provide a navigation link from the ManagerLayout to the user's public ecommerce storefront.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/inventory-ecommerce-link/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`inventory-ecommerce-link` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+During ManagerLayout initialization for an authenticated manager, the layout SHALL resolve the store subdomain via `StoreService.GetStoreAsync(AuthState.StoreId)`. When resolution yields a subdomain and the marketplace feature flag is enabled, the header SHALL render a "Ver Ecommerce" link to `/marketplace/stores/{subdomain}`. When resolution returns no subdomain, or the marketplace feature is disabled, the link SHALL NOT be rendered and the rest of the layout SHALL be unaffected. Clicking the link SHALL open the manager's public storefront in the same browser context.
 
 ## Acceptance criteria
 
@@ -49,9 +43,16 @@ When the marketplace is disabled (see `marketplace-gating`), the button SHALL no
 
 #### Scenario: Error resolving the subdomain
 
-- **WHEN** `StoreService.GetStoreAsync` fails (network or API error)
+- **WHEN** `StoreService.GetStoreAsync` completes but returns no store payload (API reports failure or unknown store)
 - **THEN** the button is not rendered
 - **AND** the rest of the layout works normally without interruption
+
+> **Known gap (recorded per ADR-0001, rule 3):** when `GetStoreAsync` *throws*
+> (network error, non-success status), `ManagerLayout.OnInitializedAsync` has no
+> try/catch around the call, so the exception propagates and the whole layout fails
+> to initialize — the graceful "hide the button" behavior only covers the
+> non-throwing path above. Candidate follow-up: wrap subdomain resolution so a
+> thrown error degrades to a hidden button.
 
 #### Scenario: Marketplace disabled in production
 

@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# blazor-component-disposal Specification
+Blazor components outlive their DOM presence: one that subscribes to a state container's `OnChange` and never unsubscribes keeps receiving notifications (stale re-render attempts) and pins the component in memory, since the event keeps a reference to it. This capability makes subscribe-in-init / unsubscribe-in-dispose a contract for every component reading state-container events, so discarded components go silent and become collectable. Invariant: exactly one unsubscribe per subscription. Failure isolation inside the notification path is owned by `state-container-error-isolation-105`.
 
-Ensures Blazor components that subscribe to state container events release those subscriptions when removed from the UI, so discarded components stop reacting to state changes and become collectable by the garbage collector.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/blazor-component-disposal/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`blazor-component-disposal` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Any component that injects a state container (`ICartState` and equivalents) and reads it for rendering SHALL subscribe to its `OnChange` in `OnInitialized`/`OnInitializedAsync` and unsubscribe exactly once in `Dispose`/`DisposeAsync`; after removal, the component SHALL NOT re-render on further state changes. This applies to the cart surfaces (`Cart`, `CartItemsGrid`, `CheckoutPanel`, the Checkout page) and the cart-driven modals (`WeightEntryModal`, `UnitProductModal`). The unsubscribe-on-removal behavior SHALL be covered by component tests that dispose through the framework's disposal path and fail when a component omits its disposal declaration.
 
 ## Acceptance criteria
 

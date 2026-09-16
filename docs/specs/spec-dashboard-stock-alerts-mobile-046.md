@@ -9,19 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# dashboard-stock-alerts-mobile Specification
-
-Defines how the dashboard stock alerts and "Movimientos Recientes" (recent movements) sections adapt to mobile viewports by replacing the table layout with card-based lists, eliminating horizontal scrolling.
+Make the dashboard's two dense widgets — critical stock alerts and "Movimientos Recientes" — readable on phones by replacing their desktop table layouts with card lists below the `lg` breakpoint, eliminating horizontal scrolling. Scope covers the mobile rendering and card content of these two widgets only; the alerts data, grouping, and desktop widget behavior are owned by `inventory-alerts-table-055`, card container styling by `mobile-card-list-pattern-139`, and the restock link target by `restock-deep-link-091`.
 
 _Absorbs `dashboard-recent-movements-mobile-045` (dashboard recent movements mobile), consolidated 2026-09-16 — same dashboard page, one mobile spec._
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/dashboard-stock-alerts-mobile/spec.md` and `openspec/specs/dashboard-recent-movements-mobile/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`dashboard-stock-alerts-mobile` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Below 1024 px, each stock-alert group SHALL render its items as a vertical card list and the alert table SHALL NOT render; at 1024 px and wider only the table SHALL render. Each alert card SHALL show the product name in bold with category and barcode in muted text, the `current / minimum` stock ratio as a badge, and a "Reabastecer" link to `/inventory/products?productId={ProductId}`; no per-item status badge SHALL appear because the group header names the alert type. Below 1024 px each recent movement SHALL render as a card showing product name and type badge, formatted signed quantity and user name, and formatted date; at 1024 px and wider movements SHALL render only as a table. Movement cards SHALL reuse the alert-card container styling per `mobile-card-list-pattern-139`, and the "No hay movimientos recientes" empty state SHALL render in both layouts.
 
 ## Acceptance criteria
 
@@ -106,6 +100,14 @@ The "No hay movimientos recientes" empty state message SHALL render correctly in
 - **WHEN** there are no recent movements and the viewport is `lg` or wider
 - **THEN** the empty state message "No hay movimientos recientes" is displayed
 
+### Requirement: Dashboard data load failure leaves widgets unloaded
+If the dashboard stats request fails, the two widgets SHALL NOT render stale or partial card/table data; failure handling is owned by `inventory-alerts-table-055` (stats load failure keeps the dashboard in its loading state).
+
+#### Scenario: Stats request fails
+- **WHEN** `DashboardService.GetStatsAsync` throws while the dashboard loads
+- **THEN** no alert cards, alert tables, movement cards, or movement tables render
+- **AND** the failure is logged as a warning by the dashboard page
+
 ### Verification checklist
 
 - [ ] Mobile card layout for stock alerts — scenarios below stay green
@@ -115,4 +117,5 @@ The "No hay movimientos recientes" empty state message SHALL render correctly in
 - [ ] Movement card content structure — scenarios below stay green
 - [ ] Movement card visual consistency with alerts — per spec-mobile-card-list-pattern-139
 - [ ] Recent movements empty state renders in both layouts — scenarios below stay green
+- [ ] Dashboard data load failure leaves widgets unloaded — scenarios below stay green
 

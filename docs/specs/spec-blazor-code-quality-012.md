@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# blazor-code-quality Specification
+Cross-cutting maintainability and WASM-safety rules for Blazor code: oversized inline `@code` blocks become partial code-behind classes, JWTs are parsed with a real library instead of hand-rolled base64, storage interop stays async (synchronous `IJSInProcessRuntime` is unavailable in WASM), services stay one-per-file, and the checkout page's dependency fan-in is capped so the checkout flow remains reviewable. Invariant: refactors under these rules preserve public behavior, routes, and rendered markup. The concrete decomposition of the inventory/storefront components is owned by `inventory-component-decomposition-056`, and error-path logging by `blazor-catch-block-logging-011`.
 
-Maintainability and WASM-safety rules for Blazor components and services: code-behind for large components, library-based JWT parsing, async-only JavaScript interop, and one-service-per-file organization.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/blazor-code-quality/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`blazor-code-quality` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Any Blazor component whose inline `@code` block exceeds 200 lines SHALL be split into a `.razor` markup file plus a partial `.razor.cs` code-behind with identical markup and routing. `AuthState` SHALL derive the token-refresh delay from the token's expiry claim via `JsonWebTokenHandler.ReadJsonWebToken`, falling back to the default delay — without throwing — when the token is malformed or has no readable expiry. State containers and `LocalStorage` SHALL use only async `IJSRuntime.InvokeAsync` with no cast to `IJSInProcessRuntime`. Each service class SHALL live in its own file (`CategoryService` outside `ProductService.cs`). The checkout page SHALL inject at most 5 services, with checkout orchestration reached through the checkout facade, which itself SHALL depend on no more than 5 other services.
 
 ## Acceptance criteria
 
@@ -45,8 +39,8 @@ The Blazor client MUST parse the access token's expiry using a standard JWT libr
 - **AND** the expiry is read via `JsonWebTokenHandler`, not manual base64
 
 #### Scenario: Malformed or missing expiry token
-- **WHEN** the access token has no readable expiry claim or is malformed
-- **THEN** `GetRefreshDelay` returns the default delay without throwing
+- **WHEN** the access token has no readable expiry claim or is malformed (token parsing fails)
+- **THEN** `GetRefreshDelay` returns the default delay without throwing, so the refresh schedule survives the failure
 
 ### Requirement: Async-only JavaScript interop
 State containers MUST NOT cast `IJSRuntime` to the synchronous `IJSInProcessRuntime`. All browser storage access MUST use the async `IJSRuntime.InvokeAsync` API. `LocalStorage` MUST accept `IJSRuntime`, and `CartState` and `AuthState` MUST hold `IJSRuntime` without a cast.
@@ -91,6 +85,11 @@ The POS checkout page MUST inject no more than 5 services. Checkout orchestratio
 
 - **WHEN** the checkout facade implementation is inspected
 - **THEN** it depends on no more than 5 other services
+
+> **Known gap (recorded per ADR-0001, rule 3):** the checkout page currently injects
+> 7 services — the five allowed above plus `IShiftActionService` and `ILogger<Checkout>`
+> — exceeding the 5-service cap. The facade itself depends on 4 services. Candidate
+> follow-up: move shift actions behind the facade and account for the logger in the cap.
 
 ### Verification checklist
 

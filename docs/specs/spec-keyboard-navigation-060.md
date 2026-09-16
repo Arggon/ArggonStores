@@ -9,15 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-Define keyboard navigation and shortcut behavior for the POS system, including product shortcuts, cart navigation, and modal management.
+Give the POS a complete, predictable keyboard model: cashier-reachable shortcuts (search, pay, clear), cart navigation without the mouse, frequent-product hotkeys, and Escape semantics that always close the topmost surface. Scope is the POS surface (PosLayout, cart, checkout, receipts, search); the registry that arbitrates Escape and its JS listener mechanics are owned by `keybinding-registry-059`.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/keyboard-navigation/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`keyboard-navigation` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+`PosLayout` SHALL load `wwwroot/js/keyboard.js` on first render and stop it on dispose. Ctrl+K, Ctrl+P, and Ctrl+L SHALL be handled entirely in JavaScript by focusing `#pos-product-search` or clicking `#pos-pay-now` / `#pos-clear-cart`, with no .NET roundtrip. Arrow keys SHALL move the cart selection, Delete/Backspace SHALL remove the selected cart item, and Ctrl+Shift+1..9 SHALL add the corresponding frequent product (no-op when none are configured). Escape SHALL close the open modal or receipt — modals and receipts register prioritized handlers via the registry per `keybinding-registry-059` — and the POS product search SHALL clear its term and results on Escape. The service SHALL NOT expose dead CtrlK/CtrlP/CtrlL events, and the keyboard module SHALL NOT define global `window.__shortcutFocus`/`__shortcutClick` helpers.
 
 ## Acceptance criteria
 
@@ -31,6 +27,10 @@ The keyboard shortcuts SHALL be moved from `PosLayout.razor` inline `eval()` to 
 #### Scenario: Shortcuts cleaned up on dispose
 - **WHEN** `PosLayout.Dispose()` executes
 - **THEN** `keyboard.js` `stopListening()` SHALL be called
+
+#### Scenario: Listener lifecycle failure is non-fatal
+- **WHEN** starting or stopping `keyboard.js` fails (e.g., JS interop unavailable during teardown)
+- **THEN** the service logs the failure at warning level and the layout is not disrupted
 
 ### Requirement: Existing Ctrl shortcuts preserved
 Ctrl+K (focus search), Ctrl+P (pay now), Ctrl+L (clear cart) SHALL continue working as before. These shortcuts SHALL be handled entirely in JavaScript without roundtripping through .NET.
@@ -87,25 +87,26 @@ The Escape key SHALL close any open modal or clear the search field. All Escape 
 - **THEN** pressing Esc SHALL still close the modal (Escape is NOT blocked in editable elements)
 
 #### Scenario: Modals register their own Escape handler
-- **WHEN** `WeightEntryModal`, `UnitProductModal`, or `CashPaymentModal` is open
-- **THEN** the modal SHALL register an Escape handler via `RegisterAsync()` with priority 100
+- **WHEN** `WeightEntryModal`, `UnitProductModal`, or `CheckoutPaymentModal` is open
+- **THEN** the modal registers an Escape handler via `RegisterAsync()` with priority 100
 - **AND** the modal SHALL NOT have a `@onkeydown` handler just for Escape
 
 #### Scenario: ProductFormModal uses KeyboardShortcutService
 - **WHEN** `ProductFormModal` is open and user presses Esc
-- **THEN** the modal SHALL close via `KeyboardShortcutService.RegisterAsync()`
-- **AND** SHALL NOT use a legacy JS interop path (`window.hermesKanbanPfm`)
+- **THEN** the modal closes via `KeyboardShortcutService.RegisterAsync()` (priority 100)
+- **AND** does not use a legacy JS interop path (`window.hermesKanbanPfm`)
 
-#### Scenario: Checkout closes inline modals
-- **WHEN** `showCardPayment` or `showPaymentMethodModal` is shown and user presses Esc
-- **THEN** the visible inline modal SHALL close via `RegisterAsync()` at priority 50
+#### Scenario: Checkout closes inline payment modals
+- **WHEN** the card payment modal (`CheckoutCardPayment`) or payment method modal (`CheckoutPaymentModal`) is shown and the user presses Esc
+- **THEN** the visible modal closes via its own `RegisterAsync()` Escape handler (priority 100)
+- **AND** closing cancels only that modal, leaving the checkout usable
 
 #### Scenario: Escape clears search
 - **WHEN** user is typing in search and presses Esc
 - **THEN** the search term SHALL be cleared and results hidden
 
 #### Scenario: Escape closes payment modal
-- **WHEN** `CashPaymentModal` or card payment modal is open and user presses Esc
+- **WHEN** `CheckoutPaymentModal` or `CheckoutCardPayment` is open and user presses Esc
 - **THEN** the modal SHALL close
 
 ### Requirement: Receipt closes via Escape

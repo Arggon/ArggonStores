@@ -9,20 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# Blazor Catch Block Logging Specification
+WASM Blazor has no server-side stack traces: if a catch block swallows an exception without logging, the failure is invisible in production telemetry. This capability makes the frontend diagnosable — every error path either records what failed through `ILogger` or is an intentional, commented swallow (teardown races, `JSDisconnectedException` during disposal). Invariant: user-visible behavior does not change; only observability does. Per-subscriber notification isolation has its own spec (`state-container-error-isolation-105`); keyboard interop failure logging is covered by `keybinding-registry-059`/`keyboard-navigation-060`.
 
-Ensure the Blazor frontend is diagnosable in production: every error path either records
-what failed through the standard logging abstraction or is an intentional, documented
-exception swallow. Errors must never disappear silently, and framework console writes must
-not bypass logging filters and telemetry.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/blazor-catch-block-logging/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`blazor-catch-block-logging` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Every catch block in the Blazor frontend SHALL log the caught exception through `ILogger<T>` at a level proportional to recoverability (warning for recoverable/background failures, error for user-initiated operation failures) with the exception object attached, or SHALL carry a comment documenting the deliberate swallow. Services and components SHALL NOT record errors via `Console.WriteLine`, `Console.Error.WriteLine`, or `Debug.WriteLine`. Catch blocks that wrap and re-throw SHALL preserve the original exception as the inner exception and log the failure. Background operations that degrade to stale or cached data SHALL log the failure so operators can detect the degraded state.
 
 ## Acceptance criteria
 

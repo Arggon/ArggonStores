@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# Inventory Table Mobile Specification
+Make the manager Inventory product table (`/inventory/products`) fully usable on phones: the table adapts to the viewport instead of scrolling sideways, and each row offers predictable edit entry points — one edit button per row, plus tap-to-open price and stock modals with the value ready to overwrite. Scope covers viewport adaptation, column collapse, row alignment, and the price/stock editing modals; the extracted modal components themselves are owned by `inventory-component-decomposition-056`, and the shared pager below the table by `shared-pager-navigation-102`.
 
-Defines how the manager Inventory product table adapts across viewports (alignment, column visibility, merged name/SKU cell) and how products are edited from it: a single row entry point into the Edit Product modal, tap-to-open price/stock modals with focused inputs, confirmed deletion from within the modal, and a dedicated description sub-modal.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/inventory-table-mobile/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`inventory-table-mobile` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The Inventory product table SHALL fit a 360 px viewport without horizontal scrolling: the Estado and Código columns SHALL render only at 1024 px and wider, and below that breakpoint the product's SKU SHALL appear under the name inside the Producto cell. All table content SHALL be left-aligned on every viewport. Each row SHALL expose exactly one edit button that opens the Edit Product modal; the price and stock cell values SHALL be tappable and SHALL open the Editar Precio / Editar Stock modals with the input focused and its content selected. Saving a price or stock change SHALL persist it through the store pricing/inventory services, refresh the list, and show a success toast; an unparseable stock value SHALL be rejected by restoring the current value in the input without closing the modal; a failed persistence call SHALL log a warning and leave the modal open. Modal components are extracted per `inventory-component-decomposition-056`.
 
 ## Acceptance criteria
 
@@ -79,8 +73,22 @@ Tapping the price value or the stock value of a product row SHALL open the corre
 - **WHEN** a manager confirms a new value in the Editar Precio or Editar Stock modal
 - **THEN** the change persists through the store product price / store inventory services and the list refreshes with a success toast
 
+#### Scenario: Stock save fails
+- **WHEN** `StoreService.UpdateInventoryAsync` throws while saving from the Editar Stock modal
+- **THEN** the failure is logged as a warning with the product id
+- **AND** the modal stays open with the entered value; no success toast is shown
+
+#### Scenario: Unparseable stock value
+- **WHEN** a manager enters a non-numeric stock value in the Editar Stock modal and confirms
+- **THEN** the save is blocked, the input is restored to the product's current formatted stock, and the modal stays open
+
 ### Requirement: Stock is editable within the Edit Product modal
-The Edit Product modal SHALL include a Stock input pre-filled with the product's current stored quantity when opened in edit mode. Saving the modal SHALL update the product fields and persist a changed stock through the store inventory service while preserving the existing minimum stock. An unparseable stock value SHALL block the save and report an error without losing the modal state. The Stock input SHALL NOT render when creating a new product.
+The Edit Product modal SHALL include a Stock input pre-filled with the product's current stored quantity when opened in edit mode. Saving the modal SHALL update the product fields and persist a changed stock through the store inventory service while preserving the existing minimum stock. An unparseable stock value SHALL block the save without losing the modal state. The Stock input SHALL NOT render when creating a new product.
+
+> **Known gap (recorded per ADR-0001, rule 3):** `ProductFormModal` currently renders
+> no Stock input in edit mode — stock editing lives only in the standalone
+> Editar Stock modal above. The scenarios below are the agreed target behavior and
+> are not yet satisfied by the code.
 
 #### Scenario: Opening the edit modal for an existing product
 - **WHEN** a manager opens the Edit Product modal for a unit item whose stored stock is 85.000
@@ -90,13 +98,14 @@ The Edit Product modal SHALL include a Stock input pre-filled with the product's
 - **WHEN** a manager changes stock to 90 and saves the modal
 - **THEN** the product updates and the store inventory for that product becomes 90 with its previous minimum stock preserved
 
-#### Scenario: Entering an invalid stock value
-- **WHEN** a manager enters a non-numeric stock value and saves
-- **THEN** the modal stays open and shows a "Valor de stock inválido" error toast
-- **AND** the product fields are not saved
-
 ### Requirement: Deletion lives in the Edit Product modal behind a confirmation
 The Edit Product modal SHALL expose a full-width red **Eliminar Producto** button above Cancel/Guardar when open in edit mode. Activating it SHALL first show a confirmation dialog stating that the product will be permanently removed from the inventory record, with **Eliminar** and **Cancelar** actions. The dialog SHALL NOT appear when creating a new product.
+
+> **Known gap (recorded per ADR-0001, rule 3):** `ProductFormModal` currently exposes
+> no **Eliminar Producto** button; `InventoryDeleteConfirmation` exists as an
+> extracted component (per `inventory-component-decomposition-056`) but its
+> `showDeleteConfirm` flag is never set from the inventory page, so the flow below
+> is unreachable in the UI today.
 
 #### Scenario: Requesting deletion
 - **WHEN** a manager taps Eliminar Producto in the Edit Product modal
@@ -112,6 +121,12 @@ The Edit Product modal SHALL expose a full-width red **Eliminar Producto** butto
 
 ### Requirement: Description is edited in a dedicated sub-modal
 The Edit Product modal SHALL present Descripción as a compact clickable field (label and edit icon only). Activating it SHALL open a Descripción sub-modal with a large text area focused and, if the description is non-empty, its content selected. Guardar SHALL apply the trimmed text back to the form (an empty draft clears the description); Cancelar SHALL discard the draft without altering the form.
+
+> **Known gap (recorded per ADR-0001, rule 3):** `InventoryDescriptionModal` is
+> extracted and wired in `Inventory.razor`, but no markup activates it
+> (`OpenDescriptionModal` is never invoked), and `ProductFormModal` presents
+> Descripción as a plain textarea instead of a clickable field opening the
+> sub-modal. The flow below is the agreed target and is not yet satisfied.
 
 #### Scenario: Editing a long description
 - **WHEN** a manager activates the Descripción field in the Edit Product modal
