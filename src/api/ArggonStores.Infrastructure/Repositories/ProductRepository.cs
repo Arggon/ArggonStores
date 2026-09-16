@@ -170,7 +170,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
             .ToList();
 
         var items = ordered
-            .Skip((normalizedPage - 1) * normalizedPageSize)
+            .Skip(Pagination.ToSkip(normalizedPage, normalizedPageSize))
             .Take(normalizedPageSize)
             .ToList();
 
@@ -219,7 +219,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
         var totalCount = await query.CountAsync(cancellationToken);
 
         var items = await query
-            .Skip((page - 1) * pageSize)
+            .Skip(Pagination.ToSkip(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 

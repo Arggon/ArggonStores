@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using ArggonStores.Application.Common;
 using ArggonStores.Shared;
 using ArggonStores.Tests.Common;
 
@@ -166,6 +167,30 @@ public class StorefrontProductServiceTests : IClassFixture<PostgreSqlDatabaseFix
     {
         var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    // bug-issue-82: hostile page values coming from manipulated/shared URLs must
+    // be clamped server-side instead of overflowing the SKIP offset into a 500.
+    [Fact]
+    public async Task GetProducts_IntMaxPage_ClampedInsteadOfServerError()
+    {
+        var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}&page=2147483647&pageSize=100");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        Assert.Equal(Pagination.MaxPage, result.GetProperty("page").GetInt32());
+        Assert.Equal(0, result.GetProperty("items").GetArrayLength());
+    }
+
+    [Fact]
+    public async Task GetProducts_PageAboveMax_ClampedToMaxPage()
+    {
+        var response = await _client.GetAsync($"/api/storefront/products?subdomain={StoreSubdomain}&page=999999");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>(JsonOptions);
+        Assert.Equal(Pagination.MaxPage, result.GetProperty("page").GetInt32());
+        Assert.Equal(0, result.GetProperty("items").GetArrayLength());
     }
 
     // ── GetProductById ───────────────────────────────────────────────

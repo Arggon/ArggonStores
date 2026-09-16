@@ -1,3 +1,4 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Infrastructure.Data;
@@ -46,7 +47,7 @@ public class StorefrontProductRepository : Repository<Product>, IStorefrontProdu
         var items = await query
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
-            .Skip((page - 1) * pageSize)
+            .Skip(Pagination.ToSkip(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 

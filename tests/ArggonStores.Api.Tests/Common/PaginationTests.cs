@@ -35,4 +35,42 @@ public class PaginationTests
 
         Assert.Equal(20, pageSize);
     }
+
+    // bug-issue-82: page must have an upper bound so SKIP offsets cannot overflow.
+    [Theory]
+    [InlineData(2147483647)]
+    [InlineData(999999)]
+    [InlineData(10_001)]
+    public void Normalize_ClampsPageToMaximum(int page)
+    {
+        var (resultPage, _) = Pagination.Normalize(page, 20);
+
+        Assert.Equal(Pagination.MaxPage, resultPage);
+    }
+
+    [Fact]
+    public void Normalize_KeepsPageAtUpperBound()
+    {
+        var (resultPage, _) = Pagination.Normalize(Pagination.MaxPage, 20);
+
+        Assert.Equal(Pagination.MaxPage, resultPage);
+    }
+
+    [Fact]
+    public void ToSkip_HandlesIntMaxPageWithoutOverflow()
+    {
+        var skip = Pagination.ToSkip(2147483647, 100);
+
+        Assert.True(skip >= 0);
+        Assert.Equal((Pagination.MaxPage - 1) * 100, skip);
+    }
+
+    [Fact]
+    public void ToSkip_MatchesArithmeticForSaneInputs()
+    {
+        Assert.Equal(20, Pagination.ToSkip(2, 20));
+        Assert.Equal(0, Pagination.ToSkip(1, 24));
+        Assert.Equal(0, Pagination.ToSkip(0, 24));
+        Assert.Equal((Pagination.MaxPage - 1) * Pagination.MaxPageSize, Pagination.ToSkip(Pagination.MaxPage, Pagination.MaxPageSize));
+    }
 }
