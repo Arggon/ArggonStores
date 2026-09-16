@@ -15,13 +15,11 @@ Redesign all 14 pages to premium dark quality. Fix 4 generic pages (Login, NotFo
 
 _Absorbs `ui-component-upgrades-133`'s component token-fix requirements (UI component upgrades), consolidated 2026-09-16._
 
-## Design
+Scope: per-page and feature-component styling across the Blazor app — token adoption, density, and the zero-hardcoded-color policy applied to individual pages. The token definitions live in `Styles/app.css` and are owned by `ui-design-foundation-134` (which also owns the global zero-hardcoded-color policy and the motion/spring requirements absorbed from 133); brand token values by `ui-brand-identity-132`; layout chrome by `ui-layout-system-135`. Invariant: this spec owns *which* page/component consumes tokens *where*; it does not redefine tokens.
 
-Migrated verbatim from `openspec/specs/ui/page-redesign.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`ui-page-redesign` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+## Synopsis
+
+Every page and feature component in the Blazor project SHALL consume design tokens for all colors — no hardcoded hex or brand-blue `rgba(…)` literals (the global policy is owned by `ui-design-foundation-134`; this spec owns per-page compliance). The four generic pages (Login, NotFound, StartSelling, CreateStore) SHALL receive full branded treatments (hero/brand sections, premium landing structure, stepped or sectioned form), and the five marketplace pages (Homepage, StoreSearch, StoreDetail, plus Start Selling/Create Store surfaces) SHALL get editorial layouts with asymmetry and hover-animated cards. The density-fix pages (Inventory, SalesHistory, Orders) and components (PendingOrdersSidebar, DonutChart, Receipt, Cart, CheckoutPanel, ProductPicker) SHALL drop hardcoded colors in favor of tokens while preserving their behavior — Inventory keeps its table/tonal-shift lists, Orders keeps Badge-primitive status badges, Receipt keeps print-friendliness. WHEN a page renders before its data loads, its existing loading/empty states SHALL remain functional after the restyle — restyling SHALL NOT change data behavior, only presentation.
 
 ## Acceptance criteria
 
@@ -128,6 +126,8 @@ The StoreSearch page SHALL be redesigned with an editorial search experience —
 ### Requirement: Checkout, Dashboard, Categories Pages Token Alignment
 
 The Checkout, Dashboard, and Categories pages SHALL be verified and updated to ensure all colors use design tokens. Any remaining hardcoded values MUST be replaced. Density and spacing MUST follow the design system.
+
+_Known gap (reported 2026-09-16): `Pages/Dashboard.razor` still contains hardcoded colors — inline `#fef3c7`/`#92400e` styles (low-stock alert header) and two inline `rgba(26,111,255,0.07)` shadow literals. Also cited under the `ui-design-foundation-134` zero-hardcoded-color policy; tracked for a follow-up fix._
 
 #### Scenario: All remaining pages use design tokens
 - **GIVEN** Checkout, Dashboard, or Categories page renders

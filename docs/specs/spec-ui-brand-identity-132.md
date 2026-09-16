@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# Brand Identity
+Establish the visual brand identity for ArggonStores including the "Cart Arc" logo mark, favicon, evolved color palette, typography refinements, and documented brand guidelines. Scope: brand assets in `wwwroot/`, the color and typography token values (owned here), and the brand sections of `DESIGN.md`. Per-page application of those tokens is owned by `ui-page-redesign-137`, layout chrome by `ui-layout-system-135`, and the token/shadow/animation mechanics by `ui-design-foundation-134`. Invariant: the token *values* defined here are the single brand source; `DESIGN.md` documents them and code consumes them.
 
-Establish the visual brand identity for ArggonStores including the "Cart Arc" logo mark, favicon, evolved color palette, typography refinements, and documented brand guidelines.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/ui/brand-identity.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`ui-brand-identity` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The app SHALL carry the "Cart Arc" brand mark — present as `wwwroot/logo.svg` (used by the PublicLayout header/footer) and rendered inline as SVG in the POS/Manager chrome, the Login page (64px, pulse animation), and the WASM loading screen. `wwwroot/favicon.svg` SHALL be the browser tab icon and `icon-192.png` the PWA icon; the legacy `favicon.png` SHALL no longer be referenced by `index.html`. The palette SHALL be centered on the saturated premium blue `#1a6fff` (`--color-primary`, evolved from `#005bbf`), with all color values defined as `@theme` custom properties in `Styles/app.css` per the zero-hardcoded-color policy owned by `ui-design-foundation-134`. Headlines SHALL use Manrope and body text Inter, with the scale documented in `DESIGN.md`. WHEN a brand asset file is missing or fails to load, the app SHALL still render (broken-image/default-icon indication) without a runtime error — assets are static files with no runtime coupling.
 
 ## Acceptance criteria
 
@@ -42,14 +36,20 @@ The system SHALL provide an SVG logo mark called "The Cart Arc" — a sweeping a
 - **WHEN** the loading screen is displayed
 - **THEN** the Cart Arc logo appears centered with a subtle pulse animation
 
+#### Scenario: Missing brand asset does not crash the app
+- **WHEN** a brand asset file (`logo.svg`, `favicon.svg`) is missing or fails to download
+- **THEN** the affected image/icon slot shows the browser's broken-image or default-icon indication
+- **AND** the application renders and functions without a runtime error (brand assets are static files with no runtime coupling)
+
 ### Requirement: Favicon Replacement
 
-The system SHALL replace the current favicon.png with a new 32x32px favicon featuring the Cart Arc mark. A 192x192px icon MUST also be provided for PWA use.
+The system SHALL use a Cart Arc favicon — `wwwroot/favicon.svg`, linked from `index.html` as the tab icon — replacing the previously referenced `favicon.png`. A 192x192px icon (`icon-192.png`) MUST also be provided for PWA/manifest use.
 
 #### Scenario: Browser tab shows Cart Arc favicon
 - **GIVEN** a user opens the application in a browser
 - **WHEN** the page loads
-- **THEN** the browser tab displays the Cart Arc favicon
+- **THEN** the browser tab displays the Cart Arc favicon served from `favicon.svg`
+- **AND** `index.html` does not reference the legacy `favicon.png`
 
 ### Requirement: Evolved Color Palette
 
@@ -58,7 +58,7 @@ The primary accent color SHALL be refined from #005bbf to a more saturated, prem
 #### Scenario: Primary color is refined blue
 - **GIVEN** the CSS theme is loaded
 - **WHEN** --color-primary is evaluated
-- **THEN** the value is a refined blue (evolved from #005bbf) with premium saturation
+- **THEN** the value is the refined brand blue `#1a6fff` (evolved from #005bbf), and it matches the `theme-color` meta tag in `index.html`
 
 #### Scenario: All surfaces maintain contrast
 - **GIVEN** any text element using on-surface color
