@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: code review de bug-issue-27 (PR #85). `StorefrontService.GetCartAsync` (usado por la resolución de conflictos vía `TryReadServerCartAsync`) tampoco envía `?subdomain=`, mientras el controller `GetCartById` declara `[FromQuery] string subdomain`. Funciona hoy porque el lookup por cart-id tolera el fallo, pero es inconsistente con el contrato del resto de las llamadas storefront (ver spec-storefront-unknown-store-contract-126). Unificar el patrón y agregar cobertura bUnit.
