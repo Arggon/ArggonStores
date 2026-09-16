@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W03 (task-refactor-specs-w03-api-data-contracts, PR #92). Carrera de número de recibo misma tienda (productos distintos) pega el unique index y sube como 500 no manejado — deuda ya anotada en `SaleService.cs:172`. `spec-receipt-count-query-088` documenta el comportamiento real. Mitigar: catch → 409 con reintento de numeración, o asignación atómica (secuencia por tienda).
