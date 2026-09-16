@@ -10,7 +10,6 @@ labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-16"
 issue: 47
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-47
 ---
 ### Problema
 `CartService.UpsertCartAsync` (src/api/ArggonStores.Application/Cart/CartService.cs ~línea 74) solo valida `Count == 0`. Un payload con miles de líneas (cada una con lookup en `GetProductAvailabilityAsync`) permite amplificar trabajo por request.

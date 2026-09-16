@@ -10,7 +10,6 @@ labels: [enhancement, blazor, ux]
 created: "2026-09-16"
 updated: "2026-09-16"
 issue: 57
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-57
 ---
 ### Problema
 Detectado en el smoke manual de #278. La API expone `POST /api/account/register` (se registró un cliente shopper@test.com vía API), pero no existe página UI de registro: `/account/register` devuelve 404. Los compradores no pueden crear cuenta de cliente desde la tienda.

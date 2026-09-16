@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [ux]
 created: "2026-09-16"
 updated: "2026-09-16"
-worktree_path: /home/arggon/Projects/ArggonStores-am-bug-dashboard-uses-hardcoded-hex-colors-violating-design-policy
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/bug-dashboard-uses-hardcoded-hex-colors-violating-design-policy.md
