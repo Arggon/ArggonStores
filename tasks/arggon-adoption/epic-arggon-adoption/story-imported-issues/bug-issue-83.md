@@ -36,3 +36,6 @@ Propuesta: reusar el patrón de `SerializeParams` (`Uri.EscapeDataString`, líne
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #83
 
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #120: helper Esc (Uri.EscapeDataString, patrón SerializeParams existente) en StorefrontProducts + MarketplaceSearch + 4 siblings con el mismo defecto (StoreBySubdomain, PublicStore, StorefrontCategories, StorefrontProduct, ProductByBarcode). Estabilidad de keys para inputs sane (unreserved chars intactos). 14 casos de test anti-colisión. 902/902.
