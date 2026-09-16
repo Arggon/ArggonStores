@@ -1,6 +1,6 @@
 ---
 type: bug
-status: in_progress
+status: done
 id: bug-pagination-underfills-pages-with-price-filter
 title: Pagination underfills pages with price filter
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [bug]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T22:46:49.289Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-bug-pagination-underfills-pages-with-price-filter
 ---
 <!--
