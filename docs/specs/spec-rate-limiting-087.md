@@ -1,0 +1,227 @@
+---
+spec_id: rate-limiting-087
+title: Rate Limiting
+status: implemented
+created: 2026-09-16
+---
+
+# Spec: Rate Limiting (rate-limiting-087)
+
+## Purpose
+
+# Rate Limiting
+
+Rate limiting on the login endpoint to prevent brute force attacks, using .NET 10's built-in `System.Threading.RateLimiting` middleware.
+
+## Design
+
+Migrated verbatim from `openspec/specs/rate-limiting/spec.md` during the OpenSpec →
+ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
+archived under `backup/2026-09-16/openspec/`. This spec describes the
+`rate-limiting` capability in product behavior terms — requirements are normative
+(SHALL) and expressed as Given/When/Then scenarios.
+
+## Acceptance criteria
+
+### Requirement: Login endpoint rate limited
+The `/api/auth/login` endpoint SHALL be rate limited to prevent brute force attacks.
+
+#### Scenario: Login rate limit applied per IP
+- **WHEN** more than 5 login requests are made from the same IP address within a 15-minute window
+- **THEN** the 6th request SHALL receive a `429 Too Many Requests` response
+
+#### Scenario: Rate limit response includes error message
+- **WHEN** a request is rate limited
+- **THEN** the response SHALL have status `429 Too Many Requests`
+- **AND** the response body SHALL contain an `error` message stating that too many attempts were made and indicating the remaining wait time in human-readable form (e.g., "en 15 minutos", "en 45 segundos")
+- **AND** the response SHALL include a `Retry-After` header with remaining seconds
+
+#### Scenario: Client shows rate-limit message on 429
+- **WHEN** the login page receives a `429` response (via `ApiException`)
+- **THEN** the error message from the server SHALL be displayed to the user as-is
+
+#### Scenario: Rate limit resets after window
+- **WHEN** 15 minutes have passed since the first failed login attempt
+- **THEN** the rate limit counter SHALL reset for that IP
+- **AND** subsequent login requests SHALL be processed normally
+
+#### Scenario: Successful logins count toward rate limit
+- **WHEN** a user logs in successfully
+- **THEN** that request SHALL count toward the 5-attempt limit
+- **AND** 5 rapid successful logins from the same IP SHALL trigger rate limiting
+
+### Requirement: Rate limiting middleware registered
+The system SHALL use .NET 10's built-in `System.Threading.RateLimiting`.
+
+#### Scenario: Rate limiting middleware in pipeline
+- **WHEN** the application starts
+- **THEN** `AddRateLimiter` SHALL be registered in the service collection
+- **AND** `UseRateLimiter` SHALL be in the middleware pipeline
+- **AND** it SHALL be positioned after `UseCors` and before `UseAuthentication`
+
+#### Scenario: Login policy uses FixedWindowLimiter
+- **WHEN** the application starts
+- **THEN** a `FixedWindowLimiter` named `"LoginPolicy"` SHALL be configured
+- **AND** it SHALL allow 5 permits per 15-minute window
+- **AND** it SHALL have zero queue length
+
+### Requirement: Rate limiting configurable
+Rate limiting parameters SHALL be configurable via `appsettings.json`.
+
+#### Scenario: Rate limit values read from config
+- **WHEN** the application starts
+- **THEN** `PermitLimit` and `WindowMinutes` SHALL be read from the `RateLimiting:Login` configuration section
+- **AND** they SHALL default to 5 and 15 respectively if not configured
+
+### Requirement: Rate limiting scoped to login endpoint
+The rate limit policies SHALL apply to the `/api/auth/login`, `/api/stores/register`, `/api/sales/payment-preference`, `/api/storefront/carts` (cart creation), and `/api/storefront/orders` (order creation) endpoints. A shared public read policy SHALL additionally apply to the anonymous read endpoints: `/api/storefront/products`, `/api/storefront/products/{id}`, `/api/storefront/categories`, `/api/storefront/carts/{id}`, `/api/storefront/orders/status`, `/api/public/stores`, `/api/public/stores/{subdomain}`, and `/api/marketplace/search`.
+
+#### Scenario: Other endpoints not rate limited
+- **WHEN** a request is made to any endpoint other than `/api/auth/login`, `/api/stores/register`, `/api/sales/payment-preference`, cart creation on `/api/storefront/carts`, order creation on `/api/storefront/orders`, and the anonymous read endpoints covered by the public read policy (`/api/storefront/products`, `/api/storefront/products/{id}`, `/api/storefront/categories`, `/api/storefront/carts/{id}`, `/api/storefront/orders/status`, `/api/public/stores`, `/api/public/stores/{subdomain}`, `/api/marketplace/search`)
+- **THEN** it SHALL NOT be subject to any rate limit policy
+
+#### Scenario: Public store detail is rate limited
+- **WHEN** an anonymous client sends requests to `GET /api/public/stores/{subdomain}` beyond the public read limit within the configured window
+- **THEN** further requests receive `429 Too Many Requests`
+
+#### Scenario: Write policies keep their own budgets
+- **WHEN** the public read policy is added
+- **THEN** the login, register, payment-preference, cart creation, and order creation policies keep their existing limits and windows
+
+### Requirement: Store registration endpoint rate limited
+
+The `POST /api/stores/register` endpoint SHALL be rate limited per IP address to prevent store creation abuse.
+
+#### Scenario: Register rate limit applied per IP
+
+- **WHEN** more than N register requests are made from the same IP address within the configured window
+- **THEN** the next request SHALL receive a `429 Too Many Requests` response
+
+#### Scenario: Rate limited register response includes Retry-After
+
+- **WHEN** a register request is rate limited
+- **THEN** the response SHALL have status `429 Too Many Requests`
+- **AND** the response SHALL include a `Retry-After` header with the remaining seconds
+
+#### Scenario: Register rate limit resets after window
+
+- **WHEN** the configured window has elapsed since the first rate-limited register request
+- **THEN** the rate limit counter SHALL reset for that IP
+- **AND** subsequent register requests SHALL be processed normally
+
+#### Scenario: Rate limit partition is the client IP
+
+- **WHEN** a register request arrives
+- **THEN** the rate limit partition SHALL be keyed on the client IP address
+- **AND** it SHALL NOT be keyed on request-controlled values such as subdomain or owner username
+
+### Requirement: Registration input validated
+
+The store registration flow SHALL validate the subdomain and owner contact format before creating a store.
+
+#### Scenario: Invalid subdomain rejected
+
+- **WHEN** a register request contains a subdomain with characters outside `[a-z0-9-]` or with invalid length or consecutive/misplaced hyphens
+- **THEN** the response SHALL be `400 Bad Request`
+- **AND** no store SHALL be created
+
+#### Scenario: Invalid owner email rejected
+
+- **WHEN** a register request contains an owner email that is not a valid email address
+- **THEN** the response SHALL be `400 Bad Request`
+- **AND** no user SHALL be created
+
+#### Scenario: Valid registration succeeds
+
+- **WHEN** a register request contains a valid subdomain, valid email, and unique subdomain/username
+- **THEN** the response SHALL be `201 Created`
+- **AND** the store and its owner user SHALL be created
+
+### Requirement: Payment preference endpoint rate limited
+`POST /api/sales/payment-preference` SHALL be rate limited per IP address to prevent abuse of MercadoPago preference creation.
+
+#### Scenario: Payment preference rate limit applied per IP
+- **WHEN** more than N payment-preference requests are made from the same IP address within the configured window
+- **THEN** the next request SHALL receive a `429 Too Many Requests` response
+- **AND** the response SHALL include a `Retry-After` header with the remaining seconds
+
+#### Scenario: Payment preference rate limit reads config
+- **WHEN** the application starts
+- **THEN** `PermitLimit` and `WindowMinutes` SHALL be read from the `RateLimiting:PaymentPreference` configuration section
+- **AND** they SHALL default to 30 and 15 respectively if not configured
+
+### Requirement: Cart creation endpoint rate limited
+Cart creation on `/api/storefront/carts` SHALL be rate limited per IP address to prevent cart spam.
+
+#### Scenario: Cart creation rate limit applied per IP
+- **WHEN** more than N cart creation requests are made from the same IP address within the configured window
+- **THEN** the next request SHALL receive a `429 Too Many Requests` response
+- **AND** the response SHALL include a `Retry-After` header with the remaining seconds
+
+#### Scenario: Cart creation rate limit reads config
+- **WHEN** the application starts
+- **THEN** `PermitLimit` and `WindowMinutes` SHALL be read from the `RateLimiting:Cart` configuration section
+- **AND** they SHALL default to 60 and 15 respectively if not configured
+
+### Requirement: Client IP resolved behind proxies
+The rate-limit partition key SHALL resolve the client IP through the Forwarded Headers Middleware configured with explicit trusted proxies (`KnownProxies`/`KnownNetworks`), falling back to `RemoteIpAddress` when no trusted proxy is involved. Request-controlled headers from untrusted sources SHALL NOT influence the partition key.
+
+#### Scenario: Partition key uses forwarded client IP from trusted proxy
+- **WHEN** a rate-limited request arrives through a configured trusted proxy that sets `X-Forwarded-For`
+- **THEN** the rate-limit partition SHALL be keyed on the client IP as resolved by the Forwarded Headers Middleware from that trusted proxy's value
+- **AND** it SHALL NOT be keyed on `RemoteIpAddress` (the proxy address)
+
+#### Scenario: Partition key uses forwarded client IP
+- **WHEN** a rate-limited request arrives through a proxy that sets `X-Forwarded-For`
+- **THEN** the rate-limit partition SHALL be keyed on the forwarded client IP value from that trusted proxy
+- **AND** it SHALL NOT be keyed on `RemoteIpAddress` (the proxy address)
+
+#### Scenario: Forwarded header from untrusted source is ignored
+- **WHEN** a rate-limited request carries an `X-Forwarded-For` header but does not come from a configured trusted proxy or network
+- **THEN** the header value SHALL NOT be used as the rate-limit partition key
+- **AND** the partition SHALL be keyed on `RemoteIpAddress`, so spoofed headers cannot obtain a fresh partition
+
+#### Scenario: Fallback when no forwarded header
+- **WHEN** a rate-limited request has no `X-Forwarded-For` header
+- **THEN** the rate-limit partition SHALL be keyed on `RemoteIpAddress`
+- **AND** it SHALL NOT be keyed on request-controlled values such as subdomain or owner username
+
+
+### Requirement: Anonymous public reads rate limited per client IP
+The anonymous storefront, public stores, and marketplace search read endpoints SHALL be rate limited by a single shared policy partitioned per client IP address, with a configurable permit limit and window (defaulting to 100 requests per 60 seconds). Rejections SHALL use `429 Too Many Requests` with a `Retry-After` header and a rejection body consistent with the existing rate limit rejections.
+
+#### Scenario: Read limit applied per IP
+- **WHEN** more than the configured number of read requests arrive from the same client IP within the configured window
+- **THEN** the next request from that IP receives `429 Too Many Requests`
+
+#### Scenario: Other clients are unaffected
+- **WHEN** one client IP is rejected for exceeding the read limit
+- **THEN** requests from other client IPs continue to be processed normally
+
+#### Scenario: Rejection includes Retry-After
+- **WHEN** a read request is rejected by the public read policy
+- **THEN** the response includes a `Retry-After` header with the remaining seconds
+
+#### Scenario: Limits read from configuration
+- **WHEN** the application starts
+- **THEN** the permit limit and window of the public read policy are read from the `RateLimiting:PublicRead` configuration section
+- **AND** they default to 100 requests per 60 seconds if not configured
+
+#### Scenario: Expired requests stop counting
+- **WHEN** the configured window has elapsed since earlier read requests from an IP
+- **THEN** those requests no longer count against the limit
+- **AND** new requests from that IP are processed normally
+
+### Verification checklist
+
+- [ ] Login endpoint rate limited — scenarios below stay green
+- [ ] Rate limiting middleware registered — scenarios below stay green
+- [ ] Rate limiting configurable — scenarios below stay green
+- [ ] Rate limiting scoped to login endpoint — scenarios below stay green
+- [ ] Store registration endpoint rate limited — scenarios below stay green
+- [ ] Registration input validated — scenarios below stay green
+- [ ] Payment preference endpoint rate limited — scenarios below stay green
+- [ ] Cart creation endpoint rate limited — scenarios below stay green
+- [ ] Client IP resolved behind proxies — scenarios below stay green
+- [ ] Anonymous public reads rate limited per client IP — scenarios below stay green
+
