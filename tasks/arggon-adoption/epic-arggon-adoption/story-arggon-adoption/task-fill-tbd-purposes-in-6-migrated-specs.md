@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Specs con `TBD` heredado del sync de OpenSpec en el Purpose (warn todo-marker de spec analyze): spec-pos-shift-modals-079, spec-product-emoji-mapping-083, spec-restock-deep-link-091, spec-shift-header-badge-103, spec-shift-onboarding-104, spec-storefront-hero-121. Redactar un Purpose real por capacidad (el resto del contenido ya es válido); son advertencias, no bloqueantes.
