@@ -25,11 +25,15 @@ public class StorefrontProductRepository : Repository<Product>, IStorefrontProdu
         if (storeId.HasValue)
         {
             query = query.Where(p => p.StoreProducts.Any(sp => sp.StoreId == storeId.Value && sp.IsActive));
-            // Only surface products that have a positive price configured for this
-            // store so the returned total count matches what the client will display.
-            query = query.Where(p => _context.StoreProductPrices.Any(spp =>
-                spp.StoreId == storeId.Value && spp.ProductId == p.Id && spp.Price > 0));
         }
+
+        // Only surface products that have a positive price configured — scoped to
+        // the requesting store when one is given, otherwise priceable at any
+        // store (marketplace). This MUST run before Skip/Take and before the
+        // count so pages are full and TotalCount matches what clients display
+        // (bug-pagination-underfills-pages-with-price-filter).
+        query = query.Where(p => _context.StoreProductPrices.Any(spp =>
+            spp.ProductId == p.Id && spp.Price > 0 && (!storeId.HasValue || spp.StoreId == storeId.Value)));
 
         if (categoryId.HasValue)
             query = query.Where(p => p.CategoryId == categoryId.Value);
