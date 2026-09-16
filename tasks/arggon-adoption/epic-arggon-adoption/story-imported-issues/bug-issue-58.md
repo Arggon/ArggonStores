@@ -1,6 +1,6 @@
 ---
 type: bug
-status: in_progress
+status: done
 id: bug-issue-58
 title: "issue #58: Guest cart: error 400 en POST /api/storefront/carts y 404 posterior al eliminar ('No se pudo guardar el carrito')"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [bug, api]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T20:25:53.761Z"
 issue: 58
 worktree_path: /home/arggon/Projects/ArggonStores-am-bug-issue-58
 ---
