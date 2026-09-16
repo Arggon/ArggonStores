@@ -38,6 +38,11 @@ else
                     style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
                 @(isSigningIn ? "Ingresando..." : "Iniciar sesión")
             </button>
+
+            <p class="text-sm text-on-surface-variant">
+                ¿No tienes cuenta?
+                <a href="@AppRoutes.AccountRegister" class="font-semibold text-primary transition-colors duration-200 hover:text-primary-container">Regístrate</a>
+            </p>
         </div>
     </div>
 }
