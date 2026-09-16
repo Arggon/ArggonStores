@@ -61,7 +61,7 @@ When the marketplace is disabled, direct access to any marketplace route SHALL r
 
 #### Scenario: User navigates directly to a marketplace route while disabled
 - **WHEN** the marketplace is disabled and the user navigates (by URL or in-app link) to `/marketplace` or any other marketplace route
-- **THEN** the user is redirected to `/` (in-app navigation with the history entry replaced, so Back does not bounce back into the blocked route)
+- **THEN** the route guard rejects the navigation and the user is redirected to `/` (in-app navigation with the history entry replaced, so Back does not bounce back into the blocked route)
 
 #### Scenario: User navigates directly to the storefront alias while disabled
 - **WHEN** the marketplace is disabled and the user navigates to `/storefront/{subdomain}`
