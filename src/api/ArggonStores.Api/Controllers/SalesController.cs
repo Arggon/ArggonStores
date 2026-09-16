@@ -76,6 +76,13 @@ public class SalesController : ControllerBase
             _logger.LogWarning(ex, "Error creating sale for store {StoreId}", storeId);
             return BadRequest(ex.Message);
         }
+        catch (ReceiptNumberConflictException ex)
+        {
+            // Receipt numbering lost the (StoreId, ReceiptNumber) unique index
+            // for every retry attempt — a retryable conflict, not a server fault.
+            _logger.LogWarning(ex, "Receipt number conflict creating sale for store {StoreId}", storeId);
+            return Conflict(ex.Message);
+        }
     }
 
     [HttpGet]
@@ -300,6 +307,11 @@ public class SalesController : ControllerBase
         {
             _logger.LogWarning(ex, "Insufficient stock creating sale from card payment for store {StoreId}", storeId);
             return BadRequest(ex.Message);
+        }
+        catch (ReceiptNumberConflictException ex)
+        {
+            _logger.LogWarning(ex, "Receipt number conflict creating sale from card payment for store {StoreId}", storeId);
+            return Conflict(ex.Message);
         }
         catch (DomainValidationException ex)
         {
