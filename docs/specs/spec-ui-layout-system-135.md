@@ -11,15 +11,11 @@ created: 2026-09-16
 
 # Layout System
 
-Redesign all 3 layouts (PosLayout, ManagerLayout, PublicLayout) with premium dark-quality aesthetics, full mobile responsiveness, footer component, and improved navigation patterns.
+Redesign all 3 layouts (PosLayout, ManagerLayout, PublicLayout) with premium dark-quality aesthetics, full mobile responsiveness, footer component, and improved navigation patterns. Scope: `Layouts/PosLayout.razor`, `Layouts/ManagerLayout.razor`, `Layouts/PublicLayout.razor` and the shared footer. Pages rendered inside the layouts are owned by `ui-page-redesign-137`; token values by `ui-brand-identity-132`; global animation/texture infrastructure by `ui-design-foundation-134`. Invariant: the three layouts are the only chrome surfaces; no page may re-implement navigation or footer chrome.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/ui/layout-system.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`ui-layout-system` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The three layouts in `Layouts/` SHALL provide the app chrome: PosLayout a single top bar on the `chrome-dark` token with a mobile (< 768px) hamburger that opens the pending-orders drawer and no bottom navigation; ManagerLayout a dark collapsible sidebar (hamburger drawer on mobile, no bottom bar) with a `point_of_sale` header entry and a `logout` icon control; PublicLayout a glassmorphism-on-scroll header and a footer with dynamic copyright year and no dead (`href="#"`) anchors. All three layouts SHALL implement `IAsyncDisposable` and SHALL release their JS interop modules and keyboard/escape handlers on disposal, so navigating between layouts cannot leak listeners or JS module instances. WHEN a layout's drawer or menu is toggled, only that layout's local state changes — no cross-layout state. Navigation SHALL be keyboard reachable with touch targets of at least 48x48px on mobile. Failure mode: WHEN a layout is disposed mid-session (route change), its JS modules and event handlers are released — a failed disposal would manifest as duplicated key/scroll reactions after navigation, which the `IAsyncDisposable` implementations prevent.
 
 ## Acceptance criteria
 
@@ -134,6 +130,12 @@ All layouts SHALL implement a consistent mobile navigation pattern. On viewports
 - **GIVEN** a user navigates with Tab key
 - **WHEN** focus reaches the navigation
 - **THEN** all nav items are focusable and activatable
+
+#### Scenario: Layout resources are released on navigation
+- **GIVEN** a user is on a page rendered inside any of the three layouts
+- **WHEN** the user navigates to a page using a different layout (or leaves the app)
+- **THEN** the previous layout's `DisposeAsync` runs, releasing its JS module references and registered key handlers (e.g. PosLayout's escape-to-close handle)
+- **AND** no orphaned listener from the old layout keeps reacting to keys or scroll events
 
 ### Verification checklist
 

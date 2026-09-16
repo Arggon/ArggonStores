@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-refactor-specs-w10-blazor-ui
 title: "Refactor specs w10: blazor ui"
+assignee: Arggon
+branch: feat/task-refactor-specs-w10-blazor-ui
 parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T19:04:21.725Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w10-blazor-ui
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-refactor-specs-w10-blazor-ui.md
@@ -23,7 +27,8 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] All 10 family specs refactored to ADR-0001 contract: Purpose (no placeholders), Synopsis, Given/When/Then acceptance + per-requirement verification checklist, error paths verified against `src/blazor/ArggonStores.Web`
+- [x] Gates: `arggon spec validate` ok 0/0; `arggon spec analyze` ambiguity warns 39 → 31 with zero findings in this wave's 10 specs and no new findings; `arggon validate` ok
 
 ## Notes
 

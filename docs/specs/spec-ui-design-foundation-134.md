@@ -15,13 +15,11 @@ Overhaul the CSS foundation including design tokens, tinted shadows, grain/noise
 
 _Absorbs `ui-component-upgrades-133`'s motion and interactive-primitive requirements (UI component upgrades), consolidated 2026-09-16. Where both specs described the button press effect, this spec's spring-feedback scenario (with overshoot) is authoritative._
 
-## Design
+Scope: the token definitions in the `@theme` block of `Styles/app.css`, the global texture/animation infrastructure, the WASM loading screen, the PWA manifest, and `index.html` metadata. The token *values* (palette colors, fonts) are owned by `ui-brand-identity-132`; per-page token adoption by `ui-page-redesign-137`; layout chrome by `ui-layout-system-135`. Invariant: `Styles/app.css` is the single token source; components reference tokens, never restate values.
 
-Migrated verbatim from `openspec/specs/ui/design-foundation.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`ui-design-foundation` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+## Synopsis
+
+The `@theme` block of `Styles/app.css` SHALL define the complete token surface: the `--color-*` palette, tinted `--shadow-*` scale (sm, md, lg, xl, card, card-hover, hero, modal, glow) derived from `--color-primary` via `color-mix`, brand-gradient `--background-image-*` tokens, `--grain-opacity`, and the three spring easing curves (`--spring-bezier-enter/exit/press`). Shadows and brand gradients SHALL come only from these tokens — no hand-written `rgba(26,111,255,…)` literals in components. A global grain overlay SHALL render at `--grain-opacity` and SHALL render static (no animation) under `prefers-reduced-motion: reduce`. Animations for page entry, card hover, button press, and modal/sidebar transitions SHALL use the spring bezier tokens. The WASM loading screen SHALL be pure HTML/CSS in `index.html` and SHALL remain visible (static, non-broken) for as long as the runtime takes to boot, disappearing when the app mounts. WHEN Blazor fails to initialize, the loading screen SHALL stay up rather than leaving a blank page — the failure mode is a stuck branded screen, not an unstyled document.
 
 ## Acceptance criteria
 
@@ -86,6 +84,12 @@ A subtle grain/noise texture SHALL be applied as a global overlay using a CSS ps
 - **GIVEN** text is rendered over a grain-textured surface
 - **WHEN** the user reads the text
 - **THEN** all text remains fully legible at normal viewing distance
+
+#### Scenario: Grain is static under reduced motion
+- **GIVEN** the user's OS enables prefers-reduced-motion
+- **WHEN** any page renders
+- **THEN** the grain overlay renders with no animation (`body::before { animation: none }` under the reduced-motion media query)
+- **AND** the overlay remains `pointer-events: none`, so it cannot intercept clicks or other interaction
 
 ### Requirement: Spring Physics Animations
 
@@ -187,6 +191,8 @@ The remaining 6 UI primitives SHALL have their hover/active/transition states en
 ### Requirement: Global Zero-Hardcoded-Color Policy
 
 After all component upgrades, NO .razor file in the entire Blazor project SHALL contain hardcoded hex color values. All colors MUST reference CSS custom properties or Tailwind token classes.
+
+_Known gap (reported 2026-09-16): `Pages/Dashboard.razor` still violates this policy — inline `style="background-color: #fef3c7"` / `color: #92400e` and two inline `shadow-[0_4px_24px_rgba(26,111,255,0.07)]` literals. Tracked for a follow-up fix; the requirement stands as written._
 
 #### Scenario: Zero hardcoded colors in entire project
 - **GIVEN** the complete Blazor project

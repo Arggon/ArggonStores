@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# blazor-store-cache-extraction Specification
+Extract the shared cache and stock-version coordination logic that was duplicated across every mutating and reading method in the old `StoreService` into a centralized `StoreCacheService`, making it reusable by all 5 new service implementations. Scope: cache reads/invalidation and stock-version key/broadcast coordination for the store service family (`blazor-store-service-split-018`). Invariant: exactly one implementation of the cache + stock-version coordination exists; the five store services contain no copies of it.
 
-Extract the shared cache and stock-version coordination logic that was duplicated across every mutating and reading method in the old `StoreService` into a centralized `StoreCacheService`, making it reusable by all 5 new service implementations.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/blazor-store-cache-extraction/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`blazor-store-cache-extraction` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+A scoped `StoreCacheService` SHALL centralize all cache and stock-version coordination for the store service family, encapsulating `IQueryCacheService`, `IStockVersionService`, and `IBroadcastChannelService`. It SHALL expose `GetOrFetchAsync<T>`, `InvalidateByPrefix`, and `Remove` as thin delegations to `IQueryCacheService`, and `GetStockVersionedKeyAsync(baseKey, storeId)` returning the base key suffixed with the store's current stock version. `InvalidateStockAsync(storeId)` SHALL bump the stock version via `IStockVersionService.Invalidate` and broadcast a `"stock-changed"` message so other tabs react. Each of the five store services (`StoreCrudService`, `StoreProductClientService`, `StoreInventoryClientService`, `StorePricingClientService`, `MarketplaceClientService`) SHALL depend on `StoreCacheService` and `IApiClient` and SHALL NOT inject the three encapsulated dependencies directly. Failure modes SHALL propagate: WHEN the cache fetch, stock-version fetch, or broadcast channel throws, the exception SHALL surface to the calling store service and its caller — `StoreCacheService` SHALL NOT swallow exceptions.
 
 ## Acceptance criteria
 
@@ -60,6 +54,11 @@ A new `StoreCacheService` class SHALL exist in `Services/` providing centralized
 - **WHEN** `StoreCacheService.InvalidateStockAsync` is called with a store ID
 - **THEN** it SHALL call `IStockVersionService.Invalidate` with the same store ID
 - **AND** it SHALL call `IBroadcastChannelService.PostMessageAsync` with `"stock-changed"`
+
+#### Scenario: Broadcast failure propagates to the mutating service
+- **WHEN** `IBroadcastChannelService.PostMessageAsync` throws during `InvalidateStockAsync`
+- **THEN** the exception SHALL propagate to the store service that called `InvalidateStockAsync`
+- **AND** `StoreCacheService` SHALL NOT catch or log-and-continue the failure
 
 ### Requirement: New service implementations use StoreCacheService
 Each of the 5 new service implementations (`StoreCrudService`, `StoreProductClientService`, `StoreInventoryClientService`, `StorePricingClientService`, `MarketplaceClientService`) SHALL accept `StoreCacheService` as a constructor dependency and use it for all cache and stock-version operations instead of directly depending on `IQueryCacheService`, `IStockVersionService`, and `IBroadcastChannelService`.
