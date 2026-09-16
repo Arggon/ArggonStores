@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: code review de task-issue-40 (PR #86). `StoresController.Register` (anónimo) hoy devuelve `ex.Message` de `DomainValidationException` y es seguro solo porque todos los mensajes actuales de `StoreService` son curados para cliente; un throw futuro con detalle interno filtraría a clientes anónimos. Propuesta: errores tipados vía Result (o lista blanca de mensajes) + test de regresión que assertee ausencia de detalle interno.
