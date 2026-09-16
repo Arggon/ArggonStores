@@ -1,148 +1,103 @@
 ---
-spec_id: orders-signalr-server-push-069
-title: Orders Signalr Server Push
+spec_id: swa-pos-publish-128
+title: Swa POS Publish
 status: implemented
 created: 2026-09-16
 ---
 
-# Spec: Orders Signalr Server Push (orders-signalr-server-push-069)
+# Spec: Swa POS Publish (swa-pos-publish-128)
 
 ## Purpose
 
-# Orders SignalR Server Push Specification
+# SWA POS Publish
 
-Define how the POS application receives order changes via server push over SignalR instead of polling. A hub at `/hubs/orders` pushes an `OrderChanged` event when an order is created or changes state (including the async payment-webhook path); the Blazor POS client subscribes, re-rendering the pending orders sidebar only on relevant events, with reconnect/backoff, per-store isolation, and JWT-authenticated handshake.
+Requirements for publishing the Blazor WASM POS to Azure Static Web Apps from CI: the build, the generated production configuration, the SPA navigation fallback, and the HTTPS smoke verification of the published storefront.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/orders-signalr-server-push/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`orders-signalr-server-push` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The CI deploy job publishes the Blazor WASM POS build to the Azure Static Web Apps production environment after the API is deployed and verified, and only on pushes to `master` (never on pull requests). The served `appsettings.Production.json` is generated at deploy time with the deployed API FQDN as `ApiBaseUrl`; no production API URL is committed. The SWA serves the SPA root for unknown client-side routes, and the job verifies the result over HTTPS before reporting success: storefront root, a WASM framework asset, the `/login` deep link, and the served config's `ApiBaseUrl`. The deployment token is fetched at runtime from the SWA resource under the job's OIDC identity and is never stored in the repository or as a GitHub secret.
 
 ## Acceptance criteria
 
-### Requirement: Order changes pushed over SignalR
+### Requirement: WASM POS published to Static Web Apps
 
-The system SHALL push order change notifications to connected POS clients over a SignalR hub at `/hubs/orders`. Clients MUST receive a push notification whenever an order is created or changes state, without issuing periodic polling requests.
+The production deploy SHALL publish the Blazor WASM POS to the Azure Static Web Apps production (default) environment, targeting the main hostname of the SWA resource.
 
-#### Scenario: Order created
+#### Scenario: Publish runs after API deployment
 
-- **WHEN** a new order is created through the storefront checkout
-- **THEN** the hub emits an order-changed event to the affected store's clients
+- **GIVEN** the deploy job has deployed and verified the API
+- **WHEN** the workflow publishes the WASM build
+- **THEN** the publish targets the SWA production environment (`--env production`)
+- **AND** the site is reachable on the main SWA hostname
 
-#### Scenario: Order state changes
+#### Scenario: No publish on pull requests
 
-- **WHEN** an order changes state (paid, fulfilled, or cancelled) through the POS
-- **THEN** the hub emits an order-changed event to the affected store's clients
+- **GIVEN** a pull request to `master`
+- **WHEN** the workflow runs
+- **THEN** no SWA publish is executed
 
-#### Scenario: Order paid via webhook
+### Requirement: Production configuration generated at deploy time
 
-- **WHEN** an order is marked paid asynchronously by the payment webhook processor
-- **THEN** the hub emits an order-changed event to the affected store's clients
+The WASM production configuration SHALL be generated from deploy-time values: the served `appsettings.Production.json` SHALL carry the API base URL of the just-deployed container app, and no production API URL SHALL be hardcoded in the repository.
 
-### Requirement: Order-changed event carries identity
+#### Scenario: Served config matches the deployed API
 
-The hub SHALL emit each order-changed event with the order identifier and its new status. The event MUST NOT carry the full order state, and the server MUST NOT assume which order statuses or fulfillment methods a given client displays.
+- **GIVEN** the deploy job resolved the deployed API FQDN
+- **WHEN** the WASM publish output is generated
+- **THEN** the served `appsettings.Production.json` contains `ApiBaseUrl` equal to the deployed API FQDN
 
-#### Scenario: Event contains order id and status
+#### Scenario: No hardcoded production URL in the repository
 
-- **WHEN** an order-changed event is emitted
-- **THEN** the event includes the order id and the resulting status
+- **GIVEN** the repository state
+- **WHEN** searching for production API URLs in committed files
+- **THEN** the committed `appsettings.Production.json` contains no production API URL
 
-### Requirement: Per-store event isolation
+### Requirement: SPA navigation fallback
 
-The hub SHALL deliver order-changed events only to clients belonging to the same store as the changed order. A client MUST NOT receive events for orders of other stores.
+The SWA deployment SHALL serve the SPA root (`/index.html`) for unknown client-side routes so that direct navigation and refreshes resolve.
 
-#### Scenario: Event scoped to the changed order's store
+#### Scenario: Deep link resolves
 
-- **WHEN** an order in store A changes state
-- **THEN** only clients whose session identifies store A receive the event, and clients of other stores do not
+- **GIVEN** a client-side route of the SPA (e.g. `/login`, `/pos`)
+- **WHEN** the route is requested over HTTPS
+- **THEN** the request is served by the SPA root
 
-### Requirement: JWT-authenticated hub handshake
+### Requirement: HTTPS smoke verification of the published storefront
 
-The hub SHALL require an authenticated connection using the same JWT access token used by the rest of the API. Connections without a valid token MUST be rejected.
+The deploy job SHALL verify the published storefront over HTTPS before reporting success: the storefront root, the WASM framework assets, and the served production configuration.
 
-#### Scenario: Connection with valid token
+#### Scenario: Storefront root and assets served
 
-- **WHEN** a client connects to the hub presenting a valid access token
-- **THEN** the connection is established and the client joins its store's group
+- **GIVEN** the publish to SWA completed
+- **WHEN** the storefront root and a WASM framework asset are requested over HTTPS
+- **THEN** both respond with HTTP 200
 
-#### Scenario: Connection without valid token
+#### Scenario: Served config asserted
 
-- **WHEN** a client attempts to connect without a valid access token
-- **THEN** the connection is rejected
+- **GIVEN** the publish to SWA completed
+- **WHEN** `appsettings.Production.json` is requested from the storefront
+- **THEN** its `ApiBaseUrl` equals the deployed API FQDN
 
-### Requirement: Events emitted only after successful mutation
+#### Scenario: Smoke verification fails the deploy
 
-The hub SHALL emit an order-changed event only when the underlying order mutation was persisted successfully. A mutation that fails or rolls back MUST NOT emit an event.
+- **WHEN** any smoke check fails (storefront root, WASM asset, `/login` deep link, or served config mismatch)
+- **THEN** the deploy job SHALL fail instead of reporting success
 
-#### Scenario: Mutation succeeds
+### Requirement: Deployment token obtained from the resource
 
-- **WHEN** an order mutation commits successfully
-- **THEN** the hub emits the corresponding order-changed event
+The SWA deployment token SHALL be obtained at runtime from the SWA resource under the deploy job's OIDC identity; no deployment token SHALL be stored in the repository or as a GitHub secret.
 
-#### Scenario: Mutation fails
+#### Scenario: Token fetched at runtime
 
-- **WHEN** an order mutation fails and is rolled back
-- **THEN** no order-changed event is emitted for that mutation
-
-### Requirement: Client pushes update the sidebar without polling
-
-The POS client SHALL subscribe to the order hub and SHALL update the pending orders sidebar only when a relevant order-changed event arrives or a manual refresh is requested. The client MUST NOT issue periodic background requests while idle.
-
-#### Scenario: No idle requests
-
-- **WHEN** the sidebar is shown and no order changes occur
-- **THEN** the client issues no pending-orders requests
-
-#### Scenario: Relevant event triggers update
-
-- **WHEN** an order-changed event arrives that can affect the displayed pending orders
-- **THEN** the sidebar refreshes its list and re-renders
-
-#### Scenario: Manual refresh still works
-
-- **WHEN** the user triggers a manual refresh (e.g. after a pay/fulfill/cancel action)
-- **THEN** the sidebar refreshes its list immediately
-
-### Requirement: Reconnect with backoff and recovery
-
-The client SHALL automatically reconnect to the hub when the connection is lost, applying backoff between attempts, and SHALL refresh the pending orders list after reconnecting to recover events missed while disconnected.
-
-#### Scenario: Reconnect after interruption
-
-- **WHEN** the hub connection is interrupted and the client reconnects
-- **THEN** the client refreshes its pending orders list to recover any missed events
-
-#### Scenario: Backoff between reconnect attempts
-
-- **WHEN** the connection cannot be re-established immediately
-- **THEN** the client waits with increasing delay between attempts, up to a bounded maximum
-
-### Requirement: Push stops when unauthenticated
-
-The client's hub subscription SHALL observe the authentication state and MUST disconnect when there is no active session, with no further events or requests until the user logs in again.
-
-#### Scenario: Logout stops the subscription
-
-- **WHEN** an authenticated user logs out
-- **THEN** the client disconnects from the hub and receives no further events
-
-#### Scenario: Login restarts the subscription
-
-- **WHEN** a user logs in again after being logged out
-- **THEN** the client connects to the hub, joins its store's group, and resumes receiving events
+- **WHEN** the publish step runs
+- **THEN** the deployment token comes from `az staticwebapp secrets list`
+- **AND** no deployment token exists in the repository or workflow configuration
 
 ### Verification checklist
 
-- [ ] Order changes pushed over SignalR — scenarios below stay green
-- [ ] Order-changed event carries identity — scenarios below stay green
-- [ ] Per-store event isolation — scenarios below stay green
-- [ ] JWT-authenticated hub handshake — scenarios below stay green
-- [ ] Events emitted only after successful mutation — scenarios below stay green
-- [ ] Client pushes update the sidebar without polling — scenarios below stay green
-- [ ] Reconnect with backoff and recovery — scenarios below stay green
-- [ ] Push stops when unauthenticated — scenarios below stay green
+- [ ] WASM POS published to Static Web Apps — scenarios below stay green
+- [ ] Production configuration generated at deploy time — scenarios below stay green
+- [ ] SPA navigation fallback — scenarios below stay green
+- [ ] HTTPS smoke verification of the published storefront — scenarios below stay green
+- [ ] Deployment token obtained from the resource — scenarios below stay green
 

@@ -13,13 +13,9 @@ created: 2026-09-16
 
 Requirements for publishing the Blazor WASM POS to Azure Static Web Apps from CI: the build, the generated production configuration, the SPA navigation fallback, and the HTTPS smoke verification of the published storefront.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/swa-pos-publish/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`swa-pos-publish` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The CI deploy job publishes the Blazor WASM POS build to the Azure Static Web Apps production environment after the API is deployed and verified, and only on pushes to `master` (never on pull requests). The served `appsettings.Production.json` is generated at deploy time with the deployed API FQDN as `ApiBaseUrl`; no production API URL is committed. The SWA serves the SPA root for unknown client-side routes, and the job verifies the result over HTTPS before reporting success: storefront root, a WASM framework asset, the `/login` deep link, and the served config's `ApiBaseUrl`. The deployment token is fetched at runtime from the SWA resource under the job's OIDC identity and is never stored in the repository or as a GitHub secret.
 
 ## Acceptance criteria
 
@@ -81,6 +77,11 @@ The deploy job SHALL verify the published storefront over HTTPS before reporting
 - **GIVEN** the publish to SWA completed
 - **WHEN** `appsettings.Production.json` is requested from the storefront
 - **THEN** its `ApiBaseUrl` equals the deployed API FQDN
+
+#### Scenario: Smoke verification fails the deploy
+
+- **WHEN** any smoke check fails (storefront root, WASM asset, `/login` deep link, or served config mismatch)
+- **THEN** the deploy job SHALL fail instead of reporting success
 
 ### Requirement: Deployment token obtained from the resource
 
