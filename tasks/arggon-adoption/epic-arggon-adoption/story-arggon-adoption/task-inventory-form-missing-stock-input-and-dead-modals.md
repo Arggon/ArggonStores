@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W09 (PR #97). `spec-inventory-table-mobile-058` documenta gaps verificados: `ProductFormModal` no tiene input de Stock ni botón Eliminar; `InventoryDescriptionModal` e `InventoryDeleteConfirmation` son caminos muertos (inalcanzables). Decidir producto: completar el form/modales o retirarlos, y alinear la spec.
