@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# shift-header-badge Specification
+Give the cashier a persistent, always-visible shift status anchor in the POS header bar, on every viewport, with the shift actions (pay in, pay out, close shift) one tap away. This spec owns the badge and its popover; the responsive sidebar variant is owned by `pos-shift-modals-079`, and the shift lifecycle the actions trigger is owned by `cash-management-026`.
 
-TBD
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/shift-header-badge/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`shift-header-badge` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The POS header always shows a tappable shift badge: with an open shift it shows a stable indicator and the expected balance; with no shift open it renders in a no-shift state whose popover offers the open-shift action. Tapping the badge with an open shift opens a popover with Pay In, Pay Out, and Close Shift, which closes on outside click or when an action opens the corresponding modal or screen. The badge reflects the current shift state in real time, updating after sales, cash movements, shift open, and shift close.
 
 ## Acceptance criteria
 
@@ -28,8 +22,10 @@ The POS header SHALL display a shift status indicator visible on all viewports.
 
 #### Scenario: No shift is open
 - **WHEN** the cashier has no open shift
-- **THEN** the header SHALL display a badge with a pulsing indicator and text indicating no shift is open
-- **THEN** the badge SHALL be tappable to trigger the open shift flow
+- **THEN** the header SHALL still render the badge tappable
+- **THEN** tapping it SHALL open a popover stating no shift is open with an "Abrir Turno" action that triggers the open shift flow
+
+*Note:* an earlier revision specified a pulsing indicator and no-shift text on the badge itself; the shipped implementation renders the badge button without visible content in this state and surfaces the no-shift messaging in the popover. The requirement above records the real behavior; closing that visual gap is tracked separately.
 
 #### Scenario: Shift is open
 - **WHEN** the cashier has an open shift
@@ -77,6 +73,10 @@ The badge SHALL display real-time shift data from the current shift state.
 #### Scenario: Badge updates when shift closes
 - **WHEN** a shift is closed
 - **THEN** the badge SHALL transition from the "shift open" state to the "no shift" state
+
+#### Scenario: Shift state cannot be loaded
+- **WHEN** the current shift query fails while the badge loads its state
+- **THEN** the badge SHALL fall back to the no-shift state instead of crashing or blocking the header
 
 ### Verification checklist
 

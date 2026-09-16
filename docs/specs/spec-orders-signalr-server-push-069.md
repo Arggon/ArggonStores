@@ -13,13 +13,11 @@ created: 2026-09-16
 
 Define how the POS application receives order changes via server push over SignalR instead of polling. A hub at `/hubs/orders` pushes an `OrderChanged` event when an order is created or changes state (including the async payment-webhook path); the Blazor POS client subscribes, re-rendering the pending orders sidebar only on relevant events, with reconnect/backoff, per-store isolation, and JWT-authenticated handshake.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/orders-signalr-server-push/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`orders-signalr-server-push` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+A JWT-authenticated SignalR hub at `/hubs/orders` (roles Manager and Cashier) pushes an `OrderChanged` event carrying only the order id and new status to the store group of the changed order, whenever an order is created or changes state through the POS, the storefront checkout, or the async payment webhook. Events are emitted only after the underlying mutation persists, and the server never assumes which orders a client displays. The POS client holds no idle polling: it refreshes the pending-orders snapshot on a relevant event, on reconnection, on manual refresh, and on auth changes, and disconnects when the session ends. Reconnection uses exponential backoff capped at 30 seconds, and a failed refresh keeps the last snapshot and retries on the next trigger.
+
+*Note:* the periodic pending-orders polling contract this capability replaced is owned by `pos-pending-orders-polling-077`; where the two overlap, this spec owns the push behavior.
 
 ## Acceptance criteria
 
@@ -88,6 +86,11 @@ The hub SHALL emit an order-changed event only when the underlying order mutatio
 - **WHEN** an order mutation fails and is rolled back
 - **THEN** no order-changed event is emitted for that mutation
 
+#### Scenario: Order without a store
+
+- **WHEN** an order-change notification is published for an order that has no store
+- **THEN** no event is sent to any client
+
 ### Requirement: Client pushes update the sidebar without polling
 
 The POS client SHALL subscribe to the order hub and SHALL update the pending orders sidebar only when a relevant order-changed event arrives or a manual refresh is requested. The client MUST NOT issue periodic background requests while idle.
@@ -101,6 +104,21 @@ The POS client SHALL subscribe to the order hub and SHALL update the pending ord
 
 - **WHEN** an order-changed event arrives that can affect the displayed pending orders
 - **THEN** the sidebar refreshes its list and re-renders
+
+#### Scenario: Refresh fails
+
+- **WHEN** the pending-orders refresh request fails (for example a transient network error)
+- **THEN** the client keeps the last known snapshot and no error surfaces in the sidebar
+
+#### Scenario: Refresh fails with an expired session
+
+- **WHEN** the pending-orders refresh fails with HTTP 401
+- **THEN** the client stops the hub connection until a new session starts
+
+#### Scenario: Hub connection cannot be established
+
+- **WHEN** connecting to the hub fails at startup
+- **THEN** the failure is treated as recoverable and the connection is retried on the next subscriber or auth event, without polling in the meantime
 
 #### Scenario: Manual refresh still works
 

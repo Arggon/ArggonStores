@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-refactor-specs-w08-pos-shifts-cash
 title: "Refactor specs w08: pos shifts cash"
+assignee: Arggon
+branch: feat/task-refactor-specs-w08-pos-shifts-cash
 parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T18:52:43.670Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w08-pos-shifts-cash
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-refactor-specs-w08-pos-shifts-cash.md
@@ -23,7 +27,7 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] All 10 w08 pos-shifts-cash specs refactored to ADR-0001 contract (Purpose without placeholders, Synopsis replacing Design boilerplate, verified error paths, gates green).
 
 ## Notes
 

@@ -11,13 +11,9 @@ created: 2026-09-16
 
 Define stock-aware quantity entry in the POS: the unit-product modal and cart-line editing are both limited to the available stock, with inline validation and out-of-stock blocking.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/pos-stock-validation/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`pos-stock-validation` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Stock-aware quantity entry in the POS: the unit-product modal, weight-entry modal, and cart-line editing all cap quantities at the available stock, computed from the product's store stock minus what is already in the cart, and never negative. Modals show the available stock, display an inline error when the entered quantity exceeds it, disable adding when out of stock, and the quantity input selects its value on focus so typing replaces rather than appends. Each cart line records the product's stock snapshot at add time and cart-line editing (steppers, manual input, merges) clamps to that snapshot; weight lines follow the same rules in 0.5 kg steps without flooring. Out-of-stock products are blocked from selection in search results, and all stock-aware guards reflect stock mutations completed in other tabs of the same browser. This spec owns only the client-side limits; if a sale is still submitted beyond stock, the authoritative server-side rejection is owned by `pos-stock-atomic-deduction-080`.
 
 ## Acceptance criteria
 
