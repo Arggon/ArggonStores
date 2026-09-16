@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: review de PR #123 (task-issue-64). La remoción en consumo cubre tokens de órdenes cuyo retorno se visita; los tokens de órdenes nunca confirmadas (pago abandonado en Pending) persisten indefinidamente. Propuesta: envelope {token, createdAt} en localStorage + sweep al boot del storefront o en HandleOrderCreated (requiere nuevo interop de enumeración en wwwroot/js/storage.js y manejar el formato plano legacy).
