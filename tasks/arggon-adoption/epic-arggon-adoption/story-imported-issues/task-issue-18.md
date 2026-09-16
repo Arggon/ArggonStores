@@ -48,3 +48,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-16 @Arggon
 Evidencia de la ola W10 del refactor de specs (PR #98, task-refactor-specs-w10-blazor-ui): `spec-ui-attribute-splat-hardening-131` quedó scoped a los componentes realmente endurecidos (`Button`, `PagerNav`, con throw en DEBUG / warn+drop en release). `Input.razor`, `LoadingSpinner.razor` y `QuantityStepper.razor` siguen splatteando `AdditionalAttributes` sin filtro — exactamente el scope de este issue; la spec documenta el gap.
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #114: SplatGuard compartido (drop de on* y class con merge case-insensitive; DEBUG lanza, release loguea scrubbed), aplicado a Input/LoadingSpinner/QuantityStepper y refactor de Button sobre el mismo helper (DRY). CheckoutPaymentModal migrado off el único on* splat vivo. 867/867 Debug / 863 Release. Follow-ups anotados: onfocus inline en InventoryStockModal/InventoryPriceModal (fuera de alcance) y falta de CI leg Release.
