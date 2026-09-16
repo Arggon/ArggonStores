@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-refactor-specs-w11-tests-quality
 title: "Refactor specs w11: tests quality"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T19:15:58.285Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w11-tests-quality
 ---
 <!--
