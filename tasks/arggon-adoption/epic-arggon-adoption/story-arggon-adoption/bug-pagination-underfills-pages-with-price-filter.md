@@ -36,3 +36,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-bug-pagination-underfills-p
 
 ### 2026-09-16 @Arggon
 Origen: ola W03 (task-refactor-specs-w03-api-data-contracts, PR #92). En `StorefrontProductService` el filtro de productos sin precio se aplica DESPUÉS del paging (el filtro por precio en el repo solo aplica cuando hay storeId scoping): páginas pueden venir sub-cargadas y `TotalCount` sobrepasa. `spec-storefront-catalog-pagination-119`/`spec-server-side-pagination-096` documentan el contrato esperado. Empujar el filtro de precio al query de repo antes de paginar.
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #122: dos capas del bug — repo sin filtro en la ruta unscoped + filtro in-memory DESPUÉS de paginar en el servicio (con resolver devolviendo 0 en unscoped vaciaba páginas manteniendo TotalCount). Filtro priceable ahora en el query antes de count y Skip/Take en AMBAS rutas; servicio pasa through. Red→verde con tests de page-fullness y TotalCount. 1003/1003. Follow-up anotado: semántica del resolver para marketplace unscoped (Price 0 / fila arbitraria) si ese path llega a exponerse.
