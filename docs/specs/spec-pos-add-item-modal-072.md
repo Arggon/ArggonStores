@@ -9,17 +9,32 @@ created: 2026-09-16
 
 ## Purpose
 
-# pos-add-item-modal Specification
+Mobile-optimized POS add-to-cart modal that fits within the viewport, provides a
+compact header card, and consistent structure across product unit types. The modal is
+the single gate between a product selection (click or barcode scan per
+`barcode-scanning-010`) and a cart line: it owns quantity semantics per unit type
+(decimal kilograms vs integer units) and the in-cart stock gating shown to the
+cashier. Server-side stock deduction at sale time is owned by `pos-stock-atomic-deduction-080`.
 
-Mobile-optimized POS add-to-cart modal that fits within viewport, provides compact header card, and consistent structure across product unit types.
+*Migrated verbatim from `openspec/specs/pos-add-item-modal/spec.md` during the OpenSpec →
+ArggonManager governance migration (2026-09-16); synopsis, error paths, and mobile-header
+wording rewritten per ADR-0001 (task-refactor-specs-w07-pos-core).*
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/pos-add-item-modal/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`pos-add-item-modal` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Both add-to-cart modals (weight and unit) share one structural template
+(`PosAddItemModalLayout`) so layout, typography, stepper, stock badge, and action row
+are identical; only the quantity input semantics differ. On viewports below the md
+breakpoint (768px) the modal renders a compact header with a fixed 256×128 px image
+block and the product identity, and the whole modal is scrollable internally
+(`max-h-[90dvh]`, `overflow-y-auto`) so no content is clipped by the viewport. The
+action row always exposes an outlined "Cancelar" control beside the primary
+"Agregar al Carrito" button; cancelling closes the modal without mutating the cart.
+The unit modal computes in-cart quantity from cart lines whose unit type matches the
+product's unit type only, disabling Add to Cart when the matching lines already
+exhaust available stock. A confirmed add is capped by the product's stock: a weight
+entry above stock is clamped down to stock, and a unit quantity merges into an
+existing matching line up to the stock cap.
 
 ## Acceptance criteria
 
@@ -38,21 +53,21 @@ When a cashier opens the POS add-to-cart modal (weight or unit product) on a mob
 
 #### Scenario: Modal content never exceeds the screen height
 - **WHEN** either add-to-cart modal is open on any viewport size
-- **THEN** the modal content is contained within the visible screen area, with internal scrolling as the only overflow mechanism
+- **THEN** the modal is capped at 90% of the dynamic viewport height (`max-h-[90dvh]`) and the only overflow mechanism is scrolling inside the modal
 
 ### Requirement: Compact header card on mobile
-On viewports below the md breakpoint, the add-to-cart modals SHALL present the product identity in a compact horizontal header — small product thumbnail beside category, name, SKU, and unit price — instead of a full-width square image block.
+On viewports below the md breakpoint, the add-to-cart modals SHALL present the product identity in a compact header — a fixed 256×128 px image block above the category, name, SKU, and unit price — instead of a full-width square image block. On viewports at or above the md breakpoint the two-column layout (large square image beside details) SHALL be preserved.
 
 #### Scenario: Product header layout on mobile
 - **WHEN** either add-to-cart modal opens on a mobile viewport
-- **THEN** the product image renders as a small thumbnail (not exceeding roughly one quarter of the viewport width) arranged horizontally with the product name, category, SKU, and price
+- **THEN** the product image renders as a fixed 256×128 px (Tailwind `w-64 h-32`) rounded block, centered above the product name, category, SKU, and price, and the large square image column is not rendered
 
 #### Scenario: Desktop layout unchanged
 - **WHEN** either add-to-cart modal opens on a viewport at or above the md breakpoint
 - **THEN** the existing two-column layout (large image beside details) is preserved
 
 ### Requirement: Cancel is a first-class action beside Add to Cart
-Both add-to-cart modals SHALL render an outlined "Cancelar" button in the same action row as the primary "Agregar al Carrito" button, positioned so it remains visible without scrolling on mobile viewports.
+Both add-to-cart modals SHALL render an outlined "Cancelar" button in the same action area as the primary "Agregar al Carrito" button, positioned so it remains visible without scrolling on mobile viewports.
 
 #### Scenario: Tapping Cancel closes the modal without adding to cart
 - **GIVEN** the cashier has entered a valid weight or quantity
@@ -61,7 +76,7 @@ Both add-to-cart modals SHALL render an outlined "Cancelar" button in the same a
 
 #### Scenario: Action row visibility on mobile
 - **WHEN** either add-to-cart modal opens on a mobile viewport
-- **THEN** "Cancelar" and "Agregar al Carrito" appear side by side in one row, both fully visible
+- **THEN** "Cancelar" and "Agregar al Carrito" are both fully visible without scrolling the page
 
 ### Requirement: Consistent structure across product unit types
 The weight and unit add-to-cart modals SHALL share a single structural template so that layout, spacing, typography scale, stepper presentation, error-badge styling, and action-row behavior are identical between them; only the quantity input semantics differ (decimal kilograms vs integer units).
@@ -72,7 +87,7 @@ The weight and unit add-to-cart modals SHALL share a single structural template 
 
 #### Scenario: Variant-specific input preserved
 - **WHEN** the weight modal is used for a weighable product
-- **THEN** the stepper accepts decimal kilograms in 0.1 steps as defined by the weight-entry-input capability
+- **THEN** the stepper accepts decimal kilograms in 0.1 steps
 - **AND** when the unit modal is used for a unit product, the stepper accepts whole units only
 
 #### Scenario: Stock badge styling consistent
@@ -90,6 +105,21 @@ The POS unit-product modal SHALL compute the in-cart reserved quantity from cart
 - **WHEN** the cart contains unit lines for the product totaling the full available stock
 - **THEN** the modal disables the Add to Cart action with an out-of-stock indication
 
+### Requirement: Confirmed adds are clamped to stock
+When the cashier confirms an add, the cart mutation SHALL cap the line at the product's available stock instead of overshooting it: a weight entry is clamped to the stock cap and a unit quantity merges into any existing matching unit line up to the stock cap. When the requested quantity exceeds the cap, the line is set to the cap and no error is raised to the cashier.
+
+#### Scenario: Weight entry above stock is clamped
+- **WHEN** the cashier confirms 5.0 kg for a product with 3.0 kg in stock
+- **THEN** the cart line records 3.0 kg
+
+#### Scenario: Unit add merges up to the stock cap
+- **WHEN** the cart already holds 8 units of a product with 10 units of stock and the cashier adds 5 more
+- **THEN** the existing line is updated to 10 units (the cap), not 13
+
+#### Scenario: Add failure is not swallowed silently
+- **WHEN** the `AddItem` cart mutation throws (for example a persistence failure)
+- **THEN** the exception is re-dispatched to the page-level error path (`DispatchExceptionAsync`) and the modal is not closed; see `pos-error-boundary-074` for the error surfaces
+
 ### Verification checklist
 
 - [ ] Mobile add-to-cart modal fits within the viewport — scenarios below stay green
@@ -97,4 +127,4 @@ The POS unit-product modal SHALL compute the in-cart reserved quantity from cart
 - [ ] Cancel is a first-class action beside Add to Cart — scenarios below stay green
 - [ ] Consistent structure across product unit types — scenarios below stay green
 - [ ] In-cart stock gating counts only matching unit-type lines — scenarios below stay green
-
+- [ ] Confirmed adds are clamped to stock — scenarios below stay green

@@ -9,17 +9,30 @@ created: 2026-09-16
 
 ## Purpose
 
-# pos-mercadopago-availability Specification
+Controls whether MercadoPago POS payments are available per store based on that
+store's configured MercadoPago credentials, and defines the API, webhook,
+health-check, and frontend behavior when the provider is disabled for a store.
+Invariant: a missing-credentials store is operationally identical to a
+deliberately-disabled store — cash POS keeps working and nothing MercadoPago-shaped
+charges, creates preferences, or mutates orders. Store scoping of the credentials
+themselves follows `store-isolation-109`.
 
-Controls whether MercadoPago POS payments are available per store based on that store's configured MercadoPago credentials, and defines the API, webhook, health-check, and frontend behavior when the provider is disabled for a store.
+*Migrated verbatim from `openspec/specs/pos-mercadopago-availability/spec.md` during the
+OpenSpec → ArggonManager governance migration (2026-09-16); synopsis and error paths
+rewritten per ADR-0001 (task-refactor-specs-w07-pos-core).*
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/pos-mercadopago-availability/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`pos-mercadopago-availability` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+A store's MercadoPago integration is enabled exactly when that store has configured
+MercadoPago credentials; there is no global toggle. When disabled, the API still boots
+and serves the store, the readiness health check does not report the provider as
+unhealthy for that reason, and card-payment, payment-preference, and webhook endpoints
+answer `503 Service Unavailable` without touching any order payment status. The
+configuration endpoint always answers `200` and reports `enabled` true or false with
+the store's own public key when enabled, so the frontend can react. The POS frontend
+asks for this configuration before showing the payment-method step and fails closed:
+when the store is disabled or the configuration request fails, the Tarjeta option is
+not offered and the MercadoPago SDK is not loaded.
 
 ## Acceptance criteria
 
@@ -98,7 +111,7 @@ When a store has no MercadoPago credentials, the API readiness health check SHAL
 
 ### Requirement: POS UI hides card payment when the store is disabled
 
-When the API reports the store as disabled, that store's POS checkout SHALL NOT offer "Tarjeta (MercadoPago)" as a payment method and SHALL NOT load the MercadoPago SDK.
+When the API reports the store as disabled, that store's POS checkout SHALL NOT offer "Tarjeta (MercadoPago)" as a payment method and SHALL NOT load the MercadoPago SDK. The availability check is performed by the card payment component (`CheckoutCardPayment.CheckAvailabilityAsync`) before the payment-method step is shown.
 
 #### Scenario: Card option hidden when the store is disabled
 
@@ -110,6 +123,11 @@ When the API reports the store as disabled, that store's POS checkout SHALL NOT 
 - **WHEN** the store is disabled
 - **THEN** the frontend does not load or mount the MercadoPago Payments SDK
 
+#### Scenario: Availability check failure fails closed
+
+- **WHEN** the MercadoPago configuration request throws (network/API failure)
+- **THEN** the card option is disabled (logged as a warning), the cashier sees only Efectivo, and no exception reaches the visitor
+
 ### Verification checklist
 
 - [ ] MercadoPago availability determined by per-store credentials — scenarios below stay green
@@ -118,4 +136,3 @@ When the API reports the store as disabled, that store's POS checkout SHALL NOT 
 - [ ] Webhook notifications rejected when the owning store is disabled — scenarios below stay green
 - [ ] Health check reflects per-store disabled state — scenarios below stay green
 - [ ] POS UI hides card payment when the store is disabled — scenarios below stay green
-

@@ -9,17 +9,31 @@ created: 2026-09-16
 
 ## Purpose
 
-# pos-checkout-payment
+Define the guided POS checkout payment flow: a single modal that walks the cashier
+through payment-method selection and, for cash, a currency-prefixed money input with
+live change calculation, autofocus, and Enter-to-confirm before the sale is submitted.
+The modal owns the cashier-facing UX of paying; sale creation, receipt numbering, and
+stock deduction are owned server-side by `checkout-facade-030` and
+`pos-stock-atomic-deduction-080`, and card availability per store by
+`pos-mercadopago-availability-075`.
 
-Defines the guided POS checkout payment flow: a single modal that walks the cashier through payment-method selection and, for cash, a currency-prefixed money input with live change calculation, autofocus, and Enter-to-confirm before the sale is submitted.
+*Migrated verbatim from `openspec/specs/pos-checkout-payment/spec.md` during the OpenSpec →
+ArggonManager governance migration (2026-09-16); synopsis and error paths rewritten
+per ADR-0001 (task-refactor-specs-w07-pos-core).*
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/pos-checkout-payment/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`pos-checkout-payment` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The "Pagar" action opens a payment modal at the method-selection step; when the cart
+is empty the action is disabled and nothing opens, and Escape always closes the modal
+back to the cart state. The modal offers Efectivo (cash) always and
+Tarjeta (MercadoPago card) only when the availability check succeeds (per
+`pos-mercadopago-availability-075`). Selecting Efectivo advances to a cash step with
+a "$"-prefixed decimal input, autofocused, showing received amount and change live
+("Insuficiente" in error styling when the received amount is below the total);
+Enter or the "Completar Venta" button confirm only when received ≥ total. The
+selected method is recorded on the created sale (Cash or Card), and the card flow is
+rendered by a dedicated child component (`CheckoutCardPayment`) that reports success
+or failure to the checkout page via callbacks.
 
 ## Acceptance criteria
 
@@ -41,7 +55,7 @@ The POS checkout SHALL present payment as a guided, multi-step flow contained wi
 
 ### Requirement: Payment method selection
 
-The modal SHALL offer Efectivo (cash) and Tarjeta (MercadoPago card) as payment methods. Tarjeta SHALL only be offered when the MercadoPago provider is enabled. Selecting Tarjeta SHALL render the existing MercadoPago payment flow unchanged. Selecting Efectivo SHALL advance to the cash step. The method the cashier selects SHALL be recorded on the created sale: Efectivo records Cash, and a completed Tarjeta charge records Card.
+The modal SHALL offer Efectivo (cash) and Tarjeta (MercadoPago card) as payment methods. Tarjeta SHALL only be offered when the MercadoPago availability check succeeds per `pos-mercadopago-availability-075`. Selecting Tarjeta SHALL render the existing MercadoPago payment flow unchanged. Selecting Efectivo SHALL advance to the cash step. The method the cashier selects SHALL be recorded on the created sale: Efectivo records Cash, and a completed Tarjeta charge records Card.
 
 #### Scenario: Selecting card
 - **WHEN** the MercadoPago provider is enabled and the cashier selects Tarjeta
@@ -51,8 +65,8 @@ The modal SHALL offer Efectivo (cash) and Tarjeta (MercadoPago card) as payment 
 - **WHEN** the cashier selects Efectivo
 - **THEN** the modal advances to the cash amount entry step
 
-#### Scenario: Card option hidden when MercadoPago disabled
-- **WHEN** the MercadoPago provider is disabled and the cashier opens the payment-method selection step
+#### Scenario: Card option hidden when MercadoPago disabled or unavailable
+- **WHEN** the MercadoPago provider is disabled, or the availability request fails
 - **THEN** only Efectivo (cash) is offered and Tarjeta (MercadoPago) is not presented
 
 #### Scenario: Selected card method is recorded on the sale
@@ -83,6 +97,10 @@ When Efectivo is selected, the modal SHALL show a money input field suitable for
 - **WHEN** the cashier types an amount greater than the total
 - **THEN** the modal shows both the received amount and the positive change due
 
+#### Scenario: Unparseable input is treated as zero
+- **WHEN** the cash input content does not parse as a decimal number
+- **THEN** the received amount is treated as 0, change shows "Insuficiente", and the confirmation action stays disabled
+
 ### Requirement: Currency prefix on cash input
 
 The cash amount input SHALL show a currency symbol ("$") to the left of its text area. The entered amount SHALL NOT be overlaid onto the prefix; the prefix SHALL remain visible and separate from the typed value.
@@ -101,7 +119,7 @@ When the Efectivo step is shown, the cash amount input SHALL receive keyboard fo
 
 ### Requirement: Enter confirms cash payment
 
-Pressing the Enter key while the cash amount input is focused SHALL confirm the cash sale when the received amount is greater than or equal to the total. When the amount is insufficient, Enter SHALL be ignored and no sale is submitted.
+Pressing the Enter key while the cash amount input is focused SHALL confirm the cash sale when the received amount is greater than or equal to the total. When the amount is insufficient or a submission is already in flight, Enter SHALL be ignored and no sale is submitted.
 
 #### Scenario: Enter confirms with sufficient amount
 - **WHEN** the cashier presses Enter and the amount is greater than or equal to the total
@@ -110,6 +128,10 @@ Pressing the Enter key while the cash amount input is focused SHALL confirm the 
 #### Scenario: Enter ignored when insufficient
 - **WHEN** the cashier presses Enter and the amount is below the total
 - **THEN** no sale is submitted and the insufficient indication remains
+
+#### Scenario: Enter ignored while a submission is in flight
+- **WHEN** the cashier presses Enter (or activates the confirm button) while a previous confirmation is still processing
+- **THEN** no second sale is submitted
 
 ### Requirement: Cash sale confirmation
 
@@ -121,11 +143,15 @@ The modal SHALL only allow confirming a cash sale when the received amount is gr
 
 #### Scenario: Confirmation blocked when insufficient
 - **WHEN** the cashier enters an amount below the total
-- **THEN** the change shows "Insuficiente" and "Completar Venta" remains disabled
+- **THEN** the change shows "Insuficiente" in error styling and "Completar Venta" remains disabled
 
 #### Scenario: Confirming completes the sale
 - **WHEN** the cashier confirms with a sufficient amount
 - **THEN** the sale is created, the modal closes, the cart clears, and the completed sale is shown
+
+#### Scenario: Cash sale submission fails
+- **WHEN** the sale creation fails (the facade reports `Success=false`, for example a stock or API error)
+- **THEN** the cart is NOT cleared (the cashier can retry from the same cart), the checkout shows the error-styled message "Error en venta: {reason}", and the payment modal closes
 
 ### Requirement: Cashier can cancel cash step
 
@@ -154,6 +180,10 @@ The checkout page SHALL render the card (MercadoPago) payment flow through a ded
 - **WHEN** inspecting the checkout code-behind
 - **THEN** MercadoPago submission and JS-resolution logic are not present in the page; they live in the card payment component or the facade
 
+#### Scenario: Card payment fails
+- **WHEN** the card charge fails (the facade reports failure or the submission throws)
+- **THEN** the MercadoPago brick's submit promise is resolved `false`, the checkout shows the error-styled message "Error en pago con tarjeta: {reason}", the card overlay closes, and the cart is unchanged for retry
+
 ### Verification checklist
 
 - [ ] Guided payment flow in a single modal — scenarios below stay green
@@ -166,4 +196,3 @@ The checkout page SHALL render the card (MercadoPago) payment flow through a ded
 - [ ] Cash sale confirmation — scenarios below stay green
 - [ ] Cashier can cancel cash step — scenarios below stay green
 - [ ] Card payment is rendered by a dedicated child component — scenarios below stay green
-
