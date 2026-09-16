@@ -5,6 +5,8 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Infrastructure.Repositories;
 
@@ -12,6 +14,7 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
 {
     private readonly PosDbContext _context;
     private readonly IDistributedCache _cache;
+    private readonly ILogger<StoreProductPriceResolver> _logger;
     private static readonly DistributedCacheEntryOptions CacheOptions = new()
     {
         AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(30)
@@ -24,17 +27,36 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1)
     };
 
-    public StoreProductPriceResolver(PosDbContext context, IDistributedCache cache)
+    public StoreProductPriceResolver(PosDbContext context, IDistributedCache cache, ILogger<StoreProductPriceResolver>? logger = null)
     {
         _context = context;
         _cache = cache;
+        _logger = logger ?? NullLogger<StoreProductPriceResolver>.Instance;
+    }
+
+    /// <summary>
+    /// Fail-open cache read (specs/catalog-caching-028): when the distributed cache
+    /// is unavailable, price resolution degrades to the database instead of failing
+    /// the request.
+    /// </summary>
+    private async Task<string?> TryGetStringAsync(string key, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _cache.GetStringAsync(key, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Distributed cache read failed for key {CacheKey}; degrading to database", key);
+            return null;
+        }
     }
 
     public async Task<decimal> GetPriceAsync(Guid productId, Guid? storeId, CancellationToken cancellationToken = default)
     {
         var cacheKey = $"cache:price:{productId}:{storeId?.ToString() ?? "default"}";
 
-        var cached = await _cache.GetStringAsync(cacheKey, cancellationToken);
+        var cached = await TryGetStringAsync(cacheKey, cancellationToken);
         if (cached is not null && decimal.TryParse(cached, out var cachedPrice))
             return cachedPrice;
 
@@ -60,9 +82,9 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         if (ids.Count == 0)
             return new Dictionary<Guid, decimal>();
 
-        var version = await _cache.GetStringAsync(VersionKeyPrefix + (storeId?.ToString() ?? "default"), cancellationToken) ?? "0";
+        var version = await TryGetStringAsync(VersionKeyPrefix + (storeId?.ToString() ?? "default"), cancellationToken) ?? "0";
         var cacheKey = BuildPricesCacheKey(ids, storeId, version);
-        var cached = await _cache.GetStringAsync(cacheKey, cancellationToken);
+        var cached = await TryGetStringAsync(cacheKey, cancellationToken);
         if (cached is not null)
         {
             var deserialized = JsonSerializer.Deserialize<Dictionary<Guid, decimal>>(cached);

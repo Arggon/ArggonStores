@@ -1,12 +1,16 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-cache-read-failures-fail-requests-instead-of-degrading
 title: Cache read failures fail requests instead of degrading
+assignee: Arggon
+branch: fix/bug-cache-read-failures-fail-requests-instead-of-degrading
 parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T19:58:59.334Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-cache-read-failures-fail-requests-instead-of-degrading
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/bug-cache-read-failures-fail-requests-instead-of-degrading.md
@@ -23,7 +27,15 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] Cache throw during product read (GetCatalogAsync/GetAllAsync) → request succeeds from DB, warning logged (ProductRepository.TryGetStringAsync fail-open)
+- [x] Cache throw during price reads (GetPriceAsync/GetPricesAsync, incl. version key) → DB price returned (StoreProductPriceResolver fail-open)
+- [x] Cache throw in StockVersionService.GetAsync → degrades to default version "0"
+- [x] Cache WRITE/invalidation paths left untouched (no silent swallowing beyond existing behavior)
+- [x] Healthy-cache behavior unchanged: TTLs untouched; hit-behavior tests prove stale cached values still served (GetCatalogAsync + GetPriceAsync hit tests)
+- [x] New degradation tests in tests/ArggonStores.Api.Tests (FailingDistributedCache double + CacheFailureDegradationTests + ProductRepositoryCatalogTests cases)
+- [x] spec-catalog-caching-028 scenario updated: "Cache read failure propagates" → "Cache read failure degrades to the database"
+- [x] dotnet build clean; full tests/ArggonStores.Api.Tests green: 972 passed, 0 failed
+
 
 ## Notes
 

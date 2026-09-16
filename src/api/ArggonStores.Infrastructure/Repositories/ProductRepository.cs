@@ -6,12 +6,15 @@ using ArggonStores.Infrastructure.Data;
 using ArggonStores.Application.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Infrastructure.Repositories;
 
 public class ProductRepository : Repository<Product>, IProductRepository
 {
     private readonly IDistributedCache _cache;
+    private readonly ILogger<ProductRepository> _logger;
     private static readonly DistributedCacheEntryOptions CacheOptions = new()
     {
         AbsoluteExpirationRelativeToNow = TimeSpan.FromSeconds(60)
@@ -23,9 +26,28 @@ public class ProductRepository : Repository<Product>, IProductRepository
     private const string CatalogCacheKey = "cache:products:catalog";
     private const string AllCacheKey = "cache:products:all";
 
-    public ProductRepository(PosDbContext context, IDistributedCache cache) : base(context)
+    public ProductRepository(PosDbContext context, IDistributedCache cache, ILogger<ProductRepository>? logger = null) : base(context)
     {
         _cache = cache;
+        _logger = logger ?? NullLogger<ProductRepository>.Instance;
+    }
+
+    /// <summary>
+    /// Fail-open cache read (specs/catalog-caching-028): when the distributed cache
+    /// is unavailable (connection failure, timeout, Redis outage) the read degrades
+    /// to the database source of truth instead of failing the request.
+    /// </summary>
+    private async Task<string?> TryGetStringAsync(string key, CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await _cache.GetStringAsync(key, cancellationToken);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            _logger.LogWarning(ex, "Distributed cache read failed for key {CacheKey}; degrading to database", key);
+            return null;
+        }
     }
 
     public async Task<List<Product>> GetTopSellingAsync(Guid storeId, int count = 9, CancellationToken cancellationToken = default)
@@ -98,7 +120,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
 
     public override async Task<List<Product>> GetAllAsync(CancellationToken cancellationToken = default)
     {
-        var cached = await _cache.GetStringAsync(AllCacheKey, cancellationToken);
+        var cached = await TryGetStringAsync(AllCacheKey, cancellationToken);
         if (cached is not null)
         {
             var products = JsonSerializer.Deserialize<List<Product>>(cached);
@@ -114,7 +136,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
 
     public async Task<List<Product>> GetCatalogAsync(CancellationToken cancellationToken = default)
     {
-        var cached = await _cache.GetStringAsync(CatalogCacheKey, cancellationToken);
+        var cached = await TryGetStringAsync(CatalogCacheKey, cancellationToken);
         if (cached is not null)
         {
             var products = JsonSerializer.Deserialize<List<Product>>(cached);
