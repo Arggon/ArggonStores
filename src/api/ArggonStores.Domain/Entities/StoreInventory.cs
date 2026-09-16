@@ -40,7 +40,7 @@ public class StoreInventory
 
         if (quantity > Stock)
         {
-            throw new DomainValidationException("Insufficient stock.");
+            throw new InsufficientStockException("Insufficient stock.");
         }
 
         Stock -= quantity;

@@ -27,7 +27,10 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-bug-webhook-transient-detec
 
 ## Acceptance
 
-- [ ] 
+- [x] `WebhookEventProcessor.IsTransient` classifies exclusively on exception types — the `ex.Message.Contains("Insufficient stock")` substring check is removed (spec-result-error-handling-092)
+- [x] Insufficient-stock failures carry a typed signal: `OrderService` and `StoreInventory` now throw `InsufficientStockException` (already used by `SaleService`); retry behavior unchanged (typed insufficient-stock → retryable, other `DomainValidationException` → permanent, infra exceptions → retryable)
+- [x] Regression tests: typed `InsufficientStockException` with non-matching (localized) message → retryable; plain `DomainValidationException` containing the old "Insufficient stock" copy → permanent (`WebhookEventProcessorUnitTests`)
+- [x] `dotnet build` green; full `tests/ArggonStores.Api.Tests` suite green (966 passed, 0 failed)
 
 ## Notes
 

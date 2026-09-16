@@ -159,23 +159,15 @@ public class WebhookEventProcessor : IWebhookEventProcessor
         }
     }
 
+    // Classification is type-based only (spec-result-error-handling-092): never
+    // inspect ex.Message, since rewording or localizing copy must not change behavior.
     private static bool IsTransient(Exception ex)
     {
-        if (ex is DomainValidationException validation)
-        {
-            return IsInsufficientStock(validation.Message);
-        }
-
         return ex is HttpRequestException
             or TimeoutException
             or System.Net.Sockets.SocketException
             or DbUpdateException
             or System.Data.Common.DbException
-            or DomainValidationException;
-    }
-
-    private static bool IsInsufficientStock(string message)
-    {
-        return message.Contains("Insufficient stock", StringComparison.OrdinalIgnoreCase);
+            or InsufficientStockException;
     }
 }

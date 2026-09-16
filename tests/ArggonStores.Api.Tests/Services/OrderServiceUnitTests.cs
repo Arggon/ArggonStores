@@ -255,7 +255,7 @@ public class OrderServiceUnitTests
             .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
-        await Assert.ThrowsAsync<DomainValidationException>(() =>
+        await Assert.ThrowsAsync<InsufficientStockException>(() =>
             service.UpdateOrderStatusAsync(order.Id, "Paid", null, StoreId));
 
         orderChangedPublisher.Verify(p => p.PublishAsync(It.IsAny<Guid?>(), It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
@@ -511,7 +511,7 @@ public class OrderServiceUnitTests
             .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 1m, 0, DateTime.UtcNow)]);
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+        var ex = await Assert.ThrowsAsync<InsufficientStockException>(() =>
             service.UpdateOrderStatusAsync(order.Id, "Paid", null, StoreId));
         Assert.Equal("Insufficient stock for product Milk.", ex.Message);
         Assert.Equal(EcommerceOrderStatus.PendingPayment, order.Status);
@@ -539,7 +539,7 @@ public class OrderServiceUnitTests
             .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, 2m, It.IsAny<CancellationToken>()))
             .ReturnsAsync(false);
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
+        var ex = await Assert.ThrowsAsync<InsufficientStockException>(() =>
             service.UpdateOrderStatusAsync(order.Id, "Paid", null, StoreId));
         Assert.Equal("Insufficient stock for product Milk.", ex.Message);
         saleService.Verify(r => r.CreateSaleFromOrderAsync(It.IsAny<EcommerceOrder>(), It.IsAny<string>()), Times.Never);

@@ -42,7 +42,7 @@ public class StoreInventoryBehaviorTests : IClassFixture<PostgreSqlDatabaseFixtu
     {
         var inventory = new StoreInventory(10m);
 
-        var ex = Assert.Throws<DomainValidationException>(() => inventory.DeductStock(11m));
+        var ex = Assert.Throws<InsufficientStockException>(() => inventory.DeductStock(11m));
 
         Assert.Equal("Insufficient stock.", ex.Message);
         Assert.Equal(10m, inventory.Stock);
