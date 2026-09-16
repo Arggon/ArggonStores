@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W04 (PR #91). Divergencia menor documentada en `spec-server-cart-unit-type-095`: el cliente entra peso en pasos de 0.1 (`CartItem.QuantityStepFor`) pero `CartService` acepta cualquier peso de ≤2 decimales (0.05, 1.75...). Decidir si el server debe validar el step o es tolerancia intencional; la spec registra el comportamiento implementado.
