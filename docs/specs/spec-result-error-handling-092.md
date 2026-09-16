@@ -9,22 +9,16 @@ created: 2026-09-16
 
 ## Purpose
 
-# result-error-handling Specification
+Errors that are part of normal operation (validation failures, not-found, concurrency conflicts, uniqueness violations) must not masquerade as exceptional control flow, and error classification must never depend on human-readable message text — rewording a message must never change system behavior. This spec owns the error-classification contract: expected failures travel as explicit result values (the `ErrorOr` result type: `ErrorType.Conflict`/`NotFound`/`Validation` plus optional machine-readable `Code` and `Metadata`), exceptions stay reserved for truly exceptional circumstances, and every consumer classifies via structured signals. Layer-specific mappings live with their owners: HTTP mapping in `controller-error-handling-038`, client-side branching in `api-client-error-handling-001`.
 
-Expected failures are communicated through explicit Result values instead of exceptions, error classification never depends on exception message text, and HTTP/UI mappings derive from structured error types.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/result-error-handling/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`result-error-handling` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Application-layer services with expected failure modes return explicit error results instead of throwing, and the result type forces callers to distinguish success from failure before accessing the value. No code under `src/` classifies errors by inspecting `ex.Message`, response body text, or any human-readable string: HTTP mapping uses the result's structured error type (`Conflict` → 409, `NotFound` → 404, `Validation` → 400), client-side branching uses the status code on `ApiException`, and unique-violation detection uses the PostgreSQL SQLSTATE constant. Cart upsert concurrency conflicts surface as HTTP 409 derived from a structured Conflict result, and a coded `insufficient-stock` validation error carries `productId`/`availableQuantity`/`requestedQuantity` metadata through to the ProblemDetails extensions.
 
 ## Acceptance criteria
 
 ### Requirement: Expected failures SHALL be returned as Result values
-Application-layer services with expected failure modes (validation errors, not-found, concurrency conflicts, uniqueness violations) SHALL communicate failures by returning an explicit error result instead of throwing domain exceptions. Exceptions SHALL remain reserved for truly exceptional circumstances (infrastructure failures, programming errors).
+Application-layer services with expected failure modes (validation errors, not-found, concurrency conflicts, uniqueness violations) SHALL communicate failures by returning an explicit error result (the `ErrorOr` result abstraction) instead of throwing domain exceptions. Exceptions SHALL remain reserved for truly exceptional circumstances (infrastructure failures, programming errors).
 
 #### Scenario: Service reports a validation failure as a result
 - **WHEN** a service operation encounters an expected validation failure
@@ -41,6 +35,13 @@ No code in `src/` SHALL inspect `ex.Message`, response body text, or any human-r
 #### Scenario: Search for text-based matching finds nothing
 - **WHEN** the source tree is searched for patterns like `ex.Message.Contains(...)` or `ex.Message == ...` used for control flow
 - **THEN** no matches exist in `src/`
+
+> **Known deviation (gap, pending fix):** `WebhookEventProcessor.IsTransient`
+> (`src/api/ArggonStores.Application/Orders/WebhookEventProcessor.cs`) currently
+> classifies a `DomainValidationException` as retryable by calling
+> `ex.Message.Contains("Insufficient stock")`. This violates the requirement above;
+> the real, shipped behavior is that webhook retry classification depends on message
+> text until a typed signal replaces it.
 
 ### Requirement: Cart conflict SHALL map to HTTP 409 without text matching
 When a cart upsert fails due to optimistic-concurrency conflict detected at save time, the API SHALL respond with 409 Conflict and a descriptive retry message, derived from a structured Conflict error result — not from parsing exception messages.
@@ -72,9 +73,10 @@ Client-side handling of API errors SHALL branch on the structured status code ca
 
 ### Verification checklist
 
-- [ ] Expected failures SHALL be returned as Result values — scenarios below stay green
-- [ ] Error classification SHALL NOT depend on message text — scenarios below stay green
-- [ ] Cart conflict SHALL map to HTTP 409 without text matching — scenarios below stay green
-- [ ] Unique-violation detection SHALL use database error codes — scenarios below stay green
-- [ ] Blazor error branching SHALL use HTTP status codes — scenarios below stay green
+- [ ] Expected failures SHALL be returned as Result values — audit failing service paths return `ErrorOr` errors; no domain exceptions for expected modes
+- [ ] Error classification SHALL NOT depend on message text — grep `src/` for `ex.Message.Contains`/`==` control flow (WebhookEventProcessor deviation above is the tracked exception)
+- [ ] Cart conflict SHALL map to HTTP 409 without text matching — race two upserts; assert one 2xx and one 409; reword the message and re-assert
+- [ ] Unique-violation detection SHALL use database error codes — duplicate a cash shift open; assert SQLSTATE-based classification
+- [ ] Blazor error branching SHALL use HTTP status codes — simulate a 404 cart sync; assert status-code-driven clear-and-retry
 
+*Migrated from `openspec/specs/result-error-handling/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16); retired OpenSpec tree archived under `backup/2026-09-16/openspec/`.*
