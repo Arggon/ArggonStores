@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-refactor-specs-w06-storefront-pages
 title: "Refactor specs w06: storefront pages"
+assignee: Arggon
+branch: feat/task-refactor-specs-w06-storefront-pages
 parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T18:39:29.666Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w06-storefront-pages
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-refactor-specs-w06-storefront-pages.md
