@@ -10,7 +10,6 @@ labels: [bug, blazor, ux]
 created: "2026-09-16"
 updated: "2026-09-16"
 issue: 52
-worktree_path: /home/arggon/Projects/ArggonStores-am-bug-issue-52
 ---
 ### Problema
 Varios textos secundarios usan `text-white/30` sobre fondos oscuros (`PublicLayout.razor` copyright, `Login.razor` copyright, etc.). Con ~30% de opacidad sobre `chrome-dark`, el ratio de contraste probablemente falla WCAG 2.1 AA (4.5:1 para texto normal).
