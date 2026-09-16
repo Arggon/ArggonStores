@@ -29,3 +29,6 @@ updated: "2026-09-16"
 
 ### 2026-09-16 @Arggon
 Origen: ola W09 (task-refactor-specs-w09-inventory-dashboard, PR #97). `AuthState`, `CustomerSessionState` y `ToastService` invocan `OnChange?.Invoke()` sin try/catch por suscriptor: una excepción de un subscriber rompe a los demás y al llamador. `spec-state-container-error-isolation-105` quedó scoped a los contenedores de carrito (que sí aíslan, verificado). Aplicar el mismo patrón de aislamiento a los tres servicios + tests.
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #102 revisado como lead architect: helper GuardedOnChange con aislamiento por suscriptor (GetInvocationList + try/catch por handler, log Debug con convención de CartStateBase), aplicado a AuthState/CustomerSessionState/ToastService sin tocar call sites existentes (ILogger opcional con fallback NullLogger). 824/824 Web.Tests. Merge por merge-commit. Follow-ups archivados: unificar CartStateBase.NotifyStateChanged + AuthState.OnRefreshNeeded vía GuardedOnChange.
