@@ -27,7 +27,7 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w07-pos
 
 ## Acceptance
 
-- [ ] 
+- [x] All 9 specs rewritten to ADR-0001 contract (Purpose / Synopsis / Acceptance criteria + 1:1 verification checklists); error paths verified against src/blazor POS code; `arggon spec validate` ok 0/0; `arggon spec analyze` 167 → 163 findings, 0 new; `arggon validate` ok.
 
 ## Notes
 
