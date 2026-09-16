@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W11 (task-refactor-specs-w11-tests-quality, PR #99). `spec-application-dependency-isolation-006` exige que Application no referencie infraestructura, pero no hay gate automático: `tests/ArggonStores.Api.Tests/Build/SharedProjectTests.cs` solo escanea `ArggonStores.Shared.csproj`. Extender el scan a Application (y Domain) en el build-test.
