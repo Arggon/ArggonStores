@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-40
 title: "issue #40: API: no devolver ex.Message a clientes anónimos en BadRequest"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [security]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T15:44:46.475Z"
 issue: 40
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-40
 ---
