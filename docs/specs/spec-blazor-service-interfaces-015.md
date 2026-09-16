@@ -9,15 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-Define service interface contracts in the Blazor Services layer to enable dependency inversion — Blazor components and layouts depend on abstractions rather than concrete implementations, supporting unit testing through mocking and decoupling service consumption from implementation details.
+Define service interface contracts in the Blazor Services layer to enable dependency inversion — Blazor components and layouts depend on abstractions rather than concrete implementations, supporting unit testing through mocking and decoupling service consumption from implementation details. Scope: every injectable service class under `Services/`; static utilities (`LocalStorage`, `QueryKeys`) are out of scope. Invariant: the public contract of a service lives on its interface, never on the concrete class.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/blazor-service-interfaces/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`blazor-service-interfaces` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Every injectable Blazor service SHALL expose its public contract through an interface in `Services/Abstractions/`, and components, layouts, and fellow services SHALL depend only on those abstractions. Dependency injection SHALL map each interface to exactly one concrete implementation via `AddScoped<IInterface, Concrete>()`; static utility classes SHALL have no interface and SHALL NOT appear in DI registrations. The former monolithic `IStoreService` SHALL be replaced by the five focused store interfaces owned by `blazor-store-service-split-018`. A concrete service whose implementation drifts from its declared interface SHALL fail compilation, so contract drift cannot ship. Failure of a service's remote call is surfaced by the service's own error handling, not by the interface layer; interface members declare the async signatures callers await.
 
 ## Acceptance criteria
 
@@ -109,6 +105,11 @@ Each Blazor service SHALL have a corresponding interface in `Services/Abstractio
 #### Scenario: HttpClient registration unchanged
 - **WHEN** inspecting `Program.cs`
 - **THEN** the `HttpClient` factory registration SHALL remain unchanged
+
+#### Scenario: Implementation drift fails at compile time
+- **WHEN** a concrete service class is edited so it no longer implements all members of its declared interface
+- **THEN** the Blazor project SHALL fail to compile (CS0535 "does not implement interface member")
+- **AND** the application SHALL NOT start with a partially implemented service contract
 
 ### Requirement: Components and layouts inject interfaces
 All `.razor` files that currently inject concrete service classes SHALL inject the corresponding interfaces instead. Components that previously injected `IStoreService` SHALL inject only the specific interface(s) they need.

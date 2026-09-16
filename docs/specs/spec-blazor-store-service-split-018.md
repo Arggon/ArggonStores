@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# blazor-store-service-split Specification
+Define the new focused Blazor service interfaces that replace the monolithic `IStoreService`, enabling ISP compliance by ensuring each component depends only on the methods it uses. Scope: the store service family on the Blazor client — store CRUD, store-product association, inventory, per-store pricing, and public marketplace queries. The interface inventory that lists these five interfaces is owned by `blazor-service-interfaces-015`; the shared cache coordination they use is owned by `blazor-store-cache-extraction-017`.
 
-Define the new focused Blazor service interfaces that replace the monolithic `IStoreService`, enabling ISP compliance by ensuring each component depends only on the methods it uses.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/blazor-store-service-split/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`blazor-store-service-split` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The Blazor client SHALL expose five focused store interfaces in `Services/Abstractions/` — `IStoreCrudService` (7 methods), `IStoreProductClientService` (4), `IStoreInventoryClientService` (2), `IStorePricingClientService` (2), `IMarketplaceClientService` (4) — each with a concrete implementation and each declaring only its own operation group. The monolithic `IStoreService`/`StoreService` pair SHALL be deleted, and DI SHALL register the five focused interface/implementation pairs with no `IStoreService` registration remaining. Components SHALL inject only the focused interface(s) they use, so no component sees another capability's methods. WHEN any source file still references `IStoreService` after removal, the project SHALL fail to compile, guaranteeing the split is total. Runtime failures of the underlying API calls SHALL surface through each implementation's existing error handling, unchanged by the split.
 
 ## Acceptance criteria
 
@@ -90,6 +84,11 @@ The existing `IStoreService` interface and its `StoreService` implementation SHA
 - **WHEN** inspecting `Services/Abstractions/`
 - **THEN** there SHALL be no file named `IStoreService.cs`
 - **AND** there SHALL be no file named `StoreService.cs` in `Services/`
+
+#### Scenario: Stale IStoreService reference fails compilation
+- **WHEN** any `.cs` or `.razor` file still references `IStoreService` or injects `StoreService`
+- **THEN** the Blazor project SHALL fail to compile (type or namespace not found)
+- **AND** no component SHALL silently fall back to a concrete-only injection
 
 ### Requirement: DI registration maps new interfaces
 `Program.cs` SHALL register each new service interface to its concrete implementation using `services.AddScoped<IInterface, Concrete>()`. The old `AddScoped<IStoreService, StoreService>()` registration SHALL be removed.

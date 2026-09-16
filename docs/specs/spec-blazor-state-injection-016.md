@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# blazor-state-injection Specification
+Establishes a single consumption pattern for Blazor state container services: they are obtained through dependency injection only, never passed between components as parameters. This keeps components decoupled from instance plumbing and testable via the service provider. Scope: state container services (`ICartState`, `IAuthState`, `ICustomerSessionState`, `IStorefrontCartState`, and future state containers). Invariant: a state container instance is resolved from the DI scope, never threaded through the component tree by hand. Subscriber-exception isolation on the containers' `OnChange` events is owned by `state-container-error-isolation-105`.
 
-Establishes a single consumption pattern for Blazor state container services: they are obtained through dependency injection only, never passed between components as parameters. This keeps components decoupled from instance plumbing and testable via the service provider.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/blazor-state-injection/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`blazor-state-injection` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Blazor components SHALL obtain state container services exclusively through dependency injection (`@inject` directive or `[Inject]` attribute) and SHALL NOT declare a state container as a `[Parameter]` or pass one to a child component as a parameter value. Because the containers are DI-scoped, all components in a circuit that inject the same state interface SHALL observe the same instance and the same change notifications. The checkout page's Cart and CheckoutPanel children SHALL each inject `ICartState` themselves. WHEN a state container interface is not registered in DI, component rendering SHALL fail fast with Blazor's "cannot provide a value for property" exception rather than silently operating without the container. Page behavior (cart display, quantity updates, item removal, payment, receipt preview) SHALL be identical to the pre-refactor behavior.
 
 ## Acceptance criteria
 
