@@ -4,7 +4,7 @@ status: todo
 id: task-consolidate-duplicated-specs-per-audit
 title: Consolidate duplicated specs per audit
 parent: story-arggon-adoption
-labels: [documentation, priority-medium]
+labels: [priority-high, documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
 ---
