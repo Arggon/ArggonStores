@@ -62,9 +62,11 @@ The system SHALL cache store-specific product prices using `IDistributedCache` w
 - **WHEN** the price cache entry for a product and store is absent
 - **THEN** the resolver SHALL read the `StoreProductPrice` from the database and repopulate the cache entry
 
-#### Scenario: Cache read failure propagates
-- **WHEN** the distributed cache raises an exception on a catalog or price read
-- **THEN** the failure propagates and the request errors — there is no degrade-to-database-on-cache-error handling (recorded gap; the registered cache implementation is expected to be available)
+#### Scenario: Cache read failure degrades to the database
+- **WHEN** the distributed cache raises an exception on a catalog or price read (connection failure, timeout, cache outage)
+- **THEN** the read degrades to the database source of truth (fail-open) and the request succeeds
+- **AND** a warning is logged for the failed cache read
+- **AND** cache-hit and cache-miss behavior is unchanged when the cache is healthy (bug-cache-read-failures-fail-requests-instead-of-degrading)
 
 ### Verification checklist
 

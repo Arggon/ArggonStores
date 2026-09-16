@@ -27,7 +27,15 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-bug-cache-read-failures-fai
 
 ## Acceptance
 
-- [ ] 
+- [x] Cache throw during product read (GetCatalogAsync/GetAllAsync) → request succeeds from DB, warning logged (ProductRepository.TryGetStringAsync fail-open)
+- [x] Cache throw during price reads (GetPriceAsync/GetPricesAsync, incl. version key) → DB price returned (StoreProductPriceResolver fail-open)
+- [x] Cache throw in StockVersionService.GetAsync → degrades to default version "0"
+- [x] Cache WRITE/invalidation paths left untouched (no silent swallowing beyond existing behavior)
+- [x] Healthy-cache behavior unchanged: TTLs untouched; hit-behavior tests prove stale cached values still served (GetCatalogAsync + GetPriceAsync hit tests)
+- [x] New degradation tests in tests/ArggonStores.Api.Tests (FailingDistributedCache double + CacheFailureDegradationTests + ProductRepositoryCatalogTests cases)
+- [x] spec-catalog-caching-028 scenario updated: "Cache read failure propagates" → "Cache read failure degrades to the database"
+- [x] dotnet build clean; full tests/ArggonStores.Api.Tests green: 972 passed, 0 failed
+
 
 ## Notes
 

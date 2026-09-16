@@ -71,4 +71,71 @@ public class ProductRepositoryCatalogTests : IClassFixture<PostgreSqlDatabaseFix
         Assert.Single(page2);
         Assert.Empty(page1.Select(p => p.Id).Intersect(page2.Select(p => p.Id)));
     }
+
+    [Fact]
+    public async Task GetCatalogAsync_CacheReadThrows_DegradesToDatabase()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
+
+        var now = DateTime.UtcNow;
+        var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
+        context.Categories.Add(category);
+        context.Products.Add(new Product(Guid.NewGuid(), "111", "Milk", null, UnitType.Unit, 0.1m, category.Id, now, true));
+        context.SaveChanges();
+
+        var failingCache = new FailingDistributedCache();
+        var repo = new ProductRepository(context, failingCache);
+
+        var products = await repo.GetCatalogAsync();
+
+        Assert.Single(products);
+        Assert.Equal(1, failingCache.ReadAttempts); // the read was attempted and threw
+    }
+
+    [Fact]
+    public async Task GetAllAsync_CacheReadThrows_DegradesToDatabase()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
+
+        var now = DateTime.UtcNow;
+        var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
+        context.Categories.Add(category);
+        context.Products.Add(new Product(Guid.NewGuid(), "222", "Bread", null, UnitType.Unit, 0.1m, category.Id, now, true));
+        context.SaveChanges();
+
+        var repo = new ProductRepository(context, new FailingDistributedCache());
+
+        var products = await repo.GetAllAsync();
+
+        Assert.Single(products);
+    }
+
+    [Fact]
+    public async Task GetCatalogAsync_CacheHealthy_HitBehaviorUnchanged()
+    {
+        await _fixture.ResetDatabaseAsync();
+        await using var context = _fixture.CreateContext();
+
+        var now = DateTime.UtcNow;
+        var category = new Category { Id = Guid.NewGuid(), Name = "Dairy" };
+        context.Categories.Add(category);
+        context.Products.Add(new Product(Guid.NewGuid(), "333", "Eggs", null, UnitType.Unit, 0.1m, category.Id, now, true));
+        context.SaveChanges();
+
+        var cache = CreateCache();
+        var repo = new ProductRepository(context, cache);
+
+        var first = await repo.GetCatalogAsync();
+        // Mutate the DB directly; the cached entry must still serve the second read.
+        var eggs = context.Products.Single(p => p.Barcode == "333");
+        eggs.Update("333", "Eggs Renamed", null, eggs.UnitType, eggs.TaxRate, eggs.CategoryId);
+        context.SaveChanges();
+
+        var second = await repo.GetCatalogAsync();
+
+        Assert.Equal(first.Select(p => p.Id), second.Select(p => p.Id));
+        Assert.All(second, p => Assert.Equal("Eggs", p.Name)); // stale cached name served
+    }
 }
