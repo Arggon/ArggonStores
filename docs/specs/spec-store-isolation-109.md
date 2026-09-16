@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# Store Isolation
+The API is multi-tenant: many stores share one deployment, one product catalog, and one database. Any leak across tenant boundaries — reading another store's sales, writing another store's inventory — is a data breach. This capability guarantees that authenticated POS and management endpoints can only read and write data belonging to the caller's store, with the store resolved from the access token (`StoreId` claim) through a single shared helper and enforced by one shared request filter.
 
-Guarantee that authenticated multi-tenant endpoints in the POS and management surface can only read and write data belonging to the caller's store. The caller's store is resolved from the access token (`StoreId` claim), with a single shared resolution helper, and store-scoped queries are filtered by store membership.
+_Migrated from `openspec/specs/store-isolation/spec.md` (2026-09-16)._
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/store-isolation/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`store-isolation` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The caller's store id SHALL be resolved from the `StoreId` claim of the access token by a single `ClaimsPrincipal` extension (`GetStoreId`), without a database query; the same extension provides `GetUserId`. Protected multi-tenant endpoints (POS products, sales, dashboard, stores) SHALL reject authenticated users without a `StoreId` claim with `403 Forbidden`, and SHALL reject requests whose target store id differs from the caller's with `403 Forbidden` via the shared `RequireStore` filter — there SHALL be no per-controller copy of the resolution or scoping logic. Store management actions (`GET`/`PUT`/`DELETE /api/stores/{id}`) SHALL operate only on the caller's own store. The product catalog SHALL remain global master data for authenticated users; only the anonymous storefront is filtered to a store's selected products.
 
 ## Acceptance criteria
 
@@ -117,7 +113,7 @@ The product catalog is shared master data by design (a single `Product` table av
 - **THEN** the response SHALL be `404 Not Found`
 
 ### Requirement: Storefront product detail requires a store context
-The anonymous storefront product detail endpoint SHALL require a `subdomain` to resolve the store; without it, the request SHALL be rejected as a client error (`400 Bad Request`). A product SHALL NOT be returned when the store does not exist or is inactive (`404 Not Found`).
+The anonymous storefront product detail endpoint SHALL require a `subdomain` to resolve the store; without it, the request SHALL be rejected as a client error (`400 Bad Request`). A product SHALL NOT be returned when the store does not exist or is inactive (`404 Not Found`), per the `storefront-unknown-store-contract-126` resolution contract.
 
 #### Scenario: Storefront product lookup without subdomain
 - **WHEN** an anonymous request calls `GET /api/storefront/products/{id}` without a `subdomain`
@@ -142,4 +138,3 @@ The anonymous storefront product detail endpoint SHALL require a `subdomain` to 
 - [ ] Store management actions scoped to the caller's store — scenarios below stay green
 - [ ] Shared product catalog is global — scenarios below stay green
 - [ ] Storefront product detail requires a store context — scenarios below stay green
-
