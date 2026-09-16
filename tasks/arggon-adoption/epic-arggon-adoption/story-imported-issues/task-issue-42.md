@@ -22,3 +22,11 @@ The storefront navigates to `paymentPreferenceUrl` (Storefront.razor.cs, `Handle
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #42
+
+## Acceptance
+
+- [x] `init_point` host allowlisted (Uri-parsed, scheme+host; `mercadopago.com`, `www.`, `sandbox.`, any `*.mercadopago.com`) before `NavigateTo(forceLoad: true)` in `Storefront.razor.cs` `HandlePayNow`
+- [x] Non-allowlisted/invalid URL: no navigation, recoverable `checkoutError` state shown, warning logged, retry button re-enabled
+- [x] Happy path unchanged for legit MercadoPago URLs (existing `StorefrontPaymentRedirectTest` still green)
+- [x] Unit tests: `PaymentRedirectValidatorTest` (allow/reject matrix incl. `mercadopago.com.evil.io`, `evil.com?u=mercadopago.com`, uppercase host, non-http schemes); bUnit `StorefrontPaymentRedirectHostValidationTest` (lookalike host → error state, no navigation)
+- [x] `dotnet build` clean; `tests/ArggonStores.Web.Tests` 840/840 green

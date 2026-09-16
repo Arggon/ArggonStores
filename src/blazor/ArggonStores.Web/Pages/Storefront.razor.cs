@@ -7,6 +7,7 @@ using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Store;
 using ArggonStores.Web.Components.Storefront;
+using ArggonStores.Web.Helpers;
 using Microsoft.Extensions.Logging;
 
 namespace ArggonStores.Web.Pages;
@@ -674,6 +675,18 @@ public partial class Storefront : IDisposable
 
             if (!string.IsNullOrEmpty(paymentPreferenceUrl))
             {
+                // Defense in depth (task-issue-42): never navigate to an init_point
+                // whose host is not an allowlisted MercadoPago checkout host.
+                if (!PaymentRedirectValidator.IsAllowedInitPoint(paymentPreferenceUrl))
+                {
+                    checkoutError = "El link de pago recibido no es válido. Intenta nuevamente.";
+                    Logger.LogWarning(
+                        "Rejected payment redirect to non-allowlisted host for order {OrderId}",
+                        orderConfirmation.Id);
+                    isRedirecting = false;
+                    return;
+                }
+
                 NavigationManager.NavigateTo(paymentPreferenceUrl, forceLoad: true);
             }
             else
