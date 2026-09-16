@@ -11,13 +11,9 @@ created: 2026-09-16
 
 Manage cash register operations, including cash shift lifecycle, transaction tracking, and reconciliation for POS sales.
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/cash-management/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`cash-management` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The register runs on cash shifts: a cashier opens a shift with a non-negative opening balance (at most one open shift per cashier, enforced even under concurrent opens), records pay-ins, pay-outs, sales, and voids as transactions that move the shift's expected balance, and closes the shift by declaring a closing balance whose difference from the expected balance is recorded as a closing adjustment. Closed shifts enter reconciliation: zero difference auto-approves, otherwise the shift stays pending until a manager approves it or corrects the declared amount (reversing the original adjustment and recording a corrected one), with separation of duties enforced by the store's `RequireIndependentApprover` setting defaulting to on. Managers get paginated shift history and pending-reconciliation lists scoped to their store; all cash operations are role-restricted and store-scoped. A cash sale and its shift transaction are persisted atomically, and a sale is rejected outright when the cashier has no open shift.
 
 ## Acceptance criteria
 
@@ -63,6 +59,14 @@ A cashier SHALL record pay-ins and pay-outs on the open shift.
 #### Scenario: Cash movement without open shift
 - **WHEN** a cashier records a pay-in or pay-out while no open shift exists
 - **THEN** the system SHALL reject the request
+
+#### Scenario: Cash movement with a non-positive amount
+- **WHEN** a cashier records a pay-in or pay-out with an amount of zero or less
+- **THEN** the system SHALL reject the request with a validation error
+
+#### Scenario: Cash movement racing the shift close
+- **WHEN** a pay-in or pay-out is recorded while the shift is closed or modified by a concurrent operation
+- **THEN** the system SHALL reject the request with a concurrency validation error and no partial state SHALL be persisted
 
 ### Requirement: Track sales and voids against the shift
 Sales and voids SHALL be reflected in the cashier's open shift.
@@ -208,6 +212,10 @@ A manager SHALL be able to approve a pending shift without changing any amounts.
 #### Scenario: Approving an already reconciled shift
 - **WHEN** a manager attempts to approve a shift that is not `Pending`
 - **THEN** the system SHALL reject the request
+
+#### Scenario: Approving a shift modified concurrently
+- **WHEN** an approve or adjust request hits a shift already modified by a concurrent operation
+- **THEN** the system SHALL reject the request with a concurrency validation error
 
 ### Requirement: Manager adjusts a pending shift's declared amount
 A manager SHALL be able to correct the declared closing balance of a pending shift. The correction SHALL reverse the original closing adjustment transaction with an inverse transaction, record a new adjustment transaction for the corrected difference, update the shift's difference, and return the shift to `Pending` until another manager approves it.
