@@ -1,6 +1,6 @@
 ---
 type: bug
-status: in_progress
+status: done
 id: bug-stock-version-bump-failure-leaves-stale-version-after-commit
 title: Stock version bump failure leaves stale version after commit
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T22:46:55.382Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-bug-stock-version-bump-failure-leaves-stale-version-after-commit
 ---
 <!--
