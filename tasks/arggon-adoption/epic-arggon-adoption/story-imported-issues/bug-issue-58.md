@@ -22,3 +22,6 @@ Detectado en el smoke manual de #278. Checkout de invitado en la tienda principa
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #58
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #109: 400 era rechazo all-or-nothing del upsert ante cualquier línea no comprable (línea stale de localStorage envenenaba todo el carrito invitado) — ahora se filtran y persisten las válidas (400 solo si nada queda); 404 era doble delete (orden consume el carrito + ClearCart()) — resuelto con ClearCartAfterOrder local sin DELETE; contrato DELETE intacto (404 = ya eliminado). 977 Api.Tests + 825 Web.Tests. Pendiente del ítem: smoke manual de checkout invitado post-merge.
