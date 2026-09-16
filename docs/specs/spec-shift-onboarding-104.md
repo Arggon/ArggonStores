@@ -53,6 +53,10 @@ The onboarding overlay SHALL adapt to the viewport size.
 - **WHEN** the POS screen is displayed while the current shift query is still in flight
 - **THEN** neither the overlay nor the POS interface SHALL be shown until the shift state resolves
 
+#### Scenario: Shift state cannot be loaded
+- **WHEN** the current shift query fails while the POS screen loads
+- **THEN** the screen SHALL treat the failure as "no open shift" and SHALL show the onboarding overlay rather than the POS interface
+
 ### Verification checklist
 
 - [ ] Onboarding overlay when no shift is open — scenarios below stay green
