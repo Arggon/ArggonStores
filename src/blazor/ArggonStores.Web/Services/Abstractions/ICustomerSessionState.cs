@@ -50,4 +50,19 @@ public interface ICustomerSessionState
 
     /// <summary>Replaces the cached profile after a successful profile update (task 3.1).</summary>
     void UpdateCustomer(CustomerDto customer);
+
+    /// <summary>
+    /// Single-flight mid-session renewal (mirrors the staff silent-refresh contract of
+    /// spec-session-persistence-100): exchanges the HttpOnly refresh cookie at
+    /// <c>POST /api/account/refresh</c> and adopts the new access token. Concurrent
+    /// callers share one refresh; returns true when a fresh token is available.
+    /// </summary>
+    Task<bool> TrySilentRefreshAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// Clears the in-memory session and returns to the guest state (raised through
+    /// <see cref="OnChange"/>). Called when a mid-session refresh fails — the shopper
+    /// continues with the normal unauthenticated UX instead of a stuck session.
+    /// </summary>
+    void SignOut();
 }

@@ -25,6 +25,17 @@ public class CustomerAccountClient(
     protected override Task<string?> ResolveCsrfTokenAsync(CancellationToken ct)
         => customerSession.GetAntiforgeryTokenAsync(ct);
 
+    // Silent 401 handling (spec-session-persistence-100 contract, customer variant):
+    // a mid-session expiry repairs itself through the session's single-flight refresh.
+    protected override Task<bool> RefreshOnUnauthorizedAsync(CancellationToken ct)
+        => customerSession.TrySilentRefreshAsync(ct);
+
+    protected override Task HandleSessionExpiredAsync(CancellationToken ct)
+    {
+        customerSession.SignOut();
+        return Task.CompletedTask;
+    }
+
     public Task<CustomerDto> UpdateProfileAsync(CustomerProfileUpdateRequest request, CancellationToken ct = default)
         => SendAndReadOkAsync<CustomerDto>(HttpMethod.Put, "api/account/profile", JsonContent.Create(request, options: JsonOptions), "No se pudo actualizar el perfil.", ct);
 

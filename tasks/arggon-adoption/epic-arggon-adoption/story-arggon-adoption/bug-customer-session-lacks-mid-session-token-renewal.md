@@ -23,11 +23,16 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-bug-customer-session-lacks-
 
 ## Context
 
-<!-- What went wrong / how to reproduce. -->
+`CustomerHttpService` had no 401 interception and no mid-session renewal: the access JWT was only renewed at page load (`CustomerSessionState.InitializeAsync`), so an expired access token left the shopper stuck until reload. Gap vs the staff silent-refresh contract of `spec-session-persistence-100`.
 
 ## Acceptance
 
-- [ ] 
+- [x] 401 on any authenticated customer call (`CustomerHttpService.SendAsync`) triggers a silent refresh via `POST /api/account/refresh` (cookie + CSRF transport) and retries the original request once with the renewed token — single shared entry point (`CustomerSessionState.TrySilentRefreshAsync`), consumed by `AddressService` and `CustomerAccountClient`
+- [x] Single-flight: concurrent 401s share exactly one HTTP refresh; callers waiting on the lock re-validate post-lock and are retried without a second refresh
+- [x] Guest 401s (no held access token) are never intercepted, and the refresh/antiforgery endpoints themselves are excluded from interception (no recursion)
+- [x] Refresh failure (or 401 on the retried request) transitions `CustomerSessionState.SignOut()` to the guest state with `OnChange` raised — no stuck session, no redirect/toast loops; the 401 surfaces through the normal `CustomerApiException` path
+- [x] Reactive 401 repair only (matches the staff pattern's silent-401 core; proactive 75%-lifetime timer intentionally not added for customers — see PR body)
+- [x] `dotnet build` green; `dotnet test tests/ArggonStores.Web.Tests` 851/851 passed (new `CustomerSilentRefreshTests` covering retry-once, single-flight, failure→sign-out, guest non-interception)
 
 ## Notes
 
