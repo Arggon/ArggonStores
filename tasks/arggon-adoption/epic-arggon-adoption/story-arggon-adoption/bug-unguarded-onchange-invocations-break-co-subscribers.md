@@ -27,7 +27,11 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-bug-unguarded-onchange-invo
 
 ## Acceptance
 
-- [ ] 
+- [x] Extracted shared guarded-notification helper `GuardedOnChange` (src/blazor/ArggonStores.Web/Services/GuardedOnChange.cs): per-subscriber try/catch via `GetInvocationList()`, faults logged at Debug level ("{Source} OnChange subscriber threw"), never propagated to the mutator — same pattern/convention as `CartStateBase.NotifyStateChanged` (spec state-container-error-isolation-105).
+- [x] `AuthState.NotifyStateChanged` routes through `GuardedOnChange.Invoke` — throwing subscriber isolated; test `AuthState_ThrowingSubscriber_DoesNotPreventCoSubscribersOrBreakInvoker`.
+- [x] `CustomerSessionState` (InitializeAsync, ApplySignIn, UpdateCustomer) routes through `GuardedOnChange.Invoke` — tests `CustomerSessionState_ThrowingSubscriber_*` and `CustomerSessionState_UpdateCustomer_*`.
+- [x] `ToastService` (Show, Dismiss) routes through `GuardedOnChange.Invoke`; ctor accepts optional `ILogger` (null logger fallback keeps existing call sites/tests working) — tests `ToastService_ThrowingSubscriber_*`, `ToastService_Dismiss_*`, plus Debug-level log verification test.
+- [x] `dotnet build` green at root; `dotnet test tests/ArggonStores.Web.Tests` — 824/824 passed (6 new).
 
 ## Notes
 

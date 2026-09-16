@@ -77,7 +77,7 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
             }
 
             IsAuthenticated = true;
-            OnChange?.Invoke();
+            NotifyStateChanged();
         }
         catch (Exception ex)
         {
@@ -93,14 +93,18 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         AccessToken = accessToken;
         Customer = customer;
         IsAuthenticated = true;
-        OnChange?.Invoke();
+        NotifyStateChanged();
     }
 
     public void UpdateCustomer(CustomerDto customer)
     {
         Customer = customer;
-        OnChange?.Invoke();
+        NotifyStateChanged();
     }
+
+    // Error isolation (spec state-container-error-isolation-105): a throwing
+    // subscriber must not break co-subscribers or propagate to the mutator.
+    private void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, Logger, nameof(CustomerSessionState));
 
     private async Task<AntiforgeryTokenResponse?> FetchAntiforgeryTokenAsync(bool authenticated)
     {
