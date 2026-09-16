@@ -32,3 +32,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] `MyOrders.razor` se suscribe a `CustomerSession.OnChange` (patrón `OnChange += handler` / `Dispose` con `-=` igual que `CheckoutPanel.razor`) y carga la primera página cuando `IsAuthenticated` pasa a true, con guardia `hasLoadedFirstPage`.
 - [x] `CustomerAuthGate.razor` re-renderiza en `OnChange` (con unsubscribe en Dispose) para que una sesión restaurada después del render revele el contenido sin recargar manualmente.
 - [x] `dotnet build` (root slnx) sin errores; `dotnet test tests/ArggonStores.Web.Tests` 845/845 verde.
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #110: suscripción reactiva a CustomerSession.OnChange (patrón CheckoutPanel, unsubscribe en Dispose), guardia hasLoadedFirstPage evita doble carga en SPA, y CustomerAuthGate re-renderiza para revelar contenido cuando la sesión se restaura tarde. Test rojo→verde del race. 845/845. Follow-up archivado: aplicar el mismo patrón a MyProfile.
