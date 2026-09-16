@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W01 (PR #90). `spec-customer-accounts-041`: los tokens de reset se generan y persisten pero nunca se entregan al usuario — no existe capa de envío de email. El self-service de reset está incompleto end-to-end. Decidir producto: implementar delivery (provider de email) o retirar el flujo de la spec hasta que exista.
