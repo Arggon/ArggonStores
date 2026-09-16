@@ -27,7 +27,13 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-bug-dashboard-uses-hardcode
 
 ## Acceptance
 
-- [ ] 
+- [x] `Dashboard.razor:141` inline `background-color: #fef3c7` → `bg-warning-container` (new `--color-warning-container: #fef3c7` in `@theme`)
+- [x] `Dashboard.razor:142` inline `color: #92400e` → `text-on-warning-container` (new `--color-on-warning-container: #92400e` in `@theme`)
+- [x] `Dashboard.razor:73,200` `shadow-[0_4px_24px_rgba(26,111,255,0.07)]` → `shadow-card-soft` (new `--shadow-card-soft: 0px 4px 24px color-mix(in srgb, var(--color-primary) 7%, transparent)` — preserves exact geometry, tint derived from `--color-primary` per DESIGN.md tinted-shadow rule)
+- [x] Zero-hex scan over `src/**/*.razor`: no remaining hex/rgba color literals in any .razor file (only false positives from issue-number comments like `#265`)
+- [x] `npm run build:css` regenerated `wwwroot/css/app.css`; all three utility classes present in output
+- [x] bUnit test `LowStockBanner_UsesDesignTokenClasses_NotInlineStyles` asserts token classes render and hex literals are gone
+- [x] `dotnet build` 0 errors; `dotnet test tests/ArggonStores.Web.Tests` 905/905 passed
 
 ## Notes
 
