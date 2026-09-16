@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# cash-screens-mobile Specification
+Responsive mobile card-list layout for the Cash Shifts and Cash Reconciliation manager screens, covering card content structure, action buttons, header responsiveness, and pagination. The shift data, reconciliation rules, and authorization behind these screens are owned by `cash-management-026`.
 
-Responsive mobile card-list layout for the Cash Shifts and Cash Reconciliation manager screens, covering card content structure, action buttons, header responsiveness, and pagination.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/cash-screens-mobile/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`cash-screens-mobile` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Below the `lg` breakpoint (1024 px) the Cash Shifts and Cash Reconciliation pages render each shift as a vertical card — cashier identity with initials avatar, status badge, timestamps, balances, and a color-coded difference — and never render the table; at 1024 px and wider only the table renders. Reconciliation cards carry approve and adjust actions, with an inline "¿Aprobar este cierre?" confirmation before approving. Page titles and filter controls stack vertically on narrow viewports so neither screen scrolls horizontally. Card styling and mobile pagination behavior are owned by `mobile-card-list-pattern-139`.
 
 ## Acceptance criteria
 
@@ -111,6 +105,10 @@ Each Reconciliation card SHALL include a footer row with approve and adjust acti
 #### Scenario: Adjust button opens adjust modal
 - **WHEN** a user taps the adjust button on a reconciliation card
 - **THEN** the adjust shift modal opens for that shift
+
+#### Scenario: Approval fails
+- **WHEN** approving a shift fails (for example the shift was reconciled by someone else in the meantime)
+- **THEN** an error toast is shown and the card list keeps its current state
 
 ### Requirement: Cash screen headers are responsive on mobile
 The page title and filter controls SHALL stack vertically on narrow viewports to remain fully visible and usable without horizontal overflow.

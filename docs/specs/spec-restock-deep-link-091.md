@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# Restock Deep Link Specification
+Close the loop between a critical stock alert on the manager dashboard and the restock action: one tap on "Reabastecer" must land the manager inside the inventory screen's stock-edit flow for the exact product that raised the alert, with no re-searching. This spec owns the deep link handoff; the inventory screen itself and the stock update it performs are separate capabilities.
 
-TBD - this capability was introduced by the restock-deep-link-inventory change.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/restock-deep-link/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`restock-deep-link` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The dashboard's "Reabastecer" action navigates to `/inventory/products?productId={id}` carrying the alerting product's identifier, without changing the destination screen. On load with a `productId` query parameter, the inventory screen opens the "Editar Stock" modal for that product, prefilled with its current store stock. If the product is not in the current page of results, the screen first prefills the search box with the product's barcode (or name when it has none), reloads from the first page, then opens the modal. When the product cannot be located at all, no modal opens and the inventory screen stays fully usable.
 
 ## Acceptance criteria
 
@@ -64,7 +58,7 @@ When the targeted product is not in the currently loaded inventory results (for 
 - **AND** the "Editar Stock" modal SHALL open for the product
 
 #### Scenario: Target product cannot be found
-- **WHEN** the targeted product cannot be located in the inventory
+- **WHEN** the targeted product cannot be located in the inventory (the product lookup fails or the product no longer exists)
 - **THEN** no stock edit modal SHALL open
 - **AND** the inventory screen SHALL remain fully usable without error
 
