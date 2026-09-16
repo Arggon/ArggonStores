@@ -30,3 +30,5 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] **Uniqueness decision: unique index.** `OrderToken` is generated per order as `Guid.NewGuid().ToString("N")` (`OrderService.GenerateOrderToken`), random and collision-free in practice; it is the anonymous lookup key. PostgreSQL unique indexes allow multiple NULLs, so legacy orders with `OrderToken = NULL` are unaffected (covered by test).
 - [x] Tests: `EcommerceOrderTokenIndexTests` (Testcontainers PostgreSQL) assert the unique index exists in `pg_indexes`/`pg_index`, duplicate tokens reject with `DbUpdateException`, and multiple NULL-token orders insert successfully.
 - [x] `dotnet build` green; full `dotnet test tests/ArggonStores.Api.Tests` green (976 passed, 0 failed).
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #108: índice ÚNICO en OrderToken con justificación sólida (GUID hex por orden, PG permite múltiples NULL para filas legacy), migración solo CreateIndex sin drift, tests de pg_indexes + DbUpdateException en duplicado + NULLs múltiples. 976/976 Api.Tests. Cubre ambos sitios de seq scan (repo lookup + partición de rate limit).
