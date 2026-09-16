@@ -25,3 +25,11 @@ Test/Playwright: tras confirmación, `localStorage` ya no contiene `order_token_
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #64
+
+### Acceptance
+- [x] Token removal at consumption point: `Storefront.OnParametersSetAsync` payment-return lookup removes `order_token_{orderId}` via `localStorage.removeItem` once the fetched order's `PaymentStatus` is terminal (Paid/Failed/Refunded/Cancelled, or return-param "success").
+- [x] Non-terminal statuses (Pending/Authorized) keep the token — the post-payment return of the same order still needs it for the status lookup (payment-return flow not broken).
+- [x] "Pagar Ahora" retries unaffected: they use the in-memory `orderConfirmation.OrderToken`, not localStorage.
+- [x] Sweep option evaluated and declined: enumerating arbitrary localStorage keys requires new JS interop surface + token timestamps (breaking format change); removal-at-consumption alone covers the consumed-token lifecycle per item guidance.
+- [x] bUnit tests (StorefrontPaymentReturnTest): terminal status → removeItem invoked with exact key, unrelated keys untouched; pending/authorized → no removeItem; Failed/Refunded/Cancelled → removeItem. 10/10 in class, 910/910 suite green (`dotnet test tests/ArggonStores.Web.Tests`).
+
