@@ -9,38 +9,34 @@ created: 2026-09-16
 
 ## Purpose
 
-# pos-shift-modals Specification
+Give cashiers usable shift and cash-movement entry points at every viewport: the open-shift and pay-in/pay-out modals, the close-shift screen, and the sidebar shift summary must remain operable on a phone-sized POS terminal without sacrificing the desktop workflow. This spec owns the responsive layout of those shift entry points; the shift lifecycle and cash arithmetic they trigger are owned by `cash-management-026`, and the header badge that anchors the same actions is owned by `shift-header-badge-103`.
 
-TBD
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/pos-shift-modals/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`pos-shift-modals` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The OpenShiftModal and CashMovementModal render as centered dialogs with responsive padding that remain fully usable below 768 px. The CloseShiftScreen keeps a centered layout and provides mobile-appropriate padding with interactive elements at a minimum touch target of 48x48 px. The CheckoutShiftStatus sidebar summary displays the open shift's time and expected balance on desktop (1024 px and wider) and is hidden below that breakpoint, where the header badge is the primary shift status indicator. No sidebar variant exposes action buttons; shift actions live in the header badge popover.
 
 ## Acceptance criteria
 
-### Requirement: Full-screen modals on mobile viewports
-The OpenShiftModal and CashMovementModal SHALL render as full-screen sheets on viewports narrower than 768px.
+### Requirement: Shift modals usable on mobile viewports
+The OpenShiftModal and CashMovementModal SHALL remain fully usable on viewports narrower than 768 px: the dialog keeps a single-column layout with reduced padding, a large amount/notes input, and a prominent full-width action button. On viewports 768 px or wider the same dialogs render with the standard centered layout.
 
 #### Scenario: OpenShiftModal on mobile
 - **WHEN** the cashier triggers the open shift modal on a viewport narrower than 768px
-- **THEN** the modal SHALL render full-screen with a back button, large input field, and prominent action button
+- **THEN** the modal SHALL render as a centered dialog with reduced padding, a large opening-balance input, and a prominent action button
 
 #### Scenario: CashMovementModal on mobile
 - **WHEN** the cashier triggers a pay-in or pay-out modal on a viewport narrower than 768px
-- **THEN** the modal SHALL render full-screen with a large amount input and prominent action button
+- **THEN** the modal SHALL render as a centered dialog with a large amount input and a prominent action button
 
 #### Scenario: Modals on desktop
 - **WHEN** the cashier triggers a modal on a viewport 768px or wider
-- **THEN** the modal SHALL render as a centered dialog with the current design
+- **THEN** the modal SHALL render as a centered dialog with the standard padding
 
-#### Scenario: Modal transition between viewports
-- **WHEN** the viewport size changes while a modal is open
-- **THEN** the modal SHALL adapt its layout to the new viewport size
+#### Scenario: Server rejection of a modal submission
+- **WHEN** the server rejects a shift or cash-movement submission (for example no open shift, a non-positive amount, or a negative balance)
+- **THEN** the modal SHALL remain open and display the server's error message in an error toast
+
+*Note:* an earlier revision specified full-screen modal sheets below 768 px; the shipped implementation renders centered dialogs (`max-w-lg`, reduced `max-md` padding) at all viewports. The requirement above records the real behavior; closing that visual gap is tracked separately.
 
 ### Requirement: CloseShiftScreen mobile adjustments
 The CloseShiftScreen SHALL provide appropriate padding and touch targets on mobile viewports.
@@ -54,22 +50,26 @@ The CloseShiftScreen SHALL provide appropriate padding and touch targets on mobi
 - **WHEN** the close shift screen is displayed on a viewport 768px or wider
 - **THEN** the screen SHALL maintain the current centered layout
 
+#### Scenario: CloseShiftScreen fails to load the shift
+- **WHEN** the current shift cannot be loaded when the screen opens
+- **THEN** the screen SHALL show an error state with a retry action instead of the balance details
+
 ### Requirement: Sidebar shift status desktop-only
-The CheckoutShiftStatus component in the sidebar SHALL be simplified and restricted to desktop viewports.
+The CheckoutShiftStatus component in the sidebar SHALL be simplified and restricted to desktop viewports (1024 px and wider).
 
 #### Scenario: Sidebar status on desktop
-- **WHEN** the POS is displayed on a viewport 768px or wider
+- **WHEN** the POS is displayed on a viewport 1024px or wider
 - **THEN** the sidebar SHALL display a simplified shift status showing time and expected balance
 - **THEN** the sidebar status SHALL NOT include action buttons (those are in the header popover)
 
 #### Scenario: Sidebar status on mobile
-- **WHEN** the POS is displayed on a viewport narrower than 768px
+- **WHEN** the POS is displayed on a viewport narrower than 1024px
 - **THEN** the sidebar shift status component SHALL NOT be displayed
 - **THEN** the header badge SHALL be the primary shift status indicator
 
 ### Verification checklist
 
-- [ ] Full-screen modals on mobile viewports — scenarios below stay green
+- [ ] Shift modals usable on mobile viewports — scenarios below stay green
 - [ ] CloseShiftScreen mobile adjustments — scenarios below stay green
 - [ ] Sidebar shift status desktop-only — scenarios below stay green
 
