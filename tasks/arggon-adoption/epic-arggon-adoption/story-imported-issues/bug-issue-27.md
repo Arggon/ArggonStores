@@ -38,3 +38,5 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] bUnit regression test verifies the lookup is called with the active store subdomain (`UndoRemoveAsync_CatalogResolvesProduct_RestoresWithFreshPriceAndStock`).
 - [x] `dotnet build`, `dotnet test tests/ArggonStores.Web.Tests` (818 passed) and `dotnet format --verify-no-changes` all green.
 
+### 2026-09-16 @Arggon
+Verdict (code review, lead architect): **APPROVED**. Diff mínimo y correcto: la raíz era que `GetStorefrontProductAsync` era la única llamada storefront sin `?subdomain=` (la API la resuelve vía `ResolveRequiredStoreAsync` → unknown-store 404). Revisé los call sites: el undo era el único consumidor en producción. El cache key por subdominio corrige de paso un problema multi-tenant (key compartida entre tiendas). Regression test con Verify(subdomain: "test-store", Times.Once). Gates: build ok, 818 Web.Tests ok, format ok. Merge del PR #85.
