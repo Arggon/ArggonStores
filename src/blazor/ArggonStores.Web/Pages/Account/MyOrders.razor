@@ -136,6 +136,12 @@
         finally
         {
             isLoading = false;
+            // bug-myorders-hard-load-still-stuck-after-session-restore: when the load is
+            // triggered from the session OnChange handler (hard load with late restore),
+            // it runs through InvokeAsync, which does NOT re-render on completion. The
+            // fetch succeeds but the DOM stays on "Cargando pedidos..." forever. An
+            // explicit render clears the loader on every path (success AND error).
+            StateHasChanged();
         }
     }
 }

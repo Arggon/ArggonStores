@@ -1,12 +1,16 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-myorders-hard-load-still-stuck-after-session-restore
 title: MyOrders hard load still stuck after session restore
+assignee: Arggon
+branch: fix/bug-myorders-hard-load-still-stuck-after-session-restore
 parent: story-imported-issues
 labels: [blazor, reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T22:16:11.164Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-myorders-hard-load-still-stuck-after-session-restore
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/bug-myorders-hard-load-still-stuck-after-session-restore.md
@@ -19,11 +23,17 @@ updated: "2026-09-16"
 
 ## Context
 
-<!-- What went wrong / how to reproduce. -->
+Hard full-page load on `/account/orders`: the network sequence completes (antiforgery → refresh 200 → /me 200 → orders 200) but the DOM stays on `data-testid=orders-loading` forever, no console errors; SPA nav afterwards works.
+
+**Root cause:** `MyOrders.OnSessionChanged` triggers the load via `_ = InvokeAsync(LoadFirstPageAsync)`. Blazor's `InvokeAsync` runs the delegate on the dispatcher but never triggers a re-render. `LoadPageAsync` mutated `isLoading`/`orders` without calling `StateHasChanged`, so once the in-flight fetch completed there was nothing left to paint the new state — the DOM kept the markup painted by the gate's earlier `InvokeAsync(StateHasChanged)` re-render ("Cargando pedidos..."). The #110 bUnit test did not catch this because (a) `WaitForAssertion` re-renders on every poll, masking missing renders, and (b) Moq's `ReturnsAsync` completes the fetch synchronously, hiding the browser's real interleaving (load starts → suspends on network → gate re-render paints loading → fetch finishes with no render).
 
 ## Acceptance
 
-- [ ] 
+- [x] Composed bUnit test reproduces the hard-load stuck state: `Orders_HardLoad_SessionRestoresLate_RendersWithoutTestDrivenRerender` renders MyOrders (which composes CustomerAuthGate inside it), flips the session mock IsAuthenticated false→true with OnChange AFTER init, uses an in-flight TaskCompletionSource so the fetch completes asynchronously like real network, and asserts the DOM leaves the loading state with no test-driven re-render. RED before the fix (row never rendered, timeout), GREEN after.
+- [x] Fetch-failure test: `Orders_FetchFails_ShowsErrorState_NotStuckLoading` asserts the error state renders and loading clears on a structured failure.
+- [x] Fix: `MyOrders.LoadPageAsync` finally block calls `StateHasChanged()` after clearing `isLoading` — clears the loader with a render on every path (success, empty, and error), for every trigger (async init, button click, late session restore via OnChange/InvokeAsync).
+- [x] All existing #110 tests still pass; full `tests/ArggonStores.Web.Tests` green (847/847); root `dotnet build` green.
+- [x] No changes to `CustomerSessionState` or `CustomerHttpService` (read-only per task).
 
 ## Notes
 
