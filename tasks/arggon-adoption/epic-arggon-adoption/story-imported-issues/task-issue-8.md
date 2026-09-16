@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-8
 title: "issue #8: Web: QueryCacheService no debe reintentar 4xx determinísticos (404/401/403/429) y lastStatusCode debe reflejar el último intento"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, priority-medium, reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T21:17:20.874Z"
 issue: 8
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-8
 ---
