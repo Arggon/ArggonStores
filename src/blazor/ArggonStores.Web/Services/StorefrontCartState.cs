@@ -391,7 +391,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         StorefrontProductDto? product = null;
         try
         {
-            var result = await _storefrontService.GetStorefrontProductAsync(snapshot.ProductId, CancellationToken.None);
+            var result = await _storefrontService.GetStorefrontProductAsync(snapshot.ProductId, _subdomain, CancellationToken.None);
             product = result.Data;
         }
         catch (Exception ex)

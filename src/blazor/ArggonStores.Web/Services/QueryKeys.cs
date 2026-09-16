@@ -91,7 +91,8 @@ public static class QueryKeys
     public static string StorefrontCategories(string? subdomain = null)
         => subdomain != null ? $"storefront:categories:{subdomain}" : "storefront:categories";
 
-    public static string StorefrontProduct(Guid id) => $"storefront:product:{id}";
+    public static string StorefrontProduct(Guid id, string? subdomain = null)
+        => subdomain != null ? $"storefront:product:{subdomain}:{id}" : $"storefront:product:{id}";
 
     public static string Cart(Guid cartId) => $"cart:{cartId}";
 

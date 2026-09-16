@@ -73,7 +73,7 @@ public class StorefrontCartStateTest : IDisposable
         // Default product lookup: an unknown product (no data). Individual tests override
         // this when they need the catalog to resolve a product.
         _mockStorefrontService
-            .Setup(s => s.GetStorefrontProductAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetStorefrontProductAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<StorefrontProductDto>(null, false, false, null, false));
 
         _logger = new Mock<ILogger<StorefrontCartState>>();
@@ -2132,7 +2132,7 @@ public class StorefrontCartStateTest : IDisposable
 
         // The product repriced since the removal.
         _mockStorefrontService
-            .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<StorefrontProductDto>(
                 MakeStorefrontProduct(id: productId, price: 12m, taxRate: 0.10m, stock: 50), false, false, null, false));
 
@@ -2143,6 +2143,13 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(12m, line.UnitPrice); // fresh price
         Assert.Equal(0.10m, line.TaxRate); // fresh tax
         Assert.Equal(50, line.Stock); // fresh stock
+
+        // Issue #27: the re-price lookup must resolve the product in the store context
+        // (the storefront subdomain), exactly like every other storefront call — without
+        // it the API's unknown-store semantics return 404 and the snapshot wins.
+        _mockStorefrontService.Verify(
+            s => s.GetStorefrontProductAsync(productId, "test-store", It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     // Optimistic restore: the line reappears (and the offer is consumed) from the
@@ -2157,7 +2164,7 @@ public class StorefrontCartStateTest : IDisposable
 
         var lookupGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _mockStorefrontService
-            .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Returns(() => lookupGate.Task.ContinueWith(
                 _ => new QueryResult<StorefrontProductDto>(
                     MakeStorefrontProduct(id: productId, price: 14m, stock: 40), false, false, null, false),
@@ -2218,7 +2225,7 @@ public class StorefrontCartStateTest : IDisposable
 
         var lookupGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         _mockStorefrontService
-            .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetStorefrontProductAsync(productId, It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .Returns(() => lookupGate.Task.ContinueWith(
                 _ => new QueryResult<StorefrontProductDto>(
                     MakeStorefrontProduct(id: productId, price: 10m, stock: 100), false, false, null, false),
