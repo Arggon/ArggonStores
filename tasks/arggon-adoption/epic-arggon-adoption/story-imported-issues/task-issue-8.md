@@ -32,11 +32,17 @@ Follow-up del change `storefront-public-read-hardening` (#305, PR #421).
 
 ## Criterios de aceptación
 
-- [ ] 404/400/401/403/429 no se reintentan; 5xx y errores de red sí
-- [ ] Semántica de `StatusCode` definida y probada para fallos mixtos
-- [ ] Test bUnit del estado not-found vía pipeline real sin backoff (hoy cuesta ~3s por los retries)
-- [ ] Cobertura del escenario "products Y categories ambos 404" (gap detectado en review)
+- [x] 404/400/401/403/429 no se reintentan; 5xx y errores de red sí
+- [x] Semántica de `StatusCode` definida y probada para fallos mixtos
+- [x] Test bUnit del estado not-found vía pipeline real sin backoff (hoy cuesta ~3s por los retries)
+- [x] Cobertura del escenario "products Y categories ambos 404" (gap detectado en review)
 - [ ] Relacionado: #365 (honrar Retry-After)
+
+## Implementación (task-issue-8)
+
+- `QueryCacheService.ExecuteWithRetryAsync`: los `ApiException` determinísticos (400/401/403/404/429) cortocircuitan el loop — primer fallo muestra QueryResult `FetchResult{IsError, StatusCode}` inmediato; 5xx y errores de red conservan el presupuesto completo de reintentos con backoff.
+- `lastStatusCode` se resetea a `null` cuando el intento fallido no es `ApiException` (semántica "último intento", probada con fallos mixtos 500→network y network→404).
+- Tests: `tests/ArggonStores.Web.Tests/Services/QueryCacheServiceRetryTest.cs` (teoría por status, 5xx/network → 3 intentos con backoff corto inyectado, reset de StatusCode, éxito tras 503) y `StorefrontNotFoundStateTest` actualizado: pipeline real 404 → exactamente 1 llamada, y nuevo escenario products+categories ambos 404 → 1 llamada cada uno.
 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._

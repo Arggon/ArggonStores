@@ -178,9 +178,12 @@ public class StorefrontNotFoundStateTest : BunitContext
 
     // Production path: only IApiClient is mocked to throw ApiException(404); the
     // REAL StorefrontService and REAL QueryCacheService (IMemoryCache as in the app
-    // registration) run the request through ExecuteWithRetryAsync's 2 retries, which
-    // must carry the status into QueryResult{IsError, StatusCode=404} so the page
-    // renders the not-found state — proving the result-path contract end to end.
+    // registration) run the request through ExecuteWithRetryAsync, which must carry
+    // the status into QueryResult{IsError, StatusCode=404} so the page renders the
+    // not-found state — proving the result-path contract end to end.
+    // task-issue-8: 404 is a deterministic 4xx, so it is NOT retried — the first
+    // failure surfaces immediately (1 call, no 1s/2s backoff), and the same applies
+    // when products AND categories both 404 (issue #8 gap scenario).
     [Fact]
     public void Products404_ThroughRealQueryCachePipeline_RendersNotFoundEmptyState()
     {
@@ -197,9 +200,8 @@ public class StorefrontNotFoundStateTest : BunitContext
             new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance)));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
-        // The real pipeline retries the 404 twice with 1s/2s backoff before
-        // surfacing it — wait through the retries for the not-found state.
-        cut.WaitForAssertion(() => Assert.Contains("Tienda no encontrada", cut!.Markup), TimeSpan.FromSeconds(15));
+        // No backoff waits: a deterministic 404 short-circuits the retry loop.
+        cut.WaitForAssertion(() => Assert.Contains("Tienda no encontrada", cut!.Markup), TimeSpan.FromSeconds(5));
 
         Assert.Contains("store_off", cut.Markup);
         Assert.Empty(cut.FindAll("article"));
@@ -207,10 +209,44 @@ public class StorefrontNotFoundStateTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid^='category-chip-']"));
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
 
-        // The 404 went through the retry loop (initial attempt + 2 retries) and the
+        // Exactly ONE attempt: the deterministic 404 was not retried and the
         // status still reached the page — the failure was never re-thrown.
         apiClient.Verify(
             c => c.PublicGetAsync<PaginatedResponse<StorefrontProductDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()),
-            Times.Exactly(3));
+            Times.Once);
+    }
+
+    // task-issue-8 acceptance gap: products AND categories both 404 — the unknown-
+    // store contract fires from both requests and the not-found state must render,
+    // with neither request retried.
+    [Fact]
+    public void ProductsAndCategoriesBoth404_RendersNotFoundEmptyState_WithSingleAttemptEach()
+    {
+        var apiClient = new Mock<IApiClient>();
+        apiClient
+            .Setup(c => c.PublicGetAsync<PaginatedResponse<StorefrontProductDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ApiException(404, "Store not found.", "Not Found"));
+        apiClient
+            .Setup(c => c.PublicGetAsync<List<StorefrontCategoryDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ApiException(404, "Store not found.", "Not Found"));
+
+        Services.AddSingleton<IStorefrontService>(new StorefrontService(
+            apiClient.Object,
+            new QueryCacheService(new MemoryCache(new MemoryCacheOptions()), NullLogger<QueryCacheService>.Instance)));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Tienda no encontrada", cut!.Markup), TimeSpan.FromSeconds(5));
+
+        Assert.Contains("store_off", cut.Markup);
+        Assert.Empty(cut.FindAll("article"));
+        Assert.Empty(cut.FindAll("[data-testid^='category-chip-']"));
+
+        // Both deterministic 404s surfaced on the first attempt — no retries.
+        apiClient.Verify(
+            c => c.PublicGetAsync<PaginatedResponse<StorefrontProductDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        apiClient.Verify(
+            c => c.PublicGetAsync<List<StorefrontCategoryDto>>(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 }

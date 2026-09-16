@@ -204,12 +204,26 @@ public class QueryCacheService : IQueryCacheService
             catch (Exception ex)
             {
                 lastError = ex;
-                // HTTP status of the last failed attempt (ApiException only): callers
-                // distinguish contract failures (404 → e.g. storefront not-found state)
-                // from transient ones without re-throwing past the retry loop.
+                // StatusCode reflects the LAST failed attempt: set for ApiException,
+                // reset to null otherwise, so a stale HTTP status (e.g. an early 404
+                // followed by a non-HTTP failure) is never reported as the last try.
                 if (ex is ApiException apiEx)
                 {
                     lastStatusCode = apiEx.StatusCode;
+                    // Deterministic 4xx will not change on retry: retrying a 404 just
+                    // multiplies doomed requests (and backoff) — e.g. an unknown
+                    // storefront pays 3x requests + ~3s before rendering not-found —
+                    // and a 429 retry hits inside the same limiter window. Surface
+                    // QueryResult{IsError, StatusCode} on the first failure. Only
+                    // transient statuses (5xx) and network errors are retried.
+                    if (IsDeterministicClientError(apiEx.StatusCode))
+                    {
+                        return new FetchResult<T>(default, false, ex.Message, apiEx.StatusCode);
+                    }
+                }
+                else
+                {
+                    lastStatusCode = null;
                 }
                 attempts++;
                 if (attempts <= retryCount)
@@ -221,6 +235,10 @@ public class QueryCacheService : IQueryCacheService
 
         return new FetchResult<T>(default, false, lastError?.Message ?? "Unknown error", lastStatusCode);
     }
+
+    // Deterministic 4xx: retrying cannot change the outcome (task-issue-8).
+    private static bool IsDeterministicClientError(int statusCode) =>
+        statusCode is 400 or 401 or 403 or 404 or 429;
 
     private class CacheEntry
     {
@@ -287,11 +305,13 @@ public class QueryResult<T>
     public int TotalPages { get; init; }
 
     /// <summary>
-    /// HTTP status of the last failed fetch attempt when the failure was an HTTP
-    /// error (ApiException) that the retry loop exhausted; null for non-HTTP
-    /// failures and for successes. Lets callers distinguish contract failures
-    /// (e.g. 404 → storefront not-found state) from transient ones without the
-    /// query cache re-throwing past its retry loop.
+    /// HTTP status of the last failed fetch attempt when that failure was an HTTP
+    /// error (ApiException); null for non-HTTP failures and for successes. With
+    /// retries exhausted the status is the final attempt's; deterministic 4xx
+    /// (400/401/403/404/429) surface it on the first attempt without retrying.
+    /// Lets callers distinguish contract failures (e.g. 404 → storefront
+    /// not-found state) from transient ones without the query cache re-throwing
+    /// past its retry loop.
     /// </summary>
     public int? StatusCode { get; init; }
 
