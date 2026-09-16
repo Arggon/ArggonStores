@@ -33,3 +33,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-16 @Arggon
 Review verdict (coordinator): APPROVED. PR #110: suscripción reactiva a CustomerSession.OnChange (patrón CheckoutPanel, unsubscribe en Dispose), guardia hasLoadedFirstPage evita doble carga en SPA, y CustomerAuthGate re-renderiza para revelar contenido cuando la sesión se restaura tarde. Test rojo→verde del race. 845/845. Follow-up archivado: aplicar el mismo patrón a MyProfile.
+
+### 2026-09-16 @Arggon
+Smoke E2E post-merge (delegado, FAIL — regresión/gap residual): hard page load en /account/orders reproduce 4/4 el stuck en 'Cargando pedidos...' (>20s) aunque TODA la secuencia de red completa (antiforgery 200 → refresh 200 → /me 200 → orders 200). El fix de PR #110 está presente (suscripción + guardia) pero el componente no re-renderiza tras la carga post-restauración en el path de hard-load; la app sigue interactiva y sin errores de consola. Hipótesis: el test bUnit cubrió MyOrders aislado, no compuesto dentro de CustomerAuthGate. Evidencia: /tmp/smoke-s2-4-hardload-5s.png, -8-reload.png, -5-retest.png. Se archiva bug de seguimiento.
