@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W07 (task-refactor-specs-w07-pos-core, PR #95). Dos fallas silenciosas verificadas: (1) `PendingOrdersSidebar`: fallos de update de estado de órdenes y del refresh inicial son solo log, sin superficie visible para el cajero; (2) escáner de códigos: scans solapados se descartan silenciosamente (`_isProcessingScan`) sin feedback. `spec-pos-pending-orders-polling-077` y `spec-barcode-scanning-010` documentan el comportamiento real. Añadir feedback (toast/banner) o documentar como decisión de producto.
