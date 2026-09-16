@@ -27,7 +27,7 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w08-pos
 
 ## Acceptance
 
-- [ ] 
+- [x] All 10 w08 pos-shifts-cash specs refactored to ADR-0001 contract (Purpose without placeholders, Synopsis replacing Design boilerplate, verified error paths, gates green).
 
 ## Notes
 
