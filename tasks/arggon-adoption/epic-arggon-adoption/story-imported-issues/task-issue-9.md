@@ -22,9 +22,11 @@ Follow-up del review de seguridad de #305 (PR #421): la shared `PublicReadPolicy
 
 ## Propuesta
 
-- [ ] Decidir presupuesto por endpoint (login/register ya tienen políticas propias; refresh/logout son candidatos a política estricta tipo LoginPolicy)
-- [ ] Antiforgery token: evaluar límite + `Cache-Control: no-store`
-- [ ] Revisar que ninguna ruta nueva quede fuera por atributo faltante (los nombres de política están como literales — ver issue de constantes)
+- [x] Decidir presupuesto por endpoint (login/register ya tienen políticas propias; refresh/logout son candidatos a política estricta tipo LoginPolicy) — `POST /api/auth/refresh`, `POST /api/auth/logout`, `POST /api/account/refresh`, `POST /api/account/logout` comparten `LoginPolicy` (5/15min por IP), igual que password-reset
+- [x] Antiforgery token: evaluar límite + `Cache-Control: no-store` — nueva `AntiforgeryPolicy` (sliding window 10/60s por IP) + `Cache-Control: no-store` y `Pragma: no-cache`
+- [x] Revisar que ninguna ruta nueva quede fuera por atributo faltante (los nombres de política están como literales — ver issue de constantes) — auditoría completa `[AllowAnonymous]` hecha; hueco extra encontrado: OAuth callback GET ahora con `PublicReadPolicy`; webhook MercadoPago y DELETE cart quedan como hallazgos (fuera de alcance)
+- [x] OAuth callback GET (`GET /api/stores/settings/mercadopago/oauth/callback`) — `PublicReadPolicy` (100/60s por IP): es un redirect de handshake, no hay secreto que brute-forear
+- [x] Presupuesto no bloquea silent-refresh normal: access token 2h → ~1 refresh/sesión/2h por IP, muy por debajo de 5/15min
 
 Referencias: #374 (robustez operativa del rate limiting), #375 (extraer infra de Program.cs), #387 (DELETE cart).
 

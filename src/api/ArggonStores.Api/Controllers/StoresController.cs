@@ -117,6 +117,7 @@ public class StoresController : ControllerBase
 
     [HttpGet("settings/mercadopago/oauth/callback")]
     [AllowAnonymous]
+    [EnableRateLimiting("PublicReadPolicy")]
     public async Task<IActionResult> MercadoPagoOAuthCallback(
         [FromQuery] string? state,
         [FromQuery] string? code,
