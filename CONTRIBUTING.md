@@ -4,14 +4,18 @@ Thank you for contributing to ArggonStores, a grocery POS + e-commerce monorepo
 built on .NET 10 (Clean Architecture API with Aspire orchestration) and a
 Blazor WASM frontend. This document is the canonical reference for
 contributors: it covers the repository layout, the commands you need day to
-day, and the conventions every contribution must follow. All work is tracked
-through GitHub issues, and every change goes through an OpenSpec change
-proposal before implementation.
+day, and the conventions every contribution must follow.
+
+Work is tracked **in-tree** under `tasks/` as Markdown work items managed by
+[`arggon`](https://github.com/Arggon/ArggonManager) (see `docs/tracking.md`).
+GitHub is used for **PRs only**: the open issues were imported into the
+tracker (each item carries its `issue:` number), and agents never open GitHub
+issues.
 
 ## Project Layout
 
-The repository is a single .NET solution, `ArggonStores.slnx`, at the root,
-plus a few top-level directories:
+The repository is a single .NET solution, `ArggonStores.slnx`, at the root —
+it is the source of truth for what builds and tests:
 
 - `aspire/` — `ArggonStores.AppHost`, the Aspire orchestrator, and
   `ArggonStores.ServiceDefaults` (telemetry, resilience, health checks).
@@ -21,14 +25,11 @@ plus a few top-level directories:
 - `src/blazor/ArggonStores.Web/` — the Blazor WASM frontend (POS + e-commerce).
 - `src/shared/ArggonStores.Shared/` — canonical DTOs shared by the API and the
   frontend. Do not duplicate DTOs in frontend `Models/` folders.
-- `tests/` — `ArggonStores.Api.Tests` (xUnit + WebApplicationFactory + EF
-  InMemory) and `ArggonStores.Web.Tests` (bUnit + Moq).
-- `openspec/` — OpenSpec specs and change proposals. Every feature or fix is
-  proposed here and implemented through the OpenSpec change lifecycle.
-
-The root `ArggonStores.slnx` is the source of truth for what builds and tests.
-See `README.md` for the full project overview, prerequisites, and environment
-setup.
+- `tests/` — `ArggonStores.Api.Tests` (xUnit + WebApplicationFactory +
+  Testcontainers PostgreSQL) and `ArggonStores.Web.Tests` (bUnit + Moq).
+- `docs/` — capability specs (`docs/specs/`), engineering standards, deploy
+  guide, runbooks, and ADRs. `DESIGN.md` holds the design tokens.
+- `tasks/` — work tracking (initiatives → epics → stories → tasks/bugs).
 
 ## Getting Started
 
@@ -36,7 +37,7 @@ setup.
 
 - .NET SDK 10.0+ (pinned in `global.json`).
 - Docker, required for `aspire start` (PostgreSQL and pgAdmin run as
-  containers).
+  containers) and for the Api.Tests integration suite (Testcontainers).
 - Aspire CLI (see `README.md` for the version to install).
 - Node.js 22+ (only if you modify Tailwind CSS).
 
@@ -62,6 +63,9 @@ To run a single suite:
 dotnet test tests/ArggonStores.Api.Tests
 ```
 
+The Api.Tests integration suite runs against PostgreSQL via Testcontainers,
+so a running Docker daemon is required.
+
 ### Run
 
 Start the full stack with Aspire. Docker must be running first:
@@ -85,24 +89,25 @@ npm run build:css        # one-shot build
 npm run watch:css        # watch mode for development
 ```
 
-## Branch Naming
+## Workflow: from work item to PR
 
-Branch names follow a mandatory convention:
-
-```
-{devName}/issue-<N>-<slug>
-```
-
-- `devName` — your developer name or handle, e.g. `arggon`.
-- `<N>` — the GitHub issue number the work implements.
-- `<slug>` — a short, descriptive, hyphen-separated slug for the work.
-
-All work must reference a GitHub issue: no issue, no branch. The issue's tag
-(feature, fix, redesign, and so on) never goes in the branch name — the issue
-number is the single source of truth for what the change is. Branches stay
-small, focused on one issue, and short-lived.
-
-Example: `arggon/issue-117-add-community-health-files`
+1. **Pick work from the tracker** — `arggon list --status todo --json` (or
+   `arggon next --json`). Imported GitHub issues appear as
+   `task-issue-<N>` / `bug-issue-<N>` items; closing an imported item as
+   `done` closes its GitHub issue automatically.
+2. **Claim the item** — `arggon update <id> --status in_progress --assignee
+   <your-login>`, then `arggon branch <id>` for the working branch. Branch
+   names may alternatively follow `{devName}/issue-<N>-<slug>`; either way
+   the item id and issue number must be identifiable. No issue, no branch.
+3. **Small, atomic changes** — each PR implements one work item. Specs and
+   standards live in `docs/specs/` and `docs/engineering.md`; write specs in
+   product behavior language (Given/When/Then), in English.
+4. **Open the PR early** as a draft, referencing the work item id, and work
+   through `.github/PULL_REQUEST_TEMPLATE.md`.
+5. **Target `dev`** — feature PRs land on `dev` (the working branch). CI
+   (build, tests, `dotnet format --verify-no-changes`) gates `master`:
+   changes reach it through release PRs (`dev` → `master`), so a red CI run
+   blocks the release, not the feature branch.
 
 ## Commit Conventions
 
@@ -123,28 +128,8 @@ A scope may be added to indicate the area of the change:
 - `fix(web): correct cart total on checkout`
 - `docs(readme): update quick start section`
 
-Each commit should map to a logical unit of the change. Keep commits atomic —
-one concern per commit — and explain why the change was made when it is not
-obvious. The commits for a change land together in a single pull request.
-
-## Pull Request Workflow
-
-1. **Open the PR early** — create the PR as soon as you have a first commit
-   and mark it as a draft while work is in progress. This keeps the work
-   visible and lets reviewers chime in early.
-2. **Link the related issue** — reference the GitHub issue number in the PR
-   description and work through the checklist in the pull request template at
-   `.github/PULL_REQUEST_TEMPLATE.md` before requesting review.
-3. **CI runs on every PR to `master`** — build, tests, and
-   `dotnet format --verify-no-changes`. A red CI run blocks merging; fix it
-   before asking for review.
-4. **Address review feedback** — respond to comments, push fixes, and
-   re-request review when ready.
-5. **One change per PR** — each PR implements one GitHub issue (and one
-   OpenSpec change). Do not mix unrelated work.
-
-`master` is protected by CI: nothing merges without a green build, green
-tests, and a clean `dotnet format --verify-no-changes`.
+Keep commits atomic — one concern per commit — and explain why the change
+was made when it is not obvious.
 
 ## Code Style & Line Endings
 
@@ -164,15 +149,17 @@ Run `dotnet format` before pushing to catch style violations locally:
 dotnet format
 ```
 
-## Issue Templates
+## Reporting bugs and requesting features
 
-Search the existing issues before opening a new one to avoid duplicates. When
-you do open an issue, use the corresponding template — GitHub picks them up
-automatically:
+Do **not** open GitHub issues. File work in the tracker instead:
 
-- **Bugs** — use the bug report template. Provide clear steps to reproduce,
-  the expected behavior, the actual behavior, and your environment (OS,
-  browser, deployment environment).
-- **Feature requests** — use the feature request template. Describe the
-  problem you are trying to solve, the proposed solution, and any alternatives
-  you considered.
+```bash
+arggon create bug "Short symptom-first title" --parent <story-id>
+arggon create task "Short title" --parent <story-id>
+```
+
+For bugs, include clear steps to reproduce, the expected behavior, the
+actual behavior, and your environment (OS, browser, deployment
+environment). For features, describe the problem you are trying to solve,
+the proposed solution, and alternatives considered. Non-trivial features
+start with a spec: `arggon spec new <slug>` (see `docs/engineering.md`).

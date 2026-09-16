@@ -1,0 +1,32 @@
+---
+type: task
+status: todo
+id: task-issue-74
+title: "issue #74: Refactorizar reglas de emoji a tabla de datos y matching por límite de palabra"
+parent: story-imported-issues
+labels: [blazor, refactor]
+created: "2026-09-16"
+updated: "2026-09-16"
+issue: 74
+---
+### Problema
+Tras consolidar el mapeo producto→emoji en `Services/ProductEmoji.cs` (issue #273, PR #321), el catálogo quedó como cadena de ~47 `if` imperativos:
+
+- Agregar una regla requiere editar control de flujo; con sinonimos/variantes sin acento las keywords se duplican a mano (`"brócoli"/"brocoli"`).
+- Matching por substring sin límite de palabra es frágil: `Contains("pan")` matchea "panela"/"pantano"; `Contains("te ")` es accidentalmente frágil.
+- Las categorías no se hacen `Trim()` (`" Limpieza "` no matchea el switch).
+
+### Solución propuesta
+- Convertir las reglas a una tabla de datos ordenada (`private static readonly (string[] Keywords, string Emoji)[]`) + `Dictionary<string,string>` para categorías (`StringComparer.OrdinalIgnoreCase`); `GetEmoji` queda en ~10 líneas y habilita tests `[Theory]`/`[MemberData]` sobre la tabla.
+- Word-boundary matching simple para keywords cortas/ambiguas.
+- `category?.Trim().ToLowerInvariant()`.
+
+### Verificación
+- `dotnet test tests/ArggonStores.Web.Tests --filter ProductEmoji`
+- Tests parametrizados cubriendo sinonimos, variantes sin acento y límites de palabra.
+
+Origen: code review de PR #321 (Major #1/#2 y minors #3-#5). Se pospuso deliberadamente: la cadena ordenada fue decisión de diseño documentada en el change 2026-09-07-consolidate-product-emoji.
+
+---
+_Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
+> imported from issue #74

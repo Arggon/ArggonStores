@@ -1,0 +1,30 @@
+---
+type: task
+status: todo
+id: task-issue-51
+title: "issue #51: API: endurecer enriquecimiento de UnitType en CartService (scoping por store, fallback de producto eliminado, proyección)"
+parent: story-imported-issues
+labels: []
+created: "2026-09-16"
+updated: "2026-09-16"
+issue: 51
+---
+### Problema
+Follow-ups de la review de #282 (PR #354), no bloqueantes:
+
+1. `GetUnitTypesByProductIdAsync` llama a `_productRepository.GetByIdsAsync` **sin scoping por store**, a diferencia del path de upsert que usa `GetProductAvailabilityAsync` (store-scoped). Impacto práctico nulo (el carrito ya se valida como perteneciente al store y solo se lee el unit type), pero es inconsistente.
+2. Si un producto fue eliminado entre la escritura y la lectura del carrito, `MapCart` hace fallback silencioso a `"Unit"` (`GetValueOrDefault(..., CartItem.UnitTypeUnit)`) — comportamiento implícito no documentado en el DTO.
+3. `GetByIdsAsync` carga agregados `Product` completos para leer una sola columna; si la lectura de carritos se vuelve caliente, convendría una proyección (`Id, UnitType`).
+
+### Solución propuesta
+- Scoping por store en la búsqueda de productos del read path (o reutilizar availability).
+- Documentar (XML doc del DTO y/o spec) el fallback para productos inexistentes.
+- Evaluar proyección liviana para el unit type si hay evidencia de carga.
+
+### Verificación
+- Test: producto de otro store no filtra unit type vía cart GET.
+- Test: comportamiento definido y documentado para línea con producto eliminado.
+
+---
+_Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
+> imported from issue #51

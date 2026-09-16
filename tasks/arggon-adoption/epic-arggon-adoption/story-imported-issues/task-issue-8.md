@@ -1,0 +1,39 @@
+---
+type: task
+status: todo
+id: task-issue-8
+title: "issue #8: Web: QueryCacheService no debe reintentar 4xx determinísticos (404/401/403/429) y lastStatusCode debe reflejar el último intento"
+parent: story-imported-issues
+labels: [blazor, priority-medium, reliability]
+created: "2026-09-16"
+updated: "2026-09-16"
+issue: 8
+---
+Follow-up del change `storefront-public-read-hardening` (#305, PR #421).
+
+## Problema
+
+`QueryCacheService.ExecuteWithRetryAsync` reintenta **cualquier** excepción (RetryCount=2, backoff 1s/2s). Con el contrato uniforme de #305, una tienda desconocida genera hoy:
+
+- products: 3 llamadas 404 + ~3s de backoff
+- categories: 3 llamadas 404 + ~3s de backoff
+- store branding: 3 llamadas 404 + ~3s de backoff
+
+≈12 requests condenadas a fallar y ~6s de espera para renderizar el estado not-found. Un 429 además reintenta contra la ventana del limiter, garantizando 3 fallos más (y #365 ya pide honrar Retry-After para el carrito).
+
+## Propuesta
+
+1. Corto-circuitar reintentos para 4xx determinísticos (404, 400, 401, 403, 429): primer intento falla → surfear `QueryResult{IsError, StatusCode}` de inmediato.
+2. `lastStatusCode` hoy persiste entre intentos: un 404 temprano seguido de un fallo no-HTTP reporta StatusCode=404 como "último intento". Resetear a `null` cuando el intento fallido no es `ApiException` (QueryCacheService.cs ~206-213), o documentar la semántica "último ApiException" en el doc comment.
+
+## Criterios de aceptación
+
+- [ ] 404/400/401/403/429 no se reintentan; 5xx y errores de red sí
+- [ ] Semántica de `StatusCode` definida y probada para fallos mixtos
+- [ ] Test bUnit del estado not-found vía pipeline real sin backoff (hoy cuesta ~3s por los retries)
+- [ ] Cobertura del escenario "products Y categories ambos 404" (gap detectado en review)
+- [ ] Relacionado: #365 (honrar Retry-After)
+
+---
+_Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
+> imported from issue #8

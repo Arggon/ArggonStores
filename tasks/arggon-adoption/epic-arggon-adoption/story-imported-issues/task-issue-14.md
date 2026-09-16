@@ -1,0 +1,34 @@
+---
+type: task
+status: todo
+id: task-issue-14
+title: "issue #14: Web: tipar el parámetro Type de Toast.razor como ToastType (la semántica ARIA degrada en silencio con strings)"
+parent: story-imported-issues
+labels: [enhancement, blazor]
+created: "2026-09-16"
+updated: "2026-09-16"
+issue: 14
+---
+### Contexto
+
+Follow-up del code review del change archivado `2026-09-14-update-toast-a11y-and-cleanup` (issue #300). El review de buenas prácticas lo clasificó should-fix diferido: hacerla ahora inflaría un change de accesibilidad.
+
+### Problema
+
+`Toast.razor` recibe `Type` como `string` y tres switches dependen del literal `"error"` (comparación ordinal y case-sensitive): clases del contenedor, clases del botón y —desde #300— el **rol ARIA** (`AriaRole => Type == "error" ? "alert" : "status"`).
+
+El host puentea el enum vía `currentToast.Type.ToString().ToLowerInvariant()`. Cuando `ToastType` vuelva a crecer (p. ej. re-agregar `Error` al migrar los toasts de error del POS al servicio centralizado), cualquier valor nuevo, misspelled o con case incorrecto compila y degrada **silenciosamente a `status` (polite)**: fallo de semántica asertiva sin ayuda del compilador.
+
+### Propuesta
+
+- Tipar `[Parameter] Type` como `ToastType` (enum) y mapear rol/clases por miembro con una única fuente de verdad (todos los ~16 call sites están en-repo y son mecánicos: `CheckoutPaymentModal`, `AdjustShiftModal`, `OpenShiftModal`, `CloseShiftScreen`, `CashMovementModal`, `ProductSearch` ×2, `Inventory`, `Checkout`, `StoreSettings`, `CashReconciliation`, host del storefront).
+- De paso (mismo change natural): re-agregar `ToastType.Error` cuando exista el consumidor, y limpiar la maquinaria interna de timer del componente (`Duration`/`dismissTimer`/`removeTimer`) si todos los POS migran al servicio (hoy es reachable-but-redundant; ver design.md del change archivado, non-goal explícito).
+
+### Verificación
+
+- `dotnet build` + `dotnet test tests/ArggonStores.Web.Tests` verdes.
+- bUnit: `ToastTest` (error→`alert`, success/info→`status`) sigue pasando con el enum.
+
+---
+_Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
+> imported from issue #14

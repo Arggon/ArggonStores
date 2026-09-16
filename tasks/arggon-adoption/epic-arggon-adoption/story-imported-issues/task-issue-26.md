@@ -1,0 +1,23 @@
+---
+type: task
+status: todo
+id: task-issue-26
+title: "issue #26: Tests: investigar flake residual de muy baja frecuencia en Web.Tests (1 fallo en 46 corridas completas)"
+parent: story-imported-issues
+labels: [blazor]
+created: "2026-09-16"
+updated: "2026-09-16"
+issue: 26
+---
+### Problema
+Durante la validación de #295 (branch \`arggon/issue-295-stabilize-flaky-bunit-tests\`), la suite completa \`tests/ArggonStores.Web.Tests\` falló 1 de 46 corridas completas (768/769). El fallo no pudo reproducirse ni identificarse (la corrida usaba output silencioso y no capturó el nombre del test); no matcheó ninguno de los dos tests objetivo de #295. 45/46 corridas siguientes: verde, incluyendo 2 tandas de 10 consecutivas.
+
+### Tareas
+- [ ] Determinar el test involucrado (corridas en CI con output detallado, o loop local con reporte por-test)
+- [ ] Reproducir y estabilizar con el patrón del change \`2026-09-11-stabilize-flaky-bunit-tests-issue-295\` (waits deterministas, selectores estables, colecciones no-paralelas)
+
+Referencia: PR #392, comment de validación en #295.
+
+---
+_Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
+> imported from issue #26

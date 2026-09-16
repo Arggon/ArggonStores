@@ -1,0 +1,143 @@
+---
+spec_id: ui-design-foundation-134
+title: UI Design Foundation
+status: implemented
+created: 2026-09-16
+---
+
+# Spec: UI Design Foundation (ui-design-foundation-134)
+
+## Purpose
+
+# Design Foundation
+
+Overhaul the CSS foundation including design tokens, tinted shadows, grain/noise texture overlays, spring-physics animations, loading screen, PWA manifest, and HTML meta tags.
+
+## Design
+
+Migrated verbatim from `openspec/specs/ui/design-foundation.md` during the OpenSpec →
+ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
+archived under `backup/2026-09-16/openspec/`. This spec describes the
+`ui-design-foundation` capability in product behavior terms — requirements are normative
+(SHALL) and expressed as Given/When/Then scenarios.
+
+## Acceptance criteria
+
+### Requirement: CSS Token System Overhaul
+
+The app.css @theme block SHALL be updated with the evolved color palette. Duplicate CSS class definitions (glass-search, glass-modal appear twice) MUST be consolidated. New tokens for grain opacity, shadow tint colors, and animation spring parameters MUST be added. All brand-tinted shadows and gradients SHALL be defined as Tailwind v4 `@theme` tokens (generated `--shadow-*` / background tokens), not hand-written utility classes or inline arbitrary values.
+
+#### Scenario: No duplicate CSS definitions
+- **GIVEN** app.css is loaded
+- **WHEN** the stylesheet is parsed
+- **THEN** no CSS class is defined more than once
+
+#### Scenario: All color tokens use CSS custom properties
+- **GIVEN** any Blazor component uses a color
+- **WHEN** it references a design token
+- **THEN** the value comes from a --color-* custom property, not a hardcoded hex
+
+#### Scenario: No inline brand color literals in components
+- **GIVEN** any `.razor` source file in the Blazor project
+- **WHEN** its classes and styles are inspected
+- **THEN** no inline `rgba(26,111,255,α)` (or equivalent brand-blue literal) shadow or gradient value is present; shadows and brand gradients reference token-generated utility classes
+
+#### Scenario: Shadow tint derives from the brand token
+- **GIVEN** the shadow tokens are defined in the @theme block
+- **WHEN** the primary brand color token changes
+- **THEN** the shadow tint values derive from the primary color token and update with it
+
+### Requirement: Tinted Shadow System
+
+All shadows SHALL use tinted colors (derived from the primary/surface hue) instead of pure black/gray. The shadow scale MUST include at minimum: shadow-sm, shadow-md, shadow-lg, shadow-xl, shadow-card, shadow-card-hover, shadow-hero, shadow-modal. Shadows MUST be tinted toward the primary blue and exposed as Tailwind v4 `@theme` `--shadow-*` tokens so generated utilities support state variants.
+
+#### Scenario: Card shadows use tinted color
+- **GIVEN** a card component renders with the shadow-card utility
+- **WHEN** the shadow is displayed
+- **THEN** the shadow color is tinted toward the primary blue, not pure gray
+
+#### Scenario: Shadow scale has all levels
+- **GIVEN** app.css is loaded
+- **WHEN** shadow utilities are available
+- **THEN** shadow-sm, shadow-md, shadow-lg, shadow-xl, shadow-card, shadow-card-hover, shadow-hero, and shadow-modal are all defined as @theme tokens
+
+#### Scenario: Shadow utilities support variants
+- **GIVEN** a component uses a shadow token utility
+- **WHEN** a state variant such as hover is applied
+- **THEN** Tailwind generates the variant because the shadow comes from the @theme namespace
+
+#### Scenario: No pure gray shadows
+- **GIVEN** any `.razor` source file in the Blazor project
+- **WHEN** its shadow classes are inspected
+- **THEN** no shadow uses a pure black/gray tint (e.g., rgba(25,28,30,…) or rgba(15,23,42,…)); all shadows use the brand-tinted scale
+
+### Requirement: Grain/Noise Texture Overlay
+
+A subtle grain/noise texture SHALL be applied as a global overlay using a CSS pseudo-element or SVG filter. The texture MUST be subtle enough to not interfere with text readability but visible enough to add tactile depth. The overlay MUST respect prefers-reduced-motion (static, not animated grain).
+
+#### Scenario: Grain texture visible on all pages
+- **GIVEN** any page in the application renders
+- **WHEN** the user looks at background surfaces
+- **THEN** a subtle grain texture is visible adding tactile depth
+
+#### Scenario: Grain does not affect text readability
+- **GIVEN** text is rendered over a grain-textured surface
+- **WHEN** the user reads the text
+- **THEN** all text remains fully legible at normal viewing distance
+
+### Requirement: Spring Physics Animations
+
+Page transitions, modals, and interactive elements SHALL use spring-physics easing curves (cubic-bezier approximations of spring dynamics) instead of linear or simple ease curves. Existing animations MUST be updated to use spring parameters. New spring-based keyframes MUST be added for: page-enter, card-hover, button-press, sidebar-toggle.
+
+#### Scenario: Modal uses spring easing
+- **GIVEN** a modal opens
+- **WHEN** the modal animation plays
+- **THEN** the animation uses a spring-like cubic-bezier with slight overshoot
+
+#### Scenario: Button press has spring feedback
+- **GIVEN** a user presses a primary button
+- **WHEN** the :active state triggers
+- **THEN** the button scales down with spring easing and returns with overshoot
+
+### Requirement: Loading Screen
+
+The index.html SHALL include a branded loading screen that displays during Blazor WASM initialization. The loading screen MUST show the Cart Arc logo, a subtle progress indicator, and the app name. It MUST be pure HTML/CSS (no JavaScript dependency) and disappear when the Blazor app mounts.
+
+#### Scenario: Loading screen shows during init
+- **GIVEN** a user performs a hard refresh
+- **WHEN** the Blazor WASM runtime is loading
+- **THEN** a branded loading screen with Cart Arc logo is visible
+
+#### Scenario: Loading screen disappears on app mount
+- **GIVEN** the Blazor WASM runtime has initialized
+- **WHEN** the app component mounts
+- **THEN** the loading screen is replaced by the application UI
+
+### Requirement: PWA Manifest
+
+A web app manifest (wwwroot/manifest.json) SHALL be created defining the app name, short name, theme_color (matching primary), background_color, display mode, and icon references. The manifest MUST be linked in index.html.
+
+#### Scenario: Manifest is valid and linked
+- **GIVEN** the application loads
+- **WHEN** the browser requests the manifest
+- **THEN** a valid manifest.json is served with name, icons, theme_color
+
+### Requirement: HTML Meta Tags
+
+index.html SHALL include complete meta tags: viewport, theme-color, description, og:title, og:description, og:image, twitter:card. Font preconnect hints for Google Fonts MUST be included.
+
+#### Scenario: Meta tags are complete
+- **GIVEN** the index.html is loaded
+- **WHEN** the <head> is parsed
+- **THEN** viewport, theme-color, description, and OpenGraph tags are present
+
+### Verification checklist
+
+- [ ] CSS Token System Overhaul — scenarios below stay green
+- [ ] Tinted Shadow System — scenarios below stay green
+- [ ] Grain/Noise Texture Overlay — scenarios below stay green
+- [ ] Spring Physics Animations — scenarios below stay green
+- [ ] Loading Screen — scenarios below stay green
+- [ ] PWA Manifest — scenarios below stay green
+- [ ] HTML Meta Tags — scenarios below stay green
+

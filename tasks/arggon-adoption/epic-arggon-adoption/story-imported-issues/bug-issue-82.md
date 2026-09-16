@@ -1,0 +1,29 @@
+---
+type: bug
+status: todo
+id: bug-issue-82
+title: "issue #82: API: clamp superior de page/pageSize en paginación (overflow en Skip) y rate limit para storefront products"
+parent: story-imported-issues
+labels: [bug, api, security]
+created: "2026-09-16"
+updated: "2026-09-16"
+issue: 82
+---
+Follow-up de #268 (PR #307), hallazgo de code review de seguridad (Medium).
+
+`GET /api/storefront/products` es anónimo y `page`/`pageSize` no tienen cota superior en servidor:
+
+- `Pagination.Normalize` (`src/api/ArggonStores.Application/Common/Pagination.cs:23`) pone floor en 1 pero sin máximo
+- `StorefrontProductRepository.cs:49`: `Skip((page - 1) * pageSize)` — `page=2147483647&pageSize=100` desborda `int` a offset negativo → error de Postgres → 500
+- El endpoint no tiene `[EnableRateLimiting]` (a diferencia de `POST carts`, `StorefrontController.cs:156`)
+
+Propuesta:
+1. Clamp superior de `page` en `Pagination.Normalize` (p. ej. 10_000) y calcular el offset en `long` / con clamp
+2. Evaluar rate limiting para el endpoint de productos de storefront
+3. El cliente ya clampea, pero URLs compartidas manipuladas llegan directo a la API
+
+Relacionado: #305 (rate limiting de categorías).
+
+---
+_Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
+> imported from issue #82

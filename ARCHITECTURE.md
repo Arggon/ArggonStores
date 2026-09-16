@@ -1,0 +1,99 @@
+<!-- arggon:generated template="ARCHITECTURE.md" -->
+# ArggonStores-am — Architecture
+
+## Problem
+
+ArggonStores is a grocery **point-of-sale + e-commerce** platform for small
+grocery stores. One deployment serves many stores (multi-tenant): each store
+has its own catalog, prices (including weight-priced products sold by kg with
+a scale), stock, cash registers (shifts), and MercadoPago credentials.
+
+Two user surfaces share one codebase:
+
+- **POS** — cashiers at the counter: fast item entry (barcode, quick-add,
+  weight), guided checkout with card/cash payment, shift open/close and cash
+  management. Responsiveness and stock correctness at the moment of sale are
+  the hard constraints.
+- **Storefront** — customers browsing and ordering online: catalog with
+  pagination and filters, cart, checkout with MercadoPago card payments.
+
+Hard constraints: money and stock must never drift (atomic stock deduction,
+optimistic concurrency on stock versions, weight merging rules), public
+endpoints must be rate-limited and store-isolated, and MercadoPago webhooks
+must be idempotent (inbox pattern). Non-goals: multi-currency, franchise-wide
+consolidated billing, native mobile apps.
+
+## Big picture
+
+A POS sale: the Blazor WASM POS calls the API (`Controllers`) → an
+`Application` use-case/handler validates stock and price → `Infrastructure`
+persists via EF Core/Npgsql with atomic stock deduction under optimistic
+concurrency → the receipt/shift aggregates update and the UI is refreshed
+(polling / SignalR server push for orders).
+
+A storefront order: the public storefront endpoints apply rate limiting and
+store resolution → cart mutations are serialized per cart (upsert atomicity)
+→ checkout creates the order and the MercadoPago payment flow starts; the
+payment webhook lands in an inbox table and is processed idempotently, and
+stock is only deducted for paid orders.
+
+`ArggonStores.AppHost` (Aspire) orchestrates everything. Local dev runs
+PostgreSQL + pgAdmin as containers; `aspire publish`/`deploy` provisions
+Azure Container Apps + Azure Database for PostgreSQL Flexible Server
+(Entra ID auth) — see `docs/deploy.md` and `docs/azure-deploy.md`.
+
+## Code map
+
+```text
+ArggonStores-am/
+  ArggonStores.slnx  # ROOT SOURCE OF TRUTH for what builds/tests (not README's older paths)
+  aspire/            # ArggonStores.AppHost (orchestrator) + ArggonStores.ServiceDefaults
+  src/api/           # Clean Architecture: Domain / Application / Infrastructure / Api
+  src/blazor/ArggonStores.Web/  # Blazor WASM: POS + e-commerce (Pages, Components, Services)
+  src/shared/ArggonStores.Shared/  # canonical DTOs shared by API and Blazor
+  tests/             # ArggonStores.Api.Tests (xUnit + WebApplicationFactory + Testcontainers),
+                     # ArggonStores.Web.Tests (bUnit + Moq)
+  docs/              # specs/ (capability specs), convention/engineering/deploy, runbooks, ADRs
+  tasks/             # in-tree work tracking (arggon) — initiatives/epics/stories/tasks/bugs
+  scripts/ postman/  # helper scripts, API collection
+  .githooks/         # pre-commit formatting hook (git config core.hooksPath .githooks)
+```
+
+Do **not** put DTOs in Blazor `Models/` — extend `ArggonStores.Shared`.
+Per-module `AGENTS.md` files under `src/` and `tests/` are stale on layout
+details; this file and `AGENTS.md` (root) win.
+
+## Boundaries and layering rules
+
+- Dependency direction: `Api` → `Application` → `Domain`;
+  `Infrastructure` implements `Application`/`Domain` abstractions and is
+  composed in `Api`'s composition root. `Domain` references nothing.
+- The Blazor frontend talks to the API only through `ArggonStores.Shared`
+  DTOs and its `Services/` clients — no server types leak into the frontend.
+- Store isolation: every store-scoped query/filter carries the store id;
+  public endpoints resolve the store from the URL/credentials and never
+  trust client-supplied store ids.
+- Package versions live only in `Directory.Packages.props` (central package
+  management); csproj references carry no versions.
+
+## Invariants
+
+- Stock is deducted atomically at sale time with optimistic concurrency
+  (`stock-version`); payment success gates stock changes for online orders
+  (`order-paid-stock-validation`, `pos-stock-atomic-deduction`).
+- Cart upserts are atomic and serialized per cart
+  (`cart-upsert-atomicity`, `cart-upsert-optimistic-concurrency`,
+  `cart-mutation-serialization`).
+- MercadoPago webhook processing is idempotent via the inbox pattern
+  (`payment-webhook-inbox`).
+- Money display goes through the shared money-formatting helpers — no
+  ad-hoc currency strings (`money-formatting`, `api-money-formatting`).
+- Health endpoints `/health`, `/health/live`, `/health/ready` stay
+  orchestration-grade (`api-health-checks`).
+
+Behavioral detail for every invariant lives in `docs/specs/`
+(spec-\<capability\>-NNN.md, migrated from `openspec/specs/`).
+
+---
+
+Generated by `arggon init` 2026 — edit freely; `arggon init` never overwrites existing files.

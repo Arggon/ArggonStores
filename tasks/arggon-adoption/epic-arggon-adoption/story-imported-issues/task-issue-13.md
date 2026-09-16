@@ -1,0 +1,32 @@
+---
+type: task
+status: todo
+id: task-issue-13
+title: "issue #13: Web: evaluar subir la duración por defecto del toast de 3s a 5s (WCAG 2.2.1 Timing Adjustable)"
+parent: story-imported-issues
+labels: [enhancement, blazor]
+created: "2026-09-16"
+updated: "2026-09-16"
+issue: 13
+---
+### Contexto
+
+Open question deliberado del change archivado `2026-09-14-update-toast-a11y-and-cleanup` (issue #300, design.md): se mantuvo el default en 3000 ms para no alterar el timing visible en un change de limpieza.
+
+### Base
+
+- El único número concreto en la documentación oficial es el **toast de 5 segundos** del ejemplo de [WCAG 2.2.1 Timing Adjustable](https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html).
+- Con 3s la conformidad descansa en la cláusula de "medios alternativos" (el carrito muestra el ítem agregado) + botón de cerrar + duración clampeda a [2000, 10000] ms.
+- Con 5s, la duración misma pasa a ser el argumento primario de conformidad; [APG Alert](https://www.w3.org/WAI/ARIA/apg/patterns/alert/) recomienda además evitar auto-dismiss siempre que se pueda.
+
+### Decisión a tomar (producto/UX)
+
+Subir el default de `ToastService.Show` de 3000 → 5000 ms (impacto: todos los toasts del storefront viven 2s más). Clamp y contrato persistente (`<= 0`) quedan como están.
+
+### Verificación
+
+- Si se acepta: actualizar default + tests que asumen 3000 (`ToastServiceTest` usa duraciones explícitas, revisar asserts que dependan del default), y anotar la decisión en `IToastService`.
+
+---
+_Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
+> imported from issue #13
