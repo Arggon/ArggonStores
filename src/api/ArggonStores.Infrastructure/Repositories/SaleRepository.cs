@@ -1,3 +1,4 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -43,7 +44,7 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
 
         var items = await query
             .OrderByDescending(s => s.CreatedAt)
-            .Skip((page - 1) * pageSize)
+            .Skip(Pagination.ToSkip(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 
@@ -87,7 +88,7 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
             .AsNoTracking()
             .Where(s => s.StoreId == storeId)
             .OrderByDescending(s => s.CreatedAt)
-            .Skip((page - 1) * pageSize)
+            .Skip(Pagination.ToSkip(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken);
     }
