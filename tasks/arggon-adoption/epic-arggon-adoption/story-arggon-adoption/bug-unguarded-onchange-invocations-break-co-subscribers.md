@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W09 (task-refactor-specs-w09-inventory-dashboard, PR #97). `AuthState`, `CustomerSessionState` y `ToastService` invocan `OnChange?.Invoke()` sin try/catch por suscriptor: una excepción de un subscriber rompe a los demás y al llamador. `spec-state-container-error-isolation-105` quedó scoped a los contenedores de carrito (que sí aíslan, verificado). Aplicar el mismo patrón de aislamiento a los tres servicios + tests.
