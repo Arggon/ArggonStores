@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# Inventory Component Decomposition Specification
+Keep Blazor components maintainable and testable by decomposing the frontend's largest "God components": inline modals become separate components under a common `IsOpen`/`OnClose` contract, views split into orchestrator plus child views, duplicated DTOs collapse into `ArggonStores.Shared`, and dead code is deleted. Invariant: extraction is behavior-preserving — routes, rendered markup, and user-visible flows must not change. The general 200-line code-behind rule is owned by `blazor-code-quality-012`; this spec covers the concrete decomposition targets.
 
-Decompose large "God components" in the Blazor WASM frontend by extracting inline modals into separate components, splitting views into orchestrators, consolidating duplicated DTOs, and removing dead code. This improves maintainability, testability, and adherence to the 200-line component threshold.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/inventory-component-decomposition/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`inventory-component-decomposition` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+`Inventory.razor` SHALL be an orchestrator that renders only its header, stat card, search/filter bar, product table, and references to extracted modal components (`ProductFormModal`, `InventoryCategoryModal`, `InventoryStockModal`, `InventoryPriceModal`, `InventoryDeleteConfirmation`, `InventoryDescriptionModal`, `ProductPicker`, `Toast`), each communicating via `[Parameter]` data and `EventCallback` events with the `IsOpen`/`OnClose`/`OnSuccess` pattern. `Storefront.razor` SHALL be an orchestrator that renders `StorefrontOrderConfirmation` when an order confirmation or payment return is active and the catalog view otherwise. `PendingOrdersSidebar` SHALL follow the partial code-behind pattern. The ten CashShift DTO types SHALL be defined once in `ArggonStores.Shared/CashShift/CashShift.cs` and consumed by both the Blazor client and the API Application layer, with the local copies deleted. Unused model types (`ApiResponse<T>`, `PaymentResult.cs`) SHALL be removed.
 
 ## Acceptance criteria
 
@@ -88,6 +82,13 @@ After extraction, `Inventory.razor` MUST contain only the page header, stats car
 #### Scenario: Storefront orchestrator is under 150 lines
 - **WHEN** the split is complete
 - **THEN** `Storefront.razor` (markup + code-behind combined) is under 150 lines
+
+> **Known gap (recorded per ADR-0001, rule 3):** the storefront catalog view is not
+> yet extracted — there is no `StorefrontCatalog` component, so the catalog markup
+> stays inline in `Storefront.razor` (186 markup lines + 719 code-behind lines).
+> The order-confirmation extraction and the orchestrator selection logic below ARE
+> implemented. Line-budget scenarios for `Inventory.razor.cs` (413 lines vs the
+> 300-line budget) and `Storefront` are also currently exceeded.
 
 ### Requirement: PendingOrdersSidebar uses code-behind pattern
 `PendingOrdersSidebar.razor` MUST be split into `.razor` markup and `.razor.cs` code-behind, following the same partial class pattern used by `Inventory.razor.cs` and `Storefront.razor.cs`.
