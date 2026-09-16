@@ -1,0 +1,26 @@
+---
+type: task
+status: todo
+id: task-issue-60
+title: "issue #60: POS: migrar estados de PendingOrdersSidebar al helper OrderStatusDisplay (ternario lossy + render crudo)"
+parent: story-imported-issues
+labels: [enhancement, blazor]
+created: "2026-09-16"
+updated: "2026-09-16"
+issue: 60
+---
+### Problema
+Follow-up de #278 (code review de calidad). `PendingOrdersSidebar.razor:54` usa un ternario binario `PaymentStatus == "Pending" ? "Pendiente" : "Pagado"` que mapea `Authorized`, `Failed`, `Refunded` y `Cancelled` todos a "Pagado" (lossy), y la línea 139 renderiza `@detailOrder.PaymentStatus` crudo. Además `Orders.razor:20-24` (filtro dropdown) usa wording distinto al canónico del helper ("Pendiente de Pago"/"Pagado"/"Completado"/"Cancelado").
+
+### Solución propuesta
+- Migrar todos los renders de estado de `PendingOrdersSidebar.razor` al helper `Helpers/OrderStatusDisplay` (creado en #278).
+- Alinear el wording del dropdown de filtro de `Orders.razor` con las labels canónicas del helper (los `value` del filtro quedan como enum crudo).
+- Opcional: `GetStatusClass` en `Orders.razor` sigue keyeando al string crudo; evaluar consolidar.
+- Evaluar `FrozenDictionary` en `OrderStatusDisplay` si las listas crecen (sugerencia del review).
+
+### Verificación
+- bUnit + smoke manual del sidebar POS.
+
+---
+_Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
+> imported from issue #60

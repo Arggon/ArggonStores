@@ -1,0 +1,29 @@
+---
+type: bug
+status: todo
+id: bug-issue-48
+title: "issue #48: Web: endurecer sumas de carrito en UI contra datos craftados de localStorage (negativos/overflow)"
+parent: story-imported-issues
+labels: [bug, priority-low, security]
+created: "2026-09-16"
+updated: "2026-09-16"
+issue: 48
+---
+### Problema
+Los carritos se hidratan desde `localStorage` (`pos_cart`, `PosCartState.cs`) sin sanitización. Las sumas de stock reservado en la UI (p. ej. `UnitProductModal.razor` `inCartQty`, añadido en #283) no protegen contra datos craftados:
+
+- Valores negativos de `Weight`/`Quantity` producen `inCartQty` negativo → `availableStock`/`maxQuantity` por encima del stock real (solo gating de UI; el servidor sigue validando).
+- Sumas cercanas a `decimal.MaxValue` lanzan `OverflowException` en `Sum()`, y el cast `(int)Math.Floor(...)` desborda para sumas > `int.MaxValue` → crash del render (DoS self-client/kiosk).
+
+### Impacto
+Bajo: es gating de conveniencia del lado cliente; la validación de stock real está en el servidor (`SaleService`, `CartService`, specs `pos-stock-validation`/`pos-stock-atomic-deduction`).
+
+### Solución propuesta
+Clamp en la suma: `Math.Max(0, sum)` antes del floor y clamp del cast a `int.MaxValue` (o helper `TrySum`). Aplicarlo al helper compartido de la suma reservada (ver #357).
+
+### Verificación
+- bUnit: carrito con `Quantity = -5` no incrementa el stock disponible mostrado.
+
+---
+_Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
+> imported from issue #48
