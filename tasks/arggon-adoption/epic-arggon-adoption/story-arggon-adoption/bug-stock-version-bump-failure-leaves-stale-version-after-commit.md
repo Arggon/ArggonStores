@@ -38,3 +38,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-bug-stock-version-bump-fail
 
 ### 2026-09-16 @Arggon
 Origen: ola W04 (task-refactor-specs-w04-cart-server, PR #91). `BumpAsync` del version-cache se hace await post-commit sin guard en `SaleService`/`OrderService` etc.: si el bump falla, la mutación ya está commiteada pero la versión queda stale y los clientes no se invalidan. `spec-stock-version-108` documenta el escenario como comportamiento real (gap verificado). Mitigar: retry/outbox del bump o degradación tolerante con log de alerta.
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #121: tolerancia en la implementación única de IStockVersionService (cubre los 12 call sites post-commit sin tocar callers; mocks de interface siguen válidos) — 3 intentos con backoff lineal, cancelación se propaga, agotamiento → log Error con store/TTL (1h self-heal). Spec stock-version-108 actualizada. 1004/1004. Outbox anotado como fix de largo plazo; hallazgo: FailingDistributedCache solo falla lecturas (se agregó double write-failing en el test).
