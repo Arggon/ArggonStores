@@ -1,8 +1,9 @@
 @namespace ArggonStores.Web.Components.UI
 
 @using System.Globalization
+@using Microsoft.Extensions.Logging
 
-<div @attributes="AdditionalAttributes" class="flex items-center bg-surface-container rounded-xl p-1 w-full max-w-[240px] mx-auto">
+<div class="@GetDivClasses()" @attributes="GetSplatAttributes()">
     <button type="button"
             @onclick="Decrement"
             disabled="@(_value <= Min)"
@@ -52,7 +53,26 @@
     [Parameter] public decimal Max { get; set; } = decimal.MaxValue;
     [Parameter] public string? Unit { get; set; }
     [Parameter] public string? InputId { get; set; }
-    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    [Inject]
+    private ILogger<QuantityStepper> Logger { get; set; } = default!;
+
+    private Dictionary<string, object> GetSplatAttributes()
+    {
+        // Filtered out instead of splatted: `class` (merged into
+        // GetDivClasses(), #265) and `on*` event-handler attributes (#299) via
+        // the shared SplatGuard contract (#18).
+        return SplatGuard.Filter(AdditionalAttributes, "QuantityStepper", Logger);
+    }
+
+    private string GetDivClasses()
+    {
+        // Case-insensitive lookup (shared helper), mirroring the `class`
+        // exclusion in GetSplatAttributes() (#265).
+        var splattedClass = SplatGuard.FindClass(AdditionalAttributes) ?? "";
+
+        return $"flex items-center bg-surface-container rounded-xl p-1 w-full max-w-[240px] mx-auto {splattedClass}".Trim();
+    }
 
     /// <summary>
     /// Last committed quantity. Kept internally (never mutating the <see cref="Value"/>

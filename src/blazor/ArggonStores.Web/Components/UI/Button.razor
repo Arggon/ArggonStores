@@ -31,49 +31,11 @@
 
     private Dictionary<string, object> GetSplatAttributes()
     {
-        // Build a new dictionary so the caller's instance is never aliased.
         // Filtered out instead of splatted: `class` (merged into GetClasses(),
-        // #265) and `on*` event-handler attributes (#299).
-        var attributes = new Dictionary<string, object>();
-
-        if (AdditionalAttributes is not { Count: > 0 })
-        {
-            return attributes;
-        }
-
-        foreach (var (key, value) in AdditionalAttributes)
-        {
-            if (string.Equals(key, "class", StringComparison.OrdinalIgnoreCase))
-            {
-                continue;
-            }
-
-            if (key.StartsWith("on", StringComparison.OrdinalIgnoreCase))
-            {
-                ReportBlockedAttribute(key);
-                continue;
-            }
-
-            attributes.Add(key, value);
-        }
-
-        return attributes;
-    }
-
-    private void ReportBlockedAttribute(string attributeKey)
-    {
-#if DEBUG
-        // Fail fast with the raw key: the message targets the developer at the
-        // throw site, not a persisted log.
-        throw new InvalidOperationException(
-            $"Button: the splatted attribute '{attributeKey}' starts with 'on' and is not allowed. " +
-            "Inline event handlers must not reach the rendered <button>; use the OnClick parameter instead.");
-#else
-        // Scrub line breaks so a hostile attribute name cannot forge log entries.
-        Logger.LogWarning(
-            "Button: the splatted attribute '{AttributeKey}' starts with 'on' and was removed from the rendered <button>; use the OnClick parameter instead.",
-            attributeKey.ReplaceLineEndings(" "));
-#endif
+        // #265) and `on*` event-handler attributes (#299) — the shared
+        // ui/attribute-splat-hardening contract, extracted into SplatGuard for
+        // the whole component family (#18).
+        return SplatGuard.Filter(AdditionalAttributes, "Button", Logger);
     }
 
     private string GetClasses()
@@ -98,21 +60,10 @@
 
         var disabledStyles = (Disabled || Loading) ? "opacity-50 cursor-not-allowed" : "";
         
-        var customClass = "";
-        if (AdditionalAttributes != null)
-        {
-            // Case-insensitive lookup, mirroring the `class` exclusion in
-            // GetSplatAttributes(): both must agree or a differently-cased
-            // `class` splat would be dropped instead of merged (#265).
-            foreach (var kv in AdditionalAttributes)
-            {
-                if (string.Equals(kv.Key, "class", StringComparison.OrdinalIgnoreCase))
-                {
-                    customClass = kv.Value?.ToString() ?? "";
-                    break;
-                }
-            }
-        }
+        // Case-insensitive lookup (shared helper), mirroring the `class`
+        // exclusion in GetSplatAttributes(): both must agree or a
+        // differently-cased `class` splat would be dropped instead of merged (#265).
+        var customClass = SplatGuard.FindClass(AdditionalAttributes) ?? "";
 
         return $"{baseStyles} {sizeStyles} {variantStyles} {disabledStyles} {customClass}".Trim();
     }

@@ -1,4 +1,5 @@
 @namespace ArggonStores.Web.Components.UI
+@using Microsoft.Extensions.Logging
 
 <div class="flex flex-col gap-1 w-full">
     @if (!string.IsNullOrEmpty(Label))
@@ -14,10 +15,11 @@
                    value="@Value"
                    @oninput="OnInput"
                    @onchange="OnChange"
+                   @onkeydown="ForwardKeyDown"
                    disabled="@Disabled"
                    placeholder=" "
                    @ref="_inputRef"
-                   @attributes="AdditionalAttributes" />
+                   @attributes="GetSplatAttributes()" />
             <label class="absolute @(string.IsNullOrEmpty(Prefix) ? "left-4" : "left-12") top-3.5 text-on-surface-variant origin-left pointer-events-none peer-focus:-translate-y-2.5 peer-focus:scale-75 peer-focus:text-primary" style="transition: all 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);">
                 @Label
             </label>
@@ -36,9 +38,10 @@
                    value="@Value"
                    @oninput="OnInput"
                    @onchange="OnChange"
+                   @onkeydown="ForwardKeyDown"
                    disabled="@Disabled"
                    @ref="_inputRef"
-                   @attributes="AdditionalAttributes" />
+                   @attributes="GetSplatAttributes()" />
         </div>
     }
     @if (!string.IsNullOrEmpty(Error))
@@ -54,12 +57,34 @@
     [Parameter] public string Type { get; set; } = "text";
     [Parameter] public string? Value { get; set; }
     [Parameter] public EventCallback<string> ValueChanged { get; set; }
+    /// <summary>
+    /// Key-down handler wired to the rendered <c>&lt;input&gt;</c>. Callers must
+    /// use this parameter instead of splatting an <c>onkeydown</c> attribute,
+    /// which the splat denylist blocks (issue #18, same contract as #299).
+    /// </summary>
+    [Parameter] public EventCallback<KeyboardEventArgs> OnKeyDown { get; set; }
     [Parameter] public bool Disabled { get; set; }
-    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    [Inject]
+    private ILogger<Input> Logger { get; set; } = default!;
 
     private ElementReference _inputRef;
 
     public async Task FocusAsync() => await _inputRef.FocusAsync();
+
+    private Dictionary<string, object> GetSplatAttributes()
+    {
+        // Filtered out instead of splatted: `class` (merged into GetClasses(),
+        // #265) and `on*` event-handler attributes (#299) via the shared
+        // SplatGuard contract (#18). A splatted `oninput`/`onchange` would
+        // otherwise override the component's own binding.
+        return SplatGuard.Filter(AdditionalAttributes, "Input", Logger);
+    }
+
+    private async Task ForwardKeyDown(KeyboardEventArgs e)
+    {
+        await OnKeyDown.InvokeAsync(e);
+    }
 
     private string GetInputStyle()
     {
@@ -82,12 +107,10 @@
     {
         var baseStyles = "rounded-xl bg-surface-container-low px-4 py-3 text-lg min-h-[44px] font-body input-spring focus:outline-none focus:ring-primary focus:ring-2 focus:border-transparent disabled:bg-surface-container disabled:text-on-surface-variant disabled:opacity-60 disabled:cursor-not-allowed w-full";
         var errorStyles = !string.IsNullOrEmpty(Error) ? "ring-2 ring-error focus:ring-error" : "";
-        
-        var customClass = "";
-        if (AdditionalAttributes != null && AdditionalAttributes.TryGetValue("class", out var classObj))
-        {
-            customClass = classObj?.ToString() ?? "";
-        }
+
+        // Case-insensitive lookup (shared helper), mirroring the `class`
+        // exclusion in GetSplatAttributes() (#265).
+        var customClass = SplatGuard.FindClass(AdditionalAttributes) ?? "";
 
         return $"{baseStyles} {errorStyles} {customClass}".Trim();
     }
