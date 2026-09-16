@@ -22,3 +22,11 @@ Follow-up from the #287 code review (seguridad, LOW, preexistente).
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #40
+
+## Acceptance
+
+- [x] Anonymous storefront endpoints (`DeleteCart`, `CreateOrder`, `CreatePaymentPreference`) no longer return `ex.Message`; they return generic client-safe messages while the full exception detail stays server-side via `ILogger` (Warning).
+- [x] Deliberate contract messages kept untouched: missing/invalid `X-Order-Token` and order-id-mismatch 400 bodies, subdomain-required 400, and unknown-store 404 (`spec-storefront-unknown-store-contract-126`), and cart stock-rejection ProblemDetails contract (`spec-controller-error-handling-038`).
+- [x] Authenticated (staff-only) controllers that return `ex.Message` (Cash/Sales/Products/Categories/Stores, POS `UpdateOrderStatus`) intentionally unchanged — not anonymous paths; flagged as a potential follow-up hardening item.
+- [x] Regression tests added (`StorefrontAnonymousErrorSanitizationTests`): paid-order and MercadoPago-gateway-failure 400 bodies are generic and contain no internal detail; empty-cart order creation returns the generic message; token-contract message preserved.
+- [x] `dotnet build`, full `dotnet test tests/ArggonStores.Api.Tests` (965 passed), and `dotnet format --verify-no-changes` green.
