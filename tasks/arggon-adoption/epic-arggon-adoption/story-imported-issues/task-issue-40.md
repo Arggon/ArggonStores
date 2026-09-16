@@ -18,3 +18,6 @@ Follow-up from the #287 code review (seguridad, LOW, preexistente).
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #40
+
+### 2026-09-16 @Arggon
+Verdict (code review, lead architect): **APPROVED**. Sanitización correcta en los paths anónimos (DeleteCart, CreateOrder, CreatePaymentPreference ×2 vía filtered catch), logging server-side preservado, mensajes fijos como constantes. El inventario de sitios keep-as-contract es razonable (X-Order-Token, unknown-store semantics, Register con DomainValidationException curados). 4 tests de integración nuevos (fixture Postgres real, asserts de ausencia de leak) + suite completa 965/965. Follow-up recomendado aceptado: fileo task para endurecer Register. Merge del PR #86.
