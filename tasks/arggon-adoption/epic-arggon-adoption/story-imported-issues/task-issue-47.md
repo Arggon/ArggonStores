@@ -33,3 +33,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Storefront client (`StorefrontCartState.RecordLineErrorFromSyncFailure`) maps the code to a dedicated Spanish message instead of the generic sync-failed one.
 - [x] Unit tests: boundary (100 lines accepted) and cap+1 rejected with code/metadata + no DB lookups. Integration test: 101-line POST → 400 with `code`/`maxLines` extensions.
 - [x] `dotnet build` clean; full `tests/ArggonStores.Api.Tests` suite green (1010 passed).
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #126: cap de 100 líneas (const pública MaxLinesPerUpsert) verificado contra el request crudo ANTES de cualquier lookup; error tipado CartErrorCodes.TooManyLines + metadata maxLines vía ErrorHttpMapper (mismo camino que insufficient-stock); cliente mapea a mensaje dedicado sin acción de ajuste. Boundary tests unit + integración (101 líneas → 400 con extensiones top-level RFC 9457). 1010/1010.
