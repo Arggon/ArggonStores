@@ -34,3 +34,6 @@ Aplicar el mismo patrón de `<label>`-wrapper visible usado en `Storefront.razor
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #63
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #115: 6 inputs placeholder-only del formulario de dirección ahora con label-wrapper visible (patrón PR #336) + fieldset con legend sr-only (h3 visible retenido). Test bUnit de asociación label-input. Ruta axe E2E descartada con justificación (MyProfile tras CustomerAuthGate sin infra de login customer en E2E). 846/846.
