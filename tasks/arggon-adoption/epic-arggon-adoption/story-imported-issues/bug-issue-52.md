@@ -1,6 +1,6 @@
 ---
 type: bug
-status: in_progress
+status: done
 id: bug-issue-52
 title: "issue #52: UI: contraste insuficiente de text-white/30 sobre fondo oscuro (footer/login, WCAG)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [bug, blazor, ux]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T22:46:49.281Z"
 issue: 52
 worktree_path: /home/arggon/Projects/ArggonStores-am-bug-issue-52
 ---
