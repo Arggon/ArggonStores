@@ -102,6 +102,101 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         NotifyStateChanged();
     }
 
+    // Single-flight silent refresh (mirrors the staff TokenManager contract from
+    // spec-session-persistence-100, adapted to the cookie transport): concurrent 401s
+    // share one POST /api/account/refresh; late callers re-validate against the
+    // observed token after the lock instead of issuing another refresh.
+    private readonly SemaphoreSlim _refreshLock = new(1, 1);
+
+    // Single entry point for both the interface (called by the derived clients) and
+    // the base pipeline hook (this class's own authenticated calls).
+    Task<bool> ICustomerSessionState.TrySilentRefreshAsync(CancellationToken ct)
+        => TrySilentRefreshAsync(ct);
+
+    protected override Task<bool> RefreshOnUnauthorizedAsync(CancellationToken ct)
+        => TrySilentRefreshAsync(ct);
+
+    public async Task<bool> TrySilentRefreshAsync(CancellationToken ct)
+    {
+        var observedToken = AccessToken;
+        if (string.IsNullOrEmpty(observedToken))
+            return false; // No held access token → guest 401s surface normally.
+
+        await _refreshLock.WaitAsync(ct);
+        try
+        {
+            // Post-lock re-validation: another caller refreshed while this one waited.
+            if (!string.Equals(AccessToken, observedToken, StringComparison.Ordinal))
+                return true;
+
+            var csrf = await FetchAntiforgeryTokenAsync(authenticated: true);
+            if (csrf?.Token is null)
+            {
+                SignOut();
+                return false;
+            }
+
+            var response = await SendAsync(
+                HttpMethod.Post,
+                "api/account/refresh",
+                JsonContent.Create(new object(), options: JsonOptions),
+                csrfToken: csrf.Token);
+
+            if (response.StatusCode != HttpStatusCode.OK)
+            {
+                // 401 (reuse detection / expired family) or rejection → guest state.
+                SignOut();
+                return false;
+            }
+
+            var refresh = await ReadAsync<CustomerRefreshResponse>(response);
+            if (refresh?.AccessToken is null or "")
+            {
+                SignOut();
+                return false;
+            }
+
+            AccessToken = refresh.AccessToken;
+            Customer = refresh.Customer;
+            NotifyStateChanged();
+            return true;
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Mid-session customer refresh failed; signing out to the guest experience.");
+            SignOut();
+            return false;
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+    }
+
+    public void SignOut()
+    {
+        if (!IsAuthenticated && AccessToken is null && Customer is null)
+            return; // Already guest — no spurious notifications.
+
+        AccessToken = null;
+        Customer = null;
+        IsAuthenticated = false;
+        NotifyStateChanged();
+    }
+
+    // Session-expired hooks for the shared pipeline: this class derives from the base
+    // too, so its own authenticated calls (/me, bootstrap) repair through the same
+    // single-flight refresh and degrade to guest when it fails.
+    protected override Task HandleSessionExpiredAsync(CancellationToken ct)
+    {
+        SignOut();
+        return Task.CompletedTask;
+    }
+
     // Error isolation (spec state-container-error-isolation-105): a throwing
     // subscriber must not break co-subscribers or propagate to the mutator.
     private void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, Logger, nameof(CustomerSessionState));
