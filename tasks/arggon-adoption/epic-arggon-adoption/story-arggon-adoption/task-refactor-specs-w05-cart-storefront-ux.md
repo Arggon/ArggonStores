@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-refactor-specs-w05-cart-storefront-ux
 title: "Refactor specs w05: cart storefront ux"
+assignee: Arggon
+branch: feat/task-refactor-specs-w05-cart-storefront-ux
 parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T18:32:20.501Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w05-cart-storefront-ux
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-refactor-specs-w05-cart-storefront-ux.md
@@ -23,7 +27,8 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] All 11 family specs refactored to the ADR-0001 contract (Purpose without placeholders, real Synopsis replacing Design boilerplate, verified error paths, no vague quantifiers, one-requirement-one-owner cross-references).
+- [x] Gates green: `arggon spec validate` 0/0; `arggon spec analyze` no new findings (0 non-orphan findings on this wave's specs; no-error-path count 56 → 50 corpus-wide, vague-quantifier 9 → 9); `arggon validate` ok.
 
 ## Notes
 

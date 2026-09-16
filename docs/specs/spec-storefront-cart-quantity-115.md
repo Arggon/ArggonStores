@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# storefront-cart-quantity Specification
+A grocery cart mixes unit products ("3 bottles") and weigh-and-pay products ("1.5 kg of cheese"); treating both as integers silently distorts what the customer is charged. This capability scopes how the storefront cart handles line quantities: fractional (weight-based) and whole-number (unit-based) stepping, exact decimal totals, lossless decimal synchronization with the server cart, local persistence across sessions, and checkout payload accuracy. Invariants: quantities are decimals end to end (never truncated, rounded, or duplicated by merges); server-side quantity-granularity validation is owned by `server-cart-unit-type-095` and cart upsert atomicity/concurrency by `cart-upsert-optimistic-concurrency-024`; the storefront honors those contracts and surfaces rejections per `storefront-cart-sync-feedback-117`.
 
-Governs how the storefront cart handles line quantities: fractional (weight-based) and whole-number (unit-based) quantities, exact totals, decimal synchronization with the server cart, local persistence, and checkout payload accuracy.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/storefront-cart-quantity/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`storefront-cart-quantity` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Weight-based cart lines carry decimal quantities that step and edit in 0.1 increments; unit-based lines step by 1. Line totals and the cart subtotal are computed from the exact decimal quantity, matching what checkout later charges. Quantities persist locally and restore exactly as saved, with corrupted persisted lines (zero or negative quantity) discarded on load. Cart synchronization sends, receives, and merges quantities as decimals without truncation, and server-sourced lines keep the unit type carried by the server cart so weight lines display with weight formatting. Checkout sends each line's exact decimal quantity to the server.
 
 ## Acceptance criteria
 
@@ -46,7 +40,7 @@ The storefront cart subtotal and per-line totals SHALL be computed from the exac
 - **THEN** the line total shows $15.00 and the cart subtotal includes $15.00
 
 ### Requirement: Decimal quantities synced with server cart
-When the storefront cart is synchronized with the server cart, quantities SHALL be sent, received, merged, and reconciled as decimal values without truncation. Conflict resolution between a local cart and a server cart SHALL preserve fractional quantities on both sides. The server SHALL validate quantity granularity per product unit type (whole numbers for unit-based products, at most 2 decimal places for weight-based products) and reject invalid lines.
+When the storefront cart is synchronized with the server cart, quantities SHALL be sent, received, merged, and reconciled as decimal values without truncation. Conflict resolution between a local cart and a server cart SHALL preserve fractional quantities on both sides. Server-side granularity rules (whole numbers for unit-based products, at most 2 decimal places for weight-based products) and their rejection semantics are owned by `server-cart-unit-type-095`; the storefront SHALL surface a server rejection through the per-line sync feedback of `storefront-cart-sync-feedback-117` instead of dropping it.
 
 #### Scenario: Merge server cart with fractional line
 - **WHEN** the server cart contains a weight-based line with quantity 1.5 and the local cart has no conflicting line
@@ -56,13 +50,9 @@ When the storefront cart is synchronized with the server cart, quantities SHALL 
 - **WHEN** the same weight-based product exists locally with quantity 0.5 and on the server with quantity 1.0
 - **THEN** the merged line quantity is 1.5
 
-#### Scenario: Server accepts weight quantities up to 2 decimal places
-- **WHEN** a cart update is sent with a weight-based quantity having at most 2 decimal places (e.g. 1.75, 0.05, 1.5)
-- **THEN** the server accepts the line and the server cart stores the exact quantity
-
-#### Scenario: Server rejects invalid granularity
-- **WHEN** a cart update is sent with a fractional quantity on a unit-based product or a weight-based quantity with more than 2 decimal places (e.g. 0.001 or 1.735)
-- **THEN** the server rejects the line with a validation error
+#### Scenario: Server granularity rejection is surfaced, not swallowed
+- **WHEN** the server rejects a cart line for invalid quantity granularity per `server-cart-unit-type-095`
+- **THEN** the storefront cart displays the per-line sync error with recovery actions per `storefront-cart-sync-feedback-117`
 
 ### Requirement: Fractional quantities persist across sessions
 When the storefront cart is persisted locally and restored (e.g. after page reload or re-login), fractional line quantities SHALL be restored exactly as saved. Locally persisted lines with invalid quantities (zero or negative) SHALL be discarded on restore.

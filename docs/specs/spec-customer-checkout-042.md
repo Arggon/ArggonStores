@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# Customer Checkout Specification
+Authenticated shoppers should not re-type their identity and address on every purchase, while guests must never be forced through an account wall. This capability scopes the storefront shopper checkout: profile pre-fill and order-local edits for authenticated shoppers, saved-address selection and saving at checkout, binding the guest cart to the customer identity on login, and a guest checkout that stays unchanged. Invariant: checkout form edits are order-local — the only profile write from checkout is the explicit save-address action. Boundaries: the cart synchronization and its error feedback are owned by `storefront-cart-sync-feedback-117` and `cart-upsert-optimistic-concurrency-024`; the order creation contract (including store scoping per `store-isolation-109` and payment preference) belongs to the storefront order family; the POS checkout is `checkout-facade-030`.
 
-Pre-filled checkout and saved-address selection for authenticated shoppers across all vendor storefronts, with guest checkout preserved unchanged and the guest cart carried into the authenticated session.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/customer-checkout/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`customer-checkout` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The checkout form pre-fills name, email, and phone from the authenticated customer's profile, never overwriting values the shopper already typed, and edits apply to the order only. Authenticated shoppers pick a saved shipping address, edit it for the order, or save a new address (optionally as default) from checkout. Logging in on a storefront rebinds the in-progress cart to the customer identity so its items survive into the authenticated session. Guest checkout offers nothing saved, stores nothing to any profile, and creates orders with no customer association. On "Finalizar Compra" the revealed form moves keyboard focus to the customer name field. When the order is created but the payment-preference call fails, the confirmation says exactly that — and never shows a payment error when the preference succeeded.
 
 ## Acceptance criteria
 
@@ -69,6 +63,8 @@ When the shopper taps "Finalizar Compra" and the checkout form is revealed insid
 #### Scenario: Reduced motion preference
 - **WHEN** the shopper's system has `prefers-reduced-motion: reduce` enabled and the checkout form is revealed
 - **THEN** the scroll to the form occurs without smooth-scroll animation and the field still receives focus
+
+> Implementation status (2026-09-16): the revealed form moves focus to the customer name field on mount; there is no explicit scroll-into-view orchestration (smooth or reduced-motion-aware) beyond the browser's native focus scrolling. Gap recorded for follow-up — the SHALL above stands; the code does not yet implement the smooth/reduced-motion scroll behavior.
 ### Requirement: Checkout confirmation reflects payment preference outcome truthfully
 When an order is created and the payment preference request succeeds, the order confirmation SHALL NOT display a payment-generation error. A payment-generation error SHALL be shown only when the payment preference request actually failed or returned no usable checkout link.
 
@@ -79,6 +75,14 @@ When an order is created and the payment preference request succeeds, the order 
 #### Scenario: Checkout focus behavior is preserved
 - **WHEN** the shopper opens the checkout form
 - **THEN** the customer name input receives keyboard focus
+
+#### Scenario: Cart synchronization fails before order creation
+- **WHEN** the pre-submit cart synchronization leaves the cart without a server identity
+- **THEN** the checkout shows an inline error stating the cart could not be synchronized, keeps the local cart intact, and no order is created
+
+#### Scenario: Order creation fails server-side
+- **WHEN** the order creation request fails
+- **THEN** the checkout shows a generic retry error, the cart remains in the aside, and no confirmation screen is shown
 
 ### Verification checklist
 

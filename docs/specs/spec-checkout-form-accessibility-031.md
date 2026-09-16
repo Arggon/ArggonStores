@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# checkout-form-accessibility Specification
+A checkout form is the one screen every paying customer must pass through; a field a screen reader cannot name is a customer lost at the worst possible moment. This capability scopes the assistive-technology usability of the storefront checkout form: persistent, programmatically associated visible labels on every shipping control, the address controls exposed as a labeled group (including the saved-address selector and its naming input), and automated accessibility regression coverage protecting the flow against label and control-state violations. Boundary: the checkout flow behavior itself (pre-fill, reveal, submission) is owned by `customer-checkout-042`; this spec owns only the accessibility contract of that form.
 
-Ensures the storefront checkout form is usable with assistive technologies: every shipping form control carries a persistent, programmatically associated visible label, address controls are exposed as a labeled group, and automated accessibility regression coverage protects the checkout flow against label and control-state violations.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/checkout-form-accessibility/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`checkout-form-accessibility` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+Every storefront checkout shipping text input (address lines 1–2, city, province, postal code) carries a visible label programmatically associated with it; placeholders never act as the only label. The saved-address selector inside checkout exposes its address-naming input through a visible label too. The shipping address inputs and saved-address options are grouped under a labeled group so assistive technologies announce their context. An automated E2E accessibility scan of the checkout flow asserts no violations for the label and form-field rules of the WCAG 2 Level A/AA rule set.
 
 ## Acceptance criteria
 
@@ -54,6 +48,10 @@ The E2E test suite SHALL include an automated accessibility scan of the storefro
 #### Scenario: Checkout passes axe scan
 - **WHEN** the checkout flow E2E accessibility test runs against the storefront checkout page with a shopper (guest or authenticated) and items in the cart
 - **THEN** the scan reports no violations for label and form-field rules (e.g., `label`, `form-field-multiple-labels`) within the WCAG 2 A/AA tagged rule set
+
+#### Scenario: Introduced violation fails the suite
+- **WHEN** a checkout form change removes a programmatic label association or introduces a control-state violation covered by the tagged rule set
+- **THEN** the E2E accessibility scan reports the violation and the suite fails, blocking the change
 
 ### Verification checklist
 

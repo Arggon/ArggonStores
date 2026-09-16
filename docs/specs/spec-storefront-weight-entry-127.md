@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# storefront-weight-entry Specification
+Weigh-and-pay products cannot default to "1": a one-click add would put a fictional whole kilo in the cart. This capability scopes how storefront customers enter quantities for weight-based products: the reusable quantity stepper UI primitive (shared with the cart lines) and the product-card quantity selection modal that replaces one-click add for weight products. Invariants: the stepper is stateless about domain data (stock and cart state stay with the caller); a weight confirmation applies exactly one cart mutation, one local persistence, and at most one server upsert — never an intermediate default-step quantity. Quantity granularity versus the server contract is owned by `server-cart-unit-type-095`; POS-side cashier weight entry is a separate capability (`weight-entry-input-138`).
 
-Covers how customers enter quantities for weight-based products in the storefront: the reusable quantity stepper UI primitive and the product-card quantity selection modal that replaces one-click add for weight-based products.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/storefront-weight-entry/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`storefront-weight-entry` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+A reusable quantity stepper offers +/- controls and a decimal input with configurable step, bounds, and unit label, raising the parsed decimal value through a value-changed event; typed values parse culture-independently and clamp to the configured range at up to two decimals. Pressing "Add" on a weight-based product card opens a quantity selection modal (unit price with unit label, stepper, available stock, estimated subtotal, confirm/cancel); unit products keep one-click add. Confirm applies the entered weight as a single cart merge-or-create mutation with one local persistence and at most one server upsert. Confirm is blocked while the entered quantity exceeds the addable stock (available stock minus in-cart weight), and cancel, backdrop, or Escape close the modal without touching the cart.
 
 ## Acceptance criteria
 
@@ -56,6 +50,14 @@ When a customer presses "Add" on a storefront product card for a weight-based pr
 #### Scenario: Cancel closes without changes
 - **WHEN** the customer cancels or dismisses the modal
 - **THEN** the cart is unchanged
+
+#### Scenario: Modal for a product already fully in the cart
+- **WHEN** the customer opens the modal for a weight-based product whose addable stock is zero (all of it is already in the cart)
+- **THEN** the stepper still renders a valid range, the confirm action stays blocked, and the validation error message explains the available quantity
+
+#### Scenario: Unparseable input does not raise a value change
+- **WHEN** the customer types text the stepper cannot parse as a decimal (a parse failure, e.g. empty input on commit)
+- **THEN** the displayed value reverts to the last committed quantity and no value-changed event is raised
 
 ### Requirement: Weight confirmation applies in a single cart mutation
 When a customer confirms a weight in the storefront quantity selection modal, the storefront SHALL apply the entered quantity to the cart as a single cart mutation that creates or merges the product line with the confirmed quantity. Each weight confirmation SHALL produce at most one cart server synchronization (upsert), at most one local persistence, and SHALL NOT persist or synchronize an intermediate default-step quantity (e.g., 0.1 kg) before the confirmed quantity is applied.

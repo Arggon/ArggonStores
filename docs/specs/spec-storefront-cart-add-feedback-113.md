@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# storefront-cart-add-feedback Specification
+A shopper who taps "Agregar" needs immediate, unambiguous confirmation that the product reached the cart; without it, slow or failed synchronizations leave them unsure whether to tap again (risking double orders). This capability scopes the storefront add-to-cart feedback: a visible, automatically-dismissing success toast rendered by a centralized toast service, the toast itself being the single screen-reader announcement, alongside the existing cart badge update and the persistent cart live region's cart-state announcements (item count, sync status, error alerts). Invariant: the toast confirms the optimistic local add — it never waits for the server round-trip, and server-side disagreement is owned by `storefront-cart-sync-feedback-117`.
 
-Governs how the storefront confirms to the shopper that a product was added to the cart: a visible, automatically-dismissing success toast driven by a centralized toast service — the toast itself being the screen-reader announcement — alongside the existing cart badge update and the cart live region's cart-state announcements.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/storefront-cart-add-feedback/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`storefront-cart-add-feedback` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The storefront confirms every successful add-to-cart (one-click unit add or weight-modal confirmation) with a visible success toast that dismisses itself automatically. Toasts are shown exclusively through a centralized `IToastService` registered in dependency injection; the service keeps at most one active toast, and a new toast replaces the current one. Positive auto-dismiss durations are clamped to a 2–10 second supported range; a duration of zero or less means a persistent toast that closes only through explicit dismissal. The visible toast is the single live-channel announcer of the feedback: success/informational toasts carry polite status semantics, error toasts carry assertive alert semantics, and the persistent cart live region never repeats toast text.
 
 ## Acceptance criteria
 

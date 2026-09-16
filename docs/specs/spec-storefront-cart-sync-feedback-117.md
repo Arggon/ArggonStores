@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# storefront-cart-sync-feedback Specification
+The storefront cart mutates optimistically; when the server later rejects a line (insufficient stock, invalid granularity) or a sync fails outright, a silent swallow would leave the customer's cart lying to them at checkout. This capability scopes how the storefront surfaces those rejections: non-blocking per-line inline feedback with recovery actions, a cart-level banner for failures without an applicable line, an in-progress sync indicator, and assistive-technology announcements. Invariants: rejections are classified by the server's structured error code (message text only as a legacy fallback); the conflict resolution itself (409 xmin handling, delta re-apply) is owned by `cart-upsert-optimistic-concurrency-024`; the granularity rules that trigger insufficient-stock/granularity rejections are owned by `server-cart-unit-type-095`.
 
-Governs how the storefront cart surfaces server-side cart synchronization rejections (insufficient stock, unexpected sync failures) to the buyer: non-blocking per-line inline feedback with recovery actions, a cart-level banner for failures without an applicable line, and assistive-technology announcements.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/storefront-cart-sync-feedback/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`storefront-cart-sync-feedback` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+When the server rejects a cart line update or a synchronization (other than an auto-resolved 409), the affected cart line displays a non-blocking inline error naming the product and, when reported, the server-known available quantity. Each inline error offers recovery actions — adjust to the server-reported quantity (falling back to locally captured stock only when the server reports none) or remove the line — and acting on one clears the error. Failures with no applicable line surface as a cart-level error banner whose retry action is disabled and ignored while a sync is in flight, with a 1.5-second cooldown after each attempt. A "Guardando…" status indicator tracks in-flight synchronizations and never replaces or duplicates the error banners. Line errors announce assertively (alert semantics), routine updates politely, and a successful upsert clears all line and cart errors.
 
 ## Acceptance criteria
 
@@ -45,9 +39,6 @@ Each per-line sync error SHALL offer at least one recovery action: accept the se
 - **WHEN** a line shows an insufficient-stock error whose rejection reported 2 units available and the customer activates the "adjust" action
 - **THEN** the line quantity is set to 2 (the server-reported value), the error is cleared, and the cart is synchronized
 
-#### Scenario: Adjust to available stock
-- **WHEN** a line shows an insufficient-stock error reporting 2 units available and the customer activates the "adjust" action
-- **THEN** the line quantity is set to the server-reported available quantity, the error is cleared, and the cart is synchronized
 
 #### Scenario: Adjust falls back to locally captured stock
 - **WHEN** a line shows an insufficient-stock error whose rejection did not report an available quantity and the customer activates the "adjust" action
