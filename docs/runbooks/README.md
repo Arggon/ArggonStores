@@ -5,9 +5,8 @@ Operational runbooks for ArggonStores-am: step-by-step procedures for incidents,
 
 ## Index
 
-<!-- One bullet per runbook, most-used first. -->
-
-- <!-- runbook-name.md — when to use it -->
+- [`../azure-deploy.md`](../azure-deploy.md) — production deploy verification and **manual teardown** of the Azure Container Apps / Flexible Server stack (cost control; never automate teardown).
+- *Deploy rollback* — redeploy the previous `master` via the CI `deploy` job (re-run workflow on the previous commit) until a dedicated runbook exists.
 
 ## Writing a runbook
 

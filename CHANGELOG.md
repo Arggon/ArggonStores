@@ -7,6 +7,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- Governance migrated from OpenSpec to ArggonManager: capability specs moved
+  to `docs/specs/`, GitHub issues imported into the in-tree `tasks/` tracker
+  (with issue round-trip), agent workflow docs regenerated. The former
+  `openspec/` and `.opencode/` trees are archived under `backup/2026-09-16/`.
+
 ### Added
 
 - <!-- for new features -->

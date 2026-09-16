@@ -29,12 +29,18 @@ A change is acceptable when it satisfies the bar above and a reviewer can answer
 - [ ] PR merged with the work item id referenced.
 - [ ] `arggon update <id> --status done` (never reopen afterwards).
 
+## Writing standards (language & specs)
+
+- **All planning artifacts (specs, ADRs, explorations, plans, work items) are written in English**, even if the conversation happens in another language.
+- **Specs describe product behavior, not implementation detail.** Express requirements as **Given/When/Then** statements; use SHALL for normative behavior.
+- **One capability per spec file**, under `docs/specs/` as `spec-<capability>-NNN.md` with frontmatter (`spec_id`, `title`, `status: proposed|implemented|superseded`, `created`). Keep `arggon spec validate` green; run `arggon spec analyze` on spec-heavy changes and address blocking findings (warn-level findings are reported, not blocking).
+- **Design work references `DESIGN.md`** — it is the single source for design tokens, color palette, and component guidelines ("Cart Arc" system: dark theme, grain texture, spring animations, tinted shadows). **Zero hardcoded hex colors** in components — use Tailwind v4 `@theme` custom properties.
+- **Work items stay small and individually verifiable**: every task carries a test or verify step with the exact commands to run.
+
 ## Testing expectations
 
-<!-- Project-specific: coverage expectations, what needs integration vs unit tests, fixtures policy. -->
-
-- TODO: unit vs integration split.
-- TODO: what must be covered before merge.
+- **Unit vs integration split**: `tests/ArggonStores.Api.Tests` is xUnit + WebApplicationFactory with **Testcontainers PostgreSQL** for integration tests (a running Docker daemon is required; the container is skipped in unit-scoped suites). `tests/ArggonStores.Web.Tests` covers Blazor components with **bUnit + Moq**. Unit tests isolate `Application` services from Infrastructure via the repository/service abstractions.
+- **What must be covered before merge**: any behavior change in `docs/specs/` terms — new behavior ships with a test that exercises the acceptance scenario; bug fixes ship with a regression test first. CI additionally enforces `dotnet format --verify-no-changes` and the coverage gate configured in `coverlet.runsettings`.
 
 ## ADRs
 

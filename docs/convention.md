@@ -18,8 +18,25 @@ tasks/
         bug-<inner-slug>.md
 ```
 
-<!-- Adjust to this project's actual initiatives and naming habits; add project-specific
-     folder rules (e.g. which initiatives exist, where spikes live). -->
+Project-local conventions:
+
+- **Initiatives in use**: `arggon-adoption` (governance migration: ArggonManager
+  adoption, spec migration, issue import). Imported GitHub issues land under
+  `story-imported-issues` (created on first import, inside the first epic).
+- **Branches**: `arggon branch <id>` derives from `branch_patterns` in
+  `tasks/.convention.yml` (`feat/{id}` for tasks/stories, `fix/{id}` for bugs).
+  Human contributors may keep the legacy `{devName}/issue-<N>-<slug>` shape —
+  the work item id and the referenced issue number must be identifiable either way.
+- **Labels**: imported items keep their GitHub labels normalized to kebab-case
+  (`blazor`, `enhancement`, `refactor`, `priority-low`, `ux`, `api`, …). New
+  labels follow the same kebab-case vocabulary; area labels (`blazor`, `api`,
+  `ux`) describe the surface, priority labels (`priority-low|medium|high`) the
+  urgency.
+- **GitHub issues**: issues on `Arggon/ArggonStores-am` are imported with
+  `arggon import-issues --repo Arggon/ArggonStores-am` (idempotent; imported
+  ids are `task-issue-<N>` / `bug-issue-<N>` and carry an `issue:` field).
+  Agents never open or comment GitHub issues — verdicts and findings go on the
+  item via `arggon comment`.
 
 ## Frontmatter schema
 
@@ -60,6 +77,11 @@ Every work item is a Markdown file with YAML frontmatter:
 | `x-github`     | GitHub issue round-trip: with `issue-roundtrip: true` (default OFF), flipping an item with an `issue:` field to done closes the linked GitHub issue | ArggonManager `docs/convention.md` § Issue round-trip |
 | `x-worktree`   | Worktree bootstrap for `arggon start --worktree`: `post-start` / `post-start-shell` commands | ArggonManager `docs/convention.md` § Worktree bootstrap |
 | `x-generated`  | Checksum/provenance state for arggon-generated docs (drives `arggon doctor` modified/stale reporting) | ArggonManager `docs/convention.md` § Generated-doc provenance |
+
+**Active in this repo**: `x-github.issue-roundtrip: true` — when an imported
+item (it has an `issue:` field) reaches `done`, the linked GitHub issue on
+`Arggon/ArggonStores-am` is closed automatically. Import type mapping uses the
+built-in default (`bug` label → bug item, every other label → task).
 
 ## Validation
 

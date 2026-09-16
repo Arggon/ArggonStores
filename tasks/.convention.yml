@@ -6,6 +6,11 @@ branch_patterns:
   task: "feat/{id}"
   bug: "fix/{id}"
 
+x-github:
+  # Issue round-trip (task-issue-roundtrip): items carrying an `issue:` field
+  # close their GitHub issue on Arggon/ArggonStores-am when they reach done.
+  issue-roundtrip: true
+
 x-generated:
   .agents/skills/arggon-cli/SKILL.md:
     template: "skills/arggon-cli/SKILL.md"
