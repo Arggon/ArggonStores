@@ -32,3 +32,6 @@ Referencias: #299, PR #406 (incluye design con decisiones y trade-offs reutiliza
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #18
+
+### 2026-09-16 @Arggon
+Evidencia de la ola W10 del refactor de specs (PR #98, task-refactor-specs-w10-blazor-ui): `spec-ui-attribute-splat-hardening-131` quedó scoped a los componentes realmente endurecidos (`Button`, `PagerNav`, con throw en DEBUG / warn+drop en release). `Input.razor`, `LoadingSpinner.razor` y `QuantityStepper.razor` siguen splatteando `AdditionalAttributes` sin filtro — exactamente el scope de este issue; la spec documenta el gap.
