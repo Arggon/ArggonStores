@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W03 (task-refactor-specs-w03-api-data-contracts, PR #92). En `StorefrontProductService` el filtro de productos sin precio se aplica DESPUÉS del paging (el filtro por precio en el repo solo aplica cuando hay storeId scoping): páginas pueden venir sub-cargadas y `TotalCount` sobrepasa. `spec-storefront-catalog-pagination-119`/`spec-server-side-pagination-096` documentan el contrato esperado. Empujar el filtro de precio al query de repo antes de paginar.
