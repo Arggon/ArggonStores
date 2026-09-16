@@ -1,13 +1,17 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-issue-27
 title: "issue #27: Storefront: lookup de producto para re-pricing del Undo devuelve 404 sin subdominio de tienda"
+assignee: Arggon
+branch: fix/bug-issue-27
 parent: story-imported-issues
 labels: [bug]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T15:44:36.130Z"
 issue: 27
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-issue-27
 ---
 ## Problema
 Al restaurar una línea con Undo, el re-pricing llama `GET /api/storefront/products/{id}` sin el parámetro de subdominio de la tienda y obtiene 404 (3 reintentos observados en smoke test). El fallback al snapshot de precio/cantidad salva el flujo, pero el cliente pierde el precio/stock actualizado del servidor.
