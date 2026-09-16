@@ -64,4 +64,19 @@ public class PublicLayoutTest : BunitContext
         Assert.NotEmpty(cut.FindAll(".fixed.inset-0.z-50"));
         Assert.Empty(cut.FindAll(".fixed.inset-0.z-50 a[href^=\"/marketplace\"]"));
     }
+
+    [Fact]
+    public void DarkFooter_SecondaryText_UsesAaMutedToken()
+    {
+        // WCAG 2.1 AA regression (bug-issue-52): text-white/30 and text-white/40 fail
+        // 4.5:1 on chrome-dark/chrome-dark-hover; informational text must use text-on-dark-muted.
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+
+        var footer = cut.Find("footer");
+        Assert.NotEmpty(footer.QuerySelectorAll(".text-on-dark-muted"));
+        Assert.DoesNotContain("text-white/30", cut.Markup);
+        Assert.DoesNotContain("text-white/40", cut.Markup);
+    }
 }
