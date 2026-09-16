@@ -1,12 +1,16 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-managerlayout-crashes-on-getstoreasync-failure
 title: ManagerLayout crashes on GetStoreAsync failure
+assignee: Arggon
+branch: fix/bug-managerlayout-crashes-on-getstoreasync-failure
 parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T20:25:54.084Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-managerlayout-crashes-on-getstoreasync-failure
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/bug-managerlayout-crashes-on-getstoreasync-failure.md
