@@ -37,3 +37,6 @@ Referencias: #308, PR #427, spec `shared-pager-navigation`, `openspec/changes/ar
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #4
+
+### 2026-09-16 @Arggon
+Evidencia de la ola W09 (PR #97): SalesHistory sigue con paginación inline (Anterior/Siguiente) en vez de `PagerNav` — `spec-sales-history-mobile-093` quedó con cross-reference a `spec-shared-pager-navigation-102` y nota de gap. Este item cubre esa migración.
