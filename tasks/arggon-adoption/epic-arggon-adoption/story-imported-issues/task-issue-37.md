@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-37
 title: "issue #37: API: agregar índice en EcommerceOrders.OrderToken (doble seq scan por request de payment-preference)"
+assignee: Arggon
+branch: feat/task-issue-37
 parent: story-imported-issues
 labels: [security]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T20:25:56.631Z"
 issue: 37
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-37
 ---
 Descubierto en el code review de seguridad de #288.
 
