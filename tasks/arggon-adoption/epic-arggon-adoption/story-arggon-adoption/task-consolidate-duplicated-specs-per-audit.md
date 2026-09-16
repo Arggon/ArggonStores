@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-consolidate-duplicated-specs-per-audit
 title: Consolidate duplicated specs per audit
+assignee: Arggon
+branch: feat/task-consolidate-duplicated-specs-per-audit
 parent: story-arggon-adoption
 labels: [priority-high, documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T17:51:51.221Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-consolidate-duplicated-specs-per-audit
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-consolidate-duplicated-specs-per-audit.md
