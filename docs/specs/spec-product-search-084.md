@@ -9,15 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-Define product search behavior in the POS, including search algorithm, filtering, stock display, and keyboard navigation.
+The POS sale flow starts with finding a product in a single interaction — by name fragment or barcode scan — while a customer waits. This capability defines that search: case-insensitive matching accelerated by a PostgreSQL trigram index, prefix matches ranked first, category filtering, and a result row that shows stock and the price with its selling unit so a cashier can pick the right item in one glance. Keyboard navigation keeps the flow hands-on-keyboard.
 
-## Design
+_Migrated from `openspec/specs/product-search/spec.md` (2026-09-16)._
 
-Migrated verbatim from `openspec/specs/product-search/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`product-search` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+## Synopsis
+
+Product search SHALL match product name and barcode case-insensitively as a substring (`ILIKE '%term%'` on name or barcode), rank products whose name starts with the term above substring-only matches, and use the `pg_trgm` GIN index on `Products.Name` to accelerate the pattern. Search SHALL accept a category filter that restricts results to that category, and no filter SHALL mean all categories. Each result row SHALL show stock formatted per `stock-quantity-formatting-107` and a single price tag combining price and selling unit formatted per `money-formatting-064`; no standalone price label SHALL appear elsewhere on the row. Users SHALL move through results with ↑/↓ and select with Enter.
 
 ## Acceptance criteria
 
@@ -31,6 +29,17 @@ The backend search SHALL support case-insensitive substring matching on product 
 #### Scenario: Prefix match is prioritized
 - **WHEN** a search term matches the start of a product name
 - **THEN** that product SHALL appear first in results, before substring-only matches
+- **AND** within the same rank tier results SHALL be ordered by name
+
+#### Scenario: Search with no term returns the full list ordered by name
+- **WHEN** a product search is made without a search term
+- **THEN** results SHALL be all (active) products ordered by name
+- **AND** no trigram pattern matching SHALL be applied
+
+#### Scenario: Barcode-only match still ranks by name prefix
+- **WHEN** a search term matches only a product's barcode and not its name
+- **THEN** the product SHALL be returned in the substring tier
+- **AND** a product matching neither name nor barcode SHALL fail to appear in results
 
 ### Requirement: Filter by category in product search
 The product search SHALL allow filtering by category via a dropdown selector.
@@ -48,7 +57,7 @@ Each product result SHALL display current stock level alongside name and price.
 
 #### Scenario: Stock visible in results
 - **WHEN** search results are displayed
-- **THEN** each result SHALL show `ProductDto.Stock` formatted as "Stock: N"
+- **THEN** each result SHALL show `ProductDto.Stock` formatted as "Stock: N" with the number formatted per `stock-quantity-formatting-107`
 
 #### Scenario: Low stock indicator
 - **WHEN** product stock ≤ MinStock
@@ -91,4 +100,3 @@ Users SHALL navigate search results using ↑↓ arrow keys and select with Ente
 - [ ] Show stock in search results — scenarios below stay green
 - [ ] Show price with selling unit in results — scenarios below stay green
 - [ ] Keyboard navigation in search results — scenarios below stay green
-
