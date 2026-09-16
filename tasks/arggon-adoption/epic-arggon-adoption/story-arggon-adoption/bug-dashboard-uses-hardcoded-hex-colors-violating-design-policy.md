@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: ola W10 (task-refactor-specs-w10-blazor-ui, PR #98). `Pages/Dashboard.razor` es la única violación de la política cero-hex en .razor (scan completo): inline `#fef3c7`/`#92400e` (líneas 141-142) y sombras `rgba(26,111,255,0.07)` literales (líneas 73, 200). Migrar a tokens `@theme` per `DESIGN.md`/`spec-ui-design-foundation-134`.
