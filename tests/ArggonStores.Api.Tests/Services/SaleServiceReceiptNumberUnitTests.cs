@@ -1,9 +1,12 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Application.Sales;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
+using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Sales;
+using Microsoft.EntityFrameworkCore;
 using Moq;
 
 namespace ArggonStores.Tests.Services;
@@ -128,7 +131,8 @@ public class SaleServiceReceiptNumberUnitTests
             productRepository.Object,
             cashShiftService.Object,
             stockVersionService.Object,
-            storeSettingsRepository.Object);
+            storeSettingsRepository.Object,
+            new Mock<IDbExceptionInspector>().Object);
 
         var result = await service.CreateSaleAsync(
             StoreId,
@@ -267,7 +271,8 @@ public class SaleServiceReceiptNumberUnitTests
             productRepository.Object,
             cashShiftService.Object,
             stockVersionService.Object,
-            storeSettingsRepository.Object);
+            storeSettingsRepository.Object,
+            new Mock<IDbExceptionInspector>().Object);
 
         CreateSaleRequest NewRequest() => new()
         {
@@ -372,7 +377,8 @@ public class SaleServiceReceiptNumberUnitTests
             new Mock<IProductRepository>().Object,
             new Mock<ICashShiftService>().Object,
             new Mock<IStockVersionService>().Object,
-            storeSettingsRepository.Object);
+            storeSettingsRepository.Object,
+            new Mock<IDbExceptionInspector>().Object);
 
         var response = await service.CreateSaleFromOrderAsync(order, processedByUserId: null);
 
@@ -389,5 +395,150 @@ public class SaleServiceReceiptNumberUnitTests
         storeSettingsRepository.Verify(
             r => r.GetByStoreIdAsync(StoreId, It.IsAny<CancellationToken>()),
             Times.Once);
+    }
+
+    // ── Receipt collision retry (bug-receipt-collision-race-surfaces-as-unhandled-500) ──
+
+    private static (SaleService Service, Mock<ISaleRepository> SaleRepository, Mock<IUnitOfWork> UnitOfWork, Mock<IDbExceptionInspector> Inspector)
+        MakeSaleService(Mock<IDbExceptionInspector>? inspector = null, DbUpdateException? saveFailure = null)
+    {
+        var saleRepository = new Mock<ISaleRepository>();
+        var unitOfWork = new Mock<IUnitOfWork>();
+        var storeInventoryRepository = new Mock<IStoreInventoryRepository>();
+        var priceResolver = new Mock<IStoreProductPriceResolver>();
+        var userRepository = new Mock<IUserRepository>();
+        var productRepository = new Mock<IProductRepository>();
+        var cashShiftService = new Mock<ICashShiftService>();
+        var stockVersionService = new Mock<IStockVersionService>();
+        var storeSettingsRepository = new Mock<IStoreSettingsRepository>();
+
+        inspector ??= new Mock<IDbExceptionInspector>();
+
+        Sale? storedSale = null;
+        saleRepository
+            .Setup(r => r.GetByExternalIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Sale?)null);
+        saleRepository
+            .Setup(r => r.GetDailyReceiptCountAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(0);
+        saleRepository
+            .Setup(r => r.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Callback<Sale, CancellationToken>((sale, _) => storedSale = sale)
+            .Returns(Task.CompletedTask);
+        saleRepository
+            .Setup(r => r.GetWithItemsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid id, CancellationToken _) => storedSale);
+
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns((Func<CancellationToken, Task<bool>> operation, CancellationToken _) => operation(_));
+        unitOfWork
+            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(saveFailure is null ? 1 : throw saveFailure);
+
+        var product = new Product(ProductId, "7700000000003", "Retry Product", null, UnitType.Unit, 0.10m, Guid.NewGuid(), DateTime.UtcNow, true);
+        productRepository
+            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([product]);
+        priceResolver
+            .Setup(r => r.GetPricesAsync(It.IsAny<List<Guid>>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m });
+        storeInventoryRepository
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 100m, 5, DateTime.UtcNow)]);
+        storeInventoryRepository
+            .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+        stockVersionService
+            .Setup(s => s.BumpAsync(StoreId, It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+
+        var service = new SaleService(
+            saleRepository.Object,
+            storeInventoryRepository.Object,
+            new Mock<IStockMovementRepository>().Object,
+            priceResolver.Object,
+            unitOfWork.Object,
+            userRepository.Object,
+            productRepository.Object,
+            cashShiftService.Object,
+            stockVersionService.Object,
+            storeSettingsRepository.Object,
+            inspector.Object);
+
+        return (service, saleRepository, unitOfWork, inspector);
+    }
+
+    private static CreateSaleRequest NewSaleRequest() => new()
+    {
+        ExternalId = Guid.NewGuid(),
+        PaymentMethod = "card",
+        Items = [new SaleItemRequest { ProductId = ProductId, Quantity = 1m }]
+    };
+
+    [Fact]
+    public async Task CreateSaleAsync_ReceiptUniqueViolationOnFirstAttempt_RetriesAndSucceeds()
+    {
+        var inspector = new Mock<IDbExceptionInspector>();
+        inspector.Setup(i => i.IsUniqueViolation(It.IsAny<DbUpdateException>())).Returns(true);
+        var collision = new DbUpdateException("unique constraint", new Exception("23505"));
+        var attempts = 0;
+        var (service, saleRepository, unitOfWork, inspectorMock) = MakeSaleService(inspector);
+        unitOfWork
+            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                if (Interlocked.Increment(ref attempts) == 1)
+                {
+                    throw collision;
+                }
+
+                return 1;
+            });
+
+        var result = await service.CreateSaleAsync(StoreId, NewSaleRequest(), cashierId: Guid.NewGuid());
+
+        Assert.True(result.Created);
+        Assert.Matches(@"^T001-\d{8}-0001$", result.Sale.ReceiptNumber);
+        inspectorMock.Verify(i => i.IsUniqueViolation(collision), Times.AtLeastOnce);
+        unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);
+        // The receipt count is re-read on the retry attempt (2 total calls).
+        saleRepository.Verify(
+            r => r.GetDailyReceiptCountAsync(StoreId, It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task CreateSaleAsync_UniqueViolationOnEveryAttempt_ThrowsReceiptNumberConflictException()
+    {
+        var inspector = new Mock<IDbExceptionInspector>();
+        inspector.Setup(i => i.IsUniqueViolation(It.IsAny<DbUpdateException>())).Returns(true);
+        var (service, _, unitOfWork, _) = MakeSaleService(inspector);
+        unitOfWork
+            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Throws(new DbUpdateException("unique constraint", new Exception("23505")));
+
+        var exception = await Assert.ThrowsAsync<ReceiptNumberConflictException>(
+            () => service.CreateSaleAsync(StoreId, NewSaleRequest(), cashierId: Guid.NewGuid()));
+
+        Assert.NotNull(exception.InnerException);
+        // Bounded retry budget: initial attempt + retries, never unbounded.
+        unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Exactly(2));
+    }
+
+    [Fact]
+    public async Task CreateSaleAsync_NonUniqueDbUpdateException_IsNotRetriedAsReceiptConflict()
+    {
+        var inspector = new Mock<IDbExceptionInspector>();
+        inspector.Setup(i => i.IsUniqueViolation(It.IsAny<DbUpdateException>())).Returns(false);
+        var (service, _, unitOfWork, _) = MakeSaleService(inspector);
+        unitOfWork
+            .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
+            .Throws(new DbUpdateException("other failure", new Exception("XX000")));
+
+        await Assert.ThrowsAsync<DbUpdateException>(
+            () => service.CreateSaleAsync(StoreId, NewSaleRequest(), cashierId: Guid.NewGuid()));
+
+        unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Never);
     }
 }

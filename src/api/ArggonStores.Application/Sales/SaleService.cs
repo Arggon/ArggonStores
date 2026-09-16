@@ -1,3 +1,4 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Application.Sales;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Products;
@@ -23,6 +24,15 @@ public class SaleService : ISaleService
     private readonly ICashShiftService _cashShiftService;
     private readonly IStockVersionService _stockVersionService;
     private readonly IStoreSettingsRepository _storeSettingsRepository;
+    private readonly IDbExceptionInspector _dbExceptionInspector;
+
+    /// <summary>
+    /// Bounded retry budget for receipt-number collisions: concurrent same-store
+    /// sales on disjoint products are not serialized by inventory row locks, so
+    /// the COUNT-based receipt number can lose the (StoreId, ReceiptNumber)
+    /// unique index. Each retry re-reads the count inside a fresh transaction.
+    /// </summary>
+    private const int MaxReceiptNumberingAttempts = 3;
 
     public SaleService(
         ISaleRepository saleRepository,
@@ -34,7 +44,8 @@ public class SaleService : ISaleService
         IProductRepository productRepository,
         ICashShiftService cashShiftService,
         IStockVersionService stockVersionService,
-        IStoreSettingsRepository storeSettingsRepository)
+        IStoreSettingsRepository storeSettingsRepository,
+        IDbExceptionInspector dbExceptionInspector)
     {
         _saleRepository = saleRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -46,6 +57,7 @@ public class SaleService : ISaleService
         _cashShiftService = cashShiftService;
         _stockVersionService = stockVersionService;
         _storeSettingsRepository = storeSettingsRepository;
+        _dbExceptionInspector = dbExceptionInspector;
     }
 
     public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId, CancellationToken cancellationToken = default)
@@ -135,97 +147,120 @@ public class SaleService : ISaleService
 
         try
         {
-            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            // Receipt numbering (COUNT + 1) is only partially serialized: the
+            // inventory row locks taken by TryDeductStockAtomicallyAsync order
+            // sales touching the same products, but same-store sales on disjoint
+            // products can still race and both compute the same receipt number.
+            // The loser hits the (StoreId, ReceiptNumber) unique index at save
+            // time; retry with a freshly read count inside a fresh transaction
+            // (bounded attempts) before surfacing a typed conflict (HTTP 409).
+            for (var attempt = 1; ; attempt++)
             {
-                var saleItems = request.Items
-                    .OrderBy(i => i.ProductId)
-                    .Select(requestItem =>
-                    {
-                        var itemProduct = productDict[requestItem.ProductId];
-                        return new SaleItem(
-                            Guid.NewGuid(),
-                            itemProduct.Id,
-                            itemProduct.Name,
-                            itemProduct.Barcode,
-                            resolvedPrices.GetValueOrDefault(itemProduct.Id),
-                            requestItem.Quantity,
-                            itemProduct.TaxRate,
-                            itemProduct.UnitType == UnitType.Weight ? requestItem.Quantity : null);
-                    })
-                    .ToList();
-
-                if (storeId != Guid.Empty)
+                try
                 {
-                    foreach (var item in saleItems)
+                    await _unitOfWork.ExecuteInTransactionAsync(async ct =>
                     {
-                        var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(storeId, item.ProductId, item.Quantity, ct);
+                        var saleItems = request.Items
+                            .OrderBy(i => i.ProductId)
+                            .Select(requestItem =>
+                            {
+                                var itemProduct = productDict[requestItem.ProductId];
+                                return new SaleItem(
+                                    Guid.NewGuid(),
+                                    itemProduct.Id,
+                                    itemProduct.Name,
+                                    itemProduct.Barcode,
+                                    resolvedPrices.GetValueOrDefault(itemProduct.Id),
+                                    requestItem.Quantity,
+                                    itemProduct.TaxRate,
+                                    itemProduct.UnitType == UnitType.Weight ? requestItem.Quantity : null);
+                            })
+                            .ToList();
 
-                        if (!deducted)
+                        if (storeId != Guid.Empty)
                         {
-                            throw new InsufficientStockException($"Insufficient stock for product {productDict[item.ProductId].Name}.");
+                            foreach (var item in saleItems)
+                            {
+                                var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(storeId, item.ProductId, item.Quantity, ct);
+
+                                if (!deducted)
+                                {
+                                    throw new InsufficientStockException($"Insufficient stock for product {productDict[item.ProductId].Name}.");
+                                }
+                            }
                         }
-                    }
-                }
 
-                // Allocate the receipt number after the inventory row locks acquired
-                // by TryDeductStockAtomicallyAsync: those locks serialize concurrent
-                // sales on the same store inventory, so the count query below sees
-                // committed receipts and yields distinct sequences. Residual gap:
-                // same-store sales on different products are not serialized and can
-                // still collide on (StoreId, ReceiptNumber) — tracked as known debt.
-                var (receiptDayStartUtc, receiptDayEndUtc) = GetReceiptDayBounds(now, storeTimeZone);
-                var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(storeId, receiptDayStartUtc, receiptDayEndUtc, ct) + 1;
-                var receiptNumber = BuildReceiptNumber(now, storeTimeZone, receiptSequence);
+                        // Allocate the receipt number after the inventory row locks acquired
+                        // by TryDeductStockAtomicallyAsync: those locks serialize concurrent
+                        // sales on the same store inventory, so the count query below sees
+                        // committed receipts and yields distinct sequences. Residual race:
+                        // same-store sales on different products are not serialized and can
+                        // still collide on (StoreId, ReceiptNumber) — handled by the
+                        // unique-violation retry loop around this transaction.
+                        var (receiptDayStartUtc, receiptDayEndUtc) = GetReceiptDayBounds(now, storeTimeZone);
+                        var receiptSequence = await _saleRepository.GetDailyReceiptCountAsync(storeId, receiptDayStartUtc, receiptDayEndUtc, ct) + 1;
+                        var receiptNumber = BuildReceiptNumber(now, storeTimeZone, receiptSequence);
 
-                if (storeId != Guid.Empty)
-                {
-                    foreach (var item in saleItems)
-                    {
-                        await _stockMovementRepository.AddAsync(new StockMovement
+                        if (storeId != Guid.Empty)
                         {
-                            Id = Guid.NewGuid(),
-                            ProductId = item.ProductId,
-                            StoreId = storeId,
-                            Quantity = item.Quantity,
-                            Type = MovementType.Outbound,
-                            CreatedAt = now,
-                            UserId = cashierId,
-                            Notes = $"POS Sale {receiptNumber}"
-                        }, ct);
-                    }
+                            foreach (var item in saleItems)
+                            {
+                                await _stockMovementRepository.AddAsync(new StockMovement
+                                {
+                                    Id = Guid.NewGuid(),
+                                    ProductId = item.ProductId,
+                                    StoreId = storeId,
+                                    Quantity = item.Quantity,
+                                    Type = MovementType.Outbound,
+                                    CreatedAt = now,
+                                    UserId = cashierId,
+                                    Notes = $"POS Sale {receiptNumber}"
+                                }, ct);
+                            }
+                        }
+
+                        var newSale = new Sale(
+                                        Guid.NewGuid(),
+                                        request.ExternalId,
+                                        storeId,
+                                        receiptNumber,
+                                        cashierId,
+                                        cashierName,
+                                        0m,
+                                        0m,
+                                        0m,
+                                        0m,
+                                        0m,
+                                        SaleStatus.Completed,
+                                        now);
+                        newSale.Items = saleItems;
+                        newSale.CalculateTotals();
+                        newSale.Complete(paymentMethod, request.CashTendered);
+
+                        await _saleRepository.AddAsync(newSale, ct);
+
+                        if (isCashPayment)
+                        {
+                            await _cashShiftService.RecordSaleAsync(cashierId, newSale.Id, newSale.Total, ct);
+                        }
+
+                        await _unitOfWork.SaveChangesAsync(ct);
+
+                        sale = newSale;
+
+                        return true;
+                    }, cancellationToken);
+
+                    break;
                 }
-
-                var newSale = new Sale(
-                                Guid.NewGuid(),
-                                request.ExternalId,
-                                storeId,
-                                receiptNumber,
-                                cashierId,
-                                cashierName,
-                                0m,
-                                0m,
-                                0m,
-                                0m,
-                                0m,
-                                SaleStatus.Completed,
-                                now);
-                newSale.Items = saleItems;
-                newSale.CalculateTotals();
-                newSale.Complete(paymentMethod, request.CashTendered);
-
-                await _saleRepository.AddAsync(newSale, ct);
-
-                if (isCashPayment)
+                catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex) && attempt < MaxReceiptNumberingAttempts)
                 {
-                    await _cashShiftService.RecordSaleAsync(cashierId, newSale.Id, newSale.Total, ct);
+                    // The transaction rolled back: drop every tracked (never
+                    // persisted) entity so the retry inserts a clean graph, then
+                    // re-read the receipt count on the next attempt.
+                    _unitOfWork.ClearChangeTracker();
                 }
-
-                await _unitOfWork.SaveChangesAsync(ct);
-
-                sale = newSale;
-
-                return true;
-            }, cancellationToken);
+            }
 
             if (storeId != Guid.Empty)
             {
@@ -237,6 +272,13 @@ public class SaleService : ISaleService
             // Backstop only: no tracked StoreInventory writes remain on this path.
             // Tracked CashShift updates (xmin rowversion) can still surface here.
             throw new StockConcurrencyException("The product stock was modified by another transaction. Please try again.", ex);
+        }
+        catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
+        {
+            // Retry budget exhausted: the receipt number stayed contested for
+            // every attempt. Typed conflict, mapped to HTTP 409 — never a 500.
+            throw new ReceiptNumberConflictException(
+                "No se pudo asignar un número de recibo único después de varios intentos. Reintente la venta.", ex);
         }
 
         var createdSale = await GetSaleByIdAsync(sale!.Id, cancellationToken)

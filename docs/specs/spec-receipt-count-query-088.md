@@ -52,10 +52,11 @@ The system SHALL enforce a unique index on `(StoreId, ReceiptNumber)` at the dat
 - **WHEN** two concurrent sales attempt the same receipt number
 - **THEN** exactly one SHALL succeed; the other SHALL fail with a unique constraint violation
 
-#### Scenario: Collision failure surfaces as an unexpected error
-- **WHEN** a same-store concurrent write collides on `(StoreId, ReceiptNumber)` outside the inventory-row serialization window (known debt: sales on different products are not serialized)
-- **THEN** the write fails on the database constraint and surfaces as an unhandled server error (no graceful retry exists yet)
-- **AND** no duplicate receipt number row is persisted
+#### Scenario: Collision failure is retried and never surfaces as a 500
+- **WHEN** a same-store concurrent write collides on `(StoreId, ReceiptNumber)` outside the inventory-row serialization window (sales on different products are not serialized)
+- **THEN** the write fails on the database constraint (SQLSTATE 23505), the sale service retries receipt numbering with a freshly read count inside a fresh transaction (bounded attempts)
+- **AND** a retry that finds a free number SHALL succeed with the bumped receipt number and no duplicate receipt row is persisted
+- **AND** if every attempt collides, the failure SHALL surface as a typed conflict error mapped to HTTP 409 Conflict — never an unhandled server error
 
 ### Verification checklist
 

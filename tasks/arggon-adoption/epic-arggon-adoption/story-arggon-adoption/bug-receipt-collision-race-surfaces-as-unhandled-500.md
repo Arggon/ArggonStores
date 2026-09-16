@@ -23,11 +23,16 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-bug-receipt-collision-race-
 
 ## Context
 
-<!-- What went wrong / how to reproduce. -->
+Receipt numbering is COUNT-based (`GetDailyReceiptCountAsync + 1`). Inventory row locks serialize same-product sales, but same-store sales on different products are not serialized, so two concurrent sales can compute the same receipt number; the loser hits the `(StoreId, ReceiptNumber)` unique index (SQLSTATE 23505) and, before this fix, surfaced as an unhandled 500 (debt note at `SaleService.cs` receipt allocation; `spec-receipt-count-query-088`).
 
 ## Acceptance
 
-- [ ] 
+- [x] Unique-violation (SQLSTATE 23505 via `IDbExceptionInspector`, no message-text matching) during sale creation triggers a bounded retry (3 attempts) that re-reads the receipt count inside a fresh transaction attempt; tracked-but-never-persisted entities are cleared via `IUnitOfWork.ClearChangeTracker()` before each retry.
+- [x] After retry exhaustion the failure surfaces as typed `ReceiptNumberConflictException` (Domain.Exceptions) — not a raw `DbUpdateException` — and `SalesController` maps it to HTTP 409 Conflict on both `POST /api/sales` and the card-payment sale path.
+- [x] Integration test (`ReceiptCollisionPostgreSqlTests`, real PostgreSQL): pre-committed colliding receipt → sale succeeds with bumped `-0002` receipt, no duplicate rows; exhausted retries → 409, not 500.
+- [x] Unit tests in `SaleServiceReceiptNumberUnitTests`: collision-then-success (single `ClearChangeTracker`, count re-read), exhaustion → `ReceiptNumberConflictException`, non-unique `DbUpdateException` neither retried nor mapped.
+- [x] Per-store DB sequence (atomic numbering) intentionally NOT adopted — noted in PR body as the long-term option.
+- [x] `dotnet build` green; full `ArggonStores.Api.Tests` suite (993) and `ArggonStores.Web.Tests` (845) green.
 
 ## Notes
 
