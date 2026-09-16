@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-16 @Arggon
+Origen: review del coordinator de PR #102 (bug-unguarded-onchange-invocations-break-co-subscribers). GuardedOnChange aísla por suscriptor (GetInvocationList + try/catch por handler); CartStateBase en cambio envuelve el OnChange?.Invoke() completo en un solo try/catch, así que un suscriptor temprano que lanza sigue bloqueando a los demás. Migrar CartStateBase.NotifyStateChanged al helper (mejora pura, cuidado con la superficie de verificación de spec-state-container-error-isolation-105) y cubrir AuthState.OnRefreshNeeded que quedó sin guardar.
