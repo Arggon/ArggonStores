@@ -184,6 +184,73 @@ public class AccountPagesTest : BunitContext
     }
 
     [Fact]
+    public async Task Orders_HardLoad_SessionRestoresLate_RendersWithoutTestDrivenRerender()
+    {
+        // bug-myorders-hard-load-still-stuck-after-session-restore: composed page
+        // (CustomerAuthGate lives inside MyOrders) on a hard load. The session flip
+        // arrives via OnChange AFTER init; the load runs through InvokeAsync, which
+        // does NOT trigger a render. The page must re-render itself once the fetch
+        // completes — no WaitFor*/Render() polling allowed here (that would mask the
+        // bug the way the #110 standalone test did).
+        var isAuthenticated = false;
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+
+        var order = SampleOrder(Guid.NewGuid(), "Mi Tienda", "mi-tienda");
+        var fetchTcs = new TaskCompletionSource<PaginatedResponse<CustomerOrderDto>>();
+        _accountClient
+            .Setup(c => c.GetOrdersAsync(1, 10, It.IsAny<CancellationToken>()))
+            .Returns(fetchTcs.Task);
+
+        var cut = Render<MyOrders>();
+
+        // Still restoring: the gate shows its bootstrap loader and no fetch ran.
+        Assert.Empty(cut.FindAll("[data-testid='account-orders-page']"));
+
+        isAuthenticated = true;
+        _customerSession.Raise(s => s.OnChange += null);
+
+        // Let the dispatcher process the subscribers exactly like the browser does:
+        // the load starts and SUSPENDS on the in-flight request, then the gate's
+        // re-render paints "Cargando pedidos...". (A synchronously-completing mock
+        // would hide this interleaving — the real network never completes in-line.)
+        await Task.Delay(50);
+        Assert.Contains("Cargando pedidos", cut.Markup);
+
+        fetchTcs.SetResult(new PaginatedResponse<CustomerOrderDto>
+        {
+            Items = new List<CustomerOrderDto> { order }.AsReadOnly(),
+            Page = 1,
+            PageSize = 10,
+            TotalCount = 1
+        });
+        await fetchTcs.Task;
+
+        // Pump the dispatcher (Task.Delay never re-renders the CUT) until the component
+        // renders the row on its own — no test-driven Render() masking the behavior.
+        await Common.WaitUntil.WaitUntilAsync(
+            () => cut.FindAll($"[data-testid='order-row-{order.Id}']").Count > 0,
+            description: "order row rendered after the fetch completed without a test-driven re-render");
+
+        // The fetch succeeded — the DOM must have left the loading state on its own.
+        Assert.Empty(cut.FindAll("[data-testid='orders-loading']"));
+    }
+
+    [Fact]
+    public void Orders_FetchFails_ShowsErrorState_NotStuckLoading()
+    {
+        SetupAuthenticated();
+        _accountClient
+            .Setup(c => c.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerApiException("orders unavailable"));
+
+        var cut = Render<MyOrders>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='orders-error']")));
+        Assert.Empty(cut.FindAll("[data-testid='orders-loading']"));
+        Assert.Empty(cut.FindAll("[data-testid^='order-row-']"));
+    }
+
+    [Fact]
     public void Orders_SessionChange_AfterFirstLoad_DoesNotReload()
     {
         // SPA navigation case: session already restored at init → single load, even when
