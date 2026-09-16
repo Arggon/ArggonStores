@@ -27,7 +27,7 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w03-api
 
 ## Acceptance
 
-- [ ] 
+- [x] All 16 w03 api-data-contract specs refactored to the ADR-0001 contract (Purpose, Synopsis, verified error paths, concrete quantifiers, spec_id cross-references); `arggon spec validate` 0/0, `arggon spec analyze` with no new findings vs baseline, `arggon validate` ok.
 
 ## Notes
 
