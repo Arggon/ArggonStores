@@ -27,7 +27,7 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w02-api
 
 ## Acceptance
 
-- [ ] 
+- [x] All 11 family specs rewritten to ADR-0001 (Purpose / Synopsis / verified error paths / checklists); `arggon spec validate` 0/0; `arggon spec analyze` no new findings (207 → 204, 3 `no-error-path` resolved); `arggon validate` ok. Gaps found reported in the PR body (WebhookEventProcessor message-text classification, Blazor WASM has no OTel, explicit OTel service names unset, health-endpoint/check mapping drifted from spec).
 
 ## Notes
 
