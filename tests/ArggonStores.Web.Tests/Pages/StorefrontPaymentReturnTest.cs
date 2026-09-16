@@ -204,4 +204,91 @@ public class StorefrontPaymentReturnTest : BunitContext
             s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()),
             Times.Once);
     }
+
+    // Issue #64 (token hygiene): once the payment return resolves the order with a
+    // TERMINAL payment status, the stored `order_token_{id}` is consumed — the page
+    // must remove it from localStorage instead of accumulating valid order tokens.
+    [Fact]
+    public void PaymentReturnWithTerminalStatus_RemovesOrderTokenFromLocalStorage()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = "Paid" },
+                false, false, null, false));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+
+        // Token removed exactly for this order's key — unrelated keys untouched.
+        cut.WaitForAssertion(() =>
+        {
+            var invocations = JSInterop.Invocations["localStorage.removeItem"].ToList();
+            Assert.Single(invocations);
+            Assert.Equal(tokenKey, Assert.IsType<string>(invocations[0].Arguments[0]));
+        });
+        Assert.Single(JSInterop.Invocations["localStorage.removeItem"]);
+    }
+
+    // Issue #64: a non-terminal status (pending/authorized) must KEEP the token —
+    // the shopper may still pay, and the post-payment return of this same order
+    // needs it for the status lookup.
+    [Theory]
+    [InlineData("Pending")]
+    [InlineData("Authorized")]
+    public void PaymentReturnWithNonTerminalStatus_KeepsOrderTokenInLocalStorage(string paymentStatus)
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = paymentStatus },
+                false, false, null, false));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=pending");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        _storefrontService.Verify(
+            s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()), Times.Once);
+
+        Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "localStorage.removeItem");
+    }
+
+    // Issue #64: other terminal spellings (Failed/Refunded/Cancelled) also consume
+    // the token.
+    [Theory]
+    [InlineData("Failed")]
+    [InlineData("Refunded")]
+    [InlineData("Cancelled")]
+    public void PaymentReturnWithOtherTerminalStatuses_RemoveOrderToken(string paymentStatus)
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = paymentStatus },
+                false, false, null, false));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=failed");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+
+        cut.WaitForAssertion(() =>
+        {
+            var invocations = JSInterop.Invocations["localStorage.removeItem"].ToList();
+            Assert.Single(invocations);
+            Assert.Equal(tokenKey, Assert.IsType<string>(invocations[0].Arguments[0]));
+        });
+    }
 }

@@ -213,6 +213,19 @@ public partial class Storefront : IDisposable
                     {
                         orderConfirmation = orderResult.Data;
                         paymentReturnStatus = orderResult.Data.PaymentStatus?.ToLowerInvariant() ?? paymentReturnStatus;
+
+                        // Issue #64 token hygiene: once the return lookup resolved the
+                        // order and its payment reached a terminal state, the stored
+                        // token has no future consumer — "Pagar Ahora" retries use the
+                        // in-memory OrderToken — so remove the credential from
+                        // localStorage instead of accumulating valid order tokens in
+                        // the browser. Non-terminal orders (pending/authorized) keep
+                        // the token: the post-payment return of this same order still
+                        // needs it for the status lookup above.
+                        if (IsTerminalPaymentStatus(paymentReturnStatus))
+                        {
+                            await JSRuntime.InvokeVoidAsync("localStorage.removeItem", tokenKey);
+                        }
                     }
                 }
             }
@@ -235,6 +248,12 @@ public partial class Storefront : IDisposable
             NavigationManager.NavigateTo(cleanUrl, forceLoad: false, replace: true);
         }
     }
+
+    // Issue #64: payment statuses that end the order's payment lifecycle. The API
+    // serializes the PaymentStatus enum with ToString(), so comparisons are
+    // case-insensitive names. ("success" is the MercadoPago return param spelling.)
+    private static bool IsTerminalPaymentStatus(string? paymentStatus) =>
+        paymentStatus is "paid" or "success" or "failed" or "refunded" or "cancelled";
 
     /// <summary>
     /// Pre-fills the checkout form from the customer profile (task 2.2). Only empty
