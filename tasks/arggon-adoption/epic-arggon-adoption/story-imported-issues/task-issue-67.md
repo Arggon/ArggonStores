@@ -18,3 +18,6 @@ Labels suggested: dependency-security, priority-high
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #67
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): CHANGE REQUESTED en PR #101 — diagnóstico correcto (las alertas viven en master, default branch, 428 commits detrás de dev; nothing-to-bump en NuGet, el fix es npm overrides + lockfile) pero el PR se abrió desde una rama basada en dev, arrastrando toda dev en la diff (>300 archivos). Fusionarlo promovería 428 commits a master: decisión de release que no corresponde a este ítem. Rework en curso: rama quirúrgica basada en master solo con package.json + package-lock.json, PR a master, #101 se cierra como superseded.
