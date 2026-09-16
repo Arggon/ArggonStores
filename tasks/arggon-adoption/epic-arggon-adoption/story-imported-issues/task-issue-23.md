@@ -30,3 +30,6 @@ El issue #296 (self-hosting de fuentes + eliminación de scripts CDN) deja al fr
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #23
+
+### 2026-09-16 @Arggon
+Review verdict (coordinator): APPROVED. PR #125: CSP verificada con emulador real de SWA CLI (header servido tal cual + fonts immutable), sin esquemas sueltos en connect-src; wss de SignalR cubierto por matching CSP3 (wss↔https). importmap vacío eliminado (cero inline scripts → sin necesidad de nonces). Cache-Control immutable en /fonts/*. Doc de testing local con swa start en deploy.md. Follow-up archivado: aserción CI de headers servidos + opción de pin de FQDN.
