@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-refactor-specs-w05-cart-storefront-ux
 title: "Refactor specs w05: cart storefront ux"
+assignee: Arggon
+branch: feat/task-refactor-specs-w05-cart-storefront-ux
 parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T18:32:20.501Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w05-cart-storefront-ux
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-refactor-specs-w05-cart-storefront-ux.md
