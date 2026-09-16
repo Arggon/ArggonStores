@@ -146,6 +146,71 @@ public class AccountPagesTest : BunitContext
         _accountClient.Verify(c => c.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
+    [Fact]
+    public void Orders_DirectPageLoad_SessionRestoresAfterRender_LoadsOrdersOnce()
+    {
+        // bug-issue-59: on a full page load the session restoration (refresh → /me) can
+        // complete AFTER the page initialized while IsAuthenticated was still false.
+        // The page must react to the session change and load exactly once.
+        var isAuthenticated = false;
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+
+        var order = SampleOrder(Guid.NewGuid(), "Mi Tienda", "mi-tienda");
+        _accountClient
+            .Setup(c => c.GetOrdersAsync(1, 10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaginatedResponse<CustomerOrderDto>
+            {
+                Items = new List<CustomerOrderDto> { order }.AsReadOnly(),
+                Page = 1,
+                PageSize = 10,
+                TotalCount = 1
+            });
+
+        var cut = Render<MyOrders>();
+
+        // Session still restoring: no orders request, no stuck-forever state afterwards.
+        _accountClient.Verify(
+            c => c.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        // The refresh exchange completes and the session container notifies subscribers.
+        isAuthenticated = true;
+        _customerSession.Raise(s => s.OnChange += null);
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='order-row-{order.Id}']")));
+        _accountClient.Verify(
+            c => c.GetOrdersAsync(1, 10, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public void Orders_SessionChange_AfterFirstLoad_DoesNotReload()
+    {
+        // SPA navigation case: session already restored at init → single load, even when
+        // later session notifications arrive (e.g. profile updates).
+        SetupAuthenticated();
+        var order = SampleOrder(Guid.NewGuid(), "Mi Tienda", "mi-tienda");
+        _accountClient
+            .Setup(c => c.GetOrdersAsync(1, 10, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PaginatedResponse<CustomerOrderDto>
+            {
+                Items = new List<CustomerOrderDto> { order }.AsReadOnly(),
+                Page = 1,
+                PageSize = 10,
+                TotalCount = 1
+            });
+
+        var cut = Render<MyOrders>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='order-row-{order.Id}']")));
+
+        _customerSession.Raise(s => s.OnChange += null);
+        cut.Render();
+
+        _accountClient.Verify(
+            c => c.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
     // ── 3.1 profile ──
 
     [Fact]

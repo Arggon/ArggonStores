@@ -6,6 +6,8 @@
 @inject ICustomerAccountClient AccountClient
 @inject ICustomerSessionState CustomerSession
 
+@implements IDisposable
+
 <CustomerAuthGate>
     <div class="mx-auto flex max-w-3xl flex-col gap-4 p-6" data-testid="account-orders-page">
         <header>
@@ -73,7 +75,17 @@
     private int totalCount;
     private int currentPage;
     private bool isLoading = true;
+    private bool hasLoadedFirstPage;
     private string? loadError;
+
+    protected override void OnInitialized()
+    {
+        // bug-issue-59: on a full page load the session restoration (refresh → /me) can
+        // complete after this component initialized with IsAuthenticated still false.
+        // Subscribing to the session change keeps the page from being stuck on
+        // "Cargando pedidos..." forever in that race.
+        CustomerSession.OnChange += OnSessionChanged;
+    }
 
     protected override async Task OnInitializedAsync()
     {
@@ -81,7 +93,21 @@
         if (!CustomerSession.IsAuthenticated)
             return;
 
+        hasLoadedFirstPage = true;
         await LoadFirstPageAsync();
+    }
+
+    public void Dispose() => CustomerSession.OnChange -= OnSessionChanged;
+
+    private void OnSessionChanged()
+    {
+        // Single-load guard: the first page is fetched exactly once — either here when
+        // the session becomes ready, or in OnInitializedAsync when it already was.
+        if (hasLoadedFirstPage || !CustomerSession.IsAuthenticated)
+            return;
+
+        hasLoadedFirstPage = true;
+        _ = InvokeAsync(LoadFirstPageAsync);
     }
 
     private async Task LoadFirstPageAsync()

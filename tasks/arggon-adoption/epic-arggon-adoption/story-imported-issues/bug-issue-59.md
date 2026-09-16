@@ -25,3 +25,10 @@ Detectado en el smoke manual de #278. Al cargar `/account/orders` directamente (
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #59
+
+### Acceptance
+- [x] bUnit `Orders_DirectPageLoad_SessionRestoresAfterRender_LoadsOrdersOnce` reproduce el race (falla en rojo antes del fix: la página nunca carga pedidos) y pasa tras el fix: `GetOrdersAsync` se llama exactamente una vez cuando la sesión se restaura después del render inicial.
+- [x] SPA navigation no doble-carga: `Orders_SessionChange_AfterFirstLoad_DoesNotReload` verifica una sola request ante notificaciones posteriores de sesión.
+- [x] `MyOrders.razor` se suscribe a `CustomerSession.OnChange` (patrón `OnChange += handler` / `Dispose` con `-=` igual que `CheckoutPanel.razor`) y carga la primera página cuando `IsAuthenticated` pasa a true, con guardia `hasLoadedFirstPage`.
+- [x] `CustomerAuthGate.razor` re-renderiza en `OnChange` (con unsubscribe en Dispose) para que una sesión restaurada después del render revele el contenido sin recargar manualmente.
+- [x] `dotnet build` (root slnx) sin errores; `dotnet test tests/ArggonStores.Web.Tests` 845/845 verde.
