@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-57
 title: "issue #57: Storefront: no existe página UI de registro de clientes (/account/register da 404)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement, blazor, ux]
 created: "2026-09-16"
 updated: "2026-09-16"
-claimed_at: "2026-09-16T23:41:18.879Z"
 issue: 57
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-57
 ---
