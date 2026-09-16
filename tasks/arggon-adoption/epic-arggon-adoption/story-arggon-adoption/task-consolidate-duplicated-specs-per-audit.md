@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [priority-high, documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-consolidate-duplicated-specs-per-audit
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-consolidate-duplicated-specs-per-audit.md
