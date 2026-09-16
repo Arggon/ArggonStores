@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-refactor-specs-w11-tests-quality
 title: "Refactor specs w11: tests quality"
+assignee: Arggon
+branch: feat/task-refactor-specs-w11-tests-quality
 parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T19:15:58.285Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w11-tests-quality
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-refactor-specs-w11-tests-quality.md
@@ -23,7 +27,7 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] All 9 family specs refactored to the ADR-0001 contract (Purpose without placeholders, real Synopsis, verified failure paths, no new analyze findings; `arggon spec validate` 0/0; `arggon validate` ok; `arggon spec analyze` no-error-path 26→23, zero new findings).
 
 ## Notes
 

@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# test-suite-determinism Specification
+A suite that passes locally but flakes on CI, on another locale, or on the 1st of the month trains developers to ignore red builds. This spec owns the stability rules that other specs depend on: date-independent test data, injectable time instead of wall-clock timers, deterministic synchronization (deadline-based waits and awaitable signals, never `Thread.Sleep`), stable element selection in bUnit tests, invariant-culture decimal assertions, and serialized access to process-wide static state (the `LocalStorage` JS-module cache) — all without giving up assembly-wide parallelism. Which tests must join the `LocalStorage` collection is specified in `spec_id` bunit-component-tests-019; the isolation and reset mechanism itself is specified here.
 
-Keep the test suite trustworthy: the full test suite passes deterministically regardless of calendar date, execution order, and parallelism. Tests that share process-wide state are isolated so shared state is never mutated concurrently or left contaminated between tests, and global test parallelism stays enabled.
+*Provenance: migrated from `openspec/specs/test-suite-determinism/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16).*
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/test-suite-determinism/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`test-suite-determinism` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The full test suite SHALL pass on 10 consecutive `dotnet test` runs regardless of calendar date, machine load, or locale. Tests touching process-wide state SHALL serialize through the non-parallel `LocalStorage` collection (per-test reset, global parallelism still on), date-sensitive fixtures SHALL seed inside the queried window on every day of the month, and debounce timing SHALL be driven by an injected `TimeProvider` so `FakeTimeProvider.Advance` triggers persistence deterministically. Tests SHALL synchronize with deadline-based waits, awaitable group-join signals, and `WaitForAssertion`/`WaitForState` instead of fixed delays or immediate markup assertions; bUnit tests SHALL locate elements by stable attributes and fix invariant culture for decimal text. Cart-state flush failures SHALL be observable to tests instead of being silently swallowed.
 
 ## Acceptance criteria
 

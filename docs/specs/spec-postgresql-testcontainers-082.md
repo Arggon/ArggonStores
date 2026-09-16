@@ -9,15 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-PostgreSQL-backed integration tests via Testcontainers replacing InMemory provider-limited tests, so no test is skipped due to provider limitations.
+The EF InMemory provider is not a database: it cannot emulate PostgreSQL-only behavior (`ILike` case-insensitive search, `ExecuteUpdateAsync`, database-enforced unique indexes), which historically forced tests to be skipped and production code to carry provider workarounds. This spec scopes the integration-test database strategy: one shared PostgreSQL 16 Testcontainers container, one isolated database per test class, shared factory and seed infrastructure — so every integration test runs against the real engine and no test is skipped for provider reasons. The unit-test layer above it is owned by `spec_id` application-service-unit-tests-007; Docker must be running for the suite (a missing Docker daemon fails container startup).
 
-## Design
+*Provenance: migrated from `openspec/specs/postgresql-testcontainers/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16).*
 
-Migrated verbatim from `openspec/specs/postgresql-testcontainers/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`postgresql-testcontainers` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+## Synopsis
+
+All integration tests SHALL run against a single shared PostgreSQL 16 container started lazily by Testcontainers, with each test class getting its own database (`PostgreSqlDatabaseFixture`) and per-test isolation via transaction scopes or CASCADE truncation, so classes run in parallel without sharing data. Test classes SHALL reuse the shared `IntegrationTestFactory` registration and the shared seed builder (`TestDataBuilder`) instead of local duplicates. Production code SHALL contain no InMemory-driven branching — `MarketplaceSearchRepository` always uses `EF.Functions.ILike`, and webhook dedup is enforced by the database unique index on `(Provider, ProviderReference)`. The `Microsoft.EntityFrameworkCore.InMemory` package SHALL be absent from the test project and no test SHALL carry a `Skip` for provider limitations.
 
 ## Acceptance criteria
 
@@ -86,8 +84,17 @@ Production code SHALL NOT contain provider-conditional branches or workarounds a
 
 #### Scenario: Webhook dedup enforced by the database
 - **WHEN** a duplicate webhook notification is processed
-- **THEN** the database unique index on `(Provider, ProviderReference)` rejects the duplicate
+- **THEN** the database unique index on `(Provider, ProviderReference)` rejects the duplicate with a unique-constraint error
 - **AND** no test-side repository emulates the dedup behavior
+
+#### Scenario: Fixture used before initialization fails loudly
+- **WHEN** a test reads the connection string before the class fixture has created its database
+- **THEN** an `InvalidOperationException` is thrown naming the uninitialized fixture, instead of a cryptic connection failure
+
+#### Scenario: Missing Docker daemon fails container startup
+- **WHEN** the integration suite runs without a reachable Docker daemon
+- **THEN** the shared container fails to start and the affected tests error at fixture initialization with the Testcontainers startup error
+- **AND** no test silently passes or is skipped because the database is unavailable
 
 ### Requirement: EF InMemory provider removed
 The `Microsoft.EntityFrameworkCore.InMemory` package SHALL be removed from the test project.

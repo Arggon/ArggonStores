@@ -9,17 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-# E2E Testing
+Unit, integration, and component tests cannot prove that the deployed wiring works: Aspire orchestration, cross-origin Blazor WASM → API calls, real PostgreSQL, and SignalR WebSocket transport only fail when the whole stack runs. This spec scopes the browser E2E layer: a Playwright for .NET suite (`tests/ArggonStores.E2E.Tests`) boots the full stack through Aspire test hosting and drives the two revenue-critical journeys (POS cash sale, storefront catalog → cart) plus the SignalR order push. It runs in its own CI job so multi-minute browser runs never gate on, or are gated by, the coverage job. bUnit-level element-selection and stability rules are owned by `spec_id` test-suite-determinism-129; coverage thresholds are owned by `spec_id` coverage-gating-040.
 
-Browser end-to-end testing of the full ArggonStores stack — Blazor WASM POS and storefront, cross-origin API, PostgreSQL, and SignalR — using Playwright for .NET hosted by an Aspire test AppHost, with a CI job isolated from the unit/integration coverage gates.
+*Provenance: migrated from `openspec/specs/e2e-testing/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16).*
 
-## Design
+## Synopsis
 
-Migrated verbatim from `openspec/specs/e2e-testing/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`e2e-testing` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+The E2E suite SHALL start PostgreSQL, the API, and the Blazor WASM POS via `DistributedApplicationTestingBuilder` over the real AppHost — no manually started app, no Azure resources — and drive them with Chromium through Playwright for .NET. A signed-in manager SHALL complete a cash sale by scanning a seeded barcode (`7891234567890`) and paying in cash, and a visitor SHALL search the seeded `principal` storefront catalog and add products to the cart. The suite SHALL verify that a new order reaches the POS pending-orders sidebar over a real WebSocket SignalR connection. In CI it SHALL run as a dedicated job on a Linux Docker runner, separate from the coverage gate, with CI-lengthened timeouts and trace artifacts uploaded on failure. Selectors SHALL target stable `data-testid` attributes on login and storefront surfaces, and the journeys SHALL rely only on deterministic seed data, never a live payment provider.
 
 ## Acceptance criteria
 
@@ -48,6 +44,12 @@ The E2E suite SHALL launch the complete ArggonStores stack (PostgreSQL, API, Bla
 - **WHEN** the E2E suite runs
 - **THEN** it never provisions or contacts Azure infrastructure
 - **AND** the AppHost local container behavior is preserved
+
+#### Scenario: Accessing the fixture before the stack is healthy fails immediately
+
+- **WHEN** a test reads `App` or `PosBaseUrl` before the fixture finished starting the stack
+- **THEN** an `InvalidOperationException` is thrown instead of a null dereference deep inside a test
+- **AND** if the stack does not become healthy within the configured timeout, the fixture start fails and the run stops with that error
 
 ### Requirement: POS purchase journey
 

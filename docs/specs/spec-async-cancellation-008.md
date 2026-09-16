@@ -9,15 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-Ensure every asynchronous service method (API and Blazor) accepts and propagates a `CancellationToken` through the full call chain so abandoned requests stop consuming server resources.
+Every abandoned HTTP request, closed browser tab, or cancelled Blazor operation otherwise leaves a server-side query or HTTP call running to completion, wasting database and connection resources. This spec scopes cancellation as a first-class contract across the stack: API controllers pass `HttpContext.RequestAborted` into Application services, services propagate the token to EF and HTTP I/O, and Blazor services carry the token through `ApiClient` to outgoing requests. It also pins the boundary of the pattern: methods with no asynchronous work stay synchronous instead of pretending (`Task.CompletedTask` sync-under-async), except where an interface (such as `IHealthCheck`) mandates an async signature.
 
-## Design
+*Provenance: migrated from `openspec/specs/async-cancellation/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16).*
 
-Migrated verbatim from `openspec/specs/async-cancellation/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`async-cancellation` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+## Synopsis
+
+Every async method in API Application services SHALL accept a `CancellationToken` (defaulting to `CancellationToken.None`) and propagate it to every awaited repository, database, and HTTP operation; every API controller action SHALL pass `HttpContext.RequestAborted`. Every async Blazor service method SHALL accept and propagate a `CancellationToken` through `ApiClient` to the underlying HTTP call, and the Blazor `QueryCacheService` SHALL neither cache nor retry a fetch whose token is cancelled. Production code SHALL NOT use the sync-under-async pattern: methods without real asynchronous work are declared synchronous and take no ignored token, with `IHealthCheck` implementations exempt because the interface mandates the `Task` signature.
 
 ## Acceptance criteria
 
@@ -28,6 +26,11 @@ Every async method in the API application services SHALL accept a `CancellationT
 - **WHEN** an API controller invokes an async service method
 - **THEN** the service method SHALL accept and propagate the `CancellationToken` to each repository or I/O operation it awaits
 - **AND** if the token is cancelled during execution, the operation SHALL stop promptly and the controller SHALL observe the cancellation
+
+#### Scenario: Cancellation surfaces as OperationCanceledException, not a swallowed error
+- **WHEN** a propagated token is cancelled while an EF or HTTP operation is in flight
+- **THEN** an `OperationCanceledException` propagates out of the service call
+- **AND** controller actions do not catch it (verified: `catch` filters for `OperationCanceledException` exist only in hosted background services, not in controllers)
 
 ### Requirement: Controllers propagate RequestAborted
 Every API controller action that calls an async service method SHALL pass `HttpContext.RequestAborted` as the `CancellationToken`.
@@ -50,8 +53,14 @@ The Blazor `QueryCacheService` SHALL support cancellation so that a cancelled fe
 
 #### Scenario: Cancelled fetch is not cached
 - **WHEN** a cache miss fetch is cancelled before it completes
-- **THEN** the cache SHALL NOT store the result
+- **THEN** `OperationCanceledException` is rethrown before any retry attempt
+- **AND** the cache SHALL NOT store the result
 - **AND** no retry SHALL be scheduled
+
+#### Scenario: Background stale-while-revalidate refresh is deliberately detached
+- **WHEN** `QueryCacheService` triggers a background refresh (`RefreshInBackgroundAsync`)
+- **THEN** the refresh runs with `CancellationToken.None` by design (the caller may be gone but the cache still benefits)
+- **AND** a failure in the detached refresh is logged as a warning and never corrupts the cached value
 
 ### Requirement: Async methods honor the cancellation token (no sync-under-async)
 Every method declared `async` in production code SHALL perform real asynchronous work and SHALL pass its `CancellationToken` to the underlying I/O operation it awaits. A method whose body contains no asynchronous operation SHALL NOT be declared `async`, and SHALL NOT accept a `CancellationToken` it ignores. The sync-under-async anti-pattern (async signature returning `Task.CompletedTask`/`Task.FromResult` after synchronous work) is forbidden in production code.
@@ -90,6 +99,14 @@ The `Task` signature of health check implementations is dictated by the `IHealth
 - **THEN** it SHALL return the result via `Task.FromResult` as required by the `IHealthCheck` contract
 - **AND** this SHALL NOT be treated as a sync-under-async violation
 
+### Requirement: Hosted background services treat cancellation as graceful shutdown
+Long-running hosted services (`RefreshTokenCleanupService`, `MercadoPagoOAuthTokenRefreshService`, `WebhookEventProcessingService`) SHALL catch `OperationCanceledException`/`ObjectDisposedException` as a normal shutdown signal and stop their loop without logging an error, while any other exception SHALL be handled by their existing error path without killing the host.
+
+#### Scenario: Shutdown during a background cycle is silent
+- **WHEN** the host shuts down while a hosted service is between or inside loop iterations
+- **THEN** the cancellation exception is caught by the service's shutdown filter
+- **AND** no error is logged and the process exits cleanly
+
 ### Verification checklist
 
 - [ ] Async API service methods accept CancellationToken — scenarios below stay green
@@ -98,4 +115,5 @@ The `Task` signature of health check implementations is dictated by the `IHealth
 - [ ] Query cache honors cancellation — scenarios below stay green
 - [ ] Async methods honor the cancellation token (no sync-under-async) — scenarios below stay green
 - [ ] Health-check async signature is interface-mandated — scenarios below stay green
+- [ ] Hosted background services treat cancellation as graceful shutdown — scenarios below stay green
 

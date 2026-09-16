@@ -9,15 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-bUnit component tests for the three key POS components: Cart, ProductSearch, and CheckoutPanel. Each component is tested in isolation with mocked dependencies to verify rendering, interaction, and lifecycle behavior.
+POS components (Cart, ProductSearch, CheckoutPanel) and key pages encode user-facing behavior — quantity rules, debounced search, keyboard navigation, pay-button state — that is invisible to service-level tests and too slow to exercise end-to-end. This spec scopes the bUnit component-test layer: each component and covered page renders in isolation with mocked services, so rendering, interaction, and lifecycle regressions surface in `tests/ArggonStores.Web.Tests` in milliseconds. Component conventions (mocked service wiring) reuse the fixtures API owned by `spec_id` storefront-test-fixtures-125; timing-stability and element-selection rules are owned by `spec_id` test-suite-determinism-129.
 
-## Design
+*Provenance: migrated from `openspec/specs/bunit-component-tests/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16).*
 
-Migrated verbatim from `openspec/specs/bunit-component-tests/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`bunit-component-tests` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+## Synopsis
+
+The Cart, ProductSearch, and CheckoutPanel components SHALL have bUnit tests covering empty state, item rendering with unit/weight summaries and selection highlight, quantity increment/decrement/remove/input rules, clear-cart, and CartState.OnChange subscribe/dispose lifecycle. ProductSearch SHALL additionally cover category loading (including graceful failure), 300 ms debounce, stale-search discard, loading state, result rendering with low-stock highlighting, keyboard navigation, selection callbacks, and category filtering. The `WeightEntryModal`, `Inventory`, `Dashboard`, `Storefront` pages/components and the storefront cart aside checkout button SHALL each have bUnit regression tests with mocked services. bUnit tests whose code paths reach the static `LocalStorage` JS-module cache SHALL join the non-parallel `LocalStorage` collection.
 
 ## Acceptance criteria
 
@@ -347,6 +345,10 @@ bUnit component tests and service tests whose code paths reach the static `Local
 #### Scenario: Page tests using LocalStorage state run serialized against cache resets
 - **WHEN** page-level bUnit tests (storefront, checkout) execute while LocalStorage-resetting tests run in the same suite
 - **THEN** the two groups never overlap in time
+
+#### Scenario: Isolation mechanism is owned by the determinism spec
+- **WHEN** a question arises about how the `LocalStorage` collection resets state or why parallelism is disabled only for that collection
+- **THEN** the reset mechanism and parallelism rules are governed by `spec_id` test-suite-determinism-129, not restated here
 
 ### Requirement: Storefront cart aside checkout button reflects empty cart
 The storefront cart aside (`StorefrontCartAside`) SHALL disable the checkout button when the cart has no items, and the behavior SHALL be covered by a bUnit component test.
