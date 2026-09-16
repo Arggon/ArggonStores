@@ -27,7 +27,8 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-refactor-specs-w05-car
 
 ## Acceptance
 
-- [ ] 
+- [x] All 11 family specs refactored to the ADR-0001 contract (Purpose without placeholders, real Synopsis replacing Design boilerplate, verified error paths, no vague quantifiers, one-requirement-one-owner cross-references).
+- [x] Gates green: `arggon spec validate` 0/0; `arggon spec analyze` no new findings (0 non-orphan findings on this wave's specs; no-error-path count 56 → 50 corpus-wide, vague-quantifier 9 → 9); `arggon validate` ok.
 
 ## Notes
 
