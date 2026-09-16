@@ -9,17 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-# Cart State Unification Specification
+Unify the two independent client-side cart implementations (POS and Storefront) in the Blazor WASM frontend under a shared cart model, common state container base class, and unified localStorage persistence mechanism. This eliminates DRY violations, fixes broken storefront localStorage persistence, and establishes a consistent pattern for cart state management. Scope: client-side cart state only — server-side cart writes are owned by `cart-upsert-optimistic-concurrency-024`, server cart line contracts by `server-cart-unit-type-095`, per-store cart scoping by `store-isolation-109`.
 
-Unify the two independent client-side cart implementations (POS and Storefront) in the Blazor WASM frontend under a shared cart model, common state container base class, and unified localStorage persistence mechanism. This eliminates DRY violations, fixes broken storefront localStorage persistence, and establishes a consistent pattern for cart state management.
+## Synopsis
 
-## Design
-
-Migrated verbatim from `openspec/specs/cart-state-unification/spec.md` during the OpenSpec →
-ArggonManager governance migration (2026-09-16); the retired OpenSpec tree is
-archived under `backup/2026-09-16/openspec/`. This spec describes the
-`cart-state-unification` capability in product behavior terms — requirements are normative
-(SHALL) and expressed as Given/When/Then scenarios.
+POS and storefront carts share one `CartItem` model from `ArggonStores.Shared` and one generic state container base providing `OnChange` notification, gated mutations, and lifecycle disposal. Both contexts persist to localStorage through the `LocalStorage` ES module wrapper under their own keys (`pos_cart`, `storefront_cart_{Subdomain}`), restoring on initialization idempotently. The storefront cart synchronizes each mutation with the server cart, tracking the server cart identity, retrying a failed empty-cart delete, and resolving server version conflicts intent-aware (additive re-apply for adds, absolute payload for update/remove/clear) with exactly one retry. Storefront quantities are intentionally not clamped client-side — overselling is prevented server-side at cart upsert (`cart-upsert-optimistic-concurrency-024`) and at order fulfillment (`order-paid-stock-validation-067`).
 
 ## Acceptance criteria
 
@@ -184,7 +178,7 @@ When the storefront server reports that the cart was modified by another operati
 - **THEN** the cart contains no duplicate or ghost lines and the server cart identity remains consistent with the server's response
 
 ### Requirement: Storefront cart quantity is intentionally not clamped client-side
-The storefront cart (`StorefrontCartState`) SHALL NOT clamp quantities to available stock on the client. Overselling prevention SHALL be enforced server-side: cart item quantities SHALL be validated against available stock when the cart is upserted, and again at order fulfillment, so that a quantity in the client cart exceeding stock cannot produce an unfulfillable order.
+The storefront cart (`StorefrontCartState`) SHALL NOT clamp quantities to available stock on the client. Overselling prevention SHALL be enforced server-side: cart item quantities SHALL be validated against available stock when the cart is upserted (owned by `cart-upsert-optimistic-concurrency-024`), and again at order fulfillment (owned by `order-paid-stock-validation-067`), so that a quantity in the client cart exceeding stock cannot produce an unfulfillable order.
 
 #### Scenario: Client cart allows a quantity above stock
 - **WHEN** the storefront cart holds a quantity greater than the product's available stock
@@ -192,11 +186,11 @@ The storefront cart (`StorefrontCartState`) SHALL NOT clamp quantities to availa
 
 #### Scenario: Server rejects a cart quantity above stock
 - **WHEN** the cart is synced to the server with an item quantity greater than available stock
-- **THEN** the upsert is rejected with an insufficient-stock validation error
+- **THEN** the upsert is rejected with an insufficient-stock validation error as specified by `cart-upsert-optimistic-concurrency-024`, and the client surfaces the line error with the server-reported available quantity
 
 #### Scenario: Server prevents fulfillment above stock
 - **WHEN** an order is fulfilled with an item quantity greater than available stock
-- **THEN** the fulfillment fails with an insufficient-stock error and stock is not decremented
+- **THEN** the fulfillment fails with an insufficient-stock error and stock is not decremented, as specified by `order-paid-stock-validation-067`
 
 ### Verification checklist
 
