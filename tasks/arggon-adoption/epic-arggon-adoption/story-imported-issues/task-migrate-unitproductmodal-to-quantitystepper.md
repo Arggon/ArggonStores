@@ -41,3 +41,6 @@ Last POS add-item modal still rendering its own raw number `<input>` (+/- button
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #180 (task-migrate-weightentrymodal-to-quantitystepper). UnitProductModal sigue con input crudo (la otra duplicacion señalada por #153). Migrarlo a QuantityStepper + considerar en el primitivo: exponer el input ref (autofocus al abrir) y opcion Enter-para-confirmar-directo si el flujo POS lo necesita - ambas se perdieron en la migracion del modal de peso y son features del primitivo, no del modal.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #219: raw input reemplazado por QuantityStepper (step unitario 1, min 1, max con floor para no dar min>max al Clamp); capacidades minimas agregadas al primitivo (InputElement expuesto + OnEnter post-commit); focus+select preservado via InputSelectInterop apuntando al InputElement; specs 081 actualizada (clamp-at-commit, error defensivo). 13 tests reworks + 2 del primitivo; 1316/1316. Hallazgo archivado: spec-081 select-on-focus sigue siendo mas fuerte que la realidad (follow-up creado). Resolucion de conflicto con #217: ambos params (OnEnter + UnitType) conservados en el primitivo y el helper de test.
