@@ -1,4 +1,5 @@
 using System.Globalization;
+using AngleSharp.Dom;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.DependencyInjection;
@@ -34,6 +35,11 @@ public class SalesHistoryPageTest : BunitContext
 
         Services.AddSingleton(_receiptPrintService.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
+        // The card print path renders <Receipt>, which resolves these services
+        // (same registrations as ReceiptComponentTest).
+        Services.AddSingleton(new Mock<IStoreCrudService>().Object);
+        Services.AddSingleton(new Mock<IApiClient>().Object);
+        Services.AddSingleton(Mock.Of<IKeyboardShortcutService>());
 
         _dateTimeZoneService
             .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -218,6 +224,136 @@ public class SalesHistoryPageTest : BunitContext
         await Task.Yield(); // let any (unexpected) debounce continuation surface
 
         Assert.Equal(0, CountSalesCalls("rec"));
+    }
+
+    // ---- Mobile layout (task-issue-16) ------------------------------------
+    // The page renders BOTH variants in the markup and lets CSS pick per
+    // viewport: the desktop table sits in a "hidden lg:block" wrapper and the
+    // mobile card list in a "block lg:hidden" wrapper (the same pattern as the
+    // Inventory table, spec-inventory-table-mobile-058). bUnit cannot emulate
+    // viewports, so the tests assert the variants exist and each renders the
+    // required content/behavior.
+
+    private IRenderedComponent<SalesHistory> RenderWithSale()
+    {
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+        return cut;
+    }
+
+    private static IElement MobileCardList(IRenderedComponent<SalesHistory> cut) =>
+        cut.Find(".block.lg\\:hidden");
+
+    [Fact]
+    public void MobileLayout_DesktopTableAndMobileCardList_BothVariantsRender()
+    {
+        var cut = RenderWithSale();
+
+        // Desktop variant: table inside a lg-only wrapper.
+        Assert.Contains("hidden lg:block", cut.Markup);
+        Assert.Contains("<table", cut.Markup);
+
+        // Mobile variant: card list, rendered per sale.
+        var cards = MobileCardList(cut).QuerySelectorAll(".cursor-pointer");
+        Assert.NotEmpty(cards);
+
+        // Same sale is reachable from both variants.
+        Assert.Equal(2, cut.FindAll(".cursor-pointer").Count(e => e.TextContent.Contains("REC-001")));
+    }
+
+    [Fact]
+    public void MobileCard_RendersReceiptCashierStatusPaymentTotalDate()
+    {
+        _saleService
+            .Setup(s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<SaleResponse>>(
+                new PaginatedResponse<SaleResponse>
+                {
+                    Items = new List<SaleResponse>
+                    {
+                        new()
+                        {
+                            ReceiptNumber = "REC-001",
+                            CashierName = "cajero",
+                            Status = "Completed",
+                            PaymentMethod = "Cash",
+                            Total = 150m,
+                            CreatedAt = SaleCreatedAtUtc,
+                        },
+                    },
+                    Page = 1,
+                    PageSize = 10,
+                    TotalCount = 1,
+                }, false, false, null, false));
+
+        var cut = RenderWithSale();
+        var card = MobileCardList(cut).QuerySelector(".cursor-pointer");
+
+        Assert.Contains("REC-001", card!.TextContent);
+        Assert.Contains("cajero", card.TextContent);
+        Assert.Contains("Completada", card.TextContent);   // status badge
+        Assert.Contains("Efectivo", card.TextContent);      // payment method badge (default Cash)
+        Assert.Contains("150", card.TextContent);           // total
+        Assert.Contains(FormattedBuenosAires, card.TextContent); // date
+    }
+
+    [Fact]
+    public void MobileCard_TapOpensSaleDetailModal()
+    {
+        var cut = RenderWithSale();
+
+        MobileCardList(cut).QuerySelector(".cursor-pointer")!.Click();
+
+        Assert.Contains("Detalle de Venta", cut.Markup);
+    }
+
+    [Fact]
+    public void MobileCard_ActionButtons_StopPropagation_NoDetailModal()
+    {
+        var cut = RenderWithSale();
+        var card = MobileCardList(cut).QuerySelector(".cursor-pointer")!;
+
+        // The actions row stops propagation: tapping print must not bubble to
+        // the card's tap-to-open detail modal handler.
+        card.QuerySelector("button[title='Reimprimir recibo']")!.Click();
+
+        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+    }
+
+    [Fact]
+    public void MobileCard_VoidedSale_NoActionButtons_ReducedOpacity_StrikethroughTotal()
+    {
+        _saleService
+            .Setup(s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<SaleResponse>>(
+                new PaginatedResponse<SaleResponse>
+                {
+                    Items = new List<SaleResponse>
+                    {
+                        new()
+                        {
+                            ReceiptNumber = "REC-001",
+                            CashierName = "cajero",
+                            Status = "Voided",
+                            Total = 150m,
+                            CreatedAt = SaleCreatedAtUtc,
+                        },
+                    },
+                    Page = 1,
+                    PageSize = 10,
+                    TotalCount = 1,
+                }, false, false, null, false));
+
+        var cut = RenderWithSale();
+        var card = MobileCardList(cut).QuerySelector(".cursor-pointer")!;
+
+        Assert.Contains("Anulada", card.TextContent);                                 // status badge
+        Assert.Empty(card.QuerySelectorAll("button"));                                // no print/void actions
+        Assert.Contains("opacity-60", card.ClassName);                                // reduced opacity
+        var total = card.QuerySelector(".font-bold")!;
+        Assert.Contains("line-through", total.ClassName);                             // strikethrough total
     }
 
     // Number of GetSalesAsync invocations carrying an exact search term.

@@ -13,7 +13,7 @@ The Sales History page (`/inventory/sales-history`) is the manager's record of p
 
 ## Synopsis
 
-Below 1024 px the sales list SHALL render as a vertical card list and the table SHALL NOT render; at 1024 px and wider only the table SHALL render. Each sales card SHALL show the receipt number (bold) with the status badge (Completada/Anulada), the cashier in muted text, the payment-method badge, the total prominently, and the formatted date; voided sales SHALL render at reduced opacity with a strikethrough total. Tapping a card SHALL open the sale detail modal; the footer print and void buttons of a non-voided card SHALL act without also opening the modal (voided cards show no action buttons). The search input SHALL span the full width below 768 px with the date filters stacked. If loading sales fails, the failure SHALL be logged at warning level and the page SHALL keep whatever list it already had rather than showing an error-free empty state as if it were fresh data.
+Below 1024 px the sales list SHALL render as a vertical card list and the table SHALL NOT render; at 1024 px and wider only the table SHALL render. Each sales card SHALL show the receipt number (bold) with the status badge (Completada/Anulada), the cashier in muted text, the payment-method badge, the total prominently, and the formatted date; voided sales SHALL render at reduced opacity with a strikethrough total. Tapping a card SHALL open the sale detail modal; the footer print and void buttons of a non-voided card SHALL act without also opening the modal (voided cards show no action buttons). The search input SHALL span the full width below 1024 px with the date filters stacked. If loading sales fails, the failure SHALL be logged at warning level and the page SHALL keep whatever list it already had rather than showing an error-free empty state as if it were fresh data.
 
 ## Acceptance criteria
 
@@ -93,13 +93,19 @@ Card styling per `spec-mobile-card-list-pattern-139` (vertical stacking, rounded
 The search input and date filter fields SHALL be fully visible and usable on mobile without horizontal overflow. The search input SHALL expand to full width on narrow viewports, and the filter fields SHALL stack below the title.
 
 #### Scenario: Search input is full-width on mobile
-- **WHEN** the viewport is narrower than the `md` breakpoint (768 px)
+- **WHEN** the viewport is narrower than the `lg` breakpoint (1024 px)
 - **THEN** the search input field spans the full available width
 
 #### Scenario: Filter fields stack vertically on mobile
-- **WHEN** the viewport is narrower than the `md` breakpoint (768 px)
+- **WHEN** the viewport is narrower than the `lg` breakpoint (1024 px)
 - **THEN** the date filter fields stack vertically below the search input
 - **AND** no horizontal overflow occurs
+
+> **Aligned 2026-09-17 (task-issue-16):** the header switches at the same
+> `lg` (1024 px) breakpoint as the card-list/table swap, per imported issue
+> #16 ("Mobile (< 1024px): search input goes full-width; filters stack
+> vertically"), replacing the earlier `md` (768 px) wording so the whole
+> page responds at one breakpoint.
 
 ### Requirement: Pagination is shared between table and card list
 Pagination visibility and behavior is owned by `spec-shared-pager-navigation-102` (pager visible below the card list on mobile and below the table on desktop).
