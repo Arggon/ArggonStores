@@ -17,7 +17,7 @@ _Migrated from `openspec/specs/rate-limiting/spec.md` (2026-09-16)._
 
 ## Synopsis
 
-The rate-limited endpoints SHALL each be bound to a named policy: `LoginPolicy` (5 requests per 15-minute fixed window, `RateLimiting:Login`), `RegisterPolicy` (10 per 15-minute fixed window, `RateLimiting:Register`), `PaymentPreferencePolicy` (30 per 15-minute fixed window, `RateLimiting:PaymentPreference`), `CartPolicy` (60 per 15-minute fixed window, `RateLimiting:Cart`), `OrderPolicy` (10 per 60-second sliding window, `RateLimiting:Order`), `PublicReadPolicy` (100 per 60-second sliding window shared by the anonymous reads, `RateLimiting:PublicRead`), and `StorefrontPaymentPreferencePolicy` (chained per-token 10 per 60 seconds plus per-IP 30 per 15 minutes, `RateLimiting:StorefrontPaymentPreference:Token|Ip`). All partitions SHALL be keyed on the client IP as resolved by Forwarded Headers Middleware with explicit trusted proxies only. Every rejection SHALL return `429 Too Many Requests` with a `Retry-After` header and a JSON body containing a human-readable Spanish wait-time `error` message. Invalid requests (validation or model-binding failures) SHALL still consume budget, so malformed payloads cannot bypass a limit.
+The rate-limited endpoints SHALL each be bound to a named policy: `LoginPolicy` (5 requests per 15-minute fixed window, `RateLimiting:Login`), `RegisterPolicy` (10 per 15-minute fixed window, `RateLimiting:Register`), `PaymentPreferencePolicy` (30 per 15-minute fixed window, `RateLimiting:PaymentPreference`), `CartPolicy` (60 per 15-minute fixed window, `RateLimiting:Cart`), `OrderPolicy` (10 per 60-second sliding window, `RateLimiting:Order`), `PublicReadPolicy` (100 per 60-second sliding window shared by the anonymous reads, `RateLimiting:PublicRead`), `WebhookPolicy` (a deliberately generous 100 per 60-second sliding window on the anonymous MercadoPago webhook, `RateLimiting:Webhook`), and `StorefrontPaymentPreferencePolicy` (chained per-token 10 per 60 seconds plus per-IP 30 per 15 minutes, `RateLimiting:StorefrontPaymentPreference:Token|Ip`). All partitions SHALL be keyed on the client IP as resolved by Forwarded Headers Middleware with explicit trusted proxies only. Every rejection SHALL return `429 Too Many Requests` with a `Retry-After` header and a JSON body containing a human-readable Spanish wait-time `error` message. Invalid requests (validation or model-binding failures) SHALL still consume budget, so malformed payloads cannot bypass a limit.
 
 ## Acceptance criteria
 
@@ -72,7 +72,7 @@ Rate limiting parameters SHALL be configurable via `appsettings.json`.
 - **AND** they SHALL default to 5 permits and 15 minutes respectively if not configured
 
 ### Requirement: Rate limiting scoped to the listed endpoints
-The rate limit policies SHALL apply to the `/api/auth/login`, `/api/stores/register`, `/api/sales/payment-preference`, `/api/storefront/carts` (cart creation), and `/api/storefront/orders` (order creation) endpoints. A shared public read policy SHALL additionally apply to the anonymous read endpoints: `/api/storefront/products`, `/api/storefront/products/{id}`, `/api/storefront/categories`, `/api/storefront/carts/{id}`, `/api/storefront/orders/status`, `/api/public/stores`, `/api/public/stores/{subdomain}`, and `/api/marketplace/search`.
+The rate limit policies SHALL apply to the `/api/auth/login`, `/api/stores/register`, `/api/sales/payment-preference`, `/api/storefront/carts` (cart creation), and `/api/storefront/orders` (order creation) endpoints. A shared public read policy SHALL additionally apply to the anonymous read endpoints: `/api/storefront/products`, `/api/storefront/products/{id}`, `/api/storefront/categories`, `/api/storefront/carts/{id}`, `/api/storefront/orders/status`, `/api/public/stores`, `/api/public/stores/{subdomain}`, and `/api/marketplace/search`. The anonymous MercadoPago webhook endpoint (`POST /api/webhooks/mercadopago`) SHALL be covered by its own WebhookPolicy (see below).
 
 #### Scenario: Other endpoints not rate limited
 - **WHEN** a request is made to any endpoint other than the ones listed in this requirement (including `/api/storefront/orders/{orderId}/payment-preference`, which is covered by its own storefront policy)
@@ -260,6 +260,32 @@ The anonymous storefront, public stores, and marketplace search read endpoints S
 - **THEN** further payment-preference requests SHALL receive `429 Too Many Requests` with a `Retry-After` header
 - **AND** a client cycling many valid tokens is still capped by its IP budget
 
+### Requirement: MercadoPago webhook endpoint rate limited
+The anonymous `POST /api/webhooks/mercadopago` endpoint SHALL be rate limited per client IP with a deliberately generous sliding-window budget (100 requests per 60 seconds by default, `RateLimiting:Webhook`). The budget SHALL be high enough that legitimate MercadoPago re-deliveries and retry storms are never rejected, so payment reconciliation is not disturbed; floods from a single IP SHALL be rejected with `429 Too Many Requests` and the provider re-delivers later. Signature validation SHALL remain the primary defense: passing the limiter does not exempt a request from the HMAC signature check.
+
+#### Scenario: Legitimate retries stay under the limit
+- **WHEN** MercadoPago re-delivers payment notifications for the same or different payments within the window
+- **THEN** those deliveries SHALL be accepted with `200 OK` and SHALL NOT be rate limited
+
+#### Scenario: Flood from one IP is limited
+- **WHEN** more than the configured number of webhook requests arrive from the same client IP within the 60-second window
+- **THEN** the next request SHALL receive a `429 Too Many Requests` response
+- **AND** the response SHALL include a `Retry-After` header and a rejection body consistent with the existing rate limit rejections
+
+#### Scenario: Partitions are per client IP
+- **WHEN** one client IP exhausts the webhook budget
+- **THEN** webhook deliveries from other client IPs SHALL continue to be processed normally
+
+#### Scenario: Webhook limits read from configuration
+- **WHEN** the application starts
+- **THEN** the permit limit and window SHALL be read from the `RateLimiting:Webhook` configuration section
+- **AND** they SHALL default to 100 requests per 60 seconds if not configured
+
+#### Scenario: Signature validation remains the primary defense
+- **WHEN** a webhook request passes the rate limiter
+- **THEN** it SHALL still be subject to the webhook signature validation
+- **AND** a request with an invalid or missing signature SHALL be rejected with `403 Forbidden` regardless of the limiter outcome
+
 ### Verification checklist
 
 - [ ] Login endpoint rate limited — scenarios below stay green
@@ -274,3 +300,4 @@ The anonymous storefront, public stores, and marketplace search read endpoints S
 - [ ] Anonymous public reads rate limited per client IP — scenarios below stay green
 - [ ] Storefront order creation rate limited — scenarios below stay green
 - [ ] Storefront payment preference rate limited per order token — scenarios below stay green
+- [ ] MercadoPago webhook endpoint rate limited — scenarios below stay green

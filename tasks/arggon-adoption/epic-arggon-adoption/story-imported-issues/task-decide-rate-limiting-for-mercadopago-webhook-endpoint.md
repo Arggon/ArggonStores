@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-decide-rate-limiting-for-mercadopago-webhook-endpoint
 title: Decide rate limiting for MercadoPago webhook endpoint
+assignee: Arggon
+branch: feat/task-decide-rate-limiting-for-mercadopago-webhook-endpoint
 parent: story-imported-issues
 labels: [security]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T17:59:16.015Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-decide-rate-limiting-for-mercadopago-webhook-endpoint
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-decide-rate-limiting-for-mercadopago-webhook-endpoint.md
@@ -23,7 +27,11 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [ ] Decision implemented: option (b) — generous `WebhookPolicy` (100 requests per 60-second sliding window, per client IP) bound to `POST /api/webhooks/mercadopago` via `[EnableRateLimiting(RateLimitPolicies.Webhook)]` (sliding window chosen over fixed to avoid the 2x burst at window edges, matching Order/Antiforgery/PublicRead).
+- [ ] Signature validation documented as the PRIMARY defense in code comments and `docs/specs/spec-rate-limiting-087.md`; the limiter is a secondary flood cap only.
+- [ ] Legitimate MercadoPago re-deliveries stay under the budget (200): `dotnet test tests/ArggonStores.Api.Tests --filter "FullyQualifiedName~WebhookRateLimitTests"` green (3 tests: normal retries pass, flood gets 429 + Retry-After + standard rejection body, partitions are per client IP).
+- [ ] `RateLimiting:Webhook` config section added to `appsettings.json` (100/60 defaults) and raised to 10000/60 in `appsettings.Testing.json` so existing webhook behavior tests are unaffected.
+- [ ] `dotnet build` green at root; full `dotnet test tests/ArggonStores.Api.Tests` green.
 
 ## Notes
 
