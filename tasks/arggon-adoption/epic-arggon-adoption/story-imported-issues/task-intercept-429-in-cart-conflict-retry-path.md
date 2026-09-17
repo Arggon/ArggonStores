@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-intercept-429-in-cart-conflict-retry-path
 title: Intercept 429 in cart conflict retry path
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, reliability]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T02:53:34.659Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-intercept-429-in-cart-conflict-retry-path
 ---
 <!--
