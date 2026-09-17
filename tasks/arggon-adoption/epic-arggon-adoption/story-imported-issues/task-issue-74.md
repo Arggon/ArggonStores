@@ -45,3 +45,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-16 @Arggon
 Evidencia concreta de la ola W06 del refactor de specs (PR #94, task-refactor-specs-w06-storefront-pages): `ProductEmoji.cs` confirma matching por `name.Contains(...)` — p. ej. "Panceta" matchea la regla "pan" (🥖) y "té" se aproxima con un hack de string `"te "`. La spec `spec-product-emoji-mapping-083` fue reescrita al contrato (Propósito real, degradación null-category verificada) y documenta el matching actual; este item sigue siendo el place para migrar a tabla de datos + límite de palabra.
+
+### handoff 2026-09-17 @Arggon — next: Coordinator code-review of draft PR #179 (base dev), then merge; word-boundary semantics change documented on the PR body
+- branch: feat/task-issue-74
