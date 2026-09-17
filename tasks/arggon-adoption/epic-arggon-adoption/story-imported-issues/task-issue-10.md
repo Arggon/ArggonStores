@@ -27,12 +27,16 @@ Nota relacionada a evaluar en el mismo cambio (edge case de la revisión): dos c
 
 **Criterios de aceptación**
 
-- [ ] La composición del anuncio vive en un método puro dedicado; `LoadProducts` solo lo invoca
-- [ ] Unit tests nuevos del método puro cubren los 3 wordings + pluralización (sin bUnit)
-- [ ] Los tests bUnit existentes de anuncio siguen verdes sin cambios semánticos
-- [ ] `dotnet test` verde; cero cambio de texto observable
+- [x] La composición del anuncio vive en un método puro dedicado; `LoadProducts` solo lo invoca
+- [x] Unit tests nuevos del método puro cubren los 3 wordings + pluralización (sin bUnit)
+  _(nota: PR #169 añadió un cuarto wording — búsqueda activa `"Mostrando resultados para '{término}' ({n})."` — con precedencia sobre los demás; los tests puros lo cubren junto a los 3 originales, la pluralización, el término recortado y el fallback defensivo)_
+- [x] Los tests bUnit existentes de anuncio siguen verdes sin cambios semánticos
+- [x] `dotnet test` verde; cero cambio de texto observable
 
 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #10
+
+### 2026-09-17 @Arggon
+Implemented on feat/task-issue-10. Note: the item body predates PR #169, which rewrote the announcement copy to be search-aware ('Mostrando resultados para "{term}" ({count}).' with precedence over category/all wordings). The extraction preserves the CURRENT post-#169 copy byte-identically, not the 3 wordings listed here; pure tests now cover all 4 wordings + pluralization + term trimming + the defensive fallback. Review-note decision: duplicate category names (distinct ids) yielding identical text is DOCUMENTED AS ACCEPTED behavior (see remarks on ProductListAnnouncement.BuildProductListAnnouncement) — disambiguation was rejected because it would change observable text, violating the 'zero observable text change' criterion; it is a data-quality concern for store authoring. Test evidence: new pure suite ProductListAnnouncementTests (no bUnit); full Web.Tests green 1204/1204; one transient failure of InventoryPageTest.DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod (WaitUntil real-time polling flake family) reproduced once, then passed isolated on both this branch and the dev baseline — pre-existing, unrelated to this change.
