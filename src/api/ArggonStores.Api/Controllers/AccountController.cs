@@ -10,6 +10,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Options;
 using ErrorOr;
 
+using ArggonStores.Api.RateLimiting;
+
 namespace ArggonStores.Api.Controllers;
 
 /// <summary>
@@ -52,7 +54,7 @@ public class AccountController : ControllerBase
     }
 
     [AllowAnonymous]
-    [EnableRateLimiting("RegisterPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Register)]
     [ValidateCustomerAntiforgery]
     [HttpPost("register")]
     public async Task<IActionResult> Register([FromBody] CustomerRegisterRequest request)
@@ -62,7 +64,7 @@ public class AccountController : ControllerBase
     }
 
     [AllowAnonymous]
-    [EnableRateLimiting("LoginPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Login)]
     [ValidateCustomerAntiforgery]
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] CustomerLoginRequest request)
@@ -77,7 +79,7 @@ public class AccountController : ControllerBase
     /// <see cref="AntiforgeryHeaderName"/> header (double-submit pattern, design D5).
     /// </summary>
     [AllowAnonymous]
-    [EnableRateLimiting("AntiforgeryPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Antiforgery)]
     [HttpGet("antiforgery/token")]
     public IActionResult GetAntiforgeryToken()
     {
@@ -99,7 +101,7 @@ public class AccountController : ControllerBase
     /// token (reuse detection revokes the family) and re-issues the cookie.
     /// </summary>
     [AllowAnonymous]
-    [EnableRateLimiting("LoginPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Login)]
     [ValidateCustomerAntiforgery]
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] CustomerRefreshRequest? request)
@@ -127,7 +129,7 @@ public class AccountController : ControllerBase
     }
 
     [Authorize(Policy = "Customer")]
-    [EnableRateLimiting("LoginPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Login)]
     [ValidateCustomerAntiforgery]
     [HttpPost("logout")]
     public async Task<IActionResult> Logout()
@@ -141,7 +143,7 @@ public class AccountController : ControllerBase
     }
 
     [Authorize(Policy = "Customer")]
-    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [HttpGet("me")]
     public async Task<IActionResult> Me()
     {
@@ -153,7 +155,7 @@ public class AccountController : ControllerBase
     }
 
     [Authorize(Policy = "Customer")]
-    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ValidateCustomerAntiforgery]
     [HttpPut("profile")]
     public async Task<IActionResult> UpdateProfile([FromBody] CustomerProfileUpdateRequest request)
@@ -173,7 +175,7 @@ public class AccountController : ControllerBase
     /// response, and only the fact that a reset was requested is logged (never the token).
     /// </summary>
     [AllowAnonymous]
-    [EnableRateLimiting("LoginPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Login)]
     [ValidateCustomerAntiforgery]
     [HttpPost("password-reset/request")]
     public async Task<IActionResult> RequestPasswordReset([FromBody] CustomerPasswordResetRequestRequest request)
@@ -194,7 +196,7 @@ public class AccountController : ControllerBase
     }
 
     [AllowAnonymous]
-    [EnableRateLimiting("LoginPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Login)]
     [ValidateCustomerAntiforgery]
     [HttpPost("password-reset/confirm")]
     public async Task<IActionResult> ConfirmPasswordReset([FromBody] CustomerPasswordResetConfirmRequest request)
@@ -214,7 +216,7 @@ public class AccountController : ControllerBase
     /// session (identified by its refresh cookie) stays signed in.
     /// </summary>
     [Authorize(Policy = "Customer")]
-    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ValidateCustomerAntiforgery]
     [HttpPost("change-password")]
     public async Task<IActionResult> ChangePassword([FromBody] CustomerChangePasswordRequest request)
@@ -233,7 +235,7 @@ public class AccountController : ControllerBase
     // ── Saved addresses (openspec add-customer-checkout-profile, design D2) ──
 
     [Authorize(Policy = "Customer")]
-    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [HttpGet("addresses")]
     public async Task<IActionResult> GetAddresses()
     {
@@ -245,7 +247,7 @@ public class AccountController : ControllerBase
     }
 
     [Authorize(Policy = "Customer")]
-    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ValidateCustomerAntiforgery]
     [HttpPost("addresses")]
     public async Task<IActionResult> CreateAddress([FromBody] CustomerAddressRequest request)
@@ -258,7 +260,7 @@ public class AccountController : ControllerBase
     }
 
     [Authorize(Policy = "Customer")]
-    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ValidateCustomerAntiforgery]
     [HttpPut("addresses/{id:guid}")]
     public async Task<IActionResult> UpdateAddress(Guid id, [FromBody] CustomerAddressRequest request)
@@ -271,7 +273,7 @@ public class AccountController : ControllerBase
     }
 
     [Authorize(Policy = "Customer")]
-    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ValidateCustomerAntiforgery]
     [HttpDelete("addresses/{id:guid}")]
     public async Task<IActionResult> DeleteAddress(Guid id)
@@ -284,7 +286,7 @@ public class AccountController : ControllerBase
     }
 
     [Authorize(Policy = "Customer")]
-    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [ValidateCustomerAntiforgery]
     [HttpPut("addresses/{id:guid}/default")]
     public async Task<IActionResult> SetDefaultAddress(Guid id)
@@ -299,7 +301,7 @@ public class AccountController : ControllerBase
     // ── Cross-store order history (design D4): always scoped to the session customer ──
 
     [Authorize(Policy = "Customer")]
-    [EnableRateLimiting("AuthenticatedApiPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.AuthenticatedApi)]
     [HttpGet("orders")]
     public async Task<IActionResult> GetOrders([FromQuery] int page = 1, [FromQuery] int pageSize = 20)
     {

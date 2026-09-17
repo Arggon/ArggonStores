@@ -16,6 +16,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
+using ArggonStores.Api.RateLimiting;
+
 namespace ArggonStores.Api.Controllers;
 
 [ApiController]
@@ -117,7 +119,7 @@ public class StoresController : ControllerBase
 
     [HttpGet("settings/mercadopago/oauth/callback")]
     [AllowAnonymous]
-    [EnableRateLimiting("PublicReadPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<IActionResult> MercadoPagoOAuthCallback(
         [FromQuery] string? state,
         [FromQuery] string? code,
@@ -183,7 +185,7 @@ public class StoresController : ControllerBase
 
     [HttpPost("register")]
     [AllowAnonymous]
-    [EnableRateLimiting("RegisterPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Register)]
     public async Task<ActionResult<RegisterStoreResponseDto>> Register([FromBody] CreateStoreDto request)
     {
         try
