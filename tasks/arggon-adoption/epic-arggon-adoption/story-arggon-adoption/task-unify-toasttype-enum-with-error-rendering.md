@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-unify-toasttype-enum-with-error-rendering
 title: Unify ToastType enum with error rendering
 assignee: Arggon
@@ -8,7 +8,6 @@ parent: story-arggon-adoption
 labels: [blazor, cleanup]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T05:19:45.960Z"
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-unify-toasttype-enum-with-error-rendering.md
