@@ -15,7 +15,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     public int SelectedIndex { get; set; } = -1;
 
-    public PosCartState(IJSRuntime jsRuntime, ILogger<PosCartState> logger, TimeProvider? timeProvider = null) : base(jsRuntime, logger, timeProvider)
+    public PosCartState(LocalStorage storage, ILogger<PosCartState> logger, TimeProvider? timeProvider = null) : base(storage, logger, timeProvider)
     {
         _logger = logger;
     }
@@ -30,7 +30,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         {
             try
             {
-                var stored = await LocalStorage.GetItemAsStringAsync(JsRuntime, StorageKey);
+                var stored = await Storage.GetItemAsStringAsync(StorageKey);
                 if (!string.IsNullOrEmpty(stored))
                 {
                     var items = JsonSerializer.Deserialize<List<CartItem>>(stored, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
@@ -234,6 +234,6 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     protected override async Task PersistAsync()
     {
-        await LocalStorage.SetItemAsync(JsRuntime, StorageKey, JsonSerializer.Serialize(Items));
+        await Storage.SetItemAsync(StorageKey, JsonSerializer.Serialize(Items));
     }
 }

@@ -30,7 +30,9 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
     private readonly ITimer _persistTimer;
     private bool _persistPending;
 
-    protected readonly IJSRuntime JsRuntime;
+    // Instance-scoped LocalStorage wrapper (DI singleton in prod; per-test instance
+    // in bUnit so the JS module mock never leaks across tests).
+    protected readonly LocalStorage Storage;
     protected readonly ILogger Logger;
 
     /// <summary>Gets the current list of items in the cart.</summary>
@@ -39,9 +41,9 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
     /// <summary>Fires when the cart state changes.</summary>
     public event Action? OnChange;
 
-    protected CartStateBase(IJSRuntime jsRuntime, ILogger logger, TimeProvider? timeProvider = null)
+    protected CartStateBase(LocalStorage storage, ILogger logger, TimeProvider? timeProvider = null)
     {
-        JsRuntime = jsRuntime;
+        Storage = storage;
         Logger = logger;
         _persistTimer = (timeProvider ?? TimeProvider.System).CreateTimer(
             _ =>

@@ -165,9 +165,13 @@ public partial class Storefront : IDisposable
     }
 
     // Boot-time sweep of stale order tokens. The storage.js module is imported
-    // dynamically (same pattern as the other ES-module interop); a null module in
-    // Loose-mode test doubles means the sweep is a no-op. Unparsable (legacy plain
-    // or corrupt) entries are left for the consumption path — see OrderTokenStorage.
+    // dynamically — this predates the instance-scoped LocalStorage refactor (task
+    // de-static-localstorage-module-cache-for-test-isolation) and stays on its own
+    // import because LocalStorage does not wrap sweepStaleOrderTokens; unlike the
+    // old static cache, this per-call import leaks nothing between tests. A null
+    // module in Loose-mode test doubles means the sweep is a no-op. Unparsable
+    // (legacy plain or corrupt) entries are left for the consumption path — see
+    // OrderTokenStorage.
     private async Task SweepStaleOrderTokensAsync()
     {
         try

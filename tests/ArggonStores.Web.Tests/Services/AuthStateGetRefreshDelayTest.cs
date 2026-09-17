@@ -53,7 +53,7 @@ public class AuthStateGetRefreshDelayTest
     private static AuthState CreateAuthState(string? accessToken)
     {
         var auth = new AuthState(
-            Mock.Of<IJSRuntime>(),
+            new ArggonStores.Web.Services.LocalStorage(Mock.Of<IJSRuntime>()),
             new HttpClient(),
             Mock.Of<ITokenManager>(),
             Mock.Of<IBroadcastChannelService>(),

@@ -12,7 +12,8 @@ namespace ArggonStores.Web.Tests.Services;
 /// a failed sync still records the line error the banners render (no regression in
 /// StorefrontCartSyncErrorTest behavior).
 /// </summary>
-[Collection(nameof(LocalStorageCollection))]
+// Fresh LocalStorage instance per test — instance-scoped JS module cache, no shared
+// static state, no collection serialization needed.
 public class StorefrontCartSyncStatusTest : IDisposable
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
@@ -31,8 +32,6 @@ public class StorefrontCartSyncStatusTest : IDisposable
 
     public StorefrontCartSyncStatusTest()
     {
-        LocalStorageTestReset.Reset();
-
         _module = new Mock<IJSObjectReference>();
         _module
             .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
@@ -70,7 +69,7 @@ public class StorefrontCartSyncStatusTest : IDisposable
             });
 
         _logger = new Mock<ILogger<StorefrontCartState>>();
-        _cart = new StorefrontCartState(_jsRuntime.Object, _storefrontService.Object, _logger.Object, _fakeTime);
+        _cart = new StorefrontCartState(new LocalStorage(_jsRuntime.Object), _storefrontService.Object, _logger.Object, _fakeTime);
         _cart.SetSubdomain("test-store");
     }
 

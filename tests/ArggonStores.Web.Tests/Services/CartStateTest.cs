@@ -9,27 +9,31 @@ using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
-// Shares the static LocalStorage module cache with StorefrontCartStateTest — must not run in parallel with it.
-[Collection(nameof(LocalStorageCollection))]
+// Each test owns a fresh LocalStorage instance (instance-scoped JS module cache), so
+// this class no longer shares module state with StorefrontCartStateTest and needs no
+// collection serialization.
 public class CartStateTest
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
     // Issue #25: the fake module (store + write log + completion signals + optional
     // gate) was extracted from this class into the reusable FakeLocalStorageModule.
     private readonly FakeLocalStorageModule _localStorage = new();
+    private readonly LocalStorage _storage;
     private readonly FakeTimeProvider _fakeTime = new();
     private readonly PosCartState _cartState;
 
     public CartStateTest()
     {
-        LocalStorageTestReset.Reset();
-
         _jsRuntime = new Mock<IJSInProcessRuntime>(MockBehavior.Strict);
         _jsRuntime
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
             .ReturnsAsync(_localStorage.Object);
 
-        _cartState = new PosCartState(_jsRuntime.Object, Mock.Of<ILogger<PosCartState>>(), _fakeTime);
+        // Per-test LocalStorage instance: the JS module cache is instance-scoped, so a
+        // disposed mock from a previous test can no longer leak in (no reflection reset).
+        _storage = new LocalStorage(_jsRuntime.Object);
+
+        _cartState = new PosCartState(_storage, Mock.Of<ILogger<PosCartState>>(), _fakeTime);
     }
 
     private static ProductDto MakeProduct(Guid? id = null, string unitType = "Unit", decimal price = 10m, decimal taxRate = 0.21m, decimal stock = 100m)
@@ -836,7 +840,7 @@ public class CartStateTest
     {
         var product = MakeProduct();
         var logger = new Mock<ILogger<PosCartState>>();
-        var cart = new PosCartState(_jsRuntime.Object, logger.Object, _fakeTime);
+        var cart = new PosCartState(_storage, logger.Object, _fakeTime);
 
         await cart.AddItem(product);
         await cart.AddItem(product);
@@ -856,7 +860,7 @@ public class CartStateTest
     {
         var product = MakeProduct();
         var logger = new Mock<ILogger<PosCartState>>();
-        var cart = new PosCartState(_jsRuntime.Object, logger.Object, _fakeTime);
+        var cart = new PosCartState(_storage, logger.Object, _fakeTime);
 
         var failuresLeft = 1;
         _localStorage.Mock

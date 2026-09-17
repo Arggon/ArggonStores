@@ -130,8 +130,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     /// <summary>Server-side cart identifier, if one has been synced.</summary>
     public Guid? CurrentCartId => _currentCartId;
 
-    public StorefrontCartState(IJSRuntime jsRuntime, IStorefrontService storefrontService, ILogger<StorefrontCartState> logger, TimeProvider? timeProvider = null)
-        : base(jsRuntime, logger, timeProvider)
+    public StorefrontCartState(LocalStorage storage, IStorefrontService storefrontService, ILogger<StorefrontCartState> logger, TimeProvider? timeProvider = null)
+        : base(storage, logger, timeProvider)
     {
         _storefrontService = storefrontService;
         _logger = logger;
@@ -190,7 +190,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             var notified = false;
             try
             {
-                var stored = await LocalStorage.GetItemAsStringAsync(JsRuntime, StorageKey);
+                var stored = await Storage.GetItemAsStringAsync(StorageKey);
                 if (!string.IsNullOrEmpty(stored))
                 {
                     var data = JsonSerializer.Deserialize<StorefrontCartData>(stored);
@@ -1122,7 +1122,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
         if (MutableItems.Count == 0)
         {
-            await LocalStorage.RemoveItemAsync(JsRuntime, StorageKey);
+            await Storage.RemoveItemAsync(StorageKey);
             return;
         }
 
@@ -1141,7 +1141,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             }).ToList()
         };
 
-        await LocalStorage.SetItemAsync(JsRuntime, StorageKey, JsonSerializer.Serialize(data));
+        await Storage.SetItemAsync(StorageKey, JsonSerializer.Serialize(data));
     }
 
     private class StorefrontCartData
