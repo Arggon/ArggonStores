@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-clamp-remaining-crafted-localstorage-surfaces
 title: Clamp remaining crafted-localStorage surfaces
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, reliability]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T15:05:37.045Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-clamp-remaining-crafted-localstorage-surfaces
 ---
 <!--
