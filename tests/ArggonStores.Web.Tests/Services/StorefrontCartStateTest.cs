@@ -818,6 +818,99 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Empty(_cart.Items);
     }
 
+    // ── Client-side step pre-validation at the sync boundary (task-client-side-quantity-step-pre-validation-in-cart) ──
+    // Quantities that bypass the stepping controls (persisted localStorage lines restored on
+    // load, or any non-stepper entry) can be off the canonical step (CartItem.QuantityStepFor);
+    // the server rejects such upserts outright, so the sync core snaps lines to the nearest
+    // step BEFORE the upsert. The server's step validation stays authoritative and its detail
+    // remains the fallback for anything still rejected.
+
+    // Spec (storefront-cart-quantity-115): "Persisted off-step weight line syncs snapped" —
+    // a restored 1.55 kg line (not a multiple of the 0.1 kg step) upserts as 1.6 kg
+    // (away from zero, the stepper convention), locally and in the payload.
+    [Fact]
+    public async Task SyncCore_OffStepPersistedWeightLine_UpsertsSnappedQuantity()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload((productId, "Queso", 1.55m, "Weight")));
+
+        await _cart.InitializeAsync();
+        // Load semantics unchanged: the raw persisted value renders until the first sync.
+        Assert.Single(_cart.Items);
+        Assert.Equal(1.55m, _cart.Items[0].Quantity);
+
+        await _cart.UpdateQuantity(productId, 1.55m);
+
+        var request = Assert.Single(_syncRequests);
+        Assert.Single(request.Items);
+        Assert.Equal(productId, request.Items[0].ProductId);
+        Assert.Equal(1.6m, request.Items[0].Quantity);
+        Assert.Equal(1.6m, _cart.Items[0].Quantity);
+        // The payload was on-step, so no rejection path ran.
+        Assert.Empty(_cart.LineErrors);
+    }
+
+    // Spec: "On-step line syncs unchanged" — the snap is a no-op for quantities the
+    // server already accepts (restored 0.5 kg syncs as exactly 0.5).
+    [Fact]
+    public async Task SyncCore_OnStepPersistedWeightLine_IsSyncedUnchanged()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload((productId, "Queso", 0.5m, "Weight")));
+
+        await _cart.InitializeAsync();
+        await _cart.UpdateQuantity(productId, 0.5m);
+
+        var request = Assert.Single(_syncRequests);
+        Assert.Single(request.Items);
+        Assert.Equal(0.5m, request.Items[0].Quantity);
+        Assert.Equal(0.5m, _cart.Items[0].Quantity);
+    }
+
+    // Spec: "Sub-step line is dropped instead of synced" — a quantity below half a step has
+    // no on-step representation: the line is removed locally (mirroring the qty ≤ 0 removal
+    // convention), and the collapsed cart performs no upsert at all.
+    [Fact]
+    public async Task SyncCore_SubStepPersistedLine_IsDroppedWithoutServerUpsert()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload((productId, "Migas", 0.04m, "Weight")));
+
+        await _cart.InitializeAsync();
+        Assert.Single(_cart.Items);
+
+        await _cart.UpdateQuantity(productId, 0.04m);
+
+        Assert.Empty(_cart.Items);
+        Assert.Empty(_syncRequests);
+        Assert.Empty(_cart.LineErrors);
+    }
+
+    // The dropped line's removal must survive persistence: the debounced write stores the
+    // post-snap cart (the persisted snapshot never re-seeds an off-step line).
+    [Fact]
+    public async Task SyncCore_OffStepPersistedWeightLine_PersistsSnappedValue()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload((productId, "Queso", 1.55m, "Weight")));
+
+        await _cart.InitializeAsync();
+        await _cart.UpdateQuantity(productId, 1.55m);
+        await _cart.FlushPendingPersistAsync();
+
+        using var stored = System.Text.Json.JsonDocument.Parse(PayloadOf(_setItemWrites[^1]));
+        var line = stored.RootElement.GetProperty("Items").EnumerateArray().Single();
+        Assert.Equal(1.6m, line.GetProperty("Quantity").GetDecimal());
+    }
+
     // ── ClearCart ──────────────────────────────────────────────────
 
     [Fact]

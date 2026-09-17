@@ -13,7 +13,7 @@ Define stock-aware quantity entry in the POS: the unit-product modal and cart-li
 
 ## Synopsis
 
-Stock-aware quantity entry in the POS: the unit-product modal, weight-entry modal, and cart-line editing all cap quantities at the available stock, computed from the product's store stock minus what is already in the cart, and never negative. Modals show the available stock and disable adding when out of stock; the unit-product modal shows an inline error when the entered quantity exceeds the stock, while the weight-entry modal's stepper clamps the entered weight at the available stock (an inline stock error remains only as a defensive path); the unit-product quantity input selects its value on focus so typing replaces rather than appends. Each cart line records the product's stock snapshot at add time and cart-line editing (steppers, manual input, merges) clamps to that snapshot; weight lines follow the same rules in 0.5 kg steps without flooring. Out-of-stock products are blocked from selection in search results, and all stock-aware guards reflect stock mutations completed in other tabs of the same browser. This spec owns only the client-side limits; if a sale is still submitted beyond stock, the authoritative server-side rejection is owned by `pos-stock-atomic-deduction-080`.
+Stock-aware quantity entry in the POS: the unit-product modal, weight-entry modal, and cart-line editing all cap quantities at the available stock, computed from the product's store stock minus what is already in the cart, and never negative. Modals show the available stock and disable adding when out of stock; the unit-product modal shows an inline error when the entered quantity exceeds the stock, while the weight-entry modal's stepper clamps the entered weight at the available stock (an inline stock error remains only as a defensive path); the unit-product quantity input selects its value on focus so typing replaces rather than appends. Each cart line records the product's stock snapshot at add time and cart-line editing (steppers, manual input, merges) clamps to that snapshot; weight lines follow the same rules in 0.1 kg steps without flooring. Out-of-stock products are blocked from selection in search results, and all stock-aware guards reflect stock mutations completed in other tabs of the same browser. This spec owns only the client-side limits; if a sale is still submitted beyond stock, the authoritative server-side rejection is owned by `pos-stock-atomic-deduction-080`.
 
 ## Acceptance criteria
 
@@ -135,12 +135,36 @@ Cart line editing SHALL NOT allow a product's quantity to exceed the product's s
 #### Scenario: Weight increment allowed below the stock cap
 
 - **WHEN** a weight cart line has a weight below its stock snapshot (e.g. stock 5 kg, weight 3 kg) and the cashier taps the `+` stepper
-- **THEN** the weight SHALL increase in the existing 0.5 kg step and SHALL NOT exceed the stock snapshot
+- **THEN** the weight SHALL increase in the existing 0.1 kg step and SHALL NOT exceed the stock snapshot
 
 #### Scenario: Weight manual input clamped to the stock cap
 
 - **WHEN** a cashier types a weight above the stock snapshot into a weight cart line's quantity input
 - **THEN** the cart SHALL clamp the weight to the stock snapshot
+
+### Requirement: Cart-line weight edits are step-valid
+
+Cart-line weight editing in the POS SHALL snap the committed weight to the canonical 0.1 kg step (`CartItem.QuantityStepFor`, owned by `server-cart-unit-type-095`) before applying it, including values typed into the cart line's number input (whose `step` attribute does not constrain committed values). Restored POS carts SHALL normalize persisted weight lines onto the canonical step on load, so the checkout payload can never carry a quantity the server's sale validation would reject for granularity; a persisted quantity that would snap to zero (below half a step) SHALL be dropped on restore, and a sub-step committed edit SHALL remove the line. On-step values SHALL be unchanged. The stock clamp SHALL still apply after snapping, and the server's sale validation SHALL remain authoritative for anything still rejected (e.g. an off-step stock snapshot).
+
+#### Scenario: Typed off-step cart weight snaps
+
+- **WHEN** the cashier types "1.55" into a weight cart line's quantity input and commits
+- **THEN** the line's weight becomes 1.6 kg (midpoints round away from zero)
+
+#### Scenario: Persisted off-step weight normalizes on restore
+
+- **WHEN** a POS cart persisted with a weight line of 1.55 kg is restored
+- **THEN** the restored line carries 1.6 kg
+
+#### Scenario: Persisted sub-step weight is dropped on restore
+
+- **WHEN** a POS cart persisted with a weight line of 0.04 kg is restored
+- **THEN** the line is dropped and the rest of the cart loads
+
+#### Scenario: On-step cart weight unchanged
+
+- **WHEN** a weight cart line is edited to 1.5 kg
+- **THEN** the line's weight is exactly 1.5 kg
 
 ### Requirement: Stock snapshot recorded on cart line
 
@@ -262,6 +286,7 @@ The POS stock-aware guards SHALL also reflect stock mutations completed in other
 - [ ] Defensive validation on confirm — scenarios below stay green
 - [ ] Quantity input selects its value on focus — scenarios below stay green
 - [ ] Cart line quantity limited by available stock — scenarios below stay green
+- [ ] Cart-line weight edits are step-valid — scenarios below stay green
 - [ ] Stock snapshot recorded on cart line — scenarios below stay green
 - [ ] Weight products merge into a single cart line — scenarios below stay green
 - [ ] Weight-entry modal limited by available stock — scenarios below stay green

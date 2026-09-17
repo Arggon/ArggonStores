@@ -13,7 +13,7 @@ A grocery cart mixes unit products ("3 bottles") and weigh-and-pay products ("1.
 
 ## Synopsis
 
-Weight-based cart lines carry decimal quantities that step and edit in 0.1 increments; unit-based lines step by 1. Line totals and the cart subtotal are computed from the exact decimal quantity, matching what checkout later charges. Quantities persist locally and restore exactly as saved, with corrupted persisted lines (zero or negative quantity) discarded on load. Cart synchronization sends, receives, and merges quantities as decimals without truncation, and server-sourced lines keep the unit type carried by the server cart so weight lines display with weight formatting. Checkout sends each line's exact decimal quantity to the server.
+Weight-based cart lines carry decimal quantities that step and edit in 0.1 increments; unit-based lines step by 1. Line totals and the cart subtotal are computed from the exact decimal quantity, matching what checkout later charges. Quantities persist locally and restore exactly as saved, with corrupted persisted lines (zero or negative quantity) discarded on load. Cart synchronization sends, receives, and merges quantities as decimals without truncation, and server-sourced lines keep the unit type carried by the server cart so weight lines display with weight formatting. Quantities that bypass the stepping controls are snapped onto the canonical step when the cart synchronizes, so the server's granularity validation (`server-cart-unit-type-095`) only fires as a fallback. Checkout sends each line's exact decimal quantity to the server.
 
 ## Acceptance criteria
 
@@ -53,6 +53,21 @@ When the storefront cart is synchronized with the server cart, quantities SHALL 
 #### Scenario: Server granularity rejection is surfaced, not swallowed
 - **WHEN** the server rejects a cart line for invalid quantity granularity per `server-cart-unit-type-095`
 - **THEN** the storefront cart displays the per-line sync error with recovery actions per `storefront-cart-sync-feedback-117`
+
+### Requirement: Off-step quantities snap before synchronization
+Quantities that enter the cart without passing a stepping control (locally persisted lines restored on load, or non-stepper entry paths) SHALL be snapped to the canonical step for the line's unit type (`CartItem.QuantityStepFor`, owned by `server-cart-unit-type-095`) at the start of each server-cart synchronization, using the shared away-from-zero rounding, so the upsert carries a quantity the server accepts instead of burning a round trip on a certain granularity rejection. A quantity that would snap to zero (below half a step) SHALL remove the line instead of syncing it. On-step quantities SHALL sync unchanged, and the server's step validation SHALL remain authoritative for anything still rejected (e.g. an off-step stock snapshot); a server rejection keeps surfacing through `storefront-cart-sync-feedback-117`.
+
+#### Scenario: Persisted off-step weight line syncs snapped
+- **WHEN** a weight-based line with quantity 1.55 (not a multiple of the 0.1 kg step) is restored from local persistence and the cart next synchronizes
+- **THEN** the synchronization payload and the line both carry 1.6
+
+#### Scenario: On-step line syncs unchanged
+- **WHEN** a weight-based line with quantity 0.5 is restored from local persistence and the cart next synchronizes
+- **THEN** the synchronization payload carries exactly 0.5
+
+#### Scenario: Sub-step line is dropped instead of synced
+- **WHEN** a weight-based line with quantity 0.04 (below half the canonical step) is restored from local persistence and the cart next synchronizes
+- **THEN** the line is removed locally and no upsert carries it
 
 ### Requirement: Fractional quantities persist across sessions
 When the storefront cart is persisted locally and restored (e.g. after page reload or re-login), fractional line quantities SHALL be restored exactly as saved. Locally persisted lines with invalid quantities (zero or negative) SHALL be discarded on restore.
@@ -110,6 +125,7 @@ Edited quantities SHALL be synchronized with the server cart as decimal values a
 - [ ] Fractional quantities for weight-based products — scenarios below stay green
 - [ ] Cart totals reflect exact quantities — scenarios below stay green
 - [ ] Decimal quantities synced with server cart — scenarios below stay green
+- [ ] Off-step quantities snap before synchronization — scenarios below stay green
 - [ ] Fractional quantities persist across sessions — scenarios below stay green
 - [ ] Checkout sends exact quantities — scenarios below stay green
 - [ ] Customers can edit cart line quantities in the storefront — scenarios below stay green

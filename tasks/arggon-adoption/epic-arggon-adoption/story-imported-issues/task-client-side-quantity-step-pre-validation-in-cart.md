@@ -23,11 +23,24 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-client-side-quantity-s
 
 ## Context
 
-<!-- Why this task exists. -->
+Follow-up to PR #146's review (task-issue-50): quantities that reach a cart sync without
+passing a stepping control (persisted localStorage lines, non-stepper paths) can sit off the
+canonical step (`CartItem.QuantityStepFor` — 0.1 kg weight / 1 unit, canonical since the
+stepper-snap work, superseding this item's original 0.5 kg note) and the server then rejects
+the whole upsert/sale — a wasted round trip for an obviously-correctable value. The server
+stays authoritative and its ProblemDetails detail remains the fallback.
 
 ## Acceptance
 
-- [ ] 
+- [x] Entry points diagnosed:
+  - Storefront: persisted localStorage lines load any positive quantity as-is (`StorefrontCartState.InitializeAsync`) and are upserted off-step on the next mutation → server 400. `UndoRemoveAsync` restores snapshot quantities as-is; `UpdateQuantity` itself does not snap (the aside's stepper snaps upstream). Stepper-gated add paths (unit/weight modals, default add) are already on-step; conflict merges use server lines (on-step).
+  - POS: the cart grid's plain number input commits typed values as-is (HTML `step` does not constrain change events) → `PosCartState.UpdateQuantity` stores an off-step weight → checkout sale rejected by SaleService. Persisted POS carts hydrate unvalidated. Add paths are stepper/1kg/int-only (safe); the stock-cap clamp can still land off-step when the stock snapshot itself is off-step — deliberately left to the server gate.
+- [x] Behavior chosen: SNAP (via `CartItem.SnapToStep`, away from zero — the same convention as the quantity stepper) at the sync boundary, not block: avoids a new error UI for trivially-correctable values and matches the established stepper UX; server validation untouched. A quantity that snaps to zero (below half a step) drops the line, mirroring the qty ≤ 0 removal convention and the storefront load filter.
+- [x] `StorefrontCartState`: off-step lines (and the pending add delta used by the 409 conflict merge) snap at the top of the sync core, before the upsert; snapped state re-persists.
+- [x] `PosCartState`: weight cart-line edits snap before the stock clamp; persisted carts normalize onto the step on load (sub-step lines dropped).
+- [x] Tests: off-step persisted storefront line syncs snapped (1.55 → 1.6, payload + local + persisted state), on-step lines sync unchanged, sub-step line dropped with no upsert; POS typed off-step edit snaps, sub-step edit removes, persisted lines normalize/drop on load.
+- [x] Specs updated in the same PR: `storefront-cart-quantity-115` (new sync-snap requirement), `pos-stock-validation-081` (step-valid cart-line editing; stale 0.5 kg step references corrected to the canonical 0.1 kg).
+- [x] `dotnet build` green; `tests/ArggonStores.Web.Tests` green; `arggon validate` + `arggon spec validate` clean.
 
 ## Notes
 
