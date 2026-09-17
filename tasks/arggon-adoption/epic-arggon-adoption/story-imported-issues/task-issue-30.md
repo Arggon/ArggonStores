@@ -39,3 +39,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Tests: delete normal pasa (204), exceder el presupuesto devuelve 429 con `Retry-After` y cuerpo `retryAfter`; partición por `X-Forwarded-For` verificada (`CartRateLimitTests`, 8/8 green; suite completa 1012/1012).
 - [x] Sin cambios en upsert ni en otras acciones del controlador.
 - Nota cliente: `StorefrontCartState` reintenta el delete solo una vez por sync de carrito vacío (event-driven, sin bucle); un 429 cae en el catch genérico y queda como reintento pendiente por sync — aceptable, no se tocó.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #131: CartPolicy (60/15min per-IP, misma que POST) sobre DELETE carts; tests de 429+Retry-After y partición por X-Forwarded-For; hallazgo documentado: 404s idempotentes consumen presupuesto (limiter cuenta pre-action) — esperado para sizing. Cliente reintenta el delete 1 vez por sync (event-driven, sin loop) — seguro hoy.
