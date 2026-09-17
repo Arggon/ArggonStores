@@ -32,7 +32,18 @@ public interface IToastService
     /// less is never clamped and means the toast is persistent: it stays visible
     /// until dismissed manually via <see cref="Dismiss"/>.
     /// </summary>
-    void Show(string message, ToastType type = ToastType.Info, int durationMs = 3000);
+    /// <remarks>
+    /// <para>
+    /// Default duration decision (2026-09-17, task-issue-13): 5000 ms, matching
+    /// the concrete toast example in
+    /// <see href="https://www.w3.org/WAI/WCAG22/Understanding/timing-adjustable.html">WCAG 2.2.1 Timing Adjustable</see>
+    /// so the duration itself is the primary conformance argument. The previous
+    /// 3000 ms default rested on alternative means (the cart live region, the
+    /// close button, and the clamped duration range). Callers passing explicit
+    /// durations are unaffected.
+    /// </para>
+    /// </remarks>
+    void Show(string message, ToastType type = ToastType.Info, int durationMs = 5000);
     /// <summary>Dismisses the current toast (if any) immediately.</summary>
     void Dismiss();
     /// <summary>

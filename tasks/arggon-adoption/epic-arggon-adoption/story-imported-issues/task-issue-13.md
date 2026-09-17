@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-13
 title: "issue #13: Web: evaluar subir la duración por defecto del toast de 3s a 5s (WCAG 2.2.1 Timing Adjustable)"
+assignee: Arggon
+branch: feat/task-issue-13
 parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T17:59:23.548Z"
 issue: 13
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-13
 ---
 ### Contexto
 
@@ -26,6 +30,14 @@ Subir el default de `ToastService.Show` de 3000 → 5000 ms (impacto: todos los 
 ### Verificación
 
 - Si se acepta: actualizar default + tests que asumen 3000 (`ToastServiceTest` usa duraciones explícitas, revisar asserts que dependan del default), y anotar la decisión en `IToastService`.
+
+### Acceptance
+
+- [x] Default de `ToastService.Show` / `IToastService.Show` sube de 3000 → 5000 ms (ambas firmas sincronizadas).
+- [x] Clamp [2000, 10000] ms y contrato persistente (`<= 0`) intactos.
+- [x] Test que asumía el default actualizado: `ToastServiceTest.Show_FiresOnChangeOnce_AndAutoDismissFiresItAgain` avanza 5000 ms y quedan los tests de duraciones explícitas sin cambios.
+- [x] Decisión anotada en `IToastService.Show` (remarks: WCAG 2.2.1 Timing Adjustable, fecha 2026-09-17, task-issue-13).
+- [x] `dotnet build` verde y `ArggonStores.Web.Tests` verde (1253/1253).
 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
