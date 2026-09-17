@@ -13,6 +13,16 @@
         </h2>
     </div>
 
+    @if (!string.IsNullOrEmpty(actionError))
+    {
+        <div id="pos-sidebar-action-error" class="mx-3 mt-3 p-2 rounded bg-error-container text-error text-xs flex items-center justify-between gap-2" role="alert">
+            <span>@actionError</span>
+            <button type="button" class="shrink-0 p-0.5 rounded hover:bg-error/20 transition-colors" aria-label="Cerrar" @onclick="DismissActionError">
+                <span class="material-symbols-outlined text-[14px]">close</span>
+            </button>
+        </div>
+    }
+
     <div class="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
         @if (isLoading)
         {

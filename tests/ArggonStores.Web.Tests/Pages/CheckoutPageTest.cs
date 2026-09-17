@@ -22,6 +22,7 @@ public class CheckoutPageTest : BunitContext
 
     private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
     private readonly Mock<ICartState> _cartState = new();
+    private readonly Mock<IBarcodeScanService> _barcodeScanService = new();
     private readonly Guid _storeId = Guid.NewGuid();
 
     public CheckoutPageTest()
@@ -49,7 +50,7 @@ public class CheckoutPageTest : BunitContext
         Services.AddSingleton(new Mock<IPaymentPreferenceService>().Object);
         Services.AddSingleton(new Mock<IProductService>().Object);
         Services.AddSingleton(new Mock<ICategoryService>().Object);
-        Services.AddSingleton(new Mock<IBarcodeScanService>().Object);
+        Services.AddSingleton(_barcodeScanService.Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);
         // Shift modals self-inject ICashShiftService directly (repo pattern).
         Services.AddSingleton(new Mock<ICashShiftService>().Object);
@@ -347,5 +348,38 @@ public class CheckoutPageTest : BunitContext
         _cartState.Verify(x => x.ClearCart(), Times.Never);
         cut.WaitForAssertion(() => Assert.Contains("Error en venta: boom", cut.Markup));
         Assert.DoesNotContain("Venta #", cut.Markup);
+    }
+
+    // task-pos-surface-silent-failures-to-cashier: a scan arriving while a
+    // previous scan's lookup is still in progress used to be discarded with no
+    // feedback. It is still not queued (one accepted scan = one cart mutation),
+    // but the cashier must see a neutral notice, and only one lookup runs.
+    [Fact]
+    public void OverlappingScan_ShowsNeutralNotice_AndIsNotQueued()
+    {
+        var product = UnitProduct();
+        var lookup = new TaskCompletionSource<QueryResult<ProductDto>>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var productService = new Mock<IProductService>();
+        productService
+            .Setup(p => p.GetProductByBarcodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Returns(lookup.Task);
+        Services.AddSingleton(productService.Object);
+
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+
+        _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "771001"); // starts processing
+        _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "771002"); // overlaps → discarded
+
+        cut.WaitForAssertion(() => Assert.Contains("Escaneo omitido: se está procesando el escaneo anterior", cut.Markup));
+        productService.Verify(
+            p => p.GetProductByBarcodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        // The first scan still completes its single cart mutation afterwards.
+        lookup.SetResult(new QueryResult<ProductDto>(product, false, false, null, false));
+        cut.WaitForAssertion(() => _cartState.Verify(
+            x => x.AddItem(product, null, 1),
+            Times.Once));
     }
 }

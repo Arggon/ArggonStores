@@ -34,10 +34,23 @@ public partial class Checkout
     private string? statusMessage;
     private bool statusIsError;
 
+    // task-pos-surface-silent-failures-to-cashier: neutral (non-error) notices
+    // such as a skipped overlapping scan render with the info style, distinct
+    // from success confirmations and error alerts.
+    private string statusType = "success";
+
     private void ShowStatus(string message, bool isError = false)
     {
         statusMessage = message;
         statusIsError = isError;
+        statusType = isError ? "error" : "success";
+    }
+
+    private void ShowInfoStatus(string message)
+    {
+        statusMessage = message;
+        statusIsError = false;
+        statusType = "info";
     }
 
     private bool showWeightModal;
@@ -295,6 +308,12 @@ public partial class Checkout
     {
         if (_isProcessingScan)
         {
+            // Previously discarded with no feedback: the cashier's scan appeared
+            // to do nothing. Surface a neutral notice; the scan is still not
+            // queued (each accepted scan resolves exactly one cart mutation).
+            Logger.LogInformation("Scan ignored while a previous scan is still processing");
+            ShowInfoStatus("Escaneo omitido: se está procesando el escaneo anterior");
+            await InvokeAsync(StateHasChanged);
             return;
         }
 
