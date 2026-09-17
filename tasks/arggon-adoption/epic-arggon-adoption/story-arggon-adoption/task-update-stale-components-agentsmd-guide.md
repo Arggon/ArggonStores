@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+DECISION + alcance (coordinator): actualizar la guia stale. Auditoria ya recolectada (agente de re-dispatch): Components tiene 52 .razor / 20 .razor.cs (todos pares) - root 26/6, UI 12/4, Storefront 7/6, Inventory 5/4, Account 1/0, ErrorHandling 1/0 (el claim de 'solo 2 con code-behind' esta stale por 10x); tests/ArggonStores.Web.Tests/Components tiene 34 archivos de test + subcarpeta UI. Referencias (no duplicar): spec-bunit-component-tests-019, spec-test-suite-determinism-129 (no text locators), spec-storefront-test-fixtures-125, DESIGN.md, engineering.md.
