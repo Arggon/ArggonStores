@@ -22,3 +22,6 @@ Evaluar reportar `min(available, requested)` (el cliente solo necesita "ajustar 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #32
+
+### 2026-09-17 @Arggon
+DECISION (producto, via coordinator): opcion (a) - reportar min(available, requested) en la metadata de rechazo por stock: el cliente solo necesita el valor de ajuste, y desaparece la enumeracion de stock exacto sin perdida de UX. Server (CartService) + ajuste del mensaje/accion client + tests.
