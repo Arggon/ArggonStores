@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-add-already-in-cart-hint-on-product-detail-page
 title: Add already-in-cart hint on product detail page
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, ux]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T12:50:22.243Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-add-already-in-cart-hint-on-product-detail-page
 ---
 <!--
@@ -40,3 +39,6 @@ The page must explain that state instead of leaving a silently disabled button.
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #142 (task-issue-20). Si todo el stock disponible ya está en el carrito, el stepper del detalle llega a 0 y el botón Agregar se deshabilita sin explicación. Agregar hint (Ya está en tu carrito o similar) cuando quantity > MaxQuantity por esa causa.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #182: hint Ya esta en tu carrito (testid + tokens) condicionado a InStock && InCart>0 && Max<=0, distinguido de Agotado; boton disabled retenido por decision previa. DOS hardenings incluidos: InCartQuantity ahora usa CartQuantityMath.SumQuantityFor (no el LINQ manual) y StepperMax = Math.Max(MaxQuantity, Step) que arregla un ArgumentOutOfRangeException real cuando el techo era 0. 1068/1068. Notas: hint no live-refresh ante ediciones de otra pestana (aceptable); edge remainder-below-step preexistente sin hint (menor).

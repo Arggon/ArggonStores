@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-evaluate-per-load-cts-for-storedetail-param-changes
 title: Evaluate per-load CTS for StoreDetail param changes
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, reliability]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T12:50:26.655Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-evaluate-per-load-cts-for-storedetail-param-changes
 ---
 <!--
@@ -49,3 +48,6 @@ Cierre del análisis: NO se implementa CTS por-load. Evidencia:
 4. La única carrera real de StoreDetail (dispose en vuelo) ya está cubierta por el CTS ligado a disposal + catch de OperationCanceledException del fix issue-55; StoreDetailCancellationTest sigue en verde.
 
 Residuos fuera de alcance: (a) render transitorio de datos viejos bajo URL nueva solo existiría con navegación same-route cross-store (hoy inexistente; la mitigación correcta sería cancelar en LocationChanged, no un CTS por-load); (b) spec-ui-page-redesign-137 contempla una futura sección 'related stores' en StoreDetail — si esa feature enlaza stores en esta ruta, re-evaluar en su propio ítem. Verificación: dotnet build (raíz) ok; dotnet test tests/ArggonStores.Web.Tests → 1066/1066 pasando; sin cambios de código.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED - decision documentada con rigor. Hallazgo: el escenario NO es alcanzable (grep exhaustivo: cero links/NavigateTo a la ruta de StoreDetail; solo entrada por URL directa = dispose; AppRoutes.MarketplaceStoreDetail es un naming enganoso que apunta al storefront). Ademas la carrera es estructuralmente imposible: OnParametersSetAsync es el unico trigger y Blazor serializa SetParametersAsync por instancia. Tracker-only (sin codigo). Follow-up archivado: rename del helper de rutas; re-evaluar si spec-ui-page-redesign-137 agrega related stores en StoreDetail.
