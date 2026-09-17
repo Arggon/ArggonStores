@@ -29,6 +29,14 @@ Tras consolidar el mapeo producto→emoji en `Services/ProductEmoji.cs` (issue #
 - `dotnet test tests/ArggonStores.Web.Tests --filter ProductEmoji`
 - Tests parametrizados cubriendo sinonimos, variantes sin acento y límites de palabra.
 
+### Acceptance
+
+- [x] Rules converted to an ordered data table (`(string[] Keywords, string[] CategoryKeywords, string Emoji)[]`) plus a `Dictionary<string,string>` category fallback with `StringComparer.OrdinalIgnoreCase`; `GetEmoji` is a ~10-line loop with first-match-wins ordering.
+- [x] Name and category keywords match at word boundaries (ordinal, invariant-lowered; trailing plural "s" tolerated so plural names like "Manzanas"/"Bananas" keep matching); `category?.Trim()` applied before the exact category fallback.
+- [x] Parametrized tests (`[Theory]` + `[MemberData]` over the table) cover synonyms, accentless variants and word boundaries, including substrings that must no longer match ("panceta", "papaya", "reserva", "ajonjolí") and representative seeded-catalog names.
+- [x] Spec `spec-product-emoji-mapping-083` synopsis updated to the word-boundary contract (docs travel with code); `arggon spec validate` clean.
+- [x] `dotnet build` at root and `dotnet test tests/ArggonStores.Web.Tests` green.
+
 Origen: code review de PR #321 (Major #1/#2 y minors #3-#5). Se pospuso deliberadamente: la cadena ordenada fue decisión de diseño documentada en el change 2026-09-07-consolidate-product-emoji.
 
 ---

@@ -13,7 +13,7 @@ The storefront has no product photography; emojis are its product imagery, on pr
 
 ## Synopsis
 
-A single shared mapper (`ProductEmoji.GetEmoji`) resolves the emoji for every storefront surface — product cards and cart line items — from the product name and category name, both matched case-insensitively as substrings. Name rules are evaluated first, in a fixed order; when no name rule matches, an exact category switch (carnicería, verduras, frutas, lácteos, bebidas, panadería, snacks/golosinas, congelados, limpieza, higiene) supplies the emoji; anything else falls back to the shopping-cart emoji 🛒. Some name rules also consult the category substring (e.g. the fruit rule), and the category name may be null, in which case only the name rules apply.
+A single shared mapper (`ProductEmoji.GetEmoji`) resolves the emoji for every storefront surface — product cards and cart line items — from the product name and category name, matched case-insensitively at word boundaries: a keyword matches whole words only (tolerating a trailing plural "s"), so "pan" matches "pan" and "panes" but never "panceta". Name rules are evaluated first, in a fixed order; when no name rule matches, an exact category table (carnicería, verduras, frutas, lácteos, bebidas, panadería, snacks/golosinas, congelados, limpieza, higiene) — applied to the trimmed category name — supplies the emoji; anything else falls back to the shopping-cart emoji 🛒. Some name rules also consult the category (e.g. the fruit rule), and the category name may be null, in which case only the name rules apply.
 
 ## Acceptance criteria
 
@@ -53,10 +53,26 @@ When the category name is null or empty (for example a cart line whose product i
 - **WHEN** a cart line item's category lookup yields no match for the product id
 - **THEN** the emoji is resolved from the product name alone, falling back to 🛒 when no name rule matches
 
+### Requirement: Name keywords match at word boundaries
+Name and category keywords SHALL match whole words only, case-insensitively, tolerating a trailing plural "s". A keyword embedded inside a larger word SHALL NOT trigger its rule. The category name SHALL be trimmed before the exact category fallback applies.
+
+#### Scenario: Keyword inside a larger word does not match
+- **WHEN** a product named "Panceta Ahumada" in category "Carnicería" is displayed (the name contains "pan")
+- **THEN** the bread emoji is not shown; the category's meat emoji is shown instead
+
+#### Scenario: Plural product name still matches
+- **WHEN** a product named "Manzanas Rojas" is displayed
+- **THEN** the apple emoji is shown (whole-word match tolerates the plural "s")
+
+#### Scenario: Category with surrounding whitespace still matches
+- **WHEN** a product with no name-rule match has category "  Limpieza  "
+- **THEN** the cleaning emoji is shown (category is trimmed before the fallback)
+
 ### Verification checklist
 
 - [ ] Single canonical product emoji mapping — scenarios below stay green
 - [ ] Name match takes priority over category — scenarios below stay green
 - [ ] Category-based fallback applies consistently — scenarios below stay green
 - [ ] Missing category degrades to name-only matching — scenarios below stay green
+- [ ] Name keywords match at word boundaries — scenarios below stay green
 
