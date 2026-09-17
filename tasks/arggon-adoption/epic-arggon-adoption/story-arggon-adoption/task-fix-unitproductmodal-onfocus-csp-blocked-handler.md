@@ -27,7 +27,11 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-fix-unitproductmodal-o
 
 ## Acceptance
 
-- [ ] 
+- [x] Literal `onfocus="this.select()"` removed from UnitProductModal.razor quantity input.
+- [x] Select-on-focus wired via `InputSelectInterop.FocusAndSelectAsync` (dynamic `./js/inputSelect.js` import) from the existing `OnAfterRenderAsync`/`shouldFocus` flow — same shape as the inventory modals (PR #157); no new JS.
+- [x] bUnit tests: markup contains no literal `onfocus=`, and the focus flow invokes the interop (`import ./js/inputSelect.js` + `selectText`), JSInterop Loose mode per precedent.
+- [x] Swept src/blazor for other literal inline handlers — none remain.
+- [x] `dotnet build` green; UnitProductModalTest + Inventory*ModalTest suites green (24/24).
 
 ## Notes
 

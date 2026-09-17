@@ -25,7 +25,6 @@
                 value="@quantity"
                 @oninput="HandleQuantityChange"
                 @onkeydown="HandleInputKeyDown"
-                onfocus="this.select()"
                 min="1"
                 max="@maxQuantity"
                 step="1" />
@@ -39,6 +38,7 @@
 </PosAddItemModalLayout>
 
 @implements IAsyncDisposable
+@using ArggonStores.Web.Helpers
 
 @code {
     [Parameter]
@@ -55,6 +55,7 @@
 
     [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
     [Inject] private ICartState CartState { get; set; } = default!;
+    [Inject] private IJSRuntime JsRuntime { get; set; } = default!;
 
     private IAsyncDisposable? _shortcutHandle;
     private int quantity = 1;
@@ -101,7 +102,7 @@
         if (shouldFocus)
         {
             shouldFocus = false;
-            await inputRef.FocusAsync();
+            await JsRuntime.FocusAndSelectAsync(inputRef);
         }
     }
 
