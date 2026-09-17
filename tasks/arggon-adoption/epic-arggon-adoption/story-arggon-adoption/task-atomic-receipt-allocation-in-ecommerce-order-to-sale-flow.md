@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-atomic-receipt-allocation-in-ecommerce-order-to-sale-flow
 title: Atomic receipt allocation in ecommerce order-to-sale flow
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T07:47:10.889Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-atomic-receipt-allocation-in-ecommerce-order-to-sale-flow
 ---
 <!--
