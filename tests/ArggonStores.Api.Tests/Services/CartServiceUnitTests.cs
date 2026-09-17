@@ -803,14 +803,75 @@ public class CartServiceUnitTests
             .Setup(r => r.GetWithItemsAsync(cart.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(cart);
         productRepo
-            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([BuildProduct(ProductId, unitType: ArggonStores.Domain.Enums.UnitType.Weight, name: "Tomatoes")]);
+            .Setup(r => r.GetUnitTypesByProductIdsAsync(StoreId, It.Is<List<Guid>>(l => l.Single() == ProductId), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new ProductUnitType(ProductId, ArggonStores.Domain.Enums.UnitType.Weight)]);
 
         var result = await service.GetCartByIdAsync(cart.Id, StoreId);
 
         Assert.NotNull(result);
         var item = Assert.Single(result.Items);
         Assert.Equal(ArggonStores.Shared.Cart.CartItem.UnitTypeWeight, item.UnitType);
+    }
+
+    [Fact]
+    public async Task GetCartById_UnitTypeLookup_IsScopedToCartStore()
+    {
+        var service = CreateService(out var cartRepo, out _, out var productRepo, out _, out _);
+
+        var cart = new EcommerceCart(Guid.NewGuid(), StoreId, DateTime.UtcNow);
+        cart.Items =
+        [
+            new EcommerceCartItem(Guid.NewGuid(), ProductId, "Tomatoes", "1234567890", 10m, 1.5m, 0.21m, 15m, 3.15m, 18.15m)
+        ];
+        cartRepo
+            .Setup(r => r.GetWithItemsAsync(cart.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cart);
+
+        // The store-scoped lookup is the only unit-type source on the read path:
+        // a product sold by another store (or by no store) yields no entry, so the
+        // line must NOT inherit that other store's unit type.
+        Guid? requestedStoreId = null;
+        productRepo
+            .Setup(r => r.GetUnitTypesByProductIdsAsync(It.IsAny<Guid>(), It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .Callback<Guid, List<Guid>, CancellationToken>((storeId, _, _) => requestedStoreId = storeId)
+            .ReturnsAsync([]);
+
+        var result = await service.GetCartByIdAsync(cart.Id, StoreId);
+
+        Assert.NotNull(result);
+        Assert.Equal(StoreId, requestedStoreId);
+        productRepo.Verify(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()), Times.Never);
+        var item = Assert.Single(result.Items);
+        Assert.Equal(ArggonStores.Shared.Cart.CartItem.UnitTypeUnit, item.UnitType);
+    }
+
+    [Fact]
+    public async Task GetCartById_ProductDeletedBetweenWriteAndRead_FallsBackToUnit()
+    {
+        var service = CreateService(out var cartRepo, out _, out var productRepo, out _, out _);
+
+        var cart = new EcommerceCart(Guid.NewGuid(), StoreId, DateTime.UtcNow);
+        cart.Items =
+        [
+            new EcommerceCartItem(Guid.NewGuid(), ProductId, "Tomatoes", "1234567890", 10m, 1.5m, 0.21m, 15m, 3.15m, 18.15m)
+        ];
+        cartRepo
+            .Setup(r => r.GetWithItemsAsync(cart.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(cart);
+        // Deleted product: the store-scoped lookup returns nothing for it.
+        productRepo
+            .Setup(r => r.GetUnitTypesByProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        var result = await service.GetCartByIdAsync(cart.Id, StoreId);
+
+        // Documented contract (EcommerceCartItemDto.UnitType): the line survives
+        // with persisted totals and a display-only "Unit" fallback.
+        Assert.NotNull(result);
+        var item = Assert.Single(result.Items);
+        Assert.Equal(ArggonStores.Shared.Cart.CartItem.UnitTypeUnit, item.UnitType);
+        Assert.Equal(15m, item.LineSubTotal);
+        Assert.Equal(18.15m, item.LineTotal);
     }
 
     // ── GetCartByIdAsync & DeleteCartAsync ───────────────────────────
@@ -844,8 +905,8 @@ public class CartServiceUnitTests
             .Setup(r => r.GetWithItemsAsync(cart.Id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(cart);
         productRepo
-            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync([BuildProduct(ProductId)]);
+            .Setup(r => r.GetUnitTypesByProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new ProductUnitType(ProductId, ArggonStores.Domain.Enums.UnitType.Unit)]);
 
         var result = await service.GetCartByIdAsync(cart.Id, StoreId);
 

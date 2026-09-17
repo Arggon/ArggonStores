@@ -118,6 +118,26 @@ public class ProductRepository : Repository<Product>, IProductRepository
             .ToListAsync(cancellationToken);
     }
 
+    /// <summary>
+    /// Store-scoped, lightweight projection (issue #51): only <c>Id</c> and
+    /// <c>UnitType</c> are selected (no aggregate materialization), and the
+    /// result is restricted to active products linked to the store through an
+    /// active <c>StoreProduct</c>, mirroring the upsert path's availability
+    /// semantics.
+    /// </summary>
+    public async Task<List<ProductUnitType>> GetUnitTypesByProductIdsAsync(Guid storeId, List<Guid> productIds, CancellationToken cancellationToken = default)
+    {
+        if (productIds.Count == 0)
+            return [];
+
+        return await _context.Products
+            .AsNoTracking()
+            .Where(p => productIds.Contains(p.Id) && p.IsActive)
+            .Where(p => p.StoreProducts.Any(sp => sp.StoreId == storeId && sp.IsActive))
+            .Select(p => new ProductUnitType(p.Id, p.UnitType))
+            .ToListAsync(cancellationToken);
+    }
+
     public override async Task<List<Product>> GetAllAsync(CancellationToken cancellationToken = default)
     {
         var cached = await TryGetStringAsync(AllCacheKey, cancellationToken);

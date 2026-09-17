@@ -212,7 +212,13 @@ public record EcommerceCartItemDto
     public decimal UnitPrice { get; init; }
     /// <summary>Quantity of the product.</summary>
     public decimal Quantity { get; init; }
-    /// <summary>Unit type of the product ("Unit" or "Weight"), populated from the product by the server.</summary>
+    /// <summary>
+    /// Unit type of the product ("Unit" or "Weight"), populated from the product by the server.
+    /// Populated server-side from the product, scoped to the cart's store. If the product
+    /// was deleted, deactivated, or delisted from the store between the cart write and the
+    /// read, the line falls back to "Unit" (display-only default; the line's persisted
+    /// price and totals are unchanged).
+    /// </summary>
     public string UnitType { get; init; } = string.Empty;
     /// <summary>Tax rate applied to this line item.</summary>
     public decimal TaxRate { get; init; }

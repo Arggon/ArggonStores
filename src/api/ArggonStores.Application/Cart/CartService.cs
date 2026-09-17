@@ -299,13 +299,22 @@ public class CartService : ICartService
         return new UpsertCartResult(MapCart(cart, unitTypesByProductId), created, true);
     }
 
+    /// <summary>
+    /// Resolves the unit types for a cart's lines on the read path, scoped to
+    /// the cart's store (issue #51): the lookup mirrors the upsert path's
+    /// store-scoped availability semantics, so a product that is inactive or
+    /// delisted from this store (including a product deleted after the line was
+    /// written) contributes no entry. <see cref="MapCart"/> then falls back to
+    /// <see cref="CartItem.UnitTypeUnit"/> for such lines — a documented,
+    /// display-only default, never a re-validation of the line.
+    /// </summary>
     private async Task<Dictionary<Guid, string>> GetUnitTypesByProductIdAsync(EcommerceCart cart, CancellationToken cancellationToken)
     {
         var productIds = cart.Items.Select(i => i.ProductId).Distinct().ToList();
-        var products = await _productRepository.GetByIdsAsync(productIds, cancellationToken);
+        var unitTypes = await _productRepository.GetUnitTypesByProductIdsAsync(cart.StoreId!.Value, productIds, cancellationToken);
 
-        return products.ToDictionary(
-            p => p.Id,
+        return unitTypes.ToDictionary(
+            p => p.ProductId,
             p => MapUnitType(p.UnitType));
     }
 
