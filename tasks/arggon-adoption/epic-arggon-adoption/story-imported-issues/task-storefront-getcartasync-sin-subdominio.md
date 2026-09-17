@@ -37,3 +37,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-storefront-getcartasyn
 
 ### 2026-09-16 @Arggon
 Origen: code review de bug-issue-27 (PR #85). `StorefrontService.GetCartAsync` (usado por la resolución de conflictos vía `TryReadServerCartAsync`) tampoco envía `?subdomain=`, mientras el controller `GetCartById` declara `[FromQuery] string subdomain`. Funciona hoy porque el lookup por cart-id tolera el fallo, pero es inconsistente con el contrato del resto de las llamadas storefront (ver spec-storefront-unknown-store-contract-126). Unificar el patrón y agregar cobertura bUnit.
+
+### 2026-09-17 @Arggon
+DRAFT PR #139 opened against dev. Client-service layer fixed: GetCartAsync threads ?subdomain=, cache key scoped per subdomain, DeleteCartAsync invalidates scoped key; 950/950 Web.Tests green. FINDING for coordinator: the one-line call-site update in StorefrontCartState.TryReadServerCartAsync (pass _subdomain to GetCartAsync) was intentionally left out because StorefrontCartState.cs is owned by another item this wave — it is recorded as an unchecked follow-up in the item's Acceptance section. Until that line lands, the conflict-adoption read still hits the API without a subdomain (400, tolerated fallback), unchanged behavior.
