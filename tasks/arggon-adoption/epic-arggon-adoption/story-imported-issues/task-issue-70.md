@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-70
 title: "issue #70: Refactor: centralize Store→PublicStoreDto mapping (currently duplicated in PublicController)"
+assignee: Arggon
+branch: feat/task-issue-70
 parent: story-imported-issues
 labels: []
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T02:53:31.604Z"
 issue: 70
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-70
 ---
 Found during #275 (code review, nit).
 
