@@ -2,24 +2,64 @@ using System.Text.Json;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
 using Microsoft.JSInterop;
 using Moq;
 
 namespace ArggonStores.Web.Tests.Services;
 
 /// <summary>
-/// Subscriber error isolation for the <c>OnChange</c> state containers
-/// (spec state-container-error-isolation-105): a subscriber that throws during a
+/// Subscriber error isolation for the state-container notification surfaces
+/// (spec state-container-error-isolation-105): every notification routes through the
+/// shared <see cref="GuardedOnChange"/> helper, so a subscriber that throws during a
 /// notification must neither prevent co-subscribers later in the invocation list
 /// from being notified nor propagate the exception to the code that mutated the
-/// state. This applies the same isolation the <see cref="CartStateBase{TItem}"/>
-/// containers already have to <see cref="AuthState"/>,
-/// <see cref="CustomerSessionState"/>, and <see cref="ToastService"/>.
+/// state. Covered surfaces: <see cref="CartStateBase{TItem}"/> (via
+/// <see cref="PosCartState"/>), <see cref="AuthState"/> (<c>OnChange</c> and the
+/// <c>OnRefreshNeeded</c> silent-refresh hooks), <see cref="CustomerSessionState"/>,
+/// and <see cref="ToastService"/>.
 /// </summary>
 public class OnChangeSubscriberIsolationTest
 {
+    // --- CartStateBase (PosCartState) ---
+
+    [Fact]
+    public async Task PosCartState_ThrowingEarlySubscriber_DoesNotPreventLaterSubscribersOrBreakMutation()
+    {
+        var cart = CreatePosCartState();
+        var notified = 0;
+        cart.OnChange += () => throw new InvalidOperationException("subscriber boom");
+        cart.OnChange += () => notified++;
+
+        // AddItem notifies exactly once for a fresh line: the early throwing subscriber
+        // must not block the later one nor break the awaited mutation.
+        await cart.AddItem(CatalogTestFixtures.MakeProduct());
+
+        Assert.Equal(1, notified);
+    }
+
+    [Fact]
+    public async Task PosCartState_ThrowingSubscriber_LogsAtDebugLevel()
+    {
+        var logger = new Mock<ILogger<PosCartState>>();
+        var cart = CreatePosCartState(logger.Object);
+        cart.OnChange += () => throw new InvalidOperationException("subscriber boom");
+
+        await cart.AddItem(CatalogTestFixtures.MakeProduct());
+
+        logger.Verify(
+            l => l.Log(
+                LogLevel.Debug,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => state.ToString()!.Contains("Cart state OnChange subscriber threw")),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
     // --- AuthState ---
 
     [Fact]
@@ -39,6 +79,30 @@ public class OnChangeSubscriberIsolationTest
 
         // Must complete without throwing; the second subscriber must still have been notified.
         await auth.LoginWithResponseAsync(response);
+
+        Assert.Equal(1, notified);
+    }
+
+    [Fact]
+    public async Task AuthState_OnRefreshNeeded_ThrowingHandler_DoesNotPreventCoSubscribersOrBreakInvoker()
+    {
+        var broadcast = new Mock<IBroadcastChannelService>();
+        var auth = CreateAuthState(broadcast.Object);
+        // Silent-refresh relay precondition: not authenticated, but a refresh token exists
+        // (the internal token mutator seam exists exactly for this).
+        ((IAuthStateTokenMutator)auth).SetTokens(accessToken: null, refreshToken: "pending-refresh");
+
+        var notified = 0;
+        auth.OnRefreshNeeded += () => throw new InvalidOperationException("refresh subscriber boom");
+        auth.OnRefreshNeeded += () => notified++;
+
+        // InitializeAsync attaches the broadcast handler; with no stored refresh token
+        // the storage read misses and no HTTP refresh runs.
+        await auth.InitializeAsync();
+
+        // Another tab broadcasts "logged-in": the relay fires OnRefreshNeeded. The
+        // throwing handler must be isolated and the co-subscriber still notified.
+        broadcast.Raise(b => b.OnMessage += null, "logged-in");
 
         Assert.Equal(1, notified);
     }
@@ -122,14 +186,19 @@ public class OnChangeSubscriberIsolationTest
 
     // --- construction helpers ---
 
-    private static AuthState CreateAuthState() => new(
+    private static AuthState CreateAuthState(IBroadcastChannelService? broadcast = null) => new(
         new LocalStorage(new FakeJsRuntime()),
         new HttpClient(),
         Mock.Of<ITokenManager>(),
-        Mock.Of<IBroadcastChannelService>(),
+        broadcast ?? Mock.Of<IBroadcastChannelService>(),
         Mock.Of<NavigationManager>(),
         Mock.Of<IQueryCacheService>(),
         NullLogger<AuthState>.Instance);
+
+    // FakeTimeProvider keeps the debounce timer inert (it never advances, so it never
+    // fires) — the notification under test is synchronous inside AddItem.
+    private static PosCartState CreatePosCartState(ILogger<PosCartState>? logger = null) =>
+        new(new LocalStorage(new FakeJsRuntime()), logger ?? NullLogger<PosCartState>.Instance, new FakeTimeProvider());
 
     private static CustomerSessionState CreateCustomerSessionState()
     {

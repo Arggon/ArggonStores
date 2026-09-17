@@ -178,19 +178,14 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
         }
     }
 
-    /// <summary>Notifies listeners that the cart state has changed.</summary>
-    protected void NotifyStateChanged()
-    {
-        try
-        {
-            OnChange?.Invoke();
-        }
-        catch (Exception ex)
-        {
-            // Error isolation: a failing subscriber must not crash the state container.
-            Logger.LogDebug(ex, "Cart state OnChange subscriber threw");
-        }
-    }
+    /// <summary>
+    /// Notifies listeners that the cart state has changed. Delegates to the shared
+    /// per-subscriber guard (spec state-container-error-isolation-105): a throwing
+    /// subscriber is logged and skipped while co-subscribers later in the invocation
+    /// list are still notified. The "Cart state" source keeps the spec-pinned
+    /// "Cart state OnChange subscriber threw" log message.
+    /// </summary>
+    protected void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, Logger, "Cart state");
 
     /// <summary>Provides mutable access to the items list for derived classes.</summary>
     protected List<TItem> MutableItems => _items;
