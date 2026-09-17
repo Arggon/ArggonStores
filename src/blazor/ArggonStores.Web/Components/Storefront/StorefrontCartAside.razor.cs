@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
@@ -263,6 +264,39 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     private static decimal GetCartLineMax(Shared.Cart.CartItem item) => item.Stock > 0 ? item.Stock : decimal.MaxValue;
 
     private string? GetCartLineCategory(Shared.Cart.CartItem item) => CategoryLookup?.Invoke(item);
+
+    // Per-rate IVA breakdown (issue #77): cart lines carry their own TaxRate, so the
+    // breakdown is grouped client-side from exactly the amounts GetTaxTotal() sums
+    // (UnitPrice * Quantity * TaxRate) — no tax math is recomputed. Rendered only when
+    // more than one distinct rate is present; a single rate keeps the simple "IVA" row.
+    // Each group's raw sum is rounded with the same convention as RoundMoney in
+    // CartStateBase (2dp, AwayFromZero) and the last group absorbs the residual so the
+    // displayed rows sum exactly to GetTaxTotal().
+    private IReadOnlyList<(decimal Rate, decimal Tax)> TaxBreakdown
+        => CartState.Items
+            .GroupBy(i => i.TaxRate)
+            .Select(g => (Rate: g.Key, Raw: g.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate)))
+            .OrderBy(g => g.Rate)
+            .ToList() is { Count: > 1 } groups
+        ? DistributeResidual(groups, CartState.GetTaxTotal())
+        : Array.Empty<(decimal, decimal)>();
+
+    private static IReadOnlyList<(decimal Rate, decimal Tax)> DistributeResidual(
+        List<(decimal Rate, decimal Raw)> groups, decimal taxTotal)
+    {
+        var rounded = groups
+            .Select(g => (g.Rate, Tax: Math.Round(g.Raw, 2, MidpointRounding.AwayFromZero)))
+            .ToList();
+        var residual = taxTotal - rounded.Sum(r => r.Tax);
+        if (residual != 0m)
+            rounded[^1] = (rounded[^1].Rate, rounded[^1].Tax + residual);
+        return rounded;
+    }
+
+    // "0.13" → "13": rate labels use the integer percent (rates are stored as
+    // fractions); "0.105"-style rates keep their decimals via the invariant "0.###".
+    private static string FormatRate(decimal rate)
+        => (rate * 100m).ToString("0.###", CultureInfo.InvariantCulture);
 
     private void HandleCheckout() => OnCheckout.InvokeAsync();
 

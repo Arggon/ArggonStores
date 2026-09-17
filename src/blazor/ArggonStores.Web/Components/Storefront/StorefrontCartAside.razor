@@ -173,10 +173,26 @@
                 <span class="text-on-surface-variant">Subtotal</span>
                 <span>@FormatMoney(CartState.GetSubTotal(), CurrencySymbol)</span>
             </div>
-            <div class="flex items-center justify-between text-[0.9375rem]">
-                <span class="text-on-surface-variant">IVA</span>
-                <span>@FormatMoney(CartState.GetTaxTotal(), CurrencySymbol)</span>
-            </div>
+            @* IVA summary (issue #77): with a single tax rate (or none) keep the
+               simple generic row; with mixed rates render one row per rate
+               ("IVA 13%") whose amounts sum exactly to GetTaxTotal(). *@
+            @if (TaxBreakdown.Count > 1)
+            {
+                @foreach (var (rate, tax) in TaxBreakdown)
+                {
+                    <div class="flex items-center justify-between text-[0.9375rem]" data-testid="cart-tax-rate-@FormatRate(rate)">
+                        <span class="text-on-surface-variant">IVA @FormatRate(rate)%</span>
+                        <span>@FormatMoney(tax, CurrencySymbol)</span>
+                    </div>
+                }
+            }
+            else
+            {
+                <div class="flex items-center justify-between text-[0.9375rem]">
+                    <span class="text-on-surface-variant">IVA</span>
+                    <span>@FormatMoney(CartState.GetTaxTotal(), CurrencySymbol)</span>
+                </div>
+            }
             <div class="flex items-center justify-between border-t border-outline-variant pt-3 font-bold font-headline text-lg">
                 <span>Total</span>
                 <span>@FormatMoney(CartState.GetTotal(), CurrencySymbol)</span>

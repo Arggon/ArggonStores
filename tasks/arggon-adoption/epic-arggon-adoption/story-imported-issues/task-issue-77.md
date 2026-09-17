@@ -26,6 +26,13 @@ Agrupar las líneas del carrito por `TaxRate` y renderizar una fila por tasa cua
 ### Verificación
 - bUnit: carrito con tasas mixtas muestra una fila por tasa cuya suma es GetTaxTotal(); carrito con tasa única muestra una sola fila.
 
+### Acceptance
+- [x] Tasas mixtas: filas `IVA 13%: $1.30` / `IVA 21%: $2.10`, orden ascendente, suma exacta = GetTaxTotal() (StorefrontCartAsideTaxBreakdownTest.MixedRates_RendersOneRowPerRate_Ascending_SummingToTaxTotal; StorefrontPageTest.CartSummary_MixedTaxRates_ShowsPerRateIvaBreakdown).
+- [x] Tasa única: fila simple `IVA` sin porcentaje (SingleRate_KeepsSimpleIvaRow_WithoutPercentage).
+- [x] IVA cero: fila simple con $0.00 (ZeroTax_KeepsSimpleIvaRow_WithZeroAmount).
+- [x] Redondeo: cada grupo se redondea (2 dec., AwayFromZero, misma convención que RoundMoney) y el último grupo absorbe el residuo (MixedRates_GroupRoundingResidual_AbsorbedByLastGroup).
+- [x] `dotnet build` (slnx raíz): 0 errores; `dotnet test tests/ArggonStores.Web.Tests`: 979/979 verdes.
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #77
