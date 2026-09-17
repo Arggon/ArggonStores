@@ -109,20 +109,25 @@ public class StorefrontPaymentReturnTest : BunitContext
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 
-    // Task 4.2: similarly-named parameters (`foo_orderId`) must NOT trigger the
-    // payment-return state — parsing is exact-key only.
-    [Fact]
-    public void SimilarlyNamedQueryParams_DoNotTriggerPaymentReturnState()
+    // Task 4.2 (spec-storefront-payment-return-123, "Lookalike parameter key does
+    // not match"): similarly-named query keys must NOT trigger the payment-return
+    // state — parsing binds the exact `orderId`/`paymentStatus` keys only, so a URL
+    // without the exact `orderId` never enters the return flow (and nothing is
+    // cleaned from the URL), no matter what other params accompany the lookalike.
+    [Theory]
+    [InlineData("/?foo_orderId=abc-123")]                            // spec scenario: lookalike orderId alone
+    [InlineData("/?foo_orderId=abc-123&foo_paymentStatus=approved")] // both return keys lookalike
+    [InlineData("/?foo_orderId=abc-123&paymentStatus=approved")]     // lookalike orderId beside the exact paymentStatus
+    public void SimilarlyNamedQueryParams_DoNotTriggerPaymentReturnState(string relativeUri)
     {
-        NavigateTo("/?foo_orderId=abc-123&paymentStatus=approved");
+        NavigateTo(relativeUri);
 
         var cut = RenderStorefront();
 
+        // Catalog grid renders instead of the order confirmation.
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
-
         Assert.DoesNotContain("Estado del Pedido", cut.Markup);
         Assert.DoesNotContain("Pedido Creado", cut.Markup);
-        Assert.Contains("Manzanas", cut.Markup); // catalog grid renders instead
 
         // URL must be left untouched: nothing to clean up.
         Assert.Contains("foo_orderId=abc-123", Nav.Uri);
