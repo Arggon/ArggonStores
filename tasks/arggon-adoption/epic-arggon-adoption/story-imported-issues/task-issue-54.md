@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-54
 title: "issue #54: Storefront: copy ambiguo 'Mostrando todos los productos (N)' cuando hay búsqueda activa"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, ui]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T08:20:42.194Z"
 issue: 54
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-54
 ---
