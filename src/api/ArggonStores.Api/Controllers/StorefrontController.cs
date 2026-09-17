@@ -191,6 +191,7 @@ public class StorefrontController : ControllerBase
 
     [HttpDelete("carts/{id:guid}")]
     [AllowAnonymous]
+    [EnableRateLimiting("CartPolicy")]
     public async Task<ActionResult> DeleteCart(Guid id, [FromQuery] string subdomain)
     {
         try
