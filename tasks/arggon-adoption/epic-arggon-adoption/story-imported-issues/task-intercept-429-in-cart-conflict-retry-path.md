@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #141 (task-issue-45). ResolveConflictWithServerAsync solo captura 409/404: si el retry del conflicto recibe 429, se propaga sin pasar por el gate de rate-limit (que contiene los syncs siguientes, pero no ese retry inmediato). Evaluar interceptar 429 allí también, o documentar por qué no.
