@@ -27,9 +27,14 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-migrate-remaining-text
 
 ## Acceptance
 
-- [ ] 
+- [x] data-testid added to cancel/primary buttons of InventoryDescriptionModal (`inventory-description-modal-cancel`, `inventory-description-modal-save`) and InventoryDeleteConfirmation (`inventory-delete-modal-cancel`, `inventory-delete-modal-confirm`)
+- [x] All text-based selectors migrated to data-testid in InventoryDescriptionModalTest and InventoryDeleteConfirmationTest (including the `Assert.Contains("Cancelar", cut.Markup)` assertion)
+- [x] `dotnet build` green at root; `dotnet test tests/ArggonStores.Web.Tests` all green
 
 ## Notes
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #161 (task-issue-25). Quedan 2 selectores por texto Cancelar en InventoryDescriptionModalTest e InventoryDeleteConfirmationTest (componentes fuera del layout compartido PosAddItemModalLayout). Agregar data-testid y migrar, mismo patron que #161.
+
+### 2026-09-17 @Arggon
+Implementation notes: the weak `Assert.Contains("Eliminar", cut.Markup)` assertion (substring of "Eliminarás" in the modal body, so it passed even without the button) was also migrated to a `[data-testid='inventory-delete-modal-confirm']` presence check. Presence assertions use `cut.Find("[data-testid='…']")` (suite-wide idiom, e.g. UnitProductModalTest) — a single-quoted `Assert.Contains("data-testid='…'", cut.Markup)` substring never matches bUnit markup, which renders double-quoted attributes. Out-of-scope sweep result: text-based selectors remain in InventoryStockModalTest, InventoryPriceModalTest, InventoryCategoryModalTest, CartTest, Storefront*Test, ProductFormModalTest, QuantityStepperTest, StoreSettingsPageTest, StoreDetailsPageTest, InventoryPageTest, CheckoutPaymentModalTest, PendingOrdersSidebarTest — candidates for follow-up items.
