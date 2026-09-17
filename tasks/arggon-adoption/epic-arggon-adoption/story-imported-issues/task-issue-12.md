@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-12
 title: "issue #12: Web: extraer los QueryOptions inline restantes (16 sitios en 9 servicios) a campos static readonly"
+assignee: Arggon
+branch: feat/task-issue-12
 parent: story-imported-issues
 labels: [blazor, refactor, architectural-debt]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T12:50:06.714Z"
 issue: 12
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-12
 ---
 Seguimiento del code review de #304 (PR #416): la extracción de `CatalogOptions` en `StorefrontService` dejó al descubierto que el patrón "inline `new QueryOptions`" sigue presente en el resto del frontend.
 
