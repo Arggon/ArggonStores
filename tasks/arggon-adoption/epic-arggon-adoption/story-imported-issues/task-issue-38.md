@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-38
 title: "issue #38: API: extraer infraestructura de rate limiting de Program.cs a clases dedicadas (SRP)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: []
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T02:00:42.964Z"
 issue: 38
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-38
 ---
