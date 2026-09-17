@@ -4,7 +4,6 @@ using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Web.Tests.Common;
 using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
@@ -25,21 +24,13 @@ public class ProductDetailPageTest : BunitContext
 
     public ProductDetailPageTest()
     {
-        JSInterop.Mode = JSRuntimeMode.Loose;
-
         _marketplaceService = new Mock<IMarketplaceClientService>();
         _storefrontService = new Mock<IStorefrontService>();
         _cartState = StorefrontTestFixtures.CreateCartState(_trackedCart);
         _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
         _cartState.Setup(c => c.InitializeAsync()).Returns(Task.CompletedTask);
 
-        Services.AddSingleton(_marketplaceService.Object);
-        Services.AddSingleton(_storefrontService.Object);
-        Services.AddSingleton(_cartState.Object);
-        Services.AddSingleton<ICustomerSessionState>(Mock.Of<ICustomerSessionState>());
-        Services.AddSingleton<IAddressService>(Mock.Of<IAddressService>());
-        Services.AddSingleton(Mock.Of<IToastService>());
-        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object, _cartState.Object);
     }
 
     private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();

@@ -3,9 +3,9 @@ using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
 using Bunit.TestDoubles;
 using Microsoft.AspNetCore.Components;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
+using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -26,11 +26,6 @@ public class StorefrontUrlSyncTest : BunitContext
 
     public StorefrontUrlSyncTest()
     {
-        // Frozen clock: the search debounce (500 ms) never fires unless advanced.
-        Services.AddSingleton<TimeProvider>(new FakeTimeProvider());
-
-        JSInterop.Mode = JSRuntimeMode.Loose;
-
         _marketplaceService = new Mock<IMarketplaceClientService>();
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -51,13 +46,9 @@ public class StorefrontUrlSyncTest : BunitContext
         _cartState.Setup(c => c.GetTaxTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTotal()).Returns(0m);
 
-        Services.AddSingleton(_marketplaceService.Object);
-        Services.AddSingleton(_storefrontService.Object);
-        Services.AddSingleton(_cartState.Object);
-        Services.AddSingleton<ICustomerSessionState>(Mock.Of<ICustomerSessionState>());
-        Services.AddSingleton<IAddressService>(Mock.Of<IAddressService>());
-        Services.AddSingleton(Mock.Of<IToastService>());
-        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        // Frozen clock: the search debounce (500 ms) never fires unless advanced.
+        this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object,
+            _cartState.Object, timeProvider: new FakeTimeProvider());
     }
 
     private static StorefrontProductDto MakeProduct(string name)

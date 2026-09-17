@@ -1,8 +1,7 @@
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
+using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -21,21 +20,10 @@ public class StorefrontCartEditingTest : BunitContext
 
     public StorefrontCartEditingTest()
     {
-        // Storefront (task-issue-56) resolves the search-debounce clock from DI.
-        Services.AddSingleton(TimeProvider.System);
-
-        JSInterop.Mode = JSRuntimeMode.Loose;
-
         _cartState = CreateCartState(_trackedItems);
         _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
 
-        Services.AddSingleton(Mock.Of<IMarketplaceClientService>());
-        Services.AddSingleton(Mock.Of<IStorefrontService>());
-        Services.AddSingleton(_cartState.Object);
-        Services.AddSingleton(Mock.Of<ICustomerSessionState>());
-        Services.AddSingleton(Mock.Of<IAddressService>());
-        Services.AddSingleton(Mock.Of<IToastService>());
-        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        this.RegisterStorefrontServices(cartState: _cartState.Object);
     }
 
     private IRenderedComponent<Storefront> RenderWithItems(params CartItem[] items)
