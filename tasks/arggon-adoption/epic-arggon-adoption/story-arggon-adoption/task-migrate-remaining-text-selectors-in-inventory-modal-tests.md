@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #161 (task-issue-25). Quedan 2 selectores por texto Cancelar en InventoryDescriptionModalTest e InventoryDeleteConfirmationTest (componentes fuera del layout compartido PosAddItemModalLayout). Agregar data-testid y migrar, mismo patron que #161.
