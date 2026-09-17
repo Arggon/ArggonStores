@@ -1,5 +1,6 @@
 using ArggonStores.Application.Orders;
 using ArggonStores.Application.Payments;
+using ArggonStores.Application.Common;
 using ArggonStores.Application.Sales;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
@@ -309,7 +310,8 @@ public class WebhookEventProcessorUnitTests
             cartRepository.Object,
             saleService.Object,
             stockVersionService.Object,
-            new Mock<IOrderChangedPublisher>().Object);
+            new Mock<IOrderChangedPublisher>().Object,
+            new Mock<IDbExceptionInspector>().Object);
 
         var processor = new WebhookEventProcessor(
             paymentReader.Object,

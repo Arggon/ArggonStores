@@ -437,6 +437,14 @@ public class StorefrontController : ControllerBase
             _logger.LogWarning(ex, "Order {OrderId} not found when updating status", id);
             return NotFound();
         }
+        catch (ReceiptNumberConflictException ex)
+        {
+            // Receipt numbering lost the (StoreId, ReceiptNumber) unique index
+            // for every retry attempt while converting the paid order to a
+            // sale — a retryable conflict, not a server fault.
+            _logger.LogWarning(ex, "Receipt number conflict converting order {OrderId} to sale", id);
+            return Conflict(ex.Message);
+        }
         catch (InvalidStatusException ex)
         {
             _logger.LogWarning(ex, "Invalid status transition for order {OrderId}", id);
