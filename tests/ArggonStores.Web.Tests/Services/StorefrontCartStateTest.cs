@@ -2215,6 +2215,72 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.CartError);
     }
 
+    // Spec (task-intercept-429-in-cart-conflict-retry-path): a 429 on the CONFLICT-RETRY
+    // upsert (conflict → refresh → retry hits the CartPolicy limiter with Retry-After)
+    // routes through the same gate as the ordinary upsert path: the backoff window arms,
+    // the paced-retry message surfaces, no server call happens inside the window, and the
+    // merged conflict payload survives so the next post-window mutation retries it.
+    [Fact]
+    public async Task ConflictRetry_429WithRetryAfter_ArmsWindowAndRetainsMergedPayload()
+    {
+        var existingProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(existingProduct); // successful sync establishes the cart identity
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        var serverOnlyProduct = Guid.NewGuid();
+        var refreshedCart = new PublicCartDto
+        {
+            Id = _serverCart.Id,
+            Items =
+            [
+                new EcommerceCartItemDto { ProductId = serverOnlyProduct, ProductName = "ServerLine", Quantity = 1 }
+            ]
+        };
+
+        EnqueueUpsertConflict();
+        EnqueueUpsertFailure(RateLimitError("45"));
+        SetupServerCartReads(refreshedCart);
+        InstallQueuedUpsertHandler();
+
+        var visitorProduct = MakeStorefrontProduct(id: Guid.NewGuid());
+        await _cart.AddItem(visitorProduct);
+
+        // The conflict resolved locally (merge applied) but the retry was rate-limited:
+        // the merged payload is the visible cart, and the gate is armed with the message.
+        Assert.Equal(3, _cart.Items.Count);
+        Assert.Single(_cart.Items, i => i.ProductId == serverOnlyProduct);
+        Assert.Single(_cart.Items, i => i.ProductId == visitorProduct.Id);
+        Assert.NotNull(_cart.CartError);
+        Assert.Equal("cart-rate-limited", _cart.CartError!.Code);
+        Assert.Contains("45", _cart.CartError.DisplayMessage);
+        Assert.Equal(_fakeTime.GetUtcNow() + TimeSpan.FromSeconds(45), _cart.RateLimitedUntil);
+        // Identity retained: the retried payload still targets the pre-conflict cart.
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId);
+
+        // Inside the window: a further mutation makes NO server call and keeps the merge.
+        _mockStorefrontService.Invocations.Clear();
+        await _cart.AddItem(MakeStorefrontProduct(id: Guid.NewGuid()));
+        _mockStorefrontService.Verify(
+            s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.Equal(4, _cart.Items.Count);
+        Assert.NotNull(_cart.CartError); // the rate-limit error survives until a real sync succeeds
+
+        // After the window: the next mutation retries the merged payload and succeeds.
+        _fakeTime.Advance(TimeSpan.FromSeconds(45));
+        EnqueueUpsertSuccess(new PublicCartDto { Id = Guid.NewGuid() });
+        await _cart.SyncCartWithServer();
+        _mockStorefrontService.Verify(
+            s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        var retryRequest = _syncRequests[^1];
+        Assert.Equal(4, retryRequest.Items.Count);
+        Assert.Single(retryRequest.Items, l => l.ProductId == serverOnlyProduct);
+        Assert.Single(retryRequest.Items, l => l.ProductId == visitorProduct.Id);
+        Assert.Null(_cart.CartError);
+        Assert.Null(_cart.RateLimitedUntil);
+    }
+
     // Spec (issue #45): a 429 WITHOUT Retry-After keeps the existing generic path —
     // per-line generic error for an attributed mutation, no backoff window armed.
     [Fact]

@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-81
 title: "issue #81: Test: cobertura bUnit de URL-sync y clamp de página en storefront"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, tests]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T02:21:40.924Z"
 issue: 81
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-81
 ---
@@ -44,3 +43,6 @@ Acceptance — escenarios → tests (nuevo archivo `tests/ArggonStores.Web.Tests
 - Clamp post-carga `page > TotalPages` sin loop, con URL replace → `DeepLink_BeyondLastPage_ClampsToLastPage_WithoutLoop`
 
 Cobertura preexistente (no duplicada): clampa/staleness de pager y LocationChanged superseding en `StorefrontPaginationTest`; limpieza de params de retorno de pago (conserva `?page=2`) en `StorefrontPaymentReturnTest`; deep link `?page=2` + branding en `StorefrontPageTest.DeepLinkWithPageParam_RendersBranding_AndFetchesStoreOnce`.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #152: 13 tests en archivo NUEVO (sin tocar el test flaky DebouncedSearch según coordinación) cubriendo cada escenario del body — deep link ?page=3, inválidos→página 1 (5 casos), push de historia en cambio de usuario vs replace en resets programáticos, preservación de otros params + fragment, back/forward una carga, sin doble carga, clamp beyond-last-page sin loop con replace. Tabla escenario→cobertura en el ítem; no duplica tests existentes. 988 verdes.

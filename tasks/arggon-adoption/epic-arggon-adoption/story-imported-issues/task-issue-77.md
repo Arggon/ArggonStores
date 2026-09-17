@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-77
 title: "issue #77: Storefront: breakdown de IVA por tasa en el resumen del carrito (IVA 13%: $X / IVA 21%: $Y)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T02:21:41.309Z"
 issue: 77
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-77
 ---
@@ -36,3 +35,6 @@ Agrupar las líneas del carrito por `TaxRate` y renderizar una fila por tasa cua
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #77
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #150: breakdown por tasa ascendente (IVA 13%/21%) con data-testid por tasa; suma por grupos con redondeo 2dp AwayFromZero y el residual absorbido por el último grupo para que las filas sumen EXACTAMENTE GetTaxTotal (sin recomputar impuestos client-side); tasa única conserva la fila simple según el body. 4 tests bUnit nuevos incl. caso de residual. 979/979.
