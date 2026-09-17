@@ -963,7 +963,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
         try
         {
-            var result = await _storefrontService.GetCartAsync(_currentCartId.Value);
+            var result = await _storefrontService.GetCartAsync(_currentCartId.Value, _subdomain);
             return result.Data;
         }
         catch (Exception ex)
