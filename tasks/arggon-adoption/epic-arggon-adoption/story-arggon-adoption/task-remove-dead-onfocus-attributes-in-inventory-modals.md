@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: reviews de PR #114 y #132. InventoryDescriptionModal.razor usa onfocus="this.select()" literal (no-op en Blazor WASM sin JS interop) e InventoryStockModal/InventoryPriceModal tienen el mismo patrón inline sobre input DOM crudo — misma clase de vector que el hardening de splatting (#299/#114). Decidir: eliminar el atributo muerto o portarlo a FocusAsync/JS interop real si la selección al focus aporta.
