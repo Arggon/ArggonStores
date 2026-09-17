@@ -116,6 +116,25 @@ public class PagerNavTests : BunitContext
         Assert.True(siguiente.IsDisabled());
     }
 
+    // ---- Cursor affordance (issue #22) ----
+
+    [Fact]
+    public void PageButtons_HaveCursorPointerWithDisabledVariantFallback()
+    {
+        // Tailwind v4 preflight leaves <button> at cursor:default (issue #22);
+        // each pager button carries cursor-pointer, and the disabled: variant
+        // keeps not-allowed at the bounds (higher cascade specificity).
+        var cut = RenderPager(currentPage: 1, totalPages: 3);
+
+        foreach (var button in cut.FindAll("button"))
+        {
+            var classAttribute = button.GetAttribute("class");
+            Assert.NotNull(classAttribute);
+            Assert.Contains("cursor-pointer", classAttribute);
+            Assert.Contains("disabled:cursor-not-allowed", classAttribute);
+        }
+    }
+
     // ---- PageChanged requests ----
 
     [Fact]
