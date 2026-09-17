@@ -30,3 +30,6 @@ updated: "2026-09-17"
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #134 (task-pos-surface-silent-failures-to-cashier). ToastType enum solo tiene Info/Success; los errores pasan por strings crudos Type=error. Unificar el enum (agregar Error/Warning), tipar los usos, y revisar task-issue-14 (tipar Type de Toast) que va en la misma dirección.
+
+### 2026-09-17 @Arggon
+CERRADO por sustancia cubierta: PR #160 (task-issue-14) agrego Error/Warning al enum, tipo Toast.razor y migraron los 13 call sites con strings crudos - exactamente el alcance de este item (que ademas pedia revisar task-issue-14). Verificacion pendiente en proxima pasada: grep de Type= strings en call sites de toast.
