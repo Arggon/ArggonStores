@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-81
 title: "issue #81: Test: cobertura bUnit de URL-sync y clamp de página en storefront"
+assignee: Arggon
+branch: feat/task-issue-81
 parent: story-imported-issues
 labels: [blazor, tests]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T02:21:40.924Z"
 issue: 81
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-81
 ---
 Follow-up de #268 (PR #307).
 
