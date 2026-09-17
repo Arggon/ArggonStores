@@ -179,6 +179,16 @@ public class StorefrontCartStateTest : IDisposable
         };
     }
 
+    // Seeds the in-memory cart directly (bypasses InitializeAsync) — the same
+    // reflection seam the existing totals tests use, as a helper for the
+    // crafted-localStorage data tests.
+    private void SetItems(List<CartItem> items)
+    {
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cart, items);
+    }
+
     // ── Initialization ─────────────────────────────────────────────
 
     [Fact]
@@ -901,6 +911,84 @@ public class StorefrontCartStateTest : IDisposable
 
         // sub = 20, tax = 20*0.21 = 4.20 → 24.20
         Assert.Equal(24.20m, result);
+    }
+
+    // ── Crafted-localStorage money sums (bug-issue-48 class) ──────
+
+    // The load filter drops non-positive quantities and negative prices but not
+    // extreme magnitudes, so crafted UnitPrice/Quantity must saturate the money
+    // sums instead of throwing OverflowException, and negative results floor at 0.
+    [Fact]
+    public void GetSubTotal_CraftedLinesNearMaxValue_SaturatesInsteadOfThrowing()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = decimal.MaxValue, Quantity = 2m },
+            new() { ProductId = Guid.NewGuid(), ProductName = "B", UnitPrice = decimal.MaxValue, Quantity = 2m },
+        };
+        SetItems(items);
+
+        var result = _cart.GetSubTotal();
+
+        Assert.Equal(decimal.MaxValue, result);
+    }
+
+    [Fact]
+    public void GetTaxTotal_CraftedMagnitudes_SaturatesInsteadOfThrowing()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = decimal.MaxValue, Quantity = 3m, TaxRate = 2m },
+        };
+        SetItems(items);
+
+        var result = _cart.GetTaxTotal();
+
+        Assert.Equal(decimal.MaxValue, result);
+    }
+
+    [Fact]
+    public void GetTotal_SaturatedSubtotalAndTax_DoesNotThrow()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = decimal.MaxValue, Quantity = 1m, TaxRate = 1m },
+        };
+        SetItems(items);
+
+        // SubTotal and TaxTotal each saturate at MaxValue; their sum must not throw.
+        Assert.Equal(decimal.MaxValue, _cart.GetTotal());
+    }
+
+    [Fact]
+    public void GetTaxTotal_NegativeCraftedTaxRate_FloorsAtZero()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 10m, Quantity = 2m, TaxRate = -1m },
+        };
+        SetItems(items);
+
+        Assert.Equal(0m, _cart.GetTaxTotal());
+        // SubTotal is unaffected by the crafted tax rate.
+        Assert.Equal(20m, _cart.GetSubTotal());
+    }
+
+    // A crafted near-MaxValue stored quantity merged by an Add must saturate the
+    // addition instead of throwing (the storefront deliberately does not clamp
+    // quantities client-side — the server stays authoritative).
+    [Fact]
+    public async Task AddItem_ExistingLine_CraftedQuantityNearMaxValue_SaturatesWithoutThrowing()
+    {
+        var product = MakeStorefrontProduct();
+        SetItems(new List<CartItem>
+        {
+            new() { ProductId = product.Id, ProductName = product.Name, UnitType = product.UnitType, UnitPrice = product.Price, Quantity = decimal.MaxValue }
+        });
+
+        await _cart.AddItem(product, 1m);
+
+        Assert.Equal(decimal.MaxValue, _cart.Items[0].Quantity);
     }
 
     // ── OnChange ───────────────────────────────────────────────────

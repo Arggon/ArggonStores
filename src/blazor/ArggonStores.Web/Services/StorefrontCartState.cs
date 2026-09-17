@@ -260,7 +260,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             if (existingIndex >= 0)
             {
                 var existing = MutableItems[existingIndex];
-                existing.Quantity += quantity;
+                // Saturating add: a crafted near-MaxValue stored Quantity must not
+                // throw on merge (bug-issue-48 class).
+                existing.Quantity = SaturatingMath.Add(existing.Quantity, quantity);
             }
             else
             {
@@ -391,8 +393,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         if (existingIndex >= 0)
         {
             // The product found its way back into the cart: undo merges the removed
-            // quantity on top instead of duplicating the line.
-            MutableItems[existingIndex].Quantity += snapshot.Quantity;
+            // quantity on top instead of duplicating the line. Saturating add: a
+            // crafted near-MaxValue quantity must not throw (bug-issue-48 class).
+            MutableItems[existingIndex].Quantity = SaturatingMath.Add(MutableItems[existingIndex].Quantity, snapshot.Quantity);
         }
         else
         {
@@ -567,13 +570,21 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         });
     }
 
+    // Display-level money sums saturate instead of throwing (bug-issue-48 class,
+    // CartQuantityMath/SaturatingMath pattern): lines hydrate from localStorage — the
+    // load filter above drops non-positive quantities and negative prices but not
+    // extreme magnitudes — so crafted UnitPrice/Quantity/TaxRate must not crash the
+    // totals, and negative per-line results floor at 0. Server remains authoritative
+    // for money.
+    private static decimal LineAmount(CartItem i) => SaturatingMath.Multiply(i.UnitPrice, i.Quantity);
+
     public decimal GetSubTotal() =>
-        RoundMoney(MutableItems.Sum(i => i.UnitPrice * i.Quantity));
+        RoundMoney(SaturatingMath.Sum(MutableItems.Select(LineAmount)));
 
     public decimal GetTaxTotal() =>
-        RoundMoney(MutableItems.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
+        RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => SaturatingMath.Multiply(LineAmount(i), i.TaxRate))));
 
-    public decimal GetTotal() => RoundMoney(GetSubTotal() + GetTaxTotal());
+    public decimal GetTotal() => RoundMoney(SaturatingMath.Add(GetSubTotal(), GetTaxTotal()));
 
     public async Task SyncCartWithServer()
         => await RunGatedAsync(SyncCartWithServerCoreAsync);
@@ -1086,7 +1097,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             {
                 if (indexByProduct.TryGetValue(localItem.ProductId, out var serverLine))
                 {
-                    serverLine.Quantity = serverLine.Quantity + addedQuantityDelta;
+                    // Saturating add: the local delta can be a crafted near-MaxValue
+                    // quantity (bug-issue-48 class).
+                    serverLine.Quantity = SaturatingMath.Add(serverLine.Quantity, addedQuantityDelta);
                 }
                 else
                 {

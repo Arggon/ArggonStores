@@ -51,6 +51,16 @@ public class CartStateTest
         };
     }
 
+    // Seeds the in-memory cart directly (bypasses InitializeAsync) — the same
+    // reflection seam the existing totals tests use, as a helper for the
+    // crafted-localStorage data tests.
+    private void SetItems(List<CartItem> items)
+    {
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, items);
+    }
+
     [Fact]
     public async Task InitializeAsync_WithStoredData_LoadsItems()
     {
@@ -574,6 +584,66 @@ public class CartStateTest
         Assert.Equal(24.20m, result);
     }
 
+    // ── Crafted-localStorage money sums (bug-issue-48 class) ──────
+
+    // POS lines hydrate from localStorage unvalidated, so extreme magnitudes must
+    // saturate instead of throwing OverflowException, and negative lines floor at 0.
+    [Fact]
+    public void GetSubTotal_CraftedLineTotalsNearMaxValue_SaturatesInsteadOfThrowing()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 1m, Quantity = 1, LineTotal = decimal.MaxValue },
+            new() { ProductId = Guid.NewGuid(), ProductName = "B", UnitPrice = 1m, Quantity = 1, LineTotal = decimal.MaxValue },
+        };
+        SetItems(items);
+
+        var result = _cartState.GetSubTotal();
+
+        Assert.Equal(decimal.MaxValue, result);
+    }
+
+    [Fact]
+    public void GetTaxTotal_CraftedLineTotalAndTaxRate_DoesNotThrow()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 1m, Quantity = 1, LineTotal = decimal.MaxValue, TaxRate = 2m },
+        };
+        SetItems(items);
+
+        var result = _cartState.GetTaxTotal();
+
+        Assert.Equal(decimal.MaxValue, result);
+    }
+
+    [Fact]
+    public void GetTotal_SaturatedSubtotalAndTax_DoesNotThrow()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 1m, Quantity = 1, LineTotal = decimal.MaxValue, TaxRate = 1m },
+        };
+        SetItems(items);
+
+        var result = _cartState.GetTotal();
+
+        // SubTotal and TaxTotal each saturate at MaxValue; their sum must not throw.
+        Assert.Equal(decimal.MaxValue, result);
+    }
+
+    [Fact]
+    public void GetSubTotal_NegativeLineTotal_FloorsAtZero()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 1m, Quantity = 1, LineTotal = -5m },
+        };
+        SetItems(items);
+
+        Assert.Equal(0m, _cartState.GetSubTotal());
+    }
+
     [Fact]
     public async Task GetStockCap_UnitItem_EqualsFlooredStock()
     {
@@ -648,6 +718,115 @@ public class CartStateTest
         var cap = _cartState.GetStockCap(_cartState.Items[0]);
 
         Assert.Equal(6m, cap);
+    }
+
+    // ── Crafted-localStorage stock caps (bug-issue-48 class) ──────
+
+    // Stock hydrates from localStorage unvalidated: negatives must floor the cap at 0
+    // and magnitudes beyond int range saturate (no wrap, no OverflowException from the
+    // guarded cast) so the unit cap stays sane for the UI and castable by callers.
+    [Fact]
+    public void GetStockCap_UnitItem_CraftedStockNearMaxValue_SaturatesAtIntMax()
+    {
+        var item = new CartItem { ProductName = "A", UnitType = "Unit", Quantity = 1, Stock = decimal.MaxValue };
+
+        var cap = _cartState.GetStockCap(item);
+
+        Assert.Equal(int.MaxValue, cap);
+    }
+
+    [Fact]
+    public void GetStockCap_UnitItem_NegativeStock_FloorsAtZero()
+    {
+        var item = new CartItem { ProductName = "A", UnitType = "Unit", Quantity = 0, Stock = -10m };
+
+        var cap = _cartState.GetStockCap(item);
+
+        Assert.Equal(0m, cap);
+    }
+
+    [Fact]
+    public void GetStockCap_UnitItem_NegativeStock_KeepsExistingQuantityCap()
+    {
+        // The cap is Max(existing quantity, stock): a legacy line already above the
+        // (crafted-negative) stock keeps its quantity as the cap.
+        var item = new CartItem { ProductName = "A", UnitType = "Unit", Quantity = 3, Stock = -10m };
+
+        var cap = _cartState.GetStockCap(item);
+
+        Assert.Equal(3m, cap);
+    }
+
+    [Fact]
+    public void GetStockCap_WeightItem_NegativeWeightAndStock_FloorsAtZero()
+    {
+        var item = new CartItem { ProductName = "A", UnitType = "Weight", Quantity = 1, Weight = -5m, Stock = -2m };
+
+        var cap = _cartState.GetStockCap(item);
+
+        Assert.Equal(0m, cap);
+    }
+
+    // End-to-end through the localStorage surface: a crafted stored Stock must yield a
+    // sane cap after hydration.
+    [Fact]
+    public async Task InitializeAsync_CraftedStockNearMaxValue_GetStockCapStaysSane()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "Crafted", UnitPrice = 10m, Quantity = 1, Stock = decimal.MaxValue }
+        };
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
+            .ReturnsAsync(JsonSerializer.Serialize(items));
+
+        await _cartState.InitializeAsync();
+
+        Assert.Single(_cartState.Items);
+        Assert.Equal(int.MaxValue, _cartState.GetStockCap(_cartState.Items[0]));
+    }
+
+    // A crafted near-MaxValue stored Quantity must saturate the merge add instead of
+    // throwing, and the merged line stays bounded by the int-range stock cap.
+    [Fact]
+    public async Task AddItem_ExistingUnitProduct_CraftedQuantityNearMaxValue_SaturatesWithoutThrowing()
+    {
+        var product = MakeProduct(stock: decimal.MaxValue);
+        SetItems(new List<CartItem>
+        {
+            new() { ProductId = product.Id, ProductName = "A", UnitType = "Unit", UnitPrice = 10m, Quantity = decimal.MaxValue, Stock = decimal.MaxValue }
+        });
+
+        await _cartState.AddItem(product);
+
+        Assert.Equal(int.MaxValue, _cartState.Items[0].Quantity);
+    }
+
+    [Fact]
+    public async Task AddItem_ExistingWeightProduct_CraftedWeightNearMaxValue_SaturatesWithoutThrowing()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 5m, stock: decimal.MaxValue);
+        SetItems(new List<CartItem>
+        {
+            new() { ProductId = product.Id, ProductName = "A", UnitType = "Weight", UnitPrice = 5m, Quantity = 1, Weight = decimal.MaxValue, Stock = decimal.MaxValue }
+        });
+
+        await _cartState.AddItem(product, weight: 1m);
+
+        Assert.Equal(decimal.MaxValue, _cartState.Items[0].Weight);
+    }
+
+    // A crafted huge UI-supplied quantity must clamp to the stock cap instead of
+    // throwing in the cast (decimal casts throw OverflowException out of range).
+    [Fact]
+    public async Task UpdateQuantity_UnitItem_CraftedHugeQuantity_ClampsToStockCap()
+    {
+        var product = MakeProduct(stock: 5m);
+        await _cartState.AddItem(product);
+
+        await _cartState.UpdateQuantity(0, decimal.MaxValue);
+
+        Assert.Equal(5, _cartState.Items[0].Quantity);
     }
 
     [Fact]

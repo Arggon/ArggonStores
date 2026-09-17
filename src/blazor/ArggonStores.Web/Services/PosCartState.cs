@@ -62,8 +62,11 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                 {
                     var item = MutableItems[existingIndex];
                     item.Stock = product.Stock;
+                    // GetStockCap is bounded to [0, int.MaxValue], so the cast cannot
+                    // overflow; the merge add saturates so a crafted near-MaxValue
+                    // Quantity from localStorage cannot throw (bug-issue-48 class).
                     var maxQuantity = (int)GetStockCap(item);
-                    var newQuantity = Math.Min(item.Quantity + quantity, maxQuantity);
+                    var newQuantity = Math.Min(SaturatingMath.Add(item.Quantity, quantity), maxQuantity);
                     item.Quantity = newQuantity;
                     item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
                     SchedulePersist();
@@ -81,7 +84,8 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                     // Cap semantics aligned with GetStockCap (Max(existing weight, stock)): if the
                     // line already holds a weight above current stock (legacy/diverged state), the
                     // merge preserves it rather than shrinking it — same policy as UpdateQuantity.
-                    var newWeight = Math.Min((item.Weight ?? 0m) + (weight ?? 0m), GetStockCap(item));
+                    // Saturating add: a crafted near-MaxValue Weight must not throw.
+                    var newWeight = Math.Min(SaturatingMath.Add(item.Weight ?? 0m, weight ?? 0m), GetStockCap(item));
                     item.Weight = newWeight;
                     item.LineTotal = CalculateLineTotal(item.UnitPrice, newWeight);
                     SchedulePersist();
@@ -194,7 +198,9 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         else
         {
             var maxQuantity = (int)GetStockCap(item);
-            var newQuantity = Math.Min((int)qty, maxQuantity);
+            // Clamp before the cast: qty is a decimal from the UI and a crafted/huge
+            // value must saturate at int.MaxValue instead of wrapping (bug-issue-48 class).
+            var newQuantity = Math.Min((int)Math.Clamp(qty, 0m, int.MaxValue), maxQuantity);
             if (newQuantity <= 0)
             {
                 await RemoveItemCoreAsync(index);
@@ -219,18 +225,33 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         });
     }
 
-    public decimal GetSubTotal() => RoundMoney(MutableItems.Sum(i => i.LineTotal));
+    // Display-level money sums saturate instead of throwing (bug-issue-48 class,
+    // CartQuantityMath/SaturatingMath pattern): POS lines hydrate from localStorage
+    // unvalidated, so crafted extreme LineTotal/TaxRate magnitudes must not crash
+    // the totals and negative lines floor at 0. Server remains authoritative for money.
+    public decimal GetSubTotal() => RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => i.LineTotal)));
 
-    public decimal GetTaxTotal() => RoundMoney(MutableItems.Sum(i => CalculateLineTotal(i.LineTotal, i.TaxRate)));
+    // Per-line rounding preserved via CalculateLineTotal (now saturating), so
+    // legitimate totals are unchanged; only the overflow behavior differs.
+    public decimal GetTaxTotal() => RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => CalculateLineTotal(i.LineTotal, i.TaxRate))));
 
-    public decimal GetTotal() => RoundMoney(GetSubTotal() + GetTaxTotal());
+    public decimal GetTotal() => RoundMoney(SaturatingMath.Add(GetSubTotal(), GetTaxTotal()));
 
+    // Crafted-localStorage guard (bug-issue-48 class): Stock/Quantity/Weight hydrate
+    // from localStorage unvalidated. Clamp the decimal into int range before the
+    // floor/cast (same precedent as UnitProductModal), floor negatives at 0, and bound
+    // the unit cap to int.MaxValue so callers' (int) casts cannot overflow.
     public decimal GetStockCap(CartItem item) =>
         item.UnitType == "Weight"
-            ? Math.Max(item.Weight ?? 0m, item.Stock)
-            : Math.Max(item.Quantity, (int)Math.Floor(item.Stock));
+            ? Math.Max(0m, Math.Max(item.Weight ?? 0m, item.Stock))
+            : Math.Min(
+                Math.Max(item.Quantity, (int)Math.Floor(Math.Clamp(item.Stock, 0m, int.MaxValue))),
+                int.MaxValue);
 
-    private static decimal CalculateLineTotal(decimal unitPrice, decimal quantity) => RoundMoney(unitPrice * quantity);
+    // Saturating product: a crafted near-MaxValue UnitPrice must not throw when
+    // multiplied by the line quantity (bug-issue-48 class).
+    private static decimal CalculateLineTotal(decimal unitPrice, decimal quantity)
+        => RoundMoney(SaturatingMath.Multiply(unitPrice, quantity));
 
     protected override async Task PersistAsync()
     {
