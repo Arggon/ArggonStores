@@ -498,11 +498,12 @@ public class StorefrontPageTest : BunitContext
         Assert.Single(cut.FindAll("article"));
     }
 
-    // Tax summary tests (fix-storefront-iva-label, task 2.1): the cart tax row
-    // uses the generic "IVA" label (no fixed percentage) and the amount is the
-    // per-product tax sum (Sum(UnitPrice*Quantity*TaxRate)) across mixed rates.
+    // Tax summary tests (issue #77, extends fix-storefront-iva-label): with mixed
+    // rates the cart summary renders one "IVA {rate}%" row per rate whose amounts
+    // sum to the per-product tax total; the generic single row only remains for a
+    // single rate (covered in StorefrontCartAsideTaxBreakdownTest).
     [Fact]
-    public void CartSummary_MixedTaxRates_ShowsGenericIvaLabel_AndPerProductTaxSum()
+    public void CartSummary_MixedTaxRates_ShowsPerRateIvaBreakdown()
     {
         var standardRate = StorefrontTestFixtures.MakeProduct(id: Guid.NewGuid(), name: "Manzanas", price: 10m); // TaxRate 0.13
         var higherRate = StorefrontTestFixtures.MakeProduct(id: Guid.NewGuid(), name: "Vino", price: 10m, taxRate: 0.21m);
@@ -517,14 +518,17 @@ public class StorefrontPageTest : BunitContext
         addButtons().Last().Click();
         cut.WaitForAssertion(() => Assert.Equal(2, _trackedItems.Count));
 
-        // 10 * 1 * 0.13 + 10 * 1 * 0.21 = 3.40
+        // 10 * 1 * 0.13 = 1.30 and 10 * 1 * 0.21 = 2.10; rows sum to 3.40
         var summary = cut.Find("aside").TextContent;
-        Assert.Contains("$3.40", summary);
-        Assert.DoesNotContain("13%", summary);
-        Assert.DoesNotContain("21%", summary);
+        Assert.Contains("IVA 13%", summary);
+        Assert.Contains("IVA 21%", summary);
+        Assert.Contains("$1.30", summary);
+        Assert.Contains("$2.10", summary);
 
-        var taxLabel = cut.FindAll("span.text-on-surface-variant").Single(s => s.TextContent.Trim() == "IVA");
-        Assert.Equal("IVA", taxLabel.TextContent.Trim());
+        var rateRows = cut.FindAll("[data-testid^='cart-tax-rate-']");
+        Assert.Equal(2, rateRows.Count);
+        Assert.Contains("IVA 13%", rateRows[0].TextContent);
+        Assert.Contains("IVA 21%", rateRows[1].TextContent);
     }
 
     // Weight-branch tests (issue #263, task 2.3): Weight "Agregar" opens the modal
