@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: smoke E2E post-fix de PR #204. Tras la alineacion a 2 decimales (#203), la linea unitaria del carrito renderiza la cantidad como 1.0 (formato de 2 decimales aplicado a productos por unidad). Deberia mostrar 1 (entero) para unit y 1.37 para weight. Migrar el formato al helper que ya distingue UnitType (QuantityStepFor/GetUnitLabel family).
