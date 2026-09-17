@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-10
 title: "issue #10: Web: extraer la composición del anuncio del listado de productos a un método puro (BuildProductListAnnouncement)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, refactor, ux]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T15:08:37.629Z"
 issue: 10
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-10
 ---
