@@ -1,12 +1,16 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-product-detail-page-crashes-and-card-add-navigates-away
 title: Product detail page crashes and card add navigates away
+assignee: Arggon
+branch: fix/bug-product-detail-page-crashes-and-card-add-navigates-away
 parent: story-imported-issues
 labels: [blazor, bug]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T01:18:58.752Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-product-detail-page-crashes-and-card-add-navigates-away
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/bug-product-detail-page-crashes-and-card-add-navigates-away.md
