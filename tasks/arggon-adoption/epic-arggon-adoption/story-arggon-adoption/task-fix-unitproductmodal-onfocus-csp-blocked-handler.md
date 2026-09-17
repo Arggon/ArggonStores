@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-fix-unitproductmodal-onfocus-csp-blocked-handler
 title: Fix UnitProductModal onfocus CSP-blocked handler
+assignee: Arggon
+branch: feat/task-fix-unitproductmodal-onfocus-csp-blocked-handler
 parent: story-arggon-adoption
 labels: [blazor]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T07:47:03.119Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-fix-unitproductmodal-onfocus-csp-blocked-handler
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-fix-unitproductmodal-onfocus-csp-blocked-handler.md
@@ -23,7 +27,11 @@ updated: "2026-09-17"
 
 ## Acceptance
 
-- [ ] 
+- [x] Literal `onfocus="this.select()"` removed from UnitProductModal.razor quantity input.
+- [x] Select-on-focus wired via `InputSelectInterop.FocusAndSelectAsync` (dynamic `./js/inputSelect.js` import) from the existing `OnAfterRenderAsync`/`shouldFocus` flow — same shape as the inventory modals (PR #157); no new JS.
+- [x] bUnit tests: markup contains no literal `onfocus=`, and the focus flow invokes the interop (`import ./js/inputSelect.js` + `selectText`), JSInterop Loose mode per precedent.
+- [x] Swept src/blazor for other literal inline handlers — none remain.
+- [x] `dotnet build` green; UnitProductModalTest + Inventory*ModalTest suites green (24/24).
 
 ## Notes
 
