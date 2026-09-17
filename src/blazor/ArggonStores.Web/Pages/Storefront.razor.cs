@@ -6,6 +6,7 @@ using Microsoft.JSInterop;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Store;
+using ArggonStores.Shared.Cart;
 using ArggonStores.Web.Components.Storefront;
 using ArggonStores.Web.Helpers;
 using Microsoft.Extensions.Logging;
@@ -370,9 +371,8 @@ public partial class Storefront : IDisposable
     // product. Storefront cart lines carry the weight in Quantity (no Weight column).
     private decimal GetWeightMax(StorefrontProductDto product)
     {
-        var inCart = CartState.Items
-            .Where(i => i.ProductId == product.Id && i.UnitType == Shared.Cart.CartItem.UnitTypeWeight)
-            .Sum(i => i.Quantity);
+        var inCart = CartQuantityMath.SumQuantityFor(
+            CartState.Items, product.Id, Shared.Cart.CartItem.UnitTypeWeight);
 
         return Math.Max(0, product.AvailableStock - inCart);
     }

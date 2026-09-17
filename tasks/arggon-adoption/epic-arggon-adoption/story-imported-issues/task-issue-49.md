@@ -34,3 +34,9 @@ Diferido deliberadamente de #283 (ver su design.md, Non-Goals); este issue es el
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #49
+
+### Acceptance
+- [x] Helper extraído: `ArggonStores.Shared/Cart/CartQuantityMath.cs` (estático, puro) con `ReservedQuantityFor`, `ReservedWeightFor`, `SumQuantityFor`, `SaleQuantity` y núcleo privado `SumFor` (punto único de clamp futuro para bug-issue-48).
+- [x] Sitios migrados sin cambio de comportamiento: `UnitProductModal.razor` (inCartQty), `WeightEntryModal.razor` (inCartWeight; literal "Weight" reemplazado por `CartItem.UnitTypeWeight`), `Storefront.razor.cs` GetWeightMax, `CheckoutFacade.cs` MapSaleItems + MapPreviewItem.
+- [x] Tests unitarios nuevos: `tests/ArggonStores.Web.Tests/Helpers/CartQuantityMathTest.cs` (14 tests: carrito vacío, sin match, línea única, múltiples líneas, weight vs unit, fallbacks).
+- [x] `dotnet build` raíz sin errores; `dotnet test tests/ArggonStores.Web.Tests` 1035/1035 verde (2 fallos iniciales en InventoryPageTest debounce = flake conocido; verde en re-run aislado y completo).
