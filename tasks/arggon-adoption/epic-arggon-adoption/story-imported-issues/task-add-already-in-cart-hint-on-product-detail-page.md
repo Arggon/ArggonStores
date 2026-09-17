@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #142 (task-issue-20). Si todo el stock disponible ya está en el carrito, el stepper del detalle llega a 0 y el botón Agregar se deshabilita sin explicación. Agregar hint (Ya está en tu carrito o similar) cuando quantity > MaxQuantity por esa causa.
