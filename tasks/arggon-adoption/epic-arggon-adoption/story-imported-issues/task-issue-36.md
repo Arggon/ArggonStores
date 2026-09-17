@@ -44,3 +44,6 @@ Inventory before → after (object-construction builders per file):
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #36
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #191: el body estaba stale (los cart Pages ya estaban migrados via using static de #163) - inventario real: 18 archivos con builders completos, quedan 0 fuera de fixtures (14 eliminados, 7 reducidos a adapters de una linea); MakeProduct overload para call sites posicionales (delegacion posicional documentada - el name: re-resolveria a si mismo), MakePosItem para la familia POS, MakeItem con taxRate; CatalogTestFixtures separado para la familia legacy. 22 archivos (+232/-371), 1238/1238. Regresion real capturada a mitad de ola (quantity default 1m vs 0.5m del fixture). Los SetupProducts/SetupPagedProducts locales quedaron por decision documentada (wiring por instancia, no builders).
