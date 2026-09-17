@@ -55,3 +55,6 @@ Origen: review de PR #136 (task-issue-51). EcommerceCart.StoreId es Guid? y el c
 
 ### handoff 2026-09-17 @Arggon — next: Draft PR #201 (base dev) awaits coordinator code review. Analysis + decision + evidence recorded in Acceptance/Notes. EcommerceOrder.StoreId nullability is a separate, unfollowed concern — candidate …
 - branch: feat/task-evaluate-non-nullable-storeid-on-ecommercecart
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED - opcion (a) implementada. PR #201: investigacion rigurosa (unico path de creacion siempre store-scoped; NULLs inalcanzables como dead data; analisis historico: la nullable nacio UN DIA antes de que existiera creacion store-scoped, y las DB manejadas por migraciones arrancan en InitialCreate ya con el fix). Migracion MakeEcommerceCartStoreIdRequired con borrado de filas NULL inalcanzables + SET NOT NULL, sin el backfill falso Guid.Empty que EF sugeria (habria corrompido la semantica de ownership); !.Value barrido. 1062 Api + 1253 Web. Hallazgos archivados: E2E tests ausentes del listado de AGENTS.md + flakeys bajo suites concurrentes; EcommerceOrder.StoreId tiene el mismo smell nullable (follow-up aparte).
