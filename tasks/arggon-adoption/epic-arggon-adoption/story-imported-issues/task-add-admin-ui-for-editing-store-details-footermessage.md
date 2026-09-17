@@ -42,3 +42,6 @@ Origen: review de PR #144 (task-wire-footermessage-update-path). FooterMessage y
 
 ### 2026-09-17 @Arggon
 Review verdict (coordinator): APPROVED. PR #156: página /inventory/store-details (ManagerLayout + entrada Mi tienda) con Name/Address/Subdomain/FooterMessage, counter n/500, visible labels, mapping de errores 400 por campo, 6 tests bUnit; trabajo de sesión interrumpida verificado y corregido (4 bugs de test reales). 1004/1004. Follow-up anotado: el formulario cubre 4 de los campos del UpdateStoreDto (Phone/Email/Hours/Logo/Geo/IsActive quedan para extensión futura).
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #156: pagina /inventory/store-details (ManagerLayout + entrada Mi tienda) con Name/Address/Subdomain/FooterMessage, counter n/500, visible labels, mapping de errores 400 por campo, 6 tests bUnit; trabajo de sesion interrumpida verificado y corregido (4 bugs de test reales). 1004/1004. Follow-up anotado: el formulario cubre 4 de los campos del UpdateStoreDto (Phone/Email/Hours/Logo/Geo/IsActive para extension futura).
