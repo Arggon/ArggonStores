@@ -40,3 +40,6 @@ Origen: reviews de PR #114 y #132. InventoryDescriptionModal.razor usa onfocus="
 
 ### 2026-09-17 @Arggon
 Review verdict (coordinator): APPROVED. PR #157: la premisa muerta era incorrecta — el atributo SÍ renderiza y ejecuta JS inline en dev, pero el CSP de producción (script-src self sin unsafe-inline) lo bloquea silenciosamente desde #125. Decisión correcta: PORTAR (select-on-focus es UX real del cajero) vía InputSelectInterop + inputSelect.js (módulo ES dinámico, sin implicaciones CSP). Sweep limpio salvo UnitProductModal.razor:28 (follow-up archivado). 1001/1001.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #157: la premisa muerta era incorrecta - el atributo SI renderiza y ejecuta JS inline en dev, pero el CSP de produccion (script-src self sin unsafe-inline) lo bloquea silenciosamente desde #125. Decision correcta: PORTAR (select-on-focus es UX real del cajero) via InputSelectInterop + inputSelect.js (modulo ES dinamico, sin implicaciones CSP). Sweep limpio salvo UnitProductModal.razor:28 (follow-up archivado). 1001/1001.
