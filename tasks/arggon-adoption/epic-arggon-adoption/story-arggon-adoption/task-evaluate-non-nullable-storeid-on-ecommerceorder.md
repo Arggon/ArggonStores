@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-evaluate-non-nullable-storeid-on-ecommerceorder
 title: Evaluate non-nullable StoreId on EcommerceOrder
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [api, architectural-debt]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T21:16:37.077Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-evaluate-non-nullable-storeid-on-ecommerceorder
 ---
 <!--
