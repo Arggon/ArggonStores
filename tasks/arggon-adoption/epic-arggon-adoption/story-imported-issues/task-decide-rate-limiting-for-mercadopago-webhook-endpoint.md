@@ -29,3 +29,6 @@ updated: "2026-09-16"
 
 ### 2026-09-16 @Arggon
 Origen: auditoría de task-issue-9 (PR #118). POST /api/webhooks/mercadopago es anónimo y no tiene rate limiting — deliberadamente no se limitó allí porque rechazar retries legítimos de MercadoPago rompería la conciliación de pagos; la defensa primaria es la validación de firma del webhook. Decidir producto: (a) dejar sin límite documentando la firma como única defensa, (b) límite generoso alto (p.ej. 100-300/min per-IP) que tolera retries masivos legítimos pero corta flood, o (c) límite solo sobre respuestas inválidas (repeat-offender penalty). No limitar sin revisar SLAs de reintento de MP.
+
+### 2026-09-17 @Arggon
+DECISION (producto, via coordinator): opcion (b) - rate limit generoso per-IP de 100/min sobre el webhook. Los reintentos legitimos de MP quedan holgados; floods por IP acotados con 429 (MP reintenta despues). La firma sigue siendo la defensa primaria. Implementar con el patron existente + test.
