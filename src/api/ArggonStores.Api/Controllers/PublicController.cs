@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
+using ArggonStores.Api.RateLimiting;
+
 namespace ArggonStores.Api.Controllers;
 
 [ApiController]
@@ -13,7 +15,7 @@ namespace ArggonStores.Api.Controllers;
 // Controller-level policy: both actions are anonymous reads. If a write ever
 // lands here, move the attribute to the actions so it does not inherit the
 // read budget (see spec rate-limiting, "Write policies keep their own budgets").
-[EnableRateLimiting("PublicReadPolicy")]
+[EnableRateLimiting(RateLimitPolicies.PublicRead)]
 public class PublicController : ControllerBase
 {
     private readonly IStoreService _storeService;
@@ -28,8 +30,8 @@ public class PublicController : ControllerBase
     }
 
     [HttpGet("{subdomain}")]
-    [OutputCache(PolicyName = "PublicRead")]
-    [ResponseCache(CacheProfileName = "PublicRead")]
+    [OutputCache(PolicyName = CachePolicies.PublicRead)]
+    [ResponseCache(CacheProfileName = CachePolicies.PublicRead)]
     [CacheSuccessfulResponsesOnly]
     public async Task<ActionResult<PublicStoreDto>> GetBySubdomain(string subdomain)
     {
@@ -44,8 +46,8 @@ public class PublicController : ControllerBase
     }
 
     [HttpGet]
-    [OutputCache(PolicyName = "PublicRead")]
-    [ResponseCache(CacheProfileName = "PublicRead")]
+    [OutputCache(PolicyName = CachePolicies.PublicRead)]
+    [ResponseCache(CacheProfileName = CachePolicies.PublicRead)]
     [CacheSuccessfulResponsesOnly]
     public async Task<ActionResult<List<StoreSummaryDto>>> GetAll()
     {

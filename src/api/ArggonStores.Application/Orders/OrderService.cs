@@ -1,3 +1,4 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Application.Orders;
 using ArggonStores.Shared.Products;
 using ArggonStores.Application.Sales;
@@ -5,11 +6,14 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Application.Orders;
 
 public class OrderService : IOrderService
 {
+    private const int MaxReceiptNumberingAttempts = 3;
+
     private readonly IOrderRepository _orderRepository;
     private readonly ISaleRepository _saleRepository;
     private readonly IStoreInventoryRepository _storeInventoryRepository;
@@ -19,6 +23,7 @@ public class OrderService : IOrderService
     private readonly ISaleService _saleService;
     private readonly IStockVersionService _stockVersionService;
     private readonly IOrderChangedPublisher _orderChangedPublisher;
+    private readonly IDbExceptionInspector _dbExceptionInspector;
 
     private sealed record ProductAvailability(Guid ProductId, decimal AvailableStock);
 
@@ -31,7 +36,8 @@ public class OrderService : IOrderService
         ICartRepository cartRepository,
         ISaleService saleService,
         IStockVersionService stockVersionService,
-        IOrderChangedPublisher orderChangedPublisher)
+        IOrderChangedPublisher orderChangedPublisher,
+        IDbExceptionInspector dbExceptionInspector)
     {
         _orderRepository = orderRepository;
         _saleRepository = saleRepository;
@@ -42,6 +48,7 @@ public class OrderService : IOrderService
         _saleService = saleService;
         _stockVersionService = stockVersionService;
         _orderChangedPublisher = orderChangedPublisher;
+        _dbExceptionInspector = dbExceptionInspector;
     }
 
     public async Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, Guid storeId, Guid? customerId = null, CancellationToken cancellationToken = default)
@@ -290,24 +297,61 @@ public class OrderService : IOrderService
             stockMutated = true;
 
             var deductionStoreId = orderStoreId!.Value;
-            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            try
             {
-                order.TransitionTo(newStatus);
-                order.SetProcessedBy(processedByUserId);
-
-                foreach (var item in order.Items.OrderBy(i => i.ProductId))
+                // Receipt numbering inside CreateSaleFromOrderAsync (COUNT + 1) is
+                // only partially serialized: the inventory row locks taken by
+                // TryDeductStockAtomicallyAsync order sales touching the same
+                // products, but same-store orders on disjoint products can still
+                // race and both compute the same receipt number. The loser hits
+                // the (StoreId, ReceiptNumber) unique index at save time; retry
+                // with a freshly read count inside a fresh transaction (bounded
+                // attempts) before surfacing a typed conflict (HTTP 409).
+                for (var attempt = 1; ; attempt++)
                 {
-                    var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(deductionStoreId, item.ProductId, item.Quantity, ct);
-                    if (!deducted)
+                    try
                     {
-                        throw new InsufficientStockException($"Insufficient stock for product {item.ProductName}.");
+                        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+                        {
+                            order.TransitionTo(newStatus);
+                            order.SetProcessedBy(processedByUserId);
+
+                            foreach (var item in order.Items.OrderBy(i => i.ProductId))
+                            {
+                                var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(deductionStoreId, item.ProductId, item.Quantity, ct);
+                                if (!deducted)
+                                {
+                                    throw new InsufficientStockException($"Insufficient stock for product {item.ProductName}.");
+                                }
+                            }
+
+                            await _saleService.CreateSaleFromOrderAsync(order, processedByUserId, ct);
+
+                            return true;
+                        }, cancellationToken);
+
+                        break;
+                    }
+                    catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex) && attempt < MaxReceiptNumberingAttempts)
+                    {
+                        // The transaction rolled back: drop every tracked (never
+                        // persisted) entity so the retry inserts a clean graph,
+                        // then re-attach the mutated order so the status
+                        // transition still persists, and re-read the receipt
+                        // count on the next attempt.
+                        _unitOfWork.ClearChangeTracker();
+                        _orderRepository.Update(order);
                     }
                 }
-
-                await _saleService.CreateSaleFromOrderAsync(order, processedByUserId, ct);
-
-                return true;
-            }, cancellationToken);
+            }
+            catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
+            {
+                // Retry budget exhausted: the receipt number stayed contested
+                // for every attempt. Typed conflict, mapped to HTTP 409 —
+                // never a 500.
+                throw new ReceiptNumberConflictException(
+                    "No se pudo asignar un número de recibo único después de varios intentos. Reintente la operación.", ex);
+            }
         }
         else
         {
@@ -407,25 +451,58 @@ public class OrderService : IOrderService
 
             var deductionStoreId = orderStoreId!.Value;
 
-            await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+            try
             {
-                order.ApplyPaymentStatus(mappedPaymentStatus, now);
-
-                paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
-
-                foreach (var item in order.Items.OrderBy(i => i.ProductId))
+                // Same bounded retry as the order-status path: receipt numbering
+                // inside CreateSaleFromOrderAsync can lose the
+                // (StoreId, ReceiptNumber) unique index race to a concurrent
+                // same-store conversion; retry with a freshly read count before
+                // surfacing a typed conflict.
+                for (var attempt = 1; ; attempt++)
                 {
-                    var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(deductionStoreId, item.ProductId, item.Quantity, ct);
-                    if (!deducted)
+                    try
                     {
-                        throw new InsufficientStockException($"Insufficient stock for product {item.ProductName}.");
+                        await _unitOfWork.ExecuteInTransactionAsync(async ct =>
+                        {
+                            order.ApplyPaymentStatus(mappedPaymentStatus, now);
+
+                            paymentTransaction.UpdatePaymentStatus(mappedPaymentStatus, providerReference, now);
+
+                            foreach (var item in order.Items.OrderBy(i => i.ProductId))
+                            {
+                                var deducted = await _storeInventoryRepository.TryDeductStockAtomicallyAsync(deductionStoreId, item.ProductId, item.Quantity, ct);
+                                if (!deducted)
+                                {
+                                    throw new InsufficientStockException($"Insufficient stock for product {item.ProductName}.");
+                                }
+                            }
+
+                            await _saleService.CreateSaleFromOrderAsync(order, null, ct);
+
+                            return true;
+                        }, cancellationToken);
+
+                        break;
+                    }
+                    catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex) && attempt < MaxReceiptNumberingAttempts)
+                    {
+                        // The transaction rolled back: drop every tracked (never
+                        // persisted) entity so the retry inserts a clean graph,
+                        // then re-attach the mutated order graph (order +
+                        // payment transaction) so the payment state still
+                        // persists, and re-read the receipt count next attempt.
+                        _unitOfWork.ClearChangeTracker();
+                        _orderRepository.Update(order);
                     }
                 }
-
-                await _saleService.CreateSaleFromOrderAsync(order, null, ct);
-
-                return true;
-            }, cancellationToken);
+            }
+            catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
+            {
+                // Retry budget exhausted: typed conflict, mapped to HTTP 409 at
+                // HTTP entry points — never a 500.
+                throw new ReceiptNumberConflictException(
+                    "No se pudo asignar un número de recibo único después de varios intentos. Reintente la operación.", ex);
+            }
         }
         else
         {

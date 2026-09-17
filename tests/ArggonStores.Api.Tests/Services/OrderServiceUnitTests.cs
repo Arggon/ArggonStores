@@ -1,3 +1,4 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Application.Orders;
 using ArggonStores.Application.Sales;
 using ArggonStores.Domain.Abstractions;
@@ -66,7 +67,8 @@ public class OrderServiceUnitTests
             cartRepository.Object,
             saleService.Object,
             stockVersionService.Object,
-            orderChangedPublisher.Object);
+            orderChangedPublisher.Object,
+            new Mock<IDbExceptionInspector>().Object);
 
         return (service, orderChangedPublisher);
     }
