@@ -10,7 +10,6 @@ labels: [blazor, tests]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 81
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-81
 ---
 Follow-up de #268 (PR #307).
 

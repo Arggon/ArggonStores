@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [blazor, cleanup]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-remove-dead-onfocus-attributes-in-inventory-modals
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-remove-dead-onfocus-attributes-in-inventory-modals.md

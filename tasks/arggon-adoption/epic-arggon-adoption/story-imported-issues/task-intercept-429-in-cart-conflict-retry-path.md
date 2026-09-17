@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, reliability]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-intercept-429-in-cart-conflict-retry-path
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-intercept-429-in-cart-conflict-retry-path.md

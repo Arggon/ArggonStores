@@ -10,7 +10,6 @@ labels: [architectural-debt]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 19
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-19
 ---
 ### Problema
 El boilerplate de registro de servicios en el constructor de los bUnit tests de Storefront (`BunitContext.Services.AddSingleton(Mock.Of<...>)` para `IMarketplaceClientService`, `IStorefrontService`, `ICustomerSessionState`, `IAddressService`, `IToastService`, `IConfiguration`, etc.) está copiado en ~10 clases de `tests/ArggonStores.Web.Tests/Pages/Storefront*Test.cs` (incluida la nueva `StorefrontCartCheckoutButtonTest`). Cada dependencia nueva de `Storefront.razor` obliga a tocar ~10 constructores (violación DRY, alto costo de mantenimiento a medida que la página crece).

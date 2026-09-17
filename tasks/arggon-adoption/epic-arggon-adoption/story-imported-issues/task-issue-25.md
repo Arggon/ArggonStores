@@ -10,7 +10,6 @@ labels: [blazor]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 25
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-25
 ---
 ### Contexto
 Sugerencias no bloqueantes del code review de #295 (PR #392):

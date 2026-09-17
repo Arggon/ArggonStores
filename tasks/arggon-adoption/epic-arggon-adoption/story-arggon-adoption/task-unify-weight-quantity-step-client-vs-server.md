@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: []
 created: "2026-09-16"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-unify-weight-quantity-step-client-vs-server
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-unify-weight-quantity-step-client-vs-server.md

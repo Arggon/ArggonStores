@@ -10,7 +10,6 @@ labels: [enhancement, blazor]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 77
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-77
 ---
 ### Contexto
 Con #271 el resumen del carrito pasó a una etiqueta genérica "IVA" (monto correcto vía `GetTaxTotal()`), porque los productos pueden tener tasas distintas y la tasa efectiva no tiene significado legal. Quedó como enhancement futuro mostrar el desglose por tasa.

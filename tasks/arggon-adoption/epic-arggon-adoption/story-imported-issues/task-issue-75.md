@@ -10,7 +10,6 @@ labels: [enhancement, api]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 75
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-75
 ---
 ## Follow-up de #272 (code review de seguridad, hallazgo Low)
 
