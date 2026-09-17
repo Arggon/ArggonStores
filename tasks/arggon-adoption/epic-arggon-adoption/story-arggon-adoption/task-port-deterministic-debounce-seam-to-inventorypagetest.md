@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #187 (task-issue-10). InventoryPageTest.DebouncedSearch_RapidKeystrokes usa polling de wall-clock (WaitUntil.WaitUntilAsync, 5s) en vez del seam determinista SearchDebounceTaskForTests que #158ponce en Storefront - flaqueo 1 vez aislado y 1 en suite, y paso en ambas. Portar el seam (o el patron await-el-task) al test de Inventory; ya existe precedenta completa.
