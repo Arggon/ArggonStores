@@ -51,8 +51,11 @@ public class PublicController : ControllerBase
             Latitude = store.Latitude,
             Longitude = store.Longitude,
             Subdomain = store.Subdomain,
-            CurrencySymbol = _posSettings.CurrencySymbol,
-            CurrencyCode = _posSettings.CurrencyCode
+            // Trim here as well (task-issue-75): the validator requires non-empty
+            // after trim, so normalization at the payload boundary keeps the public
+            // values clean regardless of surrounding whitespace in configuration.
+            CurrencySymbol = _posSettings.CurrencySymbol.Trim(),
+            CurrencyCode = _posSettings.CurrencyCode.Trim()
         };
 
         return Ok(publicStore);
