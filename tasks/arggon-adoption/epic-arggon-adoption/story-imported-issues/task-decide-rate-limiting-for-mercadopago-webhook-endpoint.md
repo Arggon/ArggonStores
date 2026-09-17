@@ -40,3 +40,6 @@ Origen: auditoría de task-issue-9 (PR #118). POST /api/webhooks/mercadopago es 
 
 ### 2026-09-17 @Arggon
 DECISION (producto, via coordinator): opcion (b) - rate limit generoso per-IP de 100/min sobre el webhook. Los reintentos legitimos de MP quedan holgados; floods por IP acotados con 429 (MP reintenta despues). La firma sigue siendo la defensa primaria. Implementar con el patron existente + test.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #196: WebhookPolicy sliding 100/60s per-IP (justificado: reintentos bursty no interactivos - evita el burst 2x del fixed window en los bordes), constante segun patron #165, firma documentada como defensa primaria en controller/registro/spec 087 (5 escenarios nuevos). Testing override 10000/60 para independencia de suites. 1054/1054.
