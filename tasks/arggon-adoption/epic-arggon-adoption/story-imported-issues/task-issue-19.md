@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-19
 title: "issue #19: Tests: extraer registro DI duplicado de los bUnit tests de Storefront (~10 clases copian la misma lista de AddSingleton)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [architectural-debt]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T04:58:20.192Z"
 issue: 19
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-19
 ---
