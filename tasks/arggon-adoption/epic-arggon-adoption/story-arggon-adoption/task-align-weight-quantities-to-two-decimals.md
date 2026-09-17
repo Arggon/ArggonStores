@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-align-weight-quantities-to-two-decimals
 title: Align weight quantities to two decimals
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [blazor, api, reliability]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T18:18:04.068Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-align-weight-quantities-to-two-decimals
 ---
 <!--
