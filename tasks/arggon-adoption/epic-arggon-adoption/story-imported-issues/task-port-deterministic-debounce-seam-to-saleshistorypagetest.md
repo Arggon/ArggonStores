@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: investigacion de task-issue-26 (4 corridas: unico flake restante = SalesHistoryPageTest.DebouncedSearch_RapidKeystrokes, poll de wall-clock de 5s que muere bajo carga; 2/4 corridas fallaron). Fix: porte el seam SearchDebounceTaskForTests a SalesHistory.razor (como #158 Storefront y #216 Inventory) y reescribir los 2 tests DebouncedSearch awaiting el task. task-port-deterministic-debounce-seam-to-inventorypagetest (#216) es el precedente exacto y NO cubre SalesHistory.
