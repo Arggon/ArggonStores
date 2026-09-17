@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-add-architecture-test-application-has-no-infra-packages
 title: "Add architecture test: Application has no infra packages"
+assignee: Arggon
+branch: feat/task-add-architecture-test-application-has-no-infra-packages
 parent: story-arggon-adoption
 labels: [tests]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T23:59:57.405Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-add-architecture-test-application-has-no-infra-packages
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-add-architecture-test-application-has-no-infra-packages.md
@@ -23,7 +27,10 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] Automated test enforces that `ArggonStores.Application` has no Infrastructure/Api project references and no infra-flavored NuGet packages (Aspire, Npgsql, etc.): `tests/ArggonStores.Api.Tests/Build/ArchitectureProjectTests.cs` (`Application_DoesNotReferenceInfrastructureOrApi`)
+- [x] `ArggonStores.Domain` covered: must not reference Application/Infrastructure/Api projects or any NuGet package (`Domain_DoesNotReferenceOtherLayers`)
+- [x] Red-check performed: temporary `Npgsql` PackageReference in Application made the test fail with a clear message naming the violating reference; reverted
+- [x] `dotnet build` green at root; full `dotnet test tests/ArggonStores.Api.Tests` green (1012 passed)
 
 ## Notes
 
