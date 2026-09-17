@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-49
 title: "issue #49: Web: extraer helper compartido para sumar cantidad reservada por producto (patrón duplicado en 4+ sitios)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [priority-low, refactor]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T08:20:43.720Z"
 issue: 49
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-49
 ---
