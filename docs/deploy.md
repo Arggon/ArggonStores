@@ -11,6 +11,15 @@ not by hand:
   Apps**, authenticating via OpenID Connect (federated credential bound to the
   `production` GitHub environment); all AppHost parameters resolve from
   `production`-scoped GitHub secrets/variables.
+- API trusted proxies (rate limiting): production always sits behind the ACA
+  ingress, so the `forwarded-headers-known-networks` parameter (the ingress
+  network, e.g. `10.0.0.0/8`) MUST be set — `aspire deploy` passes it through
+  as `ForwardedHeaders__KnownNetworks__0`. Outside Development the API
+  **refuses to start** with no trusted proxies configured, because every
+  client would then share a single rate-limit partition (OWASP API4:
+  Unrestricted Resource Consumption). A deployment that is intentionally
+  direct-exposed must explicitly set `ForwardedHeaders:AllowMissingKnownProxies=true`
+  to acknowledge it.
 - Database: **Azure Database for PostgreSQL Flexible Server with Entra ID
   auth** (provisioned by `aspire deploy`; local dev uses the `postgres`
   container instead — never remove `RunAsContainer()`).

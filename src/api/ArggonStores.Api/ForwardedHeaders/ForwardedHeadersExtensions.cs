@@ -19,6 +19,14 @@ public static class ForwardedHeadersExtensions
     /// Forwarded headers coming from any other source are ignored, so clients
     /// cannot spoof <c>X-Forwarded-For</c> to escape rate-limit partitions.
     /// </para>
+    /// <para>
+    /// Outside Development, starting with no trusted proxies configured fails
+    /// fast: rate-limit partitions would all collapse onto the ingress IP and
+    /// one busy source would exhaust the storefront's global budget (task-issue-39).
+    /// A deployment that is intentionally direct-exposed acknowledges this with
+    /// <c>ForwardedHeaders:AllowMissingKnownProxies=true</c>, which downgrades
+    /// the failure to the Development-style warning.
+    /// </para>
     /// </summary>
     public static void UseAppForwardedHeaders(this WebApplication app)
     {
@@ -67,13 +75,32 @@ public static class ForwardedHeadersExtensions
                 entry);
         }
 
-        if (options.KnownProxies.Count == 0 && options.KnownIPNetworks.Count == 0 && !app.Environment.IsDevelopment())
+        if (options.KnownProxies.Count == 0 && options.KnownIPNetworks.Count == 0)
         {
-            app.Logger.LogWarning(
+            const string noProxiesWarning =
                 "ForwardedHeaders: no trusted proxies configured (ForwardedHeaders:KnownProxies/KnownNetworks). " +
                 "X-Forwarded-For/X-Forwarded-Proto headers will be ignored and rate limiting will partition on the " +
                 "direct connection IP. If this deployment sits behind a reverse proxy or ingress, configure the proxy " +
-                "addresses or every client shares one rate-limit partition.");
+                "addresses or every client shares one rate-limit partition.";
+
+            if (!app.Environment.IsDevelopment())
+            {
+                // Fail-fast guard (task-issue-39, OWASP API4): with no trusted
+                // proxies every client resolves to the ingress IP and lands in a
+                // single rate-limit partition, so one busy source can lock the
+                // whole storefront out of checkout. Only a deliberate opt-out
+                // (direct-exposed deployment) may start this way.
+                if (!section.GetValue<bool>("AllowMissingKnownProxies"))
+                {
+                    throw new InvalidOperationException(
+                        noProxiesWarning +
+                        " Startup is refused outside Development. Set ForwardedHeaders__KnownNetworks__0 " +
+                        "(AppHost parameter 'forwarded-headers-known-networks') when running behind the ACA ingress, " +
+                        "or set ForwardedHeaders:AllowMissingKnownProxies=true to acknowledge a direct-exposed deployment.");
+                }
+            }
+
+            app.Logger.LogWarning("{Warning}", noProxiesWarning);
         }
 
         app.UseForwardedHeaders(options);

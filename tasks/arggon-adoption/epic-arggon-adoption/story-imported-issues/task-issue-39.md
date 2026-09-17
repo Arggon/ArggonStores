@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-39
 title: "issue #39: API: robustez operativa del rate limiting storefront (partición global sin proxies, prune O(n), validación de token fuera del limiter)"
+assignee: Arggon
+branch: feat/task-issue-39
 parent: story-imported-issues
 labels: [security]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T20:30:54.435Z"
 issue: 39
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-39
 ---
 Follow-ups del code review de seguridad de #288 (PR de `add-storefront-order-rate-limiting`). No son bypass del control, son robustez/DoS:
 
@@ -20,3 +24,17 @@ Follow-ups del code review de seguridad de #288 (PR de `add-storefront-order-rat
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #39
+
+## Acceptance
+
+Gap table (finding → status at task start → resolution in this PR):
+
+| # | Finding | Status at start | Resolution |
+|---|---------|-----------------|------------|
+| 1 | ALTO — no trusted proxies in production collapses all clients into one partition | PARTIALLY open: partition keying is already proxy-aware (Forwarded Headers Middleware + explicit trusted proxies, `ForwardedHeadersRateLimitTests`), and startup logged a warning | **Implemented** — outside Development, startup now FAILS with an actionable error when no trusted proxies are configured, unless `ForwardedHeaders:AllowMissingKnownProxies=true` explicitly acknowledges a direct-exposed deployment. Documented in `docs/deploy.md` and spec-rate-limiting-087. |
+| 2 | MEDIO — prune sweep is O(n) per request above the entry threshold | OPEN — idle-prune existed (growth bounded) but the sweep was a full O(n) enumeration per new partition | **Implemented** — sweep gated to at most one run per 1s interval (`PruneIdleLimiters`), O(1) per request. Also added `RateLimiting:StorefrontPaymentPreference:Ip:WindowSeconds` (symmetric with the token window). Pinned by `StorefrontPaymentPreferenceLimiterStoreTests`. |
+| 3 | MEDIO — token validation queries PostgreSQL before the limiter decides; garbage tokens hit the DB per request | PARTIALLY open: positive results cached 5 min; negatives deliberately uncached | **Implemented** — short-TTL (2s) negative cache in `OrderTokenPartitionValidator`; a repeated invalid token now costs one query per TTL window. A token created within the TTL still works (endpoint validates; only its partition falls back to the IP). Residual: a flood of DISTINCT garbage tokens still queries once per token — bounded by the per-IP limiter only at rejection time; flagged for follow-up if it ever materializes. Pinned by `OrderTokenPartitionValidatorTests` (query-count via `DbCommandInterceptor`). |
+| 4 | BAJO — Retry-After reports the token window when the rejection came from the IP limiter | ADDRESSED by PR #147 — `NonOwningChainedRateLimiter` returns the rejecting lease (fixed-window IP limiter emits `RetryAfter` metadata) and `OnRejected` prefers lease metadata | **Pinned with tests** — `IpWindowRejection_ReportsIpWindowNotTokenWindow` (end-to-end: IP window 2 min vs token 60 s → Retry-After in (61,120]) and `NonOwningChainedRateLimiterTests`. Also hardened: the chain now runs the IP limiter FIRST — sliding-window leases do NOT replenish on dispose, so the old token-first order permanently lost a token permit on every IP rejection; IP-first keeps rejections from consuming sliding budget and surfaces the IP lease's Retry-After naturally. |
+| 5 | BAJO — document the per-IP limitation (OWASP API4) | OPEN | **Documented** — known-limitation paragraph in `docs/specs/spec-rate-limiting-087.md` (distributed sources get per-address budgets; no CAPTCHA/proof-of-work behind the limiter) and the single-partition collapse note in `docs/deploy.md`. |
+
+Verification: `dotnet build` green at root; `tests/ArggonStores.Api.Tests` green (new suites: `ForwardedHeadersStartupGuardTests`, `OrderTokenPartitionValidatorTests`, `StorefrontPaymentPreferenceLimiterStoreTests`, `NonOwningChainedRateLimiterTests`, plus the end-to-end Retry-After pin); existing rate-limit suites unchanged and green.

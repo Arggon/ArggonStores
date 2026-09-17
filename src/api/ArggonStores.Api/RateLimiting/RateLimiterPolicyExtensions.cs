@@ -208,9 +208,21 @@ public static class RateLimiterPolicyExtensions
 /// </summary>
 public sealed class StorefrontPaymentPreferenceLimiterStore
 {
-    private readonly ConcurrentDictionary<string, RateLimiter> _tokenLimiters = new();
-    private readonly ConcurrentDictionary<string, RateLimiter> _ipLimiters = new();
-    private readonly ConcurrentDictionary<string, RateLimiter> _partitionLimiters = new();
+    /// <summary>
+    /// Minimum delay between full prune sweeps. The sweep is O(n) per map and
+    /// IPv6 rotation keeps new partitions arriving on every request, so an
+    /// unguarded sweep would cost O(n) per request (task-issue-39); gating it
+    /// bounds the cost to one sweep per interval regardless of request rate.
+    /// </summary>
+    internal const int PruneMinIntervalMilliseconds = 1_000;
+
+    private long _lastPruneMilliseconds;
+
+    // Internal for tests: prune behavior is timing-dependent and is pinned by
+    // driving these maps directly (InternalsVisibleTo ArggonStores.Tests).
+    internal ConcurrentDictionary<string, RateLimiter> TokenLimiters { get; } = new();
+    internal ConcurrentDictionary<string, RateLimiter> IpLimiters { get; } = new();
+    internal ConcurrentDictionary<string, RateLimiter> PartitionLimiters { get; } = new();
 
     public RateLimitPartition<string> CreateChainedPartition(
         HttpContext context,
@@ -223,7 +235,12 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
         var tokenPermits = tokenSection.GetValue("PermitLimit", 10);
         var tokenWindow = TimeSpan.FromSeconds(tokenSection.GetValue("WindowSeconds", 60));
         var ipPermits = ipSection.GetValue("PermitLimit", 30);
-        var ipWindow = TimeSpan.FromMinutes(ipSection.GetValue("WindowMinutes", 15));
+        // WindowSeconds keeps the IP window symmetric with the token window (and
+        // testable at sub-minute granularity); WindowMinutes is the default shape.
+        var ipWindowSeconds = ipSection.GetValue("WindowSeconds", 0);
+        var ipWindow = ipWindowSeconds > 0
+            ? TimeSpan.FromSeconds(ipWindowSeconds)
+            : TimeSpan.FromMinutes(ipSection.GetValue("WindowMinutes", 15));
 
         var ip = context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
         var headerToken = context.Request.Headers["X-Order-Token"].FirstOrDefault();
@@ -242,9 +259,9 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
             // middleware's DefaultPartitionedRateLimiter does heartbeat and evicts
             // idle (>10s) partitions in .NET 10, but it must not dispose our shared
             // inner limiters — hence the non-owning wrappers and this own prune.
-            var limiter = _partitionLimiters.GetOrAdd(key, _ =>
+            var limiter = PartitionLimiters.GetOrAdd(key, _ =>
             {
-                var ipLimiter = _ipLimiters.GetOrAdd(
+                var ipLimiter = IpLimiters.GetOrAdd(
                     ip,
                     static (_, o) => new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
                     {
@@ -259,7 +276,7 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
                     return new NonOwningRateLimiter(ipLimiter);
                 }
 
-                var tokenLimiter = _tokenLimiters.GetOrAdd(
+                var tokenLimiter = TokenLimiters.GetOrAdd(
                     validatedToken,
                     static (_, o) => new SlidingWindowRateLimiter(new SlidingWindowRateLimiterOptions
                     {
@@ -270,47 +287,60 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
                     }),
                     (Permits: tokenPermits, Window: tokenWindow));
 
-                return new NonOwningChainedRateLimiter(tokenLimiter, ipLimiter);
+                // IP limiter FIRST: its fixed-window lease replenishes on dispose,
+                // while a sliding-window lease does not — so chaining token-second
+                // means an IP-window rejection can never permanently cost the
+                // token window a permit, and when the IP window rejects, its lease
+                // (with Retry-After metadata) is what the caller sees.
+                return new NonOwningChainedRateLimiter(ipLimiter, tokenLimiter);
             });
 
             // Opportunistic cleanup: token, IP and wrapper partitions accumulate
             // over the process lifetime; drop entries idle for more than twice
             // their window. A raced removal at worst restarts a fresh partition.
-            if (_partitionLimiters.Count > 1_000)
-            {
-                foreach (var (existingKey, existingLimiter) in _partitionLimiters)
-                {
-                    if (existingLimiter.IdleDuration is { } idle && idle > ipWindow * 2)
-                    {
-                        _partitionLimiters.TryRemove(KeyValuePair.Create(existingKey, existingLimiter));
-                    }
-                }
-            }
-
-            if (_ipLimiters.Count > 1_000)
-            {
-                foreach (var (existingIp, existingIpLimiter) in _ipLimiters)
-                {
-                    if (existingIpLimiter.IdleDuration is { } ipIdle && ipIdle > ipWindow * 2)
-                    {
-                        _ipLimiters.TryRemove(KeyValuePair.Create(existingIp, existingIpLimiter));
-                    }
-                }
-            }
-
-            if (_tokenLimiters.Count > 1_000)
-            {
-                foreach (var (existingToken, existingLimiter) in _tokenLimiters)
-                {
-                    if (existingLimiter.IdleDuration is { } idle && idle > tokenWindow * 2)
-                    {
-                        _tokenLimiters.TryRemove(KeyValuePair.Create(existingToken, existingLimiter));
-                    }
-                }
-            }
+            // The sweep itself is O(n), so it is gated to at most one run per
+            // interval — see <see cref="PruneIdleLimiters"/> (task-issue-39).
+            PruneIdleLimiters(ipWindow, tokenWindow, Environment.TickCount64);
 
             return limiter;
         });
+    }
+
+    /// <summary>
+    /// Removes limiter entries idle for more than twice their window, sweeping
+    /// each map at most once every <see cref="PruneMinIntervalMilliseconds"/>.
+    /// <paramref name="nowMilliseconds"/> is <see cref="Environment.TickCount64"/>
+    /// in production; tests inject a controlled value. Concurrent callers may
+    /// race on the timestamp — the worst case is one extra bounded sweep.
+    /// </summary>
+    internal void PruneIdleLimiters(TimeSpan ipWindow, TimeSpan tokenWindow, long nowMilliseconds)
+    {
+        if (nowMilliseconds - _lastPruneMilliseconds < PruneMinIntervalMilliseconds)
+        {
+            return;
+        }
+
+        _lastPruneMilliseconds = nowMilliseconds;
+
+        RemoveIdleEntries(PartitionLimiters, ipWindow * 2);
+        RemoveIdleEntries(IpLimiters, ipWindow * 2);
+        RemoveIdleEntries(TokenLimiters, tokenWindow * 2);
+    }
+
+    private static void RemoveIdleEntries(ConcurrentDictionary<string, RateLimiter> limiters, TimeSpan idleThreshold)
+    {
+        foreach (var (key, limiter) in limiters)
+        {
+            // IdleDuration is null while the limiter's window is still live and
+            // measures time since that window expired afterwards, so an entry is
+            // droppable roughly three windows after its last request. A limiter
+            // never acquired reports time since creation and carries no budget
+            // state, so recreating it later is lossless.
+            if (limiter.IdleDuration is { } idle && idle > idleThreshold)
+            {
+                limiters.TryRemove(KeyValuePair.Create(key, limiter));
+            }
+        }
     }
 }
 
@@ -329,16 +359,28 @@ public interface IOrderTokenPartitionValidator
 
 /// <summary>
 /// Default implementation backed by <see cref="IMemoryCache"/> and a single
-/// synchronous indexed query. Positive results are cached for 5 minutes;
-/// negative results are deliberately NOT cached so that a token created
-/// milliseconds earlier is validated immediately. The lookup is a single
-/// synchronous indexed query: partition functions are synchronous by design
-/// (no async overload in <see cref="RateLimiterOptions"/>), the query is the
-/// same one the endpoint performs anyway, and ASP.NET Core has no
-/// SynchronizationContext, so the synchronous call is safe here.
+/// synchronous indexed query. Positive results are cached for 5 minutes and
+/// negative results for a short TTL (task-issue-39), so garbage-token floods
+/// cost one query per token per TTL instead of one query per request. The
+/// lookup is a single synchronous indexed query: partition functions are
+/// synchronous by design (no async overload in <see cref="RateLimiterOptions"/>),
+/// the query is the same one the endpoint performs anyway, and ASP.NET Core has
+/// no SynchronizationContext, so the synchronous call is safe here.
 /// </summary>
 public sealed class OrderTokenPartitionValidator(IMemoryCache cache) : IOrderTokenPartitionValidator
 {
+    private static readonly TimeSpan PositiveCacheDuration = TimeSpan.FromMinutes(5);
+
+    /// <summary>
+    /// Short TTL for tokens known NOT to resolve to an order (task-issue-39):
+    /// bounds the PostgreSQL load of garbage-token floods to one query per token
+    /// per TTL instead of one query per request. Kept far below the positive TTL
+    /// so a token created moments earlier is partition-valid almost immediately;
+    /// until then its requests still succeed (the endpoint validates the token
+    /// itself) and merely partition on the client IP.
+    /// </summary>
+    internal static readonly TimeSpan NegativeCacheDuration = TimeSpan.FromSeconds(2);
+
     public string? TryGetValidatedOrderToken(HttpContext context, string? headerToken)
     {
         if (string.IsNullOrWhiteSpace(headerToken) || headerToken.Length > 128)
@@ -347,9 +389,9 @@ public sealed class OrderTokenPartitionValidator(IMemoryCache cache) : IOrderTok
         }
 
         var cacheKey = $"validated-order-token:{headerToken}";
-        if (cache.TryGetValue(cacheKey, out _))
+        if (cache.TryGetValue(cacheKey, out bool? cached) && cached.HasValue)
         {
-            return headerToken;
+            return cached.Value ? headerToken : null;
         }
 
         var db = context.RequestServices.GetRequiredService<PosDbContext>();
@@ -357,12 +399,7 @@ public sealed class OrderTokenPartitionValidator(IMemoryCache cache) : IOrderTok
             .AsNoTracking()
             .Any(o => o.OrderToken == headerToken);
 
-        if (!exists)
-        {
-            return null;
-        }
-
-        cache.Set(cacheKey, true, TimeSpan.FromMinutes(5));
-        return headerToken;
+        cache.Set(cacheKey, exists, exists ? PositiveCacheDuration : NegativeCacheDuration);
+        return exists ? headerToken : null;
     }
 }
