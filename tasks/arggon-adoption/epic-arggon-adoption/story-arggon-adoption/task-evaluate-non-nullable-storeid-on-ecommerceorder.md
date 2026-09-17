@@ -38,3 +38,6 @@ Handoff from PR #201 (task-evaluate-non-nullable-storeid-on-ecommercecart): `Eco
 
 ### 2026-09-17 @Arggon
 Origen: handoff de PR #201 (task-evaluate-non-nullable-storeid-on-ecommercecart). EcommerceOrder.StoreId es nullable con el mismo smell (!.Value en OrderService). Mismo analisis: rutas de creacion, posibilidad historica de nulls, migracion si aplica. El cart hermano quedo non-nullable con la migracion MakeEcommerceCartStoreIdRequired (PR #201).
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED - opcion (a) con una diferencia CORRECTA respecto al cart: las ordenes son registros de negocio, la migracion NUNCA borra - MakeEcommerceOrderStoreIdRequired LANZA una excepcion distintiva si existiera un NULL (humano decide) y sin backfill Guid.Empty falso. Investigacion: un solo path de creacion siempre store-scoped, NULLs historicos imposibles (InitialCreate posterior al scoping), CustomerOrderDto.StoreId Guid?->Guid (unico cambio de wire, additive-safe); dead guards removidos, 17 archivos. 1072 Api + 1299 Web. Gotcha documentado: rebuild antes de test tras migrations add (PendingModelChangesWarning).
