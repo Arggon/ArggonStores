@@ -36,3 +36,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Dispose cancela el debounce pendiente — sin fetch ni escrituras de estado post-dispose.
 - [x] Tests bUnit deterministas con `FakeTimeProvider`: (1) teclas rápidas → exactamente una búsqueda tras la quietud; (2) dispose a mitad de debounce → ningún fetch.
 - [x] `dotnet build` (slnx raíz) y `dotnet test tests/ArggonStores.Web.Tests` en verde (944/944).
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #140: System.Timers.Timer eliminado; debounce Task.Delay(500ms, TimeProvider, cts) con CTS linkeado al disposal — cada tecla cancela el delay previo y Dispose cancela antes, sin fetch ni writes post-dispose. 2 tests deterministas con FakeTimeProvider (3 keystrokes → exactamente 1 búsqueda al terminar el quiet period; dispose mid-debounce → 0 fetches). Comportamiento preservado. Nota: [Inject] obligó a AddSingleton(TimeProvider.System) en 15 archivos de test — fricción documentada como hallazgo (helper compartido sugerido en task-issue-25). 944/944.
