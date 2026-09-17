@@ -27,3 +27,6 @@ Datapoint (coordinator, review de PR #107, ola 2): se observó StorefrontCartSta
 
 ### 2026-09-16 @Arggon
 Datapoints de flake (coordinator, rondas 2-3): (1) AuthControllerTests.Login_RateLimit_WindowResetsAfterExpiry falló 1 vez en corrida completa durante el desarrollo de PR #118 — ventana fija de 10s del test vs latencia de seed; verde en corridas posteriores. (2) AccountPagesTest.Orders_HardLoad_SessionRestoresLate_RendersWithoutTestDrivenRerender (nuevo en PR #116) mostró 1 timeout de 5s bajo carga de suite completa, verde aislado y en re-run — posible sensibilidad al paralelismo del runner. Ambos de baja frecuencia; sumar a la investigación de este ítem.
+
+### 2026-09-17 @Arggon
+Datapoint (coordinator, review de PR #138): 1 fallo transitorio en corrida completa de Api.Tests durante el desarrollo (no capturó el nombre del test antes de dejar de reproducir; 2 corridas completas posteriores verdes + subset de carrito 66/66 constante). Posible flake de entorno/container — sumar a la evidencia si recurre.
