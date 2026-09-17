@@ -59,12 +59,12 @@
 
     @if (showNotFoundToast)
     {
-        <Toast Message="Producto no encontrado" Type="error" OnClose="() => showNotFoundToast = false" />
+        <Toast Message="Producto no encontrado" Type="ToastType.Error" OnClose="() => showNotFoundToast = false" />
     }
 
     @if (showStockToast)
     {
-        <Toast @key="_stockToastVersion" Message="Producto sin stock" Type="error" OnClose="() => showStockToast = false" />
+        <Toast @key="_stockToastVersion" Message="Producto sin stock" Type="ToastType.Error" OnClose="() => showStockToast = false" />
     }
 </div>
 

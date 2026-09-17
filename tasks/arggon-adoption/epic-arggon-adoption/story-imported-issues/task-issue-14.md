@@ -36,3 +36,12 @@ El host puentea el enum vía `currentToast.Type.ToString().ToLowerInvariant()`. 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #14
+
+### Acceptance
+
+- [x] `[Parameter] Type` de `Toast.razor` tipado como `ToastType` (enum), rol/clases mapeados por miembro con única fuente de verdad.
+- [x] `ToastType.Error` y `ToastType.Warning` re-agregados: error/warning → `role="alert"`, info/success → `role="status"`; colores según tokens DESIGN.md (error-container / secondary-container).
+- [x] Todos los call sites migrados de strings al enum (13 archivos; lista en el PR). Valores desconocidos/misspelled ya no compilan — desaparece la degradación silenciosa de ARIA.
+- [x] `dotnet build` (slnx raíz) verde.
+- [x] `dotnet test tests/ArggonStores.Web.Tests` verde: 1009/1009, incl. ToastTest con error→alert, warning→alert, success/info→status.
+

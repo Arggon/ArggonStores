@@ -230,7 +230,7 @@
     private Guid? confirmingApproveId;
     private bool approving;
     private string? toastMessage;
-    private string toastType = "success";
+    private ToastType toastType = ToastType.Success;
 
     protected override async Task OnInitializedAsync()
     {
@@ -317,7 +317,7 @@
             approving = true;
             await CashShiftService.ApproveAsync(shiftId);
             toastMessage = "Cierre aprobado";
-            toastType = "success";
+            toastType = ToastType.Success;
             confirmingApproveId = null;
             await LoadShifts();
         }
@@ -325,7 +325,7 @@
         {
             Logger.LogError(ex, "Error approving cash shift {ShiftId}", shiftId);
             toastMessage = ex.Message;
-            toastType = "error";
+            toastType = ToastType.Error;
         }
         finally
         {
