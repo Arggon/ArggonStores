@@ -1,13 +1,22 @@
+using ArggonStores.Shared.Auth;
 using ArggonStores.Web.Layouts;
+using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
+using Moq;
 
 namespace ArggonStores.Web.Tests.Components;
 
 public class PublicLayoutTest : BunitContext
 {
+    private readonly Mock<ICustomerSessionState> _customerSession = new();
+
     public PublicLayoutTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
+
+        // Default: guest with a completed (no-op) initialization.
+        _customerSession.Setup(s => s.InitializeAsync()).Returns(Task.CompletedTask);
+        Services.AddSingleton(_customerSession.Object);
     }
 
     private static Mock<IFeatureFlags> FlagMock(bool enabled)
@@ -15,6 +24,17 @@ public class PublicLayoutTest : BunitContext
         var flags = new Mock<IFeatureFlags>();
         flags.SetupGet(x => x.IsMarketplaceEnabled).Returns(enabled);
         return flags;
+    }
+
+    private void SetupAuthenticated(string fullName = "Ana García", string email = "ana@example.com")
+    {
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(true);
+        _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
+        {
+            Id = Guid.NewGuid(),
+            FullName = fullName,
+            Email = email
+        });
     }
 
     [Fact]
@@ -37,6 +57,101 @@ public class PublicLayoutTest : BunitContext
 
         Assert.Empty(cut.FindAll("a[href^=\"/marketplace\"]"));
         Assert.NotEmpty(cut.FindAll("a[href=\"/login\"]"));
+    }
+
+    [Fact]
+    public void Guest_ShowsLoginLink_HidesAccountActions()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+
+        Assert.NotEmpty(cut.FindAll("a[href=\"/login\"]"));
+        Assert.Empty(cut.FindAll("[data-testid=\"header-customer-name\"]"));
+        Assert.Empty(cut.FindAll("[data-testid=\"header-sign-out\"]"));
+        Assert.Empty(cut.FindAll("a[href=\"/account/profile\"]"));
+    }
+
+    [Fact]
+    public void Authenticated_ShowsIdentityProfileAndSignOut_HidesLoginLink()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+        SetupAuthenticated();
+
+        var cut = Render<PublicLayout>();
+
+        Assert.Empty(cut.FindAll("a[href=\"/login\"]"));
+        Assert.Equal("Ana García", cut.Find("[data-testid=\"header-customer-name\"]").TextContent.Trim());
+        Assert.NotEmpty(cut.FindAll("a[href=\"/account/profile\"]"));
+        Assert.NotEmpty(cut.FindAll("[data-testid=\"header-sign-out\"]"));
+    }
+
+    [Fact]
+    public void Authenticated_EmptyFullName_FallsBackToEmail()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+        SetupAuthenticated(fullName: "", email: "ana@example.com");
+
+        var cut = Render<PublicLayout>();
+
+        Assert.Equal("ana@example.com", cut.Find("[data-testid=\"header-customer-name\"]").TextContent.Trim());
+    }
+
+    [Fact]
+    public void SignOut_CallsSessionSignOut_AndRaisesOnChange_ReturnsToGuestState()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+        SetupAuthenticated();
+
+        var cut = Render<PublicLayout>();
+
+        cut.Find("[data-testid=\"header-sign-out\"]").Click();
+
+        _customerSession.Verify(s => s.SignOut(), Times.Once);
+
+        // Real CustomerSessionState raises OnChange from SignOut(); simulate that
+        // the state flipped back to guest and the header re-rendered.
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(false);
+        _customerSession.SetupGet(s => s.Customer).Returns((CustomerDto?)null);
+        _customerSession.Raise(s => s.OnChange += null);
+
+        Assert.NotEmpty(cut.FindAll("a[href=\"/login\"]"));
+        Assert.Empty(cut.FindAll("[data-testid=\"header-sign-out\"]"));
+    }
+
+    [Fact]
+    public void LateSessionRestoration_FlipsHeaderWithoutReload()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        // Boot renders guest state while CustomerSession is still restoring.
+        var cut = Render<PublicLayout>();
+        Assert.NotEmpty(cut.FindAll("a[href=\"/login\"]"));
+
+        // Restoration completes: state flips and OnChange fires.
+        SetupAuthenticated();
+        _customerSession.Raise(s => s.OnChange += null);
+
+        Assert.Empty(cut.FindAll("a[href=\"/login\"]"));
+        Assert.NotEmpty(cut.FindAll("[data-testid=\"header-customer-name\"]"));
+        Assert.NotEmpty(cut.FindAll("a[href=\"/account/profile\"]"));
+    }
+
+    [Fact]
+    public void Authenticated_MobileMenu_ShowsAccountActions_HidesLoginLink()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+        SetupAuthenticated();
+
+        var cut = Render<PublicLayout>();
+
+        cut.Find("button[aria-label=\"Abrir menú\"]").Click();
+
+        var drawer = ".fixed.inset-0.z-50";
+        Assert.Empty(cut.FindAll($"{drawer} a[href=\"/login\"]"));
+        Assert.NotEmpty(cut.FindAll("[data-testid=\"drawer-customer-name\"]"));
+        Assert.NotEmpty(cut.FindAll("a[href=\"/account/profile\"]"));
+        Assert.NotEmpty(cut.FindAll("[data-testid=\"drawer-sign-out\"]"));
     }
 
     [Fact]
@@ -78,5 +193,21 @@ public class PublicLayoutTest : BunitContext
         Assert.NotEmpty(footer.QuerySelectorAll(".text-on-dark-muted"));
         Assert.DoesNotContain("text-white/30", cut.Markup);
         Assert.DoesNotContain("text-white/40", cut.Markup);
+    }
+
+    [Fact]
+    public void Footer_Guest_ShowsLoginLink_Authenticated_ShowsProfileLink()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+        Assert.NotEmpty(cut.FindAll("footer a[href=\"/login\"]"));
+        Assert.Empty(cut.FindAll("footer a[href=\"/account/profile\"]"));
+
+        SetupAuthenticated();
+        _customerSession.Raise(s => s.OnChange += null);
+
+        Assert.Empty(cut.FindAll("footer a[href=\"/login\"]"));
+        Assert.NotEmpty(cut.FindAll("footer a[href=\"/account/profile\"]"));
     }
 }
