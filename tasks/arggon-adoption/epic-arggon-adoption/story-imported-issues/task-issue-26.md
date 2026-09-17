@@ -30,3 +30,6 @@ Datapoints de flake (coordinator, rondas 2-3): (1) AuthControllerTests.Login_Rat
 
 ### 2026-09-17 @Arggon
 Datapoint (coordinator, review de PR #138): 1 fallo transitorio en corrida completa de Api.Tests durante el desarrollo (no capturó el nombre del test antes de dejar de reproducir; 2 corridas completas posteriores verdes + subset de carrito 66/66 constante). Posible flake de entorno/container — sumar a la evidencia si recurre.
+
+### 2026-09-17 @Arggon
+Actualizacion (coordinator, tras PR #176): la causa sospechada principal (cache esttico del modulo LocalStorage) fue eliminada y la contaminacion cruzada CartStateTest/StorefrontCartStateTest desaparecio en 3 corridas completas. PERO la familia no muere del todo: quedan flakes de TIMING independentes (Orders_HardLoad_SessionRestoresLate 1/3 corridas con WaitUntil de 5s; DebouncedSearch de #158 recurrio 1 vez; OverlappingScan/InitializeAsync/UndoRemoveAsync no recurrieron). Recomendacion: mantener abierto hasta 5 corridas verdes consecutivas; si queda solo el subconjunto de timing, cerrar este item y trackear cada test de timing como bug propio con budget de espera mayor o seams deterministas.
