@@ -1,12 +1,14 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-debouncedsearch-bunit-test-is-flaky-under-load
 title: DebouncedSearch bUnit test is flaky under load
+assignee: Arggon
 parent: story-imported-issues
 labels: [tests]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T05:18:54.843Z"
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/bug-debouncedsearch-bunit-test-is-flaky-under-load.md
