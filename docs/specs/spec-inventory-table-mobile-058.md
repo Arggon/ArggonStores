@@ -85,10 +85,12 @@ Tapping the price value or the stock value of a product row SHALL open the corre
 ### Requirement: Stock is editable within the Edit Product modal
 The Edit Product modal SHALL include a Stock input pre-filled with the product's current stored quantity when opened in edit mode. Saving the modal SHALL update the product fields and persist a changed stock through the store inventory service while preserving the existing minimum stock. An unparseable stock value SHALL block the save without losing the modal state. The Stock input SHALL NOT render when creating a new product.
 
-> **Known gap (recorded per ADR-0001, rule 3):** `ProductFormModal` currently renders
-> no Stock input in edit mode — stock editing lives only in the standalone
-> Editar Stock modal above. The scenarios below are the agreed target behavior and
-> are not yet satisfied by the code.
+> **Implemented** (task-inventory-form-missing-stock-input-and-dead-modals):
+> `ProductFormModal` renders a Stock input in edit mode (when a store context is
+> available), pre-filled from the product's current stock and normalized per unit
+> type on save; a changed stock persists through `UpdateInventoryAsync` with the
+> existing minimum stock preserved. The standalone Editar Stock modal remains for
+> quick inline edits from the table.
 
 #### Scenario: Opening the edit modal for an existing product
 - **WHEN** a manager opens the Edit Product modal for a unit item whose stored stock is 85.000
@@ -101,11 +103,10 @@ The Edit Product modal SHALL include a Stock input pre-filled with the product's
 ### Requirement: Deletion lives in the Edit Product modal behind a confirmation
 The Edit Product modal SHALL expose a full-width red **Eliminar Producto** button above Cancel/Guardar when open in edit mode. Activating it SHALL first show a confirmation dialog stating that the product will be permanently removed from the inventory record, with **Eliminar** and **Cancelar** actions. The dialog SHALL NOT appear when creating a new product.
 
-> **Known gap (recorded per ADR-0001, rule 3):** `ProductFormModal` currently exposes
-> no **Eliminar Producto** button; `InventoryDeleteConfirmation` exists as an
-> extracted component (per `inventory-component-decomposition-056`) but its
-> `showDeleteConfirm` flag is never set from the inventory page, so the flow below
-> is unreachable in the UI today.
+> **Implemented** (task-inventory-form-missing-stock-input-and-dead-modals):
+> `ProductFormModal` exposes the full-width red **Eliminar Producto** button in
+> edit mode and raises `OnDelete`; the inventory page opens the existing
+> `InventoryDeleteConfirmation` dialog on that event.
 
 #### Scenario: Requesting deletion
 - **WHEN** a manager taps Eliminar Producto in the Edit Product modal
@@ -122,11 +123,11 @@ The Edit Product modal SHALL expose a full-width red **Eliminar Producto** butto
 ### Requirement: Description is edited in a dedicated sub-modal
 The Edit Product modal SHALL present Descripción as a compact clickable field (label and edit icon only). Activating it SHALL open a Descripción sub-modal with a large text area focused and, if the description is non-empty, its content selected. Guardar SHALL apply the trimmed text back to the form (an empty draft clears the description); Cancelar SHALL discard the draft without altering the form.
 
-> **Known gap (recorded per ADR-0001, rule 3):** `InventoryDescriptionModal` is
-> extracted and wired in `Inventory.razor`, but no markup activates it
-> (`OpenDescriptionModal` is never invoked), and `ProductFormModal` presents
-> Descripción as a plain textarea instead of a clickable field opening the
-> sub-modal. The flow below is the agreed target and is not yet satisfied.
+> **Implemented** (task-inventory-form-missing-stock-input-and-dead-modals):
+> `ProductFormModal` presents Descripción as a compact clickable field that opens
+> the `InventoryDescriptionModal` sub-modal in place; Guardar applies the trimmed
+> text to the form, Cancelar discards it. The sub-modal is no longer wired (dead)
+> at the page level.
 
 #### Scenario: Editing a long description
 - **WHEN** a manager activates the Descripción field in the Edit Product modal

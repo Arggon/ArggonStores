@@ -109,13 +109,8 @@
     EditingProduct="editingProductForModal"
     OnClose="CloseProductModal"
     OnSuccess="HandleProductSaved"
+    OnDelete="OpenDeleteConfirm"
     StoreId="@(AuthState.StoreId != null ? Guid.Parse(AuthState.StoreId) : null)" />
-
-<InventoryDescriptionModal
-    IsOpen="showDescriptionModal"
-    Description="descriptionDraft"
-    OnClose="CloseDescriptionModal"
-    OnDescriptionSaved="SaveDescription" />
 
 <InventoryDeleteConfirmation
     IsOpen="showDeleteConfirm"
