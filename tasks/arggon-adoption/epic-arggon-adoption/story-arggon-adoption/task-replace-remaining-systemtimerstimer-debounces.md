@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-replace-remaining-systemtimerstimer-debounces
 title: Replace remaining System.Timers.Timer debounces
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [blazor, refactor]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T04:58:16.533Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-replace-remaining-systemtimerstimer-debounces
 ---
 <!--
