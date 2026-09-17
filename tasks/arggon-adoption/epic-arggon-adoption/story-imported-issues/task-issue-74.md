@@ -48,3 +48,6 @@ Evidencia concreta de la ola W06 del refactor de specs (PR #94, task-refactor-sp
 
 ### handoff 2026-09-17 @Arggon — next: Coordinator code-review of draft PR #179 (base dev), then merge; word-boundary semantics change documented on the PR body
 - branch: feat/task-issue-74
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #179: tabla de 46 reglas ordenada por especificidad + CategoryEmoji con claves sin acentos; word-boundary con tolerancia de plural s - decision de diseno justificada (evita regresar Bananas/Croissants del catalogo sembrado); substrings fragiles que dejaron de matchear documentados (pan/Panela, papa/Papaya, res/Reserva, ajo/Ajonjoli...). Tabla entera pinneda por theories MemberData; spec 083 actualizada in-PR. 1181/1181.
