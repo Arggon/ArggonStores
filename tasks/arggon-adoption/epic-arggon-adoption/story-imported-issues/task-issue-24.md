@@ -25,3 +25,6 @@ Durante la validación del issue #296 se descubrió que los 8 scripts de OpenTel
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #24
+
+### 2026-09-17 @Arggon
+DECISION (producto, via coordinator): opcion (b) - REMOVER el tracing browser muerto (nadie sirve /v1/traces; OTel JS browser sigue experimental). La telemetria server-side via ServiceDefaults no se toca. Si en el futuro se quiere observabilidad de frontend, decidir junto con task-blazor-wasm-has-no-opentelemetry-observability-065 en un solo ADR cuando exista destino OTLP productivo.
