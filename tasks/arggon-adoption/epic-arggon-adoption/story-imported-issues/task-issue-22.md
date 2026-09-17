@@ -34,3 +34,6 @@ Relacionado: #299 (endurecimiento del splat de UI/Button).
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #22
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #173: per-primitive segun body - Button baseStyles + disabled:cursor-not-allowed como variante (gana la cascada sobre pointer), PagerNav y QuantityStepper con disabled variantes preservadas; cursor-pointer ya estaba en el CSS compilado (sin rebuild). 3 tests nuevos. 1051/1051. Hallazgo archivado: 27 componentes + 3 layouts con botones crudos sin affordance - follow-up de sweep.
