@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-16
 title: "issue #16: Sales history table needs mobile layout"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [phase-4, ui]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T09:04:14.907Z"
 issue: 16
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-16
 ---
