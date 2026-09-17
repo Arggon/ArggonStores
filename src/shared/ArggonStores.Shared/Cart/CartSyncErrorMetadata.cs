@@ -33,10 +33,14 @@ public static class CartSyncErrorMetadata
     public const string ProductId = "productId";
 
     /// <summary>
-    /// Server-known stock for the rejected line (number ≥ 0). Emitted by
-    /// <c>insufficient-stock</c>. Consumed client-side as the banner's available
-    /// quantity and the "adjust to available stock" recovery target; only values > 0
-    /// enable the recovery action (a reported 0 is honored as-is).
+    /// Adjust-to value for the rejected line (number ≥ 0): min(available stock, requested
+    /// quantity) (task-issue-32). Emitted by <c>insufficient-stock</c>. The rejection only
+    /// fires when the requested quantity exceeds available stock, so the reported value
+    /// always equals the quantity the line can be adjusted to — the server never publishes
+    /// a raw live-stock readout beyond what the caller's own request implies. Consumed
+    /// client-side as the banner's available quantity and the "adjust to available stock"
+    /// recovery target; only values > 0 enable the recovery action (a reported 0 is
+    /// honored as-is).
     /// </summary>
     public const string AvailableQuantity = "availableQuantity";
 

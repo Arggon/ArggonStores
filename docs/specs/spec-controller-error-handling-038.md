@@ -104,7 +104,9 @@ The API SHALL map insufficient-stock failures to `400 Bad Request` based on the 
 - **THEN** the response body SHALL carry a descriptive message identifying the product that lacks stock
 
 ### Requirement: Storefront cart stock rejections return structured ProblemDetails
-`POST /api/storefront/carts` SHALL map a rejection caused by insufficient stock to an RFC 9457 ProblemDetails response (`application/problem+json`) with status `400 Bad Request`, carrying machine-readable extensions: `code` set to a stable identifier (`insufficient-stock`), plus `productId`, `availableQuantity`, and `requestedQuantity` when known. The response SHALL NOT collapse the error to a plain string body.
+`POST /api/storefront/carts` SHALL map a rejection caused by insufficient stock to an RFC 9457 ProblemDetails response (`application/problem+json`) with status `400 Bad Request`, carrying machine-readable extensions: `code` set to a stable identifier (`insufficient-stock`), plus `productId`, `availableQuantity`, and `requestedQuantity` when known. The `availableQuantity` extension SHALL report the adjust-to value `min(available stock, requested quantity)` (task-issue-32) — the maximum quantity the rejected line can be set to — never a raw live-stock readout above what the caller's own request implies. The response SHALL NOT collapse the error to a plain string body.
+
+> **Security trade-off (task-issue-32, recorded):** the insufficient-stock rejection fires only when the requested quantity exceeds the available stock, so the reported adjust-to value always equals the quantity the line can be adjusted to; the client's recovery action needs exactly that value and nothing more. The `min(available, requested)` contract bounds every disclosure at the caller's own requested quantity — a stock-sufficient request is accepted and discloses nothing. A probe that deliberately over-asks still learns the adjust-to value for that probe (which equals the live stock on this path); that residual is accepted and bounded by the endpoint's `CartPolicy` rate limit and the per-line quantity cap (`MaxQuantityPerLine`), and the bucketed alternative ("≤5") was rejected as a UX loss for the adjust-to recovery action. `availableQuantity` is contractually the adjust-to value, not a live-stock readout; consumers MUST NOT treat it as one.
 
 #### Scenario: Insufficient stock rejection shape
 - **WHEN** a cart upsert is rejected because a requested quantity exceeds available stock
@@ -112,9 +114,13 @@ The API SHALL map insufficient-stock failures to `400 Bad Request` based on the 
 - **AND** the body contains extensions `code = "insufficient-stock"`, `productId`, `availableQuantity`, and `requestedQuantity`
 - **AND** the body `detail` carries the human-readable message
 
-#### Scenario: Available quantity is reported
+#### Scenario: Available quantity is the adjust-to value
 - **WHEN** the server rejects a cart line for insufficient stock and the available stock is known
-- **THEN** the `availableQuantity` extension reflects the server-known available quantity, not a client-provided value
+- **THEN** the `availableQuantity` extension reflects min(server-known available stock, requested quantity) — the adjust-to value, not a client-provided value and never a quantity above the requested one
+
+#### Scenario: Request within stock is accepted and discloses nothing
+- **WHEN** a cart upsert requests a quantity that the available stock covers (including exactly equal to it)
+- **THEN** the upsert is accepted and no insufficient-stock rejection (and therefore no `availableQuantity` disclosure) exists
 
 #### Scenario: Error code propagates end to end
 - **WHEN** the cart service rejects an operation with a coded error result
@@ -131,6 +137,6 @@ The API SHALL map insufficient-stock failures to `400 Bad Request` based on the 
 - [ ] Request DTOs validated automatically — post payloads missing required fields; assert automatic 400 model validation errors
 - [ ] Exceptions logged on error responses — assert Warning logs on 4xx catch paths and the global handler's Error log + sanitized 500 body
 - [ ] Insufficient stock returns 400 via typed domain validation error — exercise sale create/void/card-payment against over-demand; assert typed-catch 400 independent of message text
-- [ ] Storefront cart stock rejections return structured ProblemDetails — upsert a cart exceeding stock; assert `code`/`productId`/`availableQuantity`/`requestedQuantity` extensions and the legacy string body for non-coded errors
+- [ ] Storefront cart stock rejections return structured ProblemDetails — upsert a cart exceeding stock; assert `code`/`productId`/`availableQuantity` (the adjust-to value min(available, requested))/`requestedQuantity` extensions, acceptance for requests within or exactly at stock, and the legacy string body for non-coded errors
 
 *Migrated from `openspec/specs/controller-error-handling/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16); retired OpenSpec tree archived under `backup/2026-09-16/openspec/`.*

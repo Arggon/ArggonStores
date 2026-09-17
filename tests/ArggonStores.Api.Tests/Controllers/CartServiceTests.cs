@@ -499,8 +499,84 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
         Assert.Equal("Insufficient stock for Whole Milk 1L.", root.GetProperty("detail").GetString());
         Assert.Equal("insufficient-stock", root.GetProperty("code").GetString());
         Assert.Equal(ProductMilkId, root.GetProperty("productId").GetGuid());
+        // task-issue-32: availableQuantity is the adjust-to value min(available, requested);
+        // the rejection fires only when available < requested, so here min(5, 6) = 5.
         Assert.Equal(5m, root.GetProperty("availableQuantity").GetDecimal());
         Assert.Equal(6m, root.GetProperty("requestedQuantity").GetDecimal());
+    }
+
+    [Fact]
+    public async Task UpsertCart_InsufficientStock_ReportsAdjustToQuantityAsMinOfAvailableAndRequested()
+    {
+        // task-issue-32: the anonymous endpoint reports the ADJUST-TO value
+        // min(available, requested) — never a raw live-stock readout above what the
+        // caller's own request implies. Milk stocks 5; probing with 8 must report
+        // 5 (min(5, 8)) as the quantity the line can be adjusted to.
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = 8m }]
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var body = await response.Content.ReadAsStringAsync();
+        using var problem = JsonDocument.Parse(body);
+        var root = problem.RootElement;
+
+        Assert.Equal("insufficient-stock", root.GetProperty("code").GetString());
+        Assert.Equal(5m, root.GetProperty("availableQuantity").GetDecimal());
+        Assert.Equal(8m, root.GetProperty("requestedQuantity").GetDecimal());
+        Assert.True(root.GetProperty("availableQuantity").GetDecimal() <= root.GetProperty("requestedQuantity").GetDecimal());
+    }
+
+    [Fact]
+    public async Task UpsertCart_WeightProduct_InsufficientStock_ReportsAdjustToQuantity()
+    {
+        // task-issue-32: the min applies to weight products the same way — requested
+        // 2.5 kg against 1.3 kg in stock adjusts to 1.3.
+        await new TestDataBuilder()
+            .WithStoreProduct(StoreId, ProductBananasId)
+            .WithInventory(StoreId, ProductBananasId, 1.3m, 10)
+            .WithPrice(StoreId, ProductBananasId, 10m)
+            .SaveAsync(_fixture.ConnectionString);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductBananasId, Quantity = 2.5m }]
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var body = await response.Content.ReadAsStringAsync();
+        using var problem = JsonDocument.Parse(body);
+        var root = problem.RootElement;
+
+        Assert.Equal("insufficient-stock", root.GetProperty("code").GetString());
+        Assert.Equal(ProductBananasId, root.GetProperty("productId").GetGuid());
+        Assert.Equal(1.3m, root.GetProperty("availableQuantity").GetDecimal());
+        Assert.Equal(2.5m, root.GetProperty("requestedQuantity").GetDecimal());
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(5)]
+    public async Task UpsertCart_QuantityWithinOrAtStock_IsAccepted(decimal quantity)
+    {
+        // task-issue-32: when stock covers the request (or exactly meets it — the
+        // rejection condition is strict <) the upsert is accepted and no
+        // availableQuantity disclosure exists at all. Milk stocks 5.
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = quantity }]
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
     }
 
     [Fact]
