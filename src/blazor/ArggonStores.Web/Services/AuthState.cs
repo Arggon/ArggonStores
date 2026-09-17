@@ -70,7 +70,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                 {
                     if (!IsAuthenticated && !string.IsNullOrEmpty(RefreshToken))
                     {
-                        OnRefreshNeeded?.Invoke();
+                        NotifyRefreshNeeded();
                     }
                 }
             };
@@ -187,7 +187,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         _refreshTimer?.Dispose();
         _refreshTimer = new Timer(async _ =>
         {
-            OnRefreshNeeded?.Invoke();
+            NotifyRefreshNeeded();
         }, null, delay, Timeout.InfiniteTimeSpan);
     }
 
@@ -284,4 +284,9 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     // Error isolation (spec state-container-error-isolation-105): a throwing
     // subscriber must not break co-subscribers or propagate to the mutator.
     private void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, _logger, nameof(AuthState));
+
+    // Same isolation for the silent-refresh hooks (broadcast "logged-in" relay and the
+    // refresh timer): a throwing OnRefreshNeeded handler must not break co-subscribers
+    // or crash the timer/broadcast callback.
+    private void NotifyRefreshNeeded() => GuardedOnChange.Invoke(OnRefreshNeeded, _logger, nameof(AuthState));
 }

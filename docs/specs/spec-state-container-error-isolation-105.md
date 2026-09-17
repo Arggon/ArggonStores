@@ -9,11 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-State containers fan `OnChange` notifications out to an unknown number of subscriber components; without isolation, one subscriber that throws during a notification breaks the state mutation that triggered it and every later subscriber. This capability guarantees per-subscriber error isolation in the state containers so a faulty UI component cannot corrupt cart mutations. Scope: containers derived from `CartStateBase` (`PosCartState`, `StorefrontCartState`), which centralize the notification path. Component-side subscription lifecycle is owned by `blazor-component-disposal-013`.
+State containers fan `OnChange` notifications out to an unknown number of subscriber components; without isolation, one subscriber that throws during a notification breaks the state mutation that triggered it and every later subscriber. This capability guarantees per-subscriber error isolation in the state containers so a faulty UI component cannot corrupt cart mutations. Scope: containers derived from `CartStateBase` (`PosCartState`, `StorefrontCartState`), which centralize the notification path, plus the other state containers (`AuthState`, `CustomerSessionState`, `ToastService`) that notify through the same shared `GuardedOnChange` helper. Component-side subscription lifecycle is owned by `blazor-component-disposal-013`.
 
 ## Synopsis
 
-When a `CartStateBase`-derived container fires `OnChange`, the invocation SHALL be wrapped so an exception thrown by any subscriber is caught, logged at Debug level, and not propagated to the code that mutated the state; the container SHALL remain operational and later notifications SHALL still be delivered. A second subscriber throwing SHALL NOT prevent other subscribers earlier in the invocation list from having been notified. See the known-gap note below for containers that do not yet isolate.
+When a state container fires `OnChange`, each subscriber SHALL be invoked in isolation: an exception thrown by any subscriber SHALL be caught, logged at Debug level, and not propagated to the code that mutated the state; the container SHALL remain operational and subscribers later in the invocation list SHALL still be notified. Subsequent notifications SHALL still be delivered.
 
 ## Acceptance criteria
 
@@ -25,18 +25,17 @@ When a state container fires its `OnChange` event, the invocation SHALL be wrapp
 - **WHEN** the event invocation completes
 - **THEN** the exception is NOT propagated to the caller of `NotifyStateChanged()` and the state container remains in a valid operational state
 
+#### Scenario: Subscribers after the faulty one are still notified
+- **GIVEN** a state container whose `OnChange` invocation list holds an early subscriber that throws followed by another subscriber
+- **WHEN** the state container notifies the event (e.g. a cart mutation, or `AuthState` raising `OnChange`/`OnRefreshNeeded`)
+- **THEN** the subscriber after the faulty one HAS been notified
+
 ### Requirement: Exception is logged for diagnostics
 When a subscriber's handler throws an exception during `OnChange` invocation, the state container SHALL log the exception through the application `ILogger` infrastructure at Debug level without disrupting the application flow.
 
 #### Scenario: Exception is written to debug output
 - **WHEN** a subscriber's handler throws during `OnChange` invocation of a `CartStateBase`-derived container
 - **THEN** the exception is logged via the container's injected `ILogger` at Debug level with a message identifying the event ("Cart state OnChange subscriber threw") and the exception details
-
-> **Known gap (recorded per ADR-0001, rule 3):** only the `CartStateBase`-derived
-> cart containers isolate `OnChange` today. `AuthState`, `CustomerSessionState`,
-> and `ToastService` invoke `OnChange?.Invoke()` directly, so a throwing
-> subscriber propagates the exception into the caller there. Candidate follow-up:
-> extract the guarded-notification helper and apply it to those containers.
 
 ### Verification checklist
 

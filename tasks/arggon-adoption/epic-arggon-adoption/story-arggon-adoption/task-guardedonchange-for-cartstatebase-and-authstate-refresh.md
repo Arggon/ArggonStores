@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-guardedonchange-for-cartstatebase-and-authstate-refresh
 title: GuardedOnChange for CartStateBase and AuthState refresh
+assignee: Arggon
+branch: feat/task-guardedonchange-for-cartstatebase-and-authstate-refresh
 parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T20:31:00.565Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-guardedonchange-for-cartstatebase-and-authstate-refresh
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-guardedonchange-for-cartstatebase-and-authstate-refresh.md
@@ -19,11 +23,15 @@ updated: "2026-09-16"
 
 ## Context
 
-<!-- Why this task exists. -->
+PR #102 review follow-up: `GuardedOnChange` isolates subscribers one by one (GetInvocationList + per-handler try/catch), but `CartStateBase.NotifyStateChanged` still wrapped the whole `OnChange?.Invoke()` in a single try/catch, so a throwing EARLY subscriber still blocked later ones; `AuthState.OnRefreshNeeded` (silent-refresh hooks: broadcast "logged-in" relay + refresh timer) remained unguarded.
 
 ## Acceptance
 
-- [ ] 
+- [x] `CartStateBase.NotifyStateChanged` delegates to `GuardedOnChange.Invoke(OnChange, Logger, "Cart state")` — per-subscriber isolation; a throwing early subscriber no longer blocks later ones; the spec-105-pinned "Cart state OnChange subscriber threw" log message is preserved
+- [x] `AuthState.OnRefreshNeeded` fires through `GuardedOnChange` (source "AuthState") at both sites: the broadcast `logged-in` relay in `InitializeAsync` and the `ScheduleRefresh` timer callback
+- [x] Tests: `PosCartState_ThrowingEarlySubscriber_DoesNotPreventLaterSubscribersOrBreakMutation`, `PosCartState_ThrowingSubscriber_LogsAtDebugLevel`, `AuthState_OnRefreshNeeded_ThrowingHandler_DoesNotPreventCoSubscribersOrBreakInvoker` added to `OnChangeSubscriberIsolationTest`; existing isolation tests unchanged and green
+- [x] `spec-state-container-error-isolation-105` updated in the same PR: known-gap note closed (all listed containers now guarded), synopsis pins per-subscriber semantics with a new "Subscribers after the faulty one are still notified" scenario; `arggon spec validate` clean
+- [x] Verify: `dotnet build ArggonStores.slnx` → 0 errors; `dotnet test tests/ArggonStores.Web.Tests` → 1291 passed, only the known `DebouncedSearch_RapidKeystrokes_*` debounce flakes failed and pass on isolated rerun; `OnChangeSubscriberIsolationTest` filter → 9/9 green
 
 ## Notes
 
