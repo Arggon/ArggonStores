@@ -50,3 +50,6 @@ Decision on classification: **every cache write in the codebase runs either (a) 
 
 - Verification: `dotnet build` (root `ArggonStores.slnx`, 0 errors) and `dotnet test tests/ArggonStores.Api.Tests` all green (Testcontainers PostgreSQL).
 - Semantics kept explicit per site: failed read-through fill → entry stays unwritten (reads keep hitting DB); failed invalidation/removal → clients may serve stale data until entry TTL (60 s catalog keys / 30 s price keys / 1 h version keys) or next successful write.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #206: auditoria completa - todo sitio de escritura corre post-commit (no hay maintenance pre-mutacion), todas tolerantes ahora: read-through fills (GetAll/Catalog/GetPrice(s)) que antes dejaban escapar fallo de cache en una lectura sana, InvalidateProductCache 2x Remove, InvalidatePriceCache (bump 1h + Remove 30s); helpers TrySetAsync/TryRemoveAsync espejando BumpAsync (3 intentos, Error con TTL en el mensaje). WriteFailingDistributedCache + CapturingLogger compartidos. 1057/1057. Follow-up archivado: InvalidateAllPriceCachesAsync es no-op muerto en la interface.
