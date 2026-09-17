@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #135 (task-issue-71). El admin stores list bindea /api/stores (que devuelve List<StoreSummaryDto>) a List<StoreDto> en StoreCrudService — funciona por tolerancia de forma JSON pero es un type mismatch. Alinear tipos (endpoint dedicado de summary o usar el DTO correcto) + test.
