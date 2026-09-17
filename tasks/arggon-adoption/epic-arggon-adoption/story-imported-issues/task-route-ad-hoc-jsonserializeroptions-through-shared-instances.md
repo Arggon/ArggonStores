@@ -23,10 +23,23 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-route-ad-hoc-jsonseria
 
 ## Context
 
-<!-- Why this task exists. -->
+PR #151 introduced `Web/Serialization/ClientJsonSerializerOptions.cs` as the single
+source of truth for the Blazor client's wire JSON options; two ad-hoc
+`JsonSerializerOptions` spots remained outside it.
 
 ## Acceptance
 
-- [ ] 
+- [x] `Web/Models/Common.cs` (`ApiException` ProblemDetails deserialization) uses `ClientJsonSerializerOptions.Default` — the lowercase `type`/`title`/`detail` detection gate already restricts reachable bodies to camelCase, so the shared camelCase policy binds identically (the old ad-hoc `PropertyNameCaseInsensitive` was unreachable tolerance).
+- [x] `Services/AuthState.cs` boot-time `/api/auth/refresh` deserialization uses `ClientJsonSerializerOptions.Default` — the API's camelCase `RefreshResponse` payload binds identically (verified `AddJsonOptions` in the API's `Program.cs` is camelCase for properties and dictionary keys).
+- [x] Contract tests pin both migrated sites: `ProblemDetailsClientContractTests`, `AuthRefreshResponseClientContractTests` (alongside the existing `PaymentPreferenceResponseClientContractTests`, which stay green).
+- [x] `dotnet build` (root `ArggonStores.slnx`) — 0 errors.
+- [x] `dotnet test tests/ArggonStores.Web.Tests` — all green.
 
 ## Notes
+
+- Shared instance left unchanged (no new config surface): no per-site difference was
+  justified — both sites deserialize the same camelCase API payloads the shared
+  instance already targets.
+- Out of scope (reported to coordinator): `PosCartState.cs` and `OrderTokenStorage.cs`
+  still build ad-hoc options, but they round-trip app-persisted localStorage JSON, not
+  API wire payloads — different semantics, candidates for a separate item.

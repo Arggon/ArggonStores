@@ -4,7 +4,7 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using System.Net.Http.Json;
-using System.Text.Json;
+using ArggonStores.Web.Serialization;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
@@ -88,7 +88,10 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                     var response = await _httpClient.SendAsync(request);
                     if (response.IsSuccessStatusCode)
                     {
-                        var refreshResponse = await response.Content.ReadFromJsonAsync<RefreshResponse>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        // Shared client options (camelCase naming policy) bind the API's
+                        // camelCase refresh payload identically to the former ad-hoc
+                        // case-insensitive-only options; see Serialization/ClientJsonSerializerOptions.cs.
+                        var refreshResponse = await response.Content.ReadFromJsonAsync<RefreshResponse>(ClientJsonSerializerOptions.Default);
                         if (refreshResponse != null)
                         {
                             _tokenManager.UpdateTokens(refreshResponse.AccessToken, refreshResponse.RefreshToken);
