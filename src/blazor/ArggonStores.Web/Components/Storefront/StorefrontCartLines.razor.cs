@@ -1,0 +1,64 @@
+using Microsoft.AspNetCore.Components;
+using ArggonStores.Web.Services;
+
+namespace ArggonStores.Web.Components.Storefront;
+
+/// <summary>
+/// Storefront cart lines list (issue #43 extraction): the per-line rendering of
+/// the cart aside — emoji + name, quantity stepper (issue #263), per-line
+/// total, remove control, and the per-line sync-error banners with their
+/// "Ajustar" / "Eliminar artículo" actions (task 3.1). Purely presentational:
+/// the parent aside owns the cart-state subscription and hands the current
+/// lines/errors down as explicit parameters (design D1, no CascadingValue);
+/// child → parent is <see cref="EventCallback"/> only.
+/// </summary>
+public partial class StorefrontCartLines : ComponentBase
+{
+    /// <summary>Cart lines in display order.</summary>
+    [Parameter]
+    public IReadOnlyList<Shared.Cart.CartItem> Lines { get; set; } = [];
+
+    /// <summary>Per-line sync errors keyed by product id; a present entry renders the line's error banner.</summary>
+    [Parameter]
+    public IReadOnlyDictionary<Guid, CartLineError> LineErrors { get; set; } = new Dictionary<Guid, CartLineError>();
+
+    /// <summary>Store-configured currency symbol; FormatMoney falls back to "$".</summary>
+    [Parameter]
+    public string? CurrencySymbol { get; set; }
+
+    /// <summary>
+    /// Resolves a cart line's category name for its emoji. The catalog lives on
+    /// the page, so the parent forwards the lookup; null falls back to
+    /// name-only matching in ProductEmoji.
+    /// </summary>
+    [Parameter]
+    public Func<Shared.Cart.CartItem, string?>? CategoryLookup { get; set; }
+
+    /// <summary>
+    /// Raised when a line's QuantityStepper changes; the parent applies it to
+    /// the cart state, which removes the line when the quantity reaches zero.
+    /// </summary>
+    [Parameter]
+    public EventCallback<(Guid ProductId, decimal Quantity)> OnQuantityChanged { get; set; }
+
+    /// <summary>Raised when the shopper removes a line (main control or the error banner's "Eliminar artículo").</summary>
+    [Parameter]
+    public EventCallback<Shared.Cart.CartItem> OnRemoveLine { get; set; }
+
+    /// <summary>Raised when a line error's "Ajustar a cantidad disponible" is clicked.</summary>
+    [Parameter]
+    public EventCallback<Guid> OnAdjustLineError { get; set; }
+
+    // Cap = the line's captured stock. Zero/unknown stock (e.g. server-restored lines
+    // before this field is carried end-to-end) does not cap — overselling stays gated
+    // server-side (see StorefrontCartState.UpdateQuantity).
+    private static decimal GetCartLineMax(Shared.Cart.CartItem item) => item.Stock > 0 ? item.Stock : decimal.MaxValue;
+
+    // The adjust action only makes sense when a quantity is known: either the server
+    // reported one, or the insufficient-stock fallback resolved to the line's locally
+    // captured stock (non-zero). Without a known quantity the action would no-op.
+    private static bool CanAdjustLineError(CartLineError error)
+        => error.ServerQuantity is not null;
+
+    private string? GetCartLineCategory(Shared.Cart.CartItem item) => CategoryLookup?.Invoke(item);
+}

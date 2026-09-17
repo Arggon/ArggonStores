@@ -19,6 +19,17 @@ Follow-up from the #287 code review (SRP/escalabilidad).
 
 **Proposal:** antes de la próxima feature sobre el carrito, extraer `StorefrontCartLines` (render de líneas con errores y controles de cantidad) y un announcer pequeño para la live region, dejando el aside como contenedor de layout.
 
+## Acceptance
+
+- [x] `StorefrontCartLines` extracted: renders the lines (emoji + name, QuantityStepper, per-line total, remove control) plus per-line sync-error banners with "Ajustar"/"Eliminar artículo"; explicit parameters (Lines, LineErrors, CurrencySymbol, CategoryLookup) and EventCallback-only child→parent (OnQuantityChanged, OnRemoveLine, OnAdjustLineError).
+- [x] Live-region announcer extracted as `StorefrontCartLiveRegion` (sr-only `aria-live` div, `role="status"` + `role="alert"` spans, stable `cart-live-region` testid); the aside keeps the diff logic (CartLiveRegionAnnouncer) and fills the parameters.
+- [x] `StorefrontCartAside` is the layout container: header/badge, sync indicator, customer blocks, cart-level error, undo bar, totals/tax breakdown, checkout trigger; the cart-state subscription stays on the aside.
+- [x] Rendered markup parity verified with a bUnit dump (empty cart + 2-line cart with mixed tax rates): content-identical (all testids/attributes preserved); only inter-element indentation and bUnit render-tree handler ids differ.
+- [x] Existing tests pass UNCHANGED (StorefrontCartAsideTaxBreakdownTest, StorefrontCartAsideRetryTest, StorefrontCartAsideUndoTimerTest, StorefrontCartUndoTest, StorefrontCartLineRemoveTest, StorefrontCartSyncErrorTest, StorefrontPageTest, ...).
+- [x] `dotnet build` green at root; `dotnet test tests/ArggonStores.Web.Tests` all green.
+
+---
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #43

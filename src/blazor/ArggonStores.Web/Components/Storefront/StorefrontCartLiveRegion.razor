@@ -1,0 +1,10 @@
+@* Storefront cart live region (task 3.2): pre-created on the first render with a
+   stable key outside the line collection so assistive tech always finds it.
+   Two parallel spans: polite status for routine cart updates, assertive alert
+   for line sync errors. Purely presentational (issue #43 extraction): message
+   diffing lives in CartLiveRegionAnnouncer and the owning aside fills the
+   parameters from state transitions before re-rendering. *@
+<div data-testid="cart-live-region" aria-live="polite" class="sr-only">
+    <span role="status">@StatusMessage</span>
+    <span role="alert">@AlertMessage</span>
+</div>
