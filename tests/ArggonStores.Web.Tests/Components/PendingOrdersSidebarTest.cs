@@ -114,4 +114,107 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.DoesNotContain("text-white/30", cut.Markup);
         Assert.DoesNotContain("text-white/40", cut.Markup);
     }
+
+    // task-pos-surface-silent-failures-to-cashier: a failed status update used
+    // to be log-only — the cashier saw nothing. It must render a visible error
+    // banner in the sidebar while the list stays unchanged.
+    [Fact]
+    public async Task ExecuteAction_Failure_ShowsErrorBanner()
+    {
+        var orderService = new Mock<IOrderService>();
+        orderService
+            .Setup(s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new System.Net.Http.HttpRequestException("network down"));
+        Services.AddSingleton(orderService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
+
+        ClickButton(cut, "Entregar");           // opens the confirm prompt
+        ClickButton(cut, "Sí");                 // executes the failing update
+
+        cut.WaitForAssertion(() => Assert.Contains("No se pudo actualizar el pedido — reintente", cut.Markup));
+        Assert.Contains("Cliente Sidebar", cut.Markup); // list unchanged
+        var banner = cut.Find("#pos-sidebar-action-error");
+        Assert.Contains("alert", banner.GetAttribute("role"));
+    }
+
+    // task-pos-surface-silent-failures-to-cashier: a receipt fetch failure used
+    // to be log-only — the cashier clicked "Recibo" and nothing happened.
+    [Fact]
+    public async Task PrintReceipt_FetchFailure_ShowsErrorBanner()
+    {
+        var saleService = new Mock<ISaleService>();
+        saleService
+            .Setup(s => s.GetSaleByExternalIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new System.Net.Http.HttpRequestException("network down"));
+        Services.AddSingleton(saleService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
+
+        ClickButton(cut, "Recibo");
+
+        cut.WaitForAssertion(() => Assert.Contains("No se pudo cargar el recibo del pedido", cut.Markup));
+    }
+
+    // task-pos-surface-silent-failures-to-cashier: a paid order without a
+    // matching sale used to be a silent no-op on "Recibo".
+    [Fact]
+    public async Task PrintReceipt_MissingSale_ShowsErrorBanner()
+    {
+        var saleService = new Mock<ISaleService>();
+        saleService
+            .Setup(s => s.GetSaleByExternalIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<SaleResponse>(null, false, false, null, false));
+        Services.AddSingleton(saleService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
+
+        ClickButton(cut, "Recibo");
+
+        cut.WaitForAssertion(() => Assert.Contains("No se encontró el recibo del pedido", cut.Markup));
+    }
+
+    // Happy path unchanged: receipt modal still opens on success.
+    [Fact]
+    public async Task PrintReceipt_Success_OpensReceiptModal_NoBanner()
+    {
+        // Receipt.razor self-injects these (repo pattern); loose mocks suffice.
+        Services.AddSingleton(new Mock<IReceiptPrintService>().Object);
+        Services.AddSingleton(new Mock<IStoreCrudService>().Object);
+        Services.AddSingleton(new Mock<IApiClient>().Object);
+        var shortcuts = new Mock<IKeyboardShortcutService>();
+        shortcuts
+            .Setup(s => s.RegisterAsync(
+                It.IsAny<KeyBinding>(),
+                It.IsAny<Func<KeyboardEventArgs, Task>>(),
+                It.IsAny<int>(),
+                It.IsAny<Func<bool>>()))
+            .ReturnsAsync(Mock.Of<IAsyncDisposable>());
+        Services.AddSingleton(shortcuts.Object);
+
+        var saleService = new Mock<ISaleService>();
+        saleService
+            .Setup(s => s.GetSaleByExternalIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<SaleResponse>(new SaleResponse(), false, false, null, false));
+        Services.AddSingleton(saleService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
+
+        ClickButton(cut, "Recibo");
+
+        cut.WaitForAssertion(() => Assert.Contains("Recibo", cut.Markup));
+        Assert.DoesNotContain("No se pudo cargar el recibo", cut.Markup);
+        Assert.DoesNotContain("No se encontró el recibo", cut.Markup);
+    }
+
+    private static void ClickButton(IRenderedComponent<PendingOrdersSidebar> cut, string text)
+    {
+        var button = cut.FindAll("button")
+            .Single(b => b.TextContent.Trim() == text);
+        button.Click();
+    }
 }

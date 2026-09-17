@@ -66,7 +66,7 @@ The system SHALL detect physical barcode scanners by buffering rapid keystrokes 
 
 #### Scenario: Overlapping scans during processing are rejected, not queued
 - **WHEN** a new scan event fires on the POS page while a previous scan's product lookup is still in progress (`_isProcessingScan` is set)
-- **THEN** the page SHALL discard the new scan event without feedback, so that each accepted scan resolves exactly one cart mutation
+- **THEN** the page SHALL discard the new scan event without queuing it (each accepted scan resolves exactly one cart mutation) and SHALL surface a neutral, non-error status notice ("Escaneo omitido: se está procesando el escaneo anterior") so the cashier knows the read produced no cart change (task-pos-surface-silent-failures-to-cashier)
 
 #### Scenario: Product lookup fails
 - **WHEN** the product-by-barcode request throws (network/API failure)

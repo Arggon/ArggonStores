@@ -114,7 +114,7 @@ The pending orders sidebar SHALL subscribe to data from the service and MUST NOT
 
 #### Scenario: Order status update fails
 - **WHEN** a cashier action to update an order status (pay, fulfill, cancel) fails
-- **THEN** the failure is logged through the application logger and the sidebar list is left unchanged
+- **THEN** the failure is logged through the application logger, the sidebar list is left unchanged, and a visible error banner ("No se pudo actualizar el pedido — reintente") is shown in the sidebar (task-pos-surface-silent-failures-to-cashier)
 
 ### Requirement: POS layout guards the sidebar
 
