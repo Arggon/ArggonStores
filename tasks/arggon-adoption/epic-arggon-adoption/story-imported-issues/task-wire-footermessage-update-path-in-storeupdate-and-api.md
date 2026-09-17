@@ -39,3 +39,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-wire-footermessage-upd
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #135 (task-issue-71). Store.Update(...) y UpdateStoreDto no manejan FooterMessage: UpdateAsync acepta request.FooterMessage pero lo ignora silenciosamente, y no existe camino de dominio para setearlo post-construcción (solo writes directos/seed). Es decir: el footer message no es configurable vía API hoy. Wire: incluir en Update, propagar en DTO/service, test.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #144: Store.Update con parámetro opcional (null = sin cambio, semántica patch), validación 500 chars consistente con HasMaxLength, propagación en UpdateAsync; 8 tests (dominio/servicio/integración con persistencia real). Hallazgo archivado: no existe formulario admin de edición del Store (StoreCrudService.UpdateStoreAsync sin callers) — follow-up para cerrar el loop end-to-end.
