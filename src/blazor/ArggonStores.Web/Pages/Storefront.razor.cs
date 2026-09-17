@@ -836,7 +836,7 @@ public partial class Storefront : IDisposable
         // A cross-store mismatch would surface as a scoped 404, which the sync already
         // treats as a confirmed delete and releases the identity.
         await CartState.ClearCart();
-        NavigationManager.NavigateTo(AppRoutes.MarketplaceStoreDetail(Subdomain), forceLoad: false);
+        NavigationManager.NavigateTo(AppRoutes.MarketplaceStore(Subdomain), forceLoad: false);
     }
 
     public void Dispose()

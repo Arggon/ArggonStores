@@ -108,7 +108,7 @@
         try
         {
             var response = await StoreService.RegisterStoreAsync(request);
-            Navigation.NavigateTo(AppRoutes.MarketplaceStoreDetail(request.Subdomain));
+            Navigation.NavigateTo(AppRoutes.MarketplaceStore(request.Subdomain));
         }
         catch (Exception ex)
         {
