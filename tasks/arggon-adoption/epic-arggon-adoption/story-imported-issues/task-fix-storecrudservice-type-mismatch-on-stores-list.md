@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-fix-storecrudservice-type-mismatch-on-stores-list
 title: Fix StoreCrudService type mismatch on stores list
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, refactor]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T21:16:57.394Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-fix-storecrudservice-type-mismatch-on-stores-list
 ---
 <!--
