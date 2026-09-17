@@ -25,6 +25,14 @@ Follow-up de #278 (code review de calidad). `PendingOrdersSidebar.razor:54` usa 
 ### Verificación
 - bUnit + smoke manual del sidebar POS.
 
+### Acceptance
+- [x] `PendingOrdersSidebar.razor` badge label (ex ternario lossy) usa `OrderStatusDisplay.GetPaymentStatusLabel` — Authorized/Failed/Refunded/Cancelled ya no caen en "Pagado".
+- [x] Detalle modal (ex render crudo de `PaymentStatus`) usa `GetPaymentStatusLabel` + nuevo `GetPaymentStatusBadgeClass`.
+- [x] `GetStatusBadgeClass` eliminado del code-behind del sidebar; badge classes centralizadas en el helper.
+- [x] Dropdown de filtro de `Orders.razor` alineado a labels canónicas del helper (values siguen como enum crudo).
+- [x] Tests: teoría por estado en `PendingOrdersSidebarTest` (6 estados → label canónica) + teoría de badge class en `OrderStatusDisplayTest`; suite Web.Tests completa en verde.
+- [x] `dotnet build` raíz sin errores; `arggon validate` verde antes del commit.
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #60

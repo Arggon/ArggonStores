@@ -211,6 +211,34 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.DoesNotContain("No se encontró el recibo", cut.Markup);
     }
 
+    // task-issue-60: the old binary ternary labeled Authorized/Failed/Refunded/
+    // Cancelled all as "Pagado" (lossy); every status must render through
+    // OrderStatusDisplay.GetPaymentStatusLabel.
+    [Theory]
+    [InlineData("Pending", "Pendiente")]
+    [InlineData("Authorized", "Autorizado")]
+    [InlineData("Paid", "Pagado")]
+    [InlineData("Failed", "Fallido")]
+    [InlineData("Refunded", "Reembolsado")]
+    [InlineData("Cancelled", "Anulado")]
+    public void OrderRow_RendersCanonicalStatusLabel_ForEveryPaymentStatus(string status, string expectedLabel)
+    {
+        _poller.Setup(p => p.GetPending()).Returns(new List<EcommerceOrderDto>
+        {
+            new()
+            {
+                CustomerName = "Cliente Sidebar",
+                PaymentStatus = status,
+                Total = 150m,
+                CreatedAt = OrderCreatedAtUtc,
+            },
+        });
+
+        var cut = Render<PendingOrdersSidebar>();
+
+        cut.WaitForAssertion(() => Assert.Contains(expectedLabel, cut.Markup));
+    }
+
     private static void ClickButton(IRenderedComponent<PendingOrdersSidebar> cut, string text)
     {
         var button = cut.FindAll("button")
