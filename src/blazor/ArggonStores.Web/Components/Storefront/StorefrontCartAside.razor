@@ -205,7 +205,7 @@
         }
         else
         {
-            <button type="button" @onclick="HandleCheckout" disabled="@(CartState.Items.Count == 0)" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-4 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+            <button type="button" @onclick="HandleCheckout" disabled="@(CartState.Items.Count == 0)" data-testid="checkout-open" class="flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-4 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0 disabled:hover:shadow-none" style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
                 Finalizar Compra
                 <span class="material-symbols-outlined">arrow_forward</span>
             </button>

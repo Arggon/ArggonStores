@@ -130,7 +130,7 @@ The application SHALL expose stable `data-testid` attributes on the login form a
 #### Scenario: Storefront has stable selectors
 
 - **WHEN** an E2E test browses the storefront
-- **THEN** it locates the search input, product cards, and add-to-cart controls by stable `data-testid` attributes
+- **THEN** it locates the search input, product cards, add-to-cart controls, and the cart drawer's checkout trigger (`checkout-open`) by stable `data-testid` attributes
 
 ### Requirement: Deterministic seed data
 
