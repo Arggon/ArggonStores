@@ -38,3 +38,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-17 @Arggon
 Implementado en PR #133 (draft, base dev). Hallazgo clave: CreateStore.razor NO pasaba Loading=is_loading al <Button> (el guard OnClick restaurado en #299 nunca se activaba; doble-submit posible). Se añadió el wiring y el test Submit_DisabledWhileLoading_ThroughButtonOnClickGuard falla sin él (verificado revertiendo). Patrón registrado en doc-comments de ambos tests: ButtonTest.cs cubre el mecanismo del guard; MarketplaceHomepageTest/MarketplaceCreateStoreTest cubren el wiring de las páginas. Suite Web.Tests 934/934 verde.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #133 — con fix de página incluido: CreateStore NO pasaba Loading al <Button>, así que el guard anti-doble-submit de #299 nunca estaba activo (doble submit posible durante RegisterStoreAsync en vuelo); una línea + test que falla sin el fix. 6 tests nuevos (render, navegación Explorar Tiendas con/sin search, guard, submit happy). Patrón registrado: ButtonTest cubre el mecanismo, estos cubren el wiring de las páginas. 934/934.
