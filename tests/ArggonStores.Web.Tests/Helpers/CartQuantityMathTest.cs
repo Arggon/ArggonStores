@@ -153,4 +153,89 @@ public class CartQuantityMathTest
         var item = Line(unitType: CartItem.UnitTypeUnit, quantity: 3m, weight: 5m);
         Assert.Equal(3m, CartQuantityMath.SaleQuantity(item));
     }
+
+    // Crafted-localStorage defense (bug-issue-48): negative or pathological per-line
+    // values must not yield negative reserved amounts nor throw OverflowException.
+    [Fact]
+    public void ReservedQuantityFor_NegativeQuantities_FloorsAtZero()
+    {
+        var id = Guid.NewGuid();
+        var items = new[]
+        {
+            Line(productId: id, quantity: -5m),
+            Line(productId: id, quantity: -2m),
+        };
+        Assert.Equal(0m, CartQuantityMath.ReservedQuantityFor(items, id, CartItem.UnitTypeUnit));
+    }
+
+    [Fact]
+    public void ReservedQuantityFor_MixedSigns_SumsBeforeClamp()
+    {
+        var id = Guid.NewGuid();
+        // -5 + 10 = 5 is legitimate data; clamping happens on the total, not per line.
+        var items = new[]
+        {
+            Line(productId: id, quantity: -5m),
+            Line(productId: id, quantity: 10m),
+        };
+        Assert.Equal(5m, CartQuantityMath.ReservedQuantityFor(items, id, CartItem.UnitTypeUnit));
+    }
+
+    [Fact]
+    public void ReservedQuantityFor_NegativeWeight_FloorsAtZero()
+    {
+        var id = Guid.NewGuid();
+        var items = new[] { Line(productId: id, quantity: -1m, weight: -7.5m) };
+        // Weight ?? Quantity picks the crafted negative Weight.
+        Assert.Equal(0m, CartQuantityMath.ReservedQuantityFor(items, id, CartItem.UnitTypeUnit));
+    }
+
+    [Fact]
+    public void ReservedWeightFor_NegativeWeights_FloorsAtZero()
+    {
+        var id = Guid.NewGuid();
+        var items = new[] { Line(productId: id, unitType: CartItem.UnitTypeWeight, weight: -3m) };
+        Assert.Equal(0m, CartQuantityMath.ReservedWeightFor(items, id, CartItem.UnitTypeWeight));
+    }
+
+    [Fact]
+    public void SumQuantityFor_NegativeQuantities_FloorsAtZero()
+    {
+        var id = Guid.NewGuid();
+        var items = new[] { Line(productId: id, unitType: CartItem.UnitTypeWeight, quantity: -1.2m) };
+        Assert.Equal(0m, CartQuantityMath.SumQuantityFor(items, id, CartItem.UnitTypeWeight));
+    }
+
+    [Fact]
+    public void ReservedQuantityFor_NearDecimalMaxValue_DoesNotThrow()
+    {
+        var id = Guid.NewGuid();
+        // Two lines near decimal.MaxValue would overflow Enumerable.Sum; the helper
+        // saturates instead so the caller's cast can be clamped.
+        var items = new[]
+        {
+            Line(productId: id, quantity: decimal.MaxValue - 1m),
+            Line(productId: id, quantity: decimal.MaxValue - 1m),
+        };
+        var sum = CartQuantityMath.ReservedQuantityFor(items, id, CartItem.UnitTypeUnit);
+        Assert.Equal(decimal.MaxValue, sum);
+    }
+
+    [Fact]
+    public void ReservedQuantityFor_ManyMaxValueLines_SaturatesWithoutThrowing()
+    {
+        var id = Guid.NewGuid();
+        var items = Enumerable.Range(0, 100)
+            .Select(_ => Line(productId: id, quantity: decimal.MaxValue))
+            .ToArray();
+        Assert.Equal(decimal.MaxValue, CartQuantityMath.ReservedQuantityFor(items, id, CartItem.UnitTypeUnit));
+    }
+
+    [Fact]
+    public void SaleQuantity_NegativeLine_FloorsAtZero()
+    {
+        Assert.Equal(0m, CartQuantityMath.SaleQuantity(Line(quantity: -5m)));
+        Assert.Equal(0m, CartQuantityMath.SaleQuantity(
+            Line(unitType: CartItem.UnitTypeWeight, quantity: -1m, weight: -0.5m)));
+    }
 }
