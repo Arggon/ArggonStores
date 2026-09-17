@@ -115,6 +115,16 @@ public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Pub
     [Fact]
     public async Task GetBySubdomain_WithoutFooterMessage_ReturnsNullFooterMessage()
     {
+        // Arrange explicitly: do not rely on the seeded store's FooterMessage
+        // default (issue #69). Writing null here keeps this test hermetic even
+        // if the seed data or another test's arrangement changes.
+        await using (var context = _fixture.CreateContext())
+        {
+            await context.Stores
+                .Where(s => s.Subdomain == TestDataBuilder.StoreSubdomain)
+                .ExecuteUpdateAsync(s => s.SetProperty(st => st.FooterMessage, (string?)null));
+        }
+
         using var client = CreateClient(null, null);
 
         var response = await client.GetAsync($"/api/public/stores/{TestDataBuilder.StoreSubdomain}");
