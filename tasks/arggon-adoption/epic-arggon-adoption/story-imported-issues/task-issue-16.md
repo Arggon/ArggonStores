@@ -44,3 +44,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Search input spans full width and date filters stack vertically below 1024 px (header breakpoint aligned from `md` to `lg` so the whole page switches at one breakpoint; `spec-sales-history-mobile-093` updated in the same PR).
 - [x] Pagination is visible and functional for both views, driven by the same page state (inline Anterior/Siguiente markup kept — the PagerNav migration stays the known gap owned by `spec-shared-pager-navigation-102`).
 - [x] Tests: 5 bUnit mobile-layout tests added to `SalesHistoryPageTest.cs` (both variants render, card content, tap-to-modal, action stopPropagation, voided card); `dotnet build` green; `dotnet test tests/ArggonStores.Web.Tests` 1053/1053 green; `arggon validate` + `arggon spec validate` ok.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #175: item mayormente stale (PR #410 ya habia aterrizado la card list bajo lg - el spec 093 decia implemented); los gaps reales cerrados: header unifica breakpoint a lg (antes md) y 5 tests del patron de variantes. Spec 093 actualizada in-PR con nota de alineacion (el body pedia <1024px sobre el md del spec - decision documentada). Trabajo heredado de sesion interrumpida continuado (tests que no compilaban por tipos de bUnit v2). 1053/1053.
