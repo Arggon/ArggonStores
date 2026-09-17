@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: smoke E2E delegado de task-issue-20 (PR #142 ya mergeado). Dos defectos: (1) ProductDetail.razor declara @page /product/{Id} SIN constraint :guid — el router pasa el string crudo a [Parameter] Guid Id y lanza Arg_InvalidCastException que TUMBA la app (barra roja unhandled error) en CUALQUIER /product/*, repro 5/5 incluido not-found (el EmptyState nunca corre). (2) ProductCard: @onclick:stopPropagation en el wrapper del botón Agregar no cancela la acción default del anchor contenedor (la navegación del link es una acción default que requiere preventDefault, no basta cortar propagación) — clic en Agregar navega al detalle además de agregar, rompiendo el flujo primario del catálogo. bUnit no atrapa ninguno: renderiza componentes directos (sin router) y no modela default actions del DOM. Evidencia: /tmp/smoke-pd-*.png; consola: crit WebAssemblyRenderer[100]. El anchor en sí, ctrl+click y el debounce de búsqueda (#140) funcionan bien.
