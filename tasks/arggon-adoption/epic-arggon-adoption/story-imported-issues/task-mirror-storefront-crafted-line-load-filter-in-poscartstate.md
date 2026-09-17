@@ -48,3 +48,6 @@ Filter added to PosCartState.InitializeAsync, mirroring the storefront drop-on-l
 - KEPT unchanged: on-grid lines, including 2-decimal weights (valid under the #203 canonical rule).
 - NOT done: stock clamping at load — PosCartState has no product-catalog reference at load time and the persisted Stock snapshot is itself untrusted localStorage; server sale validation stays authoritative (CheckoutFacade.SaleQuantity already floors weight lines at 0).
 Tests: 6 new CartStateTest cases; CartStateTest family 181/181; full Web.Tests 1296/1296 (one known debounce-timing flake in InventoryPageTest seen once, passes isolated).
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #205: el gap real era peso negativo/cero (la normalizacion de #190 solo snapeaba pesos ya positivos) - ahora drop-silencioso de weight <=0/null, cantidades unitarias <=0 y precios negativos; lineas de 2 decimales se conservan (validas desde #203); sin clamp de stock en carga (POS no tiene catalogo de referencia y el sale payload ya floorea a 0). 6 tests; 1296/1296. Notas: CartItem POS deserializa directo (guid invalido cae al catch de carrito vacio); placeholder Quantity de weight sin validar es display-inert.
