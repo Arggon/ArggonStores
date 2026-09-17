@@ -37,3 +37,6 @@ Los tres modales de inventario llevaban el atributo literal `onfocus="this.selec
 
 ### 2026-09-17 @Arggon
 Origen: reviews de PR #114 y #132. InventoryDescriptionModal.razor usa onfocus="this.select()" literal (no-op en Blazor WASM sin JS interop) e InventoryStockModal/InventoryPriceModal tienen el mismo patrón inline sobre input DOM crudo — misma clase de vector que el hardening de splatting (#299/#114). Decidir: eliminar el atributo muerto o portarlo a FocusAsync/JS interop real si la selección al focus aporta.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #157: la premisa muerta era incorrecta — el atributo SÍ renderiza y ejecuta JS inline en dev, pero el CSP de producción (script-src self sin unsafe-inline) lo bloquea silenciosamente desde #125. Decisión correcta: PORTAR (select-on-focus es UX real del cajero) vía InputSelectInterop + inputSelect.js (módulo ES dinámico, sin implicaciones CSP). Sweep limpio salvo UnitProductModal.razor:28 (follow-up archivado). 1001/1001.
