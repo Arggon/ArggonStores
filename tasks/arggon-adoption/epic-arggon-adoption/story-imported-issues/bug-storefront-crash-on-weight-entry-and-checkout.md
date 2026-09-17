@@ -1,12 +1,16 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-storefront-crash-on-weight-entry-and-checkout
 title: Storefront crash on weight entry and checkout
+assignee: Arggon
+branch: fix/bug-storefront-crash-on-weight-entry-and-checkout
 parent: story-imported-issues
 labels: [blazor, bug]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T19:51:08.822Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-storefront-crash-on-weight-entry-and-checkout
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/bug-storefront-crash-on-weight-entry-and-checkout.md
