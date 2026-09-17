@@ -13,7 +13,7 @@ Define stock-aware quantity entry in the POS: the unit-product modal and cart-li
 
 ## Synopsis
 
-Stock-aware quantity entry in the POS: the unit-product modal, weight-entry modal, and cart-line editing all cap quantities at the available stock, computed from the product's store stock minus what is already in the cart, and never negative. Modals show the available stock and disable adding when out of stock; the unit-product modal shows an inline error when the entered quantity exceeds the stock, while the weight-entry modal's stepper clamps the entered weight at the available stock (an inline stock error remains only as a defensive path); the unit-product quantity input selects its value on focus so typing replaces rather than appends. Each cart line records the product's stock snapshot at add time and cart-line editing (steppers, manual input, merges) clamps to that snapshot; weight lines follow the same rules on the canonical 0.01 kg grid (up to 2 decimal places) without flooring. Out-of-stock products are blocked from selection in search results, and all stock-aware guards reflect stock mutations completed in other tabs of the same browser. This spec owns only the client-side limits; if a sale is still submitted beyond stock, the authoritative server-side rejection is owned by `pos-stock-atomic-deduction-080`.
+Stock-aware quantity entry in the POS: the unit-product modal, weight-entry modal, and cart-line editing all cap quantities at the available stock, computed from the product's store stock minus what is already in the cart, and never negative. Modals show the available stock and disable adding when out of stock; both modals delegate quantity entry to the shared stepper, which snaps committed values onto the canonical grid (whole units for the unit-product modal, the 0.01 kg grid for the weight-entry modal) and clamps them at the available stock (an inline stock error remains only as a defensive path when the stock shrinks after render); the unit-product quantity input selects its value on focus so typing replaces rather than appends. Each cart line records the product's stock snapshot at add time and cart-line editing (steppers, manual input, merges) clamps to that snapshot; weight lines follow the same rules on the canonical 0.01 kg grid (up to 2 decimal places) without flooring. Out-of-stock products are blocked from selection in search results, and all stock-aware guards reflect stock mutations completed in other tabs of the same browser. This spec owns only the client-side limits; if a sale is still submitted beyond stock, the authoritative server-side rejection is owned by `pos-stock-atomic-deduction-080`.
 
 ## Acceptance criteria
 
@@ -43,17 +43,17 @@ The unit-product quantity modal SHALL limit the maximum selectable quantity to t
 
 ### Requirement: Inline stock validation
 
-The modal SHALL show an inline error and disable the "Agregar al Carrito" button when the entered quantity exceeds the available stock. The error SHALL indicate the available stock.
+The unit-product modal's stepper SHALL clamp typed and button-entered quantities at the available stock, so a quantity entered above the stock is committed at the stock cap. An inline stock error SHALL remain only as a defensive path (available stock shrinking after render) that disables the "Agregar al Carrito" button and indicates the available stock.
 
-#### Scenario: Quantity above stock shows error
+#### Scenario: Quantity above stock is clamped at commit
 
-- **WHEN** a user types a quantity greater than the available stock
-- **THEN** the modal SHALL display an inline error message indicating the available stock and disable the "Agregar al Carrito" button
+- **WHEN** a user types a quantity greater than the available stock (e.g. "5" with 1 unit available) and commits it
+- **THEN** the committed quantity SHALL be clamped to the available stock (1), no inline error SHALL be shown, and the "Agregar al Carrito" button SHALL add the clamped quantity
 
-#### Scenario: Valid quantity clears error
+#### Scenario: Over-stock draft keeps the defensive error
 
-- **WHEN** a user corrects the quantity to a value within the available stock
-- **THEN** the inline error SHALL be cleared and the "Agregar al Carrito" button SHALL be enabled
+- **WHEN** the draft quantity exceeds the available stock because the stock shrank after render and the user presses "Agregar al Carrito"
+- **THEN** the modal SHALL display an inline error message indicating the available stock, disable the button, and not add the item
 
 #### Scenario: Stepper respects the stock limit
 

@@ -18,7 +18,8 @@ public class QuantityStepperTest : BunitContext
         decimal min = 0m,
         decimal max = 100m,
         string? unit = null,
-        Action<decimal>? onValueChanged = null)
+        Action<decimal>? onValueChanged = null,
+        Action? onEnter = null)
     {
         return Render<QuantityStepper>(p =>
         {
@@ -29,6 +30,7 @@ public class QuantityStepperTest : BunitContext
             p.Add(c => c.Unit, unit);
             p.Add(c => c.InputId, "quantity-stepper-input");
             p.Add(c => c.ValueChanged, EventCallback.Factory.Create<decimal>(this, d => onValueChanged?.Invoke(d)));
+            p.Add(c => c.OnEnter, EventCallback.Factory.Create(this, () => onEnter?.Invoke()));
         });
     }
 
@@ -109,6 +111,40 @@ public class QuantityStepperTest : BunitContext
         Input(cut).KeyDown("Enter");
 
         Assert.Equal(2.5m, raised);
+    }
+
+    // OnEnter supports direct-confirm flows (the POS unit modal adds to cart on
+    // Enter): it fires after the commit, so handlers observe the committed value.
+    [Fact]
+    public void Enter_RaisesOnEnter_AfterCommit()
+    {
+        decimal? raised = null;
+        decimal? raisedAtEnter = null;
+        var cut = RenderStepper(value: 1m, onValueChanged: d => raised = d, onEnter: () => raisedAtEnter = raised);
+
+        Input(cut).Input("3");
+        Input(cut).KeyDown("Enter");
+
+        Assert.Equal(3m, raised);
+        Assert.Equal(3m, raisedAtEnter);
+    }
+
+    [Fact]
+    public void Enter_RaisesOnEnter_EvenWhenCommitIsNoOp()
+    {
+        decimal? raised = null;
+        var onEnterCount = 0;
+        var cut = RenderStepper(value: 1m, onValueChanged: d => raised = d, onEnter: () => onEnterCount++);
+
+        // Invalid input commits nothing (display reverts); OnEnter still fires so a
+        // confirm handler can re-check validity — matching the modal-owned Enter
+        // handling this parameter replaces.
+        Input(cut).Input("");
+        Input(cut).KeyDown("Enter");
+
+        Assert.Null(raised);
+        Assert.Equal(1, onEnterCount);
+        Assert.Contains("value=\"1.0\"", cut.Markup);
     }
 
     [Fact]

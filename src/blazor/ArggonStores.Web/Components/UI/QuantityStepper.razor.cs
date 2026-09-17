@@ -33,4 +33,22 @@ public partial class QuantityStepper
     /// </remarks>
     [Parameter(CaptureUnmatchedValues = true)]
     public Dictionary<string, object>? AdditionalAttributes { get; set; }
+
+    /// <summary>
+    /// The rendered number input's element reference, populated during render.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Lets parents implement focus-on-open flows without the stepper owning the
+    /// interop: the POS modals focus the input and select its text on open
+    /// (<c>InputSelectInterop.FocusAndSelectAsync</c>, spec pos-stock-validation-081),
+    /// so typing replaces the default quantity instead of appending to it. Read the
+    /// reference only after render (e.g. in the parent's
+    /// <c>OnAfterRenderAsync</c>); it is <see cref="ElementReference.Empty"/> before
+    /// the first render.
+    /// </para>
+    /// </remarks>
+    public ElementReference InputElement => _inputElement;
+
+    private ElementReference _inputElement;
 }
