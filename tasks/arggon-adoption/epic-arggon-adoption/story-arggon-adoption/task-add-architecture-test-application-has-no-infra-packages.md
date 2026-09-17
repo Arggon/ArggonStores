@@ -27,7 +27,10 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-add-architecture-test-
 
 ## Acceptance
 
-- [ ] 
+- [x] Automated test enforces that `ArggonStores.Application` has no Infrastructure/Api project references and no infra-flavored NuGet packages (Aspire, Npgsql, etc.): `tests/ArggonStores.Api.Tests/Build/ArchitectureProjectTests.cs` (`Application_DoesNotReferenceInfrastructureOrApi`)
+- [x] `ArggonStores.Domain` covered: must not reference Application/Infrastructure/Api projects or any NuGet package (`Domain_DoesNotReferenceOtherLayers`)
+- [x] Red-check performed: temporary `Npgsql` PackageReference in Application made the test fail with a clear message naming the violating reference; reverted
+- [x] `dotnet build` green at root; full `dotnet test tests/ArggonStores.Api.Tests` green (1012 passed)
 
 ## Notes
 
