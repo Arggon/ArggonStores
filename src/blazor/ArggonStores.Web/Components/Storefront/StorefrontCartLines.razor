@@ -18,10 +18,13 @@
                 <span class="text-2xl">@ProductEmoji.GetEmoji(item.ProductName, GetCartLineCategory(item))</span>
                 <div class="flex-1 min-w-0">
                     <p class="text-[0.9375rem] font-medium truncate">@item.ProductName</p>
+                    @* Typed entry snaps to the canonical 0.01 kg weight grid (up to 2
+                       decimals); +/- buttons keep a 0.1 convenience step. Keep this
+                       comment OUTSIDE the component tag: a Razor comment inside an
+                       attribute list compiles into a literal DOM attribute and crashes
+                       the renderer in the browser (bug-storefront-crash-on-weight-entry-and-checkout). *@
                     <QuantityStepper Value="@item.Quantity"
                                      ValueChanged="@(q => OnQuantityChanged.InvokeAsync((item.ProductId, q)))"
-                                     @* Typed entry snaps to the canonical 0.01 kg weight grid
-                                        (up to 2 decimals); +/- buttons keep a 0.1 convenience step. *@
                                      Step="@(item.UnitType == Shared.Cart.CartItem.UnitTypeWeight ? Shared.Cart.CartItem.MinWeightQuantity : Shared.Cart.CartItem.UnitQuantityStep)"
                                      ButtonStep="@(item.UnitType == Shared.Cart.CartItem.UnitTypeWeight ? 0.1m : 1m)"
                                      Min="0"

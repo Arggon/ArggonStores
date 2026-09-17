@@ -30,11 +30,13 @@
             </div>
 
             <p class="mb-2 text-sm text-on-surface-variant">Seleccionar cantidad (@unitLabel)</p>
+            @* Typed entry snaps to the canonical 0.01 kg grid (up to 2 decimals, the
+               server-accepted rule); the +/- buttons keep a 0.1 convenience step.
+               Keep this comment OUTSIDE the component tag: a Razor comment inside an
+               attribute list compiles into a literal DOM attribute and crashes the
+               renderer in the browser (bug-storefront-crash-on-weight-entry-and-checkout). *@
             <QuantityStepper Value="@_quantity"
                              ValueChanged="HandleQuantityChanged"
-                             @* Typed entry snaps to the canonical 0.01 kg grid (up to 2
-                               decimals, the server-accepted rule); the +/- buttons keep a
-                               0.1 convenience step. *@
                              Step="@CartItem.MinWeightQuantity"
                              ButtonStep="0.1m"
                              Min="@CartItem.MinWeightQuantity"
