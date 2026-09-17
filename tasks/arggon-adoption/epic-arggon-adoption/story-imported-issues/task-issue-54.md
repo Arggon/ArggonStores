@@ -33,3 +33,6 @@ Origen: observación menor del smoke test de #279.
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #54
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #169: el copy vive SOLO en el live-region sr-only (no hay header visible - hallazgo documentado); search activo ahora anuncia Mostrando resultados para 'termino' (N) con precedencia sobre categoria; unfiltered conserva el copy original. Test nuevo con seam de debounce determinista + assertion actualizada. Hallazgo para el body: si se quiere indicador VISIBLE de resultados de busqueda, es follow-up de UX.
