@@ -6,6 +6,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.AspNetCore.Mvc;
 
+using ArggonStores.Api.RateLimiting;
+
 namespace ArggonStores.Api.Controllers;
 
 [ApiController]
@@ -29,7 +31,7 @@ public class AuthController : ControllerBase
         _logger = logger;
     }
 
-    [EnableRateLimiting("LoginPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Login)]
     [AllowAnonymous]
     [HttpPost("login")]
     public async Task<IActionResult> Login([FromBody] LoginRequest request)
@@ -43,7 +45,7 @@ public class AuthController : ControllerBase
     }
 
     [AllowAnonymous]
-    [EnableRateLimiting("LoginPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Login)]
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request)
     {
@@ -77,7 +79,7 @@ public class AuthController : ControllerBase
     }
 
     [AllowAnonymous]
-    [EnableRateLimiting("LoginPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Login)]
     [HttpPost("logout")]
     public async Task<IActionResult> Logout([FromBody] LogoutRequest request)
     {

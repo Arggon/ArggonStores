@@ -5,6 +5,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
+using ArggonStores.Api.RateLimiting;
+
 namespace ArggonStores.Api.Controllers;
 
 [ApiController]
@@ -23,7 +25,7 @@ public class MarketplaceController : ControllerBase
 
     [HttpGet("search")]
     [AllowAnonymous]
-    [EnableRateLimiting("PublicReadPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<ActionResult<PaginatedResponse<SearchResult>>> Search(
         [FromQuery] string? query = null,
         [FromQuery] double? lat = null,

@@ -12,6 +12,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
+using ArggonStores.Api.RateLimiting;
+
 namespace ArggonStores.Api.Controllers;
 
 [ApiController]
@@ -345,7 +347,7 @@ public class SalesController : ControllerBase
 
     [HttpPost("payment-preference")]
     [Authorize]
-    [EnableRateLimiting("PaymentPreferencePolicy")]
+    [EnableRateLimiting(RateLimitPolicies.PaymentPreference)]
     public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference([FromBody] PaymentPreferenceRequest request)
     {
         // Global PosSettings.MercadoPago block is honored only behind the rollback fallback
