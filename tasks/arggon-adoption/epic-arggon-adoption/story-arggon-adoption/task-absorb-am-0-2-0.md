@@ -4,6 +4,7 @@ status: in_progress
 id: task-absorb-am-0-2-0
 title: absorb ArggonManager 0.2.0 updates (templates + methodology + skill)
 assignee: Arggon
+branch: feat/absorb-am-0-2-0
 parent: story-arggon-adoption
 labels: []
 created: "2026-09-17"
