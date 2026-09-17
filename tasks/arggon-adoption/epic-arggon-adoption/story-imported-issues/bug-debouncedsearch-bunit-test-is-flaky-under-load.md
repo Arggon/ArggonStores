@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: 4 observaciones independientes del mismo test (DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod, mergeado en PR #140/task-issue-56): falló en corrida completa del worktree de PR #143, en suites de los agentes de PRs #146/#148 (uno lo verificó fallando en dev baseline), y 1/3 en aislamiento sobre dev limpio (timeout de 5s; luego pasa 2/2). Síntoma: WaitFor/timeout de 5s pierde la carrera con la continuación asíncrona del Task.Delay bajo carga. Sospecha: el patrón de polling no determinista con reloj fake; el propio agente de #140 documentó que la continuación es asíncrona y usó WaitUntilAsync en otros asserts. Aceptación: test verde en 10/10 corridas completas (o rediseño determinista del timing).
