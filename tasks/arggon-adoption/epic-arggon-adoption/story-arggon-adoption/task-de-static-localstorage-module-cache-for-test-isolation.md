@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #162 (task-sweep-stale-guest-order-tokens). Services/LocalStorage.cs tiene static IJSObjectReference _module que FILTRA entre tests bUnit - sospecha fuerte de ser la causa raiz de la familia de flakes order-dependientes (CartStateTest/StorefrontCartStateTest comparten modulo; la sweep de #162 evito el cache haciendo su propio import dinamico justamente por eso). Refactorizar a cache por-provider o inyectable, y validar contra la familia de flakes (task-issue-26).
