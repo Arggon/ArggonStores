@@ -45,3 +45,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-17 @Arggon
 DECISION (producto, via coordinator): subir el default de 3000 a 5000 ms (el ejemplo de WCAG 2.2.1 pasa a ser el argumento primario de conformidad). Actualizar default + tests que asuman 3000 + anotar en IToastService. Clamp y contrato persistente intactos.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #195: default 3000->5000 en ambas firmas (IToastService + ToastService) con remarks de decision (WCAG 2.2.1); clamp y contrato persistente intactos; unico test default-dependiente actualizado. Hallazgos: (1) el arggon dist estaba stale (convencion v3 vs v4) - recompilado por el agente, avisar al resto; (2) quedan 2 defaults de 3000ms fuera de IToastService (param Duration de Toast.razor para uso standalone, y Task.Delay local de Inventory) - uniformar a 5s seria follow-up si se quiere consistencia total.
