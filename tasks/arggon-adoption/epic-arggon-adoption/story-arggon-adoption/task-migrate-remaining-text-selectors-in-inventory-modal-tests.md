@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-migrate-remaining-text-selectors-in-inventory-modal-tests
 title: Migrate remaining text selectors in inventory modal tests
+assignee: Arggon
+branch: feat/task-migrate-remaining-text-selectors-in-inventory-modal-tests
 parent: story-arggon-adoption
 labels: [tests]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T09:04:29.718Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-migrate-remaining-text-selectors-in-inventory-modal-tests
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-migrate-remaining-text-selectors-in-inventory-modal-tests.md
