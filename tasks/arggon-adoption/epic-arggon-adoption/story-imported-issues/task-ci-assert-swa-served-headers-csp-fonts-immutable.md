@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-ci-assert-swa-served-headers-csp-fonts-immutable
 title: "CI: assert SWA served headers (CSP, fonts immutable)"
+assignee: Arggon
+branch: feat/task-ci-assert-swa-served-headers-csp-fonts-immutable
 parent: story-imported-issues
 labels: [infrastructure, security]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T07:47:03.464Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-ci-assert-swa-served-headers-csp-fonts-immutable
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-ci-assert-swa-served-headers-csp-fonts-immutable.md
