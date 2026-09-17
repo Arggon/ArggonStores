@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-update-stale-components-agentsmd-guide
 title: Update stale Components AGENTS.md guide
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T23:43:29.081Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-update-stale-components-agentsmd-guide
 ---
 <!--
