@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-route-ad-hoc-jsonserializeroptions-through-shared-instances
 title: Route ad-hoc JsonSerializerOptions through shared instances
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, refactor]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T21:16:50.806Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-route-ad-hoc-jsonserializeroptions-through-shared-instances
 ---
 <!--
