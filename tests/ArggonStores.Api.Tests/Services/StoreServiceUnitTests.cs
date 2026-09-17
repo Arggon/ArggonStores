@@ -253,6 +253,56 @@ public class StoreServiceUnitTests
 
     // ── Lookup & lifecycle ───────────────────────────────────────────
 
+    // ── UpdateAsync: FooterMessage ───────────────────────────────────
+
+    [Fact]
+    public async Task Update_WithFooterMessage_ReturnsDtoWithFooterMessage()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+
+        var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        storeRepository
+            .Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(store);
+
+        var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { FooterMessage = "Gracias por su compra" });
+
+        Assert.NotNull(result);
+        Assert.Equal("Gracias por su compra", result!.FooterMessage);
+    }
+
+    [Fact]
+    public async Task Update_WithoutFooterMessage_KeepsExistingFooterMessage()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+
+        var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        SetFooterMessage(store, "Gracias por su compra");
+        storeRepository
+            .Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(store);
+
+        var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { Name = "Renamed Store" });
+
+        Assert.NotNull(result);
+        Assert.Equal("Renamed Store", result!.Name);
+        Assert.Equal("Gracias por su compra", result.FooterMessage);
+    }
+
+    [Fact]
+    public async Task Update_WithFooterMessageOver500Chars_Throws()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+
+        var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        storeRepository
+            .Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(store);
+
+        await Assert.ThrowsAsync<DomainValidationException>(
+            () => service.UpdateAsync(store.Id, new UpdateStoreDto { FooterMessage = new string('x', 501) }));
+    }
+
     [Fact]
     public async Task GetBySubdomain_InactiveStore_ReturnsNull()
     {

@@ -223,7 +223,8 @@ public class StoreService : IStoreService
             request.LogoUrl,
             request.Latitude,
             request.Longitude,
-            request.Subdomain);
+            request.Subdomain,
+            request.FooterMessage);
 
         _storeRepository.Update(store);
         await _unitOfWork.SaveChangesAsync(cancellationToken);

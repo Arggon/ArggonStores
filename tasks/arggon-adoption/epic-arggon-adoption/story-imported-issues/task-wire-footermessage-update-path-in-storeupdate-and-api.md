@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-wire-footermessage-update-path-in-storeupdate-and-api
 title: Wire FooterMessage update path in Store.Update and API
+assignee: Arggon
+branch: feat/task-wire-footermessage-update-path-in-storeupdate-and-api
 parent: story-imported-issues
 labels: [api, blazor]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T02:00:48.335Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-wire-footermessage-update-path-in-storeupdate-and-api
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-wire-footermessage-update-path-in-storeupdate-and-api.md
@@ -23,7 +27,13 @@ updated: "2026-09-17"
 
 ## Acceptance
 
-- [ ] 
+- [x] `Store.Update(...)` acepta FooterMessage (parámetro opcional `footerMessage`), lo asigna cuando no es null y valida el máximo de 500 caracteres (DomainValidationException), consistente con `HasMaxLength(500)` en PosDbContext.
+- [x] `UpdateStoreDto.FooterMessage` (ya existía en src/shared/ArggonStores.Shared) se propaga en `StoreService.UpdateAsync` → `store.Update(...)`.
+- [x] Tests de dominio (StoreBehaviorTests): set, unchanged cuando es null, throw si >500.
+- [x] Tests unitarios de servicio (StoreServiceUnitTests): DTO mapea FooterMessage; sin FooterMessage se conserva el existente; >500 lanza.
+- [x] Tests de integración (StoreServiceTests, Testcontainers PostgreSQL): persistencia en DB, conservación al omitir, límite de 500.
+- [x] `dotnet build` (root slnx) sin errores; suites Store-related 52/52 en verde.
+- [x] Nota UI: la página admin no tiene formulario de edición de Store (StoreCrudService.UpdateStoreAsync no tiene callers); fuera del alcance de este ítem — follow-up sugerido.
 
 ## Notes
 
