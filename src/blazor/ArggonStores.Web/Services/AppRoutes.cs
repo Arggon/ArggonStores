@@ -9,7 +9,7 @@
 //          RoleProtectedRoute.razor.cs, RedirectToLogin.razor
 // - Home:  Login.razor (after login), ManagerLayout.razor, MarketplaceRouteGuard.razor
 // - MarketplaceStores + MarketplaceStoresSearch: Pages/Marketplace/Homepage.razor
-// - MarketplaceStoreDetail: Pages/Storefront.razor.cs, Pages/Marketplace/CreateStore.razor
+// - MarketplaceStore: Pages/Storefront.razor.cs, Pages/Marketplace/CreateStore.razor
 
 namespace ArggonStores.Web.Services;
 
@@ -31,8 +31,8 @@ public static class AppRoutes
     public static string MarketplaceStoresSearch(string searchQuery) =>
         $"{MarketplaceStores}?search={Uri.EscapeDataString(searchQuery)}";
 
-    /// <summary>Individual marketplace store page.</summary>
-    public static string MarketplaceStoreDetail(string subdomain) =>
+    /// <summary>Individual marketplace store page (the Storefront route; NOT StoreDetail's /detail suffix).</summary>
+    public static string MarketplaceStore(string subdomain) =>
         $"{MarketplaceStores}/{subdomain}";
 
     /// <summary>Accounts-host sign-in page (customer/shopper accounts, task 3.4). Consumers: Pages/Account/AccountLogin.razor route.</summary>

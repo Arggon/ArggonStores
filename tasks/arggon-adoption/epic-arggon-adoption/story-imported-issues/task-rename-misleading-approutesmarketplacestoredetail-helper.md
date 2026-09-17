@@ -23,10 +23,17 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-rename-misleading-appr
 
 ## Context
 
-<!-- Why this task exists. -->
+`AppRoutes.MarketplaceStoreDetail(subdomain)` returned the Storefront URL
+(`marketplace/stores/{subdomain}`), NOT the StoreDetail route
+(`/marketplace/stores/{subdomain}/detail`). The name misled an analysis (PR #178
+review follow-up). Pure rename to `MarketplaceStore`; generated URLs are
+byte-identical.
 
 ## Acceptance
 
-- [ ] 
+- [x] `AppRoutes.MarketplaceStoreDetail` renamed to `AppRoutes.MarketplaceStore`; returned URL unchanged (`marketplace/stores/{subdomain}`)
+- [x] All callers updated: `Pages/Storefront.razor.cs`, `Pages/Marketplace/CreateStore.razor`, `tests/ArggonStores.Web.Tests/Pages/MarketplaceCreateStoreTest.cs` (grep for `MarketplaceStoreDetail` in src/ + tests/ returns nothing)
+- [x] `dotnet build` (root `ArggonStores.slnx`) green
+- [x] `dotnet test tests/ArggonStores.Web.Tests` fully green
 
 ## Notes

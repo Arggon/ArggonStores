@@ -86,7 +86,7 @@ public class MarketplaceCreateStoreTest : BunitContext
     }
 
     [Fact]
-    public void Submit_RegistersStore_AndNavigatesToStoreDetail()
+    public void Submit_RegistersStore_AndNavigatesToStorefront()
     {
         SetupSuccessfulRegistration();
         var cut = RenderAndFillForm();
@@ -95,7 +95,7 @@ public class MarketplaceCreateStoreTest : BunitContext
         cut.Find("button").Click();
 
         cut.WaitForAssertion(() =>
-            Assert.EndsWith(AppRoutes.MarketplaceStoreDetail(Subdomain), navigation.Uri));
+            Assert.EndsWith(AppRoutes.MarketplaceStore(Subdomain), navigation.Uri));
         _storeService.Verify(
             s => s.RegisterStoreAsync(
                 It.Is<CreateStoreDto>(r => r.Name == "Mi Tienda" && r.Subdomain == Subdomain),
