@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-10
 title: "issue #10: Web: extraer la composición del anuncio del listado de productos a un método puro (BuildProductListAnnouncement)"
+assignee: Arggon
+branch: feat/task-issue-10
 parent: story-imported-issues
 labels: [blazor, refactor, ux]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T15:08:37.629Z"
 issue: 10
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-10
 ---
 Seguimiento del code review de #304 (PR #416, hallazgo M5): `LoadProducts` en `src/blazor/ArggonStores.Web/Pages/Storefront.razor.cs` acumula fetch + guard de obsolescencia (`productsRequestId`) + clamp de deep-links + sync de URL + composición del anuncio. La composición del anuncio es una función pura de `(selectedCategoryId, categories, products)` enterrada en el método.
 
