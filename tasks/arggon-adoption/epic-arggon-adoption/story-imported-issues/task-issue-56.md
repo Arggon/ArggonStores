@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-56
 title: "issue #56: Búsqueda: reemplazar System.Timers.Timer por debounce con Task.Delay + CancellationToken (testeable en bUnit)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, refactor, performance]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T00:48:21.234Z"
 issue: 56
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-56
 ---
