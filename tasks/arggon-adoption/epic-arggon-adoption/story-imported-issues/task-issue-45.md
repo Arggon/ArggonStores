@@ -10,7 +10,6 @@ labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 45
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-45
 ---
 ### Problema
 `ApiClient` ya extrae `Retry-After` en `ApiException.RetryAfter` (ApiClient.cs ~:180), pero el path de sync del carrito (`StorefrontCartState.SyncCartWithServerCoreWithIntentResetAsync` y related) no lo honra: los errores 429 se capturan y se degradan a error de línea/carrito sin reintentar ni paced-retry. Hoy no hay loop de retry, así que no hay martilleo, pero si en el futuro se agrega cualquier reintento automático (p.ej. al reconectar o al reintentar sync pendiente), se debe respetar `Retry-After` para no convertir 1 request en N contra el fixed window de `CartPolicy` (60 req/15 min).

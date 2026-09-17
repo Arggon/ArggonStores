@@ -10,7 +10,6 @@ labels: [blazor, refactor, performance]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 56
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-56
 ---
 ### Problema
 El debounce del storefront (`Storefront.razor.cs`) usa `System.Timers.Timer` de 500ms con callback `InvokeAsync(LoadProducts)`. El timer real hace que el debounce sea difícil de testear en bUnit: los tests actuales deben esperar el disparo real del timer con `WaitForAssertion` (margen 500ms vs timeout 1s), lo que agrega fragilidad en CI lento.
