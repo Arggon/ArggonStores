@@ -608,11 +608,65 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
     }
 
+    // Client-side step pre-validation (task-client-side-quantity-step-pre-validation-in-cart):
+    // quantities that reach the sync from persisted localStorage or non-stepper paths can be
+    // off the canonical step (CartItem.QuantityStepFor), and the server then rejects the whole
+    // upsert — a wasted round trip for an obviously-correctable value. Snap off-step lines to
+    // the nearest step BEFORE the upsert (same away-from-zero convention as the quantity
+    // stepper), so the payload leaves with a quantity the server accepts; the server's step
+    // validation stays authoritative and its ProblemDetails detail remains the fallback for
+    // anything still rejected (e.g. a stock snapshot that is itself off-step). A quantity
+    // below half a step has no on-step representation: the line is dropped, mirroring the
+    // load filter's discard of non-positive quantities and the qty ≤ 0 removal convention.
+    // Must only run while holding the mutation gate, from the sync core — every entry into
+    // the core is bracketed by SetSyncing notifications (and mutation callers notify after
+    // the core returns), so no extra OnChange is raised here. The pending ADD delta is
+    // snapped too: it is re-applied verbatim in a 409 conflict merge, and an off-step delta
+    // would rebuild an off-step retried payload on top of the refreshed server cart.
+    private void SnapOffStepQuantitiesForSync()
+    {
+        var changed = false;
+        for (var i = MutableItems.Count - 1; i >= 0; i--)
+        {
+            var line = MutableItems[i];
+            var snapped = CartItem.SnapToStep(line.Quantity, line.UnitType);
+            if (snapped <= 0)
+            {
+                MutableItems.RemoveAt(i);
+                // The line is gone: its sync error (if any) must not outlive it.
+                _lineErrors.Remove(line.ProductId);
+                changed = true;
+            }
+            else if (snapped != line.Quantity)
+            {
+                line.Quantity = snapped;
+                changed = true;
+            }
+        }
+
+        if (_pendingMutationKind == CartMutationKind.Add
+            && _pendingAddQuantityDelta > 0
+            && _pendingAddProductId is { } addProductId)
+        {
+            var addUnitType = MutableItems.FirstOrDefault(i => i.ProductId == addProductId)?.UnitType;
+            var snappedDelta = CartItem.SnapToStep(_pendingAddQuantityDelta, addUnitType);
+            if (snappedDelta > 0 && snappedDelta != _pendingAddQuantityDelta)
+                _pendingAddQuantityDelta = snappedDelta;
+        }
+
+        if (changed)
+            SchedulePersist();
+    }
+
     // Sync body behind SyncCartWithServerCoreAsync; recursive paths (404 re-create retry,
     // 409-conflict retry) re-enter THIS method, not the wrapper, so the IsSyncing flag is
     // toggled exactly once per sync cycle. Must only run while holding the mutation gate.
     private async Task SyncCartWithServerCoreInternalAsync()
     {
+        // Step pre-validation runs before anything else so even the empty-cart branch
+        // below sees the post-snap state (an all-sub-step cart collapses to empty).
+        SnapOffStepQuantitiesForSync();
+
         SchedulePersist();
 
         // Issue #45: while a CartPolicy 429 backoff window is open, every sync path is

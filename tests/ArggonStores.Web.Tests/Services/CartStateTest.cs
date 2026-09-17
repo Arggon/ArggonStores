@@ -345,6 +345,90 @@ public class CartStateTest
         Assert.Empty(_cartState.Items);
     }
 
+    // ── Step pre-validation (task-client-side-quantity-step-pre-validation-in-cart) ──
+    // The cart grid's number input commits whatever is typed (the HTML step attribute does
+    // not constrain change events) and persisted carts hydrate unvalidated; the checkout
+    // sale is the only server gate, so off-step weights must be normalized client-side.
+
+    // Spec (pos-stock-validation-081): "Typed off-step cart weight snaps" — committing
+    // 1.55 stores 1.6 (away from zero, the shared stepper convention).
+    [Fact]
+    public async Task UpdateQuantity_WeightItem_OffStepTypedValue_Snaps()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 10m);
+        await _cartState.AddItem(product, weight: 1m);
+
+        await _cartState.UpdateQuantity(0, 1.55m);
+
+        Assert.Equal(1.6m, _cartState.Items[0].Weight);
+        Assert.Equal(16m, _cartState.Items[0].LineTotal);
+
+        // On-step values are untouched by the snap.
+        await _cartState.UpdateQuantity(0, 1.5m);
+        Assert.Equal(1.5m, _cartState.Items[0].Weight);
+    }
+
+    // A value below half a step snaps to zero and removes the line (the established
+    // zero-quantity convention), instead of storing a weight the sale would reject.
+    [Fact]
+    public async Task UpdateQuantity_WeightItem_SubStepValue_RemovesLine()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 10m);
+        await _cartState.AddItem(product, weight: 1m);
+
+        await _cartState.UpdateQuantity(0, 0.04m);
+
+        Assert.Empty(_cartState.Items);
+    }
+
+    // Spec: "Persisted off-step weight normalizes on restore" — a weight line stored off
+    // the canonical step (older version or crafted storage) is snapped on load so the
+    // checkout payload can never carry it; on-step lines load unchanged.
+    [Fact]
+    public async Task InitializeAsync_OffStepStoredWeight_SnapsToCanonicalStep()
+    {
+        var offStep = new CartItem { ProductId = Guid.NewGuid(), ProductName = "OffStep", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 1.55m };
+        var onStep = new CartItem { ProductId = Guid.NewGuid(), ProductName = "OnStep", UnitPrice = 10m, Quantity = 2 };
+        var json = JsonSerializer.Serialize(new List<CartItem> { offStep, onStep });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 2);
+        Assert.Equal(1.6m, _cartState.Items[0].Weight);
+        Assert.Equal(2, _cartState.Items[1].Quantity);
+    }
+
+    // Spec: "Persisted sub-step weight is dropped on restore" — a weight below half the
+    // step has no on-step representation and the line is dropped, mirroring the
+    // storefront load filter's discard of non-positive quantities.
+    [Fact]
+    public async Task InitializeAsync_SubStepStoredWeight_DropsLine()
+    {
+        var subStep = new CartItem { ProductId = Guid.NewGuid(), ProductName = "SubStep", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 0.04m };
+        var valid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Valid", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 0.5m };
+        var json = JsonSerializer.Serialize(new List<CartItem> { subStep, valid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("Valid", _cartState.Items[0].ProductName);
+        Assert.Equal(0.5m, _cartState.Items[0].Weight);
+    }
+
     [Fact]
     public async Task AddItem_SetsStockSnapshot()
     {
