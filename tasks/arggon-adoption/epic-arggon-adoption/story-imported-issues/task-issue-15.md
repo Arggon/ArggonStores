@@ -33,3 +33,6 @@ Notar en el issue los resultados por combinación NVDA/Chrome y NVDA/Firefox; cu
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #15
+
+### 2026-09-17 @Arggon
+DECISION (producto, via coordinator): opcion (b) - el mecanismo queda verificado por cobertura automatizada (axe + tests de announcement de #169/#192); la verificacion con NVDA real se mueve a la checklist de release manual (los 4 puntos de validacion de este item son la checklist). Cerrar como decision, no como verificacion ejecutada.
