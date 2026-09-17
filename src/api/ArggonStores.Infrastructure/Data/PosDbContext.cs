@@ -321,7 +321,10 @@ public class PosDbContext : DbContext
                 .HasFilter("\"IsDefault\" = true");
         });
 
-        // EcommerceOrder.CustomerId is nullable — guest orders never carry a customer
+        // EcommerceOrder.CustomerId is nullable — guest orders never carry a customer.
+        // StoreId is required (convention: non-nullable Guid) — orders are only created
+        // through checkout against a subdomain-resolved active store; see the
+        // MakeEcommerceOrderStoreIdRequired migration.
         modelBuilder.Entity<EcommerceOrder>(entity =>
         {
             entity.HasIndex(o => o.CustomerId);

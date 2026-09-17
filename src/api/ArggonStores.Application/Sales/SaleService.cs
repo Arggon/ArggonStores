@@ -450,10 +450,8 @@ public class SaleService : ISaleService
     {
         var now = DateTime.UtcNow;
 
-        var orderStoreId = order.StoreId ?? Guid.Empty;
-        var storeSettings = orderStoreId != Guid.Empty
-            ? await _storeSettingsRepository.GetByStoreIdAsync(orderStoreId, cancellationToken)
-            : null;
+        var orderStoreId = order.StoreId;
+        var storeSettings = await _storeSettingsRepository.GetByStoreIdAsync(orderStoreId, cancellationToken);
         var storeTimeZone = TryResolveTimeZone(storeSettings?.Timezone);
 
         var (receiptDayStartUtc, receiptDayEndUtc) = GetReceiptDayBounds(now, storeTimeZone);
@@ -531,10 +529,7 @@ public class SaleService : ISaleService
 
         await _unitOfWork.SaveChangesAsync(cancellationToken);
 
-        if (order.StoreId.HasValue && order.StoreId.Value != Guid.Empty)
-        {
-            await _stockVersionService.BumpAsync(order.StoreId.Value, cancellationToken);
-        }
+        await _stockVersionService.BumpAsync(order.StoreId, cancellationToken);
 
         return MapSaleResponse(sale);
     }

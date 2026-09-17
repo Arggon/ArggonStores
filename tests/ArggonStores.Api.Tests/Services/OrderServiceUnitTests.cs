@@ -550,40 +550,6 @@ public class OrderServiceUnitTests
     }
 
     [Fact]
-    public async Task UpdateOrderStatus_StoreLessOrderToPaid_ThrowsDomainValidation()
-    {
-        var service = CreateService(out var orderRepository, out _, out _, out _, out _, out _, out _, out _);
-
-        var order = new EcommerceOrder(
-            Guid.NewGuid(),
-            storeId: null,
-            CartId,
-            "order-token",
-            "Jane Doe",
-            "jane@example.com",
-            null,
-            FulfillmentMethod.Pickup,
-            null,
-            null,
-            null,
-            null,
-            null,
-            null,
-            100m,
-            10m,
-            110m,
-            DateTime.UtcNow,
-            EcommerceOrderStatus.PendingPayment,
-            PaymentStatus.Pending);
-        order.Items = [BuildOrderItem()];
-        SetupOrder(orderRepository, order);
-
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() =>
-            service.UpdateOrderStatusAsync(order.Id, "Paid", null));
-        Assert.Equal("Order must be associated with a store to be paid.", ex.Message);
-    }
-
-    [Fact]
     public async Task UpdateOrderStatus_PaidToFulfilled_AppliesTransitionWithoutSaleSideEffects()
     {
         var service = CreateService(out var orderRepository, out var saleRepository, out _, out _, out _, out _, out var saleService, out _);

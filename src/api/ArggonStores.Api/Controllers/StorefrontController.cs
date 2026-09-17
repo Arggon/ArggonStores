@@ -358,9 +358,7 @@ public class StorefrontController : ControllerBase
 
         try
         {
-            var storeDto = order.StoreId.HasValue
-                ? await _storeService.GetByIdAsync(order.StoreId.Value, HttpContext.RequestAborted)
-                : null;
+            var storeDto = await _storeService.GetByIdAsync(order.StoreId, HttpContext.RequestAborted);
 
             var storefrontBaseUrl = storeDto is not null
                 ? $"{Request.Scheme}://{Request.Host}/marketplace/stores/{storeDto.Subdomain}"
@@ -372,12 +370,8 @@ public class StorefrontController : ControllerBase
                 "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
                 orderId, !string.IsNullOrWhiteSpace(initPoint), preferenceId);
 
-            var storePublicKey = string.Empty;
-            if (order.StoreId is { } storeId)
-            {
-                var credentials = await _mercadoPagoResolver.ResolveAsync(storeId, HttpContext.RequestAborted);
-                storePublicKey = credentials?.PublicKey ?? string.Empty;
-            }
+            var credentials = await _mercadoPagoResolver.ResolveAsync(order.StoreId, HttpContext.RequestAborted);
+            var storePublicKey = credentials?.PublicKey ?? string.Empty;
 
             return Ok(new PaymentPreferenceResponse
             {

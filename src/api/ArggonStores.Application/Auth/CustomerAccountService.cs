@@ -400,7 +400,7 @@ public class CustomerAccountService : ICustomerAccountService
 
         // Resolve the store identity for the page's distinct stores (bounded by pageSize,
         // so per-id lookups stay small and avoid a Store navigation on EcommerceOrder).
-        var storeIds = items.Where(o => o.StoreId.HasValue).Select(o => o.StoreId!.Value).Distinct().ToList();
+        var storeIds = items.Select(o => o.StoreId).Distinct().ToList();
         var storesById = new Dictionary<Guid, Store>();
         foreach (var storeId in storeIds)
         {
@@ -437,7 +437,7 @@ public class CustomerAccountService : ICustomerAccountService
 
     private static CustomerOrderDto ToDto(EcommerceOrder order, IReadOnlyDictionary<Guid, Store> storesById)
     {
-        var store = order.StoreId.HasValue && storesById.TryGetValue(order.StoreId.Value, out var resolved)
+        var store = storesById.TryGetValue(order.StoreId, out var resolved)
             ? resolved
             : null;
 

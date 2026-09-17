@@ -37,10 +37,8 @@ public class PaymentService : IPaymentService
         string? storefrontBaseUrl = null,
         CancellationToken cancellationToken = default)
     {
-        if (order.StoreId is not { } storeId)
-        {
-            throw new DomainValidationException("The order has no associated store; MercadoPago is not configured.");
-        }
+        // Order StoreId is required (orders are store-scoped at creation).
+        var storeId = order.StoreId;
 
         var existingTransaction = await _paymentTransactionRepository.GetByOrderIdAsync(orderId, cancellationToken);
 

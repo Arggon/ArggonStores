@@ -13,7 +13,7 @@ Business rules that live in application services are duplicated by every new cal
 
 ## Synopsis
 
-`Sale` computes SubTotal, TaxTotal, Total, and ChangeGiven from its items and payments via entity behavior, rejects insufficient cash tender, and permits voiding only from the Completed state. `StoreInventory` owns DeductStock/RestoreStock and rejects any deduction that would drive stock negative. `EcommerceOrder` enforces its status state machine (Draft → PendingPayment → Paid → Fulfilled, plus Cancelled/Failed from eligible states) via `TransitionTo`, requiring a linked store before an order can be paid. Value objects (Price, TaxRate, Quantity, Email, Phone) validate at construction and reject invalid data with a domain validation exception. Application services delegate every mutation to these entity methods and never raise `InvalidOperationException` for domain validation failures.
+`Sale` computes SubTotal, TaxTotal, Total, and ChangeGiven from its items and payments via entity behavior, rejects insufficient cash tender, and permits voiding only from the Completed state. `StoreInventory` owns DeductStock/RestoreStock and rejects any deduction that would drive stock negative. `EcommerceOrder` enforces its status state machine (Draft → PendingPayment → Paid → Fulfilled, plus Cancelled/Failed from eligible states) via `TransitionTo`; every order is always associated with exactly one store (orders are store-scoped at creation), and transitioning to Paid sets the payment status to Paid. Value objects (Price, TaxRate, Quantity, Email, Phone) validate at construction and reject invalid data with a domain validation exception. Application services delegate every mutation to these entity methods and never raise `InvalidOperationException` for domain validation failures.
 
 ## Acceptance criteria
 
@@ -71,7 +71,7 @@ The StoreInventory SHALL expose DeductStock and RestoreStock operations. Deducti
 
 ### Requirement: E-commerce order state machine is enforced by the entity
 
-The EcommerceOrder SHALL expose a TransitionTo operation that validates every status change against the allowed transitions (Draft to PendingPayment to Paid to Fulfilled, plus Cancelled and Failed from the eligible states). Invalid transitions SHALL be rejected by the entity. A Paid order SHALL NOT be moved to a non-paid payment status, and a Cancelled or Fulfilled order SHALL NOT accept payment status changes. Transitioning to Paid SHALL require the order to be associated with a store and SHALL set the payment status to Paid.
+The EcommerceOrder SHALL expose a TransitionTo operation that validates every status change against the allowed transitions (Draft to PendingPayment to Paid to Fulfilled, plus Cancelled and Failed from the eligible states). Invalid transitions SHALL be rejected by the entity. A Paid order SHALL NOT be moved to a non-paid payment status, and a Cancelled or Fulfilled order SHALL NOT accept payment status changes. An EcommerceOrder SHALL always be associated with exactly one store — orders are store-scoped at creation — and transitioning to Paid SHALL set the payment status to Paid.
 
 #### Scenario: Valid order transition is applied
 
@@ -88,10 +88,14 @@ The EcommerceOrder SHALL expose a TransitionTo operation that validates every st
 - **WHEN** a Paid order is transitioned to a non-paid payment status
 - **THEN** the entity SHALL reject the change with a domain validation error
 
-#### Scenario: Order must be linked to a store to be paid
+### Requirement: Every order is store-scoped
 
-- **WHEN** an order without a store is transitioned to Paid
-- **THEN** the entity SHALL reject the transition with a domain validation error
+An EcommerceOrder SHALL always carry exactly one store identifier, resolved from the active storefront store at checkout; the identifier SHALL be non-nullable on the entity and in persistence. All order payment, receipt, sale, and stock flows SHALL operate against that store.
+
+#### Scenario: Order is created with its store
+
+- **WHEN** an order is created through storefront checkout against a resolved store
+- **THEN** the persisted order SHALL carry that store's identifier as a required value
 
 ### Requirement: Domain invariants are enforced at the entity boundary
 
@@ -141,7 +145,8 @@ Price, TaxRate, Quantity, Email and Phone SHALL be value objects that validate t
 - [ ] Sale totals are computed by the entity — unit tests compute totals/change from seeded items and assert an insufficient-cash completion raises a domain exception
 - [ ] Sale voiding is guarded by the entity — voiding a Completed sale transitions to Voided; voiding any other status raises and leaves the status unchanged
 - [ ] Inventory stock never goes negative — deduct to exactly zero succeeds; deduct below zero raises and leaves stock unchanged; restore adds the quantity back
-- [ ] E-commerce order state machine is enforced by the entity — each allowed transition applies (Paid also sets payment status and requires a store); each disallowed transition raises and leaves the status unchanged
+- [ ] E-commerce order state machine is enforced by the entity — each allowed transition applies (Paid also sets payment status); each disallowed transition raises and leaves the status unchanged
+- [ ] Every order is store-scoped — an order created through checkout persists with the resolved store's identifier (required column)
 - [ ] Domain invariants are enforced at the entity boundary — calling entity methods directly (no service) still raises the domain exceptions; no service throws `InvalidOperationException` for domain validation
 - [ ] Value objects validate their data — constructing each value object with an out-of-range/malformed value raises; valid values construct
 

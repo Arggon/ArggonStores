@@ -148,14 +148,12 @@ public class OrderService : IOrderService
 
     private async Task<Dictionary<Guid, ProductAvailability>> GetProductAvailabilityAsync(
         IReadOnlyCollection<Guid> productIds,
-        Guid? storeId,
+        Guid storeId,
         CancellationToken cancellationToken)
     {
         var productIdList = productIds.ToList();
 
-        var inventories = storeId.HasValue
-            ? await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId.Value, productIdList, cancellationToken)
-            : await _storeInventoryRepository.GetStockForProductIdsAsync(productIdList, cancellationToken);
+        var inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(storeId, productIdList, cancellationToken);
 
         return inventories
             .GroupBy(si => si.ProductId)
@@ -274,13 +272,8 @@ public class OrderService : IOrderService
 
         if (newStatus == EcommerceOrderStatus.Paid && oldStatus != EcommerceOrderStatus.Paid)
         {
-            if (orderStoreId is null)
-            {
-                throw new DomainValidationException("Order must be associated with a store to be paid.");
-            }
-
             var productIds = order.Items.Select(i => i.ProductId).Distinct().ToList();
-            var inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(orderStoreId.Value, productIds, cancellationToken);
+            var inventories = await _storeInventoryRepository.GetByStoreProductIdsAsync(orderStoreId, productIds, cancellationToken);
             inventoryByProduct = inventories.ToDictionary(i => i.ProductId);
 
             foreach (var item in order.Items)
@@ -296,7 +289,7 @@ public class OrderService : IOrderService
         {
             stockMutated = true;
 
-            var deductionStoreId = orderStoreId!.Value;
+            var deductionStoreId = orderStoreId;
             try
             {
                 // Receipt numbering inside CreateSaleFromOrderAsync (COUNT + 1) is
@@ -365,8 +358,8 @@ public class OrderService : IOrderService
 
                 foreach (var item in order.Items)
                 {
-                    var inventory = orderStoreId.HasValue ? await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId.Value, item.ProductId, cancellationToken) : null;
-                    if (inventory != null && orderStoreId.HasValue)
+                    var inventory = await _storeInventoryRepository.GetByStoreAndProductAsync(orderStoreId, item.ProductId, cancellationToken);
+                    if (inventory != null)
                     {
                         inventory.RestoreStock(item.Quantity);
                         _storeInventoryRepository.Update(inventory);
@@ -375,7 +368,7 @@ public class OrderService : IOrderService
                         {
                             Id = Guid.NewGuid(),
                             ProductId = item.ProductId,
-                            StoreId = orderStoreId.Value,
+                            StoreId = orderStoreId,
                             Quantity = item.Quantity,
                             Type = MovementType.Inbound,
                             CreatedAt = now,
@@ -396,9 +389,9 @@ public class OrderService : IOrderService
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        if (stockMutated && orderStoreId.HasValue && orderStoreId.Value != Guid.Empty)
+        if (stockMutated)
         {
-            await _stockVersionService.BumpAsync(orderStoreId.Value, cancellationToken);
+            await _stockVersionService.BumpAsync(orderStoreId, cancellationToken);
         }
 
         await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
@@ -443,13 +436,7 @@ public class OrderService : IOrderService
         {
             stockMutated = true;
 
-            var orderStoreId = order.StoreId;
-            if (orderStoreId is null)
-            {
-                throw new DomainValidationException("Order must be associated with a store to be paid.");
-            }
-
-            var deductionStoreId = orderStoreId!.Value;
+            var deductionStoreId = order.StoreId;
 
             try
             {
@@ -513,9 +500,9 @@ public class OrderService : IOrderService
             await _unitOfWork.SaveChangesAsync(cancellationToken);
         }
 
-        if (stockMutated && order.StoreId.HasValue && order.StoreId.Value != Guid.Empty)
+        if (stockMutated)
         {
-            await _stockVersionService.BumpAsync(order.StoreId.Value, cancellationToken);
+            await _stockVersionService.BumpAsync(order.StoreId, cancellationToken);
         }
 
         await _orderChangedPublisher.PublishAsync(order.StoreId, order.Id, order.Status.ToString(), cancellationToken);
