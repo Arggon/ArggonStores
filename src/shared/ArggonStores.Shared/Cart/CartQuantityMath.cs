@@ -7,9 +7,11 @@ namespace ArggonStores.Shared.Cart;
 /// per-line semantics; each variant is preserved as its own entry point below so
 /// extraction is behavior-identical.
 ///
-/// Central clamp hook (bug-issue-48): per-line amounts flow through the private
-/// <see cref="SumFor"/> selector and the public per-line helpers, so a defensive
-/// clamp against crafted cart data can later be applied in exactly one place.
+/// All sums are defensively clamped against crafted cart data (bug-issue-48): cart
+/// state is hydrated from localStorage without sanitization, so negative per-line
+/// amounts floor the sum at 0 and pathological magnitudes saturate instead of
+/// throwing OverflowException. This is UI-convenience gating only — the server
+/// remains authoritative for stock validation.
 /// </summary>
 public static class CartQuantityMath
 {
@@ -44,12 +46,42 @@ public static class CartQuantityMath
     /// sale-line mapping (MapSaleItems / MapPreviewItem).
     /// </summary>
     public static decimal SaleQuantity(CartItem item)
-        => item.UnitType == CartItem.UnitTypeWeight ? (item.Weight ?? 1m) : item.Quantity;
+        => Math.Max(0, item.UnitType == CartItem.UnitTypeWeight ? (item.Weight ?? 1m) : item.Quantity);
 
-    /// <summary>Shared filter + sum core; the single future clamp point (bug-issue-48).</summary>
+    /// <summary>
+    /// Shared filter + sum core; the single clamp point (bug-issue-48). The sum is
+    /// accumulated with saturation at <see cref="decimal.MaxValue"/> and
+    /// <see cref="decimal.MinValue"/> (many crafted extreme-value lines would
+    /// otherwise throw OverflowException in either direction), then floored at 0 so
+    /// negative per-line amounts from crafted localStorage data can never produce a
+    /// negative reserved amount.
+    /// </summary>
     private static decimal SumFor(
         IEnumerable<CartItem> items, Guid productId, string unitType, Func<CartItem, decimal> amount)
-        => items
-            .Where(i => i.ProductId == productId && i.UnitType == unitType)
-            .Sum(amount);
+    {
+        decimal sum = 0m;
+        foreach (var item in items)
+        {
+            if (item.ProductId != productId || item.UnitType != unitType)
+            {
+                continue;
+            }
+
+            var line = amount(item);
+            if (line > 0m && sum > decimal.MaxValue - line)
+            {
+                return decimal.MaxValue; // saturate; further positive lines cannot raise it
+            }
+
+            if (line < 0m && sum < decimal.MinValue - line)
+            {
+                sum = decimal.MinValue; // saturate downward; the final clamp floors at 0
+                continue;
+            }
+
+            sum += line;
+        }
+
+        return Math.Max(0m, sum);
+    }
 }
