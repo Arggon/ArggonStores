@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: []
 created: "2026-09-16"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-inventory-form-missing-stock-input-and-dead-modals
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-inventory-form-missing-stock-input-and-dead-modals.md

@@ -10,7 +10,6 @@ labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 30
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-30
 ---
 ## Problema
 

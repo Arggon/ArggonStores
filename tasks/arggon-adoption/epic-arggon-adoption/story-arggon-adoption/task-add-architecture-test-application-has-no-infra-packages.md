@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [tests]
 created: "2026-09-16"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-add-architecture-test-application-has-no-infra-packages
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-add-architecture-test-application-has-no-infra-packages.md
