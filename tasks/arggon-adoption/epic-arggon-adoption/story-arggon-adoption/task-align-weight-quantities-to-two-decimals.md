@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [blazor, api, reliability]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-align-weight-quantities-to-two-decimals
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-align-weight-quantities-to-two-decimals.md

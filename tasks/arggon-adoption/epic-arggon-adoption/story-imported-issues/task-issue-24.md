@@ -10,7 +10,6 @@ labels: [infrastructure]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 24
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-24
 ---
 ### Contexto
 Durante la validación del issue #296 se descubrió que los 8 scripts de OpenTelemetry en `wwwroot/index.html` apuntaban a URLs de jsdelivr que **devuelven 404** (esas versiones no publican builds UMD). El IIFE de inicialización nunca ejecutó y `window.OpenTelemetry` nunca existió: la telemetría browser nunca funcionó. Los scripts fueron removidos en la rama `arggon/issue-296-sri-cdn-scripts` (PR hacia dev).

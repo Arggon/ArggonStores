@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [api]
 created: "2026-09-16"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-define-price-resolver-semantics-for-unscoped-requests
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-define-price-resolver-semantics-for-unscoped-requests.md

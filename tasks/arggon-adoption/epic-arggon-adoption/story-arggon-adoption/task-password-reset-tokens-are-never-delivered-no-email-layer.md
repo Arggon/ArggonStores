@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-password-reset-tokens-are-never-delivered-no-email-layer
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-password-reset-tokens-are-never-delivered-no-email-layer.md
