@@ -181,7 +181,7 @@ else
         <div data-testid="toast-host">
             <Toast @key="toastSequence"
                    Message="@currentToast.Message"
-                   Type="@currentToast.Type.ToString().ToLowerInvariant()"
+                   Type="@currentToast.Type"
                    Duration="0"
                    OnClose="HandleToastClose" />
         </div>

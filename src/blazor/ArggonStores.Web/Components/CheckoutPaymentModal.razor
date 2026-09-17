@@ -42,7 +42,7 @@
             {
                 @if (!string.IsNullOrEmpty(errorMsg))
                 {
-                    <Toast Message="@errorMsg" Type="error" OnClose="() => errorMsg = null" />
+                    <Toast Message="@errorMsg" Type="ToastType.Error" OnClose="() => errorMsg = null" />
                 }
 
                 <div class="text-center mb-6">

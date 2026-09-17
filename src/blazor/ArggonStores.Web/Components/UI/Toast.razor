@@ -16,7 +16,7 @@
 
 @code {
     [Parameter] public string Message { get; set; } = "";
-    [Parameter] public string Type { get; set; } = "info";
+    [Parameter] public ToastType Type { get; set; } = ToastType.Info;
     [Parameter] public int Duration { get; set; } = 3000;
     [Parameter] public EventCallback OnClose { get; set; }
 
@@ -27,8 +27,10 @@
     private string AnimationClass => isVisible ? "animate-toast-in" : "animate-toast-out";
 
     // The visible toast is the single live-channel announcer: success/info toasts
-    // carry polite status semantics, and alert (assertive) is reserved for errors.
-    private string AriaRole => Type == "error" ? "alert" : "status";
+    // carry polite status semantics, and alert (assertive) is reserved for
+    // error and warning toasts. Typed as ToastType, so an unknown severity
+    // cannot compile into a silent degradation to "status" (task-issue-14).
+    private string AriaRole => Type is ToastType.Error or ToastType.Warning ? "alert" : "status";
 
     protected override void OnInitialized()
     {
@@ -68,8 +70,9 @@
     {
         return Type switch
         {
-            "success" => "bg-primary-container text-on-primary-container",
-            "error" => "bg-error-container text-on-error",
+            ToastType.Success => "bg-primary-container text-on-primary-container",
+            ToastType.Error => "bg-error-container text-on-error",
+            ToastType.Warning => "bg-secondary-container text-on-secondary-container",
             _ => "bg-surface-container text-on-surface"
         };
     }
@@ -78,8 +81,9 @@
     {
         return Type switch
         {
-            "success" => "bg-primary-container text-on-primary-container hover:bg-primary",
-            "error" => "bg-error-container text-error hover:bg-error",
+            ToastType.Success => "bg-primary-container text-on-primary-container hover:bg-primary",
+            ToastType.Error => "bg-error-container text-error hover:bg-error",
+            ToastType.Warning => "bg-secondary-container text-on-secondary-container hover:bg-secondary",
             _ => "bg-surface-container text-on-surface-variant hover:bg-surface-container-high"
         };
     }

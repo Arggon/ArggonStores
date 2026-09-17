@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.AspNetCore.Components;
 using ArggonStores.Web.Components;
 using ArggonStores.Shared.CashShift;
+using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Products;
 
@@ -37,20 +38,20 @@ public partial class Checkout
     // task-pos-surface-silent-failures-to-cashier: neutral (non-error) notices
     // such as a skipped overlapping scan render with the info style, distinct
     // from success confirmations and error alerts.
-    private string statusType = "success";
+    private ToastType statusType = ToastType.Success;
 
     private void ShowStatus(string message, bool isError = false)
     {
         statusMessage = message;
         statusIsError = isError;
-        statusType = isError ? "error" : "success";
+        statusType = isError ? ToastType.Error : ToastType.Success;
     }
 
     private void ShowInfoStatus(string message)
     {
         statusMessage = message;
         statusIsError = false;
-        statusType = "info";
+        statusType = ToastType.Info;
     }
 
     private bool showWeightModal;

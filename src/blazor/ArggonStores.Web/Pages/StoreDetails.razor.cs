@@ -32,7 +32,7 @@ public partial class StoreDetails
     private bool saving;
     private string? loadError;
     private string? toastMessage;
-    private string toastType = "success";
+    private ToastType toastType = ToastType.Success;
 
     private string name = string.Empty;
     private string address = string.Empty;
@@ -104,7 +104,7 @@ public partial class StoreDetails
         if (!Validate())
         {
             toastMessage = "Corrige los errores antes de guardar.";
-            toastType = "error";
+            toastType = ToastType.Error;
             return;
         }
 
@@ -122,7 +122,7 @@ public partial class StoreDetails
             var updated = await StoreCrudService.UpdateStoreAsync(store.Id, request);
             ApplyStore(updated);
             toastMessage = "Detalles de la tienda guardados";
-            toastType = "success";
+            toastType = ToastType.Success;
         }
         catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode)
         {
@@ -143,13 +143,13 @@ public partial class StoreDetails
 
             formError = validationErrors.Count > 0 ? null : ex.Message;
             toastMessage = validationErrors.Values.FirstOrDefault() ?? ex.Message;
-            toastType = "error";
+            toastType = ToastType.Error;
         }
         catch (Exception ex)
         {
             formError = ex.Message;
             toastMessage = ex.Message;
-            toastType = "error";
+            toastType = ToastType.Error;
         }
         finally
         {

@@ -144,5 +144,5 @@
 
 @if (!string.IsNullOrEmpty(toastMessage))
 {
-    <Toast Message="@toastMessage" Type="@(toastIsError ? "error" : "success")" OnClose="ClearToast" />
+    <Toast Message="@toastMessage" Type="@(toastIsError ? ToastType.Error : ToastType.Success)" OnClose="ClearToast" />
 }

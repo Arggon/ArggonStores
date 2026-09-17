@@ -6,11 +6,11 @@
 
 @if (successMessage != null)
 {
-    <Toast Message="@successMessage" Type="success" OnClose="() => successMessage = null" />
+    <Toast Message="@successMessage" Type="ToastType.Success" OnClose="() => successMessage = null" />
 }
 @if (errorMessage != null)
 {
-    <Toast Message="@errorMessage" Type="error" OnClose="() => errorMessage = null" />
+    <Toast Message="@errorMessage" Type="ToastType.Error" OnClose="() => errorMessage = null" />
 }
 
 @if (isVisible)
