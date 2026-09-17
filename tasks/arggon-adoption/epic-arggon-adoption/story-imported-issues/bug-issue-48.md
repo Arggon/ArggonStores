@@ -41,3 +41,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### handoff 2026-09-17 @Arggon — next: Draft PR #172 open against dev (commits 6a7b2710 + b27358dd). Awaiting coordinator code review before merge. Clamp is bidirectional in SumFor; PosCartState.GetStockCap per-line (int) cast flagged as …
 - branch: fix/bug-issue-48
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #172: el clamp central en SumFor quedo BIDIRECCIONAL - saturacion en decimal.MaxValue Y decimal.MinValue (dos lineas craftadas en MinValue igual lanzaban OverflowException: la acumulacion Corria por debajo del minimo), con guards estructurados para que MaxValue-line no desborde; Math.Max(0) final; la saturacion hacia abajo no latching (datos mixtos legitimos suman bien); cast de UnitProductModal protegido con Clamp. 24/24 CartQuantityMathTest (10 nuevos). Hallazgos archivados: PosCartState.GetStockCap tiene cast sin guardar sobre Stock craftado (misma clase, superficie POS) y las sumas de dinero de StorefrontCartState pueden OverflowException - follow-up archivado.
