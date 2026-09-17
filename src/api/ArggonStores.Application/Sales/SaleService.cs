@@ -1,6 +1,7 @@
 using ArggonStores.Application.Common;
 using ArggonStores.Application.Sales;
 using ArggonStores.Application.Stores;
+using ArggonStores.Shared.Cart;
 using ArggonStores.Shared.Products;
 using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
@@ -115,6 +116,14 @@ public class SaleService : ISaleService
             if (!productDict.TryGetValue(requestItem.ProductId, out var product) || !product.IsActive)
             {
                 throw new DomainValidationException("Product not found.");
+            }
+
+            if (product.UnitType == UnitType.Weight &&
+                !CartItem.IsOnStep(requestItem.Quantity, CartItem.UnitTypeWeight))
+            {
+                // Same shared step the client steppers use for entry; keeps POS/sale
+                // quantities consistent with cart validation (task-unify-weight-quantity-step-client-vs-server).
+                throw new DomainValidationException($"Quantity must be a multiple of {CartItem.WeightQuantityStep} kg for weight products.");
             }
 
             decimal availableStock;

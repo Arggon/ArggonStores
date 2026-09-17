@@ -1,6 +1,7 @@
 @namespace ArggonStores.Web.Components.UI
 
 @using System.Globalization
+@using ArggonStores.Shared.Cart
 @using Microsoft.Extensions.Logging
 
 <div class="@GetDivClasses()" @attributes="GetSplatAttributes()">
@@ -41,7 +42,7 @@
 @code {
     [Parameter] public decimal Value { get; set; }
     [Parameter] public EventCallback<decimal> ValueChanged { get; set; }
-    [Parameter] public decimal Step { get; set; } = 0.1m;
+    [Parameter] public decimal Step { get; set; } = CartItem.WeightQuantityStep;
     /// <summary>
     /// Increment applied by the +/- buttons; the input's `step` attribute keeps using
     /// <see cref="Step"/>. Defaults to <see cref="Step"/>. Storefront weight lines need
@@ -96,12 +97,18 @@
         }
     }
 
-    // Up to 2 decimals: the spec's cart-editing scenario types "1.75" into a weight line,
-    // so a 1-decimal rounding/format would silently distort the commit (1.75 → 1.7).
+    // Up to 2 decimals so partial typing like "1.75" is not distorted mid-edit; on commit
+    // the value is snapped to the step (0.1 kg → 1.8) and displayed re-formatted.
     private static string Format(decimal value) => value.ToString("0.0##", CultureInfo.InvariantCulture);
 
     private decimal Clamp(decimal value) =>
         Math.Clamp(Math.Round(value, 2, MidpointRounding.ToZero), Min, Max);
+
+    // Snap a typed value onto the canonical step so the committed quantity is one the
+    // server accepts (CartService/SaleService validate weight multiples of 0.1 kg via
+    // CartItem.IsOnStep). Midpoints round away from zero: typing 1.75 kg commits 1.8 kg.
+    private decimal Snap(decimal value) =>
+        Math.Round(value / Step, MidpointRounding.AwayFromZero) * Step;
 
     private decimal EffectiveButtonStep => ButtonStep ?? Step;
 
@@ -169,6 +176,6 @@
             return;
         }
 
-        await SetValueAsync(Clamp(parsed));
+        await SetValueAsync(Clamp(Snap(parsed)));
     }
 }

@@ -1,5 +1,7 @@
 using System.Globalization;
 
+using ArggonStores.Shared.Cart;
+
 using AngleSharp.Dom;
 
 using Microsoft.Extensions.DependencyInjection;
@@ -169,6 +171,49 @@ public class QuantityStepperTest : BunitContext
 
         Assert.Equal(5m, raised);
         Assert.Contains("value=\"5.0\"", cut.Markup);
+    }
+
+    [Fact]
+    public void TypedOffStepWeight_SnapsToCanonicalStep_OnCommit()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(value: 1m, step: CartItem.WeightQuantityStep, onValueChanged: d => raised = d);
+
+        Input(cut).Input("1.75");
+        Input(cut).Blur();
+
+        // 1.75 is not a multiple of the shared 0.1 kg step; midpoint rounds away from zero.
+        Assert.Equal(1.8m, raised);
+        Assert.Contains("value=\"1.8\"", cut.Markup);
+    }
+
+    [Fact]
+    public void TypedOffStepUnit_SnapsToWholeUnit_OnCommit()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(value: 2m, step: CartItem.UnitQuantityStep, onValueChanged: d => raised = d);
+
+        Input(cut).Input("2.5");
+        Input(cut).KeyDown("Enter");
+
+        // Server requires whole units; the stepper snaps before committing.
+        Assert.Equal(3m, raised);
+    }
+
+    [Fact]
+    public void DefaultStep_IsSharedWeightQuantityStep()
+    {
+        decimal? raised = null;
+        var cut = Render<QuantityStepper>(p =>
+        {
+            p.Add(c => c.InputId, "quantity-stepper-input");
+            p.Add(c => c.ValueChanged, EventCallback.Factory.Create<decimal>(this, d => raised = d));
+        });
+
+        Input(cut).Input("0.05");
+        Input(cut).Blur();
+
+        Assert.Equal(0.1m, raised);
     }
 
     // --- Attribute-splat hardening (issue #18, same pattern as #299) ---

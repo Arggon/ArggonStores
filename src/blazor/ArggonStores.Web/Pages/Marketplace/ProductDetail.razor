@@ -146,7 +146,7 @@
     // matches the stepper's ButtonStep on the storefront flows).
     private decimal quantity = 1m;
 
-    private decimal Step => IsWeight ? 0.1m : 1m;
+    private decimal Step => IsWeight ? CartItem.WeightQuantityStep : CartItem.UnitQuantityStep;
     private decimal ButtonStep => IsWeight ? 0.5m : 1m;
 
     private bool IsWeight => product?.UnitType == Shared.Cart.CartItem.UnitTypeWeight;

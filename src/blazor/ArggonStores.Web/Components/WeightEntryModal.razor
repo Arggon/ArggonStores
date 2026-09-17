@@ -29,9 +29,9 @@
                     @oninput="HandleInputChange"
                     @onkeydown="HandleInputKeyDown"
                     placeholder="0"
-                    min="0.1"
+                    min="@CartItem.WeightQuantityStep"
                     max="@maxWeight"
-                    step="0.1" />
+                    step="@CartItem.WeightQuantityStep" />
                 <span class="text-on-surface-variant font-headline font-bold text-lg pr-4">kg</span>
             </div>
             <button type="button"
@@ -108,13 +108,13 @@
 
     private void HandleIncrement()
     {
-        draftWeight = Math.Min(Math.Round(draftWeight + 0.1m, 1), maxWeight);
+        draftWeight = Math.Min(Math.Round(draftWeight + CartItem.WeightQuantityStep, 1), maxWeight);
         weightInput = draftWeight.ToString("0.0");
     }
 
     private void HandleDecrement()
     {
-        draftWeight = Math.Max(0, Math.Round(draftWeight - 0.1m, 1));
+        draftWeight = Math.Max(0, Math.Round(draftWeight - CartItem.WeightQuantityStep, 1));
         weightInput = draftWeight.ToString("0.0");
     }
 

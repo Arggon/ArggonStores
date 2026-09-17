@@ -12,8 +12,9 @@ namespace ArggonStores.Application.Cart;
 
 public class CartService : ICartService
 {
-    // Accepts any 0.1-step UI entry (including 1.75); see openspec change align-weight-quantity-granularity / issue #285.
-    private const int WeightQuantityMaxDecimalPlaces = 2;
+    // Weight quantities must be exact multiples of the shared step (CartItem.WeightQuantityStep,
+    // 0.1 kg) — the same constant the client steppers use for entry, so the client cannot
+    // produce a quantity the server rejects (task-unify-weight-quantity-step-client-vs-server).
 
     /// <summary>
     /// Upper bound on the number of lines accepted per upsert request (issue #47).
@@ -29,7 +30,8 @@ public class CartService : ICartService
     /// (e.g. 999999999999.99) would accept absurd amounts. One cap for both unit
     /// and weight products: 10 000 units already dwarfs any legit grocery basket,
     /// and weight lines are further bounded to 2 decimal places (a 5-digit integer
-    /// part of kg is not a plausible storefront order). Checked in the per-line
+    /// part of kg is not a plausible storefront order) and to the shared 0.1 kg step
+    /// (<see cref="CartItem.WeightQuantityStep"/>). Checked in the per-line
     /// validation stage, before the stock comparison, so an over-cap line reports
     /// the cap — not stock — as the reason.
     /// </summary>
@@ -192,9 +194,8 @@ public class CartService : ICartService
                 (requestItem.Quantity < 1 || requestItem.Quantity != Math.Floor(requestItem.Quantity)))
                 return Error.Validation(description: $"Invalid quantity for {product.Name}: whole units only.");
 
-            if (unitType == CartItem.UnitTypeWeight &&
-                decimal.Round(requestItem.Quantity, WeightQuantityMaxDecimalPlaces, MidpointRounding.ToEven) != requestItem.Quantity)
-                return Error.Validation(description: $"Invalid quantity for {product.Name}: at most {WeightQuantityMaxDecimalPlaces} decimal places for weight products.");
+            if (unitType == CartItem.UnitTypeWeight && !CartItem.IsOnStep(requestItem.Quantity, unitType))
+                return Error.Validation(description: $"Invalid quantity for {product.Name}: weight quantities must be multiples of {CartItem.WeightQuantityStep} kg.");
 
             var lineSubtotal = Money.Round(product.Price * requestItem.Quantity);
             var lineTaxTotal = Money.Round(lineSubtotal * product.TaxRate);
