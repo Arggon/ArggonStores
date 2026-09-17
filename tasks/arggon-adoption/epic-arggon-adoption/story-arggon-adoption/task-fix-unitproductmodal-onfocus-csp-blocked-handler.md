@@ -37,3 +37,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-fix-unitproductmodal-o
 
 ### 2026-09-17 @Arggon
 Origen: sweep de PR #157 (task-remove-dead-onfocus). UnitProductModal.razor:28 conserva onfocus= this.select() literal - vivo en dev, bloqueado por CSP en produccion (mismo hallazgo que los modals de inventario). Mismo fix: InputSelectInterop + inputSelect.js, o remover si el select-on-focus no aporta ahi.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #167: trabajo parcial de la sesion interrumpida verificado y completado - literal onfocus removido, select-on-focus via InputSelectInterop + inputSelect.js (precedente #157), sweep limpio (era el ultimo handler inline del repo). Tests nuevos: markup sin atributo + asercion de interop real (import + selectText) - patron mas fuerte que el de #157 para futuros fixes CSP. 24/24 en subset.
