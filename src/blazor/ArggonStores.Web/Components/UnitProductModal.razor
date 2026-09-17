@@ -25,7 +25,6 @@
                 value="@quantity"
                 @oninput="HandleQuantityChange"
                 @onkeydown="HandleInputKeyDown"
-                onfocus="this.select()"
                 min="1"
                 max="@maxQuantity"
                 step="1" />
@@ -39,6 +38,7 @@
 </PosAddItemModalLayout>
 
 @implements IAsyncDisposable
+@using ArggonStores.Web.Helpers
 
 @code {
     [Parameter]
@@ -55,6 +55,7 @@
 
     [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
     [Inject] private ICartState CartState { get; set; } = default!;
+    [Inject] private IJSRuntime JsRuntime { get; set; } = default!;
 
     private IAsyncDisposable? _shortcutHandle;
     private int quantity = 1;
@@ -69,9 +70,8 @@
         // Floor before the int cast so a fractional weight line (e.g. 2.5) is not
         // over-truncated into an underestimated in-cart quantity. Sum Weight ?? Quantity
         // over unit-type lines only so weight-based lines don't inflate the count.
-        : (int)Math.Floor(CartState.Items
-            .Where(i => i.ProductId == Product.Id && i.UnitType == CartItem.UnitTypeUnit)
-            .Sum(i => i.Weight ?? i.Quantity));
+        : (int)Math.Floor(CartQuantityMath.ReservedQuantityFor(
+            CartState.Items, Product.Id, CartItem.UnitTypeUnit));
     private int availableStock => Product == null ? 0
         : Math.Max(0, (int)Math.Floor(Product.Stock) - inCartQty);
     private int maxQuantity => availableStock;
@@ -101,7 +101,7 @@
         if (shouldFocus)
         {
             shouldFocus = false;
-            await inputRef.FocusAsync();
+            await JsRuntime.FocusAndSelectAsync(inputRef);
         }
     }
 

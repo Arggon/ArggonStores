@@ -157,6 +157,50 @@ public class UnitProductModalTest : BunitContext
 
     [Fact]
 
+    public void Input_DoesNotRenderLiteralOnfocusAttribute()
+
+    {
+
+        var cut = RenderModal();
+
+
+
+        Assert.DoesNotContain("onfocus=", cut.Markup);
+
+    }
+
+
+
+    [Fact]
+
+    public async Task OnShow_FocusFlow_InvokesSelectInterop()
+
+    {
+
+        var cut = RenderModal();
+
+
+
+        // Loose mode: assert the inputSelect module was imported and selectText
+
+        // was invoked against the quantity input (same contract as the
+
+        // inventory modals fixed in PR #157).
+
+        var import = JSInterop.Invocations["import"].Single();
+
+        Assert.Equal("./js/inputSelect.js", import.Arguments[0]);
+
+        Assert.Contains(JSInterop.Invocations, i =>
+
+            i.Identifier == "selectText");
+
+    }
+
+
+
+    [Fact]
+
     public void Cancel_InvokesOnCancel_WithoutAdding()
 
     {

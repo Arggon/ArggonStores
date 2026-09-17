@@ -6,6 +6,7 @@ using Microsoft.JSInterop;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Store;
+using ArggonStores.Shared.Cart;
 using ArggonStores.Web.Components.Storefront;
 using ArggonStores.Web.Helpers;
 using Microsoft.Extensions.Logging;
@@ -370,9 +371,8 @@ public partial class Storefront : IDisposable
     // product. Storefront cart lines carry the weight in Quantity (no Weight column).
     private decimal GetWeightMax(StorefrontProductDto product)
     {
-        var inCart = CartState.Items
-            .Where(i => i.ProductId == product.Id && i.UnitType == Shared.Cart.CartItem.UnitTypeWeight)
-            .Sum(i => i.Quantity);
+        var inCart = CartQuantityMath.SumQuantityFor(
+            CartState.Items, product.Id, Shared.Cart.CartItem.UnitTypeWeight);
 
         return Math.Max(0, product.AvailableStock - inCart);
     }
@@ -449,11 +449,17 @@ public partial class Storefront : IDisposable
             // Count agrees with the noun ("1 producto", "2 productos") — the region is
             // read verbatim by assistive technology.
             var productWord = products.Count == 1 ? "producto" : "productos";
-            productListAnnouncement = selectedCategoryId is null
-                ? $"Mostrando todos los productos ({products.Count})."
-                : categoryName is null
-                    ? $"Productos filtrados por categoría ({products.Count})."
-                    : $"{products.Count} {productWord} en la categoría {categoryName}.";
+            // task-issue-54: an active search must not read as "todos los productos" —
+            // search takes precedence over the category wording so the announcement
+            // always names the search context; "todos los productos" is reserved for
+            // the unfiltered catalog.
+            productListAnnouncement = !string.IsNullOrWhiteSpace(searchTerm)
+                ? $"Mostrando resultados para '{searchTerm.Trim()}' ({products.Count})."
+                : selectedCategoryId is null
+                    ? $"Mostrando todos los productos ({products.Count})."
+                    : categoryName is null
+                        ? $"Productos filtrados por categoría ({products.Count})."
+                        : $"{products.Count} {productWord} en la categoría {categoryName}.";
         }
         catch (OperationCanceledException)
         {

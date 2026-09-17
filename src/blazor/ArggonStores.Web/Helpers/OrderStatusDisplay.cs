@@ -30,6 +30,21 @@ public static class OrderStatusDisplay
     }
 
     /// <summary>
+    /// Returns the badge CSS classes for a <c>PaymentStatus</c> value,
+    /// mirroring <see cref="GetPaymentStatusLabel"/> (unknown values fall back
+    /// to a neutral surface style so new enum values never render unstyled).
+    /// </summary>
+    public static string GetPaymentStatusBadgeClass(string? status)
+    {
+        return status?.Trim().ToLowerInvariant() switch
+        {
+            "pending" => "bg-secondary/10 text-secondary",
+            "paid" => "bg-primary-fixed text-primary",
+            _ => "bg-surface-container text-on-surface-variant"
+        };
+    }
+
+    /// <summary>
     /// Returns the Spanish label for a <c>PaymentStatus</c> value
     /// (e.g. "Authorized" → "Autorizado"). Comparison is case-insensitive;
     /// unknown or null values fall back to the raw string (empty string for

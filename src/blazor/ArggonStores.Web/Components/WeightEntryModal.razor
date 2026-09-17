@@ -73,7 +73,7 @@
     private decimal unitPrice => Product?.Price ?? 0;
     private decimal estimatedSubtotal => draftWeight > 0 ? draftWeight * unitPrice : 0;
     private decimal inCartWeight => Product == null ? 0
-        : CartState.Items.Where(i => i.ProductId == Product.Id && i.UnitType == "Weight").Sum(i => i.Weight ?? 0m);
+        : CartQuantityMath.ReservedWeightFor(CartState.Items, Product.Id, CartItem.UnitTypeWeight);
     private decimal availableStock => Product == null ? 0
         : Math.Max(0, Product.Stock - inCartWeight);
     private decimal maxWeight => availableStock;

@@ -71,4 +71,16 @@ public class OrderStatusDisplayTest
     {
         Assert.Equal(string.Empty, OrderStatusDisplay.GetPaymentStatusLabel(null));
     }
+
+    // task-issue-60: PendingOrdersSidebar migrated its badge classes here so
+    // labels and styling share one source of truth.
+    [Theory]
+    [InlineData("Pending", "bg-secondary/10 text-secondary")]
+    [InlineData("Paid", "bg-primary-fixed text-primary")]
+    [InlineData("Refunded", "bg-surface-container text-on-surface-variant")]
+    [InlineData("SomethingNew", "bg-surface-container text-on-surface-variant")]
+    public void GetPaymentStatusBadgeClass_MapsKnownStatuses_AndNeutralFallback(string status, string expected)
+    {
+        Assert.Equal(expected, OrderStatusDisplay.GetPaymentStatusBadgeClass(status));
+    }
 }
