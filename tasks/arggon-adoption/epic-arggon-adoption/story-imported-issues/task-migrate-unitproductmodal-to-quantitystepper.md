@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #180 (task-migrate-weightentrymodal-to-quantitystepper). UnitProductModal sigue con input crudo (la otra duplicacion señalada por #153). Migrarlo a QuantityStepper + considerar en el primitivo: exponer el input ref (autofocus al abrir) y opcion Enter-para-confirmar-directo si el flujo POS lo necesita - ambas se perdieron en la migracion del modal de peso y son features del primitivo, no del modal.
