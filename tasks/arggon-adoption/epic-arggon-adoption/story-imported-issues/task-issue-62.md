@@ -33,3 +33,6 @@ Agregar `data-testid="checkout-open"` al botón y usarlo en los tests.
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #62
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #185: testid checkout-open (familia checkout-* existente), fragilidad removida en la FUENTE (fixture CheckoutButton/ClickCheckoutButton de #163 - 6 tests heredan sin cambios) + el selector directo del test E2E de accesibilidad migrado a GetByTestId; gap de compliance cerrado en spec-e2e-testing-050 (que ya SHALL-mandaba testids en storefront). Sweep sin selectores de texto restantes. 1188/1188 + E2E 1/1.
