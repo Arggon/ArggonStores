@@ -1,0 +1,223 @@
+using System.Text.Json;
+using Microsoft.AspNetCore.Components;
+using Microsoft.Extensions.Logging;
+using ArggonStores.Shared.Store;
+using ArggonStores.Web.Models;
+using ArggonStores.Web.Services;
+using ArggonStores.Web.Services.Abstractions;
+
+namespace ArggonStores.Web.Pages;
+
+/// <summary>
+/// Admin form for editing the Store entity details (name, address, subdomain and
+/// FooterMessage). Follows the StoreSettings page conventions: visible labels,
+/// inline field errors, problem-details extraction for server validation errors
+/// (e.g. 500-char footer limit, subdomain conflicts) and success toast.
+/// </summary>
+public partial class StoreDetails
+{
+    private const int ValidationStatusCode = 400;
+
+    [Inject]
+    private IStoreCrudService StoreCrudService { get; set; } = default!;
+
+    [Inject]
+    private IAuthState AuthState { get; set; } = default!;
+
+    [Inject]
+    private ILogger<StoreDetails> Logger { get; set; } = default!;
+
+    private StoreDto? store;
+    private bool loading = true;
+    private bool saving;
+    private string? loadError;
+    private string? toastMessage;
+    private string toastType = "success";
+
+    private string name = string.Empty;
+    private string address = string.Empty;
+    private string subdomain = string.Empty;
+    private string? footerMessage;
+    private string? formError;
+    private readonly Dictionary<string, string> validationErrors = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        try
+        {
+            var storeId = Guid.TryParse(AuthState.StoreId, out var parsed) ? parsed : Guid.Empty;
+            if (storeId == Guid.Empty)
+            {
+                loadError = "No hay una tienda asociada al usuario actual.";
+                return;
+            }
+
+            var result = await StoreCrudService.GetStoreAsync(storeId);
+            if (result.Data is not null)
+            {
+                ApplyStore(result.Data);
+            }
+            else
+            {
+                loadError = result.Error;
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load store details");
+            loadError = ex.Message;
+        }
+        finally
+        {
+            loading = false;
+        }
+    }
+
+    private void ApplyStore(StoreDto value)
+    {
+        store = value;
+        name = value.Name;
+        address = value.Address;
+        subdomain = value.Subdomain;
+        footerMessage = value.FooterMessage;
+        validationErrors.Clear();
+        formError = null;
+    }
+
+    private void OnNameChanged(string value) { name = value; validationErrors.Remove(nameof(name)); }
+    private void OnAddressChanged(string value) { address = value; validationErrors.Remove(nameof(address)); }
+    private void OnSubdomainChanged(string value) { subdomain = value; validationErrors.Remove(nameof(subdomain)); }
+
+    private void OnFooterMessageChanged(ChangeEventArgs e)
+    {
+        footerMessage = e.Value?.ToString();
+        validationErrors.Remove(nameof(footerMessage));
+    }
+
+    private async Task Save()
+    {
+        if (store == null || saving)
+        {
+            return;
+        }
+
+        if (!Validate())
+        {
+            toastMessage = "Corrige los errores antes de guardar.";
+            toastType = "error";
+            return;
+        }
+
+        try
+        {
+            saving = true;
+            var request = new UpdateStoreDto
+            {
+                Name = name.Trim(),
+                Address = address.Trim(),
+                Subdomain = subdomain.Trim(),
+                FooterMessage = footerMessage
+            };
+
+            var updated = await StoreCrudService.UpdateStoreAsync(store.Id, request);
+            ApplyStore(updated);
+            toastMessage = "Detalles de la tienda guardados";
+            toastType = "success";
+        }
+        catch (ApiException ex) when (ex.StatusCode == ValidationStatusCode)
+        {
+            // Server-side validation (e.g. footer longer than 500 chars, subdomain
+            // conflict): mirror it onto the matching field, falling back to the banner.
+            var footerError = ExtractValidationError(ex, "footer");
+            var subdomainError = ExtractValidationError(ex, "subdomain");
+
+            if (footerError != null)
+            {
+                validationErrors[nameof(footerMessage)] = footerError;
+            }
+
+            if (subdomainError != null)
+            {
+                validationErrors[nameof(subdomain)] = subdomainError;
+            }
+
+            formError = validationErrors.Count > 0 ? null : ex.Message;
+            toastMessage = validationErrors.Values.FirstOrDefault() ?? ex.Message;
+            toastType = "error";
+        }
+        catch (Exception ex)
+        {
+            formError = ex.Message;
+            toastMessage = ex.Message;
+            toastType = "error";
+        }
+        finally
+        {
+            saving = false;
+        }
+    }
+
+    private bool Validate()
+    {
+        validationErrors.Clear();
+        formError = null;
+
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            validationErrors[nameof(name)] = "El nombre de la tienda es obligatorio.";
+        }
+
+        if (string.IsNullOrWhiteSpace(address))
+        {
+            validationErrors[nameof(address)] = "La dirección es obligatoria.";
+        }
+
+        if (string.IsNullOrWhiteSpace(subdomain))
+        {
+            validationErrors[nameof(subdomain)] = "El subdominio es obligatorio.";
+        }
+
+        if (footerMessage is { Length: > 500 })
+        {
+            validationErrors[nameof(footerMessage)] = "El mensaje del pie de página debe tener como máximo 500 caracteres.";
+        }
+
+        return validationErrors.Count == 0;
+    }
+
+    private string? GetFieldError(string field)
+    {
+        return validationErrors.TryGetValue(field, out var error) ? error : null;
+    }
+
+    private static string? ExtractValidationError(ApiException ex, string fieldFragment)
+    {
+        if (!ex.TryGetProblemDetails(out var problem))
+        {
+            return null;
+        }
+
+        if (problem!.Errors != null)
+        {
+            var match = problem.Errors.FirstOrDefault(kv =>
+                kv.Key.Contains(fieldFragment, StringComparison.OrdinalIgnoreCase));
+            if (match.Value.ValueKind == JsonValueKind.Array && match.Value.GetArrayLength() > 0)
+            {
+                var first = match.Value[0];
+                if (first.ValueKind == JsonValueKind.String && !string.IsNullOrWhiteSpace(first.GetString()))
+                {
+                    return first.GetString();
+                }
+            }
+        }
+
+        return string.IsNullOrWhiteSpace(problem.Detail) ? null
+            : problem.Detail.Contains(fieldFragment, StringComparison.OrdinalIgnoreCase) ? problem.Detail
+            : null;
+    }
+
+    private void ClearToast()
+    {
+        toastMessage = null;
+    }
+}
