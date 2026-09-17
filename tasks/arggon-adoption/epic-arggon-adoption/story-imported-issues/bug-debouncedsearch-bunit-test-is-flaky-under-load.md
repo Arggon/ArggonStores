@@ -36,3 +36,6 @@ Origen: 4 observaciones independientes del mismo test (DebouncedSearch_RapidKeys
 
 ### 2026-09-17 @Arggon
 Review verdict (coordinator): APPROVED. PR #158: causa raíz exacta — tras FakeTimeProvider.Advance la continuación de Task.Delay + InvokeAsync(LoadProducts) necesitan turns del dispatcher; el polling del test con presupuesto de wall-clock perdía la carrera bajo saturación del thread pool. Fix: seam interno SearchDebounceTaskForTests (InternalsVisibleTo ya presente) — el test espera el task, que solo completa tras ejecutar la carga: determinista por construcción. El trabajo de la sesión interrumpida estaba completo y se verificó+documentó. Evidencia: 3 corridas completas 1008/1008 sin UN fallo (incluida la familia de flakes conocida).
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #158: causa raiz exacta - tras FakeTimeProvider.Advance la continuacion de Task.Delay + InvokeAsync(LoadProducts) necesitan turns del dispatcher; el polling del test con presupuesto de wall-clock perdio la carrera bajo saturacion del thread pool. Fix: seam interno SearchDebounceTaskForTests (InternalsVisibleTo ya presente) - el test espera el task, que solo completa tras ejecutar la carga: determinista por construccion. Evidencia: 3 corridas completas 1008/1008 sin un fallo (incluida la familia de flakes conocida).
