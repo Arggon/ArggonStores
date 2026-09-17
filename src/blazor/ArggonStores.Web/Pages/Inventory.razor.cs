@@ -55,7 +55,16 @@ public partial class Inventory
     // happen afterwards.
     private static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(500);
     private CancellationTokenSource? searchDebounceCts;
+    private Task? searchDebounceTask;
     private readonly CancellationTokenSource disposeCts = new();
+
+    // Test seam (task-port-deterministic-debounce-seam-to-inventorypagetest, mirroring
+    // Storefront's SearchDebounceTaskForTests): awaiting this task deterministically
+    // drives the asynchronous Task.Delay continuation and the subsequent
+    // InvokeAsync(LoadProducts) to quiescence — no wall-clock polling, which raced
+    // the thread pool under full-suite parallel load. Same convention as the other
+    // InternalsVisibleTo test exposures in Services/.
+    internal Task? SearchDebounceTaskForTests => searchDebounceTask;
 
     private void ScheduleDebouncedSearchLoad()
     {
@@ -63,7 +72,7 @@ public partial class Inventory
         searchDebounceCts?.Dispose();
         var cts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
         searchDebounceCts = cts;
-        _ = RunDebouncedSearchLoadAsync(cts);
+        searchDebounceTask = RunDebouncedSearchLoadAsync(cts);
     }
 
     private async Task RunDebouncedSearchLoadAsync(CancellationTokenSource cts)
