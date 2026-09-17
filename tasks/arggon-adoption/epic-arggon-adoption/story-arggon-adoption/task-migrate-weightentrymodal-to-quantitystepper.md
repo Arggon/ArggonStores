@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-migrate-weightentrymodal-to-quantitystepper
 title: Migrate WeightEntryModal to QuantityStepper
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [blazor, refactor]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T12:50:12.566Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-migrate-weightentrymodal-to-quantitystepper
 ---
 <!--
