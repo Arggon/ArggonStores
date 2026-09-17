@@ -669,12 +669,10 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             return;
         }
 
-        // Classify by structured ProblemDetails extension code first (design D2): the
+        // Classify by the structured ProblemDetails extension code (design D2): the
         // API returns stock rejections as 400 + ProblemDetails with code/productId/
-        // availableQuantity. The substring matching stays only as a legacy fallback for
-        // bare-string bodies (pre-ProblemDetails responses), where ApiException.GetMessage
-        // collapses to the HTTP reason phrase and the description only survives in
-        // ResponseBody.
+        // availableQuantity. Uncoded errors fall through to the generic rejection
+        // handling below.
         string? code = null;
         decimal? serverAvailableQuantity = null;
         if (ex is ApiException apiException && apiException.TryGetProblemDetails(out var problemDetails)
@@ -694,7 +692,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             }
         }
 
-        var structuredInsufficientStock = code == CartErrorCodes.InsufficientStock;
+        var insufficientStock = code == CartErrorCodes.InsufficientStock;
 
         // Structured line-cap rejection (issue #47): the server refused the whole
         // upsert because the cart exceeds its per-request line cap. Surface a clear
@@ -709,28 +707,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             return;
         }
 
-        var errorText = $"{ex.Message} {(ex as ApiException)?.ResponseBody}";
-        var legacyInsufficientStock = !structuredInsufficientStock
-            && errorText.Contains("Insufficient stock", StringComparison.OrdinalIgnoreCase);
-        var insufficientStock = structuredInsufficientStock || legacyInsufficientStock;
-
-        // Prefer the server-reported availableQuantity; fall back to the locally
-        // captured stock only when the server reports none (legacy string path).
-        // A server-reported 0 is honored as-is: no stale local fallback and no
-        // adjust action (ServerQuantity stays null), the generic message applies.
-        decimal? available;
-        if (!insufficientStock)
-        {
-            available = null;
-        }
-        else if (serverAvailableQuantity.HasValue)
-        {
-            available = serverAvailableQuantity;
-        }
-        else
-        {
-            available = line.Stock > 0 ? line.Stock : null;
-        }
+        // A server-reported 0 is honored as-is: no adjust action (ServerQuantity
+        // stays null), the generic message applies.
+        var available = insufficientStock ? serverAvailableQuantity : null;
         _lineErrors[line.ProductId] = new CartLineError(
             Code: insufficientStock ? CartErrorCodes.InsufficientStock : "cart-sync-failed",
             DisplayMessage: insufficientStock

@@ -117,7 +117,8 @@ public class StorefrontCartSyncStatusTest : IDisposable
     }
 
     // Task 4.5: a failed upsert must also clear IsSyncing (try/finally) while the
-    // line error the banners render still gets recorded — no regression.
+    // line error the banners render still gets recorded — no regression. The
+    // insufficient-stock classification comes only from the ProblemDetails code.
     [Fact]
     public async Task AddItem_UpsertFails_IsSyncingClears_AndLineErrorRecorded()
     {
@@ -126,7 +127,10 @@ public class StorefrontCartSyncStatusTest : IDisposable
                 It.IsAny<CreateOrUpdateCartRequest>(),
                 It.IsAny<string?>(),
                 It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new Exception("Insufficient stock for Test Product."));
+            .ThrowsAsync(new ApiException(
+                (int)System.Net.HttpStatusCode.BadRequest,
+                """{"title":"Bad Request","status":400,"code":"insufficient-stock","availableQuantity":2}""",
+                "Bad Request"));
 
         await _cart.AddItem(MakeStorefrontProduct());
 
