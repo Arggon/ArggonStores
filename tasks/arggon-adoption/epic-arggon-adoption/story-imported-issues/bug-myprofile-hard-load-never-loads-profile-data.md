@@ -1,6 +1,6 @@
 ---
 type: bug
-status: in_progress
+status: done
 id: bug-myprofile-hard-load-never-loads-profile-data
 title: MyProfile hard load never loads profile data
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, bug]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T22:23:13.767Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-bug-myprofile-hard-load-never-loads-profile-data
 ---
 <!--
