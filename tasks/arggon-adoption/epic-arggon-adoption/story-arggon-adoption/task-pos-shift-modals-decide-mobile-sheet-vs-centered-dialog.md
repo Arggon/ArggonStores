@@ -40,3 +40,6 @@ The POS runs on phones, but every shift modal rendered a single centered-dialog 
 ### 2026-09-17 @Arggon
 DECISION (producto, via coordinator): sheet inferior en mobile (alcance de pulgar, convencion de plataforma; POS se usa en telefonos), dialogo centrado en tablet/desktop. Requiere un primitivo sheet + migrar los modals de shift. Desktop queda como esta.
 
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #202: primitivo ModalSheet (una sola markup tree, dos presentaciones responsive: sheet md- / dialog centrado md+, safe-area, keyframes spring del DESIGN) + modalDialog.js con focus trap minimo (Tab cycling) y scroll lock contra-guardado; 4 modals de shift migrados (OpenShift, CashMovement, AdjustShift, ShiftReport) con ARIA APG completo (role=dialog, aria-modal, labelledby, Esc, backdrop, aria-label Cerrar); correccion del prompt: CloseShiftScreen es fullscreen sin confirm modals - el set de 4 es completo. 1266/1266 (dos corridas completas verdes). DESIGN.md documenta el patron. Smoke de flujos de shift en <768px y md+ delegado al coordinator antes de cierre de release.
