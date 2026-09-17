@@ -1,0 +1,7 @@
+@namespace ArggonStores.Web.Components.UI
+
+@* Shared "store not found" empty state (task-issue-5): the unknown-store copy
+   lives here and only here. Storefront.razor (404 from the catalog fetch) and
+   Marketplace/StoreDetail.razor (store fetch) previously duplicated the same
+   EmptyState literals; sites needing different copy keep using EmptyState. *@
+<EmptyState Icon="store_off" Title="Tienda no encontrada" Description="La tienda que buscas no existe o no está disponible." />
