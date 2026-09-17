@@ -36,3 +36,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-add-architecture-test-
 
 ### 2026-09-16 @Arggon
 Origen: ola W11 (task-refactor-specs-w11-tests-quality, PR #99). `spec-application-dependency-isolation-006` exige que Application no referencie infraestructura, pero no hay gate automático: `tests/ArggonStores.Api.Tests/Build/SharedProjectTests.cs` solo escanea `ArggonStores.Shared.csproj`. Extender el scan a Application (y Domain) en el build-test.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #130: tests sin dependencias nuevas (scan XML de csprojs, extensión del patrón SharedProjectTests) — Application sin refs a Infrastructure/Api (proyecto ni paquetes con marcadores Aspire/Npgsql) y Domain sin refs a nada. Red-check honesto: violación de ProjectReference la bloquea MSBuild por circularidad (hallazgo); con PackageReference Npgsql el test falla con mensaje claro. Valor real: gate de package-refs + guard legible.
