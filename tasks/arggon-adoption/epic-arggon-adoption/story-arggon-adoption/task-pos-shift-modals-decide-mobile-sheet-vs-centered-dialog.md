@@ -26,3 +26,6 @@ updated: "2026-09-16"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+DECISION (producto, via coordinator): sheet inferior en mobile (alcance de pulgar, convencion de plataforma; POS se usa en telefonos), dialogo centrado en tablet/desktop. Requiere un primitivo sheet + migrar los modals de shift. Desktop queda como esta.
