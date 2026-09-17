@@ -253,6 +253,16 @@ h1, h2, h3, .font-headline {
 }
 .animate-modal-in { animation: modal-in 0.2s var(--spring-bezier-enter); }
 
+/* Bottom sheet — mobile presentation of the ModalSheet primitive
+   (task-pos-shift-modals-decide-mobile-sheet-vs-centered-dialog): slides up
+   from the bottom edge on <md, where the dialog is centered instead. Slides
+   from off-screen, so it uses the exit/settle spring like drawers. */
+@keyframes sheet-in {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+.animate-sheet-in { animation: sheet-in 0.3s var(--spring-bezier-exit) forwards; }
+
 /* Animation durations */
 :root {
   --anim-duration-fast: 150ms;

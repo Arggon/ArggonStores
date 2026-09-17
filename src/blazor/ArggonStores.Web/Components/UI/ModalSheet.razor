@@ -1,0 +1,113 @@
+@namespace ArggonStores.Web.Components.UI
+@implements IAsyncDisposable
+
+@if (Show)
+{
+    <div class="fixed inset-0 z-50 flex items-end justify-center md:items-center md:p-4">
+        <div class="fixed inset-0 bg-black/50 backdrop-blur-sm"
+             data-testid="modal-sheet-backdrop"
+             @onclick="RequestClose"></div>
+        <div @ref="panelRef"
+             role="dialog"
+             aria-modal="true"
+             aria-labelledby="@titleId"
+             tabindex="-1"
+             class="relative w-full @DesktopMaxWidthClass bg-surface-container-lowest rounded-t-2xl md:rounded-2xl shadow-modal p-6 pb-[calc(env(safe-area-inset-bottom,0px)+1.5rem)] md:p-8 animate-sheet-in md:animate-modal-in max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain"
+             @onkeydown="HandleKeyDown">
+            <div class="flex items-center justify-between gap-4 mb-6">
+                <div class="min-w-0">
+                    <h2 id="@titleId" class="text-2xl font-bold text-on-surface">@Title</h2>
+                    @if (!string.IsNullOrEmpty(Subtitle))
+                    {
+                        <p class="text-sm text-on-surface-variant mt-1">@Subtitle</p>
+                    }
+                </div>
+                <button type="button"
+                        @onclick="RequestClose"
+                        aria-label="Cerrar"
+                        data-testid="modal-sheet-close"
+                        class="p-2 hover:bg-surface-container-high rounded-lg transition-colors shrink-0">
+                    <span class="material-symbols-outlined text-xl">close</span>
+                </button>
+            </div>
+            @ChildContent
+        </div>
+    </div>
+}
+
+@code {
+    [Inject] private IJSRuntime JS { get; set; } = default!;
+
+    [Parameter] public bool Show { get; set; }
+    [Parameter] public string Title { get; set; } = "";
+    [Parameter] public string? Subtitle { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public string DesktopMaxWidthClass { get; set; } = "md:max-w-lg";
+    [Parameter] public RenderFragment? ChildContent { get; set; }
+
+    // One markup tree, two presentations (decision on
+    // task-pos-shift-modals-decide-mobile-sheet-vs-centered-dialog): bottom
+    // sheet on <md (thumb reach, platform convention — the POS runs on phones),
+    // centered dialog on md+ (tablet/desktop, unchanged look). bUnit asserts
+    // both arms of each responsive pair since it cannot emulate a viewport.
+    private readonly string titleId = $"modal-sheet-title-{Guid.NewGuid():N}";
+    private ElementReference panelRef;
+    private IJSObjectReference? interop;
+    private bool disposed;
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (disposed)
+        {
+            return;
+        }
+
+        if (Show)
+        {
+            // Dialog semantics per the ARIA APG dialog pattern (task-issue-80):
+            // Tab cycles inside the dialog and the background cannot scroll
+            // while it is presented. The dialog itself takes focus on open;
+            // hosted forms may then move it to their primary input.
+            interop ??= await JS.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
+            if (disposed)
+            {
+                return; // import resolved after unmount — do not activate
+            }
+            await interop.InvokeVoidAsync("activateDialog", panelRef);
+        }
+        else if (interop is not null)
+        {
+            await interop.InvokeVoidAsync("deactivateDialog", panelRef);
+        }
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            await RequestClose();
+        }
+    }
+
+    private async Task RequestClose()
+    {
+        await OnClose.InvokeAsync();
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        disposed = true;
+        if (interop is not null)
+        {
+            try
+            {
+                await interop.InvokeVoidAsync("deactivateDialog", panelRef);
+                await interop.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Runtime already gone — nothing to release.
+            }
+        }
+    }
+}
