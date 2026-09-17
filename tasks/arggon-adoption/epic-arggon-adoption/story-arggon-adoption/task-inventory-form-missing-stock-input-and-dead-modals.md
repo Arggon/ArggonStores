@@ -38,3 +38,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-inventory-form-missing
 
 ### 2026-09-16 @Arggon
 Origen: ola W09 (PR #97). `spec-inventory-table-mobile-058` documenta gaps verificados: `ProductFormModal` no tiene input de Stock ni botón Eliminar; `InventoryDescriptionModal` e `InventoryDeleteConfirmation` son caminos muertos (inalcanzables). Decidir producto: completar el form/modales o retirarlos, y alinear la spec.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #132: diagnóstico verificado contra spec-inventory-table-mobile-058 (tres gaps reales). Stock input en edit mode (con guard StoreId como el de precio, MinStock preservado vía UpdateInventoryAsync, no llama si no cambió), flujo de borrado revivido vía OnDelete → confirmación existente, descripción como campo compacto que abre el InventoryDescriptionModal existente (sub-modal, Escape cierra primero). 7 tests bUnit; 926/926. Sin gap de API (no hizo falta endpoint nuevo).
