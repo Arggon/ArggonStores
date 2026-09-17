@@ -37,3 +37,6 @@ byte-identical.
 - [x] `dotnet test tests/ArggonStores.Web.Tests` fully green
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #184: rename MarketplaceStoreDetail -> MarketplaceStore con XML doc que declara explicitamente que es la ruta del storefront (no el /detail de StoreDetail - la causa raiz del naming era real: StoreDetail.razor existe en esa ruta); 2 callers actualizados + test renombrado por el mismo defecto de naming (aceptado, mismo defecto); URLs byte-identicas; auditoria de AppRoutes: ningun otro helper enganoso. 1188/1188 sin reruns.
