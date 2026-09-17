@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-clean-up-corrupted-storefrontpaymentreturntest-case
 title: Clean up corrupted StorefrontPaymentReturnTest case
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [tests, cleanup]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T12:49:57.182Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-clean-up-corrupted-storefrontpaymentreturntest-case
 ---
 <!--
