@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-12
 title: "issue #12: Web: extraer los QueryOptions inline restantes (16 sitios en 9 servicios) a campos static readonly"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, refactor, architectural-debt]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T12:50:06.714Z"
 issue: 12
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-12
 ---
