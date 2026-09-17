@@ -27,3 +27,10 @@ Una vez desplegado el contrato ProblemDetails en todos los clientes:
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #34
+
+## Acceptance
+
+- [x] Server contract verified: `CartService.UpsertCartAsync` emits `CartErrorCodes.InsufficientStock` (+ metadata) on every insufficient-stock rejection; `ErrorHttpMapper.ToActionResult` maps coded validation errors to ProblemDetails extensions. No uncoded stock-rejection path exists.
+- [x] Substring fallback removed from `StorefrontCartState.RecordLineErrorFromSyncFailure` (`errorText` / `legacyInsufficientStock` / local-stock inference gone); classification is code-only, uncoded errors fall to the generic `cart-sync-failed` path.
+- [x] Cart-flow sweep: no other message-substring classification remains in the cart sync path (remaining `Contains(` hits in Web are unrelated: ProductEmoji, OAuth query, endpoint matching).
+- [x] Tests updated: bare-string-era tests removed/replaced; new test proves uncoded "Insufficient stock" text classifies as generic; coded-without-quantity no longer infers local stock. `dotnet build` clean; `tests/ArggonStores.Web.Tests` 919/919 green.

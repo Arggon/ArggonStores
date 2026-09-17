@@ -1798,8 +1798,8 @@ public class StorefrontCartStateTest : IDisposable
 
     private static ApiException StockRejectionError() => new(
         (int)System.Net.HttpStatusCode.BadRequest,
-        "Insufficient stock for Test Product.",
-        "Insufficient stock for Test Product.");
+        """{"title":"Bad Request","status":400,"code":"insufficient-stock","availableQuantity":2}""",
+        "Bad Request");
 
     // Task 3.2: the server-reported availableQuantity (structured ProblemDetails
     // extension) wins over the locally captured line.Stock.
@@ -1826,8 +1826,11 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Contains("2", error.DisplayMessage);
     }
 
+    // Classification is code-only: a coded rejection without the server quantity
+    // extension still classifies as insufficient-stock, but no quantity is
+    // inferred locally — ServerQuantity stays null and no adjust action applies.
     [Fact]
-    public async Task SyncFailure_StructuredCodeWithoutServerQuantity_FallsBackToLocalStock()
+    public async Task SyncFailure_StructuredCodeWithoutServerQuantity_ClassifiesWithoutLocalQuantity()
     {
         var productId = Guid.NewGuid();
         var product = MakeStorefrontProduct(id: productId, stock: 5);
@@ -1844,7 +1847,7 @@ public class StorefrontCartStateTest : IDisposable
 
         Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
         Assert.Equal("insufficient-stock", error.Code);
-        Assert.Equal(5, error.ServerQuantity);
+        Assert.Null(error.ServerQuantity);
     }
 
     [Fact]
@@ -1872,27 +1875,28 @@ public class StorefrontCartStateTest : IDisposable
     // Production shape: the API writes the validation description as a bare-string
     // body, so ApiException.Message collapses to the HTTP reason phrase and only
     // ResponseBody carries "Insufficient stock".
-    private static ApiException StockRejectionBodyOnlyError() => new(
-        (int)System.Net.HttpStatusCode.BadRequest,
-        "\"Insufficient stock for Test Product.\"",
-        "Bad Request");
-
+    // Classification relies solely on the structured code: an uncoded error whose
+    // message text merely contains "Insufficient stock" must NOT be classified as
+    // insufficient-stock — it falls through to the generic sync-failed handling.
     [Fact]
-    public async Task SyncFailure_StockRejectionInResponseBodyOnly_ClassifiesInsufficientStock()
+    public async Task SyncFailure_UncodedStockTextInMessage_ClassifiesAsGeneric()
     {
         var productId = Guid.NewGuid();
         var product = MakeStorefrontProduct(id: productId, stock: 5);
         await _cart.AddItem(product);
 
         InstallQueuedUpsertHandler();
-        EnqueueUpsertFailure(StockRejectionBodyOnlyError());
+        EnqueueUpsertFailure(new ApiException(
+            (int)System.Net.HttpStatusCode.BadRequest,
+            "Insufficient stock for Test Product.",
+            "Insufficient stock for Test Product."));
 
         await _cart.UpdateQuantity(productId, 3);
 
         Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
-        Assert.Equal("insufficient-stock", error.Code);
-        Assert.Equal(5, error.ServerQuantity);
-        Assert.Contains("5", error.DisplayMessage);
+        Assert.Equal("cart-sync-failed", error.Code);
+        Assert.Null(error.ServerQuantity);
+        Assert.Contains("No se pudo guardar el carrito", error.DisplayMessage);
     }
 
     // Spec: "Server sync rejections surface as per-line feedback" — a non-409 rejection
@@ -1948,8 +1952,8 @@ public class StorefrontCartStateTest : IDisposable
     }
 
     // Spec: "Adjust to available stock" — the recovery action applies the server-known
-    // quantity (here: the locally-known available stock, since the server error carries
-    // no machine-readable quantity), clears the error, and synchronizes the cart.
+    // quantity (reported in the ProblemDetails availableQuantity extension), clears
+    // the error, and synchronizes the cart.
     [Fact]
     public async Task ApplyServerQuantity_AppliesKnownQuantityAndClearsError()
     {
@@ -1966,11 +1970,11 @@ public class StorefrontCartStateTest : IDisposable
         await _cart.ApplyServerQuantity(productId);
 
         Assert.Empty(_cart.LineErrors);
-        Assert.Equal(5m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+        Assert.Equal(2m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
 
         // The adjusted quantity was sent to the server.
         var retryRequest = _syncRequests[^1];
-        Assert.Equal(5m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
+        Assert.Equal(2m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
     }
 
     // Spec: "Remove affected line" — removing the errored line clears its error entry;
