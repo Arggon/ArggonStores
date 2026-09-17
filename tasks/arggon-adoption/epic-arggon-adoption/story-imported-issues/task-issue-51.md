@@ -10,7 +10,6 @@ labels: []
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 51
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-51
 ---
 ### Problema
 Follow-ups de la review de #282 (PR #354), no bloqueantes:

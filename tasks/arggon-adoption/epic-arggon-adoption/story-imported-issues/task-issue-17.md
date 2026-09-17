@@ -10,7 +10,6 @@ labels: [blazor, priority-medium, tests, ecommerce]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 17
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-17
 ---
 ### Problema
 Durante #299 (PR #406) la validación detectó que `Marketplace/Homepage.razor` y `Marketplace/CreateStore.razor` splatteaban un `onclick` a `<Button>` vía `@onclick` (en componentes cae como atributo en `CaptureUnmatchedValues`). La suite pasó 777/777 **sin detectarlo**: ningún test bUnit renderiza esas dos páginas, así que la regresión solo se encontró por grep manual (tarea 3.3 del change).

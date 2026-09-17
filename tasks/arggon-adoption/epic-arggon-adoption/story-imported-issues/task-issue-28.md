@@ -10,7 +10,6 @@ labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 28
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-28
 ---
 ## Problema
 Entre la creación de un nuevo snapshot de undo (`RemoveItemCoreAsync`) y el reinicio del timer en el aside hay un `await` del sync al servidor. Si el timer de 8s de la oferta anterior expira justo en esa ventana, su callback ve `PendingUndo != null` y llama a `DismissPendingUndo()`, que es intencionalmente ungated, descartando la oferta nueva.
