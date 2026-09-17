@@ -22,6 +22,15 @@ Detectado en el smoke manual de #297 (PR #398): el primitivo `Components/UI/Butt
 
 Relacionado: #299 (endurecimiento del splat de UI/Button).
 
+### Acceptance
+
+- [x] `Button.razor` baseStyles carry `cursor-pointer` (option 1: single point, every Button variant inherits); disabled/loading stay `not-allowed` via the `disabled:cursor-not-allowed` variant, which wins the cascade over the base utility.
+- [x] `PagerNav.razor` page buttons (Anterior/Siguiente) carry `cursor-pointer`; their pre-existing `disabled:cursor-not-allowed` is preserved.
+- [x] `QuantityStepper.razor` +/− buttons carry `cursor-pointer`; pre-existing `disabled:cursor-not-allowed` preserved.
+- [x] bUnit regression tests: `ButtonTest.Render_Enabled_HasCursorPointer`, `ButtonTest.Render_Disabled_KeepsCursorNotAllowedOverPointer`, `PagerNavTests.PageButtons_HaveCursorPointerWithDisabledVariantFallback`.
+- [x] No CSS rebuild required: `.cursor-pointer` and `.disabled\:cursor-not-allowed` utilities already exist in the compiled `wwwroot/css/app.css` (standard Tailwind v4 utilities, used by other components).
+- [x] `dotnet build` (root `ArggonStores.slnx`): 0 errors; `dotnet test tests/ArggonStores.Web.Tests`: 1051/1051 passed (3/3 new cursor tests also verified in isolation).
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #22

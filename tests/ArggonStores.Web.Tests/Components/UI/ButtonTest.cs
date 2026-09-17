@@ -156,6 +156,38 @@ public class ButtonTest : BunitContext
     }
 
     [Fact]
+    public void Render_Enabled_HasCursorPointer()
+    {
+        // Tailwind v4 preflight leaves <button> at cursor:default (issue #22);
+        // the primitive's baseStyles must restore the pointer affordance.
+        var cut = RenderButton();
+
+        var classAttribute = cut.Find("button").GetAttribute("class");
+        Assert.NotNull(classAttribute);
+        Assert.Contains("cursor-pointer", classAttribute);
+        // The disabled: variant (added only when disabled/loading) must not be
+        // present on an enabled button.
+        Assert.DoesNotContain("disabled:cursor-not-allowed", classAttribute);
+    }
+
+    [Fact]
+    public void Render_Disabled_KeepsCursorNotAllowedOverPointer()
+    {
+        // The disabled: variant wins the cascade over baseStyles' cursor-pointer
+        // (pseudo-class adds specificity), preserving the not-allowed affordance.
+        var cut = Render<Button>(p =>
+        {
+            p.Add(x => x.Disabled, true);
+            p.Add(x => x.ChildContent, "Add to cart");
+        });
+
+        var classAttribute = cut.Find("button").GetAttribute("class");
+        Assert.NotNull(classAttribute);
+        Assert.Contains("cursor-pointer", classAttribute);
+        Assert.Contains("disabled:cursor-not-allowed", classAttribute);
+    }
+
+    [Fact]
     public void Click_WithOnClickParameter_InvokesCallback()
     {
         // On a component, @onclick="Handler" does not wire a DOM event: the

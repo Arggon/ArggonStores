@@ -17,7 +17,7 @@
          class="@GetClasses()" @attributes="GetSplatAttributes()">
         <button type="button" @onclick="OnPreviousClicked"
                 disabled="@(IsBusy || CurrentPage <= 1)"
-                class="inline-flex items-center gap-1.5 rounded-full bg-surface-container px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40">
+                class="cursor-pointer inline-flex items-center gap-1.5 rounded-full bg-surface-container px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40">
             <span class="material-symbols-outlined text-base">chevron_left</span>
             Anterior
         </button>
@@ -26,7 +26,7 @@
         </span>
         <button type="button" @onclick="OnNextClicked"
                 disabled="@(IsBusy || CurrentPage >= TotalPages)"
-                class="inline-flex items-center gap-1.5 rounded-full bg-surface-container px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40">
+                class="cursor-pointer inline-flex items-center gap-1.5 rounded-full bg-surface-container px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40">
             Siguiente
             <span class="material-symbols-outlined text-base">chevron_right</span>
         </button>
