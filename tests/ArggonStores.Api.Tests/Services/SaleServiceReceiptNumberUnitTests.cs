@@ -157,10 +157,10 @@ public class SaleServiceReceiptNumberUnitTests
     }
 
     [Fact]
-    public async Task CreateSaleAsync_WeightProductOffStepQuantity_ThrowsDomainValidation()
+    public async Task CreateSaleAsync_WeightProductBeyondTwoDecimals_ThrowsDomainValidation()
     {
-        // Weight quantities must be exact multiples of the shared 0.1 kg step
-        // (CartItem.WeightQuantityStep), matching CartService and the client steppers.
+        // Weight quantities must carry at most 2 decimal places (CartItem.MaxWeightDecimalPlaces),
+        // matching CartService, stock reception and the client steppers.
         var saleRepository = new Mock<ISaleRepository>();
         var storeInventoryRepository = new Mock<IStoreInventoryRepository>();
         var priceResolver = new Mock<IStoreProductPriceResolver>();
@@ -200,11 +200,84 @@ public class SaleServiceReceiptNumberUnitTests
                 {
                     ExternalId = Guid.NewGuid(),
                     PaymentMethod = "card",
-                    Items = [new SaleItemRequest { ProductId = ProductId, Quantity = 1.75m }]
+                    Items = [new SaleItemRequest { ProductId = ProductId, Quantity = 1.555m }]
                 },
                 cashierId: Guid.NewGuid()));
 
-        Assert.Equal($"Quantity must be a multiple of {CartItem.WeightQuantityStep} kg for weight products.", exception.Message);
+        Assert.Equal($"Quantity must have at most {CartItem.MaxWeightDecimalPlaces} decimal places for weight products.", exception.Message);
+    }
+
+    [Fact]
+    public async Task CreateSaleAsync_WeightProductWithinTwoDecimals_Succeeds()
+    {
+        // Two-decimal weights are on the canonical grid (CartItem.MaxWeightDecimalPlaces)
+        // and must pass sale validation (task-align-weight-quantities-to-two-decimals).
+        var saleRepository = new Mock<ISaleRepository>();
+        var storeInventoryRepository = new Mock<IStoreInventoryRepository>();
+        var unitOfWork = new Mock<IUnitOfWork>();
+
+        var product = new Product(ProductId, "7700000000001", "Bulk Tomatoes", null, UnitType.Weight, 0.21m, Guid.NewGuid(), DateTime.UtcNow, true);
+        var productRepository = new Mock<IProductRepository>();
+        productRepository
+            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([product]);
+
+        storeInventoryRepository
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 100m, 5, DateTime.UtcNow)]);
+        storeInventoryRepository
+            .Setup(r => r.TryDeductStockAtomicallyAsync(StoreId, ProductId, It.IsAny<decimal>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(true);
+
+        var priceResolver = new Mock<IStoreProductPriceResolver>();
+        priceResolver
+            .Setup(r => r.GetPricesAsync(It.IsAny<List<Guid>>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m });
+
+        Sale? storedSale = null;
+        saleRepository
+            .Setup(r => r.GetByExternalIdAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Sale?)null);
+        saleRepository
+            .Setup(r => r.GetDailyReceiptCountAsync(It.IsAny<Guid>(), It.IsAny<DateTime>(), It.IsAny<DateTime>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(0);
+        saleRepository
+            .Setup(r => r.AddAsync(It.IsAny<Sale>(), It.IsAny<CancellationToken>()))
+            .Callback<Sale, CancellationToken>((sale, _) => storedSale = sale)
+            .Returns(Task.CompletedTask);
+        saleRepository
+            .Setup(r => r.GetWithItemsAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid id, CancellationToken _) => storedSale);
+
+        unitOfWork
+            .Setup(u => u.ExecuteInTransactionAsync(It.IsAny<Func<CancellationToken, Task<bool>>>(), It.IsAny<CancellationToken>()))
+            .Returns((Func<CancellationToken, Task<bool>> operation, CancellationToken _) => operation(_));
+
+        var service = new SaleService(
+            saleRepository.Object,
+            storeInventoryRepository.Object,
+            new Mock<IStockMovementRepository>().Object,
+            priceResolver.Object,
+            unitOfWork.Object,
+            new Mock<IUserRepository>().Object,
+            productRepository.Object,
+            new Mock<ICashShiftService>().Object,
+            new Mock<IStockVersionService>().Object,
+            new Mock<IStoreSettingsRepository>().Object,
+            new Mock<IDbExceptionInspector>().Object);
+
+        var result = await service.CreateSaleAsync(
+            StoreId,
+            new CreateSaleRequest
+            {
+                ExternalId = Guid.NewGuid(),
+                PaymentMethod = "card",
+                Items = [new SaleItemRequest { ProductId = ProductId, Quantity = 1.75m }]
+            },
+            cashierId: Guid.NewGuid());
+
+        Assert.True(result.Created);
+        Assert.Equal(1.75m, result.Sale.Items.Single().Quantity);
     }
 
     [Fact]

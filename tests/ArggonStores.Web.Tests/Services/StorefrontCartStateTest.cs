@@ -438,7 +438,7 @@ public class StorefrontCartStateTest : IDisposable
     }
 
     [Fact]
-    public async Task AddItem_WeightProduct_UsesStep01()
+    public async Task AddItem_WeightProduct_UsesGridMinimum()
     {
         var product = MakeStorefrontProduct(unitType: "Weight");
 
@@ -446,27 +446,28 @@ public class StorefrontCartStateTest : IDisposable
 
         Assert.Single(_cart.Items);
         Assert.Equal(CartItem.UnitTypeWeight, _cart.Items[0].UnitType);
-        Assert.Equal(0.1m, _cart.Items[0].Quantity);
+        Assert.Equal(CartItem.MinWeightQuantity, _cart.Items[0].Quantity);
     }
 
-    // Spec: "Increment weight-based line" — weight lines step by 0.1 (0.1 → 0.2 → 0.3).
+    // Spec: "Fractional quantities for weight-based products" — the default add quantity
+    // is the canonical grid minimum; repeated adds accumulate by it (0.01 → 0.02 → 0.03).
     [Fact]
-    public async Task AddItem_WeightProduct_RepeatedAddsStepByTenth()
+    public async Task AddItem_WeightProduct_RepeatedAddsStepByGridUnit()
     {
         var product = MakeStorefrontProduct(id: Guid.NewGuid(), unitType: "Weight");
 
         await _cart.AddItem(product);
-        Assert.Equal(0.1m, _cart.Items[0].Quantity);
+        Assert.Equal(0.01m, _cart.Items[0].Quantity);
 
         await _cart.AddItem(product);
-        Assert.Equal(0.2m, _cart.Items[0].Quantity);
+        Assert.Equal(0.02m, _cart.Items[0].Quantity);
 
         await _cart.AddItem(product);
-        Assert.Equal(0.3m, _cart.Items[0].Quantity);
+        Assert.Equal(0.03m, _cart.Items[0].Quantity);
     }
 
     // Spec: "Checkout sends exact quantities" — the upsert payload for a weight line
-    // carries the exact decimal quantity (0.3), not a truncated integer.
+    // carries the exact decimal quantity (0.03), not a truncated integer.
     [Fact]
     public async Task AddItem_WeightProduct_SyncPayloadCarriesExactFraction()
     {
@@ -479,13 +480,13 @@ public class StorefrontCartStateTest : IDisposable
         var lastRequest = _syncRequests[^1];
         Assert.Single(lastRequest.Items);
         Assert.Equal(product.Id, lastRequest.Items[0].ProductId);
-        Assert.Equal(0.3m, lastRequest.Items[0].Quantity);
+        Assert.Equal(0.03m, lastRequest.Items[0].Quantity);
     }
 
     // ── AddItem(product, quantity) — single-mutation weight confirm ──
     // OpenSpec add-storefront-additem-quantity-overload, task 3.1: the exact-quantity
     // overload creates or merges the line in ONE mutation with one server sync and one
-    // debounced local persistence — no intermediate default-step quantity (0.1) anywhere.
+    // debounced local persistence — no intermediate default-grid quantity (0.01) anywhere.
 
     [Fact]
     public async Task AddItem_Quantity_NewWeightLine_ExactQuantity_SingleMutation()
@@ -494,7 +495,7 @@ public class StorefrontCartStateTest : IDisposable
 
         await _cart.AddItem(product, 1.5m);
 
-        // One line, exact confirmed quantity — never an intermediate 0.1.
+        // One line, exact confirmed quantity — never an intermediate 0.01.
         Assert.Single(_cart.Items);
         Assert.Equal(product.Id, _cart.Items[0].ProductId);
         Assert.Equal(CartItem.UnitTypeWeight, _cart.Items[0].UnitType);
@@ -543,7 +544,7 @@ public class StorefrontCartStateTest : IDisposable
     }
 
     // The pending-add delta for the overload is the CONFIRMED quantity (never the whole
-    // line, never the default step): a 409 mid-sync re-applies exactly what this call
+    // line, never the default grid quantity): a 409 mid-sync re-applies exactly what this call
     // added. Case 1 — the server cart lacks the product, so the delta lands as 1.5.
     [Fact]
     public async Task AddItem_Quantity_NewLine_ConflictRetryCarriesConfirmedDelta()
@@ -635,19 +636,19 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Single(_setItemWrites);
     }
 
-    // Spec: "Default-step confirmation remains single mutation" — confirming the default
-    // step (0.1) goes through the same single-mutation path: one sync, one persist.
+    // Spec: "Default-grid confirmation remains single mutation" — confirming the default
+    // grid quantity (0.01) goes through the same single-mutation path: one sync, one persist.
     [Fact]
     public async Task AddItem_DefaultStepWeight_SingleMutationSingleSyncSinglePersist()
     {
         var product = MakeStorefrontProduct(id: Guid.NewGuid(), unitType: "Weight");
 
-        await _cart.AddItem(product); // wrapper → AddItem(product, 0.1)
+        await _cart.AddItem(product); // wrapper → AddItem(product, 0.01)
 
         Assert.Single(_cart.Items);
-        Assert.Equal(0.1m, _cart.Items[0].Quantity);
+        Assert.Equal(0.01m, _cart.Items[0].Quantity);
         Assert.Single(_syncRequests);
-        Assert.Equal(0.1m, _syncRequests[0].Items[0].Quantity);
+        Assert.Equal(0.01m, _syncRequests[0].Items[0].Quantity);
 
         await _cart.FlushPendingPersistAsync();
         Assert.Single(_setItemWrites);
@@ -799,18 +800,44 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Empty(_cart.Items);
     }
 
-    // ── Client-side step pre-validation at the sync boundary (task-client-side-quantity-step-pre-validation-in-cart) ──
+    // ── Client-side grid pre-validation at the sync boundary (task-client-side-quantity-step-pre-validation-in-cart) ──
     // Quantities that bypass the stepping controls (persisted localStorage lines restored on
-    // load, or any non-stepper entry) can be off the canonical step (CartItem.QuantityStepFor);
+    // load, or any non-stepper entry) can be off the canonical grid (CartItem.QuantityGridFor);
     // the server rejects such upserts outright, so the sync core snaps lines to the nearest
-    // step BEFORE the upsert. The server's step validation stays authoritative and its detail
+    // grid point BEFORE the upsert. The server's validation stays authoritative and its detail
     // remains the fallback for anything still rejected.
 
-    // Spec (storefront-cart-quantity-115): "Persisted off-step weight line syncs snapped" —
-    // a restored 1.55 kg line (not a multiple of the 0.1 kg step) upserts as 1.6 kg
+    // Spec (storefront-cart-quantity-115): "Persisted off-grid weight line syncs snapped" —
+    // a restored 1.555 kg line (3 decimal places, off the 0.01 kg grid) upserts as 1.56 kg
     // (away from zero, the stepper convention), locally and in the payload.
     [Fact]
-    public async Task SyncCore_OffStepPersistedWeightLine_UpsertsSnappedQuantity()
+    public async Task SyncCore_OffGridPersistedWeightLine_UpsertsSnappedQuantity()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload((productId, "Queso", 1.555m, "Weight")));
+
+        await _cart.InitializeAsync();
+        // Load semantics unchanged: the raw persisted value renders until the first sync.
+        Assert.Single(_cart.Items);
+        Assert.Equal(1.555m, _cart.Items[0].Quantity);
+
+        await _cart.UpdateQuantity(productId, 1.555m);
+
+        var request = Assert.Single(_syncRequests);
+        Assert.Single(request.Items);
+        Assert.Equal(productId, request.Items[0].ProductId);
+        Assert.Equal(1.56m, request.Items[0].Quantity);
+        Assert.Equal(1.56m, _cart.Items[0].Quantity);
+        // The payload was on-grid, so no rejection path ran.
+        Assert.Empty(_cart.LineErrors);
+    }
+
+    // Spec: "Two-decimal weight line syncs unchanged" — 1.55 kg is on the canonical 0.01 kg
+    // grid (task-align-weight-quantities-to-two-decimals) and must sync exactly as stored.
+    [Fact]
+    public async Task SyncCore_TwoDecimalPersistedWeightLine_SyncsUnchanged()
     {
         var productId = Guid.NewGuid();
         _module
@@ -818,18 +845,12 @@ public class StorefrontCartStateTest : IDisposable
             .ReturnsAsync(StoredPayload((productId, "Queso", 1.55m, "Weight")));
 
         await _cart.InitializeAsync();
-        // Load semantics unchanged: the raw persisted value renders until the first sync.
-        Assert.Single(_cart.Items);
-        Assert.Equal(1.55m, _cart.Items[0].Quantity);
-
         await _cart.UpdateQuantity(productId, 1.55m);
 
         var request = Assert.Single(_syncRequests);
         Assert.Single(request.Items);
-        Assert.Equal(productId, request.Items[0].ProductId);
-        Assert.Equal(1.6m, request.Items[0].Quantity);
-        Assert.Equal(1.6m, _cart.Items[0].Quantity);
-        // The payload was on-step, so no rejection path ran.
+        Assert.Equal(1.55m, request.Items[0].Quantity);
+        Assert.Equal(1.55m, _cart.Items[0].Quantity);
         Assert.Empty(_cart.LineErrors);
     }
 
@@ -852,21 +873,21 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(0.5m, _cart.Items[0].Quantity);
     }
 
-    // Spec: "Sub-step line is dropped instead of synced" — a quantity below half a step has
-    // no on-step representation: the line is removed locally (mirroring the qty ≤ 0 removal
-    // convention), and the collapsed cart performs no upsert at all.
+    // Spec: "Sub-grid line is dropped instead of synced" — a quantity below half the grid
+    // unit (0.005 kg) has no on-grid representation: the line is removed locally (mirroring
+    // the qty ≤ 0 removal convention), and the collapsed cart performs no upsert at all.
     [Fact]
-    public async Task SyncCore_SubStepPersistedLine_IsDroppedWithoutServerUpsert()
+    public async Task SyncCore_SubGridPersistedLine_IsDroppedWithoutServerUpsert()
     {
         var productId = Guid.NewGuid();
         _module
             .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
-            .ReturnsAsync(StoredPayload((productId, "Migas", 0.04m, "Weight")));
+            .ReturnsAsync(StoredPayload((productId, "Migas", 0.004m, "Weight")));
 
         await _cart.InitializeAsync();
         Assert.Single(_cart.Items);
 
-        await _cart.UpdateQuantity(productId, 0.04m);
+        await _cart.UpdateQuantity(productId, 0.004m);
 
         Assert.Empty(_cart.Items);
         Assert.Empty(_syncRequests);
@@ -874,22 +895,22 @@ public class StorefrontCartStateTest : IDisposable
     }
 
     // The dropped line's removal must survive persistence: the debounced write stores the
-    // post-snap cart (the persisted snapshot never re-seeds an off-step line).
+    // post-snap cart (the persisted snapshot never re-seeds an off-grid line).
     [Fact]
-    public async Task SyncCore_OffStepPersistedWeightLine_PersistsSnappedValue()
+    public async Task SyncCore_OffGridPersistedWeightLine_PersistsSnappedValue()
     {
         var productId = Guid.NewGuid();
         _module
             .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
-            .ReturnsAsync(StoredPayload((productId, "Queso", 1.55m, "Weight")));
+            .ReturnsAsync(StoredPayload((productId, "Queso", 1.555m, "Weight")));
 
         await _cart.InitializeAsync();
-        await _cart.UpdateQuantity(productId, 1.55m);
+        await _cart.UpdateQuantity(productId, 1.555m);
         await _cart.FlushPendingPersistAsync();
 
         using var stored = System.Text.Json.JsonDocument.Parse(PayloadOf(_setItemWrites[^1]));
         var line = stored.RootElement.GetProperty("Items").EnumerateArray().Single();
-        Assert.Equal(1.6m, line.GetProperty("Quantity").GetDecimal());
+        Assert.Equal(1.56m, line.GetProperty("Quantity").GetDecimal());
     }
 
     // ── ClearCart ──────────────────────────────────────────────────
@@ -1666,15 +1687,15 @@ public class StorefrontCartStateTest : IDisposable
     }
 
     // Spec: "Conflict merge accumulates fractions" — during an Add conflict on a weight
-    // product, the refreshed server line (1.0) plus the local add delta (0.1) must merge
-    // to exactly 1.1 in both the retried payload and the displayed cart.
+    // product, the refreshed server line (1.0) plus the local add delta (0.01) must merge
+    // to exactly 1.01 in both the retried payload and the displayed cart.
     [Fact]
     public async Task SyncCartWithServer_ConflictDuringAdd_WeightProduct_MergesFractionalDelta()
     {
         var productId = Guid.NewGuid();
         var product = MakeStorefrontProduct(id: productId, unitType: "Weight");
-        await _cart.AddItem(product); // local 0.1; successful sync establishes the identity
-        Assert.Equal(0.1m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+        await _cart.AddItem(product); // local 0.01; successful sync establishes the identity
+        Assert.Equal(0.01m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
 
         // Server truth moved on: the same weight product is now at quantity 1.0.
         var refreshedCart = new PublicCartDto
@@ -1692,13 +1713,13 @@ public class StorefrontCartStateTest : IDisposable
         SetupServerCartReads(refreshedCart);
         InstallQueuedUpsertHandler();
 
-        await _cart.AddItem(product); // conflicts; delta = +0.1 for the weight product
+        await _cart.AddItem(product); // conflicts; delta = +0.01 for the weight product
 
-        // Merged line: server 1.0 + delta 0.1 = 1.1, exact decimals, no truncation.
+        // Merged line: server 1.0 + delta 0.01 = 1.01, exact decimals, no truncation.
         var retryRequest = _syncRequests[^1];
         Assert.Single(retryRequest.Items);
-        Assert.Equal(1.1m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
-        Assert.Equal(1.1m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+        Assert.Equal(1.01m, retryRequest.Items.Single(l => l.ProductId == productId).Quantity);
+        Assert.Equal(1.01m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
         Assert.Equal(retryCart.Id, _cart.CurrentCartId);
     }
 
@@ -1866,8 +1887,8 @@ public class StorefrontCartStateTest : IDisposable
     // Task 3.2, spec: "Weight line restored from the server" — a server cart line whose
     // DTO carries UnitType "Weight" (even with the product absent from the client's
     // catalog: no storefront product setup) restores with UnitType Weight: quantity 1.5
-    // preserved exactly, formatted as "1.5 kg" (never "×2"), and the line steps by the
-    // weight quantity step (0.1).
+    // preserved exactly, formatted as "1.5 kg" (never "×2"), and the line snaps by the
+    // canonical weight grid (0.01).
     [Fact]
     public async Task ConflictResolution_ServerWeightLine_UsesDtoUnitType_KeepsWeightUnitType()
     {
@@ -1901,7 +1922,7 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(CartItem.UnitTypeWeight, weightLine.UnitType);
         Assert.Equal(1.5m, weightLine.Quantity);
         Assert.Equal("1.5 kg", Formatting.FormatQuantity(weightLine.Quantity, weightLine.UnitType));
-        Assert.Equal(0.1m, CartItem.QuantityStepFor(weightLine.UnitType));
+        Assert.Equal(0.01m, CartItem.QuantityGridFor(weightLine.UnitType));
     }
 
     // Task 3.2, spec: a server line whose DTO carries UnitType "Unit" restores with

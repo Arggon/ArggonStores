@@ -13,20 +13,20 @@ A grocery cart mixes unit products ("3 bottles") and weigh-and-pay products ("1.
 
 ## Synopsis
 
-Weight-based cart lines carry decimal quantities that step and edit in 0.1 increments; unit-based lines step by 1. Line totals and the cart subtotal are computed from the exact decimal quantity, matching what checkout later charges. Quantities persist locally and restore exactly as saved, with corrupted persisted lines (zero or negative quantity) discarded on load. Cart synchronization sends, receives, and merges quantities as decimals without truncation, and server-sourced lines keep the unit type carried by the server cart so weight lines display with weight formatting. Quantities that bypass the stepping controls are snapped onto the canonical step when the cart synchronizes, so the server's granularity validation (`server-cart-unit-type-095`) only fires as a fallback. Checkout sends each line's exact decimal quantity to the server.
+Weight-based cart lines carry decimal quantities of up to 2 decimal places (the canonical 0.01 kg grid, owned by `server-cart-unit-type-095`); the line steppers' +/- controls step in 0.1 kg convenience increments while typed entry accepts the full 0.01 grid; unit-based lines step by 1. Line totals and the cart subtotal are computed from the exact decimal quantity, matching what checkout later charges. Quantities persist locally and restore exactly as saved, with corrupted persisted lines (zero or negative quantity) discarded on load. Cart synchronization sends, receives, and merges quantities as decimals without truncation, and server-sourced lines keep the unit type carried by the server cart so weight lines display with weight formatting. Quantities that bypass the stepping controls are snapped onto the canonical grid (0.01 kg for weight) when the cart synchronizes, so the server's granularity validation (`server-cart-unit-type-095`) only fires as a fallback. Checkout sends each line's exact decimal quantity to the server.
 
 ## Acceptance criteria
 
 ### Requirement: Fractional quantities for weight-based products
-The storefront cart SHALL support fractional line quantities for weight-based products. When a weight-based product is added to the cart without a customer-entered weight, the initial quantity SHALL be 0.1 (kg), and quantity changes SHALL step by 0.1. Unit-based products SHALL continue to use whole-number quantities stepping by 1.
+The storefront cart SHALL support fractional line quantities for weight-based products with up to 2 decimal places. When a weight-based product is added to the cart without a customer-entered weight, the initial quantity SHALL be the canonical grid minimum 0.01 (kg), the line steppers' +/- controls SHALL step by 0.1, and typed entry SHALL accept any quantity on the 0.01 grid. Unit-based products SHALL continue to use whole-number quantities stepping by 1.
 
 #### Scenario: Add weight-based product
 - **WHEN** a customer adds a weight-based product to the storefront cart
-- **THEN** the cart contains a line for that product with quantity 0.1, displayed as "0.1 kg", and the line total equals quantity × unit price
+- **THEN** the cart contains a line for that product with quantity 0.01, displayed as "0.01 kg", and the line total equals quantity × unit price
 
 #### Scenario: Increment weight-based line
-- **WHEN** the customer increments the quantity of a weight-based cart line
-- **THEN** the quantity increases by 0.1 (e.g. 0.1 → 0.2 → 0.3)
+- **WHEN** the customer presses "+" on a weight-based cart line
+- **THEN** the quantity increases by the 0.1 button increment (e.g. 0.5 → 0.6)
 
 #### Scenario: Unit-based product unchanged
 - **WHEN** a customer adds or increments a unit-based product in the storefront cart
@@ -54,19 +54,23 @@ When the storefront cart is synchronized with the server cart, quantities SHALL 
 - **WHEN** the server rejects a cart line for invalid quantity granularity per `server-cart-unit-type-095`
 - **THEN** the storefront cart displays the per-line sync error with recovery actions per `storefront-cart-sync-feedback-117`
 
-### Requirement: Off-step quantities snap before synchronization
-Quantities that enter the cart without passing a stepping control (locally persisted lines restored on load, or non-stepper entry paths) SHALL be snapped to the canonical step for the line's unit type (`CartItem.QuantityStepFor`, owned by `server-cart-unit-type-095`) at the start of each server-cart synchronization, using the shared away-from-zero rounding, so the upsert carries a quantity the server accepts instead of burning a round trip on a certain granularity rejection. A quantity that would snap to zero (below half a step) SHALL remove the line instead of syncing it. On-step quantities SHALL sync unchanged, and the server's step validation SHALL remain authoritative for anything still rejected (e.g. an off-step stock snapshot); a server rejection keeps surfacing through `storefront-cart-sync-feedback-117`.
+### Requirement: Off-grid quantities snap before synchronization
+Quantities that enter the cart without passing a stepping control (locally persisted lines restored on load, or non-stepper entry paths) SHALL be snapped to the canonical grid for the line's unit type (`CartItem.QuantityGridFor`, owned by `server-cart-unit-type-095`) at the start of each server-cart synchronization, using the shared away-from-zero rounding, so the upsert carries a quantity the server accepts instead of burning a round trip on a certain granularity rejection. A quantity that would snap to zero (below half the grid unit, i.e. below 0.005 kg for weight) SHALL remove the line instead of syncing it. On-grid quantities (including two-decimal weights like 1.55) SHALL sync unchanged, and the server's validation SHALL remain authoritative for anything still rejected (e.g. an off-grid stock snapshot); a server rejection keeps surfacing through `storefront-cart-sync-feedback-117`.
 
-#### Scenario: Persisted off-step weight line syncs snapped
-- **WHEN** a weight-based line with quantity 1.55 (not a multiple of the 0.1 kg step) is restored from local persistence and the cart next synchronizes
+#### Scenario: Persisted off-grid weight line syncs snapped
+- **WHEN** a weight-based line with quantity 1.555 (three decimal places, off the 0.01 kg grid) is restored from local persistence and the cart next synchronizes
 - **THEN** the synchronization payload and the line both carry 1.6
 
-#### Scenario: On-step line syncs unchanged
+#### Scenario: Two-decimal weight line syncs unchanged
+- **WHEN** a weight-based line with quantity 1.55 (on the 0.01 kg grid) is restored from local persistence and the cart next synchronizes
+- **THEN** the synchronization payload carries exactly 1.55
+
+#### Scenario: On-grid line syncs unchanged
 - **WHEN** a weight-based line with quantity 0.5 is restored from local persistence and the cart next synchronizes
 - **THEN** the synchronization payload carries exactly 0.5
 
-#### Scenario: Sub-step line is dropped instead of synced
-- **WHEN** a weight-based line with quantity 0.04 (below half the canonical step) is restored from local persistence and the cart next synchronizes
+#### Scenario: Sub-grid line is dropped instead of synced
+- **WHEN** a weight-based line with quantity 0.004 (below half the grid unit) is restored from local persistence and the cart next synchronizes
 - **THEN** the line is removed locally and no upsert carries it
 
 ### Requirement: Fractional quantities persist across sessions
@@ -84,7 +88,7 @@ The checkout process SHALL send each cart line's exact decimal quantity to the s
 - **THEN** the checkout request for that line carries quantity 1.5
 
 ### Requirement: Customers can edit cart line quantities in the storefront
-The storefront cart SHALL allow the customer to edit the quantity of each cart line using increment/decrement controls and an editable decimal input. Weight-based lines SHALL use a 0.1 step for both the input and the increment/decrement buttons; unit-based lines SHALL step by 1. Quantities SHALL be capped at available stock.
+The storefront cart SHALL allow the customer to edit the quantity of each cart line using increment/decrement controls and an editable decimal input. Weight-based lines SHALL accept typed input on the 0.01 kg grid (up to 2 decimal places) while the increment/decrement buttons step by 0.1 as a convenience; unit-based lines SHALL step by 1. Quantities SHALL be capped at available stock.
 
 #### Scenario: Edit a weight line via buttons
 - **WHEN** the customer presses "+" on a weight-based cart line with quantity 0.5

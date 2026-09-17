@@ -87,7 +87,7 @@ The weight and unit add-to-cart modals SHALL share a single structural template 
 
 #### Scenario: Variant-specific input preserved
 - **WHEN** the weight modal is used for a weighable product
-- **THEN** the stepper accepts decimal kilograms in 0.1 steps
+- **THEN** the stepper accepts decimal kilograms with up to 2 decimal places (0.01 grid)
 - **AND** when the unit modal is used for a unit product, the stepper accepts whole units only
 
 #### Scenario: Stock badge styling consistent

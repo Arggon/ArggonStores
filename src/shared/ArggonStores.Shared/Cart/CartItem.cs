@@ -5,8 +5,18 @@ public class CartItem
     public const string UnitTypeUnit = "Unit";
     public const string UnitTypeWeight = "Weight";
 
-    /// <summary>Canonical quantity step for weight products (kg), shared by client entry and server validation.</summary>
-    public const decimal WeightQuantityStep = 0.1m;
+    /// <summary>
+    /// Canonical weight granularity (product decision 2026-09-17, task-align-weight-quantities-to-two-decimals):
+    /// weight quantities (kg) are accepted with up to 2 decimal places — the same rule stock
+    /// reception applies. Shared by client entry, cart validation and sale validation.
+    /// </summary>
+    public const int MaxWeightDecimalPlaces = 2;
+
+    /// <summary>
+    /// Smallest non-zero quantity on the canonical weight grid (0.01 kg): the minimum
+    /// sellable weight and the unit client entry snaps onto (see <see cref="QuantityGridFor"/>).
+    /// </summary>
+    public const decimal MinWeightQuantity = 0.01m;
 
     /// <summary>Canonical quantity step for unit products, shared by client entry and server validation.</summary>
     public const decimal UnitQuantityStep = 1m;
@@ -23,30 +33,32 @@ public class CartItem
     public decimal Stock { get; set; }
 
     /// <summary>
-    /// Quantity step for a given unit type: weight-based products step in <see cref="WeightQuantityStep"/>
-    /// (0.1 kg) increments, unit-based products in whole units (<see cref="UnitQuantityStep"/>).
-    /// This is the single source of truth: client steppers step entry by it and server-side
-    /// validation (CartService/SaleService) rejects weight quantities that are not exact
-    /// multiples of it.
+    /// Snap grid for a given unit type: weight quantities live on the canonical 2-decimal
+    /// grid (<see cref="MinWeightQuantity"/>, i.e. up to <see cref="MaxWeightDecimalPlaces"/>
+    /// decimal places), unit quantities on whole units (<see cref="UnitQuantityStep"/>).
+    /// This is the single source of truth: client steppers snap typed entry onto it and
+    /// server-side validation (CartService/SaleService) rejects quantities off it.
     /// </summary>
-    public static decimal QuantityStepFor(string? unitType) =>
-        unitType == UnitTypeWeight ? WeightQuantityStep : UnitQuantityStep;
+    public static decimal QuantityGridFor(string? unitType) =>
+        unitType == UnitTypeWeight ? MinWeightQuantity : UnitQuantityStep;
 
     /// <summary>
-    /// True when <paramref name="quantity"/> is an exact multiple of the canonical step for
-    /// <paramref name="unitType"/>. Uses exact decimal arithmetic (no tolerance margin).
+    /// True when <paramref name="quantity"/> sits on the canonical grid for
+    /// <paramref name="unitType"/>: at most <see cref="MaxWeightDecimalPlaces"/> decimal places
+    /// for weight products, whole units for unit products. Exact decimal arithmetic
+    /// (no tolerance margin).
     /// </summary>
-    public static bool IsOnStep(decimal quantity, string? unitType) =>
-        quantity % QuantityStepFor(unitType) == 0m;
+    public static bool IsWithinDecimalPlaces(decimal quantity, string? unitType) =>
+        quantity == SnapToGrid(quantity, unitType);
 
     /// <summary>
-    /// Snaps <paramref name="quantity"/> to the nearest multiple of the canonical step for
-    /// <paramref name="unitType"/> (midpoints round away from zero), so a typed value like
-    /// 1.75 kg commits as 1.8 kg instead of a quantity the server would reject.
+    /// Snaps <paramref name="quantity"/> onto the canonical grid for <paramref name="unitType"/>
+    /// (midpoints round away from zero), so a typed value like 1.555 kg commits as 1.56 kg
+    /// instead of a quantity the server would reject.
     /// </summary>
-    public static decimal SnapToStep(decimal quantity, string? unitType)
+    public static decimal SnapToGrid(decimal quantity, string? unitType)
     {
-        var step = QuantityStepFor(unitType);
-        return Math.Round(quantity / step, MidpointRounding.AwayFromZero) * step;
+        var grid = QuantityGridFor(unitType);
+        return Math.Round(quantity / grid, MidpointRounding.AwayFromZero) * grid;
     }
 }

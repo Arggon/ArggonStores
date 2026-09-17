@@ -10,8 +10,9 @@ namespace ArggonStores.Web.Tests.Components;
 /// Decimal assertions here ("0.1", "$1.00", etc.) rely on the invariant culture
 /// fixed process-wide by <see cref="TestCulture.NormalizeToInvariantCulture"/>.
 /// The modal delegates number entry to the shared <c>QuantityStepper</c>: typed
-/// values commit on change/blur/Enter (snapped to the 0.1 kg step, clamped at the
-/// available stock), while confirm/cancel stay owned by the modal.
+/// values commit on change/blur/Enter (snapped to the canonical 0.01 kg grid — up
+/// to 2 decimals — clamped at the available stock), while confirm/cancel stay
+/// owned by the modal.
 /// </summary>
 public class WeightEntryModalTest : BunitContext
 {
@@ -282,21 +283,39 @@ public class WeightEntryModalTest : BunitContext
     }
 
     [Fact]
-    public void TypedOffStepWeight_SnapsToCanonicalStep_AndConfirmsSnapped()
+    public void TypedTwoDecimalWeight_IsAcceptedUnchanged_AndConfirmsExact()
     {
         decimal? confirmed = null;
         var cut = RenderModal(stock: 5m, price: 10m, onConfirm: d => confirmed = d);
 
-        // 1.75 is not a multiple of the shared 0.1 kg step the server enforces
-        // (CartItem.IsOnStep); the stepper snaps midpoints away from zero on commit.
+        // 1.75 is on the canonical 0.01 kg grid (up to 2 decimals, the rule the server
+        // enforces via CartItem.IsWithinDecimalPlaces): committed and confirmed as typed.
         Input(cut).Change("1.75");
 
-        Assert.Contains("value=\"1.8\"", cut.Markup);
-        Assert.Contains("$18.00", cut.Markup);
+        Assert.Contains("value=\"1.75\"", cut.Markup);
+        Assert.Contains("$17.50", cut.Markup);
 
         ClickAddToCart(cut);
 
-        Assert.Equal(1.8m, confirmed);
+        Assert.Equal(1.75m, confirmed);
+    }
+
+    [Fact]
+    public void TypedOffGridWeight_SnapsToCanonicalGrid_AndConfirmsSnapped()
+    {
+        decimal? confirmed = null;
+        var cut = RenderModal(stock: 5m, price: 10m, onConfirm: d => confirmed = d);
+
+        // 1.555 has 3 decimal places; the stepper snaps midpoints away from zero
+        // onto the canonical 0.01 kg grid on commit.
+        Input(cut).Change("1.555");
+
+        Assert.Contains("value=\"1.56\"", cut.Markup);
+        Assert.Contains("$15.60", cut.Markup);
+
+        ClickAddToCart(cut);
+
+        Assert.Equal(1.56m, confirmed);
     }
 
     [Fact]

@@ -119,11 +119,12 @@ public class SaleService : ISaleService
             }
 
             if (product.UnitType == UnitType.Weight &&
-                !CartItem.IsOnStep(requestItem.Quantity, CartItem.UnitTypeWeight))
+                !CartItem.IsWithinDecimalPlaces(requestItem.Quantity, CartItem.UnitTypeWeight))
             {
-                // Same shared step the client steppers use for entry; keeps POS/sale
-                // quantities consistent with cart validation (task-unify-weight-quantity-step-client-vs-server).
-                throw new DomainValidationException($"Quantity must be a multiple of {CartItem.WeightQuantityStep} kg for weight products.");
+                // Same shared 2-decimal rule (CartItem.MaxWeightDecimalPlaces) the client
+                // steppers snap to and CartService enforces — the rule stock reception
+                // already applies (task-align-weight-quantities-to-two-decimals).
+                throw new DomainValidationException($"Quantity must have at most {CartItem.MaxWeightDecimalPlaces} decimal places for weight products.");
             }
 
             decimal availableStock;

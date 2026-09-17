@@ -7,8 +7,9 @@ namespace ArggonStores.Web.Tests.Pages;
 
 /// <summary>
 /// Storefront cart line editing (OpenSpec storefront-weight-quantity-selection, task 3.2):
-/// QuantityStepper per line with weight lines stepping 0.1 (input and buttons), unit lines
-/// stepping 1, stock clamping via the line's captured Stock, and 0 removing the line
+/// QuantityStepper per line with weight lines accepting the 0.01 kg grid on typed input
+/// and stepping 0.1 on the +/- buttons, unit lines stepping 1, stock clamping via the
+/// line's captured Stock, and 0 removing the line
 /// (UpdateQuantity with a non-positive quantity removes — StorefrontCartState behavior).
 /// </summary>
 public class StorefrontCartEditingTest : BunitContext
@@ -49,10 +50,10 @@ public class StorefrontCartEditingTest : BunitContext
     }
 
     [Fact]
-    public void WeightLine_InputEdit_SnapsToCanonicalStep()
+    public void WeightLine_InputEdit_AcceptsTwoDecimals()
     {
-        // Typed off-step values snap onto the shared 0.1 kg step (CartItem.WeightQuantityStep)
-        // so the committed quantity is always one the server accepts.
+        // Typed two-decimal values are on the canonical 0.01 kg grid
+        // (CartItem.MinWeightQuantity) and commit unchanged.
         var item = MakeItem(quantity: 0.5m);
         var cut = RenderWithItems(item);
 
@@ -60,10 +61,30 @@ public class StorefrontCartEditingTest : BunitContext
         cut.Find($"#cart-qty-{item.ProductId}").Blur();
 
         cut.WaitForAssertion(() =>
-            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 1.8m), Times.Once));
+            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 1.75m), Times.Once));
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains("1.8", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
+            Assert.Contains("1.75", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
+            Assert.Contains("kg", cut.Find($"div[data-testid='cart-line-{item.ProductId}']").TextContent);
+        });
+    }
+
+    [Fact]
+    public void WeightLine_InputEdit_SnapsBeyondTwoDecimals()
+    {
+        // Typed off-grid values (3+ decimals) snap onto the canonical 0.01 kg grid so the
+        // committed quantity is always one the server accepts.
+        var item = MakeItem(quantity: 0.5m);
+        var cut = RenderWithItems(item);
+
+        cut.Find($"#cart-qty-{item.ProductId}").Input("1.555");
+        cut.Find($"#cart-qty-{item.ProductId}").Blur();
+
+        cut.WaitForAssertion(() =>
+            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 1.56m), Times.Once));
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Contains("1.56", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
             Assert.Contains("kg", cut.Find($"div[data-testid='cart-line-{item.ProductId}']").TextContent);
         });
     }

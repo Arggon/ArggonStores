@@ -13,11 +13,13 @@
     <StepperBody>
         @* Shared stepper primitive (same as StorefrontWeightModal / ProductDetail):
            commits typed values on change/blur/Enter, snapping to the canonical
-           0.1 kg step and clamping at the available stock. Confirm/cancel and the
+           0.01 kg grid (up to 2 decimals) and clamping at the available stock.
+           The +/- buttons keep a 0.1 convenience step. Confirm/cancel and the
            Escape shortcut stay owned by this modal. *@
         <QuantityStepper Value="@draftWeight"
                          ValueChanged="HandleQuantityChanged"
-                         Step="@CartItem.WeightQuantityStep"
+                         Step="@CartItem.MinWeightQuantity"
+                         ButtonStep="0.1m"
                          Max="@maxWeight"
                          Unit="kg"
                          InputId="weight-entry-input" />

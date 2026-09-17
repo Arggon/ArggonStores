@@ -37,26 +37,28 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                     if (items != null)
                     {
                         MutableItems.Clear();
-                        // Step pre-validation on restore (task-client-side-quantity-step-
-                        // pre-validation-in-cart): POS lines hydrate from localStorage
-                        // unvalidated and the checkout sale is the only server gate — an
-                        // off-step weight stored by an older version or crafted storage
-                        // would otherwise survive every local edit untouched and only fail
-                        // at checkout. Normalize each line onto the canonical step
-                        // (CartItem.QuantityStepFor) at load; weight lines snap their Weight
-                        // (the sale quantity driver — Quantity is a 1-line placeholder),
-                        // unit lines snap their Quantity. A value that snaps to zero has no
-                        // meaningful on-step representation and the line is dropped,
-                        // mirroring the storefront load filter's discard of non-positive
-                        // quantities. Server validation stays authoritative for anything
-                        // still rejected (e.g. stock).
+                        // Grid pre-validation on restore (task-client-side-quantity-step-
+                        // pre-validation-in-cart, realigned to the 2-decimal weight grid by
+                        // task-align-weight-quantities-to-two-decimals): POS lines hydrate
+                        // from localStorage unvalidated and the checkout sale is the only
+                        // server gate — an off-grid weight (3+ decimals) stored by an older
+                        // version or crafted storage would otherwise survive every local
+                        // edit untouched and only fail at checkout. Normalize each line onto
+                        // the canonical grid (CartItem.QuantityGridFor) at load; weight lines
+                        // snap their Weight (the sale quantity driver — Quantity is a 1-line
+                        // placeholder), unit lines snap their Quantity. A value that snaps
+                        // to zero (below half the grid unit, 0.005 kg) has no meaningful
+                        // on-grid representation and the line is dropped, mirroring the
+                        // storefront load filter's discard of non-positive quantities.
+                        // Server validation stays authoritative for anything still
+                        // rejected (e.g. stock).
                         foreach (var item in items)
                         {
                             if (item.UnitType == CartItem.UnitTypeWeight)
                             {
                                 if (item.Weight is > 0)
                                 {
-                                    var snappedWeight = CartItem.SnapToStep(item.Weight.Value, item.UnitType);
+                                    var snappedWeight = CartItem.SnapToGrid(item.Weight.Value, item.UnitType);
                                     if (snappedWeight <= 0)
                                         continue;
                                     item.Weight = snappedWeight;
@@ -64,7 +66,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                             }
                             else
                             {
-                                var snappedQuantity = CartItem.SnapToStep(item.Quantity, item.UnitType);
+                                var snappedQuantity = CartItem.SnapToGrid(item.Quantity, item.UnitType);
                                 if (snappedQuantity <= 0)
                                     continue;
                                 item.Quantity = snappedQuantity;
@@ -220,15 +222,16 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         if (item.UnitType == "Weight")
         {
             var maxWeight = GetStockCap(item);
-            // Step pre-validation (task-client-side-quantity-step-pre-validation-in-cart):
+            // Grid pre-validation (task-client-side-quantity-step-pre-validation-in-cart,
+            // realigned to the 2-decimal weight grid by task-align-weight-quantities-to-two-decimals):
             // the cart grid's number input commits whatever is typed (the HTML step
-            // attribute does not constrain change events), so an off-step weight like 1.55
-            // would otherwise be stored and only rejected at checkout by the sale's server
-            // validation. Snap the committed weight onto the canonical step first, then
-            // clamp at the stock cap — the same snap-then-clamp convention as the entry
-            // modals' stepper. A snap to zero (below half a step) falls through to the
-            // existing zero-weight removal.
-            var newWeight = Math.Min(CartItem.SnapToStep(qty, item.UnitType), maxWeight);
+            // attribute does not constrain change events), so an off-grid weight with 3+
+            // decimals like 1.555 would otherwise be stored and only rejected at checkout
+            // by the sale's server validation. Snap the committed weight onto the canonical
+            // grid first, then clamp at the stock cap — the same snap-then-clamp convention
+            // as the entry modals' stepper. A snap to zero (below half the grid unit,
+            // 0.005 kg) falls through to the existing zero-weight removal.
+            var newWeight = Math.Min(CartItem.SnapToGrid(qty, item.UnitType), maxWeight);
             if (newWeight <= 0)
             {
                 await RemoveItemCoreAsync(index);

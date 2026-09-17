@@ -243,7 +243,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     }
 
     public Task AddItem(StorefrontProductDto product)
-        => AddItem(product, CartItem.QuantityStepFor(product.UnitType));
+        => AddItem(product, CartItem.QuantityGridFor(product.UnitType));
 
     public async Task AddItem(StorefrontProductDto product, decimal quantity)
     {
@@ -608,28 +608,29 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
     }
 
-    // Client-side step pre-validation (task-client-side-quantity-step-pre-validation-in-cart):
+    // Client-side grid pre-validation (task-client-side-quantity-step-pre-validation-in-cart,
+    // realigned to the 2-decimal weight grid by task-align-weight-quantities-to-two-decimals):
     // quantities that reach the sync from persisted localStorage or non-stepper paths can be
-    // off the canonical step (CartItem.QuantityStepFor), and the server then rejects the whole
-    // upsert — a wasted round trip for an obviously-correctable value. Snap off-step lines to
-    // the nearest step BEFORE the upsert (same away-from-zero convention as the quantity
-    // stepper), so the payload leaves with a quantity the server accepts; the server's step
+    // off the canonical grid (CartItem.QuantityGridFor), and the server then rejects the whole
+    // upsert — a wasted round trip for an obviously-correctable value. Snap off-grid lines to
+    // the nearest grid point BEFORE the upsert (same away-from-zero convention as the quantity
+    // stepper), so the payload leaves with a quantity the server accepts; the server's
     // validation stays authoritative and its ProblemDetails detail remains the fallback for
-    // anything still rejected (e.g. a stock snapshot that is itself off-step). A quantity
-    // below half a step has no on-step representation: the line is dropped, mirroring the
-    // load filter's discard of non-positive quantities and the qty ≤ 0 removal convention.
-    // Must only run while holding the mutation gate, from the sync core — every entry into
-    // the core is bracketed by SetSyncing notifications (and mutation callers notify after
-    // the core returns), so no extra OnChange is raised here. The pending ADD delta is
-    // snapped too: it is re-applied verbatim in a 409 conflict merge, and an off-step delta
-    // would rebuild an off-step retried payload on top of the refreshed server cart.
-    private void SnapOffStepQuantitiesForSync()
+    // anything still rejected (e.g. a stock snapshot that is itself off-grid). A quantity
+    // below half the grid unit (0.005 kg for weight) has no on-grid representation: the line
+    // is dropped, mirroring the load filter's discard of non-positive quantities and the
+    // qty ≤ 0 removal convention. Must only run while holding the mutation gate, from the sync
+    // core — every entry into the core is bracketed by SetSyncing notifications (and mutation
+    // callers notify after the core returns), so no extra OnChange is raised here. The pending
+    // ADD delta is snapped too: it is re-applied verbatim in a 409 conflict merge, and an
+    // off-grid delta would rebuild an off-grid retried payload on top of the refreshed server cart.
+    private void SnapOffGridQuantitiesForSync()
     {
         var changed = false;
         for (var i = MutableItems.Count - 1; i >= 0; i--)
         {
             var line = MutableItems[i];
-            var snapped = CartItem.SnapToStep(line.Quantity, line.UnitType);
+            var snapped = CartItem.SnapToGrid(line.Quantity, line.UnitType);
             if (snapped <= 0)
             {
                 MutableItems.RemoveAt(i);
@@ -649,7 +650,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             && _pendingAddProductId is { } addProductId)
         {
             var addUnitType = MutableItems.FirstOrDefault(i => i.ProductId == addProductId)?.UnitType;
-            var snappedDelta = CartItem.SnapToStep(_pendingAddQuantityDelta, addUnitType);
+            var snappedDelta = CartItem.SnapToGrid(_pendingAddQuantityDelta, addUnitType);
             if (snappedDelta > 0 && snappedDelta != _pendingAddQuantityDelta)
                 _pendingAddQuantityDelta = snappedDelta;
         }
@@ -663,9 +664,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // toggled exactly once per sync cycle. Must only run while holding the mutation gate.
     private async Task SyncCartWithServerCoreInternalAsync()
     {
-        // Step pre-validation runs before anything else so even the empty-cart branch
-        // below sees the post-snap state (an all-sub-step cart collapses to empty).
-        SnapOffStepQuantitiesForSync();
+        // Grid pre-validation runs before anything else so even the empty-cart branch
+        // below sees the post-snap state (an all-sub-grid cart collapses to empty).
+        SnapOffGridQuantitiesForSync();
 
         SchedulePersist();
 

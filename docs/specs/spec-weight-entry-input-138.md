@@ -13,7 +13,7 @@ Cashiers enter weights at typing speed: an input that reformats or re-rounds mid
 
 ## Synopsis
 
-The POS weight input shows exactly what the cashier typed while editing — no per-keystroke reformatting or rounding — and commits the value on change, blur, or Enter. The shared stepper snaps the committed weight onto the canonical 0.1 kg step (a shared constant with the server's step validation) and clamps it at the available stock (stock minus in-cart weight), so the confirm payload is always a quantity the server accepts. The `+`/`−` controls adjust the weight in 0.1 kg steps and re-sync the input text. Confirm and cancel (including Escape) stay owned by the modal: confirm applies exactly the committed weight and is blocked while the draft is not within `(0, available stock]`.
+The POS weight input shows exactly what the cashier typed while editing — no per-keystroke reformatting or rounding — and commits the value on change, blur, or Enter. The shared stepper snaps the committed weight onto the canonical 0.01 kg grid (at most 2 decimal places — the rule shared with stock reception and the server's validation) and clamps it at the available stock (stock minus in-cart weight), so the confirm payload is always a quantity the server accepts. The `+`/`−` controls adjust the weight in 0.1 kg convenience steps and re-sync the input text. Confirm and cancel (including Escape) stay owned by the modal: confirm applies exactly the committed weight and is blocked while the draft is not within `(0, available stock]`.
 
 ## Acceptance criteria
 
@@ -37,12 +37,16 @@ The weight input in the POS weight modal SHALL preserve the raw text the cashier
 - **WHEN** the cashier types "1.5" in the weight input and commits
 - **THEN** the input displays "1.5" and the committed weight is 1.5 kg
 
-### Requirement: Committed weight is step-valid and stock-clamped
-The modal SHALL commit the entered weight through the shared stepper: the committed weight SHALL be snapped to the canonical 0.1 kg step and SHALL NOT exceed the available stock for the product. The confirm callback SHALL receive exactly the committed weight.
+### Requirement: Committed weight is grid-valid and stock-clamped
+The modal SHALL commit the entered weight through the shared stepper: the committed weight SHALL be snapped to the canonical 0.01 kg grid (at most 2 decimal places) and SHALL NOT exceed the available stock for the product. The confirm callback SHALL receive exactly the committed weight.
 
-#### Scenario: Off-step weight snaps on commit
+#### Scenario: Two-decimal weight commits unchanged
 - **WHEN** the cashier types "1.75" and commits
-- **THEN** the committed weight is 1.8 kg (midpoints round away from zero) and confirming carries 1.8 to the cart
+- **THEN** the committed weight is 1.75 kg (already on the 0.01 kg grid) and confirming carries 1.75 to the cart
+
+#### Scenario: Off-grid weight snaps on commit
+- **WHEN** the cashier types "1.555" and commits
+- **THEN** the committed weight is 1.56 kg (midpoints round away from zero) and confirming carries 1.56 to the cart
 
 #### Scenario: Typed weight above stock clamps at the stock
 - **WHEN** the available stock is 5 kg and the cashier types "6" and commits
