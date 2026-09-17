@@ -670,7 +670,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 // remove-and-sync-errors). LogWarning above stays.
                 _cartError = new CartLineError(
                     Code: "cart-sync-failed",
-                    DisplayMessage: CartSyncFailedMessage,
+                    DisplayMessage: BuildGenericSyncFailedMessage(CartSyncFailedMessage, ex),
                     ServerQuantity: null);
             }
 
@@ -741,6 +741,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         // handling below.
         string? code = null;
         decimal? serverAvailableQuantity = null;
+        string? serverDetail = null;
         if (ex is ApiException apiException && apiException.TryGetProblemDetails(out var problemDetails)
             && problemDetails?.Extensions is { } extensions)
         {
@@ -756,6 +757,13 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             {
                 serverAvailableQuantity = quantity;
             }
+
+            // Issue #50: for errors WITHOUT a known code, the server's ProblemDetails
+            // "detail" (e.g. "Invalid quantity for X: multiples of 0.5 only.") is the
+            // only user-useful explanation — surface it (sanitized) instead of the
+            // generic message. Coded errors keep their dedicated Spanish messages;
+            // classification itself stays code-based (no message substring matching).
+            serverDetail = SanitizeServerDetail(problemDetails.Detail);
         }
 
         var insufficientStock = code == CartErrorCodes.InsufficientStock;
@@ -795,9 +803,47 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 ? available is > 0
                     ? $"No hay suficiente stock disponible: solo quedan {Formatting.FormatQuantityValue(available.Value)} unidades."
                     : "No hay suficiente stock disponible para este producto."
-                : "No se pudo guardar el carrito. Vuelve a intentarlo.",
+                : BuildGenericSyncFailedMessage("No se pudo guardar el carrito. Vuelve a intentarlo.", ex, serverDetail),
             ServerQuantity: available is > 0 ? available : null);
     }
+
+    // Issue #50: generic/uncoded sync failures surface the server's ProblemDetails
+    // "detail" (trimmed, whitespace-collapsed, length-capped) so the user sees WHY the
+    // upsert was rejected (e.g. "multiples of 0.5 only") instead of a bare retry hint.
+    // The detail is our own API's trusted content, and the UI renders CartLineError.
+    // DisplayMessage as plain text (@-binding, never MarkupString), so it is safe.
+    // Falls back to the caller's generic message when no usable detail is present.
+    private static string BuildGenericSyncFailedMessage(
+        string fallbackMessage,
+        Exception ex,
+        string? serverDetail = null)
+    {
+        var detail = serverDetail ?? SanitizeServerDetail(
+            ex is ApiException apiException
+            && apiException.TryGetProblemDetails(out var problemDetails)
+                ? problemDetails?.Detail
+                : null);
+
+        return string.IsNullOrEmpty(detail)
+            ? fallbackMessage
+            : $"No se pudo guardar el carrito: {detail}";
+    }
+
+    private static string? SanitizeServerDetail(string? detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail))
+            return null;
+
+        var collapsed = string.Join(' ', detail.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (collapsed.Length is 0)
+            return null;
+
+        return collapsed.Length <= MaxServerDetailLength
+            ? collapsed
+            : collapsed[..MaxServerDetailLength].TrimEnd() + "…";
+    }
+
+    private const int MaxServerDetailLength = 300;
 
     // Issue #45: a 429 from the CartPolicy limiter only counts as a paced-retry signal
     // when it carries a usable Retry-After (the API writes integer seconds, but the
