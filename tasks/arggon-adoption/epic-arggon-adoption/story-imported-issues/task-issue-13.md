@@ -30,3 +30,6 @@ Subir el default de `ToastService.Show` de 3000 → 5000 ms (impacto: todos los 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #13
+
+### 2026-09-17 @Arggon
+DECISION (producto, via coordinator): subir el default de 3000 a 5000 ms (el ejemplo de WCAG 2.2.1 pasa a ser el argumento primario de conformidad). Actualizar default + tests que asuman 3000 + anotar en IToastService. Clamp y contrato persistente intactos.
