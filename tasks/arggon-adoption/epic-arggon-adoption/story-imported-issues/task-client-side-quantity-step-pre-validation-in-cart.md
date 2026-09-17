@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #146 (task-issue-50). Segunda sugerencia del ítem, no implementada por scope: pre-validar client-side el step de cantidad (CartItem.QuantityStepFor — múltiplos de 0.5 para weight) antes del sync, para evitar el round-trip de rechazo en el caso obvio. Mantener el server como fuente de verdad y el detalle del server como fallback.
