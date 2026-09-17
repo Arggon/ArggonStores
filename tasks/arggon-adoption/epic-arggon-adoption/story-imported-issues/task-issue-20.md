@@ -38,3 +38,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] ProductCard navegable envuelto en `<a>` cuando recibe `Href` (clic-medio gratis, botón Agregar con stopPropagation); Storefront.razor pasa `/product/{id}?store={subdomain}` — sin tocar el code-behind de búsqueda.
 - [x] Producto inexistente → EmptyState "Producto no encontrado" (mismo patrón StoreNotFound); 404 distinguido de errores transitorios.
 - [x] Tests bUnit: render de datos, add-to-cart (unidad/peso, misma instancia de cart), not-found, agotado, wiring de navegación (card y grid). Suite Web.Tests completa: 952/952 verdes.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #142: /product/{Id} con contexto de tienda por query (el GET es subdomain-scoped — decisión correcta y documentada), misma cart state singleton con SetSubdomain, QuantityStepper 0.5 para weight con cap de stock-menos-en-carrito igual al catálogo, not-found y load-error con EmptyState, y opción B vía Href en ProductCard (anchor real + stopPropagation en el botón Agregar) — cero ediciones en Storefront.razor.cs. 10 tests nuevos; 952/952. Desviaciones: ninguna sustantiva; currency fallback $ documentado.
