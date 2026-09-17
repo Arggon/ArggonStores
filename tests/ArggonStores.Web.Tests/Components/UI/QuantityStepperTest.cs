@@ -18,6 +18,7 @@ public class QuantityStepperTest : BunitContext
         decimal min = 0m,
         decimal max = 100m,
         string? unit = null,
+        string? unitType = null,
         Action<decimal>? onValueChanged = null,
         Action? onEnter = null)
     {
@@ -28,6 +29,7 @@ public class QuantityStepperTest : BunitContext
             p.Add(c => c.Min, min);
             p.Add(c => c.Max, max);
             p.Add(c => c.Unit, unit);
+            p.Add(c => c.UnitType, unitType);
             p.Add(c => c.InputId, "quantity-stepper-input");
             p.Add(c => c.ValueChanged, EventCallback.Factory.Create<decimal>(this, d => onValueChanged?.Invoke(d)));
             p.Add(c => c.OnEnter, EventCallback.Factory.Create(this, () => onEnter?.Invoke()));
@@ -194,6 +196,69 @@ public class QuantityStepperTest : BunitContext
         var cut = RenderStepper(unit: "kg");
 
         Assert.Contains("kg", cut.Markup);
+    }
+
+    // --- Unit-type display format (task-fix-unit-line-quantity-decimal-format-in-cart-lines):
+    // unit quantities render as whole numbers, weight quantities keep decimals. ---
+
+    [Fact]
+    public void UnitType_Unit_RendersWholeNumbers_NeverForcedDecimal()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(
+            value: 2m,
+            step: CartItem.UnitQuantityStep,
+            unit: "und",
+            unitType: CartItem.UnitTypeUnit,
+            onValueChanged: d => raised = d);
+
+        // A unit line shows "2", not "2.0" (post-#203 regression on cart lines).
+        Assert.Equal("2", Input(cut).GetAttribute("value"));
+
+        IncrementButton(cut).Click();
+
+        Assert.Equal(3m, raised);
+        Assert.Equal("3", Input(cut).GetAttribute("value"));
+    }
+
+    [Fact]
+    public void UnitType_Unit_TypedFraction_SnapsAndDisplaysWholeNumber()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(
+            value: 2m,
+            step: CartItem.UnitQuantityStep,
+            unitType: CartItem.UnitTypeUnit,
+            onValueChanged: d => raised = d);
+
+        Input(cut).Input("2.5");
+        Input(cut).Blur();
+
+        Assert.Equal(3m, raised);
+        Assert.Equal("3", Input(cut).GetAttribute("value"));
+    }
+
+    [Fact]
+    public void UnitType_Weight_RendersDecimals()
+    {
+        var cut = RenderStepper(
+            value: 1.37m,
+            unit: "kg",
+            unitType: CartItem.UnitTypeWeight);
+
+        // Weight lines keep the decimal display: "1.37", not "1".
+        Assert.Equal("1.37", Input(cut).GetAttribute("value"));
+    }
+
+    [Fact]
+    public void UnitType_Weight_WholeKilos_KeepTrailingDecimalDigit()
+    {
+        var cut = RenderStepper(
+            value: 1m,
+            unitType: CartItem.UnitTypeWeight);
+
+        // Weight display convention is unchanged by the unit-line fix: 1 kg renders "1.0".
+        Assert.Equal("1.0", Input(cut).GetAttribute("value"));
     }
 
     [Fact]

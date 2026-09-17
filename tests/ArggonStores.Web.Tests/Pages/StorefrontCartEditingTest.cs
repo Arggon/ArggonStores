@@ -126,4 +126,28 @@ public class StorefrontCartEditingTest : BunitContext
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 3m), Times.Once));
     }
+
+    [Fact]
+    public void UnitLine_Stepper_ShowsWholeUnits_NotForcedDecimals()
+    {
+        // Post-#203 regression (task-fix-unit-line-quantity-decimal-format-in-cart-lines):
+        // the 2-decimal weight alignment leaked into unit lines, rendering "1.0 und".
+        var item = MakeItem(name: "Pan", quantity: 2, unitType: CartItem.UnitTypeUnit);
+        var cut = RenderWithItems(item);
+
+        Assert.Equal("2", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
+        Assert.Contains("und", cut.Find($"div[data-testid='cart-line-{item.ProductId}']").TextContent);
+    }
+
+    [Fact]
+    public void WeightLine_Stepper_KeepsDecimalDisplay()
+    {
+        // Weight lines keep the decimal display the unit-line fix must not flatten.
+        var item = MakeItem(quantity: 1.37m);
+        var cut = RenderWithItems(item);
+
+        cut.WaitForAssertion(() =>
+            Assert.Equal("1.37", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value")));
+        Assert.Contains("kg", cut.Find($"div[data-testid='cart-line-{item.ProductId}']").TextContent);
+    }
 }

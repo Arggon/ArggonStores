@@ -30,6 +30,7 @@
                                      Min="0"
                                      Max="@GetCartLineMax(item)"
                                      Unit="@GetUnitLabel(item.UnitType)"
+                                     UnitType="@item.UnitType"
                                      InputId="@($"cart-qty-{item.ProductId}")" />
                 </div>
                 <span class="font-semibold font-headline text-on-surface">@FormatMoney(item.UnitPrice * item.Quantity * (1 + item.TaxRate), CurrencySymbol)</span>

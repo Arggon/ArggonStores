@@ -42,6 +42,7 @@
                              Min="@CartItem.MinWeightQuantity"
                              Max="@StepperMax"
                              Unit="@unitLabel"
+                             UnitType="@Product.UnitType"
                              InputId="storefront-weight-input" />
             <p class="mt-2 text-center text-sm text-on-surface-variant">
                 Disponible: @FormatQuantity(MaxWeight, Product.UnitType)
