@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-54
 title: "issue #54: Storefront: copy ambiguo 'Mostrando todos los productos (N)' cuando hay búsqueda activa"
+assignee: Arggon
+branch: feat/task-issue-54
 parent: story-imported-issues
 labels: [blazor, ui]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T08:20:42.194Z"
 issue: 54
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-54
 ---
 ### Problema
 Con un término de búsqueda activo, el indicador del storefront dice "Mostrando **todos los productos** (N)" (detectado en el smoke test de #279, PR #347). Es ambiguo: no distingue "todo el catálogo" de "resultados de la búsqueda".
