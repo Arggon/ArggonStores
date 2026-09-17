@@ -39,3 +39,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-16 @Arggon
 Review verdict (coordinator): APPROVED. PR #127: página /account/register fuera del CustomerAuthGate (guests la alcanzan), label-wrapper visible en todos los campos, validación client espejo de la API, errores tipados del server renderizados, auto sign-in con CustomerAuthResponse + navegación a profile (contrato verificado: refresh cookie HttpOnly + token). Links desde login/gate. 7 tests bUnit; 912/912. Smoke E2E del flujo antiforgery en navegador real delegado al coordinator.
+
+### 2026-09-17 @Arggon
+Smoke E2E (delegado, PASS): registro completo en navegador real — link del panel de login → /account/register sin gate para invitados; registro nuevo → POST 200 → auto sign-in → /account/profile con identidad renderizada; email duplicado → 409 con mensaje verbatim; password débil → validación client sin llamadas de red; regresiones sanas (hard load /account/orders resuelve a empty-state; guest checkout 201 sin toast de error). Evidencia: /tmp/smoke-reg-*.png. Hallazgo archivado: botón Iniciar Sesión del header hard-codeado, no ligado a CustomerSession.
