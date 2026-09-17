@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-absorb-am-0-2-0
 title: absorb ArggonManager 0.2.0 updates (templates + methodology + skill)
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: []
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T13:34:07.064Z"
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-absorb-am-0-2-0.md
