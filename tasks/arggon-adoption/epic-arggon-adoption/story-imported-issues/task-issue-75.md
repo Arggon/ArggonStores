@@ -47,3 +47,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Testing/tests: los defaults de `PosSettings` ("$" / "USD") pasan validación; appsettings.Testing.json no necesita cambios y `WebApplicationFactory` sigue funcionando.
 - [x] Tests unitarios del validador: 13 casos (defaults válidos, vacíos, longitud, ISO, control chars, valores sensibles con trim).
 - [x] `dotnet build` verde; suite completa `ArggonStores.Api.Tests` verde (1044/1044).
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #149: IValidateOptions + ValidateOnStart (startup aborta con mensaje claro); reglas per body — símbolo no vacío ≤8 chars sin control chars, código ISO 4217 de 3 letras; Testing no necesita tratamiento especial (defaults válidos); trim agregado en el mapping de PublicStoreDto (punto 2 del body). 13 tests del validador; 1044/1044.
