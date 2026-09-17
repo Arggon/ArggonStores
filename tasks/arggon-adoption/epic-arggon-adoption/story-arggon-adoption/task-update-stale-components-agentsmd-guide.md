@@ -37,3 +37,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-update-stale-component
 
 ### 2026-09-17 @Arggon
 DECISION + alcance (coordinator): actualizar la guia stale. Auditoria ya recolectada (agente de re-dispatch): Components tiene 52 .razor / 20 .razor.cs (todos pares) - root 26/6, UI 12/4, Storefront 7/6, Inventory 5/4, Account 1/0, ErrorHandling 1/0 (el claim de 'solo 2 con code-behind' esta stale por 10x); tests/ArggonStores.Web.Tests/Components tiene 34 archivos de test + subcarpeta UI. Referencias (no duplicar): spec-bunit-component-tests-019, spec-test-suite-determinism-129 (no text locators), spec-storefront-test-fixtures-125, DESIGN.md, engineering.md.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #220: guia reescrita con auditoria verificada en arbol (52 razor / 20 pares code-behind 1:1 por carpeta; el claim viejo de 'solo 2' estaba stale por 10x y hasta su conteo de epoca era erroneo); secciones nuevas: guia de code-behind (cuando/por que + anti-patron de partials vacios), TESTING (mirror-tree, BunitContext, tiempo determinista, data-testid, fixtures - como punteros a specs sin duplicar), convenciones/anti-paterns actualizadas (IJSInProcessRuntime falso corregido; NumericKeypad ya no existe en el arbol). Docs-only, gates ok.
