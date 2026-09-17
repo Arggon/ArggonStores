@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-46
 title: "issue #46: API: acotar cantidad superior de líneas de carrito (hoy solo limita el stock)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T00:19:04.849Z"
 issue: 46
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-46
 ---
