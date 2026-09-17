@@ -14,6 +14,7 @@
     </button>
     <div class="flex-1 flex items-center justify-center gap-1">
         <input id="@InputId"
+               @ref="_inputElement"
                class="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0 input-spring"
                type="number"
                value="@_displayText"
@@ -57,6 +58,14 @@
     [Parameter] public string? Unit { get; set; }
     [Parameter] public string? InputId { get; set; }
     /// <summary>
+    /// Raised after the input commits on Enter. The commit runs first, so handlers
+    /// observe the committed value. Fired even when the commit was a no-op (invalid
+    /// or unchanged input) — this mirrors the modal-owned Enter handling it replaces,
+    /// where the confirm handler re-checked validity. Enables direct-confirm flows
+    /// (e.g. the POS unit-product modal adds to cart on Enter).
+    /// </summary>
+    [Parameter] public EventCallback OnEnter { get; set; }
+
     /// Unit type of the quantity being edited (<see cref="CartItem.UnitTypeWeight"/> or
     /// <see cref="CartItem.UnitTypeUnit"/>), driving the display format the same way
     /// <see cref="CartItem.QuantityGridFor"/> drives the snap grid: weight quantities render
@@ -181,7 +190,10 @@
     {
         if (e.Key == "Enter")
         {
+            // Commit before raising OnEnter so a direct-confirm handler (OnEnter)
+            // observes the committed value, not the raw typed text.
             await CommitText(_displayText);
+            await OnEnter.InvokeAsync();
         }
     }
 
