@@ -1,12 +1,14 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-unify-receiptservice-weight-decimals-with-sale-step
 title: Unify ReceiptService weight decimals with sale step
+assignee: Arggon
 parent: story-arggon-adoption
 labels: [api, reliability]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T18:52:31.770Z"
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-unify-receiptservice-weight-decimals-with-sale-step.md
