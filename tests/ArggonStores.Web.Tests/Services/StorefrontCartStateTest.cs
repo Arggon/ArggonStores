@@ -1899,6 +1899,76 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Contains("No se pudo guardar el carrito", error.DisplayMessage);
     }
 
+    // Issue #50: an UNCODED ProblemDetails rejection carries the server's validation
+    // explanation in "detail" (e.g. "multiples of 0.5 only"). It must be surfaced
+    // verbatim in the per-line error instead of the bare generic banner. Classification
+    // stays code-based: the message content never influences the error code.
+    [Fact]
+    public async Task SyncFailure_UncodedProblemDetailsWithDetail_ShowsServerDetail()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(new ApiException(
+            (int)System.Net.HttpStatusCode.BadRequest,
+            """{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"Bad Request","status":400,"detail":"Invalid quantity for Tomatoes: multiples of 0.5 only."}""",
+            "Bad Request"));
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal("cart-sync-failed", error.Code);
+        Assert.Null(error.ServerQuantity);
+        Assert.Contains("multiples of 0.5 only", error.DisplayMessage);
+    }
+
+    // Issue #50: an uncoded ProblemDetails rejection with an empty/blank "detail" has
+    // nothing useful to surface — the generic message applies unchanged.
+    [Fact]
+    public async Task SyncFailure_UncodedProblemDetailsWithEmptyDetail_ShowsGenericMessage()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(new ApiException(
+            (int)System.Net.HttpStatusCode.BadRequest,
+            """{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"Bad Request","status":400,"detail":"   "}""",
+            "Bad Request"));
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal("cart-sync-failed", error.Code);
+        Assert.Equal("No se pudo guardar el carrito. Vuelve a intentarlo.", error.DisplayMessage);
+    }
+
+    // Issue #50: a CODED rejection keeps its dedicated Spanish message — the server
+    // detail must never override the curated, code-based copy (e.g. insufficient-stock).
+    [Fact]
+    public async Task SyncFailure_CodedError_KeepsDedicatedMessage_IgnoringServerDetail()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeStorefrontProduct(id: productId, stock: 5);
+        await _cart.AddItem(product);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(new ApiException(
+            (int)System.Net.HttpStatusCode.BadRequest,
+            """{"type":"https://tools.ietf.org/html/rfc9110#section-15.5.1","title":"Bad Request","status":400,"code":"insufficient-stock","availableQuantity":2,"detail":"Raw english detail."}""",
+            "Bad Request"));
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal("insufficient-stock", error.Code);
+        Assert.DoesNotContain("Raw english detail", error.DisplayMessage);
+        Assert.Contains("suficiente stock", error.DisplayMessage);
+    }
+
     // Spec: "Server sync rejections surface as per-line feedback" — a non-409 rejection
     // of a line mutation populates the error map for the affected line only, while the
     // pre-existing LogWarning observability (cart-persistence-error-observability) stays.
