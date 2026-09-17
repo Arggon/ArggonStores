@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-atomic-receipt-allocation-in-ecommerce-order-to-sale-flow
 title: Atomic receipt allocation in ecommerce order-to-sale flow
+assignee: Arggon
+branch: feat/task-atomic-receipt-allocation-in-ecommerce-order-to-sale-flow
 parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T07:47:10.889Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-atomic-receipt-allocation-in-ecommerce-order-to-sale-flow
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-atomic-receipt-allocation-in-ecommerce-order-to-sale-flow.md
@@ -23,7 +27,11 @@ updated: "2026-09-16"
 
 ## Acceptance
 
-- [ ] 
+- [x] Order→sale receipt allocation (UpdateOrderStatusAsync Paid path + UpdatePaymentStatusAsync Paid path in OrderService) uses the same bounded retry as the POS path: 3 transaction attempts, re-read GetDailyReceiptCountAsync, IUnitOfWork.ClearChangeTracker() between attempts, detection via IDbExceptionInspector (SQLSTATE 23505).
+- [x] Retry exhaustion throws typed ReceiptNumberConflictException — never a raw DbUpdateException/500.
+- [x] 409 mapping at the HTTP entry point: StorefrontController.UpdateOrderStatus catches ReceiptNumberConflictException → Conflict (mirrors SalesController). Webhook path (WebhookEventProcessor) classifies it as permanent failure (typed conflict is deliberately not transient); the provider retries webhooks naturally.
+- [x] PostgreSQL collision tests: tests/ArggonStores.Api.Tests/Controllers/OrderReceiptCollisionPostgreSqlTests.cs (pre-committed colliding receipt → retry succeeds with bumped number, single stock deduction; exhausted retries → 409 not 500).
+- [x] dotnet build green at root; full tests/ArggonStores.Api.Tests suite green (1051 passed).
 
 ## Notes
 
