@@ -37,3 +37,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-clamp-remaining-crafte
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #172 (bug-issue-48). Quedan 2 superficies de la misma clase crafted-localStorage: (1) PosCartState.GetStockCap (src/blazor/ArggonStores.Web/Services/PosCartState.cs:231) tiene (int)Math.Floor(item.Stock) sin guardar - no crashea pero produce un cap de UI basura para Stock craftado; (2) las sumas de dinero de StorefrontCartState (UnitPrice * Quantity sobre lineas craftadas) pueden OverflowException. Aplicar el patron de saturacion de CartQuantityMath.SumFor.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #188: SaturatingMath compartido (Add/Multiply/Sum bidireccional, Sum floor 0) y SumFor ahora delega en el - clamp single-source; GetStockCap con Clamp antes del cast (correccion de premisa: decimal->int en .NET SIEMPRE es checked, el item decia que no crasheaba - el vector cerrado es un OverflowException real en merge/update de POS, y un cap basura que podia hacer lanzar Clamp min>max al stepper); sumas de dinero de ambos estados saturadas (display-only, server autoritativo); sweep: 6 sitios extra de la misma clase corregidos. 1221/1221. Follow-up archivado: sanitizacion de lineas craftadas al cargar en POS (mirror del filtro de Storefront).
