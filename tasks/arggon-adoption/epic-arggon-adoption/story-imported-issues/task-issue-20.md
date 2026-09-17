@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-20
 title: "issue #20: Storefront: página de detalle de producto (/product/{id}) — opción B de #297"
+assignee: Arggon
+branch: feat/task-issue-20
 parent: story-imported-issues
 labels: [enhancement, ecommerce]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T00:48:21.458Z"
 issue: 20
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-20
 ---
 ### Contexto
 Durante #297 se decidió (opción A) quitar la false affordance del ProductCard y diferir la navegación a detalle. Hoy **no existe** ninguna ruta de detalle de producto (`/product/{id}`); las únicas rutas de detalle son de tienda.
