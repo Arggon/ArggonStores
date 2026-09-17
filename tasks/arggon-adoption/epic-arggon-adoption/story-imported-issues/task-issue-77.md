@@ -36,3 +36,6 @@ Agrupar las líneas del carrito por `TaxRate` y renderizar una fila por tasa cua
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #77
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #150: breakdown por tasa ascendente (IVA 13%/21%) con data-testid por tasa; suma por grupos con redondeo 2dp AwayFromZero y el residual absorbido por el último grupo para que las filas sumen EXACTAMENTE GetTaxTotal (sin recomputar impuestos client-side); tasa única conserva la fila simple según el body. 4 tests bUnit nuevos incl. caso de residual. 979/979.
