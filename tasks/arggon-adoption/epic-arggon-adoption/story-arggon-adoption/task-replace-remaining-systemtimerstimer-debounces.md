@@ -1,0 +1,28 @@
+---
+type: task
+status: todo
+id: task-replace-remaining-systemtimerstimer-debounces
+title: Replace remaining System.Timers.Timer debounces
+parent: story-arggon-adoption
+labels: [blazor, refactor]
+created: "2026-09-17"
+updated: "2026-09-17"
+---
+<!--
+  Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-replace-remaining-systemtimerstimer-debounces.md
+  Leaves live only under a story. id is the filename stem: task-replace-remaining-systemtimerstimer-debounces.
+  CLI `arggon create task replace-remaining-systemtimerstimer-debounces` adds the task- prefix (do not pass it twice).
+  parent MUST be the story id. Omit assignee when unassigned. Omit blocked_reason unless status is blocked.
+-->
+
+# Replace remaining System.Timers.Timer debounces
+
+## Context
+
+<!-- Why this task exists. -->
+
+## Acceptance
+
+- [ ] 
+
+## Notes
