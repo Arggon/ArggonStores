@@ -29,3 +29,6 @@ updated: "2026-09-16"
 
 ### 2026-09-16 @Arggon
 Origen: review de PR #122 (bug-pagination-underfills-pages-with-price-filter). StoreProductPriceResolver.GetPriceAsync/GetPricesAsync devuelven 0 para requests sin storeId, y con múltiples filas de precio por producto devuelven el valor de una fila arbitraria (no el máximo ni el menor). Hoy la ruta unscoped no se expone por HTTP (StorefrontController exige subdominio), así que el DTO muestra Price 0 solo en uso interno/test. Antes de exponer marketplace sin tienda: definir semántica (cualquier precio configurado → cuál: max, min, o precio base de producto) + test.
+
+### 2026-09-17 @Arggon
+DECISION (producto, via coordinator): opcion (a) - documentar el contrato actual (unscoped no soportado: Price 0, fila arbitraria) en el resolver; la semantica real (max/min/base) se definira recien si marketplace sin tienda se convierte en feature.
