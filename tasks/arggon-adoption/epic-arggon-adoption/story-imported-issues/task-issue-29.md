@@ -67,3 +67,6 @@ retry-cooldown remainder is completed in this branch.**
   family); isolated rerun of
   `StorefrontCartAsideRetryTest|SalesHistoryPageTest|AccountPagesTest` → 42/42
   passed. `dotnet format --verify-no-changes` clean on the changed files.
+
+### 2026-09-17 @Arggon
+Gap analysis: item was PARTIALLY covered (PR #137 injected TimeProvider for the undo timer only; PR #141 covered the state rate-limit window; PR #161 added AddTimeProvider but the aside reads the clock via [Parameter]). Remaining gap closed on feat/task-issue-29 (PR #186): HandleCartRetrySync now reads (TimeProvider ?? TimeProvider.System).GetUtcNow() and StorefrontCartAsideRetryTest drives the 1.5s cooldown with FakeTimeProvider — reflection on _lastRetrySyncAttemptUtc removed, deterministic boundary test added. TickCount64/Stopwatch declined (single time abstraction, consistent with state backoff). Verified: build 0 errors; Web.Tests 1187 passed + 2 known-flake timeouts (SalesHistoryPageTest/AccountPagesTest) that pass isolated 42/42; dotnet format clean; validate ok.
