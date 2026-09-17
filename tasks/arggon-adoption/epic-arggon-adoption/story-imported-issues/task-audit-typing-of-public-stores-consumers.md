@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #210 (task-fix-storecrudservice-type-mismatch). Mismo patron de type mismatch a auditar: /api/public/stores devuelve List<StoreSummaryDto> y los clientes Blazor (StorefrontService/marketplace) podrian estar bindeando List<StoreDto> o shapes distintas. Verificar y alinear tipos como en #210.
