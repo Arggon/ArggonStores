@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #140 (task-issue-56). El patrón nuevo (Task.Delay + TimeProvider + CTS linkeado a disposal, testeable con FakeTimeProvider) quedó aplicado en Storefront; SalesHistory.razor e Inventory.razor siguen con System.Timers.Timer de 500ms para sus búsquedas. Portar con los mismos tests deterministas.
