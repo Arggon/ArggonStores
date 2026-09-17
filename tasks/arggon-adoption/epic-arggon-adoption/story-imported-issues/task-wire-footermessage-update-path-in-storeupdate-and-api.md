@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-wire-footermessage-update-path-in-storeupdate-and-api
 title: Wire FooterMessage update path in Store.Update and API
+assignee: Arggon
+branch: feat/task-wire-footermessage-update-path-in-storeupdate-and-api
 parent: story-imported-issues
 labels: [api, blazor]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T02:00:48.335Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-wire-footermessage-update-path-in-storeupdate-and-api
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-wire-footermessage-update-path-in-storeupdate-and-api.md
