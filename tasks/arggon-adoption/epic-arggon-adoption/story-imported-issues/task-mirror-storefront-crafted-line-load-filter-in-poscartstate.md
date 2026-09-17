@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-mirror-storefront-crafted-line-load-filter-in-poscartstate
 title: Mirror Storefront crafted-line load filter in PosCartState
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, reliability]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T20:30:55.146Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-mirror-storefront-crafted-line-load-filter-in-poscartstate
 ---
 <!--
