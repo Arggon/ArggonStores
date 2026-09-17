@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #136 (task-issue-51). EcommerceCart.StoreId es Guid? y el código termina haciendo !.Value tras checks manuales — nullabilidad recurrente incómoda. Evaluar (con migración si aplica) hacerla non-nullable, o documentar por qué es nullable (carritos sin tienda?). Impacto: entity config, repos y tests.
