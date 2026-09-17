@@ -46,3 +46,6 @@ it only lacked the same seam and await-the-task test pattern.
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #187 (task-issue-10). InventoryPageTest.DebouncedSearch_RapidKeystrokes usa polling de wall-clock (WaitUntil.WaitUntilAsync, 5s) en vez del seam determinista SearchDebounceTaskForTests que #158ponce en Storefront - flaqueo 1 vez aislado y 1 en suite, y paso en ambas. Portar el seam (o el patron await-el-task) al test de Inventory; ya existe precedenta completa.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #216: seam SearchDebounceTaskForTests espejando #158 exactamente (task privada + propiedad internal); ambos tests DebouncedSearch reescritos a await-el-task (el DisposedMidDebounce tambien salia de Task.Yield pelado). 24/24 filtrado + 2 suites completas 1311/1311 sin flakes. Hallazgo relayado: SalesHistoryPageTest necesita el mismo tratamiento (archivado en task-port-deterministic-debounce-seam-to-saleshistorypagetest, que es justo el flake restante de la investigacion de task-issue-26).
