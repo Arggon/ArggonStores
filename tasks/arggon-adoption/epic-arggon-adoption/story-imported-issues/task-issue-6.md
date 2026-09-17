@@ -41,3 +41,6 @@ Además el comentario en `Program.cs` (~759-766, política `StorefrontPaymentPre
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #6
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #165: RateLimitPolicies + CachePolicies con ~45 literales reemplazados (registro + 7 controllers + pares OutputCache/ResponseCache), comentario stale de eviccion corregido con el comportamiento real de .NET 10 (heartbeat + eviccion >10s de particiones idle, wrappers non-owning requeridos para no disponer limiters compartidos); paridad por suites sin cambios (1049/1049). Falke observado: Login_RateLimit_WindowResetsAfterExpiry 2/4 corridas - ya trackeado en task-issue-26.
