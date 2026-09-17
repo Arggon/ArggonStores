@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: smoke E2E delegado de la ronda de decisiones (PRs #200/#202/#203). BLOQUEANTE repro 5/5: comentarios Razor colocados DENTRO de la lista de atributos de QuantityStepper se compilan como atributos DOM literales - el browser lanza InvalidCharacterError en setAttribute y TUMBA el renderer. 2 sitios introducidos por #203: StorefrontWeightModal.razor:35-37 y StorefrontCartLines.razor:19-25 (esta ultima incondicional para TODA linea del carrito, unit incluida) - rompe la entrada de peso del storefront y TODO el guest checkout (Confirmar Pedido sin network call, renderer muerto). bUnit no lo ve (tolera atributos invalidos; el DOM real no). Ademas: (a) SweepStaleOrderTokensAsync (Storefront.razor.cs:185) llama InvokeAsync int pero storage.js devuelve string[] - JsonException no capturada en cada carga del storefront; (b) ShiftReportModal ignora Esc y backdrop (solo el boton Cerrar) - verificar si intencional. Evidencia: /tmp/smoke-fin2-*.png; consola crit WebAssemblyRenderer[100].
