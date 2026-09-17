@@ -77,7 +77,7 @@ builder.Services.AddControllers()
 
 builder.Services.AddOptions<MvcOptions>().Configure<IConfiguration>((options, config) =>
 {
-    options.CacheProfiles["PublicRead"] = new CacheProfile
+    options.CacheProfiles[CachePolicies.PublicRead] = new CacheProfile
     {
         Duration = config.GetValue("Caching:PublicReadSeconds", 60),
         // Emit Vary: Origin so downstream shared caches (future CDN) keep the
@@ -157,7 +157,7 @@ builder.Services.AddAppRateLimiting();
 // ── Output Caching ──
 
 // Server-side cache for the anonymous public reads tagged with
-// [OutputCache(PolicyName = "PublicRead")]. Default output-cache rules pair
+// [OutputCache(PolicyName = CachePolicies.PublicRead)]. Default output-cache rules pair
 // cleanly with the 404/400 contract: only 200 GET/HEAD responses without
 // cookies or an Authorization header are stored, and the cache key is the
 // scheme + host + port + path + full query string, so per-subdomain entries
@@ -168,7 +168,7 @@ builder.Services.AddOutputCache(options =>
     // Built at registration from startup configuration — appsettings, environment
     // and test overrides are already applied by this point (there is no
     // "compiled on first use" late binding here).
-    options.AddPolicy("PublicRead", cachePolicy => cachePolicy
+    options.AddPolicy(CachePolicies.PublicRead, cachePolicy => cachePolicy
         .Expire(TimeSpan.FromSeconds(builder.Configuration.GetValue("Caching:PublicReadSeconds", 60)))
         // The CORS policy echoes the request Origin with credentials; varying
         // by Origin keeps a cached response from being replayed to another

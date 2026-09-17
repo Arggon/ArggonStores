@@ -26,9 +26,17 @@ Además el comentario en `Program.cs` (~759-766, política `StorefrontPaymentPre
 
 ## Propuesta
 
-- [ ] `internal static class RateLimitPolicies` / `CachePolicies` (o similar) con las constantes, usadas en atributos y registros
-- [ ] Actualizar el comentario de evicción con la semántica real de .NET 10 (idle >10s, no-owning wrappers)
-- [ ] Relacionado: #375 (extraer infra de rate limiting de Program.cs) — las constantes encajan ahí naturalmente
+- [x] `internal static class RateLimitPolicies` / `CachePolicies` (o similar) con las constantes, usadas en atributos y registros
+- [x] Actualizar el comentario de evicción con la semántica real de .NET 10 (idle >10s, no-owning wrappers)
+- [x] Relacionado: #375 (extraer infra de rate limiting de Program.cs) — las constantes encajan ahí naturalmente
+
+## Acceptance
+
+- [x] `RateLimitPolicies` (9 constantes + `Default`) y `CachePolicies.PublicRead` definidos en `src/api/ArggonStores.Api/RateLimiting/RateLimitPolicies.cs`; únicos sitios con los literales.
+- [x] Los 9 nombres de política reemplazados en la registro (`RateLimiterPolicyExtensions.AddAppRateLimiting`) y en los 7 controllers (Account, Auth, Public, Marketplace, Sales, Stores, Storefront) — 35+ sitios; grep prueba que no quedan literales fuera de la clase de constantes.
+- [x] Perfil `ResponseCache` + política `OutputCache` `"PublicRead"` usan `CachePolicies.PublicRead` (Program.cs + StorefrontController + PublicController).
+- [x] Comentario stale de evicción corregido en `RateLimiterPolicyExtensions.cs` (`DefaultPartitionedRateLimiter` hace heartbeat y evicta particiones idle >10s en .NET 10; los wrappers no-owning siguen siendo necesarios para no disponer limiters compartidos).
+- [x] Refactor puro: `dotnet build` raíz 0 errores; suite `ArggonStores.Api.Tests` 1049/1049 verde sin cambios en tests (dos corridas previas tuvieron 1 fallo timing-flaky en tests de window-reset que pasan en re-run).
 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._

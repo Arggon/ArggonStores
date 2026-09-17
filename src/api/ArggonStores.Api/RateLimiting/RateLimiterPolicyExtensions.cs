@@ -27,21 +27,21 @@ public static class RateLimiterPolicyExtensions
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
-            options.AddPolicy("LoginPolicy", context =>
+            options.AddPolicy(RateLimitPolicies.Login, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "Login", 5, 15));
 
-            options.AddPolicy("RegisterPolicy", context =>
+            options.AddPolicy(RateLimitPolicies.Register, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "Register", 10, 15));
 
-            options.AddPolicy("PaymentPreferencePolicy", context =>
+            options.AddPolicy(RateLimitPolicies.PaymentPreference, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "PaymentPreference", 30, 15));
 
-            options.AddPolicy("CartPolicy", context =>
+            options.AddPolicy(RateLimitPolicies.Cart, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "Cart", 60, 15));
 
             // Order creation is an anonymous, stock-deducting write; the sliding window
             // avoids the fixed-window 2x burst at window edges.
-            options.AddPolicy("OrderPolicy", context =>
+            options.AddPolicy(RateLimitPolicies.Order, context =>
                 CreateSlidingWindowPartition(context, ResolveConfig(context), "Order", 10, 60));
 
             // Storefront payment-preference: the order token is identity-like (NAT-immune)
@@ -49,7 +49,7 @@ public static class RateLimiterPolicyExtensions
             // raw, unbounded header values never create partitions (memory-DoS guard).
             // The chained limiter enforces both the per-token window and the per-IP
             // window, so a client cycling many valid tokens is still capped by its IP.
-            options.AddPolicy("StorefrontPaymentPreferencePolicy", context =>
+            options.AddPolicy(RateLimitPolicies.StorefrontPaymentPreference, context =>
                 context.RequestServices.GetRequiredService<StorefrontPaymentPreferenceLimiterStore>()
                     .CreateChainedPartition(
                         context,
@@ -61,25 +61,25 @@ public static class RateLimiterPolicyExtensions
             // client and burns server crypto. Tight per-IP budget; the WASM client
             // fetches one token per session restore / mutation batch, well under it.
             // Sliding window avoids the fixed-window 2x burst at window edges.
-            options.AddPolicy("AntiforgeryPolicy", context =>
+            options.AddPolicy(RateLimitPolicies.Antiforgery, context =>
                 CreateSlidingWindowPartition(context, ResolveConfig(context), "Antiforgery", 10, 60));
 
             // Anonymous public reads (storefront catalog, public stores, marketplace
             // search): one shared, deliberately generous per-IP budget. The sliding
             // window smooths the fixed-window 2x burst at window edges for bursty
             // catalog browsing.
-            options.AddPolicy("PublicReadPolicy", context =>
+            options.AddPolicy(RateLimitPolicies.PublicRead, context =>
                 CreateSlidingWindowPartition(context, ResolveConfig(context), "PublicRead", 100, 60));
 
             // Generous budget for authenticated customer API usage (address book, orders):
             // protects the endpoints from runaway clients without disturbing normal shoppers.
-            options.AddPolicy("AuthenticatedApiPolicy", context =>
+            options.AddPolicy(RateLimitPolicies.AuthenticatedApi, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "AuthenticatedApi", 100, 15));
 
             options.OnRejected = async (context, cancellationToken) =>
             {
                 var policyName = context.HttpContext.GetEndpoint()?.Metadata
-                    .GetMetadata<EnableRateLimitingAttribute>()?.PolicyName ?? "LoginPolicy";
+                    .GetMetadata<EnableRateLimitingAttribute>()?.PolicyName ?? RateLimitPolicies.Default;
 
                 var sectionName = policyName.EndsWith("Policy", StringComparison.Ordinal)
                     ? policyName[..^"Policy".Length]
@@ -227,9 +227,10 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
         return RateLimitPartition.Get(key, _ =>
         {
             // Wrappers are cached under our own keyed dictionary so their growth
-            // is bounded by the same idle-prune as the inner limiters — the
-            // middleware's partition cache never evicts, and it must not dispose
-            // shared inner limiters either (non-owning wrappers).
+            // is bounded by the same idle-prune as the inner limiters. The
+            // middleware's DefaultPartitionedRateLimiter does heartbeat and evicts
+            // idle (>10s) partitions in .NET 10, but it must not dispose our shared
+            // inner limiters — hence the non-owning wrappers and this own prune.
             var limiter = _partitionLimiters.GetOrAdd(key, _ =>
             {
                 var ipLimiter = _ipLimiters.GetOrAdd(

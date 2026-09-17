@@ -18,6 +18,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
 
+using ArggonStores.Api.RateLimiting;
+
 namespace ArggonStores.Api.Controllers;
 
 [ApiController]
@@ -59,9 +61,9 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("products")]
     [AllowAnonymous]
-    [EnableRateLimiting("PublicReadPolicy")]
-    [OutputCache(PolicyName = "PublicRead")]
-    [ResponseCache(CacheProfileName = "PublicRead")]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
+    [OutputCache(PolicyName = CachePolicies.PublicRead)]
+    [ResponseCache(CacheProfileName = CachePolicies.PublicRead)]
     [CacheSuccessfulResponsesOnly]
     public async Task<ActionResult<PaginatedResponse<StorefrontProductDto>>> GetProducts(
         [FromQuery] string? subdomain = null,
@@ -83,7 +85,7 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("products/{id:guid}")]
     [AllowAnonymous]
-    [EnableRateLimiting("PublicReadPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<ActionResult<StorefrontProductDto>> GetProductById(Guid id, [FromQuery] string? subdomain = null)
     {
         var (storeId, _, storeError) = await ResolveRequiredStoreAsync(subdomain);
@@ -98,9 +100,9 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("categories")]
     [AllowAnonymous]
-    [EnableRateLimiting("PublicReadPolicy")]
-    [OutputCache(PolicyName = "PublicRead")]
-    [ResponseCache(CacheProfileName = "PublicRead")]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
+    [OutputCache(PolicyName = CachePolicies.PublicRead)]
+    [ResponseCache(CacheProfileName = CachePolicies.PublicRead)]
     [CacheSuccessfulResponsesOnly]
     public async Task<ActionResult<List<StorefrontCategoryDto>>> GetCategories([FromQuery] string subdomain)
     {
@@ -116,7 +118,7 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("carts/{id:guid}")]
     [AllowAnonymous]
-    [EnableRateLimiting("PublicReadPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<ActionResult<PublicCartDto>> GetCartById(Guid id, [FromQuery] string subdomain)
     {
         var (storeId, normalizedSubdomain, error) = await ResolveRequiredStoreAsync(subdomain);
@@ -147,7 +149,7 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("carts")]
     [AllowAnonymous]
-    [EnableRateLimiting("CartPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Cart)]
     public async Task<ActionResult<PublicCartDto>> UpsertCart(
             [FromBody] CreateOrUpdateCartRequest request,
             [FromQuery] string subdomain)
@@ -191,7 +193,7 @@ public class StorefrontController : ControllerBase
 
     [HttpDelete("carts/{id:guid}")]
     [AllowAnonymous]
-    [EnableRateLimiting("CartPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Cart)]
     public async Task<ActionResult> DeleteCart(Guid id, [FromQuery] string subdomain)
     {
         try
@@ -250,7 +252,7 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("orders")]
     [AllowAnonymous]
-    [EnableRateLimiting("OrderPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Order)]
     public async Task<ActionResult<AnonymousOrderResponseDto>> CreateOrder([FromBody] CreateOrderRequest request, [FromQuery] string subdomain)
     {
         try
@@ -304,7 +306,7 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("orders/status")]
     [AllowAnonymous]
-    [EnableRateLimiting("PublicReadPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<ActionResult<PublicOrderDto>> GetOrderStatus()
     {
         var token = Request.Headers["X-Order-Token"].FirstOrDefault();
@@ -335,7 +337,7 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("orders/{orderId:guid}/payment-preference")]
     [AllowAnonymous]
-    [EnableRateLimiting("StorefrontPaymentPreferencePolicy")]
+    [EnableRateLimiting(RateLimitPolicies.StorefrontPaymentPreference)]
     public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference(Guid orderId)
     {
         var token = Request.Headers["X-Order-Token"].FirstOrDefault();
