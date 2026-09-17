@@ -86,7 +86,7 @@ public class EcommerceOrderTokenIndexTests : IClassFixture<PostgreSqlDatabaseFix
     private static EcommerceOrder NewOrder(string? orderToken) =>
         new(
             Guid.NewGuid(),
-            storeId: null,
+            storeId: Guid.NewGuid(),
             sourceCartId: Guid.NewGuid(),
             orderToken: orderToken!,
             customerName: "Test",

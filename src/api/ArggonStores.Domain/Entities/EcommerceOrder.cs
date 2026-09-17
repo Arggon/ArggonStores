@@ -9,7 +9,7 @@ public class EcommerceOrder
     {
     }
 
-    internal EcommerceOrder(Guid? storeId, EcommerceOrderStatus status)
+    internal EcommerceOrder(Guid storeId, EcommerceOrderStatus status)
     {
         StoreId = storeId;
         Status = status;
@@ -18,7 +18,7 @@ public class EcommerceOrder
 
     public EcommerceOrder(
         Guid id,
-        Guid? storeId,
+        Guid storeId,
         Guid sourceCartId,
         string orderToken,
         string customerName,
@@ -65,7 +65,13 @@ public class EcommerceOrder
     }
 
     public Guid Id { get; private set; }
-    public Guid? StoreId { get; private set; }
+
+    /// <summary>
+    /// Store the order belongs to. Required: orders are only created through
+    /// checkout against a subdomain-resolved active store, and every payment,
+    /// receipt, sale and stock flow is store-scoped.
+    /// </summary>
+    public Guid StoreId { get; private set; }
     public Guid SourceCartId { get; private set; }
     public string CustomerName { get; private set; } = string.Empty;
     public string CustomerEmail { get; private set; } = string.Empty;
@@ -101,11 +107,6 @@ public class EcommerceOrder
 
         if (newStatus == EcommerceOrderStatus.Paid && Status != EcommerceOrderStatus.Paid)
         {
-            if (StoreId is null)
-            {
-                throw new DomainValidationException("Order must be associated with a store to be paid.");
-            }
-
             PaymentStatus = PaymentStatus.Paid;
             PaidAt = DateTime.UtcNow;
         }
@@ -137,11 +138,6 @@ public class EcommerceOrder
             var wasPaid = Status == EcommerceOrderStatus.Paid;
             if (!wasPaid)
             {
-                if (StoreId is null)
-                {
-                    throw new DomainValidationException("Order must be associated with a store to be paid.");
-                }
-
                 Status = EcommerceOrderStatus.Paid;
                 PaymentStatus = PaymentStatus.Paid;
                 PaidAt = completedAt ?? DateTime.UtcNow;
