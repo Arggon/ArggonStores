@@ -373,6 +373,97 @@ public class AccountPagesTest : BunitContext
     }
 
     [Fact]
+    public async Task Profile_HardLoad_GateDrivenRestoration_OnNetworkContinuation_LoadsOnceWithoutTestDrivenRender()
+    {
+        // bug-myprofile-hard-load-never-loads-profile-data: real-browser interleaving
+        // captured with an instrumented trace. On a hard load the restoration is driven
+        // by the gate's InitializeAsync (the page already subscribed in OnInitialized);
+        // it completes on a network continuation OUTSIDE the renderer's synchronization
+        // context (SynchronizationContext.Current == null in the browser), and OnChange
+        // fires from there. The page must load through its OnChange handler and re-render
+        // itself — no test-driven Render(), no manual Raise from the test thread.
+        var isAuthenticated = false;
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
+        {
+            Id = Guid.NewGuid(),
+            Email = "jane@test.com",
+            FullName = "Jane Doe",
+            Phone = "+51 999 888 777"
+        });
+
+        var restoreTcs = new TaskCompletionSource();
+        _customerSession.Setup(s => s.InitializeAsync()).Returns(restoreTcs.Task);
+
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<CustomerAddressDto> { SampleAddress(AddressId) }.AsReadOnly());
+
+        var cut = Render<MyProfile>();
+
+        // The gate is bootstrapping: protected content hidden, no data fetch yet.
+        Assert.Empty(cut.FindAll("[data-testid='account-profile-page']"));
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        // The restoration completes on a thread-pool continuation, exactly like the
+        // browser's fetch callback: off the renderer context, OnChange fires from there.
+        isAuthenticated = true;
+        await Task.Run(() =>
+        {
+            _customerSession.Raise(s => s.OnChange += null);
+            restoreTcs.SetResult();
+        });
+
+        // The page must leave the loading state on its own (poll the MARKUP: bUnit's DOM
+        // does not reliably resync for renders completing from TCS continuations).
+        await Common.WaitUntil.WaitUntilAsync(
+            () => cut.Markup.Contains($"address-row-{AddressId}") && !cut.Markup.Contains("Cargando direcciones"),
+            description: "address row rendered after gate-driven restoration without a test-driven re-render");
+
+        Assert.Contains("Jane Doe", cut.Markup);
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public void Profile_RestorationCompletingDuringGateBootstrap_StillLoadsExactlyOnce()
+    {
+        // Ordering contract pinned by the same bug: MyProfile must subscribe to
+        // CustomerSession.OnChange synchronously in OnInitialized — BEFORE the child
+        // gate's InitializeAsync can complete — so even a restoration that finishes
+        // during gate bootstrap notifies the page and produces exactly one load.
+        // A page that subscribes late (after an await) or never misses this
+        // notification and would stay on "Cargando direcciones..." forever.
+        var isAuthenticated = false;
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
+        {
+            Id = Guid.NewGuid(),
+            Email = "jane@test.com",
+            FullName = "Jane Doe",
+            Phone = "+51 999 888 777"
+        });
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<CustomerAddressDto> { SampleAddress(AddressId) }.AsReadOnly());
+
+        _customerSession
+            .Setup(s => s.InitializeAsync())
+            .Returns(Task.CompletedTask)
+            .Callback(() =>
+            {
+                // Restoration "completes" while the gate is still initializing.
+                isAuthenticated = true;
+                _customerSession.Raise(s => s.OnChange += null);
+            });
+
+        var cut = Render<MyProfile>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-row-{AddressId}']")));
+        Assert.Contains("Jane Doe", cut.Markup);
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public void Profile_AddressFetchFails_ShowsErrorState_NotStuckLoading()
     {
         SetupAuthenticated();
