@@ -23,11 +23,18 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-fix-unit-line-quantity
 
 ## Context
 
-<!-- Why this task exists. -->
+Post-#204 E2E smoke found the #203 two-decimal alignment leaked into unit cart
+lines: the QuantityStepper rendered every quantity with the weight-style decimal
+format, so a unit line showed "1.0 und" instead of "1 und". Weight lines ("1.37
+kg") were correct.
 
 ## Acceptance
 
-- [ ] 
+- [x] QuantityStepper display format respects UnitType: unit quantities render as whole numbers ("1", "2"), never with a forced decimal ("1.0 und")
+- [x] Weight quantities keep the decimal display ("1.37", "1.0 kg" convention unchanged)
+- [x] Fix applied at the shared component (QuantityStepper) and wired at every quantity display site on the cart surface: StorefrontCartLines stepper; other stepper callers (StorefrontWeightModal, POS WeightEntryModal, Marketplace ProductDetail) pass UnitType explicitly
+- [x] Regression tests: unit line renders "2" not "2.0" and weight line renders "1.37" (StorefrontCartEditingTest); unit/weight display-format unit cases (QuantityStepperTest)
+- [x] `dotnet build` (root slnx) green; `dotnet test tests/ArggonStores.Web.Tests` green (1316/1317 first run, the 1 failure an unrelated known-flaky debounce timing test that passes 14/14 in isolation)
 
 ## Notes
 

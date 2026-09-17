@@ -56,6 +56,16 @@
     [Parameter] public decimal Max { get; set; } = decimal.MaxValue;
     [Parameter] public string? Unit { get; set; }
     [Parameter] public string? InputId { get; set; }
+    /// <summary>
+    /// Unit type of the quantity being edited (<see cref="CartItem.UnitTypeWeight"/> or
+    /// <see cref="CartItem.UnitTypeUnit"/>), driving the display format the same way
+    /// <see cref="CartItem.QuantityGridFor"/> drives the snap grid: weight quantities render
+    /// with decimals ("1.37"), unit quantities as whole numbers ("1", never "1.0" —
+    /// task-fix-unit-line-quantity-decimal-format-in-cart-lines). <c>null</c> keeps the
+    /// legacy decimal display, coherent with the default <see cref="Step"/> being the
+    /// canonical weight grid.
+    /// </summary>
+    [Parameter] public string? UnitType { get; set; }
 
     [Inject]
     private ILogger<QuantityStepper> Logger { get; set; } = default!;
@@ -99,9 +109,18 @@
         }
     }
 
-    // Up to 3 decimals so partial typing like "1.755" is not distorted mid-edit; on commit
-    // the value is snapped onto the grid (1.555 kg → 1.56) and displayed re-formatted.
-    private static string Format(decimal value) => value.ToString("0.0##", CultureInfo.InvariantCulture);
+    // Weight quantities render with up to 3 decimals so partial typing like "1.755" is not
+    // distorted mid-edit; on commit the value is snapped onto the grid (1.555 kg → 1.56) and
+    // displayed re-formatted. Unit quantities render as whole numbers — a unit cart line shows
+    // "1 und", never "1.0 und" (task-fix-unit-line-quantity-decimal-format-in-cart-lines) —
+    // mirroring the unit-type split of Formatting.FormatQuantity/CartItem.QuantityGridFor.
+    private string Format(decimal value) => IsDecimalDisplay
+        ? value.ToString("0.0##", CultureInfo.InvariantCulture)
+        : Math.Round(value, 0, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
+
+    // Null keeps the legacy decimal display: the default Step is the canonical weight grid,
+    // so an unspecified unit type is weight-like (every in-repo caller passes UnitType).
+    private bool IsDecimalDisplay => UnitType is null || UnitType == CartItem.UnitTypeWeight;
 
     private decimal Clamp(decimal value) =>
         Math.Clamp(Math.Round(value, 2, MidpointRounding.ToZero), Min, Max);
