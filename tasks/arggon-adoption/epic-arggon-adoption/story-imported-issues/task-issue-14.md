@@ -45,3 +45,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] `dotnet build` (slnx raíz) verde.
 - [x] `dotnet test tests/ArggonStores.Web.Tests` verde: 1009/1009, incl. ToastTest con error→alert, warning→alert, success/info→status.
 
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #160: Type tipado a ToastType + variantes Error/Warning (cubre la sustancia de task-unify-toasttype-enum-with-error-rendering - cierre referenciado aparte); ARIA single-source: Error/Warning - role=alert asertivo, Info/Success - status; colores por tokens de DESIGN.md; 13 archivos de call sites migrados - la degradacion silenciosa de ARIA ahora es error de compilacion. 1009/1009. Timer interno del componente sin tocar (fuera de scope).
