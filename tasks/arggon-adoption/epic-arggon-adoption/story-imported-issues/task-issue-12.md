@@ -50,3 +50,6 @@ The init-only precondition comment from `StorefrontService.CatalogOptions` is re
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #12
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #177: los 16 sitios inline en 9 archivos -> 0; patron per-service static readonly siguiendo el precedente CatalogOptions; pares identicos comparten campo (SaleService, Marketplace), CashShift conserva 4 distintos, Barcode reusa Default tras verificar que sus valores matcheaban. Adicion documentada: precondicion init-only del sharing en QueryOptions.Default. Paridad por suites sin cambios (1066/1066).
