@@ -426,12 +426,6 @@
         ScheduleDebouncedSearchLoad();
     }
 
-    private void HandleSearch(KeyboardEventArgs e)
-    {
-        currentPage = 1;
-        ScheduleDebouncedSearchLoad();
-    }
-
     private async Task OnFromDateChanged()
     {
         currentPage = 1;

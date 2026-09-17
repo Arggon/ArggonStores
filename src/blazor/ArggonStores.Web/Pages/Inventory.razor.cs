@@ -219,12 +219,6 @@ public partial class Inventory
         ScheduleDebouncedSearchLoad();
     }
 
-    private void HandleSearch(KeyboardEventArgs e)
-    {
-        currentPage = 1;
-        ScheduleDebouncedSearchLoad();
-    }
-
     private async Task OnCategoryChanged()
     {
         currentPage = 1;
