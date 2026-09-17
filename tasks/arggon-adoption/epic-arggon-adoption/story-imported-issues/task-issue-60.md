@@ -36,3 +36,6 @@ Follow-up de #278 (code review de calidad). `PendingOrdersSidebar.razor:54` usa 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #60
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #168: el ternario perdio 4 estados (Authorized/Failed/Refunded/Cancelled mostraban Pagado) y el modal renderizaba el enum crudo; ahora sidebar usa GetPaymentStatusLabel (ya tenia las 6 variantes), nuevo GetPaymentStatusBadgeClass con fallback neutro para desconocidos, Orders.razor canonicaliza labels del filtro (value sigue siendo enum per body). Theory de 6 estados + theory de badges. 1031/1031. Follow-up menor anotado: GetStatusClass de Orders.razor aun por strings (requiere variante de badge para order-status).
