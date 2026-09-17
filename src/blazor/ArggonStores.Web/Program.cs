@@ -65,6 +65,7 @@ builder.Services.AddSingleton<IBroadcastChannelService, BroadcastChannelService>
 // from the root provider, and Blazor WASM forbids resolving scoped services
 // directly from the root (DirectScopedResolvedFromRootException). WASM runs a
 // single app-wide scope, so the singleton lifetime is equivalent.
+builder.Services.AddSingleton<LocalStorage>();
 builder.Services.AddSingleton<IAuthState, AuthState>();
 builder.Services.AddScoped<IApiClient, ApiClient>();
 builder.Services.AddMemoryCache();

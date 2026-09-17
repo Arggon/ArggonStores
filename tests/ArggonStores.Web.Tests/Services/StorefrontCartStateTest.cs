@@ -8,8 +8,9 @@ using ArggonStores.Web.Tests;
 
 namespace ArggonStores.Web.Tests.Services;
 
-// Shares the static LocalStorage module cache with CartStateTest — must not run in parallel with it.
-[Collection(nameof(LocalStorageCollection))]
+// Owns a fresh LocalStorage instance per test (instance-scoped JS module cache), so
+// it no longer shares module state with CartStateTest and needs no collection
+// serialization.
 public class StorefrontCartStateTest : IDisposable
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
@@ -41,8 +42,6 @@ public class StorefrontCartStateTest : IDisposable
 
     public StorefrontCartStateTest()
     {
-        LocalStorageTestReset.Reset();
-
         _serverCart = new PublicCartDto { Id = Guid.NewGuid() };
 
         _module = new Mock<IJSObjectReference>();
@@ -77,7 +76,7 @@ public class StorefrontCartStateTest : IDisposable
             .ReturnsAsync(new QueryResult<StorefrontProductDto>(null, false, false, null, false));
 
         _logger = new Mock<ILogger<StorefrontCartState>>();
-        _cart = new StorefrontCartState(_jsRuntime.Object, _mockStorefrontService.Object, _logger.Object, _fakeTime);
+        _cart = new StorefrontCartState(new LocalStorage(_jsRuntime.Object), _mockStorefrontService.Object, _logger.Object, _fakeTime);
         _cart.SetSubdomain("test-store");
     }
 

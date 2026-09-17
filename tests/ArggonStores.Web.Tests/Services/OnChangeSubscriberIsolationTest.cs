@@ -123,7 +123,7 @@ public class OnChangeSubscriberIsolationTest
     // --- construction helpers ---
 
     private static AuthState CreateAuthState() => new(
-        new FakeJsRuntime(),
+        new LocalStorage(new FakeJsRuntime()),
         new HttpClient(),
         Mock.Of<ITokenManager>(),
         Mock.Of<IBroadcastChannelService>(),
