@@ -26,6 +26,12 @@ public partial class Inventory
     [Inject]
     private IBarcodeScanService BarcodeScanService { get; set; } = default!;
 
+    // Nullable inject (same convention as Storefront.razor.cs): production DI
+    // registers TimeProvider.System (Program.cs) and tests may substitute a
+    // FakeTimeProvider; when unset it falls back to the system clock.
+    [Inject]
+    private TimeProvider? TimeProvider { get; set; }
+
     [SupplyParameterFromQuery(Name = "productId")]
     private Guid? TargetProductId { get; set; }
 
@@ -39,7 +45,39 @@ public partial class Inventory
     private int totalPages = 1;
     private int totalCount = 0;
 
-    private System.Timers.Timer? searchTimer;
+    // Search debounce (task-replace-remaining-systemtimerstimer-debounces, replacing
+    // the System.Timers.Timer, same pattern as Storefront.razor.cs): each keystroke
+    // cancels the previous pending delay and starts a new one, so the load fires
+    // only after the full 500 ms quiet period. The delay runs through the injected
+    // TimeProvider (Task.Delay(TimeSpan, TimeProvider, CancellationToken)) so tests
+    // drive it deterministically with a FakeTimeProvider. Each pending delay is
+    // linked to disposeCts, so disposal mid-debounce cancels it and no fetch can
+    // happen afterwards.
+    private static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(500);
+    private CancellationTokenSource? searchDebounceCts;
+    private readonly CancellationTokenSource disposeCts = new();
+
+    private void ScheduleDebouncedSearchLoad()
+    {
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
+        searchDebounceCts = cts;
+        _ = RunDebouncedSearchLoadAsync(cts);
+    }
+
+    private async Task RunDebouncedSearchLoadAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(SearchDebounce, TimeProvider ?? TimeProvider.System, cts.Token);
+            await InvokeAsync(LoadProducts);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer keystroke or by disposal — expected, no fetch.
+        }
+    }
 
     // Product Modal state
     private bool showProductModal = false;
@@ -70,10 +108,6 @@ public partial class Inventory
 
     protected override async Task OnInitializedAsync()
     {
-        searchTimer = new System.Timers.Timer(500);
-        searchTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadProducts);
-        searchTimer.AutoReset = false;
-
         BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
         await LoadCategories();
         await LoadProducts();
@@ -182,15 +216,13 @@ public partial class Inventory
     private void HandleSearchInput()
     {
         currentPage = 1;
-        searchTimer?.Stop();
-        searchTimer?.Start();
+        ScheduleDebouncedSearchLoad();
     }
 
     private void HandleSearch(KeyboardEventArgs e)
     {
         currentPage = 1;
-        searchTimer?.Stop();
-        searchTimer?.Start();
+        ScheduleDebouncedSearchLoad();
     }
 
     private async Task OnCategoryChanged()
@@ -384,8 +416,12 @@ public partial class Inventory
 
     public void Dispose()
     {
-        searchTimer?.Stop();
-        searchTimer?.Dispose();
+        // Cancel any pending debounced search load before tearing down disposeCts —
+        // the linked delay must observe cancellation, never a disposed source.
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
+        disposeCts.Cancel();
+        disposeCts.Dispose();
         BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
     }
 }
