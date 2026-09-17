@@ -18,10 +18,10 @@
         <div class="flex items-center gap-4">
             <select @bind="selectedStatus" @bind:after="OnStatusChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary block p-2.5">
                 <option value="">Todos los estados</option>
-                <option value="PendingPayment">Pendiente de Pago</option>
-                <option value="Paid">Pagado</option>
-                <option value="Fulfilled">Completado</option>
-                <option value="Cancelled">Cancelado</option>
+                <option value="PendingPayment">@OrderStatusDisplay.GetOrderStatusLabel("PendingPayment")</option>
+                <option value="Paid">@OrderStatusDisplay.GetOrderStatusLabel("Paid")</option>
+                <option value="Fulfilled">@OrderStatusDisplay.GetOrderStatusLabel("Fulfilled")</option>
+                <option value="Cancelled">@OrderStatusDisplay.GetOrderStatusLabel("Cancelled")</option>
             </select>
         </div>
     </div>

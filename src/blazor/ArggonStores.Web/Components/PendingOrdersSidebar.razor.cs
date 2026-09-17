@@ -137,13 +137,6 @@ public partial class PendingOrdersSidebar
         SetConfirmAction(id, status);
     }
 
-    private static string GetStatusBadgeClass(string status) => status switch
-    {
-        "Pending" => "bg-secondary/10 text-secondary",
-        "Paid" => "bg-primary-fixed text-primary",
-        _ => "bg-surface-container text-on-surface-variant"
-    };
-
     private async Task ResolveDisplayZoneAsync()
     {
         try

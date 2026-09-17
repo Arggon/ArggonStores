@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-60
 title: "issue #60: POS: migrar estados de PendingOrdersSidebar al helper OrderStatusDisplay (ternario lossy + render crudo)"
+assignee: Arggon
+branch: feat/task-issue-60
 parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T08:20:41.530Z"
 issue: 60
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-60
 ---
 ### Problema
 Follow-up de #278 (code review de calidad). `PendingOrdersSidebar.razor:54` usa un ternario binario `PaymentStatus == "Pending" ? "Pendiente" : "Pagado"` que mapea `Authorized`, `Failed`, `Refunded` y `Cancelled` todos a "Pagado" (lossy), y la línea 139 renderiza `@detailOrder.PaymentStatus` crudo. Además `Orders.razor:20-24` (filtro dropdown) usa wording distinto al canónico del helper ("Pendiente de Pago"/"Pagado"/"Completado"/"Cancelado").
@@ -20,6 +24,14 @@ Follow-up de #278 (code review de calidad). `PendingOrdersSidebar.razor:54` usa 
 
 ### Verificación
 - bUnit + smoke manual del sidebar POS.
+
+### Acceptance
+- [x] `PendingOrdersSidebar.razor` badge label (ex ternario lossy) usa `OrderStatusDisplay.GetPaymentStatusLabel` — Authorized/Failed/Refunded/Cancelled ya no caen en "Pagado".
+- [x] Detalle modal (ex render crudo de `PaymentStatus`) usa `GetPaymentStatusLabel` + nuevo `GetPaymentStatusBadgeClass`.
+- [x] `GetStatusBadgeClass` eliminado del code-behind del sidebar; badge classes centralizadas en el helper.
+- [x] Dropdown de filtro de `Orders.razor` alineado a labels canónicas del helper (values siguen como enum crudo).
+- [x] Tests: teoría por estado en `PendingOrdersSidebarTest` (6 estados → label canónica) + teoría de badge class en `OrderStatusDisplayTest`; suite Web.Tests completa en verde.
+- [x] `dotnet build` raíz sin errores; `arggon validate` verde antes del commit.
 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
