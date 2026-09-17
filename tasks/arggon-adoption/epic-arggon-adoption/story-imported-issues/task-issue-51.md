@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-51
 title: "issue #51: API: endurecer enriquecimiento de UnitType en CartService (scoping por store, fallback de producto eliminado, proyección)"
+assignee: Arggon
+branch: feat/task-issue-51
 parent: story-imported-issues
 labels: []
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T00:19:04.862Z"
 issue: 51
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-51
 ---
 ### Problema
 Follow-ups de la review de #282 (PR #354), no bloqueantes:
