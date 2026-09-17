@@ -35,3 +35,6 @@ Cuando se introduzca lógica de reintento de sync de carrito, respetar `ApiExcep
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #45
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #141: ventana _rateLimitedUntil con TimeProvider inyectable; gate al inicio de sync cubre upsert, delete pendiente y 404-recreate manteniendo persistencia local durante la ventana; Retry-After parsea enteros y HTTP-date; 429 sin header útil mantiene path genérico; error a nivel carrito (correcto: CartPolicy es ventana fija per-IP). 3 tests con FakeTimeProvider (boundary de ventana, delete post-ventana, sin header). 945/945. Hallazgo archivado: el retry del conflicto 409 no intercepta 429 dentro de ResolveConflictWithServerAsync (el gate contiene los syncs siguientes).
