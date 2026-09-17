@@ -1,12 +1,14 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-15
 title: "issue #15: Tests: smoke de lector de pantalla (NVDA) del anuncio único del toast de carrito"
+assignee: Arggon
 parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T17:57:42.024Z"
 issue: 15
 ---
 ### Contexto
