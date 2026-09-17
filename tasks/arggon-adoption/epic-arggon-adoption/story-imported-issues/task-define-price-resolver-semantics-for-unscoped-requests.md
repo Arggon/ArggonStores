@@ -40,3 +40,6 @@ Origen: review de PR #122 (bug-pagination-underfills-pages-with-price-filter). S
 
 ### 2026-09-17 @Arggon
 DECISION (producto, via coordinator): opcion (a) - documentar el contrato actual (unscoped no soportado: Price 0, fila arbitraria) en el resolver; la semantica real (max/min/base) se definira recien si marketplace sin tienda se convierte en feature.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #199: contract docs en ambos metodos con las nuances correctas - el indice unico (StoreId, ProductId) hace imposible la fila arbitraria HOY (el hazard vive en el FirstOrDefault sin orden si el indice se eliminara, y GetPricesAsync lanzaria en duplicados en vez de elegir); nota en spec-store-price-only-111; test nuevo pinnando GetPricesAsync unscoped -> zeros. 1063/1063. Hallazgo menor: nombres de tests WithoutStorePrice (scoped sin fila) vs WithoutStore (unscoped) confusos - candidata a rename en pasada de higiene.
