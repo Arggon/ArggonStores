@@ -1,13 +1,17 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-issue-48
 title: "issue #48: Web: endurecer sumas de carrito en UI contra datos craftados de localStorage (negativos/overflow)"
+assignee: Arggon
+branch: fix/bug-issue-48
 parent: story-imported-issues
 labels: [bug, priority-low, security]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T09:04:14.998Z"
 issue: 48
+worktree_path: /home/arggon/Projects/ArggonStores-am-bug-issue-48
 ---
 ### Problema
 Los carritos se hidratan desde `localStorage` (`pos_cart`, `PosCartState.cs`) sin sanitización. Las sumas de stock reservado en la UI (p. ej. `UnitProductModal.razor` `inCartQty`, añadido en #283) no protegen contra datos craftados:
