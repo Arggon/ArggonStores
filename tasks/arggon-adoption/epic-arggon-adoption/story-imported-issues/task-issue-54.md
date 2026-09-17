@@ -24,6 +24,12 @@ Con un término de búsqueda activo, el indicador del storefront dice "Mostrando
 
 Origen: observación menor del smoke test de #279.
 
+### Acceptance
+- [x] Con búsqueda activa el anuncio dice "Mostrando resultados para '<término>' (N)." — nunca "todos los productos" (Storefront.razor.cs, product-list-live-region).
+- [x] "Mostrando todos los productos (N)." reservado para el catálogo sin filtros (búsqueda y categoría vacías).
+- [x] Copia por categoría sin cambios ("N productos en la categoría X."); la búsqueda tiene precedencia si ambos filtros están activos.
+- [x] bUnit: test nuevo `ActiveSearch_AnnouncesResultsForTerm_ClearingRestoresAllProductsCopy` (con/sin búsqueda) y aserción del test stale-search actualizada. 38/38 Storefront tests green; suite Web.Tests completa green.
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #54
