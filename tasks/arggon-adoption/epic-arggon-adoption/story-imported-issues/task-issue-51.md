@@ -29,6 +29,13 @@ Follow-ups de la review de #282 (PR #354), no bloqueantes:
 - Test: producto de otro store no filtra unit type vía cart GET.
 - Test: comportamiento definido y documentado para línea con producto eliminado.
 
+### Acceptance
+- [x] Read path del unit type store-scoped: nuevo `IProductRepository.GetUnitTypesByProductIdsAsync(storeId, productIds)` (proyección `ProductUnitType(ProductId, UnitType)`, solo activos vinculados al store vía `StoreProduct` activo) usado por `CartService.GetUnitTypesByProductIdAsync` — ya no llama a `GetByIdsAsync`.
+- [x] Proyección liviana: la query selecciona solo `Id` y `UnitType` (sin materializar agregados `Product` ni `Include(Category)`).
+- [x] Contrato para producto eliminado/delistado documentado: XML doc en `EcommerceCartItemDto.UnitType` y en `CartService.GetUnitTypesByProductIdAsync`; la línea sobrevive con totales persistidos y fallback display-only a `"Unit"`.
+- [x] Tests: `GetCartById_UnitTypeLookup_IsScopedToCartStore`, `GetCartById_ProductDeletedBetweenWriteAndRead_FallsBackToUnit` (unit); `GetCartById_ProductDelistedFromStore_FallsBackToUnit` (PostgreSQL integration, verificación "producto de otro store no filtra"); regresión `GetCartById_PopulatesUnitTypeFromProduct` / `UpsertCart_Response_PopulatesUnitTypeFromProduct` verdes.
+- [x] Caps de línea/cantidad y pipeline de validación de upsert intactos (no tocados); `dotnet build` ok; Api.Tests 1017/1017, Web.Tests 928/928.
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #51

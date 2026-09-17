@@ -135,6 +135,61 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
+    // ── GetCartById – UnitType enrichment (issue #51) ────────────────
+
+    [Fact]
+    public async Task GetCartById_ProductDelistedFromStore_FallsBackToUnit()
+    {
+        // Make the weighable Bananas product purchasable, add it to a cart, then
+        // delist it from the store (the read-path unit-type lookup is store-scoped,
+        // so the line must fall back to "Unit" instead of leaking the weighable
+        // unit type of a product this store no longer sells).
+        await new TestDataBuilder()
+            .WithStoreProduct(StoreId, ProductBananasId)
+            .WithInventory(StoreId, ProductBananasId, 100m, 10)
+            .WithPrice(StoreId, ProductBananasId, 10m)
+            .SaveAsync(_fixture.ConnectionString);
+
+        var createRequest = new CreateOrUpdateCartRequest
+        {
+            Items =
+            [
+                new CartLineRequest { ProductId = ProductMilkId, Quantity = 2m },
+                new CartLineRequest { ProductId = ProductBananasId, Quantity = 1.5m }
+            ]
+        };
+
+        var createResponse = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var created = await createResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
+        Assert.NotNull(created);
+        Assert.Equal("Weight", created.Items.Single(i => i.ProductId == ProductBananasId).UnitType);
+
+        using (var scope = _factory.Services.CreateScope())
+        {
+            var context = scope.ServiceProvider.GetRequiredService<PosDbContext>();
+            var link = await context.StoreProducts
+                .SingleAsync(sp => sp.StoreId == StoreId && sp.ProductId == ProductBananasId);
+            link.IsActive = false;
+            await context.SaveChangesAsync();
+        }
+
+        var getResponse = await _client.GetAsync($"/api/storefront/carts/{created.Id}?subdomain={StoreSubdomain}");
+        Assert.Equal(HttpStatusCode.OK, getResponse.StatusCode);
+        var restored = await getResponse.Content.ReadFromJsonAsync<PublicCartDto>(JsonOptions);
+        Assert.NotNull(restored);
+
+        // Delisted product: documented "Unit" fallback, persisted totals untouched.
+        var bananas = restored.Items.Single(i => i.ProductId == ProductBananasId);
+        Assert.Equal("Unit", bananas.UnitType);
+        Assert.Equal(1.5m, bananas.Quantity);
+        Assert.Equal(15m, bananas.LineSubTotal);
+        Assert.Equal(16.5m, bananas.LineTotal); // 15 + 10% tax, persisted at write time
+
+        // Still-purchasable product keeps its real unit type.
+        Assert.Equal("Unit", restored.Items.Single(i => i.ProductId == ProductMilkId).UnitType);
+    }
+
     // ── UpsertCart – Create ──────────────────────────────────────────
 
     [Fact]
