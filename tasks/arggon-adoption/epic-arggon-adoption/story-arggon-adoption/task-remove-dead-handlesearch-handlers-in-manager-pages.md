@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #159 (task-replace-remaining-systemtimerstimer-debounces). HandleSearch(KeyboardEventArgs) en Inventory.razor.cs y SalesHistory.razor.cs no esta bindeado en el markup (solo bind:after HandleSearchInput) - dead code portado por scope. Evaluar eliminacion (verificar que ningun otro caller exista).
