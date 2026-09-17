@@ -38,8 +38,9 @@ public sealed class StorefrontCheckoutAccessibilityTests(E2EAppHostFixture fixtu
         await Page.GetByTestId($"storefront-add-{productId}").ClickAsync();
 
         // The checkout form only renders after clicking the cart drawer's
-        // "Finalizar Compra" button (it has no data-testid, so target it by role/text).
-        await Page.GetByRole(AriaRole.Button).Filter(new() { HasText = "Finalizar Compra" }).ClickAsync();
+        // "Finalizar Compra" trigger, located by its stable data-testid
+        // (task-issue-62) instead of the fragile role/text selector.
+        await Page.GetByTestId("checkout-open").ClickAsync();
 
         var checkoutForm = Page.GetByTestId("checkout-form");
         await Expect(checkoutForm.Locator("[data-testid=checkout-shipping-line2]"))
