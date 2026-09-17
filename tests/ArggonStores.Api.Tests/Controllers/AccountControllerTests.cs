@@ -2,7 +2,6 @@ using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Json;
 using System.Security.Claims;
-using System.Security.Cryptography;
 using System.Text;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -184,59 +183,22 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
     }
 
     [Fact]
-    public async Task PasswordResetRequest_ResponseIsIdentical_ForKnownAndUnknownEmail()
+    public async Task PasswordResetRoutes_AreRetired_NoPostHandler()
     {
-        var email = $"reset_{Guid.NewGuid():N}@test.com";
-        await RegisterAsync(email);
-        var token = await GetAntiforgeryTokenAsync(_client);
+        // Self-service password reset is retired until an email/notification layer exists
+        // (spec customer-accounts-041, DEFERRED requirement): no handler is registered for
+        // POST on the former reset routes. Routing answers 405 (the SPA file fallback
+        // matches only GET/HEAD) — the same response as any other unmatched POST path in
+        // this app — so no token material is ever generated and no antiforgery pipeline runs.
+        var requestResponse = await _client.PostAsJsonAsync(
+            "/api/account/password-reset/request",
+            new { email = $"retired_{Guid.NewGuid():N}@test.com" });
+        var confirmResponse = await _client.PostAsJsonAsync(
+            "/api/account/password-reset/confirm",
+            new { email = $"retired_{Guid.NewGuid():N}@test.com", token = "any-token", newPassword = "NewPassw0rd2!" });
 
-        var known = await PostResetRequest(email, token);
-        var unknown = await PostResetRequest($"nobody_{Guid.NewGuid():N}@test.com", token);
-
-        Assert.Equal(HttpStatusCode.OK, known.StatusCode);
-        Assert.Equal(known.StatusCode, unknown.StatusCode);
-        Assert.Equal(await known.Content.ReadAsStringAsync(), await unknown.Content.ReadAsStringAsync());
-
-        // the (hashed) reset material must NEVER appear in the HTTP response
-        Assert.DoesNotContain(
-            await GetStoredResetTokenHashAsync(email),
-            await known.Content.ReadAsStringAsync(),
-            StringComparison.OrdinalIgnoreCase);
-    }
-
-    [Fact]
-    public async Task PasswordResetConfirm_SetsNewPassword_AndRevokesRefreshFamily()
-    {
-        var email = $"resetconfirm_{Guid.NewGuid():N}@test.com";
-        var registerResponse = await SendRegisterAsync(email);
-        Assert.Equal(HttpStatusCode.OK, registerResponse.StatusCode);
-        var oldRefreshToken = ExtractCookieValue(registerResponse, CookieName);
-        Assert.NotNull(oldRefreshToken);
-
-        // Seed a single-use reset token directly (delivery layer is deferred); only the
-        // hash lands in the database, mirroring the service behaviour.
-        var rawToken = Convert.ToHexString(RandomNumberGenerator.GetBytes(32));
-        var tokenHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(rawToken)));
-        await using (var context = _fixture.CreateContext())
-        {
-            var customer = await context.Customers.SingleAsync(c => c.Email == email);
-            customer.SetPasswordResetToken(tokenHash, DateTime.UtcNow.AddMinutes(10), DateTime.UtcNow);
-            await context.SaveChangesAsync();
-        }
-
-        var confirmResponse = await PostResetConfirmAsync(email, rawToken, "NewPassw0rd2!");
-        Assert.Equal(HttpStatusCode.OK, confirmResponse.StatusCode);
-
-        // the token is single-use
-        Assert.Equal(HttpStatusCode.BadRequest, (await PostResetConfirmAsync(email, rawToken, "AnotherPass3!")).StatusCode);
-
-        // the pre-reset refresh token (sent via cookie or body) is revoked → 401
-        using var refresh = new HttpRequestMessage(HttpMethod.Post, "/api/account/refresh")
-        {
-            Content = JsonContent.Create(new CustomerRefreshRequest { RefreshToken = oldRefreshToken })
-        };
-        refresh.Headers.Add(AntiforgeryHeader, await GetAntiforgeryTokenAsync(_client));
-        Assert.Equal(HttpStatusCode.Unauthorized, (await _client.SendAsync(refresh)).StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, requestResponse.StatusCode);
+        Assert.Equal(HttpStatusCode.MethodNotAllowed, confirmResponse.StatusCode);
     }
 
     // ── change-password (openspec add-customer-checkout-profile, task 3.1) ──
@@ -533,31 +495,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         Assert.Equal(HttpStatusCode.BadRequest, (await _client.SendAsync(request)).StatusCode);
     }
 
-    [Fact]
-    public async Task PasswordResetRequest_WithoutAntiforgeryToken_IsRejected()
-    {
-        var response = await _client.PostAsJsonAsync(
-            "/api/account/password-reset/request",
-            new CustomerPasswordResetRequestRequest { Email = $"noaf_{Guid.NewGuid():N}@test.com" });
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
-    [Fact]
-    public async Task PasswordResetConfirm_WithoutAntiforgeryToken_IsRejected()
-    {
-        var response = await _client.PostAsJsonAsync(
-            "/api/account/password-reset/confirm",
-            new CustomerPasswordResetConfirmRequest
-            {
-                Email = $"noaf_{Guid.NewGuid():N}@test.com",
-                Token = "any-token",
-                NewPassword = "NewPassw0rd3!"
-            });
-
-        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-    }
-
     // ── 4.1 validation: cross-subdomain cookie Domain attribute ──
 
     [Fact]
@@ -737,38 +674,6 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
             Content = JsonContent.Create(new CustomerLoginRequest { Email = email, Password = StrongPassword })
         };
         return SendWithFreshAntiforgeryTokenAsync(client, request);
-    }
-
-    private async Task<HttpResponseMessage> PostResetRequest(string email, string antiforgeryToken)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/account/password-reset/request")
-        {
-            Content = JsonContent.Create(new CustomerPasswordResetRequestRequest { Email = email })
-        };
-        request.Headers.Add(AntiforgeryHeader, antiforgeryToken);
-        return await _client.SendAsync(request);
-    }
-
-    private async Task<HttpResponseMessage> PostResetConfirmAsync(string email, string token, string newPassword)
-    {
-        var request = new HttpRequestMessage(HttpMethod.Post, "/api/account/password-reset/confirm")
-        {
-            Content = JsonContent.Create(new CustomerPasswordResetConfirmRequest
-            {
-                Email = email,
-                Token = token,
-                NewPassword = newPassword
-            })
-        };
-        request.Headers.Add(AntiforgeryHeader, await GetAntiforgeryTokenAsync(_client));
-        return await _client.SendAsync(request);
-    }
-
-    private async Task<string> GetStoredResetTokenHashAsync(string email)
-    {
-        await using var context = _fixture.CreateContext();
-        var customer = await context.Customers.AsNoTracking().SingleAsync(c => c.Email == email);
-        return customer.PasswordResetTokenHash ?? string.Empty;
     }
 
     private async Task<string> LoginStaffAsync()

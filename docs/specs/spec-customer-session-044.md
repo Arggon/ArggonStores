@@ -9,7 +9,7 @@ created: 2026-09-16
 
 ## Purpose
 
-Shopper identity is only useful if it follows the customer across every vendor storefront, but the staff/POS token flow (bearer tokens in localStorage) is the wrong transport for a public, shared-machine audience. This capability gives customers a distinct session transport: the refresh token lives in an HttpOnly parent-domain cookie, mutations are CSRF-protected, the access JWT stays in memory, and customer tokens form a revocable family strictly separate from staff token families. Scope: session establishment, transport, renewal, and subject separation; the account lifecycle (register/login/reset/lockout) is owned by `spec-customer-accounts-041`, and the refresh-token mechanics (rotation, reuse detection) by `spec-refresh-tokens-089`.
+Shopper identity is only useful if it follows the customer across every vendor storefront, but the staff/POS token flow (bearer tokens in localStorage) is the wrong transport for a public, shared-machine audience. This capability gives customers a distinct session transport: the refresh token lives in an HttpOnly parent-domain cookie, mutations are CSRF-protected, the access JWT stays in memory, and customer tokens form a revocable family strictly separate from staff token families. Scope: session establishment, transport, renewal, and subject separation; the account lifecycle (register/login/lockout) is owned by `spec-customer-accounts-041`, and the refresh-token mechanics (rotation, reuse detection) by `spec-refresh-tokens-089`.
 
 _Inherits the OpenSpec requirements migrated from `openspec/specs/customer-session/spec.md` (OpenSpec → ArggonManager governance migration, 2026-09-16)._
 

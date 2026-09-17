@@ -22,8 +22,8 @@ public class AnonymousSurfaceRateLimitTests : IClassFixture<PostgreSqlDatabaseFi
     private readonly WebApplicationFactory<Program> _factory;
     private HttpClient _client = null!;
 
-    // Matches PasswordResetRateLimitTests: the shared LoginPolicy budget is
-    // overridden to 2 so the third request from the same partition is limited.
+    // The shared LoginPolicy budget is overridden to 2 so the third request
+    // from the same partition is limited.
     private const int LoginPermitLimit = 2;
     private const int AntiforgeryPermitLimit = 3;
 

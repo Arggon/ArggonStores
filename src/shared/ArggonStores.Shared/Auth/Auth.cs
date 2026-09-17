@@ -109,20 +109,6 @@ public record CustomerChangePasswordRequest
     public string NewPassword { get; init; } = string.Empty;
 }
 
-/// <summary>Password reset request (email only; response is identical whether or not the account exists).</summary>
-public record CustomerPasswordResetRequestRequest
-{
-    public string Email { get; init; } = string.Empty;
-}
-
-/// <summary>Password reset confirmation with the single-use token and the new password.</summary>
-public record CustomerPasswordResetConfirmRequest
-{
-    public string Email { get; init; } = string.Empty;
-    public string Token { get; init; } = string.Empty;
-    public string NewPassword { get; init; } = string.Empty;
-}
-
 /// <summary>
 /// Customer refresh request. The refresh token normally travels in the HttpOnly session
 /// cookie; the body field is a fallback for non-cookie clients (and is ignored when the
@@ -140,7 +126,7 @@ public record CustomerRefreshResponse
     public required CustomerDto Customer { get; init; }
 }
 
-/// <summary>Generic informational response (identical for known and unknown emails on reset requests).</summary>
+/// <summary>Generic informational response for customer mutations (e.g. change-password).</summary>
 public record CustomerMessageResponse
 {
     public string Message { get; init; } = string.Empty;

@@ -24,7 +24,7 @@ public interface IRefreshTokenService
     /// <summary>Revokes every active token in the family the given raw token belongs to (all generations of its subject).</summary>
     Task RevokeFamilyAsync(string rawToken, CancellationToken cancellationToken = default);
 
-    /// <summary>Revokes all active refresh tokens of a customer (e.g. on password reset).</summary>
+    /// <summary>Revokes all active refresh tokens of a customer (e.g. on refresh reuse detection; also the future self-service password reset, currently deferred).</summary>
     Task RevokeAllForCustomerAsync(Guid customerId, CancellationToken cancellationToken = default);
 
     /// <summary>

@@ -9,13 +9,13 @@ created: 2026-09-16
 
 ## Purpose
 
-The platform sells to anonymous shoppers, which means orders and carts have no stable identity across visits and vendors cannot recognize returning customers. This capability provides platform-level shopper identity — registration, login, password reset, lockout, and profile — shared across all vendor storefronts (one account per email, not per store), deliberately separate from POS staff users so a shopper account can never carry staff privileges. Enumeration-sensitive paths (login, password reset) answer uniformly; registration is the accepted exception (see the duplicate-email scenario below).
+The platform sells to anonymous shoppers, which means orders and carts have no stable identity across visits and vendors cannot recognize returning customers. This capability provides platform-level shopper identity — registration, login, lockout, and profile — shared across all vendor storefronts (one account per email, not per store), deliberately separate from POS staff users so a shopper account can never carry staff privileges. Self-service password reset is DEFERRED (retired until an email/notification layer exists — see the Password reset requirement). Login answers enumeration-sensitively with a single generic error; registration is the accepted exception (see the duplicate-email scenario below).
 
 _Inherits the OpenSpec requirements migrated from `openspec/specs/customer-accounts/spec.md` (OpenSpec → ArggonManager governance migration, 2026-09-16)._
 
 ## Synopsis
 
-A shopper SHALL be able to register with a platform-unique email, a password of at least 8 characters containing at least one letter and one digit, a required full name, and an optional phone number; successful registration authenticates the shopper immediately. Login SHALL fail uniformly — a single generic error, no token, dummy hash verification so timing does not reveal whether the email exists — and an account SHALL lock for 15 minutes after 5 consecutive failed attempts (constants in code, not configurable), rejecting even correct credentials until the window elapses. Password reset SHALL use a single-use, 15-minute hashed token and SHALL revoke all of the customer's refresh sessions on success. The profile (full name, phone) SHALL be readable and updatable only by its authenticated owner via the `Customer`-policy endpoints. Registering SHALL claim the most recent unclaimed guest order matching the account email, leaving that order's recorded customer data untouched; guest checkout SHALL continue to work with no customer association.
+A shopper SHALL be able to register with a platform-unique email, a password of at least 8 characters containing at least one letter and one digit, a required full name, and an optional phone number; successful registration authenticates the shopper immediately. Login SHALL fail uniformly — a single generic error, no token, dummy hash verification so timing does not reveal whether the email exists — and an account SHALL lock for 15 minutes after 5 consecutive failed attempts (constants in code, not configurable), rejecting even correct credentials until the window elapses. Self-service password reset SHALL NOT be exposed: it is retired until an email/notification layer exists to deliver reset tokens. The profile (full name, phone) SHALL be readable and updatable only by its authenticated owner via the `Customer`-policy endpoints, and an authenticated customer SHALL be able to change their password by verifying the current one. Registering SHALL claim the most recent unclaimed guest order matching the account email, leaving that order's recorded customer data untouched; guest checkout SHALL continue to work with no customer association.
 
 ## Acceptance criteria
 
@@ -33,9 +33,9 @@ The system SHALL allow a shopper to create a customer account with an email addr
 #### Scenario: Duplicate email
 - **WHEN** a shopper submits a registration with an email already registered
 - **THEN** the system rejects the registration with `409 Conflict` ("An account with this email already exists")
-- **AND** this deliberate email-existence disclosure is accepted for registration; the enumeration-hardened surfaces are login and password reset (which answer uniformly)
+- **AND** this deliberate email-existence disclosure is accepted for registration; the enumeration-hardened surface is login (which answers uniformly)
 
-> **Spec-code correction (recorded):** an earlier revision of this spec required duplicate-email rejection to not reveal whether the email exists; the implementation deliberately trades that away at registration (documented in code) while keeping login and password-reset enumeration-safe. The scenario above records the shipped behavior.
+> **Spec-code correction (recorded):** an earlier revision of this spec required duplicate-email rejection to not reveal whether the email exists; the implementation deliberately trades that away at registration (documented in code) while keeping login enumeration-safe. The scenario above records the shipped behavior.
 
 ### Requirement: Customer login and logout
 The system SHALL allow a registered customer to authenticate with email and password, and to end their session on request.
@@ -59,23 +59,18 @@ The system SHALL lock a customer account temporarily after 5 consecutive failed 
 - **WHEN** a login targets a deactivated account
 - **THEN** the response SHALL be the same generic failure as an unknown email (no credential check, no lockout state change)
 
-### Requirement: Password reset
-The system SHALL allow a customer to request a password reset and to set a new password using a single-use, short-lived (15 minutes) token tied to the account email.
+### Requirement: Password reset (DEFERRED)
+The system SHALL NOT expose a self-service password reset until an email/notification layer exists to deliver reset tokens: tokens that are generated but never delivered are broken UX. The reset endpoints (`POST /api/account/password-reset/request`, `POST /api/account/password-reset/confirm`) SHALL be retired: no handler is registered for POST on those routes, so the API routes such requests to no reset handler and answers `405 Method Not Allowed` (the SPA file fallback matches only GET/HEAD, making 405 the shipped response for any unmatched POST path). The token persistence infra (the `Customer` reset-token hash columns and their migration, plus the 15-minute token lifetime constant) SHALL be retained — historical token data is kept and the flow is expected to come back once delivery exists. Authenticated customers keep the change-password path (current password verified).
 
-#### Scenario: Reset request for any email
-- **WHEN** a shopper requests a reset for any email address
-- **THEN** the system responds identically whether or not the account exists
-- **AND** no reset token is exposed in the HTTP response or logs — email delivery is deferred until the notification layer exists (see spec-code gap below)
+#### Scenario: Retired reset endpoints are unreachable
+- **WHEN** any client calls the former reset endpoints (`password-reset/request` or `password-reset/confirm`) with POST
+- **THEN** the request reaches no reset handler — the system answers `405 Method Not Allowed`, no token material is generated, and no reset pipeline runs
 
-#### Scenario: Reset with valid token
-- **WHEN** a customer submits a new password with a valid, unexpired, unused reset token
-- **THEN** the password is changed, the token is invalidated, and all existing customer refresh sessions are revoked
+#### Scenario: Password change without self-service reset
+- **WHEN** a customer who forgot their password needs access restored before the email layer exists
+- **THEN** only operator-assisted paths remain (e.g. an operator sets a new password on the account); the authenticated change-password endpoint continues to serve logged-in customers
 
-#### Scenario: Reset with invalid or expired token
-- **WHEN** a customer submits a reset with a wrong, expired, or already-used token (or an unknown email)
-- **THEN** the system answers with a single generic `400 Bad Request` — it never reveals whether the token was wrong, expired, or the email unregistered
-
-> **Spec-code gap (filed for follow-up):** the reset token is generated and stored but never delivered — the email/notification layer does not exist yet, so shoppers cannot actually complete a self-service reset. The endpoint contract above is real; the delivery channel is missing.
+> **Spec decision (recorded 2026-09-17, task-password-reset-tokens-are-never-delivered-no-email-layer):** the reset flow shipped with generated-and-persisted single-use hashed tokens but no delivery channel, so shoppers could request a reset and never receive the token. Product decision: retire the request/confirm flow (option b) instead of shipping a broken loop; implementing an email provider is a separate future feature. Historical persisted tokens and the token-hash infra are intentionally NOT deleted; the comeback path is the git history of this change plus the retained infra.
 
 ### Requirement: Customer profile data
 The system SHALL store each customer's full name and phone number as editable profile data, readable and updatable only by the authenticated customer.
@@ -107,7 +102,7 @@ The system SHALL continue to allow unauthenticated shoppers to complete checkout
 - [ ] Customer registration (incl. invalid-input and duplicate-email error paths) — scenarios below stay green
 - [ ] Customer login and logout (incl. enumeration-safe failure) — scenarios below stay green
 - [ ] Failed-attempt lockout (incl. inactive-account path) — scenarios below stay green
-- [ ] Password reset (incl. invalid-token path, delivery gap recorded) — scenarios below stay green
+- [ ] Password reset retired (reset routes accept no POST handler → `405`; deferral + comeback path recorded) — scenarios below stay green
 - [ ] Customer profile data — scenarios below stay green
 - [ ] Guest order claiming on registration — scenarios below stay green
 - [ ] Guest checkout remains supported — scenarios below stay green
