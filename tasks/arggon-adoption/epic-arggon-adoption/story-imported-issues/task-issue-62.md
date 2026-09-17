@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-62
 title: "issue #62: Tests: data-testid para el botón 'Finalizar Compra' del drawer del carrito (selector de texto frágil)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement, blazor, priority-low]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T15:05:58.320Z"
 issue: 62
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-62
 ---
