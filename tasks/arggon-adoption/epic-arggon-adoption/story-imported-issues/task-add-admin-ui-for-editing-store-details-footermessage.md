@@ -39,3 +39,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-add-admin-ui-for-editi
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #144 (task-wire-footermessage-update-path). FooterMessage ya es configurable vía API pero INALCANZABLE desde la UI: no existe formulario admin de edición del Store (CreateStore.razor solo crea; StoreSettings.razor edita StoreSettings, no la entidad). Agregar edición de detalles del store (nombre/dirección/footer message) en el admin, con label-wrapper visible y validaciones del dominio (500 chars footer).
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #156: página /inventory/store-details (ManagerLayout + entrada Mi tienda) con Name/Address/Subdomain/FooterMessage, counter n/500, visible labels, mapping de errores 400 por campo, 6 tests bUnit; trabajo de sesión interrumpida verificado y corregido (4 bugs de test reales). 1004/1004. Follow-up anotado: el formulario cubre 4 de los campos del UpdateStoreDto (Phone/Email/Hours/Logo/Geo/IsActive quedan para extensión futura).
