@@ -1,12 +1,14 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-pos-mobile-add-item-header-confirm-intended-layout
 title: "POS mobile add-item header: confirm intended layout"
+assignee: Arggon
 parent: story-arggon-adoption
 labels: [ux]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T17:57:44.477Z"
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-pos-mobile-add-item-header-confirm-intended-layout.md
