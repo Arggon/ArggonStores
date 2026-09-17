@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-6
 title: "issue #6: API: constantes para nombres de políticas de rate limiting y perfiles de caché + comentario stale de evicción de particiones"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [priority-low, refactor, api]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T07:46:59.434Z"
 issue: 6
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-6
 ---
