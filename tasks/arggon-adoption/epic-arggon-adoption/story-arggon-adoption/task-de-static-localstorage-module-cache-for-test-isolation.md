@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-de-static-localstorage-module-cache-for-test-isolation
 title: De-static LocalStorage module cache for test isolation
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [tests, reliability]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T07:47:01.981Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-de-static-localstorage-module-cache-for-test-isolation
 ---
 <!--
