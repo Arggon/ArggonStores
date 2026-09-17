@@ -30,3 +30,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Se fija la configuración (camelCase + `JsonStringEnumConverter` en API; camelCase + `Skip` en cliente) para que un cambio silencioso falle el test.
 - [x] `dotnet build` OK; `dotnet test tests/ArggonStores.Api.Tests` 1032/1032 verde; `tests/ArggonStores.Web.Tests` 977+3 verde (1 flake pre-existente de timing, `DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod`, pasa en aislamiento — hallazgo reportado, no relacionado).
 - [x] Sin mismatch real en el wire encontrado: API y cliente ya coinciden en camelCase para `PaymentPreferenceResponse`.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #151: el contract test usaba JsonSerializerOptions ad-hoc que podía quedar verde mientras el wire real derivaba — ahora resuelve las opciones REALES de ambos lados (Mvc.JsonOptions del host + nueva instancia estática del cliente registrada en Program.cs), y agrega el contrato client-side (deserializa el payload camelCase del API con las opciones reales, pin de config). Sin mismatch real encontrado (ambos lados ya camelCase). 1032/1032.
