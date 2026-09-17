@@ -31,3 +31,6 @@ Labels suggested: enhancement, priority-low
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #71
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #135: resuelto por POPULATE (paridad con detail mapping, menor riesgo que remover campo del DTO compartido) en ambas proyecciones (GetAll/GetActiveStores); 2 tests con reflection sobre private setter. Hallazgo mayor archivado como follow-up: Store.Update ignora FooterMessage — no existe camino de API para configurarlo (gap funcional separado); también anotado el type mismatch List<StoreSummaryDto>→List<StoreDto> en StoreCrudService.
