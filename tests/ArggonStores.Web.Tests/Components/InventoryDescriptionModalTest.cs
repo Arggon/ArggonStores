@@ -4,6 +4,14 @@ namespace ArggonStores.Web.Tests.Components;
 
 public class InventoryDescriptionModalTest : BunitContext
 {
+    public InventoryDescriptionModalTest()
+    {
+        // The modal now focuses+selects the textarea via ./js/inputSelect.js interop
+        // (replacing the legacy inline onfocus attribute). Loose mode lets the
+        // dynamic module import no-op under bUnit.
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
     [Fact]
     public void Renders_WhenIsOpen_IsTrue()
     {
@@ -11,6 +19,15 @@ public class InventoryDescriptionModalTest : BunitContext
             .Add(c => c.IsOpen, true));
 
         Assert.Contains("Descripción", cut.Markup);
+    }
+
+    [Fact]
+    public void Textarea_DoesNotRenderLiteralOnfocusAttribute()
+    {
+        var cut = Render<InventoryDescriptionModal>(p => p
+            .Add(c => c.IsOpen, true));
+
+        Assert.DoesNotContain("onfocus=", cut.Markup);
     }
 
     [Fact]

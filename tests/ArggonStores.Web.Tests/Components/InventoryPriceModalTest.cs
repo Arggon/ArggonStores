@@ -46,6 +46,17 @@ public class InventoryPriceModalTest : BunitContext
     }
 
     [Fact]
+    public void Input_DoesNotRenderLiteralOnfocusAttribute()
+    {
+        var product = MakeProduct();
+        var cut = Render<InventoryPriceModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, product));
+
+        Assert.DoesNotContain("onfocus=", cut.Markup);
+    }
+
+    [Fact]
     public void DisplaysCurrentPriceValue()
     {
         var product = MakeProduct(price: 25.75m);
