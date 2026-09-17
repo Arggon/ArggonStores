@@ -434,6 +434,146 @@ public class CartStateTest
         Assert.Equal(0.5m, _cartState.Items[0].Weight);
     }
 
+    // ── Crafted-line load filter (task-mirror-storefront-crafted-line-load-filter-in-
+    // poscartstate): the POS load drops clearly-invalid persisted lines SILENTLY — the
+    // same product decision as the storefront drop-on-load filter — so negative weights
+    // and quantities never render in Cart.razor or leak into its cap comparisons.
+
+    // Regression (PR #188 review): a crafted negative stored weight used to load as-is
+    // and rendered as a negative quantity in the cart; the line is now dropped while
+    // valid sibling lines load normally.
+    [Fact]
+    public async Task InitializeAsync_NegativeStoredWeight_DropsLine()
+    {
+        var negative = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Negative", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = -1.5m };
+        var valid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Valid", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 1.5m };
+        var json = JsonSerializer.Serialize(new List<CartItem> { negative, valid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("Valid", _cartState.Items[0].ProductName);
+        Assert.Equal(1.5m, _cartState.Items[0].Weight);
+    }
+
+    // Zero and null stored weights have nothing sellable (no POS path persists them):
+    // dropped like the negative case.
+    [Fact]
+    public async Task InitializeAsync_ZeroOrNullStoredWeight_DropsLines()
+    {
+        var zero = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Zero", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 0m };
+        var nullWeight = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Null", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = null };
+        var json = JsonSerializer.Serialize(new List<CartItem> { zero, nullWeight });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 0);
+        Assert.Empty(_cartState.Items);
+    }
+
+    // A negative stored quantity is clearly invalid (the storefront filter drops
+    // Quantity <= 0): dropped on load, valid lines kept.
+    [Fact]
+    public async Task InitializeAsync_NegativeStoredQuantity_DropsLine()
+    {
+        var negative = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Negative", UnitPrice = 10m, Quantity = -2, LineTotal = -20m };
+        var valid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Valid", UnitPrice = 10m, Quantity = 3 };
+        var json = JsonSerializer.Serialize(new List<CartItem> { negative, valid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("Valid", _cartState.Items[0].ProductName);
+        Assert.Equal(3, _cartState.Items[0].Quantity);
+    }
+
+    // A zero stored quantity is dropped (the qty <= 0 removal convention).
+    [Fact]
+    public async Task InitializeAsync_ZeroStoredQuantity_DropsLine()
+    {
+        var zero = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Zero", UnitPrice = 10m, Quantity = 0 };
+        var valid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Valid", UnitPrice = 10m, Quantity = 2 };
+        var json = JsonSerializer.Serialize(new List<CartItem> { zero, valid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("Valid", _cartState.Items[0].ProductName);
+    }
+
+    // Storefront parity: a negative unit price renders a negative line total, so the
+    // line is dropped on load instead (positive-price lines are untouched).
+    [Fact]
+    public async Task InitializeAsync_NegativeStoredUnitPrice_DropsLine()
+    {
+        var negativePrice = new CartItem { ProductId = Guid.NewGuid(), ProductName = "NegativePrice", UnitPrice = -5m, Quantity = 2, LineTotal = -10m };
+        var valid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Valid", UnitPrice = 10m, Quantity = 1 };
+        var json = JsonSerializer.Serialize(new List<CartItem> { negativePrice, valid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("Valid", _cartState.Items[0].ProductName);
+    }
+
+    // Two-decimal weights are VALID under the canonical rule (task-align-weight-
+    // quantities-to-two-decimals): they load unchanged — the filter must not drop or
+    // alter on-grid values.
+    [Fact]
+    public async Task InitializeAsync_TwoDecimalStoredWeight_KeptAsIs()
+    {
+        var twoDecimals = new CartItem { ProductId = Guid.NewGuid(), ProductName = "TwoDecimals", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 1.25m };
+        var json = JsonSerializer.Serialize(new List<CartItem> { twoDecimals });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("TwoDecimals", _cartState.Items[0].ProductName);
+        Assert.Equal(1.25m, _cartState.Items[0].Weight);
+    }
+
     [Fact]
     public async Task AddItem_SetsStockSnapshot()
     {

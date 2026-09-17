@@ -37,32 +37,53 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                     if (items != null)
                     {
                         MutableItems.Clear();
-                        // Grid pre-validation on restore (task-client-side-quantity-step-
-                        // pre-validation-in-cart, realigned to the 2-decimal weight grid by
-                        // task-align-weight-quantities-to-two-decimals): POS lines hydrate
-                        // from localStorage unvalidated and the checkout sale is the only
-                        // server gate — an off-grid weight (3+ decimals) stored by an older
-                        // version or crafted storage would otherwise survive every local
-                        // edit untouched and only fail at checkout. Normalize each line onto
-                        // the canonical grid (CartItem.QuantityGridFor) at load; weight lines
-                        // snap their Weight (the sale quantity driver — Quantity is a 1-line
-                        // placeholder), unit lines snap their Quantity. A value that snaps
-                        // to zero (below half the grid unit, 0.005 kg) has no meaningful
-                        // on-grid representation and the line is dropped, mirroring the
-                        // storefront load filter's discard of non-positive quantities.
-                        // Server validation stays authoritative for anything still
-                        // rejected (e.g. stock).
+                        // Crafted-line load filter (mirror of the storefront drop-on-load
+                        // filter in StorefrontCartState.InitializeAsync, task-mirror-
+                        // storefront-crafted-line-load-filter-in-poscartstate): POS lines
+                        // hydrate from localStorage unvalidated and the checkout sale is the
+                        // only server gate. Clearly-invalid lines are dropped SILENTLY — the
+                        // same product decision as the storefront (a line with no sellable
+                        // representation has no useful "marked invalid" state in the POS;
+                        // the operator simply re-adds the product). Dropped: negative price,
+                        // non-positive/negative weights (they would render as negative
+                        // quantities in Cart.razor and leak into IsAtCap/GetStockCap
+                        // comparisons), and quantities that are non-positive or have no
+                        // on-grid representation. Stock is deliberately NOT clamped at load:
+                        // this class has no product-catalog reference at load time and the
+                        // persisted Stock snapshot is itself untrusted localStorage — the
+                        // server sale validation stays authoritative for stock and every
+                        // other rejection.
                         foreach (var item in items)
                         {
+                            // Storefront parity: a negative unit price renders a negative
+                            // line total; drop the line instead of loading it.
+                            if (item.UnitPrice < 0)
+                                continue;
+
+                            // Grid pre-validation on restore (task-client-side-quantity-step-
+                            // pre-validation-in-cart, realigned to the 2-decimal weight grid by
+                            // task-align-weight-quantities-to-two-decimals): an off-grid weight
+                            // (3+ decimals) stored by an older version or crafted storage
+                            // would otherwise survive every local edit untouched and only
+                            // fail at checkout. Normalize each surviving line onto the
+                            // canonical grid (CartItem.QuantityGridFor) at load; weight lines
+                            // snap their Weight (the sale quantity driver — Quantity is a
+                            // 1-line placeholder), unit lines snap their Quantity. On-grid
+                            // values — including 2-decimal weights, valid under the canonical
+                            // rule — are kept exactly as stored.
                             if (item.UnitType == CartItem.UnitTypeWeight)
                             {
-                                if (item.Weight is > 0)
-                                {
-                                    var snappedWeight = CartItem.SnapToGrid(item.Weight.Value, item.UnitType);
-                                    if (snappedWeight <= 0)
-                                        continue;
-                                    item.Weight = snappedWeight;
-                                }
+                                // A weight line without a strictly positive weight (negative,
+                                // zero or null — none of which AddItem/UpdateQuantity ever
+                                // persist) has nothing sellable: dropped, mirroring the
+                                // storefront load filter's discard of non-positive quantities.
+                                if (item.Weight is not > 0)
+                                    continue;
+
+                                var snappedWeight = CartItem.SnapToGrid(item.Weight.Value, item.UnitType);
+                                if (snappedWeight <= 0)
+                                    continue;
+                                item.Weight = snappedWeight;
                             }
                             else
                             {
