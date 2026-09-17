@@ -3,6 +3,7 @@ using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ArggonStores.Web.Tests.Common;
 using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
@@ -26,7 +27,7 @@ public class StorefrontCartUndoTest : BunitContext
     public StorefrontCartUndoTest()
     {
         // Storefront (task-issue-56) resolves the search-debounce clock from DI.
-        Services.AddSingleton(TimeProvider.System);
+        Services.AddTimeProvider(); // issue #25: shared TimeProvider registration helper
 
         JSInterop.Mode = JSRuntimeMode.Loose;
 

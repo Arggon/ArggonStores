@@ -5,6 +5,7 @@ using ArggonStores.Shared.Products;
 using System.Reflection;
 using System.Text.Json;
 using ArggonStores.Web.Tests;
+using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
@@ -13,97 +14,23 @@ namespace ArggonStores.Web.Tests.Services;
 public class CartStateTest
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
-    private readonly Mock<IJSObjectReference> _module;
-    // Issue #295: getItem and setItem are backed by ONE in-memory store, so a value
-    // written via setItem is always visible to a later getItem — the mock can never
-    // diverge from real localStorage semantics. Strict mode fails fast on any
-    // un-interoped call instead of silently returning default mock values.
-    private readonly Dictionary<string, string?> _storage = new();
+    // Issue #25: the fake module (store + write log + completion signals + optional
+    // gate) was extracted from this class into the reusable FakeLocalStorageModule.
+    private readonly FakeLocalStorageModule _localStorage = new();
     private readonly FakeTimeProvider _fakeTime = new();
     private readonly PosCartState _cartState;
-
-    // Concurrency seam (OpenSpec 227, task 2.1): when armed via ArmSetItemGate(), the
-    // FIRST setItem write does not complete until the test releases the TCS — the same
-    // pattern as PosQuickAddServiceTest.AddByIndexAsync_ConcurrentTriggers_ShareSingleFetch.
-    // TaskCreationOptions.RunContinuationsAsynchronously (see QueryCacheServiceRefreshTest)
-    // keeps releasing the gate from inlining the parked mutation's continuation on the
-    // releasing thread, so every interleaving below is deterministic — no Task.Delay.
-    private TaskCompletionSource? _setItemGate;
-    private bool _setItemGateConsumed;
-
-    // Every setItem invocation in call order: args = [key, serializedPayload].
-    private readonly List<object?[]?> _setItemWrites = new();
-
-    // One completion signal per setItem invocation, appended when the write is invoked
-    // and completed when the (possibly gated) write finishes. After advancing the fake
-    // clock, tests await the newest signal so post-Advance assertions observe the write
-    // AFTER the timer-callback-initiated flush has fully completed — without relying on
-    // the mocked JS runtime completing synchronously.
-    private readonly List<Task> _setItemWriteSignals = new();
 
     public CartStateTest()
     {
         LocalStorageTestReset.Reset();
 
-        _module = new Mock<IJSObjectReference>(MockBehavior.Strict);
-        _module
-            .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
-            .Returns((string methodName, object?[]? args) =>
-            {
-                var key = args is [{ } k, ..] ? k.ToString() : null;
-                return ValueTask.FromResult(_storage.TryGetValue(key ?? string.Empty, out var value) ? value : null);
-            });
-        _module
-            .Setup(m => m.InvokeAsync<IJSVoidResult>("setItem", It.IsAny<object?[]?>()))
-            .Returns((string methodName, object?[]? args) => HandleSetItem(args));
-
         _jsRuntime = new Mock<IJSInProcessRuntime>(MockBehavior.Strict);
         _jsRuntime
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
-            .ReturnsAsync(_module.Object);
+            .ReturnsAsync(_localStorage.Object);
 
         _cartState = new PosCartState(_jsRuntime.Object, Mock.Of<ILogger<PosCartState>>(), _fakeTime);
     }
-
-    // Arms the storage seam for the current test: the next setItem call freezes until
-    // SetResult() is called on the gate. Only the FIRST write is gated, so a caller that
-    // reaches storage while the gate is still closed is proof it bypassed the mutation
-    // gate — that is what makes the concurrency tests fail without serialization.
-    private void ArmSetItemGate()
-    {
-        _setItemGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _setItemGateConsumed = false;
-    }
-
-    private ValueTask<IJSVoidResult> HandleSetItem(object?[]? args)
-    {
-        _setItemWrites.Add(args);
-        // Back the store FIRST: even a gated (in-flight) write must become readable by
-        // getItem once it completes, mirroring real localStorage write-then-read semantics.
-        if (args is [{ } key, { } payload, ..])
-            _storage[key.ToString() ?? string.Empty] = payload.ToString();
-        var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _setItemWriteSignals.Add(signal.Task);
-
-        if (_setItemGate is { Task.IsCompleted: false } && !_setItemGateConsumed)
-        {
-            _setItemGateConsumed = true;
-            var gate = _setItemGate;
-            return new ValueTask<IJSVoidResult>(
-                gate.Task.ContinueWith<IJSVoidResult>(
-                    _ =>
-                    {
-                        signal.SetResult();
-                        return Mock.Of<IJSVoidResult>();
-                    },
-                    TaskScheduler.Default));
-        }
-
-        signal.SetResult();
-        return new ValueTask<IJSVoidResult>();
-    }
-
-    private static string PayloadOf(object?[]? setItemArgs) => setItemArgs![1]!.ToString()!;
 
     private static ProductDto MakeProduct(Guid? id = null, string unitType = "Unit", decimal price = 10m, decimal taxRate = 0.21m, decimal stock = 100m)
     {
@@ -128,7 +55,7 @@ public class CartStateTest
             new() { ProductId = Guid.NewGuid(), ProductName = "Item1", UnitPrice = 10m, Quantity = 2, LineTotal = 20m }
         };
         var json = JsonSerializer.Serialize(items);
-        _module
+        _localStorage.Mock
             .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
             .ReturnsAsync(json);
 
@@ -150,7 +77,7 @@ public class CartStateTest
     [Fact]
     public async Task InitializeAsync_EmptyStorage_ReturnsEmptyList()
     {
-        _module
+        _localStorage.Mock
             .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
             .ReturnsAsync((string?)null);
 
@@ -162,7 +89,7 @@ public class CartStateTest
     [Fact]
     public async Task InitializeAsync_InvalidJson_HandlesGracefully()
     {
-        _module
+        _localStorage.Mock
             .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
             .ReturnsAsync("not valid json");
 
@@ -744,7 +671,7 @@ public class CartStateTest
     {
         var product = MakeProduct();
 
-        ArmSetItemGate();
+        _localStorage.ArmSetItemGate();
         var first = _cartState.AddItem(product);
         var second = _cartState.AddItem(product);
         await Task.WhenAll(first, second);
@@ -756,16 +683,16 @@ public class CartStateTest
         Assert.Equal(20m, _cartState.GetSubTotal());
 
         // No write happened yet (debounced), and the flush parks on the gated write.
-        Assert.Empty(_setItemWrites);
+        Assert.Empty(_localStorage.SetItemWrites);
         var flush = _cartState.FlushPendingPersistAsync();
         Assert.False(flush.IsCompleted);
 
-        _setItemGate!.SetResult();
+        _localStorage.CompleteSetItemGate();
         await flush;
 
         // The two rapid mutations coalesced into a single write of the final state.
-        Assert.Single(_setItemWrites);
-        var lastWrite = JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]));
+        Assert.Single(_localStorage.SetItemWrites);
+        var lastWrite = JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload);
         Assert.Single(lastWrite!);
         Assert.Equal(product.Id, lastWrite![0].ProductId);
         Assert.Equal(2, lastWrite[0].Quantity);
@@ -800,10 +727,10 @@ public class CartStateTest
         // assertions after the timer-triggered flush has fully completed.
         // The debounce is driven via _fakeTime, so the write signal list is guaranteed
         // non-empty here — but state that invariant explicitly before indexing it.
-        Assert.NotEmpty(_setItemWriteSignals);
-        await _setItemWriteSignals[^1];
-        Assert.Single(_setItemWrites);
-        Assert.Equal(3, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
+        Assert.NotEmpty(_localStorage.SetItemWriteSignals);
+        await _localStorage.SetItemWriteSignals[^1];
+        Assert.Single(_localStorage.SetItemWrites);
+        Assert.Equal(3, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
     // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
@@ -825,8 +752,8 @@ public class CartStateTest
         Assert.Equal(2, _cartState.Items[0].Quantity);
 
         await _cartState.FlushPendingPersistAsync();
-        Assert.Single(_setItemWrites);
-        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
+        Assert.Single(_localStorage.SetItemWrites);
+        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
     // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
@@ -848,8 +775,8 @@ public class CartStateTest
         Assert.Equal(4.00m, _cartState.GetSubTotal());
 
         await _cartState.FlushPendingPersistAsync();
-        Assert.Single(_setItemWrites);
-        Assert.Equal(0.8m, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Weight);
+        Assert.Single(_localStorage.SetItemWrites);
+        Assert.Equal(0.8m, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Weight);
     }
 
     // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
@@ -870,8 +797,8 @@ public class CartStateTest
         Assert.Equal(0.7m, _cartState.Items[0].Weight);
 
         await _cartState.FlushPendingPersistAsync();
-        Assert.Single(_setItemWrites);
-        Assert.Equal(0.7m, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Weight);
+        Assert.Single(_localStorage.SetItemWrites);
+        Assert.Equal(0.7m, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Weight);
     }
 
     // Design D2/D3 (issue #248), debounce boundary: the debounced write must not fire
@@ -885,21 +812,21 @@ public class CartStateTest
 
         await _cartState.AddItem(product);
         await _cartState.AddItem(product);
-        Assert.Empty(_setItemWrites); // scheduled, but the window has not elapsed
+        Assert.Empty(_localStorage.SetItemWrites); // scheduled, but the window has not elapsed
 
         _fakeTime.Advance(TimeSpan.FromMilliseconds(CartStateBase<CartItem>.DebounceDelayMilliseconds - 1));
-        Assert.Empty(_setItemWrites); // 1 ms short of the boundary: still no write
+        Assert.Empty(_localStorage.SetItemWrites); // 1 ms short of the boundary: still no write
 
         _fakeTime.Advance(TimeSpan.FromMilliseconds(1));
         // Await the write signal so the assertions happen after the timer-callback
         // flush has fully completed — deterministically, not via sync-JS coincidence.
         // The debounce is driven via _fakeTime, so the write signal list is guaranteed
         // non-empty here — but state that invariant explicitly before indexing it.
-        Assert.NotEmpty(_setItemWriteSignals);
-        await _setItemWriteSignals[^1];
+        Assert.NotEmpty(_localStorage.SetItemWriteSignals);
+        await _localStorage.SetItemWriteSignals[^1];
 
-        Assert.Single(_setItemWrites); // exactly one write of the merged final state
-        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
+        Assert.Single(_localStorage.SetItemWrites); // exactly one write of the merged final state
+        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
     // Design D3 (OpenSpec 231), flush-on-dispose: a debounced save still pending when the
@@ -913,12 +840,12 @@ public class CartStateTest
 
         await cart.AddItem(product);
         await cart.AddItem(product);
-        Assert.Empty(_setItemWrites); // debounced: nothing written yet
+        Assert.Empty(_localStorage.SetItemWrites); // debounced: nothing written yet
 
         await ((IAsyncDisposable)cart).DisposeAsync();
 
-        Assert.Single(_setItemWrites); // coalesced into the single dispose flush
-        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
+        Assert.Single(_localStorage.SetItemWrites); // coalesced into the single dispose flush
+        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
     // Design D3 + issue #260: the debounced write itself still logs-and-continues, but an
@@ -932,13 +859,13 @@ public class CartStateTest
         var cart = new PosCartState(_jsRuntime.Object, logger.Object, _fakeTime);
 
         var failuresLeft = 1;
-        _module
+        _localStorage.Mock
             .Setup(m => m.InvokeAsync<IJSVoidResult>("setItem", It.IsAny<object?[]?>()))
             .Returns((string methodName, object?[]? args) =>
             {
                 if (Interlocked.Exchange(ref failuresLeft, 0) == 1)
                     return ValueTask.FromException<IJSVoidResult>(new JSException("storage full"));
-                return HandleSetItem(args);
+                return _localStorage.HandleSetItem(args);
             });
 
         await cart.AddItem(product);
@@ -960,7 +887,7 @@ public class CartStateTest
         await cart.AddItem(product);
         await ((IAsyncDisposable)cart).DisposeAsync();
 
-        Assert.Single(_setItemWrites);
-        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
+        Assert.Single(_localStorage.SetItemWrites);
+        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 }

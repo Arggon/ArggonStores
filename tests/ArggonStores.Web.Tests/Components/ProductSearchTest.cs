@@ -1,5 +1,6 @@
 using Microsoft.Extensions.DependencyInjection;
 using ArggonStores.Shared.Products;
+using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Components;
 
@@ -15,7 +16,7 @@ public class ProductSearchTest : BunitContext
 
         _categoryService
             .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<List<CategoryListDto>>(new List<CategoryListDto>(), false, false, null, false));
+            .ReturnsAsync(QueryResultFixtures.Success<List<CategoryListDto>>(new List<CategoryListDto>()));
 
         Services.AddSingleton(_productService.Object);
         Services.AddSingleton(_categoryService.Object);
