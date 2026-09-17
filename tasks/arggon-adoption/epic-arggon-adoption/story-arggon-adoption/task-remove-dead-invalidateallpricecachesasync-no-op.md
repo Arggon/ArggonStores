@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #206 (task-cache-write-paths). InvalidateAllPriceCachesAsync es un no-op muerto que permanece en IStoreProductPriceResolver/StoreProductPriceResolver. Eliminar de interface e implementacion + barrer callers (si existen).
