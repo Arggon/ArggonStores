@@ -4,6 +4,7 @@ status: in_progress
 id: task-absorb-am-0-3-0
 title: "absorb ArggonManager 0.3.0 (upgrade skill, priority v4 docs, SKILL refresh)"
 assignee: Arggon
+branch: feat/absorb-am-0-3-0
 parent: story-arggon-adoption
 labels: []
 created: "2026-09-17"
