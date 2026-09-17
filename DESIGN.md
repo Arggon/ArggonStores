@@ -248,6 +248,7 @@ All interactive elements must be at least **48 x 48px** to accommodate the fast-
 - **Secondary/Warning:** `secondary` background. Reserved for "Cancel", "Clear Transaction."
 - **Tactile Keypad:** `surface-container-high` background, `title-lg` type. 2px inset shadow on `:active` to mimic a physical press.
 - **Spring transitions:** Use `.btn-spring` — `0.2s` enter curve, `0.1s` press curve on `:active`.
+- **Pointer affordance (global):** every enabled `<button>` shows the hand cursor via a single base-layer override (`button:not(:disabled) { cursor: pointer }` in `Styles/app.css`) — do not sprinkle `cursor-pointer` per component. Declared in `@layer base`, so explicit utilities still win: `disabled:cursor-not-allowed` keeps the not-allowed cursor on disabled buttons, and conditional `cursor-not-allowed` (pseudo-disabled states) overrides too.
 
 ### Input Fields
 

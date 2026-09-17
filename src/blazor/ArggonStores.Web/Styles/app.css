@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+/* Pointer affordance on enabled buttons — global (task-add-cursor-pointer-affordance-to-remaining-raw-buttons).
+   Tailwind v4 preflight leaves <button> at the default (arrow) cursor; instead of sprinkling
+   `cursor-pointer` across every raw button (27+ components and the layouts), one base-layer
+   rule covers all current and future buttons. Declared in @layer base so utilities win the
+   cascade: explicit `cursor-pointer`, conditional `cursor-not-allowed`, and the
+   `disabled:cursor-not-allowed` variant all override this rule. Disabled buttons never match
+   `:not(:disabled)`, so they keep `cursor: not-allowed` where declared (or the default). */
+@layer base {
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+}
+
 /* Self-hosted fonts (woff2 in wwwroot/fonts/); replaced Google Fonts CDN links removed from index.html */
 @font-face {
   font-family: 'Material Symbols Outlined';
