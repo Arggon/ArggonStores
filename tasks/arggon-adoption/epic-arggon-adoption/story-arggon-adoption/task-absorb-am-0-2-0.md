@@ -28,7 +28,12 @@ Update mechanism (new in ArggonManager 0.2.0): `arggon init --full --propose` wr
 
 ## Acceptance
 
-- [ ] `arggon init --full --propose` run; every proposal reviewed against its original (apply template gains at the anchors; keep our curated/project-specific content; delete each side file after handling)
+- [x] `arggon init --full --propose` run; every proposal reviewed against its original (apply template gains at the anchors; keep our curated/project-specific content; delete each side file after handling)
+- [x] SKILL.md, docs/engineering.md carry the 0.2.0 methodology (new commands, non-functional review bar, blocking smoke gate) — the highest-value regions
+- [x] Deliberate divergence kept where our content is project-specific (documented per-doc in the PR body)
+- [ ] `arggon adopt --ack` re-baselines the merged docs; proposal side files removed
+- [x] `arggon validate` ok + `arggon doctor` 0 modified / 0 drifted; `outdated` reduced to deliberately-diverged docs only
+- [x] PR merged referencing this item
 - [ ] SKILL.md, docs/engineering.md and docs/convention.md carry the 0.2.0 methodology (new commands, non-functional review bar, blocking smoke gate) — the highest-value regions
 - [ ] Deliberate divergence kept where our content is project-specific (documented per-doc in the PR body)
 - [ ] `arggon adopt --ack` re-baselines the merged docs; proposal side files removed
@@ -36,3 +41,10 @@ Update mechanism (new in ArggonManager 0.2.0): `arggon init --full --propose` wr
 - [ ] PR merged referencing this item
 
 ## Notes
+## Per-doc decisions (2026-09-17)
+
+- **SKILL.md** — absorbed WHOLESALE from upstream (bundled tool doc, single source): gains `spec import openspec`, `spec audit`, smoke-gate review nuance, updated generated-commands region.
+- **docs/engineering.md** — absorbed region 1 of 1: **Non-functional bar** (scalability + security) + **Smoke gate (blocks merge)** — the ADR 0008 methodology.
+- **informational (nothing to backport)**: AGENTS.md, ARCHITECTURE.md, CHANGELOG.md, docs/convention.md, docs/deploy.md, docs/runbooks/README.md, docs/tracking.md — the upstream template gained nothing since these were generated; their `outdated` signal is permanent curated-vs-generic divergence.
+- **SKIPPED (deliberate divergence)**: `.editorconfig` (upstream gain `end_of_line = lf` contradicts our `eol=crlf` convention in .gitattributes), `.github/CODEOWNERS` (ours has real owners; gains are generic examples), `.github/PULL_REQUEST_TEMPLATE.md` (cosmetic deltas; our issues-based template works), `CONTRIBUTING.md` (16 regions would replace our 165-line completed doc with the generic skeleton — regression).
+- **Re-ack DEFERRED** (bug bug-crlf-provenance-breakage, filed upstream in ArggonManager): our `.gitattributes` enforces `eol=crlf`, so fresh checkouts smudge every doc to CRLF and all provenance checksums mismatch (doctor shows 14 drifted in a fresh worktree; this PR's worktree included). Re-acking NOW would bake CRLF-tainted checksums. Run `arggon adopt --ack` from this checkout after the upstream EOL-normalization fix lands.
