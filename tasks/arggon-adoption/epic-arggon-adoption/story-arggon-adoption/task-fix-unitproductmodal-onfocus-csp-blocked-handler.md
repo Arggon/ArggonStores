@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-fix-unitproductmodal-onfocus-csp-blocked-handler
 title: Fix UnitProductModal onfocus CSP-blocked handler
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [blazor]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T07:47:03.119Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-fix-unitproductmodal-onfocus-csp-blocked-handler
 ---
 <!--
