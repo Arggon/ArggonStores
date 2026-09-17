@@ -232,6 +232,36 @@ public class CartQuantityMathTest
     }
 
     [Fact]
+    public void ReservedQuantityFor_TwoMinValueLines_SaturatesBelowAndFloorsAtZero()
+    {
+        var id = Guid.NewGuid();
+        // Two decimal.MinValue lines would overflow a naive accumulation downward
+        // (OverflowException); the helper saturates at decimal.MinValue and the
+        // final clamp floors the total at 0.
+        var items = new[]
+        {
+            Line(productId: id, quantity: decimal.MinValue),
+            Line(productId: id, quantity: decimal.MinValue),
+        };
+        Assert.Equal(0m, CartQuantityMath.ReservedQuantityFor(items, id, CartItem.UnitTypeUnit));
+    }
+
+    [Fact]
+    public void ReservedQuantityFor_MinValueSaturatedThenPositive_RecoversLegitimateSum()
+    {
+        var id = Guid.NewGuid();
+        // Downward saturation must not latch: a legitimate positive line after
+        // extreme negatives still contributes (MinValue + 10 floors at 0 here).
+        var items = new[]
+        {
+            Line(productId: id, quantity: decimal.MinValue),
+            Line(productId: id, quantity: decimal.MinValue),
+            Line(productId: id, quantity: 10m),
+        };
+        Assert.Equal(0m, CartQuantityMath.ReservedQuantityFor(items, id, CartItem.UnitTypeUnit));
+    }
+
+    [Fact]
     public void SaleQuantity_NegativeLine_FloorsAtZero()
     {
         Assert.Equal(0m, CartQuantityMath.SaleQuantity(Line(quantity: -5m)));

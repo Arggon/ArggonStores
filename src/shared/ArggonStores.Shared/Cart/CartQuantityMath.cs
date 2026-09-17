@@ -50,10 +50,11 @@ public static class CartQuantityMath
 
     /// <summary>
     /// Shared filter + sum core; the single clamp point (bug-issue-48). The sum is
-    /// accumulated with saturation at <see cref="decimal.MaxValue"/> (many crafted
-    /// <c>decimal.MaxValue</c> lines would otherwise throw OverflowException in
-    /// <see cref="Enumerable.Sum"/>), then floored at 0 so negative per-line amounts
-    /// from crafted localStorage data can never produce a negative reserved amount.
+    /// accumulated with saturation at <see cref="decimal.MaxValue"/> and
+    /// <see cref="decimal.MinValue"/> (many crafted extreme-value lines would
+    /// otherwise throw OverflowException in either direction), then floored at 0 so
+    /// negative per-line amounts from crafted localStorage data can never produce a
+    /// negative reserved amount.
     /// </summary>
     private static decimal SumFor(
         IEnumerable<CartItem> items, Guid productId, string unitType, Func<CartItem, decimal> amount)
@@ -70,6 +71,12 @@ public static class CartQuantityMath
             if (line > 0m && sum > decimal.MaxValue - line)
             {
                 return decimal.MaxValue; // saturate; further positive lines cannot raise it
+            }
+
+            if (line < 0m && sum < decimal.MinValue - line)
+            {
+                sum = decimal.MinValue; // saturate downward; the final clamp floors at 0
+                continue;
             }
 
             sum += line;

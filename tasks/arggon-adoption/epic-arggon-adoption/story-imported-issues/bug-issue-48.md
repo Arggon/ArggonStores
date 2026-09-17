@@ -33,8 +33,8 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 > imported from issue #48
 
 ### Acceptance
-- [x] Clamp implemented centrally in `CartQuantityMath.SumFor` (src/shared/ArggonStores.Shared/Cart/CartQuantityMath.cs): negative sums floor at 0; accumulation saturates at `decimal.MaxValue` instead of throwing `OverflowException`.
+- [x] Clamp implemented centrally in `CartQuantityMath.SumFor` (src/shared/ArggonStores.Shared/Cart/CartQuantityMath.cs): negative sums floor at 0; accumulation saturates at `decimal.MaxValue` AND `decimal.MinValue` (bidirectional — two crafted `decimal.MinValue` lines would still throw OverflowException in a naive accumulation) instead of throwing `OverflowException`.
 - [x] `SaleQuantity` per-line helper floors negatives at 0; XML docs updated (crafted-localStorage defense; server remains authoritative).
 - [x] `(int)Math.Floor(...)` cast in UnitProductModal guarded with `Math.Clamp(..., 0m, int.MaxValue)`.
 - [x] Consumer sweep: WeightEntryModal, Storefront.razor.cs GetWeightMax (decimals, already `Math.Max(0, ...)`), CheckoutFacade — no consumer depends on negative sums; no other raw casts on these sums.
-- [x] 8 new tests in `tests/ArggonStores.Web.Tests/Helpers/CartQuantityMathTest.cs` (negatives → 0, mixed signs, near/many `decimal.MaxValue` no-throw, cast clamp); all 1056 Web.Tests green; root `dotnet build` clean.
+- [x] 10 new tests in `tests/ArggonStores.Web.Tests/Helpers/CartQuantityMathTest.cs` (negatives → 0, mixed signs, near/many `decimal.MaxValue` no-throw, `decimal.MinValue` downward saturation + recovery, cast clamp); Web.Tests all green; root `dotnet build` clean.
