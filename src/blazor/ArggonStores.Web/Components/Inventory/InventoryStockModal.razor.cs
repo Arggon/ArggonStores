@@ -2,6 +2,8 @@ using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
+using ArggonStores.Web.Helpers;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Inventory;
@@ -13,6 +15,7 @@ public partial class InventoryStockModal : ComponentBase
     [Inject] private IStoreInventoryClientService StoreService { get; set; } = default!;
     [Inject] private IAuthState AuthState { get; set; } = default!;
     [Inject] private ILogger<InventoryStockModal> Logger { get; set; } = default!;
+    [Inject] private IJSRuntime JsRuntime { get; set; } = default!;
 
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public ProductDto? Product { get; set; }
@@ -38,7 +41,7 @@ public partial class InventoryStockModal : ComponentBase
         if (shouldFocusStockInput)
         {
             shouldFocusStockInput = false;
-            await stockModalInputRef.FocusAsync();
+            await JsRuntime.FocusAndSelectAsync(stockModalInputRef);
         }
     }
 

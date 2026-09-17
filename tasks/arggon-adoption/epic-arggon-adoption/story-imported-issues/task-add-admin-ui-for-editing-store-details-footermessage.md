@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-add-admin-ui-for-editing-store-details-footermessage
 title: Add admin UI for editing store details (FooterMessage)
+assignee: Arggon
+branch: feat/task-add-admin-ui-for-editing-store-details-footermessage
 parent: story-imported-issues
 labels: [blazor, ux]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T02:53:34.800Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-add-admin-ui-for-editing-store-details-footermessage
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-add-admin-ui-for-editing-store-details-footermessage.md
@@ -23,7 +27,13 @@ updated: "2026-09-17"
 
 ## Acceptance
 
-- [ ] 
+- [x] Admin edit form for the Store entity at `/inventory/store-details` (Pages/StoreDetails.razor + .razor.cs), ManagerLayout, following StoreSettings conventions.
+- [x] Sidebar nav entry "Mi tienda" in ManagerLayout pointing to the new page.
+- [x] Fields per API contract (UpdateStoreDto): Name, Address, Subdomain, FooterMessage; pre-filled from StoreDto via StoreCrudService.GetStoreAsync(AuthState.StoreId).
+- [x] Visible labels (label + for/id) on all fields; footer textarea has 500-char hint with live counter `n/500`.
+- [x] Client validation: required name/address/subdomain, footer ≤500 chars; errors rendered on field + toast.
+- [x] Submit → StoreCrudService.UpdateStoreAsync; success toast + form refreshed from updated StoreDto; 400 problem-details mapped to footer/subdomain field errors, fallback banner.
+- [x] bUnit tests (tests/ArggonStores.Web.Tests/Pages/StoreDetailsPageTest.cs, 6 tests): pre-fill + visible labels, PUT payload, server error on field, client validation blocks submit, success refresh, load failure state. Full Web suite green: 1004/1004.
 
 ## Notes
 

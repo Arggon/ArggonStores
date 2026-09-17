@@ -46,6 +46,17 @@ public class InventoryStockModalTest : BunitContext
     }
 
     [Fact]
+    public void Input_DoesNotRenderLiteralOnfocusAttribute()
+    {
+        var product = MakeProduct();
+        var cut = Render<InventoryStockModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, product));
+
+        Assert.DoesNotContain("onfocus=", cut.Markup);
+    }
+
+    [Fact]
     public void DisplaysCurrentStockValue()
     {
         var product = MakeProduct(stock: 25m);

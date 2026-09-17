@@ -1,9 +1,13 @@
+using ArggonStores.Web.Helpers;
 using Microsoft.AspNetCore.Components;
+using Microsoft.JSInterop;
 
 namespace ArggonStores.Web.Components.Inventory;
 
 public partial class InventoryDescriptionModal : ComponentBase
 {
+    [Inject] private IJSRuntime JsRuntime { get; set; } = default!;
+
     [Parameter] public bool IsOpen { get; set; }
     [Parameter] public string? Description { get; set; }
     [Parameter] public EventCallback OnClose { get; set; }
@@ -27,7 +31,7 @@ public partial class InventoryDescriptionModal : ComponentBase
         if (shouldFocusDescInput)
         {
             shouldFocusDescInput = false;
-            await descModalInputRef.FocusAsync();
+            await JsRuntime.FocusAndSelectAsync(descModalInputRef);
         }
     }
 

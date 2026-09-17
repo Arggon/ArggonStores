@@ -5,7 +5,7 @@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20">
         <div class="glass-modal rounded-3xl p-6 w-full max-w-md max-h-[80vh] flex flex-col">
             <h2 class="text-xl font-bold text-on-surface mb-4">Descripción</h2>
-            <textarea @bind="DescriptionDraft" rows="8" @ref="descModalInputRef" onfocus="this.select()" class="w-full flex-1 rounded-xl bg-surface-container-low px-4 py-3 text-base min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2 resize-none mb-4"></textarea>
+            <textarea @bind="DescriptionDraft" rows="8" @ref="descModalInputRef" class="w-full flex-1 rounded-xl bg-surface-container-low px-4 py-3 text-base min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2 resize-none mb-4"></textarea>
             <div class="flex justify-end gap-3">
                 <button type="button" @onclick="HandleClose" class="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container transition-colors">Cancelar</button>
                 <button type="button" @onclick="HandleSave" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Guardar</button>

@@ -38,25 +38,7 @@ public class PublicController : ControllerBase
         if (store is null)
             return NotFound();
 
-        var publicStore = new PublicStoreDto
-        {
-            Id = store.Id,
-            Name = store.Name,
-            Address = store.Address,
-            Phone = store.Phone,
-            Email = store.Email,
-            Hours = store.Hours,
-            FooterMessage = store.FooterMessage,
-            LogoUrl = store.LogoUrl,
-            Latitude = store.Latitude,
-            Longitude = store.Longitude,
-            Subdomain = store.Subdomain,
-            // Trim here as well (task-issue-75): the validator requires non-empty
-            // after trim, so normalization at the payload boundary keeps the public
-            // values clean regardless of surrounding whitespace in configuration.
-            CurrencySymbol = _posSettings.CurrencySymbol.Trim(),
-            CurrencyCode = _posSettings.CurrencyCode.Trim()
-        };
+        var publicStore = PublicStoreMapper.ToPublicStoreDto(store, _posSettings);
 
         return Ok(publicStore);
     }
