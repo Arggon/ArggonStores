@@ -22,6 +22,9 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
 
     private const string VersionKeyPrefix = "cache:price:version:";
 
+    private const int MaxWriteAttempts = 3; // initial attempt + 2 retries
+    private static readonly TimeSpan WriteRetryBaseDelay = TimeSpan.FromMilliseconds(50);
+
     private static readonly DistributedCacheEntryOptions VersionCacheOptions = new()
     {
         AbsoluteExpirationRelativeToNow = TimeSpan.FromHours(1)
@@ -49,6 +52,79 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         {
             _logger.LogWarning(ex, "Distributed cache read failed for key {CacheKey}; degrading to database", key);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Best-effort cache write (task-cache-write-paths-unguarded-stale-up-to-ttl-on-failure):
+    /// consistent with the fail-open read pattern (specs/catalog-caching-028), a cache
+    /// outage must not fail a request whose database work already succeeded. Retries a
+    /// bounded number of times, then logs an alert-worthy Error — for read-through fills
+    /// subsequent reads keep hitting the database; for version bumps clients may serve
+    /// stale prices until the entry expires (see <paramref name="ttlDescription"/>) or
+    /// the next successful write refreshes it.
+    /// </summary>
+    private async Task TrySetAsync(string key, string value, DistributedCacheEntryOptions options, string ttlDescription, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await _cache.SetStringAsync(key, value, options, cancellationToken);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (attempt >= MaxWriteAttempts)
+                {
+                    _logger.LogError(ex,
+                        "Distributed cache write failed for key {CacheKey} after {Attempts} attempts; the database result remains authoritative and the entry stays unwritten until the next successful write ({Ttl})",
+                        key, attempt, ttlDescription);
+                    return;
+                }
+
+                await Task.Delay(WriteRetryBaseDelay * attempt, CancellationToken.None);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Best-effort cache invalidation (task-cache-write-paths-unguarded-stale-up-to-ttl-on-failure):
+    /// callers invalidate only after their price mutation has committed, so throwing here
+    /// would fail an already-committed operation without un-staling the cache either way.
+    /// Retries a bounded number of times, then logs an alert-worthy Error: clients may
+    /// serve stale prices until the entry expires (see <paramref name="ttlDescription"/>)
+    /// or the next successful invalidation.
+    /// </summary>
+    private async Task TryRemoveAsync(string key, string ttlDescription, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await _cache.RemoveAsync(key, cancellationToken);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (attempt >= MaxWriteAttempts)
+                {
+                    _logger.LogError(ex,
+                        "Distributed cache invalidation failed for key {CacheKey} after {Attempts} attempts; the committed mutation remains but clients may serve stale data until the entry expires ({Ttl}) or the next successful invalidation",
+                        key, attempt, ttlDescription);
+                    return;
+                }
+
+                await Task.Delay(WriteRetryBaseDelay * attempt, CancellationToken.None);
+            }
         }
     }
 
@@ -97,7 +173,7 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
             price = storePrice ?? 0m;
         }
 
-        await _cache.SetStringAsync(cacheKey, price.ToString(), CacheOptions, cancellationToken);
+        await TrySetAsync(cacheKey, price.ToString(), CacheOptions, "entry TTL 30 seconds", cancellationToken);
         return price;
     }
 
@@ -165,7 +241,7 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         }
 
         var serialized = JsonSerializer.Serialize(result);
-        await _cache.SetStringAsync(cacheKey, serialized, CacheOptions, cancellationToken);
+        await TrySetAsync(cacheKey, serialized, CacheOptions, "entry TTL 30 seconds", cancellationToken);
         return result;
     }
 
@@ -174,8 +250,12 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         // Bump the version first so readers that read the old version miss the
         // stale batch entry and recompute; stale batch entries keyed by the old
         // version can still be served for the residual <=30s cache window.
-        await _cache.SetStringAsync(VersionKeyPrefix + (storeId?.ToString() ?? "default"), Guid.NewGuid().ToString(), VersionCacheOptions, cancellationToken);
-        await _cache.RemoveAsync($"cache:price:{productId}:{storeId?.ToString() ?? "default"}", cancellationToken);
+        // Both steps are best-effort (task-cache-write-paths-unguarded-stale-up-to-ttl-on-failure):
+        // the caller's price mutation has already committed, so a cache outage
+        // must not fail the operation — a failed step degrades with an Error log
+        // and clients may serve stale prices until the affected entry expires.
+        await TrySetAsync(VersionKeyPrefix + (storeId?.ToString() ?? "default"), Guid.NewGuid().ToString(), VersionCacheOptions, "1 hour TTL", cancellationToken);
+        await TryRemoveAsync($"cache:price:{productId}:{storeId?.ToString() ?? "default"}", "30 seconds TTL", cancellationToken);
     }
 
     public async Task InvalidateAllPriceCachesAsync()

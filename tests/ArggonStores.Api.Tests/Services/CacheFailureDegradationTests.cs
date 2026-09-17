@@ -4,6 +4,7 @@ using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Tests.Common;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 
@@ -102,5 +103,50 @@ public class CacheFailureDegradationTests : IClassFixture<PostgreSqlDatabaseFixt
 
         Assert.Equal(9.99m, first);
         Assert.Equal(9.99m, second);
+    }
+
+    // --- Tolerant cache write degradation (task-cache-write-paths-unguarded-stale-up-to-ttl-on-failure) ---
+
+    [Fact]
+    public async Task GetPriceAsync_CacheWriteThrows_ReturnsDbPriceAndRetriesBounded()
+    {
+        var (productId, storeId) = await SeedProductPriceAsync(4.5m);
+        await using var context = _fixture.CreateContext();
+
+        var failingCache = new WriteFailingDistributedCache();
+        var logger = new CapturingLogger<StoreProductPriceResolver>();
+        var resolver = new StoreProductPriceResolver(context, failingCache, logger);
+
+        // The DB read succeeded; the failing cache fill must not fail the read.
+        var price = await resolver.GetPriceAsync(productId, storeId);
+
+        Assert.Equal(4.5m, price);
+        Assert.Equal(3, failingCache.SetAttempts); // initial attempt + 2 retries
+        var error = Assert.Single(logger.Entries, e => e.Level == LogLevel.Error);
+        Assert.Contains("30 seconds", error.Message);
+    }
+
+    [Fact]
+    public async Task InvalidatePriceCacheAsync_CacheWriteThrows_DoesNotThrowRetriesBoundedAndLogsError()
+    {
+        var (productId, storeId) = await SeedProductPriceAsync(3.25m);
+        await using var context = _fixture.CreateContext();
+
+        var failingCache = new WriteFailingDistributedCache();
+        var logger = new CapturingLogger<StoreProductPriceResolver>();
+        var resolver = new StoreProductPriceResolver(context, failingCache, logger);
+
+        // Callers invalidate only after their price mutation has committed; a
+        // cache outage must not fail the operation.
+        await resolver.InvalidatePriceCacheAsync(productId, storeId);
+
+        Assert.Equal(3, failingCache.SetAttempts); // version bump: initial attempt + 2 retries
+        Assert.Equal(3, failingCache.RemoveAttempts); // single-price key: initial attempt + 2 retries
+        Assert.Contains($"cache:price:version:{storeId}", failingCache.SetKeys);
+        Assert.Contains($"cache:price:{productId}:{storeId}", failingCache.RemoveKeys);
+        var errors = logger.Entries.Where(e => e.Level == LogLevel.Error).ToList();
+        Assert.Equal(2, errors.Count); // one for the version bump, one for the removal
+        Assert.Contains(errors, e => e.Message.Contains("1 hour TTL"));
+        Assert.Contains(errors, e => e.Message.Contains("30 seconds TTL"));
     }
 }

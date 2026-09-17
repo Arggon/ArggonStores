@@ -26,6 +26,9 @@ public class ProductRepository : Repository<Product>, IProductRepository
     private const string CatalogCacheKey = "cache:products:catalog";
     private const string AllCacheKey = "cache:products:all";
 
+    private const int MaxWriteAttempts = 3; // initial attempt + 2 retries
+    private static readonly TimeSpan WriteRetryBaseDelay = TimeSpan.FromMilliseconds(50);
+
     public ProductRepository(PosDbContext context, IDistributedCache cache, ILogger<ProductRepository>? logger = null) : base(context)
     {
         _cache = cache;
@@ -47,6 +50,78 @@ public class ProductRepository : Repository<Product>, IProductRepository
         {
             _logger.LogWarning(ex, "Distributed cache read failed for key {CacheKey}; degrading to database", key);
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Best-effort cache write (task-cache-write-paths-unguarded-stale-up-to-ttl-on-failure):
+    /// consistent with the fail-open read pattern (specs/catalog-caching-028), a cache
+    /// outage must not fail a request whose database work already succeeded. Retries a
+    /// bounded number of times, then logs an alert-worthy Error — the entry will not be
+    /// cached, so subsequent reads keep hitting the database until the next successful
+    /// write (entry TTL 60 seconds).
+    /// </summary>
+    private async Task TrySetAsync(string key, string value, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await _cache.SetStringAsync(key, value, CacheOptions, cancellationToken);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (attempt >= MaxWriteAttempts)
+                {
+                    _logger.LogError(ex,
+                        "Distributed cache write failed for key {CacheKey} after {Attempts} attempts; the database result remains authoritative but it will not be cached and subsequent reads will hit the database again (entry TTL 60 seconds)",
+                        key, attempt);
+                    return;
+                }
+
+                await Task.Delay(WriteRetryBaseDelay * attempt, CancellationToken.None);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Best-effort cache invalidation (task-cache-write-paths-unguarded-stale-up-to-ttl-on-failure):
+    /// callers invalidate only after their product mutation has committed, so throwing here
+    /// would fail an already-committed operation without un-staling the cache either way.
+    /// Retries a bounded number of times, then logs an alert-worthy Error: clients may serve
+    /// stale catalog data until the entries expire (60 seconds TTL) or the next successful
+    /// invalidation.
+    /// </summary>
+    private async Task TryRemoveAsync(string key, CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await _cache.RemoveAsync(key, cancellationToken);
+                return;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                if (attempt >= MaxWriteAttempts)
+                {
+                    _logger.LogError(ex,
+                        "Distributed cache invalidation failed for key {CacheKey} after {Attempts} attempts; the committed mutation remains but clients may serve stale data until the entry expires (60 seconds TTL) or the next successful invalidation",
+                        key, attempt);
+                    return;
+                }
+
+                await Task.Delay(WriteRetryBaseDelay * attempt, CancellationToken.None);
+            }
         }
     }
 
@@ -150,7 +225,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
 
         var result = await base.GetAllAsync(cancellationToken);
         var serialized = JsonSerializer.Serialize(result, JsonOptions);
-        await _cache.SetStringAsync(AllCacheKey, serialized, CacheOptions, cancellationToken);
+        await TrySetAsync(AllCacheKey, serialized, cancellationToken);
         return result;
     }
 
@@ -171,7 +246,7 @@ public class ProductRepository : Repository<Product>, IProductRepository
             .ToListAsync(cancellationToken);
 
         var serialized = JsonSerializer.Serialize(result, JsonOptions);
-        await _cache.SetStringAsync(CatalogCacheKey, serialized, CacheOptions, cancellationToken);
+        await TrySetAsync(CatalogCacheKey, serialized, cancellationToken);
         return result;
     }
 
@@ -199,8 +274,8 @@ public class ProductRepository : Repository<Product>, IProductRepository
 
     public async Task InvalidateProductCacheAsync(CancellationToken cancellationToken = default)
     {
-        await _cache.RemoveAsync(CatalogCacheKey, cancellationToken);
-        await _cache.RemoveAsync(AllCacheKey, cancellationToken);
+        await TryRemoveAsync(CatalogCacheKey, cancellationToken);
+        await TryRemoveAsync(AllCacheKey, cancellationToken);
     }
 
     public async Task<(List<Product> Items, int TotalCount)> SearchPaginatedAsync(
