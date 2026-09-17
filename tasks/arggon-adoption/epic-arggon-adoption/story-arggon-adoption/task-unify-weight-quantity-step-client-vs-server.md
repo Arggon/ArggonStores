@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-unify-weight-quantity-step-client-vs-server
 title: Unify weight quantity step client vs server
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: []
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T02:21:40.922Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-unify-weight-quantity-step-client-vs-server
 ---
 <!--
