@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-77
 title: "issue #77: Storefront: breakdown de IVA por tasa en el resumen del carrito (IVA 13%: $X / IVA 21%: $Y)"
+assignee: Arggon
+branch: feat/task-issue-77
 parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T02:21:41.309Z"
 issue: 77
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-77
 ---
 ### Contexto
 Con #271 el resumen del carrito pasó a una etiqueta genérica "IVA" (monto correcto vía `GetTaxTotal()`), porque los productos pueden tener tasas distintas y la tasa efectiva no tiene significado legal. Quedó como enhancement futuro mostrar el desglose por tasa.
