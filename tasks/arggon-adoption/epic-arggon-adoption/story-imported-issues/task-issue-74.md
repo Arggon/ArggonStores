@@ -10,7 +10,6 @@ labels: [blazor, refactor]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 74
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-74
 ---
 ### Problema
 Tras consolidar el mapeo producto→emoji en `Services/ProductEmoji.cs` (issue #273, PR #321), el catálogo quedó como cadena de ~47 `if` imperativos:

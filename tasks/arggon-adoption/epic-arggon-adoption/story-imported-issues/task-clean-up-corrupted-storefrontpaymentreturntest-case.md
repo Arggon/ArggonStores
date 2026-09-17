@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [tests, cleanup]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-clean-up-corrupted-storefrontpaymentreturntest-case
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-clean-up-corrupted-storefrontpaymentreturntest-case.md

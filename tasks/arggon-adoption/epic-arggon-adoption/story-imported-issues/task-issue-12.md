@@ -10,7 +10,6 @@ labels: [blazor, refactor, architectural-debt]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 12
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-12
 ---
 Seguimiento del code review de #304 (PR #416): la extracción de `CatalogOptions` en `StorefrontService` dejó al descubierto que el patrón "inline `new QueryOptions`" sigue presente en el resto del frontend.
 

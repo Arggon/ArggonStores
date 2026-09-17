@@ -10,7 +10,6 @@ labels: [enhancement, blazor, priority-low]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 62
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-62
 ---
 ### Problema
 El botón que abre el formulario de checkout en `Storefront.razor` (~línea 392–394) no tiene `data-testid`; `StorefrontCheckoutAccessibilityTests` (y futuros tests) lo localizan con `role+HasText("Finalizar Compra")`, que se rompe si cambia el copy. Mismo patrón que #318.

@@ -10,7 +10,6 @@ labels: [blazor, refactor, ux]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 10
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-10
 ---
 Seguimiento del code review de #304 (PR #416, hallazgo M5): `LoadProducts` en `src/blazor/ArggonStores.Web/Pages/Storefront.razor.cs` acumula fetch + guard de obsolescencia (`productsRequestId`) + clamp de deep-links + sync de URL + composición del anuncio. La composición del anuncio es una función pura de `(selectedCategoryId, categories, products)` enterrada en el método.
 
