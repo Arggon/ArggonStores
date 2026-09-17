@@ -1,8 +1,10 @@
 using AngleSharp.Dom;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
+using ArggonStores.Web.Tests.Common;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -23,6 +25,10 @@ public class InventoryPageTest : BunitContext
     public InventoryPageTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
+
+        // Inventory (task-replace-remaining-systemtimerstimer-debounces) resolves
+        // the search-debounce clock from DI; every render of the page needs it.
+        Services.AddSingleton(TimeProvider.System);
 
         _inventoryService = new Mock<IStoreInventoryClientService>();
         _productClientService = new Mock<IStoreProductClientService>();
@@ -594,4 +600,71 @@ public class InventoryPageTest : BunitContext
         Assert.False(buttons[0].IsDisabled());
         Assert.True(buttons[^1].IsDisabled());
     }
+
+    // Task-replace-remaining-systemtimerstimer-debounces: the search debounce is a
+    // Task.Delay through the injected TimeProvider, so a FakeTimeProvider (registered
+    // before render) makes the 500 ms quiet period fully deterministic — the same
+    // pattern as StorefrontPageTest's DebouncedSearch tests.
+    [Fact]
+    public async Task DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+        SetupProducts(MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Three rapid keystrokes: each must cancel the previous pending delay.
+        var search = cut.Find("input[placeholder='Buscar por nombre o código...']");
+        search.Input("m");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(100));
+        search.Input("ma");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(100));
+        search.Input("man");
+
+        // 300 ms after the last keystroke the quiet period is not yet complete:
+        // no load may have started for the final term.
+        fakeTime.Advance(TimeSpan.FromMilliseconds(300));
+        cut.Render();
+        Assert.Equal(0, CountProductCalls("man"));
+
+        // Completing the 500 ms quiet period fires exactly one load for the last
+        // term. The delay continuation is asynchronous, so wait for the fetch
+        // instead of asserting synchronously right after Advance.
+        fakeTime.Advance(TimeSpan.FromMilliseconds(300));
+        await WaitUntil.WaitUntilAsync(
+            () => CountProductCalls("man") >= 1,
+            description: "debounced load for the final term started");
+
+        Assert.Equal(1, CountProductCalls("man"));
+    }
+
+    // Task-replace-remaining-systemtimerstimer-debounces: disposing mid-debounce
+    // cancels the pending delay (linked to disposeCts), so advancing the clock
+    // afterwards must neither fetch nor throw.
+    [Fact]
+    public async Task DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+        SetupProducts(MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("input[placeholder='Buscar por nombre o código...']").Input("manzanas");
+        // Dispose before the quiet period completes; the pending delay must cancel.
+        cut.Instance.Dispose();
+        fakeTime.Advance(TimeSpan.FromMilliseconds(500));
+        await Task.Yield(); // let any (unexpected) debounce continuation surface
+
+        Assert.Equal(0, CountProductCalls("manzanas"));
+    }
+
+    // Number of GetProductsAsync invocations carrying an exact search term.
+    private int CountProductCalls(string searchTerm) =>
+        _productService.Invocations.Count(i =>
+            i.Method.Name == nameof(IProductService.GetProductsAsync)
+            && Equals(i.Arguments[2], searchTerm));
 }

@@ -1,6 +1,8 @@
 using System.Globalization;
 using ArggonStores.Web.Pages;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -21,6 +23,10 @@ public class SalesHistoryPageTest : BunitContext
     public SalesHistoryPageTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
+
+        // SalesHistory (task-replace-remaining-systemtimerstimer-debounces) resolves
+        // the search-debounce clock from DI; every render of the page needs it.
+        Services.AddSingleton(TimeProvider.System);
 
         var authState = new Mock<IAuthState>();
         authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
@@ -154,4 +160,69 @@ public class SalesHistoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
         Assert.Contains(expectedLabel, cut.Markup);
     }
+
+    // Task-replace-remaining-systemtimerstimer-debounces: the search debounce is a
+    // Task.Delay through the injected TimeProvider, so a FakeTimeProvider (registered
+    // before render) makes the 500 ms quiet period fully deterministic — the same
+    // pattern as StorefrontPageTest's DebouncedSearch tests.
+    [Fact]
+    public async Task DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+
+        // Three rapid keystrokes: each must cancel the previous pending delay.
+        var search = cut.Find("input[placeholder='Buscar por recibo o cajero...']");
+        search.Input("r");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(100));
+        search.Input("re");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(100));
+        search.Input("rec");
+
+        // 300 ms after the last keystroke the quiet period is not yet complete:
+        // no load may have started for the final term.
+        fakeTime.Advance(TimeSpan.FromMilliseconds(300));
+        cut.Render();
+        Assert.Equal(0, CountSalesCalls("rec"));
+
+        // Completing the 500 ms quiet period fires exactly one load for the last
+        // term. The delay continuation is asynchronous, so wait for the fetch
+        // instead of asserting synchronously right after Advance.
+        fakeTime.Advance(TimeSpan.FromMilliseconds(300));
+        await WaitUntil.WaitUntilAsync(
+            () => CountSalesCalls("rec") >= 1,
+            description: "debounced load for the final term started");
+
+        Assert.Equal(1, CountSalesCalls("rec"));
+    }
+
+    // Task-replace-remaining-systemtimerstimer-debounces: disposing mid-debounce
+    // cancels the pending delay (linked to disposeCts), so advancing the clock
+    // afterwards must neither fetch nor throw.
+    [Fact]
+    public async Task DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+
+        cut.Find("input[placeholder='Buscar por recibo o cajero...']").Input("rec");
+        // Dispose before the quiet period completes; the pending delay must cancel.
+        cut.Instance.Dispose();
+        fakeTime.Advance(TimeSpan.FromMilliseconds(500));
+        await Task.Yield(); // let any (unexpected) debounce continuation surface
+
+        Assert.Equal(0, CountSalesCalls("rec"));
+    }
+
+    // Number of GetSalesAsync invocations carrying an exact search term.
+    private int CountSalesCalls(string searchTerm) =>
+        _saleService.Invocations.Count(i =>
+            i.Method.Name == nameof(ISaleService.GetSalesAsync)
+            && Equals(i.Arguments[2], searchTerm));
 }

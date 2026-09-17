@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-replace-remaining-systemtimerstimer-debounces
 title: Replace remaining System.Timers.Timer debounces
+assignee: Arggon
+branch: feat/task-replace-remaining-systemtimerstimer-debounces
 parent: story-arggon-adoption
 labels: [blazor, refactor]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T04:58:16.533Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-replace-remaining-systemtimerstimer-debounces
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-replace-remaining-systemtimerstimer-debounces.md
@@ -23,7 +27,11 @@ updated: "2026-09-17"
 
 ## Acceptance
 
-- [ ] 
+- [x] SalesHistory.razor search debounce ported from System.Timers.Timer (500 ms) to Task.Delay + TimeProvider + CTS linked to disposeCts (same pattern as Storefront.razor.cs, PR #140).
+- [x] Inventory.razor.cs search debounce ported the same way; timer field removed, dispose cancels the pending debounce.
+- [x] Deterministic FakeTimeProvider tests per page: rapid keystrokes fire a single load after the 500 ms quiet period; dispose mid-debounce performs no fetch.
+- [x] TimeProvider registered in every bUnit test file rendering the pages (SalesHistoryPageTest, InventoryPageTest — 2 files).
+- [x] `dotnet build` at root green; `dotnet test tests/ArggonStores.Web.Tests` green (1012/1012).
 
 ## Notes
 
