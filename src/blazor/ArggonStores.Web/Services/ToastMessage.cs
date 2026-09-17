@@ -1,10 +1,14 @@
 namespace ArggonStores.Web.Services;
 
-/// <summary>Visual severity of a toast, mirroring the info/success types of <c>Toast.razor</c>; error rendering stays in the component.</summary>
+/// <summary>Visual severity of a toast, mirroring the type semantics of <c>Toast.razor</c>. Single source of truth for toast typing (task-issue-14): unknown or misspelled severities no longer compile.</summary>
 public enum ToastType
 {
     Info,
-    Success
+    Success,
+    /// <summary>Assertive semantics: rendered with role="alert".</summary>
+    Error,
+    /// <summary>Assertive semantics: rendered with role="alert".</summary>
+    Warning
 }
 
 /// <summary>

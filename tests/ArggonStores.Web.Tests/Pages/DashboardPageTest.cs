@@ -1,5 +1,6 @@
 using System.Globalization;
 using ArggonStores.Web.Pages;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
@@ -66,7 +67,7 @@ public class DashboardPageTest : BunitContext
     {
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(MakeStats(), false, false, null, false));
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
 
         var cut = Render<Dashboard>();
 
@@ -82,7 +83,7 @@ public class DashboardPageTest : BunitContext
     {
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(MakeStats(), false, false, null, false));
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
 
         var cut = Render<Dashboard>();
 
@@ -97,7 +98,7 @@ public class DashboardPageTest : BunitContext
     {
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(MakeStats(), false, false, null, false));
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
 
         var cut = Render<Dashboard>();
 
@@ -194,7 +195,7 @@ public class DashboardPageTest : BunitContext
     {
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<DashboardStatsResponse>(MakeStats(), false, false, null, false));
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
 
         var cut = Render<Dashboard>();
 

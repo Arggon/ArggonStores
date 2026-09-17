@@ -8,6 +8,10 @@
 @inject IDateTimeZoneService DateTimeZone
 @using Microsoft.Extensions.Logging
 @inject ILogger<SalesHistory> Logger
+@* Nullable inject (same convention as Storefront.razor.cs): production DI
+   registers TimeProvider.System (Program.cs) and tests may substitute a
+   FakeTimeProvider; when unset it falls back to the system clock. *@
+@inject TimeProvider? TimeProvider
 
 <PageTitle>Historial de Ventas - ArggonStores Manager</PageTitle>
 
@@ -339,14 +343,44 @@
     private SaleResponse? selectedSale;
     private SaleResponse? reprintSale;
     private TimeZoneInfo? displayZone;
-    private System.Timers.Timer? searchTimer;
+
+    // Search debounce (task-replace-remaining-systemtimerstimer-debounces, replacing
+    // the System.Timers.Timer, same pattern as Storefront.razor.cs): each keystroke
+    // cancels the previous pending delay and starts a new one, so the load fires
+    // only after the full 500 ms quiet period. The delay runs through the injected
+    // TimeProvider (Task.Delay(TimeSpan, TimeProvider, CancellationToken)) so tests
+    // drive it deterministically with a FakeTimeProvider. Each pending delay is
+    // linked to disposeCts, so disposal mid-debounce cancels it and no fetch can
+    // happen afterwards.
+    private static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(500);
+    private CancellationTokenSource? searchDebounceCts;
+    private readonly CancellationTokenSource disposeCts = new();
+
+    private void ScheduleDebouncedSearchLoad()
+    {
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
+        searchDebounceCts = cts;
+        _ = RunDebouncedSearchLoadAsync(cts);
+    }
+
+    private async Task RunDebouncedSearchLoadAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(SearchDebounce, TimeProvider ?? TimeProvider.System, cts.Token);
+            await InvokeAsync(LoadData);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer keystroke or by disposal — expected, no fetch.
+        }
+    }
 
     protected override async Task OnInitializedAsync()
     {
         await ResolveDisplayZoneAsync();
-        searchTimer = new System.Timers.Timer(500);
-        searchTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadData);
-        searchTimer.AutoReset = false;
         await LoadData();
     }
 
@@ -389,15 +423,13 @@
     private void HandleSearchInput()
     {
         currentPage = 1;
-        searchTimer?.Stop();
-searchTimer?.Start();
+        ScheduleDebouncedSearchLoad();
     }
 
     private void HandleSearch(KeyboardEventArgs e)
     {
         currentPage = 1;
-        searchTimer?.Stop();
-        searchTimer?.Start();
+        ScheduleDebouncedSearchLoad();
     }
 
     private async Task OnFromDateChanged()
@@ -480,7 +512,11 @@ searchTimer?.Start();
 
     public void Dispose()
     {
-        searchTimer?.Stop();
-        searchTimer?.Dispose();
+        // Cancel any pending debounced search load before tearing down disposeCts —
+        // the linked delay must observe cancellation, never a disposed source.
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
+        disposeCts.Cancel();
+        disposeCts.Dispose();
     }
 }

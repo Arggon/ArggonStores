@@ -36,7 +36,7 @@ public partial class StoreSettings
     private bool saving;
     private bool connectingOAuth;
     private string? toastMessage;
-    private string toastType = "success";
+    private ToastType toastType = ToastType.Success;
 
     private TimeZoneInfo? displayZone;
     private string? selectedTimezone;
@@ -57,12 +57,12 @@ public partial class StoreSettings
         if (query.Contains("oauth=success", StringComparison.OrdinalIgnoreCase))
         {
             toastMessage = "Cuenta de Mercado Pago conectada correctamente.";
-            toastType = "success";
+            toastType = ToastType.Success;
         }
         else if (query.Contains("oauth=error", StringComparison.OrdinalIgnoreCase))
         {
             toastMessage = "No se pudo conectar la cuenta de Mercado Pago.";
-            toastType = "error";
+            toastType = ToastType.Error;
         }
     }
 
@@ -173,13 +173,13 @@ public partial class StoreSettings
             else
             {
                 toastMessage = "No se pudo generar el enlace de autorización.";
-                toastType = "error";
+                toastType = ToastType.Error;
             }
         }
         catch (Exception ex)
         {
             toastMessage = ex.Message;
-            toastType = "error";
+            toastType = ToastType.Error;
         }
         finally
         {
@@ -197,7 +197,7 @@ public partial class StoreSettings
         if (!Validate())
         {
             toastMessage = "Corrige los errores antes de guardar.";
-            toastType = "error";
+            toastType = ToastType.Error;
             return;
         }
 
@@ -216,7 +216,7 @@ public partial class StoreSettings
 
             await StoreSettingsService.UpdateSettingsAsync(request);
             toastMessage = "Configuración guardada";
-            toastType = "success";
+            toastType = ToastType.Success;
             ClearManualForm();
             await LoadSettings();
         }
@@ -227,19 +227,19 @@ public partial class StoreSettings
             var message = ExtractValidationError(ex, "timezone") ?? ex.Message;
             validationErrors[nameof(selectedTimezone)] = message;
             toastMessage = message;
-            toastType = "error";
+            toastType = ToastType.Error;
         }
         catch (ApiException ex) when (ex.StatusCode == ConflictStatusCode)
         {
             toastMessage = ex.Message;
-            toastType = "error";
+            toastType = ToastType.Error;
             ClearManualForm();
             await LoadSettings();
         }
         catch (Exception ex)
         {
             toastMessage = ex.Message;
-            toastType = "error";
+            toastType = ToastType.Error;
         }
         finally
         {

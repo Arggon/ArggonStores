@@ -19,11 +19,15 @@ updated: "2026-09-17"
 
 ## Context
 
-<!-- What went wrong / how to reproduce. -->
+Test bUnit `DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod` (PR #140/task-issue-56): TimeoutException en la espera de 5s bajo carga paralela de la suite completa; pasa aislado. Causa raíz: tras `FakeTimeProvider.Advance`, la continuación asíncrona del `Task.Delay` + `InvokeAsync(LoadProducts)` necesitan varios turns de dispatcher/hilo del pool; el polling de pared (`WaitUntil.WaitUntilAsync` contra el mock con presupuesto acotado) perdía esa carrera cuando el pool estaba saturado por el resto de la suite.
+
+Fix (este branch): espera determinista por construcción — el test espera la propia tarea de debounce del componente (`Storefront.SearchDebounceTaskForTests`, seam `internal` vía el `InternalsVisibleTo` ya existente en el csproj de Web). `RunDebouncedSearchLoadAsync` solo completa después de que `InvokeAsync(LoadProducts)` haya ejecutado el fetch, y `LoadProducts` registra la invocación del mock sincrónicamente antes de su primer `await`, así que `await debounceTask` implica `CountProductCalls(...) == 1` sin ningún reloj de pared. El test hermano `DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose` compartía el patrón frágil (`Task.Yield` suelto) y se endureció igual.
 
 ## Acceptance
 
-- [ ] 
+- [x] Rediseño determinista del timing: sin polling de pared; se espera la tarea de debounce expuesta (ver Context).
+- [x] Evidencia: 3 corridas completas de `ArggonStores.Web.Tests` sobre el branch (tras merge de origin/dev): Run 1 — Failed: 0, Passed: 1008. Run 2 — Failed: 0, Passed: 1008. Run 3 — Failed: 0, Passed: 1008. `DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod` verde en las 3 corridas; fallo cero en toda la suite (incluye los otros tests históricamente order-dependent). `dotnet build` raíz verde.
+- [x] El rediseño elimina la carrera por construcción: no hay reloj de pared en el camino de la aserción, así que el timeout de 5s no puede volver a perder la carrera bajo carga.
 
 ## Notes
 

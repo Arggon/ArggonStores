@@ -120,13 +120,16 @@ public class UnitProductModalTest : BunitContext
 
     private static IElement AddButton(IRenderedComponent<UnitProductModal> cut) =>
 
-        cut.FindAll("button").First(b => b.TextContent.Contains("Agregar al Carrito"));
+        // Issue #25: robust selectors (data-testid) instead of raw button text,
+        // following sibling issues #338 / #318.
+
+        cut.Find("[data-testid='pos-item-modal-confirm']");
 
 
 
     private static IElement CancelButton(IRenderedComponent<UnitProductModal> cut) =>
 
-        cut.FindAll("button").First(b => b.TextContent.Contains("Cancelar"));
+        cut.Find("[data-testid='pos-item-modal-cancel']");
 
 
 

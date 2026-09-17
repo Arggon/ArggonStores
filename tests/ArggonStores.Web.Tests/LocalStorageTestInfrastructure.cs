@@ -41,20 +41,4 @@ public static class LocalStorageTestReset
     }
 }
 
-// Bounded condition-polling wait, the service-test analogue of bUnit's
-// WaitForState/WaitForAssertion (which require a rendered component tree). Never
-// asserts immediately after an awaited async operation: it loops on the condition
-// with a hard timeout, so the assertion path is deterministic — no fixed sleeps.
-public static class TestWait
-{
-    public static async Task UntilAsync(Func<bool> condition, int timeoutMilliseconds = 1000, int pollMilliseconds = 10)
-    {
-        var deadline = DateTime.UtcNow.AddMilliseconds(timeoutMilliseconds);
-        while (!condition())
-        {
-            if (DateTime.UtcNow >= deadline)
-                throw new TimeoutException("Condition was not met within the timeout period.");
-            await Task.Delay(pollMilliseconds);
-        }
-    }
-}
+// TestWait lives in its own file: TestWait.cs (issue #25).

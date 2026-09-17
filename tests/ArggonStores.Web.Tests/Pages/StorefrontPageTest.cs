@@ -1010,12 +1010,16 @@ public class StorefrontPageTest : BunitContext
         Assert.Equal(0, CountProductCalls("man"));
 
         // Completing the 500 ms quiet period fires exactly one load for the last
-        // term. The delay continuation is asynchronous, so wait for the fetch
-        // instead of asserting synchronously right after Advance.
+        // term. The delay continuation is asynchronous, so instead of polling the
+        // mock on a wall clock (which lost the race under full-suite parallel load —
+        // bug-debouncedsearch-bunit-test-is-flaky-under-load), advance the fake clock
+        // and await the component's debounce task itself: RunDebouncedSearchLoadAsync
+        // only completes after InvokeAsync(LoadProducts) has run, and LoadProducts
+        // records the fetch invocation synchronously before its first await.
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
-        await WaitUntil.WaitUntilAsync(
-            () => CountProductCalls("man") >= 1,
-            description: "debounced load for the final term started");
+        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        Assert.NotNull(debounceTask);
+        await debounceTask;
 
         Assert.Equal(1, CountProductCalls("man"));
     }
@@ -1039,8 +1043,17 @@ public class StorefrontPageTest : BunitContext
         // so the page's IDisposable.Dispose is what runs here.
         cut.Instance.Dispose();
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
-        await Task.Yield(); // let any (unexpected) debounce continuation surface
 
+        // Harden against the async-continuation race (same rationale as the rapid
+        // keystrokes test): await the debounce task to quiescence instead of a bare
+        // Task.Yield. RunDebouncedSearchLoadAsync swallows the expected
+        // OperationCanceledException, so this completes normally whether the delay
+        // was cancelled or (regression) allowed to run.
+        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        Assert.NotNull(debounceTask);
+        await debounceTask;
+
+        Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountProductCalls("manzanas"));
     }
 
