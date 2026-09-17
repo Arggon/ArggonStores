@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #213 (task-apply-reactive-session-restoration-pattern-to-myprofile). El fix arregla ademas el camino de sign-in INLINE (perfil ya inicializado + sesion establecida por el gate: prefill/direcciones nunca cargaban antes). Los 4 tests nuevos cubren late-restoration y SPA; agregar el caso especifico inline sign-in -> carga unica de datos.
