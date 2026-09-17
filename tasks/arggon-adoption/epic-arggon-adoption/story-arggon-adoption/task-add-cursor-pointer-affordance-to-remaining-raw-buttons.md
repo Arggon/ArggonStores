@@ -23,11 +23,15 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-add-cursor-pointer-aff
 
 ## Context
 
-<!-- Why this task exists. -->
+PR #173 (task-issue-22) restored `cursor-pointer` per-primitive on Button/PagerNav/QuantityStepper, but ~27 components with raw `<button>`s plus the 3 layouts (PublicLayout, PosLayout, ManagerLayout) still lacked the affordance.
 
 ## Acceptance
 
-- [ ] 
+- [x] Decision recorded: Option A — global base-layer preflight override (over per-component sweep); rationale documented in DESIGN.md §9 Buttons.
+- [x] Global rule `button:not(:disabled) { cursor: pointer }` added in `@layer base` of `src/blazor/ArggonStores.Web/Styles/app.css`, covering all raw buttons (the 27 components + 3 layouts) and any future ones.
+- [x] Cascade verified: `@layer base` loses to the utilities layer, so explicit `cursor-pointer` (primitives), conditional `cursor-not-allowed` (pseudo-disabled states), and `disabled:cursor-not-allowed` variants still win; disabled buttons don't match `:not(:disabled)` and keep `not-allowed`.
+- [x] Regenerated `wwwroot/css/app.css` via `npm run build:css` and committed.
+- [x] `dotnet build` green at root; `ArggonStores.Web.Tests` suite green (bUnit markup assertions untouched — verification of the runtime cursor is CSS-level/visual, not testable in bUnit).
 
 ## Notes
 
