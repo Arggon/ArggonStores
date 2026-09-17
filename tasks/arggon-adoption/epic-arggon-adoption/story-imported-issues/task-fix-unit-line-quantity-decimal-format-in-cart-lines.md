@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, ux]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-fix-unit-line-quantity-decimal-format-in-cart-lines
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-fix-unit-line-quantity-decimal-format-in-cart-lines.md

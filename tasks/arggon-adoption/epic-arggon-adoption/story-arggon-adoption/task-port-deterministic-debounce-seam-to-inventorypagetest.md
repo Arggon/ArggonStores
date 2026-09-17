@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [tests]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-port-deterministic-debounce-seam-to-inventorypagetest
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-port-deterministic-debounce-seam-to-inventorypagetest.md
