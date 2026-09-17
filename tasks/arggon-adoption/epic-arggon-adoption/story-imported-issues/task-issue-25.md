@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-25
 title: "issue #25: Tests: hardening de infraestructura de test (FakeLocalStorageModule, diagnóstico de TestWait, selectores restantes por texto)"
+assignee: Arggon
+branch: feat/task-issue-25
 parent: story-imported-issues
 labels: [blazor]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T04:58:06.913Z"
 issue: 25
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-25
 ---
 ### Contexto
 Sugerencias no bloqueantes del code review de #295 (PR #392):
