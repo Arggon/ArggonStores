@@ -1,9 +1,10 @@
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Web.Pages;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
+using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -23,10 +24,6 @@ public class StorefrontCheckoutFocusTest : BunitContext
 
     public StorefrontCheckoutFocusTest()
     {
-        // Storefront (task-issue-56) resolves the search-debounce clock from DI.
-        Services.AddSingleton(TimeProvider.System);
-
-        JSInterop.Mode = JSRuntimeMode.Loose;
         _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
 
         _marketplaceService
@@ -64,15 +61,11 @@ public class StorefrontCheckoutFocusTest : BunitContext
             .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<CustomerAddressDto>().AsReadOnly());
 
-        Services.AddSingleton(_marketplaceService.Object);
-        Services.AddSingleton(_storefrontService.Object);
-        Services.AddSingleton(_cartState.Object);
-        Services.AddSingleton(_customerSession.Object);
-        Services.AddSingleton(_addressService.Object);
-        Services.AddSingleton(Mock.Of<IToastService>());
-        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Accounts:BaseUrl"] = "http://accounts.test/" })
-            .Build());
+        this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object,
+            _cartState.Object, _customerSession.Object, _addressService.Object,
+            configuration: new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Accounts:BaseUrl"] = "http://accounts.test/" })
+                .Build());
     }
 
     [Fact]
@@ -81,7 +74,7 @@ public class StorefrontCheckoutFocusTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        cut.FindAll("button").First(b => b.TextContent.Contains("Finalizar Compra")).Click();
+        ClickCheckoutButton(cut);
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='checkout-customer-name']")));
 
         JSInterop.VerifyFocusAsyncInvoke();

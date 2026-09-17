@@ -2,7 +2,6 @@ using System.Net;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Web.Tests.Common;
-using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 
@@ -19,11 +18,6 @@ public class StorefrontPageTest : BunitContext
 
     public StorefrontPageTest()
     {
-        // Storefront (task-issue-56) resolves the search-debounce clock from DI.
-        Services.AddSingleton(TimeProvider.System);
-
-        JSInterop.Mode = JSRuntimeMode.Loose;
-
         _marketplaceService = new Mock<IMarketplaceClientService>();
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -90,13 +84,7 @@ public class StorefrontPageTest : BunitContext
             })
             .Returns(Task.CompletedTask);
 
-        Services.AddSingleton(_marketplaceService.Object);
-        Services.AddSingleton(_storefrontService.Object);
-        Services.AddSingleton(_cartState.Object);
-        Services.AddSingleton<ICustomerSessionState>(Mock.Of<ICustomerSessionState>());
-        Services.AddSingleton<IAddressService>(Mock.Of<IAddressService>());
-        Services.AddSingleton(Mock.Of<IToastService>());
-        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object, _cartState.Object);
     }
 
     // Category chip tests (task 5.1): the page must render chips from the API's

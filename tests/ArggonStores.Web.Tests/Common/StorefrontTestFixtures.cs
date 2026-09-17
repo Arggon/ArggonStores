@@ -1,3 +1,5 @@
+using AngleSharp.Dom;
+
 namespace ArggonStores.Web.Tests.Common;
 
 /// <summary>
@@ -64,6 +66,26 @@ public static class StorefrontTestFixtures
     /// and raises OnChange. Pass false when the test needs custom UpdateQuantity
     /// semantics (e.g. clearing per-line sync errors) and set it up locally instead.
     /// </summary>
+    /// <summary>
+    /// Locates the aside cart checkout trigger by its label text (task-issue-19):
+    /// the "Finalizar Compra" text predicate was duplicated across cart/checkout tests.
+    /// Scoped to <c>aside button</c> so other page buttons never match.
+    /// </summary>
+    public static IElement CheckoutButton<T>(IRenderedComponent<T> cut)
+        where T : IComponent =>
+        cut.FindAll("aside button")
+            .Single(b => b.TextContent.Contains("Finalizar Compra"));
+
+    /// <summary>
+    /// Clicks the storefront checkout trigger ("Finalizar Compra") by label text,
+    /// shared by the payment-redirect/focus/session tests (task-issue-19).
+    /// </summary>
+    public static void ClickCheckoutButton<T>(IRenderedComponent<T> cut)
+        where T : IComponent =>
+        cut.FindAll("button")
+            .First(b => b.TextContent.Contains("Finalizar Compra"))
+            .Click();
+
     public static Mock<IStorefrontCartState> CreateCartState(List<CartItem> tracked, bool withUpdateSemantics = true)
     {
         var cartState = new Mock<IStorefrontCartState>();

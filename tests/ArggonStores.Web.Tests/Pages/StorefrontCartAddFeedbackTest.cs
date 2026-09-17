@@ -2,8 +2,6 @@ using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Web.Tests.Common;
-using Microsoft.Extensions.Configuration;
-using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -32,11 +30,6 @@ public class StorefrontCartAddFeedbackTest : BunitContext
 
     public StorefrontCartAddFeedbackTest()
     {
-        // Storefront (task-issue-56) resolves the search-debounce clock from DI.
-        Services.AddSingleton(TimeProvider.System);
-
-        JSInterop.Mode = JSRuntimeMode.Loose;
-
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
@@ -96,15 +89,10 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             })
             .Returns(Task.CompletedTask);
 
-        Services.AddSingleton(_marketplaceService.Object);
-        Services.AddSingleton(_storefrontService.Object);
-        Services.AddSingleton(_cartState.Object);
-        Services.AddSingleton(Mock.Of<ICustomerSessionState>());
-        Services.AddSingleton(Mock.Of<IAddressService>());
         // Task 4.x: the REAL toast service so the host actually renders Toast.razor
         // from IToastService state (mocks would swallow every Show).
-        Services.AddSingleton<IToastService>(_toastService);
-        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object,
+            cartState: _cartState.Object, toastService: _toastService);
     }
 
     private void SetupProducts(params StorefrontProductDto[] products)

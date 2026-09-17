@@ -1,7 +1,8 @@
 using ArggonStores.Web.Pages;
-using Microsoft.Extensions.Configuration;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
+using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -23,11 +24,6 @@ public class StorefrontPaymentRedirectTest : BunitContext
 
     public StorefrontPaymentRedirectTest()
     {
-        // Storefront (task-issue-56) resolves the search-debounce clock from DI.
-        Services.AddSingleton(TimeProvider.System);
-
-        JSInterop.Mode = JSRuntimeMode.Loose;
-
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PublicStoreDto>(
@@ -81,13 +77,7 @@ public class StorefrontPaymentRedirectTest : BunitContext
                 PublicKey = "public-key-123",
             });
 
-        Services.AddSingleton(_marketplaceService.Object);
-        Services.AddSingleton(_storefrontService.Object);
-        Services.AddSingleton(_cartState.Object);
-        Services.AddSingleton(Mock.Of<ICustomerSessionState>());
-        Services.AddSingleton(Mock.Of<IAddressService>());
-        Services.AddSingleton(Mock.Of<IToastService>());
-        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object, _cartState.Object);
     }
 
     [Fact]
@@ -97,7 +87,7 @@ public class StorefrontPaymentRedirectTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         // Reveal the inline checkout and fill the required customer fields.
-        cut.FindAll("button").First(b => b.TextContent.Contains("Finalizar Compra")).Click();
+        ClickCheckoutButton(cut);
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='checkout-customer-name']")));
         cut.Find("[data-testid='checkout-customer-name']").Input("Ana Pérez");
         cut.Find("[data-testid='checkout-customer-email']").Input("ana@test.com");

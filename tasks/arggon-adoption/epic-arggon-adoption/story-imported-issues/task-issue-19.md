@@ -19,13 +19,13 @@ El boilerplate de registro de servicios en el constructor de los bUnit tests de 
 Detectado en code review del PR #404 (issue #298).
 
 ### Tareas
-- [ ] Agregar `StorefrontTestFixtures.RegisterStorefrontServices(BunitContext ctx, Mock<IStorefrontCartState> cartState)` (o base `StorefrontTestBase : BunitContext`) que centralice el registro de servicios.
-- [ ] Migrar las ~10 clases existentes al helper.
-- [ ] Extraer helper compartido para localizar el botón "Finalizar Compra" (predicado de texto duplicado en 2+ tests; ver también #338 para data-testid).
+- [x] Agregar `StorefrontTestFixtures.RegisterStorefrontServices(BunitContext ctx, Mock<IStorefrontCartState> cartState)` (o base `StorefrontTestBase : BunitContext`) que centralice el registro de servicios. → `Common/StorefrontTestServices.RegisterStorefrontServices(this BunitContext, ...)` (extensión con defaults `Mock.Of` y parámetros opcionales por servicio, incl. `timeProvider`/`configuration`; últimas registraciones ganan, así los overrides por test siguen triviales).
+- [x] Migrar las ~10 clases existentes al helper. → 17 clases migradas (la duplicación creció: PR #140 añadió `TimeProvider.System` a todas).
+- [x] Extraer helper compartido para localizar el botón "Finalizar Compra" (predicado de texto duplicado en 2+ tests; ver también #338 para data-testid). → `StorefrontTestFixtures.CheckoutButton` / `ClickCheckoutButton`.
 
 ### Criterio de aceptación
-- Un solo lugar registra los servicios de `Storefront`; agregar una dependencia nueva a la página requiere tocar un solo archivo.
-- `dotnet test tests/ArggonStores.Web.Tests` verde.
+- [x] Un solo lugar registra los servicios de `Storefront`; agregar una dependencia nueva a la página requiere tocar un solo archivo.
+- [x] `dotnet test tests/ArggonStores.Web.Tests` verde (274/274 tests Storefront; suite completa 1007/1008 con la familia de flakes aleatorios ya conocida — el mismo falso negativo 1/1008 se reproduce sin estos cambios).
 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
