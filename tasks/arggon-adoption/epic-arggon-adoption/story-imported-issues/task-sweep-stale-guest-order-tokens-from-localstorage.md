@@ -37,3 +37,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-sweep-stale-guest-orde
 
 ### 2026-09-16 @Arggon
 Origen: review de PR #123 (task-issue-64). La remoción en consumo cubre tokens de órdenes cuyo retorno se visita; los tokens de órdenes nunca confirmadas (pago abandonado en Pending) persisten indefinidamente. Propuesta: envelope {token, createdAt} en localStorage + sweep al boot del storefront o en HandleOrderCreated (requiere nuevo interop de enumeración en wwwroot/js/storage.js y manejar el formato plano legacy).
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #162: envelope token+createdAt bajo la MISMA key (consumo y removeItem intactos), TTL 7 dias, sweep solo en boot del storefront (nunca bloquea la carga; fallos de interop tragados), legacy plain tokens consumibles y la sweep conservadora los deja. 7 tests. 1014/1014. Hallazgos archivados: test con nombre corrupto en StorefrontPaymentReturnTest (artefacto de #123) y el cache esttico del modulo LocalStorage que contamina tests (candidato a causa raiz de la familia de flakes - follow-up archivado).
