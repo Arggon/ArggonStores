@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-storefront-getcartasync-sin-subdominio
 title: "Storefront: GetCartAsync sin subdominio"
+assignee: Arggon
+branch: feat/task-storefront-getcartasync-sin-subdominio
 parent: story-imported-issues
 labels: []
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T00:48:24.299Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-storefront-getcartasync-sin-subdominio
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-storefront-getcartasync-sin-subdominio.md
