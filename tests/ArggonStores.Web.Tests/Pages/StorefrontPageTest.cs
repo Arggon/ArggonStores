@@ -976,8 +976,9 @@ public class StorefrontPageTest : BunitContext
         Assert.Contains("Pan Integral", cut.Markup);
         Assert.Contains("Tostadas", cut.Markup);
         Assert.DoesNotContain("Producto Viejo de Búsqueda", cut.Markup);
+        // task-issue-54: with a search active the announcement names the search term.
         Assert.Equal(
-            "Mostrando todos los productos (2).",
+            "Mostrando resultados para 'nueva' (2).",
             cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
     }
@@ -1055,6 +1056,43 @@ public class StorefrontPageTest : BunitContext
 
         Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountProductCalls("manzanas"));
+    }
+
+    // task-issue-54: with an active search the announcement must name the search
+    // context ("resultados para '<término>'"), never "todos los productos", and
+    // clearing the search must return to the all-products wording. The debounce
+    // runs through the FakeTimeProvider (task-issue-56 seam) so the load is
+    // deterministic.
+    [Fact]
+    public async Task ActiveSearch_AnnouncesResultsForTerm_ClearingRestoresAllProductsCopy()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        var liveRegion = () => cut.Find("[data-testid='product-list-live-region']").TextContent.Trim();
+
+        // Unfiltered catalog keeps the all-products wording.
+        Assert.Equal("Mostrando todos los productos (1).", liveRegion());
+
+        cut.Find("[data-testid='storefront-search']").Input("man");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(500));
+        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        Assert.NotNull(debounceTask);
+        await debounceTask;
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Mostrando resultados para 'man' (1).", liveRegion()));
+
+        // Clearing the search restores the unfiltered wording.
+        cut.Find("[data-testid='storefront-search']").Input("");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(500));
+        debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        Assert.NotNull(debounceTask);
+        await debounceTask;
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Mostrando todos los productos (1).", liveRegion()));
     }
 
     // Number of GetStorefrontProductsAsync invocations carrying an exact search term.

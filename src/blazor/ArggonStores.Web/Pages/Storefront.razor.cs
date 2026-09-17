@@ -449,11 +449,17 @@ public partial class Storefront : IDisposable
             // Count agrees with the noun ("1 producto", "2 productos") — the region is
             // read verbatim by assistive technology.
             var productWord = products.Count == 1 ? "producto" : "productos";
-            productListAnnouncement = selectedCategoryId is null
-                ? $"Mostrando todos los productos ({products.Count})."
-                : categoryName is null
-                    ? $"Productos filtrados por categoría ({products.Count})."
-                    : $"{products.Count} {productWord} en la categoría {categoryName}.";
+            // task-issue-54: an active search must not read as "todos los productos" —
+            // search takes precedence over the category wording so the announcement
+            // always names the search context; "todos los productos" is reserved for
+            // the unfiltered catalog.
+            productListAnnouncement = !string.IsNullOrWhiteSpace(searchTerm)
+                ? $"Mostrando resultados para '{searchTerm.Trim()}' ({products.Count})."
+                : selectedCategoryId is null
+                    ? $"Mostrando todos los productos ({products.Count})."
+                    : categoryName is null
+                        ? $"Productos filtrados por categoría ({products.Count})."
+                        : $"{products.Count} {productWord} en la categoría {categoryName}.";
         }
         catch (OperationCanceledException)
         {
