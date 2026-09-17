@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-30
 title: "issue #30: API: aplicar rate limiting (CartPolicy) a DELETE /api/storefront/carts/{id}"
+assignee: Arggon
+branch: feat/task-issue-30
 parent: story-imported-issues
 labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-16"
+claimed_at: "2026-09-16T23:59:57.619Z"
 issue: 30
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-30
 ---
 ## Problema
 
@@ -28,3 +32,10 @@ El cliente agrava la exposición: `StorefrontCartState` retiene `_currentCartId`
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #30
+
+## Acceptance
+
+- [x] `DELETE /api/storefront/carts/{id:guid}` lleva `[EnableRateLimiting("CartPolicy")]` (misma política que POST carts; fixed window 60 req / 15 min, partición por IP).
+- [x] Tests: delete normal pasa (204), exceder el presupuesto devuelve 429 con `Retry-After` y cuerpo `retryAfter`; partición por `X-Forwarded-For` verificada (`CartRateLimitTests`, 8/8 green; suite completa 1012/1012).
+- [x] Sin cambios en upsert ni en otras acciones del controlador.
+- Nota cliente: `StorefrontCartState` reintenta el delete solo una vez por sync de carrito vacío (event-driven, sin bucle); un 429 cae en el catch genérico y queda como reintento pendiente por sync — aceptable, no se tocó.
