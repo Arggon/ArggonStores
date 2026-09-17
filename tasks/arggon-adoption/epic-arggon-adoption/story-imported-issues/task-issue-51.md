@@ -39,3 +39,6 @@ Follow-ups de la review de #282 (PR #354), no bloqueantes:
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #51
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #136: lookup de UnitType ahora store-scoped vía nuevo GetUnitTypesByProductIdsAsync (solo productos activos con StoreProduct activo en la tienda del carrito — mismo semántica que upsert), proyección mínima AsNoTracking sin Include, y fallback de producto eliminado/inactivo hecho contrato explícito (línea sobrevive, Unit display-only, totales persistidos intactos — decisión correcta para read path). Tests unit + integración con delisting real en PostgreSQL. 1017/1017.
