@@ -52,3 +52,6 @@ Verified live and untouched: `aspire/ArggonStores.ServiceDefaults/Extensions.cs`
 Evidence: `dotnet build` at root — 0 errors; `dotnet test tests/ArggonStores.Web.Tests` — Failed: 0, Passed: 1253. Docs-only change (smoke gate exempt per docs/engineering.md).
 
 Future-ADR note (for the coordinator to relay): when frontend observability is wanted, decide it in a single ADR together with `task-blazor-wasm-has-no-opentelemetry-observability-065`, only once a production OTLP destination exists. This note could not be added to the 065 tracker item (tracker mutations restricted to this item's file).
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #198: resultado documental - el JS muerto YA HABIA SIDO removido por el trabajo de issue-296; la superficie restante era documentacion (spec 065 formulaba el gap como pendiente, referencia rota a design.md en spec 051) - ambas corregidas con la decision permanente y el camino futuro (ADR conjunto con 065 cuando exista destino OTLP prod). Server-side OTel verificado vivo e intacto. 1253/1253.
