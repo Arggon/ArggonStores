@@ -340,6 +340,60 @@ public class CartServiceUnitTests
     }
 
     [Fact]
+    public async Task UpsertCart_QuantityAtCap_IsAccepted()
+    {
+        // issue #46: the cap must not block a (large but) legitimate cart line.
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+
+        var product = BuildProduct(ProductId);
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, CartService.MaxQuantityPerLine)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = CartService.MaxQuantityPerLine }]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.False(result.IsError);
+        var item = Assert.Single(result.Value.Cart!.Items);
+        Assert.Equal(CartService.MaxQuantityPerLine, item.Quantity);
+    }
+
+    [Fact]
+    public async Task UpsertCart_QuantityOverCap_ReturnsCodedValidationErrorBeforeStockCheck()
+    {
+        // issue #46: stock alone no longer bounds Quantity — an over-cap line is
+        // rejected with a structured code even when stock would also be insufficient,
+        // so the reported reason is the cap, not availability.
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+
+        var product = BuildProduct(ProductId);
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 5m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = CartService.MaxQuantityPerLine + 1 }]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        var error = result.FirstError;
+        Assert.Equal(ErrorType.Validation, error.Type);
+        Assert.Equal(CartErrorCodes.QuantityTooLarge, error.Code);
+        Assert.Equal(ProductId, Assert.IsType<Guid>(error.Metadata![CartSyncErrorMetadata.ProductId]));
+        Assert.Equal(CartService.MaxQuantityPerLine + 1m, Assert.IsType<decimal>(error.Metadata[CartSyncErrorMetadata.RequestedQuantity]));
+        Assert.Equal(CartService.MaxQuantityPerLine, Assert.IsType<decimal>(error.Metadata[CartSyncErrorMetadata.MaxQuantity]));
+    }
+
+    [Fact]
     public async Task UpsertCart_ProductWithoutPrice_ReturnsValidationError()
     {
         var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);

@@ -265,6 +265,29 @@ public class CartServiceTests : IClassFixture<PostgreSqlDatabaseFixture<CartServ
     }
 
     [Fact]
+    public async Task UpsertCart_QuantityOverCap_Returns400WithQuantityTooLargeCode()
+    {
+        // issue #46: an absurd per-line quantity is rejected with a structured
+        // ProblemDetails code + metadata, mirroring the TooManyLines contract.
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductMilkId, Quantity = CartService.MaxQuantityPerLine + 1 }]
+        };
+
+        var response = await _client.PostAsJsonAsync($"/api/storefront/carts?subdomain={StoreSubdomain}", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        using var json = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        // ProblemDetails extension members are serialized top-level (RFC 9457).
+        Assert.True(root.TryGetProperty(CartErrorCodes.CodeKey, out var code));
+        Assert.Equal(CartErrorCodes.QuantityTooLarge, code.GetString());
+        Assert.True(root.TryGetProperty(CartSyncErrorMetadata.MaxQuantity, out var maxQuantity));
+        Assert.Equal(CartService.MaxQuantityPerLine, maxQuantity.GetDecimal());
+    }
+
+    [Fact]
     public async Task UpsertCart_UnavailableProduct_Returns400()
     {
         // bug-issue-58: a cart consisting solely of unpurchasable lines is rejected.
