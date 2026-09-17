@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-30
 title: "issue #30: API: aplicar rate limiting (CartPolicy) a DELETE /api/storefront/carts/{id}"
 assignee: Arggon
@@ -8,8 +8,7 @@ branch: feat/task-issue-30
 parent: story-imported-issues
 labels: [enhancement]
 created: "2026-09-16"
-updated: "2026-09-16"
-claimed_at: "2026-09-16T23:59:57.619Z"
+updated: "2026-09-17"
 issue: 30
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-30
 ---
