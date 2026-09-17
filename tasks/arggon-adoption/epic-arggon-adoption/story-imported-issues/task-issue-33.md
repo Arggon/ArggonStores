@@ -10,7 +10,6 @@ labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 33
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-33
 ---
 ## Contexto
 Follow-up de #291 (PR #381): `CartSyncErrorMetadata.ProductId` y `RequestedQuantity` se emiten en las extensions del ProblemDetails de `POST /api/storefront/carts`, pero ningún cliente los lee hoy (contrato cubierto por tests de integración).

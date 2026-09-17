@@ -10,7 +10,6 @@ labels: []
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 36
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-36
 ---
 Follow-up of #289 (PR #378).
 

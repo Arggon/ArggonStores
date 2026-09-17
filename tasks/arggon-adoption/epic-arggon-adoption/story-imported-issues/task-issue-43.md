@@ -10,7 +10,6 @@ labels: [refactor]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 43
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-43
 ---
 Follow-up from the #287 code review (SRP/escalabilidad).
 
