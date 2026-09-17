@@ -33,3 +33,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - Nuevo: en `RecordLineErrorFromSyncFailure` (y en el fallback genérico de borrado de carrito vacío), si no hay código estructurado y el ProblemDetails trae `detail`, se muestra `No se pudo guardar el carrito: {detail}` — detalle saneado (trim, colapso de whitespace, tope 300 chars). Sin detalle utilizable → mensaje genérico intacto. Errores codificados conservan sus mensajes curados; la clasificación sigue siendo solo por código (sin substring matching).
 - Render seguro: `CartLineError.DisplayMessage` se muestra como texto plano (`@` binding, nunca MarkupString).
 - Tests: 3 nuevos en StorefrontCartStateTest (uncoded con detail → se muestra; detail vacío → mensaje genérico; coded → mensaje dedicado ignora detail). Suite completa: 968/968 green; `dotnet build` root ok.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #146: el gap restante era exactamente el del ítem — 400 sin código caía al banner genérico perdiendo el detail del server; ahora No se pudo guardar el carrito: {detail} con sanitización (trim/whitespace/300 chars), también en el path de delete; códigos curados intactos; clasificación sigue solo por código (sin substring). Texto plano vía binding @ — sin MarkupString. 3 tests nuevos; 968/968.
