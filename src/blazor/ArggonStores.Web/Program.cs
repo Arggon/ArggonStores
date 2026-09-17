@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Microsoft.Extensions.Caching.Memory;
 using ArggonStores.Web;
+using ArggonStores.Web.Serialization;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 
@@ -47,11 +48,7 @@ var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl")
 // Feeds the SignalR adapter registration in task 4.4.
 var ordersHubUrl = $"{apiBaseUrl.TrimEnd('/')}/hubs/orders";
 
-var jsonOptions = new JsonSerializerOptions
-{
-    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-    UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip
-};
+var jsonOptions = ClientJsonSerializerOptions.Default;
 builder.Services.AddSingleton(jsonOptions);
 
 // Singleton: consumed by singleton AuthState (see note above). BaseAddress is
