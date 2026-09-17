@@ -37,3 +37,6 @@ Follow-up del review de calidad de #305 (PR #421, hallazgo n2).
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #5
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #189: la duplicacion eran exactamente 2 sitios con la MISMA linea EmptyState (Storefront + StoreDetail); wrapper parameterless StoreNotFoundEmptyState sobre el EmptyState existente (copyp en un solo lugar); markup identico atravesando el boundary - cero cambios de selectores; Storefront.razor.cs intacto (seam y sweep). Test propio que pinea el copy compartido. 1239/1239.
