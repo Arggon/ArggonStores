@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-17
 title: "issue #17: Tests: cobertura bUnit de Marketplace/Homepage y CreateStore (el gap que ocultó la regresión de #299)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, priority-medium, tests, ecommerce]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T00:19:08.979Z"
 issue: 17
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-17
 ---
