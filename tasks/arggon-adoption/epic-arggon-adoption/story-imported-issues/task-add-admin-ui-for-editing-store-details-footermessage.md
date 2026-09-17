@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #144 (task-wire-footermessage-update-path). FooterMessage ya es configurable vía API pero INALCANZABLE desde la UI: no existe formulario admin de edición del Store (CreateStore.razor solo crea; StoreSettings.razor edita StoreSettings, no la entidad). Agregar edición de detalles del store (nombre/dirección/footer message) en el admin, con label-wrapper visible y validaciones del dominio (500 chars footer).
