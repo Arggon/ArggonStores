@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-45
 title: "issue #45: Storefront cart sync: honrar Retry-After del CartPolicy en errores 429"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T00:48:21.707Z"
 issue: 45
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-45
 ---
