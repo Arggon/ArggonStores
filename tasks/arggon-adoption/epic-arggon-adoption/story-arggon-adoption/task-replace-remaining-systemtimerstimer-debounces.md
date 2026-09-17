@@ -37,3 +37,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-replace-remaining-syst
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #140 (task-issue-56). El patrón nuevo (Task.Delay + TimeProvider + CTS linkeado a disposal, testeable con FakeTimeProvider) quedó aplicado en Storefront; SalesHistory.razor e Inventory.razor siguen con System.Timers.Timer de 500ms para sus búsquedas. Portar con los mismos tests deterministas.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #159: ambos debounces portados al patron Storefront (Task.Delay+TimeProvider+CTS linkeado a disposal); tests deterministas nuevos por pagina; 2 archivos de test para DI. 1012/1012 sin flakes. Hallazgos: HandleSearch(KeyboardEventArgs) en Inventory y SalesHistory parece dead code (no bindeado) - portado por scope, archivado follow-up; toast de Inventory usa Task.Delay(3000) pelado (menor).
