@@ -7,12 +7,14 @@ namespace ArggonStores.Web.Components.Storefront;
 
 /// <summary>
 /// Storefront cart aside (OpenSpec refactor-storefront-checkout-extraction, design
-/// D4): header with badge, live region, cart lines, totals, and the "Finalizar
-/// Compra" trigger. The component subscribes to the cart state container itself so
-/// cart events re-render only this subtree instead of the whole page, and MUST
-/// unsubscribe in <see cref="Dispose"/> (classic WASM leak otherwise). Parent →
-/// child state is passed as explicit parameters (design D1, no CascadingValue);
-/// child → parent is <see cref="EventCallback"/> only.
+/// D4): layout container — header with badge, live region
+/// (<see cref="StorefrontCartLiveRegion"/>), cart lines
+/// (<see cref="StorefrontCartLines"/>, extracted by issue #43), totals, and the
+/// "Finalizar Compra" trigger. The component subscribes to the cart state
+/// container itself so cart events re-render only this subtree instead of the
+/// whole page, and MUST unsubscribe in <see cref="Dispose"/> (classic WASM leak
+/// otherwise). Parent → child state is passed as explicit parameters (design D1,
+/// no CascadingValue); child → parent is <see cref="EventCallback"/> only.
 /// </summary>
 public partial class StorefrontCartAside : ComponentBase, IDisposable
 {
@@ -42,9 +44,10 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     public string? AccountsBaseUrl { get; set; }
 
     /// <summary>
-    /// Resolves a cart line's category name for its emoji. The catalog lives on the
-    /// page, so the page supplies the lookup; null falls back to name-only matching
-    /// in ProductEmoji.
+    /// Resolves a cart line's category name for its emoji; forwarded to
+    /// <see cref="StorefrontCartLines"/>. The catalog lives on the page, so the
+    /// page supplies the lookup; null falls back to name-only matching in
+    /// ProductEmoji.
     /// </summary>
     [Parameter]
     public Func<Shared.Cart.CartItem, string?>? CategoryLookup { get; set; }
@@ -214,13 +217,15 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
 
     private string CustomerFirstName => CustomerSession.Customer?.FullName.Split(' ', StringSplitOptions.RemoveEmptyEntries) is [var first, ..] ? first : (CustomerSession.Customer?.FullName ?? string.Empty);
 
-    // Cart quantity editing (issue #263, task 3.1): the stepper's Max already clamps to
-    // available stock (line Stock, captured from the product at add time); UpdateQuantity
-    // in StorefrontCartState removes the line when the quantity reaches zero.
-    private Task HandleCartQuantityChanged(Shared.Cart.CartItem item, decimal quantity)
-        => CartState.UpdateQuantity(item.ProductId, quantity);
+    // Cart line intents (issue #263, task 3.1; extracted into
+    // StorefrontCartLines by issue #43): the child is purely presentational and
+    // raises EventCallbacks — the stepper's Max already clamps to available stock
+    // (line Stock, captured from the product at add time); UpdateQuantity in
+    // StorefrontCartState removes the line when the quantity reaches zero.
+    private Task HandleLineQuantityChanged((Guid ProductId, decimal Quantity) change)
+        => CartState.UpdateQuantity(change.ProductId, change.Quantity);
 
-    private Task HandleRemoveCartItem(Shared.Cart.CartItem item)
+    private Task HandleRemoveLineItem(Shared.Cart.CartItem item)
         => CartState.RemoveItem(item.ProductId);
 
     // Per-line error banner (task 3.1): "Ajustar a cantidad disponible" applies the
@@ -228,12 +233,6 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     // error; "Eliminar artículo" delegates to the ordinary remove path.
     private Task HandleAdjustLineError(Guid productId)
         => CartState.ApplyServerQuantity(productId);
-
-    // The adjust action only makes sense when a quantity is known: either the server
-    // reported one, or the insufficient-stock fallback resolved to the line's locally
-    // captured stock (non-zero). Without a known quantity the action would no-op.
-    private static bool CanAdjustLineError(CartLineError error)
-        => error.ServerQuantity is not null;
 
     // Cart-level retry guard (OpenSpec disable-cart-retry-sync-button, design D2/D3):
     // the disabled attribute alone is bypassable via devtools, so the handler drops
@@ -265,13 +264,6 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
         _lastRetrySyncAttemptUtc = now;
         return CartState.SyncCartWithServer();
     }
-
-    // Cap = the line's captured stock. Zero/unknown stock (e.g. server-restored lines
-    // before this field is carried end-to-end) does not cap — overselling stays gated
-    // server-side (see StorefrontCartState.UpdateQuantity).
-    private static decimal GetCartLineMax(Shared.Cart.CartItem item) => item.Stock > 0 ? item.Stock : decimal.MaxValue;
-
-    private string? GetCartLineCategory(Shared.Cart.CartItem item) => CategoryLookup?.Invoke(item);
 
     // Per-rate IVA breakdown (issue #77): cart lines carry their own TaxRate, so the
     // breakdown is grouped client-side from exactly the amounts GetTaxTotal() sums
