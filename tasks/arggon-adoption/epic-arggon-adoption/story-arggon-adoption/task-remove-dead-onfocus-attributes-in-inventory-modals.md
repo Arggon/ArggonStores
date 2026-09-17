@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-remove-dead-onfocus-attributes-in-inventory-modals
 title: Remove dead onfocus attributes in inventory modals
+assignee: Arggon
+branch: feat/task-remove-dead-onfocus-attributes-in-inventory-modals
 parent: story-arggon-adoption
 labels: [blazor, cleanup]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T02:53:37.098Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-remove-dead-onfocus-attributes-in-inventory-modals
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-remove-dead-onfocus-attributes-in-inventory-modals.md
