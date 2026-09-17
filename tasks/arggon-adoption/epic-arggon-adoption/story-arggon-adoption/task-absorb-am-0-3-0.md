@@ -19,10 +19,14 @@ updated: "2026-09-17"
 
 ## Context
 
-<!-- Why this task exists. -->
+Second adopter upgrade, first using the arggon-upgrade skill flow end to end. ArggonManager v0.3.0 brings: section-level upgrade proposals (used for this very absorb), the EOL-normalized provenance fix (re-ack is now safe on our eol=crlf tree), convention v4 `priority` field + `priority migrate` + priority-major `next` ranking (ADR 0009), and a NEW bundled skill (`arggon-upgrade`) delivered by a plain init re-run.
 
 ## Acceptance
 
-- [ ] 
+- [ ] `arggon init --full` re-run creates the new bundled skill `.agents/skills/arggon-upgrade/SKILL.md` (created[]), with provenance marker
+- [ ] Proposals reviewed and merged: SKILL.md refresh (priority migrate command + updated next description), docs/convention.md v4 priority section; informational docs left alone
+- [ ] `arggon adopt --ack` re-baselines; `arggon validate` ok + `arggon doctor` 0 modified / 0 drifted
+- [ ] Optional: bump `tasks/.convention.yml` to `version: 4` and declare the priority convention for our tracker
+- [ ] PR merged to dev referencing this item
 
 ## Notes
