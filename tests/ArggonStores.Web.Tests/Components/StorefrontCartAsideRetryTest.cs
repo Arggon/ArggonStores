@@ -1,6 +1,6 @@
-using System.Reflection;
 using ArggonStores.Web.Components.Storefront;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Web.Tests.Components;
 
@@ -11,18 +11,19 @@ namespace ArggonStores.Web.Tests.Components;
 /// activations that bypass the disabled attribute, and a leading-edge
 /// cooldown (~1.5s) absorbs double-clicks right after an attempt.
 ///
-/// Cooldown determinism (design D3 / risk note): the component reads
-/// <see cref="DateTime.UtcNow"/> directly (no TimeProvider in this codebase's
-/// component patterns), so instead of sleeping the tests manipulate the
-/// private <c>_lastRetrySyncAttemptUtc</c> timestamp via reflection:
-/// setting it to "just now" deterministically blocks the immediate second
-/// click, and setting it to "2s ago" deterministically exercises the
-/// post-cooldown path — no real waits, no flakiness.
+/// Cooldown determinism (task-issue-29): the cooldown reads the component's
+/// <see cref="TimeProvider"/> parameter, so tests pass a
+/// <see cref="FakeTimeProvider"/> and advance the clock across the 1.5s
+/// window — the gating logic is exercised through real clicks with no real
+/// waits, no reflection on private state.
 /// </summary>
 public class StorefrontCartAsideRetryTest : BunitContext
 {
+    private static readonly TimeSpan RetrySyncCooldown = TimeSpan.FromSeconds(1.5);
+
     private readonly Mock<IStorefrontCartState> _cartState = new();
     private readonly Mock<ICustomerSessionState> _customerSession = new();
+    private readonly FakeTimeProvider _time = new();
 
     public StorefrontCartAsideRetryTest()
     {
@@ -39,7 +40,11 @@ public class StorefrontCartAsideRetryTest : BunitContext
 
     private IRenderedComponent<StorefrontCartAside> RenderAside()
     {
-        var cut = Render<StorefrontCartAside>(p => p.Add(c => c.CurrencySymbol, "$"));
+        var cut = Render<StorefrontCartAside>(p =>
+        {
+            p.Add(c => c.CurrencySymbol, "$");
+            p.Add(c => c.TimeProvider, _time);
+        });
         return cut;
     }
 
@@ -48,15 +53,6 @@ public class StorefrontCartAsideRetryTest : BunitContext
 
     private void SetIsSyncing(bool isSyncing) =>
         _cartState.SetupGet(c => c.IsSyncing).Returns(isSyncing);
-
-    /// <summary>Reflectively sets the component's private cooldown timestamp (design D3 determinism workaround).</summary>
-    private static void SetLastRetryAttemptUtc(IRenderedComponent<StorefrontCartAside> cut, DateTime value)
-    {
-        var field = typeof(StorefrontCartAside).GetField("_lastRetrySyncAttemptUtc",
-            BindingFlags.Instance | BindingFlags.NonPublic);
-        Assert.NotNull(field);
-        field!.SetValue(cut.Instance, value);
-    }
 
     // Task 2.1: the button renders disabled while IsSyncing is true.
     [Fact]
@@ -100,10 +96,10 @@ public class StorefrontCartAsideRetryTest : BunitContext
         _cartState.Verify(c => c.SyncCartWithServer(), Times.Never);
     }
 
-    // Task 2.3 (cooldown, immediate re-click): with the timestamp freshly
-    // stamped (simulating an attempt that just dispatched), a second click is
-    // inside the 1.5s window and is dropped. The very first click passes
-    // because the field defaults to DateTime.MinValue.
+    // Task 2.3 (cooldown, immediate re-click): the first click dispatches and
+    // stamps the cooldown; a second click inside the 1.5s window is dropped.
+    // Both clicks run against the same FakeTimeProvider instant, so the drop
+    // is fully deterministic — no sleeps, no reflection (task-issue-29).
     [Fact]
     public void RetryClick_SecondClickWithinCooldown_IsIgnored()
     {
@@ -111,15 +107,14 @@ public class StorefrontCartAsideRetryTest : BunitContext
         SetIsSyncing(false);
 
         var cut = RenderAside();
-        SetLastRetryAttemptUtc(cut, DateTime.UtcNow);
-
+        cut.Find("[data-testid='cart-retry-sync']").Click();
         cut.Find("[data-testid='cart-retry-sync']").Click();
 
-        _cartState.Verify(c => c.SyncCartWithServer(), Times.Never);
+        _cartState.Verify(c => c.SyncCartWithServer(), Times.Once);
     }
 
-    // Task 2.3 (cooldown, post-window): with the last attempt stamped 2s ago
-    // (beyond the 1.5s window), the click dispatches the sync.
+    // Task 2.3 (cooldown, post-window): after the fake clock advances beyond
+    // the 1.5s window, the next click dispatches a new sync.
     [Fact]
     public void RetryClick_AfterCooldown_CallsSyncCartWithServer()
     {
@@ -127,15 +122,32 @@ public class StorefrontCartAsideRetryTest : BunitContext
         SetIsSyncing(false);
 
         var cut = RenderAside();
-        SetLastRetryAttemptUtc(cut, DateTime.UtcNow.AddSeconds(-2));
-
+        cut.Find("[data-testid='cart-retry-sync']").Click();
+        _time.Advance(RetrySyncCooldown + TimeSpan.FromMilliseconds(500));
         cut.Find("[data-testid='cart-retry-sync']").Click();
 
-        _cartState.Verify(c => c.SyncCartWithServer(), Times.Once);
+        _cartState.Verify(c => c.SyncCartWithServer(), Times.Exactly(2));
+    }
+
+    // Cooldown boundary: the window is a strict "elapsed < cooldown" check, so
+    // a click exactly 1.5s after the last attempt passes. Deterministic only
+    // because the clock is a FakeTimeProvider (task-issue-29).
+    [Fact]
+    public void RetryClick_ExactlyAtCooldownBoundary_IsAccepted()
+    {
+        SetCartError(new CartLineError("sync_failed", "Error de sincronización", null));
+        SetIsSyncing(false);
+
+        var cut = RenderAside();
+        cut.Find("[data-testid='cart-retry-sync']").Click();
+        _time.Advance(RetrySyncCooldown);
+        cut.Find("[data-testid='cart-retry-sync']").Click();
+
+        _cartState.Verify(c => c.SyncCartWithServer(), Times.Exactly(2));
     }
 
     // Baseline for the default timestamp: the first ever click (field still
-    // default DateTime.MinValue) passes the cooldown and dispatches the sync.
+    // default DateTimeOffset.MinValue) passes the cooldown and dispatches the sync.
     [Fact]
     public void RetryClick_FirstClick_PassesCooldownAndCallsSync()
     {
