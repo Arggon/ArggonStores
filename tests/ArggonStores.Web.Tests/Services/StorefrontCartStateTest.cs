@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.JSInterop.Infrastructure;
 using System.Reflection;
+using System.Text.Json;
 using ArggonStores.Web.Tests;
 
 namespace ArggonStores.Web.Tests.Services;
@@ -1957,6 +1958,159 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal("insufficient-stock", error.Code);
         Assert.Null(error.ServerQuantity); // server said 0: no stale local fallback, no adjust action
         Assert.DoesNotContain("5", error.DisplayMessage);
+    }
+
+    // task-issue-33: a coded rejection that names its offending line via the productId
+    // extension — the shape CartService emits for insufficient-stock (with
+    // availableQuantity) and quantity-too-large (with requestedQuantity/maxQuantity).
+    private static ApiException CodedRejectionForProduct(
+        string code,
+        Guid productId,
+        decimal? availableQuantity = null,
+        decimal? requestedQuantity = null)
+    {
+        var extensions = new Dictionary<string, object?>
+        {
+            ["type"] = "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+            ["title"] = "One or more validation errors occurred.",
+            ["status"] = 400,
+            ["code"] = code,
+            ["productId"] = productId.ToString()
+        };
+        if (availableQuantity.HasValue)
+            extensions["availableQuantity"] = availableQuantity.Value;
+        if (requestedQuantity.HasValue)
+            extensions["requestedQuantity"] = requestedQuantity.Value;
+
+        return new ApiException(
+            (int)System.Net.HttpStatusCode.BadRequest,
+            JsonSerializer.Serialize(extensions),
+            "Bad Request");
+    }
+
+    // task-issue-33: the upsert carries the WHOLE cart, so the server may reject a line
+    // other than the one this mutation touched (e.g. a stale localStorage line whose
+    // stock shrank while the buyer edits a different, in-stock product). The rejection's
+    // productId extension names the offending line: the banner (and its recovery
+    // actions) must attach THERE, not blanket-blame the mutated line.
+    [Fact]
+    public async Task SyncFailure_RejectionNamesDifferentProduct_AttachesToRejectedLine()
+    {
+        var staleProductId = Guid.NewGuid();
+        var editedProductId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: staleProductId, stock: 1));
+        await _cart.AddItem(MakeStorefrontProduct(id: editedProductId, stock: 10));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(CodedRejectionForProduct(
+            "insufficient-stock", staleProductId, availableQuantity: 1, requestedQuantity: 40));
+
+        await _cart.UpdateQuantity(editedProductId, 2);
+
+        Assert.Single(_cart.LineErrors, e => e.Key == staleProductId);
+        Assert.False(_cart.LineErrors.ContainsKey(editedProductId));
+        var error = _cart.LineErrors[staleProductId];
+        Assert.Equal("insufficient-stock", error.Code);
+        Assert.Equal(1, error.ServerQuantity);
+    }
+
+    // Same attribution rule for the other productId emitter: quantity-too-large.
+    [Fact]
+    public async Task SyncFailure_QuantityTooLargeNamesDifferentProduct_AttachesToRejectedLine()
+    {
+        var staleProductId = Guid.NewGuid();
+        var editedProductId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: staleProductId, stock: 10));
+        await _cart.AddItem(MakeStorefrontProduct(id: editedProductId, stock: 10));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(CodedRejectionForProduct(
+            "quantity-too-large", staleProductId, requestedQuantity: 99999));
+
+        await _cart.UpdateQuantity(editedProductId, 2);
+
+        Assert.Single(_cart.LineErrors, e => e.Key == staleProductId);
+        Assert.False(_cart.LineErrors.ContainsKey(editedProductId));
+        var error = _cart.LineErrors[staleProductId];
+        Assert.Equal("quantity-too-large", error.Code);
+        Assert.Null(error.ServerQuantity); // cap rejections offer no adjust-to-stock action
+    }
+
+    // task-issue-33: requestedQuantity upgrades the insufficient-stock copy from a bare
+    // remaining count to "you asked for X, only Y remain".
+    [Fact]
+    public async Task SyncFailure_InsufficientStockMessage_IncludesRequestedQuantity()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(CodedRejectionForProduct(
+            "insufficient-stock", productId, availableQuantity: 2, requestedQuantity: 5));
+
+        await _cart.UpdateQuantity(productId, 5);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal(2, error.ServerQuantity);
+        Assert.Contains("pediste 5", error.DisplayMessage);
+        Assert.Contains("quedan 2", error.DisplayMessage);
+    }
+
+    // Without the requestedQuantity extension the copy stays the bare remaining count.
+    [Fact]
+    public async Task SyncFailure_InsufficientStockWithoutRequestedQuantity_KeepsBareRemainingCopy()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionProblemDetailsError(availableQuantity: 2));
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Contains("solo quedan 2", error.DisplayMessage);
+        Assert.DoesNotContain("pediste", error.DisplayMessage);
+    }
+
+    // Fallback: a rejection naming a product that is NOT in the local cart (degenerate
+    // server/proxy case) attributes to the pending mutation's line, and the metadata
+    // handling stays as before the server-named attribution existed.
+    [Fact]
+    public async Task SyncFailure_RejectionNamesUnknownProduct_FallsBackToPendingLine()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(CodedRejectionForProduct(
+            "insufficient-stock", Guid.NewGuid(), availableQuantity: 2, requestedQuantity: 5));
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.Single(_cart.LineErrors, e => e.Key == productId);
+        Assert.Equal("insufficient-stock", _cart.LineErrors[productId].Code);
+    }
+
+    // Fallback: a mistyped (non-GUID) productId extension must not throw or misattach —
+    // the pending mutation's line takes over, same as a missing extension.
+    [Fact]
+    public async Task SyncFailure_RejectionWithMalformedProductId_FallsBackToPendingLine()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(new ApiException(
+            (int)System.Net.HttpStatusCode.BadRequest,
+            """{"title":"Bad Request","status":400,"code":"insufficient-stock","productId":"not-a-guid","availableQuantity":2}""",
+            "Bad Request"));
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.Single(_cart.LineErrors, e => e.Key == productId);
+        Assert.Equal("insufficient-stock", _cart.LineErrors[productId].Code);
+        Assert.Equal(2, _cart.LineErrors[productId].ServerQuantity);
     }
 
     // Production shape: the API writes the validation description as a bare-string

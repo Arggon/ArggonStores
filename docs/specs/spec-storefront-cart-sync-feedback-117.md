@@ -13,16 +13,28 @@ The storefront cart mutates optimistically; when the server later rejects a line
 
 ## Synopsis
 
-When the server rejects a cart line update or a synchronization (other than an auto-resolved 409), the affected cart line displays a non-blocking inline error naming the product and, when reported, the server-known available quantity. Each inline error offers recovery actions — adjust to the server-reported quantity (falling back to locally captured stock only when the server reports none) or remove the line — and acting on one clears the error. Failures with no applicable line surface as a cart-level error banner whose retry action is disabled and ignored while a sync is in flight, with a 1.5-second cooldown after each attempt. A "Guardando…" status indicator tracks in-flight synchronizations and never replaces or duplicates the error banners. Line errors announce assertively (alert semantics), routine updates politely, and a successful upsert clears all line and cart errors.
+When the server rejects a cart line update or a synchronization (other than an auto-resolved 409), the affected cart line displays a non-blocking inline error naming the product and, when reported, the server-known available quantity. A coded rejection is attributed to the cart line the server named in its `productId` metadata — the client upserts the whole cart, so the rejected line may differ from the line the buyer just mutated — falling back to the mutated line when the metadata is absent or unresolvable. Each inline error offers recovery actions — adjust to the server-reported quantity (falling back to locally captured stock only when the server reports none) or remove the line — and acting on one clears the error. Failures with no applicable line surface as a cart-level error banner whose retry action is disabled and ignored while a sync is in flight, with a 1.5-second cooldown after each attempt. A "Guardando…" status indicator tracks in-flight synchronizations and never replaces or duplicates the error banners. Line errors announce assertively (alert semantics), routine updates politely, and a successful upsert clears all line and cart errors.
 
 ## Acceptance criteria
 
 ### Requirement: Server sync rejections surface as per-line feedback
-When the server rejects a cart line update or cart synchronization (other than a handled 409 conflict that is automatically resolved), the storefront cart SHALL display a non-blocking error message on the affected cart line instead of silently discarding the failure. The message SHALL identify the affected product and, when the server reports available stock, the maximum available quantity. The client SHALL classify rejections by the server-provided structured error code; textual matching of the error message SHALL be used only as a legacy fallback when no structured code is present.
+When the server rejects a cart line update or cart synchronization (other than a handled 409 conflict that is automatically resolved), the storefront cart SHALL display a non-blocking error message on the affected cart line instead of silently discarding the failure. The message SHALL identify the affected product and, when the server reports available stock, the maximum available quantity. The client SHALL classify rejections by the server-provided structured error code; textual matching of the error message SHALL be used only as a legacy fallback when no structured code is present. The client SHALL attribute a coded rejection to the cart line identified by the server's `productId` metadata when that line exists locally, and SHALL fall back to the line the customer mutated when the metadata is absent or names an unknown product. When a rejection classified as insufficient stock reports both `requestedQuantity` and a positive `availableQuantity`, the message SHALL state the requested quantity alongside the remaining available quantity.
 
 #### Scenario: Insufficient stock rejection
 - **WHEN** the customer increases a line quantity and the server rejects the update with a structured `insufficient-stock` code because requested quantity exceeds available stock
 - **THEN** the cart line displays an inline error indicating insufficient stock and the server-reported available quantity, and the rest of the cart remains usable
+
+#### Scenario: Rejection names a line other than the mutated one
+- **WHEN** the server rejects a cart upsert with a coded rejection whose `productId` metadata identifies a line different from the one the customer just mutated (e.g. a stale line whose stock shrank since it was persisted)
+- **THEN** the inline error and its recovery actions attach to the rejected line, and no error is shown on the mutated line
+
+#### Scenario: Insufficient stock message states requested and available quantities
+- **WHEN** a rejection classified as `insufficient-stock` reports both `requestedQuantity` and a positive `availableQuantity`
+- **THEN** the inline error message states the requested quantity and the remaining available quantity
+
+#### Scenario: Rejection without server line attribution
+- **WHEN** a server rejection carries no structured code, or its `productId` metadata is absent or does not match any line in the local cart
+- **THEN** the error attaches to the line the customer mutated (or the cart-level banner when no line applies), unchanged from the legacy behavior
 
 #### Scenario: Legacy rejection without structured code
 - **WHEN** a server rejection carries no structured error code (legacy payload)
