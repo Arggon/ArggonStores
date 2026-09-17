@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-14
 title: "issue #14: Web: tipar el parámetro Type de Toast.razor como ToastType (la semántica ARIA degrada en silencio con strings)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T04:58:05.053Z"
 issue: 14
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-14
 ---
