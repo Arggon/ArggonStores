@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #198 (task-issue-24). src/blazor/ArggonStores.Web/ArggonStores.Web.csproj.lscache (cache del language service de C# Dev Kit) esta trackeada en git. Agregar a .gitignore y git rm --cached. Menor.
