@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-26
 title: "issue #26: Tests: investigar flake residual de muy baja frecuencia en Web.Tests (1 fallo en 46 corridas completas)"
+assignee: Arggon
+branch: feat/task-issue-26
 parent: story-imported-issues
 labels: [blazor]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T23:22:41.984Z"
 issue: 26
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-26
 ---
 ### Problema
 Durante la validación de #295 (branch \`arggon/issue-295-stabilize-flaky-bunit-tests\`), la suite completa \`tests/ArggonStores.Web.Tests\` falló 1 de 46 corridas completas (768/769). El fallo no pudo reproducirse ni identificarse (la corrida usaba output silencioso y no capturó el nombre del test); no matcheó ninguno de los dos tests objetivo de #295. 45/46 corridas siguientes: verde, incluyendo 2 tandas de 10 consecutivas.
