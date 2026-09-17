@@ -33,3 +33,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Tests unitarios: cantidad == tope aceptada; tope+1 rechazada con código+metadata incluso con stock insuficiente (rechazo antes del stock check). Test de integración vía controller: 400 + ProblemDetails con `code` y `maxQuantity` top-level (RFC 9457).
 - [x] `dotnet build` 0 errores; suite completa `tests/ArggonStores.Api.Tests` verde (1017/1017, dos corridas consecutivas).
 
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #138: cap 10000 por línea (ambos tipos) validado ANTES del stock check (un over-cap reporta el cap, no un misleading insufficient-stock); código QuantityTooLarge + metadata maxQuantity/productId/requestedQuantity espejando TooManyLines; cliente mapea a mensaje dedicado sin acción de ajuste. Boundary unit + integración 400 con extensiones top-level. 1017/1017.
