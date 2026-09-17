@@ -41,3 +41,6 @@ was suspected as the editing artifact.
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #162 (task-sweep-stale-guest-order-tokens). StorefrontPaymentReturnTest ~lineas 124-141: test con nombre/URL corruptos (foo_orderId, literal suelto en SimilarlyNamedQueryParams_DoNotTriggerPaymentReturnState) - probable artefacto de edicion de PR #123. Verificar que escenario cubria y reescribirlo limpio (o eliminarlo si esta cubierto por otro test).
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #181: desprobaron la hipotesis de procedencia (el test es byte-identico desde PR #332, no artefacto de #123); la corrupcion real: mezclaba key lookalike con paymentStatus EXACTO (pasaba por la razon equivocada), literal duplicado, y no cubria el caso both-lookalike que si atraparia el bug historico. Reescrito como Theory de 3 casos alineada al escenario del spec 123. 1068/1068. Hallazgo ops: dos corridas simultaneas de dotnet test de Web.Tests se cuelgan el testhost (~20min) - escalonar suites entre agentes.
