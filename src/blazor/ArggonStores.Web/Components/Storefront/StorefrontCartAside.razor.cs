@@ -23,9 +23,10 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     private ICustomerSessionState CustomerSession { get; set; } = default!;
 
     /// <summary>
-    /// Clock for the undo-offer expiry timer (task-issue-28). Optional parameter so
-    /// tests can drive the 8s window with a FakeTimeProvider; unset it falls back
-    /// to <see cref="TimeProvider.System"/> (production DI registers that singleton,
+    /// Clock for the undo-offer expiry timer (task-issue-28) and the cart-retry
+    /// cooldown (task-issue-29). Optional parameter so tests can drive both
+    /// windows with a FakeTimeProvider; unset it falls back to
+    /// <see cref="TimeProvider.System"/> (production DI registers that singleton,
     /// but a required [Inject] here would break bUnit suites that render this aside
     /// without the registration).
     /// </summary>
@@ -240,7 +241,14 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     // last attempt) also absorbs accidental double-clicks right after a sync. The
     // mutation gate serializes, but does not throttle — this is the throttle.
     private static readonly TimeSpan RetrySyncCooldown = TimeSpan.FromSeconds(1.5);
-    private DateTime _lastRetrySyncAttemptUtc;
+
+    // Last-attempt stamp read from the injected <see cref="TimeProvider"/>
+    // (task-issue-29): two reads of the same clock keep the window testable with
+    // a FakeTimeProvider — no direct DateTime.UtcNow, no reflection in tests.
+    // TimeProvider was chosen over Environment.TickCount64/Stopwatch to keep a
+    // single time abstraction consistent with the undo timer and the state's
+    // rate-limit backoff (which also advance under the same fake in tests).
+    private DateTimeOffset _lastRetrySyncAttemptUtc;
 
     // Cart-level error banner ("Generic sync failure"): "Reintentar" re-runs the
     // public gated sync; a successful sync clears CartError inside the state, so no
@@ -250,7 +258,7 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
         if (CartState.IsSyncing)
             return Task.CompletedTask;
 
-        var now = DateTime.UtcNow;
+        var now = (TimeProvider ?? TimeProvider.System).GetUtcNow();
         if (now - _lastRetrySyncAttemptUtc < RetrySyncCooldown)
             return Task.CompletedTask;
 
