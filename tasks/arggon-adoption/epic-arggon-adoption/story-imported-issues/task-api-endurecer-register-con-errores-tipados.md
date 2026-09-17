@@ -37,3 +37,6 @@ The anonymous `POST /api/stores/register` endpoint used to catch `DomainValidati
 
 ### 2026-09-16 @Arggon
 Origen: code review de task-issue-40 (PR #86). `StoresController.Register` (anónimo) hoy devuelve `ex.Message` de `DomainValidationException` y es seguro solo porque todos los mensajes actuales de `StoreService` son curados para cliente; un throw futuro con detalle interno filtraría a clientes anónimos. Propuesta: errores tipados vía Result (o lista blanca de mensajes) + test de regresión que assertee ausencia de detalle interno.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #208: RegisterAsync ahora ErrorOr con errores codificados Store.* y copy curada intacta; sin catch - excepciones inesperadas caen al handler global (500 saneado con traceId, imposible que un mensaje interno llegue al anonimo); test de regresion de leak con DomainValidationException plantada -> 500 generico sin detalle; duplicado de subdominio queda 400 VALIDACION por contrato de CI (provisioning idempotente grep 'already exists') - documento en comentarios. 1056/1056. Follow-up archivado: otros echo de ex.Message en StoresController (tras Authorize, menor) -> migrar controlador completo a Result.
