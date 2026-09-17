@@ -21,6 +21,16 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     [Inject]
     private ICustomerSessionState CustomerSession { get; set; } = default!;
 
+    /// <summary>
+    /// Clock for the undo-offer expiry timer (task-issue-28). Optional parameter so
+    /// tests can drive the 8s window with a FakeTimeProvider; unset it falls back
+    /// to <see cref="TimeProvider.System"/> (production DI registers that singleton,
+    /// but a required [Inject] here would break bUnit suites that render this aside
+    /// without the registration).
+    /// </summary>
+    [Parameter]
+    public TimeProvider? TimeProvider { get; set; }
+
     /// <summary>Store-configured currency symbol; FormatMoney falls back to "$".</summary>
     [Parameter]
     public string? CurrencySymbol { get; set; }
@@ -118,6 +128,12 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     private static readonly TimeSpan UndoOfferTimeout = TimeSpan.FromSeconds(8);
 
     private CancellationTokenSource? _undoTimerCts;
+
+    // The offer the currently-armed timer is for (task-issue-28): captured at arm
+    // time and handed to the state's identity-gated dismissal on expiry, so a stale
+    // expiry can never discard a NEWER offer that replaced it while the delay ran.
+    private StorefrontRemovedLineSnapshot? _timerOffer;
+
     private bool _disposed;
 
     private void HandlePendingUndoChanged()
@@ -135,12 +151,18 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
         _ = InvokeAsync(StateHasChanged);
     }
 
-    // Timer expiry (design D4): one CTS per offer; cancelling on replace/dispose.
-    // The callback checks the disposed guard and re-checks PendingUndo before
-    // dismissing (the state may have changed while the delay ran).
+    // Timer expiry (design D4, task-issue-28): one CTS per offer; cancelling on
+    // replace/dispose. The dismissal itself is gated on offer identity inside the
+    // state container — this component only captures which offer the timer is for.
     private void RestartUndoTimer()
     {
         CancelUndoTimer();
+        // Capture the offer THIS timer is armed for (task-issue-28). Null-safe: a
+        // mounted aside can see the offer vanish between the caller's check and here.
+        if (CartState.PendingUndo is not { } offer)
+            return;
+
+        _timerOffer = offer;
         var cts = new CancellationTokenSource();
         _undoTimerCts = cts;
         _ = RunUndoTimerAsync(cts.Token);
@@ -150,7 +172,7 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     {
         try
         {
-            await Task.Delay(UndoOfferTimeout, cancellationToken);
+            await Task.Delay(UndoOfferTimeout, TimeProvider ?? TimeProvider.System, cancellationToken);
         }
         catch (OperationCanceledException)
         {
@@ -162,8 +184,8 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
 
         await InvokeAsync(() =>
         {
-            if (!_disposed && CartState.PendingUndo is not null)
-                CartState.DismissPendingUndo();
+            if (!_disposed && _timerOffer is { } offer)
+                CartState.DismissPendingUndo(offer);
         });
     }
 

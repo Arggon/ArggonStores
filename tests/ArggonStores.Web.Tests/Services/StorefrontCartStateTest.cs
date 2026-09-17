@@ -2121,6 +2121,36 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(secondId, snapshot!.ProductId);
     }
 
+    // task-issue-28: the expiry timer's dismissal is a compare-and-clear — dismissing
+    // a captured (stale) offer must not discard the newer offer that replaced it,
+    // while dismissing the CURRENT offer still clears it. Reference identity, not
+    // record value equality: two removals create distinct offer instances.
+    [Fact]
+    public async Task DismissPendingUndo_GatedOverload_ClearsOnlyTheExpectedOffer()
+    {
+        var firstId = Guid.NewGuid();
+        var secondId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: firstId));
+        await _cart.AddItem(MakeStorefrontProduct(id: secondId));
+
+        await _cart.RemoveItem(firstId);
+        var staleOffer = _cart.PendingUndo;
+        await _cart.RemoveItem(secondId);
+        var currentOffer = _cart.PendingUndo;
+
+        Assert.NotNull(staleOffer);
+        Assert.NotNull(currentOffer);
+        Assert.NotSame(staleOffer, currentOffer);
+
+        // The stale timer expiry fires after the replacement: the newer offer survives.
+        _cart.DismissPendingUndo(staleOffer);
+        Assert.Same(currentOffer, _cart.PendingUndo);
+
+        // Dismissing the offer the caller actually captured clears it.
+        _cart.DismissPendingUndo(currentOffer);
+        Assert.Null(_cart.PendingUndo);
+    }
+
     // Task 1.3, spec: "Successful restore" — undo re-adds the line with the snapshot's
     // quantity and unit (the catalog lookup fails/off-catalog here, so snapshot values
     // are authoritative), clears the offer, and syncs through the normal pipeline.
