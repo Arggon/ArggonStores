@@ -167,48 +167,15 @@ public class AccountController : ControllerBase
         return ToResult(result);
     }
 
-    /// <summary>
-    /// Requests a password reset. The response is identical whether or not the email is
-    /// registered (enumeration-safe, spec customer-session). Delivery of the single-use
-    /// token is DEFERRED until the email/notification layer exists: the raw token returned
-    /// by the service is intentionally discarded here — it is never exposed in the HTTP
-    /// response, and only the fact that a reset was requested is logged (never the token).
-    /// </summary>
-    [AllowAnonymous]
-    [EnableRateLimiting(RateLimitPolicies.Login)]
-    [ValidateCustomerAntiforgery]
-    [HttpPost("password-reset/request")]
-    public async Task<IActionResult> RequestPasswordReset([FromBody] CustomerPasswordResetRequestRequest request)
-    {
-        var token = await _accountService.RequestPasswordResetAsync(request.Email, HttpContext.RequestAborted);
-        if (token != null)
-        {
-            // Email delivery is deferred (proposal non-goal for this change). The token
-            // must not be logged or returned; the user receives it out-of-band later.
-            _logger.LogInformation(
-                "Customer password reset requested for an account; token delivery is deferred (email layer not yet available).");
-        }
-
-        return Ok(new CustomerMessageResponse
-        {
-            Message = "If the email address is registered, a password reset link has been sent."
-        });
-    }
-
-    [AllowAnonymous]
-    [EnableRateLimiting(RateLimitPolicies.Login)]
-    [ValidateCustomerAntiforgery]
-    [HttpPost("password-reset/confirm")]
-    public async Task<IActionResult> ConfirmPasswordReset([FromBody] CustomerPasswordResetConfirmRequest request)
-    {
-        var result = await _accountService.ConfirmPasswordResetAsync(request, HttpContext.RequestAborted);
-
-        // Generic error either way: never reveal whether the token was wrong or expired.
-        if (result.IsError)
-            return BadRequest(new { error = "This password reset link is invalid or has expired." });
-
-        return Ok(new CustomerMessageResponse { Message = "Password updated." });
-    }
+    // NOTE: the self-service password-reset endpoints (password-reset/request and
+    // password-reset/confirm) are RETIRED — reset tokens were generated and persisted
+    // but never delivered because no email/notification layer exists (broken UX).
+    // The decision and the comeback path are recorded in
+    // task-password-reset-tokens-are-never-delivered-no-email-layer and
+    // spec-customer-accounts-041 (Password reset requirement, DEFERRED). The token
+    // entity/persistence infra (Customer.PasswordResetTokenHash + columns) is kept
+    // for historical data and future reuse. Customers change passwords while
+    // authenticated via change-password.
 
     /// <summary>
     /// Authenticated password change (spec customer-profile-pages): verifies the current
