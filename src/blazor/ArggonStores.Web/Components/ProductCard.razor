@@ -27,7 +27,10 @@ else
             <span class="text-xl font-bold font-headline text-primary">@FormatMoney(Product.Price, CurrencySymbol)/@GetUnitLabel(Product.UnitType)</span>
             @if (Product.InStock)
             {
-                <span class="w-full sm:w-auto" @onclick:stopPropagation>
+                @* preventDefault is required alongside stopPropagation: the anchor's
+                   navigation is the click's default action, which stopPropagation
+                   alone does not cancel (bug-product-detail-page-crashes). *@
+                <span class="w-full sm:w-auto" @onclick:stopPropagation @onclick:preventDefault>
                     <Button Variant="primary" class="w-full sm:w-auto" data-testid="@($"storefront-add-{Product.Id}")" OnClick="() => OnAddToCart.InvokeAsync(Product)">
                         <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
                         Agregar
