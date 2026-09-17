@@ -35,3 +35,6 @@ La CSP y el cacheo de fuentes viven en `src/blazor/ArggonStores.Web/wwwroot/stat
 
 ### 2026-09-16 @Arggon
 Origen: review de PR #125 (task-issue-23). Hoy la CSP solo se verifica con el emulador SWA manualmente. Agregar aserción en CI sobre la respuesta servida del SWA (/ → header Content-Security-Policy completo; /fonts/* → Cache-Control immutable), espejando los pasos del smoke del PR. Opción relacionada: CI ya escribe appsettings.Production.json en deploy — podría también reescribir la CSP con el FQDN exacto de la API para eliminar el wildcard *.azurecontainerapps.io si se considera muy amplio.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #164: hallazgo valioso - el folklore de no-CI era falso: ci.yml existe y corre en PRs/pushes a MASTER (no dev). Implemento ambas opciones: test determinista que parsea staticwebapp.config.json (CSP con default-src self, wasm-unsafe-eval, sdk.mercadopago, connect-src sin esquema https: suelto; fonts immutable) + paso de CI con emulador SWA y curl a / y /fonts. Nota: el paso correra por primera vez en el proximo PR a master; la reescritura deploy-time del FQDN queda documentada como opcion.
