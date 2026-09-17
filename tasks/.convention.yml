@@ -1,4 +1,4 @@
-version: 3
+version: 4
 branch_patterns:
   initiative: "feat/{id}"
   epic: "feat/{id}"
@@ -12,87 +12,94 @@ x-github:
   issue-roundtrip: true
 
 x-generated:
+  projectName: "ArggonStores-am"
   .agents/skills/arggon-cli/SKILL.md:
     template: "skills/arggon-cli/SKILL.md"
-    checksum: "sha256:f99465d063d14e95d6edd6c9ffbdce75f6a056e9c6eb07c646d014cb53909f05"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    checksum: "sha256:14bd7a8db3091a9d3d038b0076955550932a1869b3786690eb4f4acb691376d1"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  .agents/skills/arggon-upgrade/SKILL.md:
+    template: "skills/arggon-upgrade/SKILL.md"
+    checksum: "sha256:b08d09ab479141d8a062420bab074372fe334bbc4b3ea59295eebb06859e0a20"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   .github/copilot-instructions.md:
     template: "docs/github/copilot-instructions.md"
-    checksum: "sha256:bdc2b026e53ed0b78b08719ef815a3932cfe32adeefa4b1e7b49a46c6edb2486"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    checksum: "sha256:d869360834678e533921ccbd7acad0a519427e302c0e6437b3f546c4c1cf2282"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   .mcp.json:
     template: "docs/mcp-json"
-    checksum: "sha256:a2052811395c3dadbf77593031b72d7572f50e6103ddd35c8e2ca3b05e6b29fc"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    checksum: "sha256:b4fe8fb96c71ea9ee3e7462b5b7a3b2e6c4d46ee044f63969bd0471d3727c33d"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   AGENTS.md:
     template: "docs/AGENTS.md"
-    checksum: "sha256:7e82d45be18d4e8afd4a6930c4d4cd26c17f8443d514f92bb3906513af1b1d43"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    checksum: "sha256:6eed135a96c8bfd1b59b6ee7c89396efb5bdf4abd9d85b5dffb6d7862410eab1"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   ARCHITECTURE.md:
     template: "docs/ARCHITECTURE.md"
     checksum: "sha256:9056f14799f1d95683f6562110844689929084288712963daee72f3040ca8d30"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   CHANGELOG.md:
     template: "docs/CHANGELOG.md"
-    checksum: "sha256:a01ad1dd436be7fbbec417d46e80b1c89ff018c7780d32b82ee9e5d304d498b8"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    checksum: "sha256:953368bc6f5b82c2e18e290f623f95b4eb0fd971a2fbca727f2a77e63cfb8636"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   CLAUDE.md:
     template: "docs/CLAUDE.md"
-    checksum: "sha256:63e50bfeda0d64c0c4b921f8be72bf10c0418603c6fe41b6e12de08f84765558"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    checksum: "sha256:e6c408822bdba111e1a1859bd931c803f1e23a2dcad4dc7b01032246e8c7bcd9"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   SECURITY.md:
     template: "docs/SECURITY.md"
-    checksum: "sha256:771d5ff671e4f242719902514439c9f39aadb13e43c1a353edc323f88607d398"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    checksum: "sha256:73e5faeba6c68bee9be9d1a4371084618729bd7778502cc0e2d2d00030744ecf"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   SUPPORT.md:
     template: "docs/SUPPORT.md"
-    checksum: "sha256:e672afa8fce3da92a62ed0f0ae09f6c2b2eee3bb2124b57c84618c4d9c151141"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    checksum: "sha256:3d037ec4657699d98c2229a27795d0a81946eda8a4dd62ce28693c3bc3523459"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   docs/convention.md:
     template: "docs/docs/convention.md"
-    checksum: "sha256:687d3b0ddc2d60858ceac0c1036160983df84927a42805942e6c39f8ca6dde06"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    checksum: "sha256:469b6586544a94f5932d07496b349c63b1b7fc9a4124e40118342d7b5279025f"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   docs/deploy.md:
     template: "docs/docs/deploy.md"
     checksum: "sha256:e39f67f9e366b95181eea9fb41d912915818ee2d0b38b34f99da465ebbc11648"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   docs/engineering.md:
     template: "docs/docs/engineering.md"
     checksum: "sha256:3393ee2e87d80d1515c6d09b64468653bd6d8edb0cf8fb709c66c24c7ab9787f"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   docs/runbooks/README.md:
     template: "docs/docs/runbooks/README.md"
-    checksum: "sha256:dbad0b1e1b4e53e1a67c300613769800deee6bfbbb1428fbc123a28cd3462042"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    checksum: "sha256:675b3b2ba2b22b4c2f613379aed94727e2bae5fdccf55fdc3ededd3c310c8bab"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
   docs/tracking.md:
     template: "docs/tracking.md"
-    checksum: "sha256:bbe7ea9ff0d3d97c66eabc59659159163cfad175f234b04d696b134484e17360"
-    arggonVersion: "0.2.0"
-    generatedAt: "2026-09-17T14:49:59.032Z"
+    checksum: "sha256:8084e7e5386e588222ad7dfbd7783986396649f7571a97585bc5b1d2268d513b"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
