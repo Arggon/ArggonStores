@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-add-cursor-pointer-affordance-to-remaining-raw-buttons
 title: Add cursor-pointer affordance to remaining raw buttons
+assignee: Arggon
+branch: feat/task-add-cursor-pointer-affordance-to-remaining-raw-buttons
 parent: story-arggon-adoption
 labels: [blazor, ux]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T21:16:50.099Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-add-cursor-pointer-affordance-to-remaining-raw-buttons
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-add-cursor-pointer-affordance-to-remaining-raw-buttons.md
