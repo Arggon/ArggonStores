@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-password-reset-tokens-are-never-delivered-no-email-layer
 title: Password reset tokens are never delivered (no email layer)
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [reliability]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T18:18:04.169Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-password-reset-tokens-are-never-delivered-no-email-layer
 ---
 <!--
