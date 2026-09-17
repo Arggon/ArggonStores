@@ -33,3 +33,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Timing de UX sin cambios: ventana de 8s intacta; delay ahora vía `Task.Delay(TimeSpan, TimeProvider, CancellationToken)` (patrón ToastService).
 - [x] Suite completa `tests/ArggonStores.Web.Tests` verde: 931/931 (baseline dev: 928 + 3 nuevos).
 - [x] `dotnet build` (slnx raíz): 0 errores.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #137: carrera real explicada (callback ya-elapsed past Task.Delay ve la oferta NUEVA porque DismissPendingUndo no tenía gate); fix: gate por identidad de referencia (compare-and-clear con snapshot esperado — no igualdad de record, dos remociones son ofertas distintas) + el timer captura la oferta que arma; Task.Delay con TimeProvider testeable (fallback System) tras descubrir que [Inject] TimeProvider? rompe 98 tests bUnit por requerir registro DI — decisión documentada. Red→verde con FakeTimeProvider; 931/931.
