@@ -38,3 +38,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-unify-weight-quantity-
 
 ### 2026-09-16 @Arggon
 Origen: ola W04 (PR #91). Divergencia menor documentada en `spec-server-cart-unit-type-095`: el cliente entra peso en pasos de 0.1 (`CartItem.QuantityStepFor`) pero `CartService` acepta cualquier peso de ≤2 decimales (0.05, 1.75...). Decidir si el server debe validar el step o es tolerancia intencional; la spec registra el comportamiento implementado.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #153: inventario honesto (server aceptaba cualquier 2-decimal, SaleService no validaba step, QuantityStepper step=any, 6+ literales hardcodeados) → canónico 0.1 kg en Shared (WeightQuantityStep/UnitQuantityStep + IsOnStep/SnapToStep), server valida múltiplos del step en CartService Y SaleService, stepper hace snap del input tipeado (1.75→1.8). Tightening justificado: la UI solo produce múltiplos de 0.1. Spec 095 actualizada. 1035/1035 Api.Tests. Follow-ups archivados: ReceiptService sigue aceptando 2-decimals arbitrarios en recepción, y WeightEntryModal sigue con input crudo.
