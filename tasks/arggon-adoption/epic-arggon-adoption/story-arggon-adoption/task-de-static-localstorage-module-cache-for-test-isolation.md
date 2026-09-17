@@ -23,11 +23,14 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-de-static-localstorage
 
 ## Context
 
-<!-- Why this task exists. -->
+`Services/LocalStorage.cs` cached the `./js/storage.js` module in a `static IJSObjectReference`. In bUnit that static leaks across tests: a disposed JS-module mock from one test could be reused by the next (CartStateTest / StorefrontCartStateTest shared it), the suspected root cause of the order-dependent flake family tracked in task-issue-26. PR #162's boot sweep had to bypass the cache with its own per-call dynamic import for exactly this reason.
 
 ## Acceptance
 
-- [ ] 
+- [x] Design: `LocalStorage` converted from a static class to a sealed instance class taking `IJSRuntime` in its constructor; the module reference (`_module`) and init semaphore are per-instance. All consumers (AuthState, PosCartState, StorefrontCartState via CartStateBase) now receive it via constructor injection; the reflection-based `LocalStorageTestReset` hack and the `LocalStorageCollection` serialization were deleted — each test constructs a fresh `LocalStorage`, so no state can leak.
+- [x] Production parity: the service is registered as a DI **singleton** in Blazor WASM (`Program.cs`), where the WASM singleton lives for the entire app lifetime, so the JS module is still imported exactly once per browser session — the static cache bought nothing extra. (Comment in Program.cs documents the singleton-from-root rationale, unchanged.)
+- [ ] Flake validation: full `ArggonStores.Web.Tests` suite run 3 times; per-run failure numbers recorded in Notes (known-flaky names from task-issue-26 that don't block listed per run).
+- [x] PR #162 bypass (`Storefront.razor.cs` sweep) left in place with an updated comment — it invokes `sweepStaleOrderTokens`, which `LocalStorage` does not wrap, so unifying is not trivial; its per-call import leaks nothing now that nothing else shares static state. `OrderTokenStorage` itself is pure serialization helpers with no JS state, so it stays static.
 
 ## Notes
 
