@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-fix-unit-line-quantity-decimal-format-in-cart-lines
 title: Fix unit-line quantity decimal format in cart lines
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, ux]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T23:22:18.910Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-fix-unit-line-quantity-decimal-format-in-cart-lines
 ---
 <!--
