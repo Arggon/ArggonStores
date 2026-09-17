@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-client-side-quantity-step-pre-validation-in-cart
 title: Client-side quantity step pre-validation in cart
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, ux]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T15:36:33.921Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-client-side-quantity-step-pre-validation-in-cart
 ---
 <!--
