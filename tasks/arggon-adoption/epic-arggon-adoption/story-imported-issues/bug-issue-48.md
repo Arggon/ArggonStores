@@ -38,3 +38,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] `(int)Math.Floor(...)` cast in UnitProductModal guarded with `Math.Clamp(..., 0m, int.MaxValue)`.
 - [x] Consumer sweep: WeightEntryModal, Storefront.razor.cs GetWeightMax (decimals, already `Math.Max(0, ...)`), CheckoutFacade — no consumer depends on negative sums; no other raw casts on these sums.
 - [x] 10 new tests in `tests/ArggonStores.Web.Tests/Helpers/CartQuantityMathTest.cs` (negatives → 0, mixed signs, near/many `decimal.MaxValue` no-throw, `decimal.MinValue` downward saturation + recovery, cast clamp); Web.Tests all green; root `dotnet build` clean.
+
+### handoff 2026-09-17 @Arggon — next: Draft PR #172 open against dev (commits 6a7b2710 + b27358dd). Awaiting coordinator code review before merge. Clamp is bidirectional in SumFor; PosCartState.GetStockCap per-line (int) cast flagged as …
+- branch: fix/bug-issue-48
