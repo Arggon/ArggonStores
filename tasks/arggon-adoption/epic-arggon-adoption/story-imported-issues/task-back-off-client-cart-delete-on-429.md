@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #131 (task-issue-30). Tras el CartPolicy en DELETE, el cliente reintenta el delete en el próximo sync (una vez por sync, event-driven). Hoy es seguro (presupuesto 60/15min vs 1 delete/sync), pero un backoff explícito al 429 (honrando Retry-After, que ApiException ya expone desde #112) sería más limpio. Evaluar junto con task-issue-45 (Retry-After del CartPolicy).
