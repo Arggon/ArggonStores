@@ -517,6 +517,13 @@ public partial class Storefront : IDisposable
     private CancellationTokenSource? searchDebounceCts;
     private Task? searchDebounceTask;
 
+    // Test seam (bug-debouncedsearch-bunit-test-is-flaky-under-load): awaiting this
+    // task deterministically drives the asynchronous Task.Delay continuation and the
+    // subsequent InvokeAsync(LoadProducts) to quiescence — no wall-clock polling,
+    // which raced the thread pool under full-suite parallel load. Same convention as
+    // the other InternalsVisibleTo test exposures in Services/.
+    internal Task? SearchDebounceTaskForTests => searchDebounceTask;
+
     private void ScheduleDebouncedSearchLoad()
     {
         searchDebounceCts?.Cancel();
