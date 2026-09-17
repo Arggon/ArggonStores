@@ -46,3 +46,6 @@ stays authoritative and its ProblemDetails detail remains the fallback.
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #146 (task-issue-50). Segunda sugerencia del ítem, no implementada por scope: pre-validar client-side el step de cantidad (CartItem.QuantityStepFor — múltiplos de 0.5 para weight) antes del sync, para evitar el round-trip de rechazo en el caso obvio. Mantener el server como fuente de verdad y el detalle del server como fallback.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #190: diagnostico honesto de entradas reales - los flujos de modal ya estan gated por stepper; los gaps eran persisted localStorage re-sincronizado tal cual, UndoRemoveAsync, POS typed input (1.55 kg se guardaba verbatim y SaleService rechazaba en checkout) y POS persisted sin validacion. Comportamiento SNAP via SnapToStep (no block, consistente con el stepper de #153); sub-step -> drop (espeja la convencion qty<=0); specs 115 y 081 actualizadas (2 referencias stale de 0.5kg corregidas a 0.1 canonico). 8 tests nuevos; 1246/1246. Nota del body: el 0.5kg era stale desde #153.
