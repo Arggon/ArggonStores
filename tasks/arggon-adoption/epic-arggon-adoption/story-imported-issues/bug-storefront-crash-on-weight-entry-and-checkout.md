@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, bug]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-bug-storefront-crash-on-weight-entry-and-checkout
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/bug-storefront-crash-on-weight-entry-and-checkout.md
