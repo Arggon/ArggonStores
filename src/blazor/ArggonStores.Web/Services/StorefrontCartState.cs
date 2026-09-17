@@ -344,6 +344,21 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         // deadlock the UI thread. Gated mutations clear the snapshot inline instead.
         => ClearPendingUndoCore();
 
+    // task-issue-28: compare-and-clear for the aside's expiry timer. A timer armed
+    // for offer X must only ever clear offer X: between the state creating a
+    // replacement snapshot (RemoveItemCoreAsync) and the aside re-arming its timer,
+    // X's stale expiry can fire — and an ungated clear would discard the brand-new
+    // offer. Reference comparison (not record value equality): each removal builds a
+    // fresh snapshot instance, and two value-equal snapshots of DIFFERENT removals
+    // are different offers.
+    public void DismissPendingUndo(StorefrontRemovedLineSnapshot expected)
+    {
+        if (_pendingUndo is null || !ReferenceEquals(_pendingUndo, expected))
+            return;
+
+        ClearPendingUndoCore();
+    }
+
     public async Task UndoRemoveAsync()
         => await RunGatedAsync(UndoRemoveCoreAsync);
 

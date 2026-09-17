@@ -67,9 +67,20 @@ public interface IStorefrontCartState
     Task UndoRemoveAsync();
     /// <summary>
     /// Clears the pending-undo snapshot without restoring the line (the undo bar's
-    /// explicit dismiss control and timer expiry). No-op when no offer is pending.
+    /// explicit dismiss control). No-op when no offer is pending. Whatever offer is
+    /// currently pending is cleared — callers that arm work against a specific
+    /// captured offer (e.g. the expiry timer) must use
+    /// <see cref="DismissPendingUndo(StorefrontRemovedLineSnapshot)"/> instead.
     /// </summary>
     void DismissPendingUndo();
+    /// <summary>
+    /// Identity-gated dismissal (task-issue-28): clears the pending-undo snapshot
+    /// ONLY when the current offer is still the <paramref name="expected"/> instance
+    /// the caller captured (e.g. when arming the expiry timer). A newer offer that
+    /// replaced it survives — a stale timer expiry can no longer discard a
+    /// freshly-created offer. No-op on any mismatch, including no offer pending.
+    /// </summary>
+    void DismissPendingUndo(StorefrontRemovedLineSnapshot expected);
     Task UpdateQuantity(Guid productId, decimal quantity);
     /// <summary>
     /// Recovery action for a line error (OpenSpec add-storefront-cart-line-remove-and-

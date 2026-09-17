@@ -25,3 +25,11 @@ Follow-up del code review del PR #389 (issue #293, change `add-storefront-cart-l
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #28
+
+## Acceptance
+- [x] Test rojo primero: con FakeTimeProvider, un expiry del timer armado para la oferta A NO descarta la oferta B que la reemplazó (`StorefrontCartAsideUndoTimerTest.TimerExpiry_AfterNewerOfferReplacedOld_DiscardsOnlyTheNewOffer`).
+- [x] Gate de identidad en el state: `DismissPendingUndo(StorefrontRemovedLineSnapshot expected)` compara por referencia y solo limpia si la oferta vigente es la esperada (`StorefrontCartStateTest.DismissPendingUndo_GatedOverload_ClearsOnlyTheExpectedOffer`).
+- [x] El aside captura la oferta al armar el timer (`_timerOffer`) y descarta vía el overload gated; el dismiss explícito del usuario (botón) conserva el ungated.
+- [x] Timing de UX sin cambios: ventana de 8s intacta; delay ahora vía `Task.Delay(TimeSpan, TimeProvider, CancellationToken)` (patrón ToastService).
+- [x] Suite completa `tests/ArggonStores.Web.Tests` verde: 931/931 (baseline dev: 928 + 3 nuevos).
+- [x] `dotnet build` (slnx raíz): 0 errores.
