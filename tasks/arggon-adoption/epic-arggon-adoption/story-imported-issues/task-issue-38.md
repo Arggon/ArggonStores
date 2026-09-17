@@ -37,3 +37,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] `Program.cs` reduce ~320 líneas de infraestructura a `AddAppRateLimiting()` + `app.UseAppForwardedHeaders()`; nombres de política, ventanas/límites, keying, sección de config, RejectionStatusCode y Retry-After byte-idénticos.
 - [x] Tests: helper compartido `RateLimitAssertions.AssertTooManyRequestsAsync` (Common) deduplica el bloque 429+Retry-After+body en Order/PublicRead/Cart/PaymentPreference rate-limit tests; suites de rate limiting intactas en comportamiento.
 - [x] `dotnet build` root OK; `dotnet test tests/ArggonStores.Api.Tests` 1022/1022 green; `dotnet test tests/ArggonStores.Web.Tests` 965/965 green; `arggon validate` ok.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #147: extracción pura — AddAppRateLimiting + clases dedicadas (NonOwning*RateLimiter, OrderTokenPartitionValidator con IMemoryCache, limiter stores) + UseAppForwardedHeaders; Program.cs 1090→590 líneas; nombres de política byte-idénticos (literales, constants es ítem aparte); paridad de comportamiento probada por las suites de rate-limit existentes sin cambios (1022/1022 Api.Tests). Bonus DRY del body: AssertTooManyRequestsAsync aplicado a las 4 suites con bloque duplicado.
