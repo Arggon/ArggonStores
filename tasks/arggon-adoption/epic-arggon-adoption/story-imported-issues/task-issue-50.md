@@ -10,7 +10,6 @@ labels: [blazor]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 50
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-50
 ---
 ### Problema
 Descubierto en el smoke test de #282: al enviar un peso inválido (0.3 kg), el servidor responde 400 con `"Invalid quantity for {product}: multiples of 0.5 only."`, pero la UI del storefront muestra solo un banner genérico "No se pudo guardar el carrito. Vuelve a intentarlo.". El usuario no sabe por qué falló ni cuál es el paso válido.

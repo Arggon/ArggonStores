@@ -10,7 +10,6 @@ labels: []
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 69
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-69
 ---
 Found during #275 (security + quality code review).
 

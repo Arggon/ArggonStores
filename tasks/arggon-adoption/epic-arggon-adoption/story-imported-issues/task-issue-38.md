@@ -10,7 +10,6 @@ labels: []
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 38
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-38
 ---
 Follow-up de refactor del code review de calidad de #288.
 

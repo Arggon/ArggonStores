@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [api, blazor]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-wire-footermessage-update-path-in-storeupdate-and-api
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-wire-footermessage-update-path-in-storeupdate-and-api.md
