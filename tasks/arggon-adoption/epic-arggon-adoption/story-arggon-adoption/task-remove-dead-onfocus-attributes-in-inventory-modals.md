@@ -23,11 +23,15 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-remove-dead-onfocus-at
 
 ## Context
 
-<!-- Why this task exists. -->
+Los tres modales de inventario llevaban el atributo literal `onfocus="this.select()"` sobre `<input>`/`<textarea>` crudos. El atributo SÍ se renderiza al DOM y ejecuta como JS inline, pero la CSP de producción (`script-src 'self'` sin `'unsafe-inline'` en `wwwroot/staticwebapp.config.json`) lo bloquea; en dev (sin cabecera CSP) sí funcionaba. Se portó el comportamiento a JS interop real para conservar el UX de selección al enfocar en el POS.
 
 ## Acceptance
 
-- [ ] 
+- [x] Literal `onfocus="this.select()"` eliminado de InventoryStockModal, InventoryPriceModal e InventoryDescriptionModal.
+- [x] Select-on-focus portado al modo Blazor: `FocusAsync` + `Helpers/InputSelectInterop.cs` (`FocusAndSelectAsync`) + `wwwroot/js/inputSelect.js` (módulo ES, import dinámico), llamado desde `OnAfterRenderAsync` existente.
+- [x] Tests bUnit nuevos: cada modal renderiza SIN el atributo literal (`DoesNotContain("onfocus=")`); suite completa 1001/1001 verde.
+- [x] `dotnet build` raíz verde.
+- [x] Sweep repo-wide: único otro literal `on*` inline restante es `UnitProductModal.razor:28` (fuera de alcance de este ítem; reportado al coordinador).
 
 ## Notes
 
