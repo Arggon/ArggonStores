@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-evaluate-per-load-cts-for-storedetail-param-changes
 title: Evaluate per-load CTS for StoreDetail param changes
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, reliability]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T12:50:26.655Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-evaluate-per-load-cts-for-storedetail-param-changes
 ---
 <!--
