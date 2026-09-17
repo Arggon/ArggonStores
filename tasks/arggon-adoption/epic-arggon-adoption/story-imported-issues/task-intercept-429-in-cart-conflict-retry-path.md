@@ -41,3 +41,6 @@ Origen: review de PR #141 (task-issue-45). ResolveConflictWithServerAsync solo c
 
 ### 2026-09-17 @Arggon
 Review verdict (coordinator): APPROVED. PR #154: decisión INTERCEPT — catch de ApiException con TryGetCartRateLimitDelay en ResolveConflictWithServerAsync reutiliza ApplyRateLimitBackoff (ventana + mensaje carrito); resolución de conflicto resumable (payload mergeado ya es estado local, identidad retenida); 429 sin Retry-After mantiene el path genérico. Test con FakeTimeProvider de ventana+retención+post-ventana. 998/999 (1 flake conocido). Nota de proceso: arggon start falló por orden de commits y el agente lo resolvió con update-then-start.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #154: decision INTERCEPT - catch de ApiException con TryGetCartRateLimitDelay en ResolveConflictWithServerAsync reutiliza ApplyRateLimitBackoff (ventana + mensaje carrito); resolucion de conflicto resumable (payload mergeado ya es estado local, identidad retenida); 429 sin Retry-After mantiene el path generico. Test con FakeTimeProvider de ventana+retencion+post-ventana. Nota de proceso: arggon start fallo por orden de commits y el agente lo resolvio con update-then-start.
