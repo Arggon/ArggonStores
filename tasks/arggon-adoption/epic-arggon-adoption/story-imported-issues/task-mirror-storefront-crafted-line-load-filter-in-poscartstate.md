@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #188 (task-clamp-remaining-crafted-localstorage-surfaces). PosCartState.InitializeAsync no filtra lineas craftadas al cargar (a diferencia del filtro drop-on-load de Storefront): lineas con Quantity/Weight negativas siguen renderizando cantidades negativas (los totales ya saturan a 0 pero el display y las comparaciones de Cart.razor las ven). Espejar el filtro de Storefront cerraria esta clase de ataque en la raiz del POS. Decision de producto menor: drop silencioso vs marcar linea invalida.
