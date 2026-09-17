@@ -38,3 +38,6 @@ El header de PublicLayout mostraba "Iniciar Sesión" hard-codeado también con s
 
 ### 2026-09-17 @Arggon
 Origen: smoke E2E de task-issue-57 (PR #127). El botón 'Iniciar Sesión' del header de PublicLayout está hard-codeado: se muestra también con sesión de cliente activa (verificado con usuario recién registrado viendo su perfil). Debe ligarse a CustomerSession (mostrar cuenta/menu de cliente o 'Mi perfil' cuando IsAuthenticated), consistente con el patrón del storefront. Pendiente de decidir si el POS/manager tienen su propio header (sí: PosLayout/ManagerLayout) — el scope es el layout público.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #148: header ligado a CustomerSession en desktop, drawer móvil Y footer (mismo bug hard-codeado corregido en los tres): invitado → Iniciar Sesión; autenticado → chip de identidad + Mi perfil + Cerrar sesión (SignOut real). Estado durante restauración: guest (documentado), flip vía OnChange sin reload. 12 tests (era 5). 971/972 en corrida completa (1 flake documentado no relacionado).
