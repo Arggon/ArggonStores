@@ -85,7 +85,7 @@
                                              Step="@Step"
                                              ButtonStep="@ButtonStep"
                                              Min="@Step"
-                                             Max="@MaxQuantity"
+                                             Max="@StepperMax"
                                              Unit="@GetUnitLabel(product.UnitType)"
                                              InputId="product-detail-quantity" />
                             <Button Variant="primary"
@@ -97,6 +97,20 @@
                                 Agregar al carrito
                             </Button>
                         </div>
+
+                        @* task-add-already-in-cart-hint-on-product-detail-page: when the
+                           product is in stock but every available unit is already in the
+                           cart, MaxQuantity pins at 0 and Agregar disables silently. The
+                           hint explains why; the Agotado branch above (InStock == false)
+                           keeps covering the plain out-of-stock case, so this only fires
+                           when InCartQuantity > 0. *@
+                        @if (IsFullyInCart)
+                        {
+                            <p class="flex items-center gap-2 text-sm font-medium text-on-surface-variant" data-testid="product-detail-in-cart-hint">
+                                <span class="material-symbols-outlined text-base">shopping_cart</span>
+                                Ya está en tu carrito
+                            </p>
+                        }
                     }
                     else
                     {
@@ -152,14 +166,32 @@
     private bool IsWeight => product?.UnitType == Shared.Cart.CartItem.UnitTypeWeight;
 
     // Addable ceiling = available stock minus what is already in the cart for this
-    // product (same rule as the storefront weight modal, Storefront.razor.cs).
+    // product (same rule as the storefront weight modal, Storefront.razor.cs
+    // GetWeightMax — via the shared CartQuantityMath sum).
     private decimal MaxQuantity => product is null
         ? 0m
         : Math.Max(0, product.AvailableStock - InCartQuantity);
 
-    private decimal InCartQuantity => CartState.Items
-        .Where(i => i.ProductId == Id)
-        .Sum(i => i.Quantity);
+    // In-cart amount with the storefront semantics (CartQuantityMath: unit-type
+    // filter, negative-line clamp and overflow saturation from bug-issue-48) — the
+    // hint and the ceiling must not be skewed by crafted localStorage cart lines.
+    private decimal InCartQuantity => product is null
+        ? 0m
+        : CartQuantityMath.SumQuantityFor(CartState.Items, Id, product.UnitType);
+
+    // Math.Clamp inside the stepper throws when min > max (same guard as
+    // StorefrontWeightModal.StepperMax): a fully-in-cart product pins MaxQuantity
+    // at 0, so the stepper keeps the valid range [Step, Step] while CanAdd stays
+    // gated on the real ceiling.
+    private decimal StepperMax => Math.Max(MaxQuantity, Step);
+
+    // Fully-in-cart condition (task-add-already-in-cart-hint-on-product-detail-page):
+    // the product is in stock, the cart holds some of it, and nothing is left to add
+    // — Agregar disables with no visible reason, which the hint explains.
+    private bool IsFullyInCart => product is not null
+        && product.InStock
+        && InCartQuantity > 0
+        && MaxQuantity <= 0;
 
     private bool CanAdd => product is not null && quantity > 0 && quantity <= MaxQuantity;
 

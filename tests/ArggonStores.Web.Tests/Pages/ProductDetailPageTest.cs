@@ -11,8 +11,9 @@ namespace ArggonStores.Web.Tests.Pages;
 // Product detail page (task-issue-20, opción B de #297): route /product/{Id} with the
 // store subdomain traveling as ?store= (every storefront call is subdomain-scoped,
 // issue #27). Covers: product data rendering, add-to-cart through the SAME
-// IStorefrontCartState the catalog uses, the unknown-product EmptyState path, and the
-// weight/unit quantity semantics.
+// IStorefrontCartState the catalog uses, the unknown-product EmptyState path, the
+// weight/unit quantity semantics, and the already-in-cart hint
+// (task-add-already-in-cart-hint-on-product-detail-page).
 public class ProductDetailPageTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -151,5 +152,54 @@ public class ProductDetailPageTest : BunitContext
 
         Assert.Contains("Agotado", cut.Find("[data-testid='product-detail-out-of-stock']").TextContent);
         Assert.Empty(cut.FindAll("button[data-testid='product-detail-add']"));
+        // The in-cart hint is scoped to the in-stock branch: plain out-of-stock keeps
+        // the Agotado chip and never claims the product is in the cart.
+        Assert.DoesNotContain("Ya está en tu carrito", cut.Markup);
+    }
+
+    [Fact]
+    public async Task ProductFullyInCart_ShowsHint_AndDisablesAdd()
+    {
+        // Weight product: available 10 kg, all 10 kg already in the cart → the
+        // addable ceiling pins at 0 (CartQuantityMath sum, unit-type filtered) and
+        // Agregar disables. The hint explains the disabled state instead of leaving
+        // it silent (task-add-already-in-cart-hint-on-product-detail-page).
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 3m, unitType: "Weight", availableStock: 10);
+        SetupProduct(product);
+        _trackedCart.Add(StorefrontTestFixtures.MakeItem(id: product.Id, quantity: 10m, unitType: "Weight"));
+
+        var cut = RenderDetail(product.Id);
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Manzanas", cut.Find("[data-testid='product-detail-name']").TextContent));
+
+        Assert.Contains("Ya está en tu carrito", cut.Find("[data-testid='product-detail-in-cart-hint']").TextContent);
+        Assert.True(cut.Find("button[data-testid='product-detail-add']").HasAttribute("disabled"));
+        // The stepper stays within a valid range: the ceiling is 0, so no further
+        // increment is offered (and AddItem is never reached).
+        Assert.True(cut.Find("button[aria-label='Increment']").HasAttribute("disabled"));
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task ProductPartiallyInCart_NoHint_StepperAllowsRemainder()
+    {
+        // Unit product: available 5, 2 already in the cart → the remainder (3) is
+        // still addable, so no hint and a live stepper/button.
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 1.5m, unitType: "Unit", availableStock: 5);
+        SetupProduct(product);
+        _trackedCart.Add(StorefrontTestFixtures.MakeItem(id: product.Id, quantity: 2m, unitType: "Unit"));
+
+        var cut = RenderDetail(product.Id);
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Pan", cut.Find("[data-testid='product-detail-name']").TextContent));
+
+        Assert.Empty(cut.FindAll("[data-testid='product-detail-in-cart-hint']"));
+        Assert.False(cut.Find("button[data-testid='product-detail-add']").HasAttribute("disabled"));
+        Assert.False(cut.Find("button[aria-label='Increment']").HasAttribute("disabled"));
+
+        // From the seed of 1, one button step reaches 2 and the add carries it.
+        cut.Find("button[aria-label='Increment']").Click();
+        cut.Find("button[data-testid='product-detail-add']").Click();
+        _cartState.Verify(c => c.AddItem(product, 2m), Times.Once);
     }
 }
