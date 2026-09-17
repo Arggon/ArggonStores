@@ -36,3 +36,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-remove-dead-handlesear
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #159 (task-replace-remaining-systemtimerstimer-debounces). HandleSearch(KeyboardEventArgs) en Inventory.razor.cs y SalesHistory.razor.cs no esta bindeado en el markup (solo bind:after HandleSearchInput) - dead code portado por scope. Evaluar eliminacion (verificar que ningun otro caller exista).
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #171: deadness verificada independientemente (grep -w HandleSearch: solo las 2 definiciones privadas, sin binding en markup ni invocaciones en tests; los parecidos HandleSearchKeyDown/HandleSearchSearchKey son metodos distintos y bindeados). Removidos de ambos; HandleSearchInput vivo conservado; sweep de hermanos: ningun otro handler muerto. Nota: el PR estaba COMPLETO de la sesion interrumpida anterior (claim+commit+PR) - el nuevo agente verifico sin duplicar. 1047/1048 (flake conocido).
