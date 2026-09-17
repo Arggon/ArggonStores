@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #162 (task-sweep-stale-guest-order-tokens). StorefrontPaymentReturnTest ~lineas 124-141: test con nombre/URL corruptos (foo_orderId, literal suelto en SimilarlyNamedQueryParams_DoNotTriggerPaymentReturnState) - probable artefacto de edicion de PR #123. Verificar que escenario cubria y reescribirlo limpio (o eliminarlo si esta cubierto por otro test).
