@@ -40,3 +40,6 @@ Origen: code review de bug-issue-27 (PR #85). `StorefrontService.GetCartAsync` (
 
 ### 2026-09-17 @Arggon
 DRAFT PR #139 opened against dev. Client-service layer fixed: GetCartAsync threads ?subdomain=, cache key scoped per subdomain, DeleteCartAsync invalidates scoped key; 950/950 Web.Tests green. FINDING for coordinator: the one-line call-site update in StorefrontCartState.TryReadServerCartAsync (pass _subdomain to GetCartAsync) was intentionally left out because StorefrontCartState.cs is owned by another item this wave — it is recorded as an unchecked follow-up in the item's Acceptance section. Until that line lands, the conflict-adoption read still hits the API without a subdomain (400, tolerated fallback), unchanged behavior.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED y cerrado completo. PR #139: subdominio thread-eado en GetCartAsync (paridad con create/delete), cache key scoped por subdominio + escape en QueryKeys, invalidación de delete alineada; sin tocar StorefrontCartState por coordinación. El coordinator aplicó el one-liner especificado por el agente en el call site de TryReadServerCartAsync (línea 966: GetCartAsync(id, _subdomain)) tras fusionar #141 — StorefrontCartStateTest 84/84 verdes con el fix. Antes de esto el GET por cart-id 400eaba siempre y caía al snapshot stale (nunca fue una lectura funcional).
