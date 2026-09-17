@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-decide-rate-limiting-for-mercadopago-webhook-endpoint
 title: Decide rate limiting for MercadoPago webhook endpoint
+assignee: Arggon
+branch: feat/task-decide-rate-limiting-for-mercadopago-webhook-endpoint
 parent: story-imported-issues
 labels: [security]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T17:59:16.015Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-decide-rate-limiting-for-mercadopago-webhook-endpoint
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-decide-rate-limiting-for-mercadopago-webhook-endpoint.md
