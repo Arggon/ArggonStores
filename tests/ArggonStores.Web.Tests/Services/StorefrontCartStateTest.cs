@@ -1010,8 +1010,8 @@ public class StorefrontCartStateTest : IDisposable
     {
         var remaining = new Queue<PublicCartDto>(carts);
         _mockStorefrontService
-            .Setup(s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Guid cartId, CancellationToken ct) => new QueryResult<PublicCartDto>(
+            .Setup(s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((Guid cartId, string? subdomain, CancellationToken ct) => new QueryResult<PublicCartDto>(
                 remaining.Dequeue(), false, false, null, false));
     }
 
@@ -1066,7 +1066,7 @@ public class StorefrontCartStateTest : IDisposable
 
         // Exactly one server refresh read resolved the conflict.
         _mockStorefrontService.Verify(
-            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -1132,7 +1132,7 @@ public class StorefrontCartStateTest : IDisposable
 
         // Two reads: the conflict refresh, then the fresh adoption read after the retry.
         _mockStorefrontService.Verify(
-            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Exactly(2));
     }
 
@@ -1211,7 +1211,7 @@ public class StorefrontCartStateTest : IDisposable
 
         // Exactly one conflict-refresh read resolved the conflict.
         _mockStorefrontService.Verify(
-            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
@@ -1398,7 +1398,7 @@ public class StorefrontCartStateTest : IDisposable
 
         // Two reads: the conflict refresh, then the fresh adoption read.
         _mockStorefrontService.Verify(
-            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()),
+            s => s.GetCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
             Times.Exactly(2));
     }
 

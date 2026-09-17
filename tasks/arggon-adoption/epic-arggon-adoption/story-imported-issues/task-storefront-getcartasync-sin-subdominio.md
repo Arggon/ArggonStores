@@ -23,11 +23,15 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-storefront-getcartasyn
 
 ## Context
 
-<!-- Why this task exists. -->
+`StorefrontService.GetCartAsync` was the only storefront call that did not thread `?subdomain=` while the API `GetCartById` requires it (`ResolveRequiredStoreAsync` 400s on a missing subdomain). Unified the pattern at the client-service layer.
 
 ## Acceptance
 
-- [ ] 
+- [x] `IStorefrontService.GetCartAsync` / `StorefrontService.GetCartAsync` accept an optional `subdomain` and append `?subdomain=` (URL-escaped) to `/api/storefront/carts/{id}` when non-empty, matching `CreateOrUpdateCartAsync`/`DeleteCartAsync`.
+- [x] Cache key `QueryKeys.Cart(cartId, subdomain)` is subdomain-scoped (escaped) so a cached read for store A never serves store B; legacy key shape preserved for null/empty subdomain; `DeleteCartAsync` invalidates the same scoped key.
+- [x] Unit coverage added (`StorefrontServiceCartSubdomainTests`): subdomain sent / omitted, per-subdomain cache isolation, scoped delete invalidation, `QueryKeys.Cart` escaping + legacy shape.
+- [x] `dotnet build` at root: 0 errors; full `tests/ArggonStores.Web.Tests` suite: 950/950 green.
+- [ ] FOLLOW-UP (blocked by wave coordination — `StorefrontCartState.cs` is owned by another item this wave): the single call site `TryReadServerCartAsync` in `src/blazor/ArggonStores.Web/Services/StorefrontCartState.cs` must pass `_subdomain`: `_storefrontService.GetCartAsync(_currentCartId.Value, _subdomain)`. Until then the read still reaches the API without a subdomain (400 → tolerated fallback to the stale snapshot, same as before this change).
 
 ## Notes
 
