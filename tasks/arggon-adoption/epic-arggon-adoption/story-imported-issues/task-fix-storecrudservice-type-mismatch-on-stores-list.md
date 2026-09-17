@@ -35,3 +35,6 @@ Origin: review of PR #135 (task-issue-71). `GET /api/stores` (`StoresController.
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #135 (task-issue-71). El admin stores list bindea /api/stores (que devuelve List<StoreSummaryDto>) a List<StoreDto> en StoreCrudService — funciona por tolerancia de forma JSON pero es un type mismatch. Alinear tipos (endpoint dedicado de summary o usar el DTO correcto) + test.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #210: mismatch mapeado en dev actual - GetStoresAsync declaraba List<StoreDto> para un endpoint que devuelve List<StoreSummaryDto> (funcionaba por tolerancia de forma JSON, con Phone/Email/Hours/etc. silenciosamente null); retipado a StoreSummaryDto en interface e implementacion; 3 tests nuevos (forma + cache + invalidacion). Hallazgo: el mismatch era LATENTE (cero consumers de pagina en dev tras el split ISP). Follow-up archivado: auditar el typing de los consumers de /api/public/stores.
