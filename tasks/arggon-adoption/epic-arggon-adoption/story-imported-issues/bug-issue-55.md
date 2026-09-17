@@ -25,3 +25,10 @@ Origen: follow-up de #279 (code review de calidad, nit).
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #55
+
+### Aceptación
+- [x] `StoreDetail.razor` pasa un token ligado a disposal (`disposeCts.Token`) a `GetPublicStoreAsync`; `OperationCanceledException` capturado por separado, sin loguearlo y sin tocar estado tras `Dispose()` (el `finally` se eliminó: la cancelación deja `isLoading`/`loadError` intactos).
+- [x] Sweep de `GetPublicStoreAsync`: `IMarketplaceClientService` ya acepta `CancellationToken` (threading completo hasta `HttpClient`); el único sitio sin token era StoreDetail — unificado con el patrón de `Storefront.razor.cs`.
+- [x] Helper de extensión NO extraído: solo quedan 2 sitios con el mismo plumbing (Storefront + StoreDetail); por debajo del umbral de 3+ y Storefront ya fija el precedente per-site.
+- [x] Tests bUnit (`StoreDetailCancellationTest`): disposal mid-flight con TaskCompletionSource no escribe estado tras Dispose ni loguea la cancelación; happy path sin cambios.
+- [x] `dotnet build` (root slnx) OK; `dotnet test tests/ArggonStores.Web.Tests` 921/921 green.
