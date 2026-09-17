@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-19
 title: "issue #19: Tests: extraer registro DI duplicado de los bUnit tests de Storefront (~10 clases copian la misma lista de AddSingleton)"
+assignee: Arggon
+branch: feat/task-issue-19
 parent: story-imported-issues
 labels: [architectural-debt]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T04:58:20.192Z"
 issue: 19
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-19
 ---
 ### Problema
 El boilerplate de registro de servicios en el constructor de los bUnit tests de Storefront (`BunitContext.Services.AddSingleton(Mock.Of<...>)` para `IMarketplaceClientService`, `IStorefrontService`, `ICustomerSessionState`, `IAddressService`, `IToastService`, `IConfiguration`, etc.) está copiado en ~10 clases de `tests/ArggonStores.Web.Tests/Pages/Storefront*Test.cs` (incluida la nueva `StorefrontCartCheckoutButtonTest`). Cada dependencia nueva de `Storefront.razor` obliga a tocar ~10 constructores (violación DRY, alto costo de mantenimiento a medida que la página crece).
