@@ -72,18 +72,7 @@ public class CartRateLimitTests : IClassFixture<PostgreSqlDatabaseFixture<CartRa
             }
             else
             {
-                Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
-                Assert.True(response.Headers.Contains("Retry-After"), "429 response must include Retry-After header");
-
-                var retryAfterValue = response.Headers.GetValues("Retry-After").First();
-                Assert.True(int.TryParse(retryAfterValue, out var retryAfterSeconds),
-                    $"Retry-After must be a positive integer, got '{retryAfterValue}'");
-                Assert.InRange(retryAfterSeconds, 1, 60);
-
-                var body = await response.Content.ReadFromJsonAsync<Dictionary<string, JsonElement>>();
-                Assert.NotNull(body);
-                Assert.True(body!.ContainsKey("retryAfter"), "429 response must include retryAfter field");
-                Assert.True(body["retryAfter"].ValueKind == JsonValueKind.Number, "retryAfter must be a number");
+                await RateLimitAssertions.AssertTooManyRequestsAsync(response, assertErrorField: false);
             }
         }
     }

@@ -1,0 +1,356 @@
+using System.Collections.Concurrent;
+using System.Threading.RateLimiting;
+using ArggonStores.Infrastructure.Data;
+using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Caching.Memory;
+
+namespace ArggonStores.Api.RateLimiting;
+
+/// <summary>
+/// Registers the application's rate limiting policies. Extracted from the
+/// composition root (Program.cs) so that the partition/keying infrastructure
+/// lives next to the policy definitions (task-issue-38).
+/// </summary>
+public static class RateLimiterPolicyExtensions
+{
+    public static IServiceCollection AddAppRateLimiting(this IServiceCollection services)
+    {
+        // Shared limiter instances for the chained storefront payment-preference
+        // policy. Token limiters must be shared across IPs and IP limiters across
+        // tokens, so they cannot be owned (and disposed) by a single partition —
+        // hence the non-owning chained wrapper and the singleton store.
+        services.AddSingleton<StorefrontPaymentPreferenceLimiterStore>();
+        services.AddSingleton<IOrderTokenPartitionValidator, OrderTokenPartitionValidator>();
+
+        services.AddRateLimiter(options =>
+        {
+            options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
+
+            options.AddPolicy("LoginPolicy", context =>
+                CreateFixedWindowPartition(context, ResolveConfig(context), "Login", 5, 15));
+
+            options.AddPolicy("RegisterPolicy", context =>
+                CreateFixedWindowPartition(context, ResolveConfig(context), "Register", 10, 15));
+
+            options.AddPolicy("PaymentPreferencePolicy", context =>
+                CreateFixedWindowPartition(context, ResolveConfig(context), "PaymentPreference", 30, 15));
+
+            options.AddPolicy("CartPolicy", context =>
+                CreateFixedWindowPartition(context, ResolveConfig(context), "Cart", 60, 15));
+
+            // Order creation is an anonymous, stock-deducting write; the sliding window
+            // avoids the fixed-window 2x burst at window edges.
+            options.AddPolicy("OrderPolicy", context =>
+                CreateSlidingWindowPartition(context, ResolveConfig(context), "Order", 10, 60));
+
+            // Storefront payment-preference: the order token is identity-like (NAT-immune)
+            // but must resolve to an existing order before it can become a partition key —
+            // raw, unbounded header values never create partitions (memory-DoS guard).
+            // The chained limiter enforces both the per-token window and the per-IP
+            // window, so a client cycling many valid tokens is still capped by its IP.
+            options.AddPolicy("StorefrontPaymentPreferencePolicy", context =>
+                context.RequestServices.GetRequiredService<StorefrontPaymentPreferenceLimiterStore>()
+                    .CreateChainedPartition(
+                        context,
+                        ResolveConfig(context),
+                        context.RequestServices.GetRequiredService<IOrderTokenPartitionValidator>()));
+
+            // Antiforgery token issuance (task-issue-9): every call stores a new
+            // antiforgery cookie, so an unthrottled loop inflates cookies on the
+            // client and burns server crypto. Tight per-IP budget; the WASM client
+            // fetches one token per session restore / mutation batch, well under it.
+            // Sliding window avoids the fixed-window 2x burst at window edges.
+            options.AddPolicy("AntiforgeryPolicy", context =>
+                CreateSlidingWindowPartition(context, ResolveConfig(context), "Antiforgery", 10, 60));
+
+            // Anonymous public reads (storefront catalog, public stores, marketplace
+            // search): one shared, deliberately generous per-IP budget. The sliding
+            // window smooths the fixed-window 2x burst at window edges for bursty
+            // catalog browsing.
+            options.AddPolicy("PublicReadPolicy", context =>
+                CreateSlidingWindowPartition(context, ResolveConfig(context), "PublicRead", 100, 60));
+
+            // Generous budget for authenticated customer API usage (address book, orders):
+            // protects the endpoints from runaway clients without disturbing normal shoppers.
+            options.AddPolicy("AuthenticatedApiPolicy", context =>
+                CreateFixedWindowPartition(context, ResolveConfig(context), "AuthenticatedApi", 100, 15));
+
+            options.OnRejected = async (context, cancellationToken) =>
+            {
+                var policyName = context.HttpContext.GetEndpoint()?.Metadata
+                    .GetMetadata<EnableRateLimitingAttribute>()?.PolicyName ?? "LoginPolicy";
+
+                var sectionName = policyName.EndsWith("Policy", StringComparison.Ordinal)
+                    ? policyName[..^"Policy".Length]
+                    : policyName;
+
+                var section = context.HttpContext.RequestServices.GetRequiredService<IConfiguration>()
+                    .GetSection($"RateLimiting:{sectionName}");
+                var (ws, wm, _) = ReadRateLimitConfig(section, defaultPermits: 0, defaultWindowMinutes: 15, defaultWindowSeconds: 0);
+
+                // Policies with sub-partitions (e.g. StorefrontPaymentPreference:Token|Ip)
+                // keep their windows in the sub-sections; sliding-window limiters don't
+                // emit Retry-After metadata, so fall back to the configured window.
+                if (ws <= 0)
+                {
+                    ws = section.GetSection("Token").GetValue<int>("WindowSeconds");
+                }
+
+                var retryAfterSeconds = ws > 0 ? ws : wm * 60;
+                if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
+                {
+                    retryAfterSeconds = (int)retryAfter.TotalSeconds;
+                }
+
+                context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
+                context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString();
+
+                var waitText = retryAfterSeconds < 60
+                    ? $"{retryAfterSeconds} segundos"
+                    : $"{retryAfterSeconds / 60} {(retryAfterSeconds / 60 == 1 ? "minuto" : "minutos")}";
+                var response = new { error = $"Demasiados intentos. Intente nuevamente en {waitText}", retryAfter = retryAfterSeconds };
+                await context.HttpContext.Response.WriteAsJsonAsync(response, cancellationToken);
+            };
+        });
+
+        return services;
+    }
+
+    private static IConfiguration ResolveConfig(HttpContext context) =>
+        context.RequestServices.GetRequiredService<IConfiguration>();
+
+    /// <summary>
+    /// Shared raw read of the <c>RateLimiting:&lt;policy&gt;</c> window/limit keys,
+    /// deduplicating the per-policy configuration access (task-issue-38). Each
+    /// policy kind applies its own defaults on top of the raw values.
+    /// </summary>
+    private static (int WindowSeconds, int WindowMinutes, int PermitLimit) ReadRateLimitConfig(
+        IConfigurationSection section,
+        int defaultPermits,
+        int defaultWindowMinutes,
+        int defaultWindowSeconds) =>
+        (section.GetValue<int?>("WindowSeconds") ?? defaultWindowSeconds,
+         section.GetValue<int>("WindowMinutes", defaultWindowMinutes),
+         section.GetValue<int?>("PermitLimit") ?? defaultPermits);
+
+    private static RateLimitPartition<string> CreateFixedWindowPartition(
+        HttpContext context,
+        IConfiguration config,
+        string sectionName,
+        int defaultPermits,
+        int defaultWindowMinutes)
+    {
+        var section = config.GetSection($"RateLimiting:{sectionName}");
+        var (ws, wm, pl) = ReadRateLimitConfig(section, defaultPermits, defaultWindowMinutes, defaultWindowSeconds: 0);
+        var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            ResolveClientIp(context),
+            _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = pl,
+                Window = window,
+                QueueLimit = 0
+            });
+    }
+
+    private static RateLimitPartition<string> CreateSlidingWindowPartition(
+        HttpContext context,
+        IConfiguration config,
+        string sectionName,
+        int defaultPermits,
+        int defaultWindowSeconds)
+    {
+        var section = config.GetSection($"RateLimiting:{sectionName}");
+        var (ws, _, pl) = ReadRateLimitConfig(section, defaultPermits, defaultWindowMinutes: 0, defaultWindowSeconds);
+        var window = TimeSpan.FromSeconds(ws > 0 ? ws : defaultWindowSeconds);
+        var permits = pl > 0 ? pl : defaultPermits;
+
+        return RateLimitPartition.GetSlidingWindowLimiter(
+            ResolveClientIp(context),
+            _ => new SlidingWindowRateLimiterOptions
+            {
+                PermitLimit = permits,
+                Window = window,
+                SegmentsPerWindow = 4,
+                QueueLimit = 0
+            });
+    }
+
+    private static string ResolveClientIp(HttpContext context)
+    {
+        // Forwarded Headers Middleware (see ForwardedHeadersExtensions) already
+        // mapped X-Forwarded-For into Connection.RemoteIpAddress for requests
+        // coming through trusted proxies. Manual header parsing here would let
+        // untrusted clients spoof their rate-limit partition, so partitioning
+        // always uses the connection's resolved remote address.
+        return context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+    }
+}
+
+/// <summary>
+/// Singleton store for the shared limiter instances backing the chained
+/// storefront payment-preference policy. Moved out of <c>Program</c>'s static
+/// fields into DI so tests can isolate state and the growth/pruning policy has
+/// a real owner (task-issue-38).
+/// </summary>
+public sealed class StorefrontPaymentPreferenceLimiterStore
+{
+    private readonly ConcurrentDictionary<string, RateLimiter> _tokenLimiters = new();
+    private readonly ConcurrentDictionary<string, RateLimiter> _ipLimiters = new();
+    private readonly ConcurrentDictionary<string, RateLimiter> _partitionLimiters = new();
+
+    public RateLimitPartition<string> CreateChainedPartition(
+        HttpContext context,
+        IConfiguration config,
+        IOrderTokenPartitionValidator validator)
+    {
+        var tokenSection = config.GetSection("RateLimiting:StorefrontPaymentPreference:Token");
+        var ipSection = config.GetSection("RateLimiting:StorefrontPaymentPreference:Ip");
+
+        var tokenPermits = tokenSection.GetValue("PermitLimit", 10);
+        var tokenWindow = TimeSpan.FromSeconds(tokenSection.GetValue("WindowSeconds", 60));
+        var ipPermits = ipSection.GetValue("PermitLimit", 30);
+        var ipWindow = TimeSpan.FromMinutes(ipSection.GetValue("WindowMinutes", 15));
+
+        var ip = context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
+        var headerToken = context.Request.Headers["X-Order-Token"].FirstOrDefault();
+        var validatedToken = validator.TryGetValidatedOrderToken(context, headerToken);
+
+        // Composite partition key: "ip:<ip>" or "ip:<ip>|token:<token>".
+        // Parsed IP addresses cannot contain '|', so the shapes never collide.
+        // Without a validated token only the IP partition applies; the endpoint's
+        // own token check still runs and rejects afterwards.
+        var key = validatedToken is null ? $"ip:{ip}" : $"ip:{ip}|token:{validatedToken}";
+
+        return RateLimitPartition.Get(key, _ =>
+        {
+            // Wrappers are cached under our own keyed dictionary so their growth
+            // is bounded by the same idle-prune as the inner limiters — the
+            // middleware's partition cache never evicts, and it must not dispose
+            // shared inner limiters either (non-owning wrappers).
+            var limiter = _partitionLimiters.GetOrAdd(key, _ =>
+            {
+                var ipLimiter = _ipLimiters.GetOrAdd(
+                    ip,
+                    static (_, o) => new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = o.Permits,
+                        Window = o.Window,
+                        QueueLimit = 0
+                    }),
+                    (Permits: ipPermits, Window: ipWindow));
+
+                if (validatedToken is null)
+                {
+                    return new NonOwningRateLimiter(ipLimiter);
+                }
+
+                var tokenLimiter = _tokenLimiters.GetOrAdd(
+                    validatedToken,
+                    static (_, o) => new SlidingWindowRateLimiter(new SlidingWindowRateLimiterOptions
+                    {
+                        PermitLimit = o.Permits,
+                        Window = o.Window,
+                        SegmentsPerWindow = 4,
+                        QueueLimit = 0
+                    }),
+                    (Permits: tokenPermits, Window: tokenWindow));
+
+                return new NonOwningChainedRateLimiter(tokenLimiter, ipLimiter);
+            });
+
+            // Opportunistic cleanup: token, IP and wrapper partitions accumulate
+            // over the process lifetime; drop entries idle for more than twice
+            // their window. A raced removal at worst restarts a fresh partition.
+            if (_partitionLimiters.Count > 1_000)
+            {
+                foreach (var (existingKey, existingLimiter) in _partitionLimiters)
+                {
+                    if (existingLimiter.IdleDuration is { } idle && idle > ipWindow * 2)
+                    {
+                        _partitionLimiters.TryRemove(KeyValuePair.Create(existingKey, existingLimiter));
+                    }
+                }
+            }
+
+            if (_ipLimiters.Count > 1_000)
+            {
+                foreach (var (existingIp, existingIpLimiter) in _ipLimiters)
+                {
+                    if (existingIpLimiter.IdleDuration is { } ipIdle && ipIdle > ipWindow * 2)
+                    {
+                        _ipLimiters.TryRemove(KeyValuePair.Create(existingIp, existingIpLimiter));
+                    }
+                }
+            }
+
+            if (_tokenLimiters.Count > 1_000)
+            {
+                foreach (var (existingToken, existingLimiter) in _tokenLimiters)
+                {
+                    if (existingLimiter.IdleDuration is { } idle && idle > tokenWindow * 2)
+                    {
+                        _tokenLimiters.TryRemove(KeyValuePair.Create(existingToken, existingLimiter));
+                    }
+                }
+            }
+
+            return limiter;
+        });
+    }
+}
+
+/// <summary>
+/// Validates that an order token from the <c>X-Order-Token</c> header resolves
+/// to an existing order, so it is safe to use as a bounded rate-limit partition
+/// key.
+/// </summary>
+public interface IOrderTokenPartitionValidator
+{
+    /// <summary>
+    /// Returns the header token only when it resolves to an existing order.
+    /// </summary>
+    string? TryGetValidatedOrderToken(HttpContext context, string? headerToken);
+}
+
+/// <summary>
+/// Default implementation backed by <see cref="IMemoryCache"/> and a single
+/// synchronous indexed query. Positive results are cached for 5 minutes;
+/// negative results are deliberately NOT cached so that a token created
+/// milliseconds earlier is validated immediately. The lookup is a single
+/// synchronous indexed query: partition functions are synchronous by design
+/// (no async overload in <see cref="RateLimiterOptions"/>), the query is the
+/// same one the endpoint performs anyway, and ASP.NET Core has no
+/// SynchronizationContext, so the synchronous call is safe here.
+/// </summary>
+public sealed class OrderTokenPartitionValidator(IMemoryCache cache) : IOrderTokenPartitionValidator
+{
+    public string? TryGetValidatedOrderToken(HttpContext context, string? headerToken)
+    {
+        if (string.IsNullOrWhiteSpace(headerToken) || headerToken.Length > 128)
+        {
+            return null;
+        }
+
+        var cacheKey = $"validated-order-token:{headerToken}";
+        if (cache.TryGetValue(cacheKey, out _))
+        {
+            return headerToken;
+        }
+
+        var db = context.RequestServices.GetRequiredService<PosDbContext>();
+        var exists = db.EcommerceOrders
+            .AsNoTracking()
+            .Any(o => o.OrderToken == headerToken);
+
+        if (!exists)
+        {
+            return null;
+        }
+
+        cache.Set(cacheKey, true, TimeSpan.FromMinutes(5));
+        return headerToken;
+    }
+}
