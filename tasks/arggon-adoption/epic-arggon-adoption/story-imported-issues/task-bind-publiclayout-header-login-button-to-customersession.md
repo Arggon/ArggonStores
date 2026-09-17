@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-bind-publiclayout-header-login-button-to-customersession
 title: Bind PublicLayout header login button to CustomerSession
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, ux]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T02:00:58.914Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-bind-publiclayout-header-login-button-to-customersession
 ---
 <!--
