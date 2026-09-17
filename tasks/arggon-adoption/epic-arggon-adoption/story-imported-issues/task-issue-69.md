@@ -29,3 +29,6 @@ Labels suggested: test, tech-debt
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #69
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #145: diagnóstico preciso — el test positivo mutaba el FooterMessage del seed sin resetear y el negativo dependía del default null del seed; ahora ambos arreglan su propio estado (ExecuteUpdateAsync explícito) — ningún test aserte sobre estado que no escribió. Nuance valioso documentado para task-issue-26: el fixture reseedea POR TEST (IAsyncLifetime por instancia), lo que hoy enmascara efectos de orden intra-clase en otras suites.
