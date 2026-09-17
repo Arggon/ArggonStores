@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #214 (task-evaluate-non-nullable-storeid). El dotnet ef global (10.0.8) es mas viejo que el SDK runtime (10.0.11) - warning en cada invocacion. Pinneear/actualizar la herramienta global y documentar la version esperada en AGENTS.md (que ya documenta que ef requiere instalacion global).
