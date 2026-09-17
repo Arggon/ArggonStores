@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #135 (task-issue-71). Store.Update(...) y UpdateStoreDto no manejan FooterMessage: UpdateAsync acepta request.FooterMessage pero lo ignora silenciosamente, y no existe camino de dominio para setearlo post-construcción (solo writes directos/seed). Es decir: el footer message no es configurable vía API hoy. Wire: incluir en Update, propagar en DTO/service, test.
