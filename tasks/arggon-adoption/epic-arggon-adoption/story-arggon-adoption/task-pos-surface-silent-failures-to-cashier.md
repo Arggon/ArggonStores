@@ -38,3 +38,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-pos-surface-silent-fai
 
 ### 2026-09-16 @Arggon
 Origen: ola W07 (task-refactor-specs-w07-pos-core, PR #95). Dos fallas silenciosas verificadas: (1) `PendingOrdersSidebar`: fallos de update de estado de órdenes y del refresh inicial son solo log, sin superficie visible para el cajero; (2) escáner de códigos: scans solapados se descartan silenciosamente (`_isProcessingScan`) sin feedback. `spec-pos-pending-orders-polling-077` y `spec-barcode-scanning-010` documentan el comportamiento real. Añadir feedback (toast/banner) o documentar como decisión de producto.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #134: 3 sitios silenciosos corregidos (fallos de actualización de pedido y de recibo → banners dismissibles con role=alert; venta faltante → banner específico) + escaneo superpuesto → notice neutral informativo sin cambiar lógica. Specs 077/010 actualizadas donde codificaban el comportamiento silencioso. Los otros errores de Checkout ya usaban ShowStatus (verificado). 5 tests bUnit; 933/933. Follow-ups archivados: unificación ToastType (enum sin Error) y decisión documentada del hub polling.
