@@ -3,6 +3,7 @@ using ArggonStores.Web.Services.Abstractions;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
+using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Components;
 
@@ -54,20 +55,10 @@ public class ProductFormModalTest : BunitContext
         Services.AddSingleton(_keyboardShortcutService.Object);
     }
 
+    // Legacy local pinned name/price/stock and a fresh CategoryId per call — the
+    // named args keep the built ProductDto byte-identical (task-issue-36).
     private static ProductDto MakeProduct(decimal stock = 85m, string unitType = "Unit")
-    {
-        return new ProductDto
-        {
-            Id = Guid.NewGuid(),
-            Name = "Manzanas",
-            Barcode = "123456",
-            UnitType = unitType,
-            Price = 5m,
-            Stock = stock,
-            MinStock = 5,
-            CategoryId = Guid.NewGuid(),
-        };
-    }
+        => CatalogTestFixtures.MakeProduct(name: "Manzanas", price: 5m, stock: stock, unitType: unitType, categoryId: Guid.NewGuid());
 
     private void Submit()
     {

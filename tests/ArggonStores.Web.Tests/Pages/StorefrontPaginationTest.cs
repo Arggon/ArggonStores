@@ -4,6 +4,7 @@ using ArggonStores.Web.Services.Abstractions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using ArggonStores.Web.Tests.Common;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -41,22 +42,6 @@ public class StorefrontPaginationTest : BunitContext
         _cartState.Setup(c => c.GetTotal()).Returns(0m);
 
         this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object, _cartState.Object);
-    }
-
-    private static StorefrontProductDto MakeProduct(string name)
-    {
-        return new StorefrontProductDto
-        {
-            Id = Guid.NewGuid(),
-            Name = name,
-            Barcode = "123456",
-            Price = 2.5m,
-            TaxRate = 0.13m,
-            UnitType = "Unit",
-            CategoryName = "Frutas",
-            InStock = true,
-            AvailableStock = 50,
-        };
     }
 
     private void SetupPagedProducts(int totalPages, params StorefrontProductDto[] items)

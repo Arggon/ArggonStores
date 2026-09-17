@@ -6,6 +6,7 @@ using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -68,22 +69,6 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         Services.AddSingleton<IAddressService>(Mock.Of<IAddressService>());
         Services.AddSingleton(Mock.Of<IToastService>());
         Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
-    }
-
-    private static StorefrontProductDto MakeProduct(string name)
-    {
-        return new StorefrontProductDto
-        {
-            Id = Guid.NewGuid(),
-            Name = name,
-            Barcode = "123456",
-            Price = 2.5m,
-            TaxRate = 0.13m,
-            UnitType = "Unit",
-            CategoryName = "Frutas",
-            InStock = true,
-            AvailableStock = 50,
-        };
     }
 
     private IRenderedComponent<Storefront> RenderStorefront()

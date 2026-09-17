@@ -1,5 +1,6 @@
 using ArggonStores.Web.Components.Storefront;
 using Microsoft.Extensions.DependencyInjection;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
@@ -37,17 +38,6 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
             .Returns(Math.Round(items.Sum(i => i.UnitPrice * i.Quantity * (1 + i.TaxRate)), 2, MidpointRounding.AwayFromZero));
     }
 
-    private static CartItem MakeItem(string name, decimal price, decimal taxRate, decimal quantity = 1m)
-        => new()
-        {
-            ProductId = Guid.NewGuid(),
-            ProductName = name,
-            UnitPrice = price,
-            Quantity = quantity,
-            TaxRate = taxRate,
-            UnitType = "Unit",
-        };
-
     private IRenderedComponent<StorefrontCartAside> RenderAside()
         => Render<StorefrontCartAside>(p => p.Add(c => c.CurrencySymbol, "$"));
 
@@ -58,8 +48,8 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
     {
         // 10 * 1 * 0.13 = 1.30 and 10 * 1 * 0.21 = 2.10 → total 3.40
         SetItems(
-            MakeItem("Vino", 10m, 0.21m),
-            MakeItem("Manzanas", 10m, 0.13m));
+            MakeItem(name: "Vino", price: 10m, taxRate: 0.21m, quantity: 1m, unitType: "Unit"),
+            MakeItem(name: "Manzanas", price: 10m, taxRate: 0.13m, quantity: 1m, unitType: "Unit"));
 
         var cut = RenderAside();
         var aside = cut.Find("aside").TextContent;
@@ -79,8 +69,8 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
     public void SingleRate_KeepsSimpleIvaRow_WithoutPercentage()
     {
         SetItems(
-            MakeItem("Manzanas", 10m, 0.13m),
-            MakeItem("Peras", 5m, 0.13m, quantity: 2m));
+            MakeItem(name: "Manzanas", price: 10m, taxRate: 0.13m, quantity: 1m, unitType: "Unit"),
+            MakeItem(name: "Peras", price: 5m, taxRate: 0.13m, quantity: 2m, unitType: "Unit"));
 
         var cut = RenderAside();
         var aside = cut.Find("aside").TextContent;
@@ -94,7 +84,7 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
     [Fact]
     public void ZeroTax_KeepsSimpleIvaRow_WithZeroAmount()
     {
-        SetItems(MakeItem("Pan", 10m, 0m));
+        SetItems(MakeItem(name: "Pan", price: 10m, taxRate: 0m, quantity: 1m, unitType: "Unit"));
 
         var cut = RenderAside();
         var aside = cut.Find("aside").TextContent;
@@ -116,8 +106,8 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
         // (groups sum 0.02), but the raw total 0.0287 rounds to 0.03 — the last
         // group absorbs the +0.01 residual so the rows still sum to GetTaxTotal().
         SetItems(
-            MakeItem("A", 0.07m, 0.20m),
-            MakeItem("B", 0.07m, 0.21m));
+            MakeItem(name: "A", price: 0.07m, taxRate: 0.20m, quantity: 1m, unitType: "Unit"),
+            MakeItem(name: "B", price: 0.07m, taxRate: 0.21m, quantity: 1m, unitType: "Unit"));
 
         var cut = RenderAside();
         var rows = cut.FindAll("[data-testid^='cart-tax-rate-']");

@@ -36,20 +36,10 @@ public class CartStateTest
         _cartState = new PosCartState(_storage, Mock.Of<ILogger<PosCartState>>(), _fakeTime);
     }
 
+    // Adapter: the shared fixture covers construction; this suite's family
+    // default is IVA 21% (task-issue-36).
     private static ProductDto MakeProduct(Guid? id = null, string unitType = "Unit", decimal price = 10m, decimal taxRate = 0.21m, decimal stock = 100m)
-    {
-        return new ProductDto
-        {
-            Id = id ?? Guid.NewGuid(),
-            Name = "Test Product",
-            Barcode = "123456",
-            UnitType = unitType,
-            Price = price,
-            TaxRate = taxRate,
-            Stock = stock,
-            MinStock = 5,
-        };
-    }
+        => CatalogTestFixtures.MakeProduct(id, unitType: unitType, price: price, taxRate: taxRate, stock: stock);
 
     // Seeds the in-memory cart directly (bypasses InitializeAsync) — the same
     // reflection seam the existing totals tests use, as a helper for the

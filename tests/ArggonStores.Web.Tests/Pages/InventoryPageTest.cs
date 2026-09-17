@@ -69,21 +69,10 @@ public class InventoryPageTest : BunitContext
         Services.AddSingleton(_keyboardShortcutService.Object);
     }
 
+    // Adapter: the shared fixture covers construction; this test's locals pin
+    // CategoryId to the instance field and IsActive = true (task-issue-36).
     private ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, decimal stock = 50, string? barcode = "123456")
-    {
-        return new ProductDto
-        {
-            Id = id ?? Guid.NewGuid(),
-            Name = name,
-            Barcode = barcode ?? string.Empty,
-            UnitType = "Unit",
-            Price = price,
-            Stock = stock,
-            MinStock = 5,
-            IsActive = true,
-            CategoryId = _categoryId,
-        };
-    }
+        => CatalogTestFixtures.MakeProduct(id, name, price, stock, barcode: barcode, isActive: true, categoryId: _categoryId);
 
     private void SetupProducts(params ProductDto[] products)
     {

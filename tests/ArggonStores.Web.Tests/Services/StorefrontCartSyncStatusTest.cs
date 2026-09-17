@@ -2,6 +2,7 @@ using ArggonStores.Shared.Products;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.JSInterop.Infrastructure;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
@@ -77,18 +78,6 @@ public class StorefrontCartSyncStatusTest : IDisposable
 
     private void ArmSyncGate() =>
         _syncGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-
-    private static StorefrontProductDto MakeStorefrontProduct(Guid? id = null) => new()
-    {
-        Id = id ?? Guid.NewGuid(),
-        Name = "Test Product",
-        Barcode = "123456",
-        Price = 10m,
-        TaxRate = 0.21m,
-        UnitType = "Unit",
-        AvailableStock = 100m,
-        InStock = true
-    };
 
     // Task 4.4: IsSyncing is true only while the upsert cycle runs.
     [Fact]
