@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-43
 title: "issue #43: StorefrontCartAside: extraer lista de líneas y live-region announcer"
+assignee: Arggon
+branch: feat/task-issue-43
 parent: story-imported-issues
 labels: [refactor]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T15:33:42.908Z"
 issue: 43
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-43
 ---
 Follow-up from the #287 code review (SRP/escalabilidad).
 
