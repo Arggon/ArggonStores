@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #173 (task-issue-22). El fix per-primitive cubre Button/PagerNav/QuantityStepper, pero quedan 27 componentes con botones crudos sin affordance (CheckoutPanel, ProductFormModal, ProductSearch, Cart, Receipt, modals POS/Inventory/Storefront, PendingOrdersSidebar, CustomerAuthGate, StorefrontCartAside/Checkout...) y los 3 layouts (PublicLayout Cerrar sesion x2, PosLayout logout, ManagerLayout). Evaluar: sweep per-primitive manual o un override global de preflight para button:enabled (decidir cual prefiere DESIGN.md).
