@@ -80,11 +80,16 @@ public class StorefrontService : IStorefrontService
             ct);
     }
 
-    public Task<QueryResult<PublicCartDto>> GetCartAsync(Guid cartId, CancellationToken ct = default)
+    public Task<QueryResult<PublicCartDto>> GetCartAsync(Guid cartId, string? subdomain = null, CancellationToken ct = default)
     {
-        var key = QueryKeys.Cart(cartId);
+        // The carts endpoint resolves the cart in a store context (GetCartById declares
+        // [FromQuery] string subdomain and ResolveRequiredStoreAsync 400s without one),
+        // so the subdomain must travel with the request like every other storefront call
+        // (task-storefront-getcartasync-sin-subdominio).
+        var query = !string.IsNullOrEmpty(subdomain) ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
+        var key = QueryKeys.Cart(cartId, subdomain);
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.PublicGetAsync<PublicCartDto>($"/api/storefront/carts/{cartId}", ct),
+            () => _apiClient.PublicGetAsync<PublicCartDto>($"/api/storefront/carts/{cartId}{query}", ct),
             CartOptions,
             ct);
     }
@@ -106,7 +111,7 @@ public class StorefrontService : IStorefrontService
 
     public Task DeleteCartAsync(Guid cartId, string? subdomain = null, CancellationToken ct = default)
     {
-        _cache.Remove(QueryKeys.Cart(cartId));
+        _cache.Remove(QueryKeys.Cart(cartId, subdomain));
         var query = !string.IsNullOrEmpty(subdomain) ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
         return _apiClient.PublicDeleteAsync($"/api/storefront/carts/{cartId}" + query, ct);
     }

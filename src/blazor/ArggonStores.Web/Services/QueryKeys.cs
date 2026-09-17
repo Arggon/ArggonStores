@@ -95,7 +95,11 @@ public static class QueryKeys
     public static string StorefrontProduct(Guid id, string? subdomain = null)
         => subdomain != null ? $"storefront:product:{Esc(subdomain)}:{id}" : $"storefront:product:{id}";
 
-    public static string Cart(Guid cartId) => $"cart:{cartId}";
+    // Scoped by subdomain (task-storefront-getcartasync-sin-subdominio): carts are
+    // store-scoped on the API, so a cached read for store A must never serve store B.
+    // A null/empty subdomain keeps the legacy key shape ("cart:{id}").
+    public static string Cart(Guid cartId, string? subdomain = null)
+        => string.IsNullOrEmpty(subdomain) ? $"cart:{cartId}" : $"cart:{Esc(subdomain)}:{cartId}";
 
     public static string StorefrontOrder(Guid id) => $"storefront:order:{id}";
 

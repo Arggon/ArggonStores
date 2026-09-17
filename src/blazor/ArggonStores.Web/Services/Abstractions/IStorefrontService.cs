@@ -16,8 +16,8 @@ public interface IStorefrontService
     Task<QueryResult<List<StorefrontCategoryDto>>> GetStorefrontCategoriesAsync(string? subdomain = null, CancellationToken ct = default);
     /// <summary>Gets a single storefront product by its ID. Uses <c>subdomain</c> to scope the store.</summary>
     Task<QueryResult<StorefrontProductDto>> GetStorefrontProductAsync(Guid id, string? subdomain = null, CancellationToken ct = default);
-    /// <summary>Gets the current state of a storefront cart.</summary>
-    Task<QueryResult<PublicCartDto>> GetCartAsync(Guid cartId, CancellationToken ct = default);
+    /// <summary>Gets the current state of a storefront cart. Uses <c>subdomain</c> to scope the store — the carts endpoint requires it.</summary>
+    Task<QueryResult<PublicCartDto>> GetCartAsync(Guid cartId, string? subdomain = null, CancellationToken ct = default);
     /// <summary>Creates a new cart or updates an existing one. Uses <c>subdomain</c> to scope the store.</summary>
     Task<PublicCartDto> CreateOrUpdateCartAsync(CreateOrUpdateCartRequest request, string? subdomain = null, CancellationToken ct = default);
     /// <summary>
