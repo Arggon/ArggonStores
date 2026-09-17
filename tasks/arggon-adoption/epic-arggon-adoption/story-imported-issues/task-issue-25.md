@@ -35,3 +35,6 @@ Sugerencias no bloqueantes del code review de #295 (PR #392):
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #25
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #161: los tres sub-tasks del body (FakeLocalStorageModule extraido a Common con in-memory store + write log + gates y CartStateTest migrado; TestWait independiente con Stopwatch + mensajes con condicion y timeout; selectores por texto migrados a data-testid en el layout compartido de los modals POS) + las dos adiciones aprobadas (AddTimeProvider helper y QueryResultFixtures con demo sites). 1008/1008. Follow-up archivado: quedan 2 selectores Cancelar por texto en tests de modals fuera del layout compartido.
