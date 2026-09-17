@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-75
 title: "issue #75: API: validar configuración de PosSettings.CurrencySymbol/CurrencyCode en binding"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement, api]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T02:21:41.284Z"
 issue: 75
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-75
 ---
