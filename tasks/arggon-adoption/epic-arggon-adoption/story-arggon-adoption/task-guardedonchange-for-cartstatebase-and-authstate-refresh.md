@@ -37,3 +37,6 @@ PR #102 review follow-up: `GuardedOnChange` isolates subscribers one by one (Get
 
 ### 2026-09-16 @Arggon
 Origen: review del coordinator de PR #102 (bug-unguarded-onchange-invocations-break-co-subscribers). GuardedOnChange aísla por suscriptor (GetInvocationList + try/catch por handler); CartStateBase en cambio envuelve el OnChange?.Invoke() completo en un solo try/catch, así que un suscriptor temprano que lanza sigue bloqueando a los demás. Migrar CartStateBase.NotifyStateChanged al helper (mejora pura, cuidado con la superficie de verificación de spec-state-container-error-isolation-105) y cubrir AuthState.OnRefreshNeeded que quedó sin guardar.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #207: CartStateBase delega en GuardedOnChange (upgrade puro: suscriptor temprano que lanza ya no bloquea a los demas - el spec-105 NO pineaba semantica whole-invoke, su synopsis ya pedia aislamiento por suscriptor; spec actualizada in-PR eliminando la nota de gap y pineando la semantica); AuthState.OnRefreshNeeded en sus 2 sitios via NotifyRefreshNeeded. 3 tests nuevos (incl. relay por IBroadcastChannelService con seam IAuthStateTokenMutator). 1291 pasados + 2 flakes conocidos de debounce. Hallazgo menor: doc comment de GuardedOnChange quedo al reves (trivial).
