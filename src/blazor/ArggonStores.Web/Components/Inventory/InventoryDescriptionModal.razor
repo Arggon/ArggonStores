@@ -7,8 +7,8 @@
             <h2 class="text-xl font-bold text-on-surface mb-4">Descripción</h2>
             <textarea @bind="DescriptionDraft" rows="8" @ref="descModalInputRef" class="w-full flex-1 rounded-xl bg-surface-container-low px-4 py-3 text-base min-h-[44px] focus:outline-none focus:ring-primary focus:ring-2 resize-none mb-4"></textarea>
             <div class="flex justify-end gap-3">
-                <button type="button" @onclick="HandleClose" class="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container transition-colors">Cancelar</button>
-                <button type="button" @onclick="HandleSave" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Guardar</button>
+                <button type="button" @onclick="HandleClose" data-testid="inventory-description-modal-cancel" class="px-4 py-2 rounded-lg font-medium text-on-surface-variant hover:bg-surface-container transition-colors">Cancelar</button>
+                <button type="button" @onclick="HandleSave" data-testid="inventory-description-modal-save" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Guardar</button>
             </div>
         </div>
     </div>

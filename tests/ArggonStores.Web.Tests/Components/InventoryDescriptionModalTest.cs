@@ -50,7 +50,7 @@ public class InventoryDescriptionModalTest : BunitContext
             .Add(c => c.OnDescriptionSaved, EventCallback.Factory.Create<string>(this, t => savedText = t)));
 
         cut.Find("textarea").Change("Updated description");
-        cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
+        cut.Find("[data-testid='inventory-description-modal-save']").Click();
 
         Assert.Equal("Updated description", savedText);
     }
@@ -63,7 +63,7 @@ public class InventoryDescriptionModalTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.OnClose, EventCallback.Factory.Create(this, () => closed = true)));
 
-        cut.FindAll("button").First(b => b.TextContent.Contains("Cancelar")).Click();
+        cut.Find("[data-testid='inventory-description-modal-cancel']").Click();
 
         Assert.True(closed);
     }
