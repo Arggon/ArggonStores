@@ -2,77 +2,150 @@ namespace ArggonStores.Web.Services;
 
 /// <summary>
 /// Canonical product → emoji mapping for the storefront (spec product-emoji-mapping).
-/// Consolidates the previously duplicated per-component rules; priority:
-/// name match > category match > default 🛒. Rule order encodes specificity
-/// (e.g. "manzana" before the fruit category), so keep the chain order.
+/// Rules live in an ordered data table: first match wins, and rule order encodes
+/// specificity (e.g. "manzana" before the fruit category rule). Name and category
+/// keywords match at word boundaries (whole words, tolerating a trailing plural
+/// "s") with invariant, ordinal comparisons — so "pan" matches "Pan Francés" but
+/// never "panceta". Priority: name rule &gt; exact category rule &gt; default 🛒.
 /// </summary>
 public static class ProductEmoji
 {
+    private const string DefaultEmoji = "🛒";
+
+    /// <summary>
+    /// Ordered emoji rules, evaluated top to bottom; the first match wins.
+    /// <see cref="Keywords"/> match the product name. <see cref="CategoryKeywords"/>
+    /// (empty for most rules) match the category name for the few rules that also
+    /// consult it (e.g. the fruit rule). Keep both arrays lowercase-invariant:
+    /// matching compares them ordinally against invariant-lowered input.
+    /// </summary>
+    internal static readonly (string[] Keywords, string[] CategoryKeywords, string Emoji)[] NameRules =
+    [
+        // Fruits and vegetables (order encodes specificity).
+        (["manzana"], ["fruta"], "🍎"),
+        (["naranja"], [], "🍊"),
+        (["plátano", "banana"], [], "🍌"),
+        (["uva"], [], "🍇"),
+        (["fresa", "frutilla"], [], "🍓"),
+        (["sandía"], [], "🍉"),
+        (["melón"], [], "🍈"),
+        (["pera"], [], "🍐"),
+        (["durazno", "melocotón"], [], "🍑"),
+        (["cereza"], [], "🍒"),
+        (["mango"], [], "🥭"),
+        (["piña", "ananá"], [], "🍍"),
+        (["limón"], [], "🍋"),
+        (["tomate"], [], "🍅"),
+        (["aguacate", "palta"], [], "🥑"),
+        (["lechuga"], [], "🥬"),
+        (["brócoli", "brocoli"], [], "🥦"),
+        (["zanahoria"], [], "🥕"),
+        (["maíz", "choclo"], [], "🌽"),
+        (["papa", "patata"], [], "🥔"),
+        (["cebolla"], [], "🧅"),
+        (["ajo"], [], "🧄"),
+        (["pimiento", "ají"], [], "🫑"),
+        (["pepino"], [], "🥒"),
+        // Bakery, dairy, meat, seafood.
+        (["pan"], ["panadería", "panaderia"], "🥖"),
+        (["croissant"], [], "🥐"),
+        (["leche"], ["lácteo", "lacteo"], "🥛"),
+        (["queso"], [], "🧀"),
+        (["huevo"], [], "🥚"),
+        (["pollo", "gallina"], [], "🍗"),
+        (["carne", "res", "vacuno"], [], "🥩"),
+        (["cerdo"], [], "🥓"),
+        (["pescado", "salmón"], [], "🐟"),
+        (["camarón", "langostino"], [], "🦐"),
+        // Pantry, drinks, sweets.
+        (["arroz"], [], "🍚"),
+        (["pasta", "fideo"], [], "🍝"),
+        (["café", "coffee"], [], "☕"),
+        (["té", "te"], [], "🍵"),
+        (["jugo", "zumo"], ["bebida"], "🧃"),
+        (["cerveza"], [], "🍺"),
+        (["vino"], [], "🍷"),
+        (["agua"], [], "💧"),
+        (["chocolate"], [], "🍫"),
+        (["helado"], [], "🍦"),
+        (["galleta"], [], "🍪"),
+        (["miel"], [], "🍯"),
+    ];
+
+    /// <summary>
+    /// Exact category fallback, checked after all name rules fail. Keys are
+    /// compared with <see cref="StringComparer.OrdinalIgnoreCase"/>; accentless
+    /// variants are listed explicitly (ordinal-ignore-case does not fold accents).
+    /// </summary>
+    internal static readonly Dictionary<string, string> CategoryEmoji = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["carnicería"] = "🥩",
+        ["carniceria"] = "🥩",
+        ["verduras"] = "🥬",
+        ["vegetales"] = "🥬",
+        ["frutas"] = "🍎",
+        ["lácteos"] = "🥛",
+        ["lacteos"] = "🥛",
+        ["bebidas"] = "🧃",
+        ["panadería"] = "🥖",
+        ["panaderia"] = "🥖",
+        ["snacks"] = "🍪",
+        ["golosinas"] = "🍪",
+        ["congelados"] = "🧊",
+        ["limpieza"] = "🧴",
+        ["higiene"] = "🧼",
+    };
+
     public static string GetEmoji(string productName, string? categoryName)
     {
         var name = productName.ToLowerInvariant();
-        var category = categoryName?.ToLowerInvariant() ?? "";
+        var category = categoryName?.Trim().ToLowerInvariant();
 
-        if (name.Contains("manzana") || category.Contains("fruta")) return "🍎";
-        if (name.Contains("naranja")) return "🍊";
-        if (name.Contains("plátano") || name.Contains("banana")) return "🍌";
-        if (name.Contains("uva")) return "🍇";
-        if (name.Contains("fresa") || name.Contains("frutilla")) return "🍓";
-        if (name.Contains("sandía")) return "🍉";
-        if (name.Contains("melón")) return "🍈";
-        if (name.Contains("pera")) return "🍐";
-        if (name.Contains("durazno") || name.Contains("melocotón")) return "🍑";
-        if (name.Contains("cereza")) return "🍒";
-        if (name.Contains("mango")) return "🥭";
-        if (name.Contains("piña") || name.Contains("ananá")) return "🍍";
-        if (name.Contains("limón")) return "🍋";
-        if (name.Contains("tomate")) return "🍅";
-        if (name.Contains("aguacate") || name.Contains("palta")) return "🥑";
-        if (name.Contains("lechuga")) return "🥬";
-        if (name.Contains("brócoli") || name.Contains("brocoli")) return "🥦";
-        if (name.Contains("zanahoria")) return "🥕";
-        if (name.Contains("maíz") || name.Contains("choclo")) return "🌽";
-        if (name.Contains("papa") || name.Contains("patata")) return "🥔";
-        if (name.Contains("cebolla")) return "🧅";
-        if (name.Contains("ajo")) return "🧄";
-        if (name.Contains("pimiento") || name.Contains("ají")) return "🫑";
-        if (name.Contains("pepino")) return "🥒";
-        if (name.Contains("pan") || category.Contains("panadería") || category.Contains("panaderia")) return "🥖";
-        if (name.Contains("croissant")) return "🥐";
-        if (name.Contains("leche") || category.Contains("lácteo") || category.Contains("lacteo")) return "🥛";
-        if (name.Contains("queso")) return "🧀";
-        if (name.Contains("huevo")) return "🥚";
-        if (name.Contains("pollo") || name.Contains("gallina")) return "🍗";
-        if (name.Contains("carne") || name.Contains("res") || name.Contains("vacuno")) return "🥩";
-        if (name.Contains("cerdo")) return "🥓";
-        if (name.Contains("pescado") || name.Contains("salmón")) return "🐟";
-        if (name.Contains("camarón") || name.Contains("langostino")) return "🦐";
-        if (name.Contains("arroz")) return "🍚";
-        if (name.Contains("pasta") || name.Contains("fideo")) return "🍝";
-        if (name.Contains("café") || name.Contains("coffee")) return "☕";
-        if (name.Contains("té") || name.Contains("te ")) return "🍵";
-        if (name.Contains("jugo") || name.Contains("zumo") || category.Contains("bebida")) return "🧃";
-        if (name.Contains("cerveza")) return "🍺";
-        if (name.Contains("vino")) return "🍷";
-        if (name.Contains("agua")) return "💧";
-        if (name.Contains("chocolate")) return "🍫";
-        if (name.Contains("helado")) return "🍦";
-        if (name.Contains("galleta")) return "🍪";
-        if (name.Contains("miel")) return "🍯";
-
-        return category switch
+        foreach (var (keywords, categoryKeywords, emoji) in NameRules)
         {
-            "carnicería" or "carniceria" => "🥩",
-            "verduras" or "vegetales" => "🥬",
-            "frutas" => "🍎",
-            "lácteos" or "lacteos" => "🥛",
-            "bebidas" => "🧃",
-            "panadería" or "panaderia" => "🥖",
-            "snacks" or "golosinas" => "🍪",
-            "congelados" => "🧊",
-            "limpieza" => "🧴",
-            "higiene" => "🧼",
-            _ => "🛒"
-        };
+            if (keywords.Any(k => ContainsWord(name, k))
+                || (category is not null && categoryKeywords.Any(k => ContainsWord(category, k))))
+            {
+                return emoji;
+            }
+        }
+
+        return category is not null && CategoryEmoji.TryGetValue(category, out var categoryEmoji)
+            ? categoryEmoji
+            : DefaultEmoji;
     }
+
+    /// <summary>
+    /// Word-boundary keyword search: the keyword must appear delimited by
+    /// non-letter/digit characters, tolerating a trailing plural "s" (so
+    /// "banana" matches "bananas" but never "panceta"). Both arguments must be
+    /// lowercase-invariant; the comparison is ordinal.
+    /// </summary>
+    private static bool ContainsWord(string haystack, string keyword)
+    {
+        var start = 0;
+        while (true)
+        {
+            var index = haystack.IndexOf(keyword, start, StringComparison.Ordinal);
+            if (index < 0)
+            {
+                return false;
+            }
+
+            if (StartsAtWordBoundary(haystack, index) && EndsAtWordBoundary(haystack, index + keyword.Length))
+            {
+                return true;
+            }
+
+            start = index + 1;
+        }
+    }
+
+    private static bool StartsAtWordBoundary(string haystack, int index) =>
+        index == 0 || !char.IsLetterOrDigit(haystack[index - 1]);
+
+    private static bool EndsAtWordBoundary(string haystack, int index) =>
+        index >= haystack.Length
+        || !char.IsLetterOrDigit(haystack[index])
+        || (haystack[index] == 's' && (index + 1 >= haystack.Length || !char.IsLetterOrDigit(haystack[index + 1])));
 }
