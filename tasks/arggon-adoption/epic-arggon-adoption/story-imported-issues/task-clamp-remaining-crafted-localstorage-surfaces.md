@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-clamp-remaining-crafted-localstorage-surfaces
 title: Clamp remaining crafted-localStorage surfaces
+assignee: Arggon
+branch: feat/task-clamp-remaining-crafted-localstorage-surfaces
 parent: story-imported-issues
 labels: [blazor, reliability]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T15:05:37.045Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-clamp-remaining-crafted-localstorage-surfaces
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-clamp-remaining-crafted-localstorage-surfaces.md
@@ -23,7 +27,11 @@ updated: "2026-09-17"
 
 ## Acceptance
 
-- [ ] 
+- [x] PosCartState.GetStockCap guards the stock cast: `Math.Clamp(item.Stock, 0m, int.MaxValue)` before floor/cast, negatives floor the cap at 0, and the unit cap is bounded to `[0, int.MaxValue]` so the `(int)` casts at the AddItem/UpdateQuantity call sites cannot overflow (mirrors the UnitProductModal precedent from PR #172).
+- [x] StorefrontCartState money sums (GetSubTotal/GetTaxTotal/GetTotal) saturate bidirectionally instead of throwing OverflowException on crafted lines, via a saturating per-line `LineAmount` helper and `SaturatingMath.Sum`/`Add`; negative results floor at 0. Display-level only — the server remains authoritative for money.
+- [x] Sweep of both files for other unchecked arithmetic over localStorage-hydrated values: POS money sums (same class, fixed), POS AddItem unit/weight merge adds, POS UpdateQuantity `(int)qty` cast, POS CalculateLineTotal product, and StorefrontCartState AddItem/undo/conflict-merge quantity adds — all routed through the new saturating helpers.
+- [x] Saturation pattern made single-source: `SaturatingMath` (Shared/Cart) now owns the Add/Multiply/Sum clamps; `CartQuantityMath.SumFor` delegates its accumulation core to `SaturatingMath.Sum` (behavior-identical, CartQuantityMathTest pins unchanged).
+- [x] Tests: new `SaturatingMathTest` (15 cases), crafted Stock near MaxValue / negative → sane cap via `GetStockCap` and end-to-end through `InitializeAsync`, crafted money lines near MaxValue → no exception and saturating totals, negative lines floor at 0 (POS + Storefront). `dotnet build` green at root; `dotnet test tests/ArggonStores.Web.Tests`: 1221/1221 passed.
 
 ## Notes
 
