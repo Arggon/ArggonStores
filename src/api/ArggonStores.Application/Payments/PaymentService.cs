@@ -37,10 +37,8 @@ public class PaymentService : IPaymentService
         string? storefrontBaseUrl = null,
         CancellationToken cancellationToken = default)
     {
-        if (order.StoreId is not { } storeId)
-        {
-            throw new DomainValidationException("The order has no associated store; MercadoPago is not configured.");
-        }
+        // Order StoreId is required (orders are store-scoped at creation).
+        var storeId = order.StoreId;
 
         var existingTransaction = await _paymentTransactionRepository.GetByOrderIdAsync(orderId, cancellationToken);
 
@@ -49,13 +47,20 @@ public class PaymentService : IPaymentService
             throw new DomainValidationException("Cannot create payment preference for a paid order.");
         }
 
-        var items = order.Items.Select(item => new MercadoPagoPreferenceItem
+        var items = order.Items.Select(item =>
         {
-            ExternalId = item.Barcode ?? item.ProductId.ToString(),
-            Title = item.ProductName,
-            Description = $"Ref: {orderId}",
-            UnitPrice = item.UnitPrice,
-            Quantity = (int)item.Quantity
+            // MercadoPago only accepts integer quantities >= 1. Fractional (weight-based)
+            // lines are sent as quantity 1 with the line total as unit price so the
+            // charged amount matches the order total.
+            var isFractional = item.Quantity != Math.Floor(item.Quantity);
+            return new MercadoPagoPreferenceItem
+            {
+                ExternalId = item.Barcode ?? item.ProductId.ToString(),
+                Title = item.ProductName,
+                Description = $"Ref: {orderId}",
+                UnitPrice = isFractional ? item.UnitPrice * item.Quantity : item.UnitPrice,
+                Quantity = isFractional ? 1 : (int)item.Quantity
+            };
         }).ToList();
 
         var result = await _mercadoPagoGateway.CreatePreferenceAsync(storeId, new MercadoPagoPreferenceRequest

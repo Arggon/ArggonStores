@@ -1,4 +1,6 @@
 
+using ErrorOr;
+
 namespace ArggonStores.Application.Stores;
 
 public interface IStoreService
@@ -8,7 +10,7 @@ public interface IStoreService
     Task<StoreDto?> GetByIdAsync(Guid id, CancellationToken cancellationToken = default);
     Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default);
     Task<StoreDto> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default);
-    Task<RegisterStoreResponseDto> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default);
+    Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default);
     Task<StoreDto?> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default);
     Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 }

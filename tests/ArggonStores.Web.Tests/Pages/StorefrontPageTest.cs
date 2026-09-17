@@ -1,8 +1,9 @@
 using System.Net;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
-using Microsoft.Extensions.Configuration;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -17,8 +18,6 @@ public class StorefrontPageTest : BunitContext
 
     public StorefrontPageTest()
     {
-        JSInterop.Mode = JSRuntimeMode.Loose;
-
         _marketplaceService = new Mock<IMarketplaceClientService>();
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -33,6 +32,7 @@ public class StorefrontPageTest : BunitContext
 
         _cartState = new Mock<IStorefrontCartState>();
         _cartState.Setup(c => c.Items).Returns(_trackedItems.AsReadOnly());
+        _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
         _cartState.Setup(c => c.GetSubTotal()).Returns(() => _trackedItems.Sum(i => i.UnitPrice * i.Quantity));
         _cartState.Setup(c => c.GetTaxTotal()).Returns(() => _trackedItems.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
         _cartState.Setup(c => c.GetTotal()).Returns(() =>
@@ -54,6 +54,28 @@ public class StorefrontPageTest : BunitContext
                 _cartState.Raise(c => c.OnChange += null);
             })
             .Returns(Task.CompletedTask);
+        // OpenSpec add-storefront-additem-quantity-overload: the weight modal confirm path
+        // now uses the exact-quantity overload (one mutation, no UpdateQuantity follow-up).
+        _cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()))
+            .Callback<StorefrontProductDto, decimal>((p, quantity) =>
+            {
+                if (!p.InStock) return;
+                var existing = _trackedItems.FirstOrDefault(i => i.ProductId == p.Id);
+                if (existing is not null)
+                    existing.Quantity += quantity;
+                else
+                    _trackedItems.Add(new CartItem
+                    {
+                        ProductId = p.Id,
+                        ProductName = p.Name,
+                        UnitPrice = p.Price,
+                        TaxRate = p.TaxRate,
+                        Quantity = quantity,
+                        UnitType = p.UnitType
+                    });
+                _cartState.Raise(c => c.OnChange += null);
+            })
+            .Returns(Task.CompletedTask);
         _cartState.Setup(c => c.ClearCart())
             .Callback(() =>
             {
@@ -62,50 +84,155 @@ public class StorefrontPageTest : BunitContext
             })
             .Returns(Task.CompletedTask);
 
-        Services.AddSingleton(_marketplaceService.Object);
-        Services.AddSingleton(_storefrontService.Object);
-        Services.AddSingleton(_cartState.Object);
-        Services.AddSingleton<ICustomerSessionState>(Mock.Of<ICustomerSessionState>());
-        Services.AddSingleton<IAddressService>(Mock.Of<IAddressService>());
-        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object, _cartState.Object);
     }
 
-    private static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50, string unitType = "Unit")
+    // Category chip tests (task 5.1): the page must render chips from the API's
+    // category list — never hardcoded names — and pass the selected category id
+    // through to GetStorefrontProductsAsync (server-side filtering).
+    private readonly List<StorefrontCategoryDto> _categories = new();
+
+    private void SetupCategories(params StorefrontCategoryDto[] categories)
     {
-        return new StorefrontProductDto
-        {
-            Id = id ?? Guid.NewGuid(),
-            Name = name,
-            Barcode = "123456",
-            Price = price,
-            TaxRate = 0.13m,
-            UnitType = unitType,
-            CategoryName = "Frutas",
-            InStock = inStock,
-            AvailableStock = availableStock,
-        };
+        _categories.Clear();
+        _categories.AddRange(categories);
+        _storefrontService
+            .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(_categories, false, false, null, false));
     }
+
+    private void VerifyProductsCalledOnce(Guid? categoryId) =>
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(
+                Subdomain, It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), categoryId, It.IsAny<CancellationToken>()),
+            Times.Once);
+
+    private void VerifyProductsCalledNever(Guid? categoryId) =>
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(
+                Subdomain, It.IsAny<string>(), It.IsAny<int>(), It.IsAny<int>(), categoryId, It.IsAny<CancellationToken>()),
+            Times.Never);
 
     private void SetupProducts(params StorefrontProductDto[] products)
     {
+        SetupPagedProducts(products.Length, products);
+    }
+
+    private void SetupPagedProducts(int totalCount, params StorefrontProductDto[] products)
+    {
         _storefrontService
-            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
                 new PaginatedResponse<StorefrontProductDto>
                 {
                     Items = products.ToList().AsReadOnly(),
-                    TotalCount = products.Length,
+                    TotalCount = totalCount,
                     PageSize = 24,
                 },
                 false, false, null, false));
     }
 
+    // OpenSpec update-storefront-init-parallelism-and-filter-feedback, tasks 4.1/4.2
+    // (design D6): per-category and per-search-term setups with mutually exclusive
+    // matchers, so one request's response can be held in flight (TaskCompletionSource
+    // gate, same pattern as StorefrontPaginationTest — no real timing races) while a
+    // newer filter change supersedes it.
+    private void SetupProductsForCategory(Guid? categoryId, params StorefrontProductDto[] items)
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(
+                It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(),
+                It.Is<Guid?>(c => c == categoryId), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                new PaginatedResponse<StorefrontProductDto>
+                {
+                    Items = items.ToList().AsReadOnly(),
+                    TotalCount = items.Length,
+                    PageSize = 24,
+                },
+                false, false, null, false));
+    }
+
+    private void SetupDelayedProductsForCategory(Guid? categoryId, TaskCompletionSource gate, params StorefrontProductDto[] items)
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(
+                It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(),
+                It.Is<Guid?>(c => c == categoryId), It.IsAny<CancellationToken>()))
+            .Returns(new Func<string?, string?, int, int, Guid?, CancellationToken, Task<QueryResult<PaginatedResponse<StorefrontProductDto>>>>(
+                async (_, _, _, _, _, _) =>
+                {
+                    await gate.Task;
+                    return new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                        new PaginatedResponse<StorefrontProductDto>
+                        {
+                            Items = items.ToList().AsReadOnly(),
+                            TotalCount = items.Length,
+                            PageSize = 24,
+                        },
+                        false, false, null, false);
+                }));
+    }
+
+    private void SetupProductsForSearch(string searchTerm, params StorefrontProductDto[] items)
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(
+                It.IsAny<string?>(), It.Is<string?>(t => t == searchTerm), It.IsAny<int>(), It.IsAny<int>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                new PaginatedResponse<StorefrontProductDto>
+                {
+                    Items = items.ToList().AsReadOnly(),
+                    TotalCount = items.Length,
+                    PageSize = 24,
+                },
+                false, false, null, false));
+    }
+
+    private void SetupDelayedProductsForSearch(string searchTerm, TaskCompletionSource gate, params StorefrontProductDto[] items)
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(
+                It.IsAny<string?>(), It.Is<string?>(t => t == searchTerm), It.IsAny<int>(), It.IsAny<int>(),
+                It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .Returns(new Func<string?, string?, int, int, Guid?, CancellationToken, Task<QueryResult<PaginatedResponse<StorefrontProductDto>>>>(
+                async (_, _, _, _, _, _) =>
+                {
+                    await gate.Task;
+                    return new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                        new PaginatedResponse<StorefrontProductDto>
+                        {
+                            Items = items.ToList().AsReadOnly(),
+                            TotalCount = items.Length,
+                            PageSize = 24,
+                        },
+                        false, false, null, false);
+                }));
+    }
+
+    // Card -> detail navigation (task-issue-20, opción B de #297): every card in the
+    // grid renders inside an anchor to /product/{id}?store={subdomain} so the detail
+    // page's store-scoped GET-by-id can resolve the product.
+    [Fact]
+    public void ProductCards_LinkToDetailRouteWithStoreQuery()
+    {
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 2.5m);
+        SetupProducts(product);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var link = cut.Find($"a[data-testid='storefront-product-link-{product.Id}']");
+        Assert.Contains($"/product/{product.Id}?store={Subdomain}", link.GetAttribute("href"));
+    }
+
     [Fact]
     public void ProductPriceLabels_CompositeMoneyAndUnitFormat()
     {
-        var weight = MakeProduct(name: "Manzanas", price: 15.5m, unitType: "Weight");
-        var volume = MakeProduct(name: "Agua", price: 8m, unitType: "Volume");
-        var unit = MakeProduct(name: "Pan", price: 4.9m);
+        var weight = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 15.5m, unitType: "Weight");
+        var volume = StorefrontTestFixtures.MakeProduct(name: "Agua", price: 8m, unitType: "Volume");
+        var unit = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 4.9m);
         SetupProducts(weight, volume, unit);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -119,7 +246,7 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void Renders_ProductsFromMockedService()
     {
-        SetupProducts(MakeProduct(name: "Manzanas", price: 2.5m), MakeProduct(name: "Plátanos", price: 1.2m));
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 2.5m), StorefrontTestFixtures.MakeProduct(name: "Plátanos", price: 1.2m));
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
 
@@ -134,7 +261,7 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void AddToCart_InvokesCartSyncService()
     {
-        var product = MakeProduct(name: "Manzanas");
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas");
         SetupProducts(product);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -152,7 +279,7 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void OutOfStockProduct_CannotBeAddedToCart()
     {
-        var product = MakeProduct(name: "Manzanas Sin Stock", inStock: false, availableStock: 0);
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas Sin Stock", inStock: false, availableStock: 0);
         SetupProducts(product);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -169,7 +296,7 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void CartSync_WhenServerReturns404_ItemStillAppearsInCart()
     {
-        var product = MakeProduct(name: "Manzanas");
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas");
         SetupProducts(product);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -185,8 +312,8 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void CartSync_AddMultipleItems_UpdatesCartSidebar()
     {
-        var p1 = MakeProduct(id: Guid.NewGuid(), name: "Manzanas", price: 2.5m);
-        var p2 = MakeProduct(id: Guid.NewGuid(), name: "Plátanos", price: 1.2m);
+        var p1 = StorefrontTestFixtures.MakeProduct(id: Guid.NewGuid(), name: "Manzanas", price: 2.5m);
+        var p2 = StorefrontTestFixtures.MakeProduct(id: Guid.NewGuid(), name: "Plátanos", price: 1.2m);
         SetupProducts(p1, p2);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
@@ -206,4 +333,771 @@ public class StorefrontPageTest : BunitContext
         var expectedSubtotal = p1.Price + p2.Price;
         Assert.Equal(expectedSubtotal, _cartState.Object.GetSubTotal());
     }
+
+    // Task 5.1: chips come from the categories endpoint; "Todas" clears the filter.
+    [Fact]
+    public void CategoryChips_RenderOnePerApiCategory_PlusTodas()
+    {
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        SetupCategories(frutas, lacteos);
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var chipNames = cut.FindAll("[data-testid^='category-chip-']")
+            .Select(b => b.TextContent.Trim())
+            .ToList();
+        Assert.Equal(new[] { "Todas", "Frutas", "Lácteos" }, chipNames);
+        Assert.NotNull(cut.Find($"button[data-testid='category-chip-{frutas.Id}']"));
+        Assert.NotNull(cut.Find($"button[data-testid='category-chip-{lacteos.Id}']"));
+    }
+
+    [Fact]
+    public void CategoryChipClick_RequestsProductsWithCategoryId_AndMarksOnlyThatChipPressed()
+    {
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        SetupCategories(frutas, lacteos);
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(frutas.Id));
+        VerifyProductsCalledNever(lacteos.Id);
+
+        var pressed = cut.FindAll("button[aria-pressed='true']").Select(b => b.GetAttribute("data-testid")).ToList();
+        Assert.Equal(new[] { $"category-chip-{frutas.Id}" }, pressed);
+
+        var liveRegion = cut.Find("[data-testid='product-list-live-region']");
+        Assert.Equal("polite", liveRegion.GetAttribute("aria-live"));
+        // Design D4: the whole message must be announced atomically, not per changed digit.
+        Assert.Equal("true", liveRegion.GetAttribute("aria-atomic"));
+
+        // Task 3.3 (design D3): the filtered announcement names the selected category
+        // and the number of products shown.
+        cut.WaitForAssertion(() =>
+            Assert.Equal(
+                "1 producto en la categoría Frutas.",
+                cut.Find("[data-testid='product-list-live-region']").TextContent.Trim()));
+    }
+
+    [Fact]
+    public void TodasChipClick_RequestsProductsWithNullCategoryId_AndIsOnlyPressedChip()
+    {
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        SetupCategories(frutas, lacteos);
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(frutas.Id));
+
+        _storefrontService.Invocations.Clear();
+        cut.Find("button[data-testid='category-chip-all']").Click();
+
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(null));
+        var pressed = cut.FindAll("button[aria-pressed='true']").Select(b => b.GetAttribute("data-testid")).ToList();
+        Assert.Equal(new[] { "category-chip-all" }, pressed);
+
+        // Task 3.3 (design D3): clearing the filter announces the all-products
+        // message with the total count.
+        cut.WaitForAssertion(() =>
+            Assert.Equal(
+                "Mostrando todos los productos (1).",
+                cut.Find("[data-testid='product-list-live-region']").TextContent.Trim()));
+    }
+
+    // OpenSpec update-storefront-init-parallelism-and-filter-feedback, task 3.3
+    // (design D3): switching between two categories that yield the SAME product
+    // count must still produce different announcement texts — an identical text
+    // would not be re-announced by assistive technologies (WCAG 4.1.3).
+    [Fact]
+    public void CategorySwitch_SameProductCount_AnnouncementsDifferByName()
+    {
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        SetupCategories(frutas, lacteos);
+        // Both categories resolve to the same single product, so only the category
+        // name can differ between the two announcements.
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var frutasAnnouncement = string.Empty;
+        var lacteosAnnouncement = string.Empty;
+
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+        cut.WaitForAssertion(() =>
+        {
+            frutasAnnouncement = cut.Find("[data-testid='product-list-live-region']").TextContent.Trim();
+            Assert.Equal("1 producto en la categoría Frutas.", frutasAnnouncement);
+        });
+
+        cut.Find($"button[data-testid='category-chip-{lacteos.Id}']").Click();
+        cut.WaitForAssertion(() =>
+        {
+            lacteosAnnouncement = cut.Find("[data-testid='product-list-live-region']").TextContent.Trim();
+            // The core regression: equal counts (1 and 1), yet the text differs
+            // because each announcement names its own category — the two Equal
+            // assertions above carry the check.
+            Assert.Equal("1 producto en la categoría Lácteos.", lacteosAnnouncement);
+        });
+    }
+
+    // Task 5.2: a categories failure must degrade gracefully — no chips, but the
+    // product grid still renders and the page does not error.
+    [Fact]
+    public void CategoriesRequestFails_RendersNoChips_ButProductsStillLoad()
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(null, true, false, "categories failed", false));
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Single(cut.FindAll("[data-testid^='category-chip-']")); // only "Todas"
+        Assert.NotNull(cut.Find("button[data-testid='category-chip-all']"));
+        Assert.Single(cut.FindAll("article"));
+    }
+
+    [Fact]
+    public void CategoriesRequestThrows_RendersNoChips_ButProductsStillLoad()
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("network down"));
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Single(cut.FindAll("[data-testid^='category-chip-']")); // only "Todas"
+        Assert.Single(cut.FindAll("article"));
+    }
+
+    // Tax summary tests (issue #77, extends fix-storefront-iva-label): with mixed
+    // rates the cart summary renders one "IVA {rate}%" row per rate whose amounts
+    // sum to the per-product tax total; the generic single row only remains for a
+    // single rate (covered in StorefrontCartAsideTaxBreakdownTest).
+    [Fact]
+    public void CartSummary_MixedTaxRates_ShowsPerRateIvaBreakdown()
+    {
+        var standardRate = StorefrontTestFixtures.MakeProduct(id: Guid.NewGuid(), name: "Manzanas", price: 10m); // TaxRate 0.13
+        var higherRate = StorefrontTestFixtures.MakeProduct(id: Guid.NewGuid(), name: "Vino", price: 10m, taxRate: 0.21m);
+        SetupProducts(standardRate, higherRate);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var addButtons = () => cut.FindAll("button").Where(b => b.TextContent.Contains("Agregar")).ToList();
+        addButtons().First().Click();
+        cut.WaitForAssertion(() => Assert.Single(_trackedItems));
+        addButtons().Last().Click();
+        cut.WaitForAssertion(() => Assert.Equal(2, _trackedItems.Count));
+
+        // 10 * 1 * 0.13 = 1.30 and 10 * 1 * 0.21 = 2.10; rows sum to 3.40
+        var summary = cut.Find("aside").TextContent;
+        Assert.Contains("IVA 13%", summary);
+        Assert.Contains("IVA 21%", summary);
+        Assert.Contains("$1.30", summary);
+        Assert.Contains("$2.10", summary);
+
+        var rateRows = cut.FindAll("[data-testid^='cart-tax-rate-']");
+        Assert.Equal(2, rateRows.Count);
+        Assert.Contains("IVA 13%", rateRows[0].TextContent);
+        Assert.Contains("IVA 21%", rateRows[1].TextContent);
+    }
+
+    // Weight-branch tests (issue #263, task 2.3): Weight "Agregar" opens the modal
+    // instead of adding directly; confirming adds the entered weight.
+    [Fact]
+    public void WeightProductAdd_OpensModal_DoesNotAddDirectly()
+    {
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", unitType: "Weight", availableStock: 5);
+        SetupProducts(product);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+
+        Assert.Contains("storefront-weight-modal", cut.Markup);
+        Assert.Contains("Disponible: 5 kg", cut.Markup);
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>()), Times.Never);
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
+    }
+
+    [Fact]
+    public void WeightProductModalConfirm_AddsEnteredWeight()
+    {
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
+        SetupProducts(product);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+        StorefrontTestFixtures.EnterWeight(cut, "1.5");
+        cut.Find("[data-testid='storefront-weight-modal-confirm']").Click();
+
+        // OpenSpec add-storefront-additem-quantity-overload: the confirm applies the
+        // entered weight through the exact-quantity overload in ONE call — the old
+        // two-step pattern (step add + UpdateQuantity) is gone.
+        cut.WaitForAssertion(() =>
+            _cartState.Verify(
+                c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id), 1.5m),
+                Times.Once));
+        _cartState.Verify(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Never);
+        _cartState.Verify(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()), Times.Never);
+        cut.WaitForAssertion(() => Assert.DoesNotContain("storefront-weight-modal", cut.Markup));
+    }
+
+    [Fact]
+    public void WeightProductModalCancel_AddsNothing()
+    {
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", unitType: "Weight", availableStock: 5);
+        SetupProducts(product);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+        StorefrontTestFixtures.EnterWeight(cut, "2");
+        cut.FindAll("button").First(b => b.TextContent.Trim() == "Cancelar").Click();
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("storefront-weight-modal", cut.Markup));
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>()), Times.Never);
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
+        _cartState.Verify(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()), Times.Never);
+    }
+
+    // GetWeightMax must subtract in-cart weight: stock 5 with 2 kg already in the cart
+    // leaves 3 kg addable, and the modal's "Disponible:" line renders that value.
+    [Fact]
+    public void WeightProductModal_ShowsStockMinusInCartWeight()
+    {
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", unitType: "Weight", availableStock: 5);
+        _trackedItems.Add(new CartItem
+        {
+            ProductId = product.Id,
+            ProductName = product.Name,
+            UnitPrice = product.Price,
+            TaxRate = product.TaxRate,
+            Quantity = 2.0m,
+            UnitType = product.UnitType,
+        });
+        SetupProducts(product);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+
+        Assert.Contains("storefront-weight-modal", cut.Markup);
+        Assert.Contains("Disponible: 3 kg", cut.Markup);
+    }
+
+    // Hero footer message tests (issue #275, task 3.1): the hero tagline renders the
+    // store's FooterMessage when set, and falls back to the generic copy otherwise.
+    private void SetupStore(PublicStoreDto store) =>
+        _marketplaceService
+            .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PublicStoreDto>(store, false, false, null, false));
+
+    [Fact]
+    public void Hero_ShowsStoreFooterMessage_WhenSet()
+    {
+        SetupStore(new PublicStoreDto
+        {
+            Id = Guid.NewGuid(),
+            Name = "Mi Tienda",
+            Subdomain = Subdomain,
+            FooterMessage = "Ventas mayoristas todos los viernes."
+        });
+        SetupProducts(StorefrontTestFixtures.MakeProduct());
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Contains("Ventas mayoristas todos los viernes.", cut.Markup);
+        Assert.DoesNotContain("Directo del campo", cut.Markup);
+    }
+
+    [Fact]
+    public void Hero_ShowsFallbackMessage_WhenFooterMessageMissing()
+    {
+        SetupStore(new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain });
+        SetupProducts(StorefrontTestFixtures.MakeProduct());
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Contains("Directo del campo", cut.Markup);
+    }
+
+    // Hero hours tests (issue #275, task 3.1): hours render only when the store has them.
+    [Fact]
+    public void Hero_ShowsHours_WhenStoreHasHours()
+    {
+        SetupStore(new PublicStoreDto
+        {
+            Id = Guid.NewGuid(),
+            Name = "Mi Tienda",
+            Subdomain = Subdomain,
+            Hours = "Lun-Sáb 8:00 - 18:00"
+        });
+        SetupProducts(StorefrontTestFixtures.MakeProduct());
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Contains("Lun-Sáb 8:00 - 18:00", cut.Markup);
+    }
+
+    [Fact]
+    public void Hero_OmitsHours_WhenStoreHasNoHours()
+    {
+        SetupStore(new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain });
+        SetupProducts(StorefrontTestFixtures.MakeProduct());
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.DoesNotContain("Lun-Sáb 8:00 - 18:00", cut.Markup);
+        Assert.DoesNotContain(cut.FindAll(".material-symbols-outlined"), e => e.TextContent.Trim() == "schedule");
+    }
+
+    // Unit (non-Weight) products keep the one-click add: exactly one AddItem and no modal.
+    [Fact]
+    public void UnitProductAdd_CallsAddItemOnce_NeverOpensModal()
+    {
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan", unitType: "Unit");
+        SetupProducts(product);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Pan", cut.Markup));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+
+        cut.WaitForAssertion(() =>
+            _cartState.Verify(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Once));
+        Assert.DoesNotContain("Seleccionar cantidad", cut.Markup);
+    }
+
+    // Storefront-single-store-load, tasks 2.2: the store fetch moved to
+    // OnInitializedAsync must happen exactly once per page visit — search (via the
+    // 500 ms debounce timer), category change, and pagination must all reuse the
+    // store loaded at initialization instead of re-fetching it.
+    [Fact]
+    public void StoreFetchedExactlyOnce_AcrossSearchCategoryAndPageChanges()
+    {
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        SetupCategories(frutas);
+        // Enough pages for the Next button to be enabled.
+        SetupPagedProducts(10 * 24, StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Search term change: debounced through the System.Timers.Timer (500 ms).
+        cut.Find("[data-testid='storefront-search']").Input("manzanas");
+        cut.WaitForAssertion(() =>
+            _storefrontService.Verify(
+                s => s.GetStorefrontProductsAsync(Subdomain, "manzanas", It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+                Times.Once));
+
+        // Intermediate check: the search phase alone must not have re-fetched the store.
+        _marketplaceService.Verify(
+            s => s.GetPublicStoreAsync(Subdomain, It.IsAny<CancellationToken>()),
+            Times.Once);
+
+        // Category change.
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+        cut.WaitForAssertion(() =>
+            _storefrontService.Verify(
+                s => s.GetStorefrontProductsAsync(Subdomain, "manzanas", It.IsAny<int>(), It.IsAny<int>(), frutas.Id, It.IsAny<CancellationToken>()),
+                Times.Once));
+
+        // Page change.
+        cut.Find("[data-testid='storefront-pagination'] button:last-child").Click();
+        cut.WaitForAssertion(() =>
+            _storefrontService.Verify(
+                s => s.GetStorefrontProductsAsync(Subdomain, "manzanas", 2, It.IsAny<int>(), frutas.Id, It.IsAny<CancellationToken>()),
+                Times.Once));
+
+        // All three catalog loads together triggered exactly one store fetch.
+        _marketplaceService.Verify(
+            s => s.GetPublicStoreAsync(Subdomain, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Storefront-single-store-load, task 2.3: a deep link with catalog state
+    // (?page=2) must load the store during initialization before the first catalog
+    // load, so branding renders alongside the requested page.
+    [Fact]
+    public void DeepLinkWithPageParam_RendersBranding_AndFetchesStoreOnce()
+    {
+        Services.GetRequiredService<NavigationManager>().NavigateTo("/?page=2", forceLoad: false);
+        SetupPagedProducts(10 * 24, StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Mi Tienda", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Mostrando página 2 de 10", cut.Markup));
+
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(Subdomain, It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+            Times.AtLeastOnce);
+        _marketplaceService.Verify(
+            s => s.GetPublicStoreAsync(Subdomain, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // OpenSpec update-storefront-init-parallelism-and-filter-feedback, task 2.2
+    // (design D1): the three independent initial fetches (cart init, categories,
+    // store) must all start before any of them completes, and the products load must
+    // start only after all three finish — proving both the parallelization and the
+    // store-before-products ordering. Gating follows the StorefrontPaginationTest
+    // delayed-response pattern: TaskCompletionSource, no real timing races.
+    [Fact]
+    public void InitialFetches_RunConcurrently_ProductsWaitForStore()
+    {
+        var categoriesGate = new TaskCompletionSource();
+        var storeGate = new TaskCompletionSource();
+        var cartGate = new TaskCompletionSource();
+        var categoriesStarted = 0;
+        var storeStarted = 0;
+        var cartStarted = 0;
+        var productsStarted = 0;
+
+        _storefrontService
+            .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Callback(() => categoriesStarted++)
+            .Returns(new Func<string?, CancellationToken, Task<QueryResult<List<StorefrontCategoryDto>>>>(
+                async (_, _) =>
+                {
+                    await categoriesGate.Task;
+                    return new QueryResult<List<StorefrontCategoryDto>>(_categories, false, false, null, false);
+                }));
+
+        _marketplaceService
+            .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .Callback(() => storeStarted++)
+            .Returns(new Func<string, CancellationToken, Task<QueryResult<PublicStoreDto>>>(
+                async (_, _) =>
+                {
+                    await storeGate.Task;
+                    return new QueryResult<PublicStoreDto>(
+                        new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
+                        false, false, null, false);
+                }));
+
+        _cartState
+            .Setup(c => c.InitializeAsync())
+            .Callback(() => cartStarted++)
+            .Returns(() => cartGate.Task);
+
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .Callback(() => productsStarted++)
+            .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                new PaginatedResponse<StorefrontProductDto>
+                {
+                    Items = new[] { StorefrontTestFixtures.MakeProduct(name: "Manzanas") }.ToList().AsReadOnly(),
+                    TotalCount = 1,
+                    PageSize = 24,
+                },
+                false, false, null, false));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+
+        // Overlap: all three initial fetches have started while none has completed
+        // (each is parked on its gate), so LoadProducts — strictly after the WhenAll —
+        // cannot have issued its request yet.
+        cut.WaitForAssertion(() => Assert.Equal(1, cartStarted));
+        cut.WaitForAssertion(() => Assert.Equal(1, categoriesStarted));
+        cut.WaitForAssertion(() => Assert.Equal(1, storeStarted));
+        Assert.Equal(0, productsStarted);
+
+        categoriesGate.SetResult();
+        storeGate.SetResult();
+        cartGate.SetResult();
+
+        // Ordering: products are requested exactly once, only after the gates
+        // release, and the grid renders the result.
+        cut.WaitForAssertion(() => Assert.Equal(1, productsStarted));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+    }
+
+    // OpenSpec update-storefront-init-parallelism-and-filter-feedback, task 4.1
+    // (design D6): category select while the previous category's response is still
+    // in flight — the stale response must be discarded without touching the grid,
+    // the live region (D5: stale responses never announce), the pressed chip, or the
+    // error state. The gated fixtures are the StorefrontPaginationTest pattern.
+    [Fact]
+    public void StaleCategoryResponse_Discarded_GridAndAnnouncementShowNewestCategory()
+    {
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        var staleGate = new TaskCompletionSource();
+        SetupCategories(frutas, lacteos);
+        SetupProductsForCategory(null, StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+        SetupDelayedProductsForCategory(frutas.Id, staleGate, StorefrontTestFixtures.MakeProduct(name: "Producto Viejo Frutas"));
+        SetupProductsForCategory(lacteos.Id,
+            StorefrontTestFixtures.MakeProduct(name: "Yogur"),
+            StorefrontTestFixtures.MakeProduct(name: "Queso"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Frutas is requested first; its response is held in flight by the gate.
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(frutas.Id));
+
+        // Lácteos supersedes it before Frutas ever answers.
+        cut.Find($"button[data-testid='category-chip-{lacteos.Id}']").Click();
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(lacteos.Id));
+        cut.WaitForAssertion(() => Assert.Contains("Yogur", cut.Markup));
+
+        // The stale Frutas response lands late; it must never reach the grid, the
+        // announcement (which must still name only Lácteos), or the error state.
+        staleGate.SetResult();
+        cut.WaitForAssertion(() => cut.Render());
+
+        Assert.Contains("Yogur", cut.Markup);
+        Assert.Contains("Queso", cut.Markup);
+        Assert.DoesNotContain("Producto Viejo Frutas", cut.Markup);
+        Assert.Equal(
+            "2 productos en la categoría Lácteos.",
+            cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
+        var pressed = cut.FindAll("button[aria-pressed='true']").Select(b => b.GetAttribute("data-testid")).ToList();
+        Assert.Equal(new[] { $"category-chip-{lacteos.Id}" }, pressed);
+        Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
+    }
+
+    // Task 4.1, second direction: select then clear ("Todas") — the stale category
+    // response must not overwrite the all-products grid or the all-products
+    // announcement either.
+    [Fact]
+    public void StaleResponse_Discarded_WhenFilterCleared_GridAndAnnouncementShowAllProducts()
+    {
+        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        var staleGate = new TaskCompletionSource();
+        SetupCategories(frutas, lacteos);
+        SetupProductsForCategory(null,
+            StorefrontTestFixtures.MakeProduct(name: "Manzanas"),
+            StorefrontTestFixtures.MakeProduct(name: "Arroz"));
+        SetupDelayedProductsForCategory(frutas.Id, staleGate, StorefrontTestFixtures.MakeProduct(name: "Producto Viejo Frutas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Frutas is requested first; its response is held in flight by the gate.
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(frutas.Id));
+
+        // "Todas" supersedes it before Frutas ever answers. Invocations are cleared
+        // first so the null-category request is counted on its own — the initial load
+        // was also unfiltered (same convention as TodasChipClick_RequestsProducts...).
+        _storefrontService.Invocations.Clear();
+        cut.Find("button[data-testid='category-chip-all']").Click();
+        cut.WaitForAssertion(() => VerifyProductsCalledOnce(null));
+        cut.WaitForAssertion(() => Assert.Contains("Arroz", cut.Markup));
+
+        // The stale Frutas response lands late; the grid, announcement, and pressed
+        // chip must all still describe the unfiltered state.
+        staleGate.SetResult();
+        cut.WaitForAssertion(() => cut.Render());
+
+        Assert.Contains("Manzanas", cut.Markup);
+        Assert.Contains("Arroz", cut.Markup);
+        Assert.DoesNotContain("Producto Viejo Frutas", cut.Markup);
+        Assert.Equal(
+            "Mostrando todos los productos (2).",
+            cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
+        var pressed = cut.FindAll("button[aria-pressed='true']").Select(b => b.GetAttribute("data-testid")).ToList();
+        Assert.Equal(new[] { "category-chip-all" }, pressed);
+        Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
+    }
+
+    // OpenSpec update-storefront-init-parallelism-and-filter-feedback, task 4.2
+    // (design D6): a debounced search load superseded by a newer search must have
+    // its late response discarded — grid and live region reflect only the newest
+    // search. The 500 ms System.Timers.Timer is real and is flushed by observing the
+    // debounced request itself: bUnit's WaitForAssertion only re-checks on renders,
+    // and a gated (parked) response never renders, so the request-start wait uses the
+    // repo's WaitUntil helper (same rationale as its other callers). The response
+    // race itself stays fully deterministic via the TaskCompletionSource gate.
+    [Fact]
+    public async Task StaleSearchResponse_Discarded_GridAndAnnouncementReflectNewestSearch()
+    {
+        var staleGate = new TaskCompletionSource();
+        SetupProductsForSearch(string.Empty, StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+        SetupDelayedProductsForSearch("vieja", staleGate, StorefrontTestFixtures.MakeProduct(name: "Producto Viejo de Búsqueda"));
+        SetupProductsForSearch("nueva",
+            StorefrontTestFixtures.MakeProduct(name: "Pan Integral"),
+            StorefrontTestFixtures.MakeProduct(name: "Tostadas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // First debounced load — response held in flight by the gate.
+        cut.Find("[data-testid='storefront-search']").Input("vieja");
+        await WaitUntil.WaitUntilAsync(
+            () => CountProductCalls("vieja") >= 1,
+            description: "debounced request for the stale search term started");
+
+        // A newer search supersedes it before the first response lands (the input
+        // restarts the debounce timer; its request is awaited the same way).
+        cut.Find("[data-testid='storefront-search']").Input("nueva");
+        await WaitUntil.WaitUntilAsync(
+            () => CountProductCalls("nueva") >= 1,
+            description: "debounced request for the newest search term started");
+        cut.WaitForAssertion(() => Assert.Contains("Pan Integral", cut.Markup));
+
+        // The stale search response lands late; it must never reach the grid, the
+        // announcement must keep the newest load's count, and no error may surface.
+        staleGate.SetResult();
+        cut.WaitForAssertion(() => cut.Render());
+
+        Assert.Contains("Pan Integral", cut.Markup);
+        Assert.Contains("Tostadas", cut.Markup);
+        Assert.DoesNotContain("Producto Viejo de Búsqueda", cut.Markup);
+        // task-issue-54: with a search active the announcement names the search term.
+        Assert.Equal(
+            "Mostrando resultados para 'nueva' (2).",
+            cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
+        Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
+    }
+
+    // Task-issue-56: the search debounce is a Task.Delay through the injected
+    // TimeProvider, so a FakeTimeProvider (registered before render) makes the
+    // 500 ms quiet period fully deterministic — no real timer waits.
+    [Fact]
+    public async Task DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Three rapid keystrokes: each must cancel the previous pending delay.
+        var search = cut.Find("[data-testid='storefront-search']");
+        search.Input("m");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(100));
+        search.Input("ma");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(100));
+        search.Input("man");
+
+        // 300 ms after the last keystroke the quiet period is not yet complete:
+        // no load may have started for the final term.
+        fakeTime.Advance(TimeSpan.FromMilliseconds(300));
+        cut.Render();
+        Assert.Equal(0, CountProductCalls("man"));
+
+        // Completing the 500 ms quiet period fires exactly one load for the last
+        // term. The delay continuation is asynchronous, so instead of polling the
+        // mock on a wall clock (which lost the race under full-suite parallel load —
+        // bug-debouncedsearch-bunit-test-is-flaky-under-load), advance the fake clock
+        // and await the component's debounce task itself: RunDebouncedSearchLoadAsync
+        // only completes after InvokeAsync(LoadProducts) has run, and LoadProducts
+        // records the fetch invocation synchronously before its first await.
+        fakeTime.Advance(TimeSpan.FromMilliseconds(300));
+        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        Assert.NotNull(debounceTask);
+        await debounceTask;
+
+        Assert.Equal(1, CountProductCalls("man"));
+    }
+
+    // Task-issue-56: disposing mid-debounce cancels the pending delay (linked to
+    // disposeCts), so advancing the clock afterwards must neither fetch nor throw
+    // — the debounce task observes cancellation and exits silently.
+    [Fact]
+    public async Task DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("[data-testid='storefront-search']").Input("manzanas");
+        // Dispose before the quiet period completes; the pending delay must cancel.
+        // Disposed directly on the component (cut.Dispose tears down the renderer)
+        // so the page's IDisposable.Dispose is what runs here.
+        cut.Instance.Dispose();
+        fakeTime.Advance(TimeSpan.FromMilliseconds(500));
+
+        // Harden against the async-continuation race (same rationale as the rapid
+        // keystrokes test): await the debounce task to quiescence instead of a bare
+        // Task.Yield. RunDebouncedSearchLoadAsync swallows the expected
+        // OperationCanceledException, so this completes normally whether the delay
+        // was cancelled or (regression) allowed to run.
+        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        Assert.NotNull(debounceTask);
+        await debounceTask;
+
+        Assert.True(debounceTask.IsCompleted);
+        Assert.Equal(0, CountProductCalls("manzanas"));
+    }
+
+    // task-issue-54: with an active search the announcement must name the search
+    // context ("resultados para '<término>'"), never "todos los productos", and
+    // clearing the search must return to the all-products wording. The debounce
+    // runs through the FakeTimeProvider (task-issue-56 seam) so the load is
+    // deterministic.
+    [Fact]
+    public async Task ActiveSearch_AnnouncesResultsForTerm_ClearingRestoresAllProductsCopy()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        var liveRegion = () => cut.Find("[data-testid='product-list-live-region']").TextContent.Trim();
+
+        // Unfiltered catalog keeps the all-products wording.
+        Assert.Equal("Mostrando todos los productos (1).", liveRegion());
+
+        cut.Find("[data-testid='storefront-search']").Input("man");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(500));
+        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        Assert.NotNull(debounceTask);
+        await debounceTask;
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Mostrando resultados para 'man' (1).", liveRegion()));
+
+        // Clearing the search restores the unfiltered wording.
+        cut.Find("[data-testid='storefront-search']").Input("");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(500));
+        debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        Assert.NotNull(debounceTask);
+        await debounceTask;
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Mostrando todos los productos (1).", liveRegion()));
+    }
+
+    // Number of GetStorefrontProductsAsync invocations carrying an exact search term.
+    private int CountProductCalls(string searchTerm) =>
+        _storefrontService.Invocations.Count(i =>
+            i.Method.Name == nameof(IStorefrontService.GetStorefrontProductsAsync)
+            && Equals(i.Arguments[1], searchTerm));
 }

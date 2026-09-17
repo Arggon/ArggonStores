@@ -28,6 +28,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <InternalsVisibleTo Include="ArggonStores.Tests" />
+  </ItemGroup>
+
+  <ItemGroup>
     <ProjectReference Include="..\ArggonStores.Application\ArggonStores.Application.csproj" />
     <ProjectReference Include="..\ArggonStores.Infrastructure\ArggonStores.Infrastructure.csproj" />
     <ProjectReference Include="..\..\..\aspire\ArggonStores.ServiceDefaults\ArggonStores.ServiceDefaults.csproj" />

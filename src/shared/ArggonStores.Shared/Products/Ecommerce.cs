@@ -19,12 +19,23 @@ public record StorefrontProductDto
     public decimal TaxRate { get; init; }
     /// <summary>Unit of measure for the product.</summary>
     public string UnitType { get; init; } = string.Empty;
+    /// <summary>Identifier of the assigned category.</summary>
+    public Guid? CategoryId { get; init; }
     /// <summary>Display name of the assigned category.</summary>
     public string? CategoryName { get; init; }
     /// <summary>Current stock available for purchase.</summary>
     public decimal AvailableStock { get; init; }
     /// <summary>Whether the product is currently in stock.</summary>
     public bool InStock { get; init; }
+}
+
+/// <summary>Category displayed as a filter option on the public storefront.</summary>
+public record StorefrontCategoryDto
+{
+    /// <summary>Unique identifier for the category.</summary>
+    public Guid Id { get; init; }
+    /// <summary>Display name of the category.</summary>
+    public string Name { get; init; } = string.Empty;
 }
 
 /// <summary>Product and quantity pair for a shopping cart line.</summary>
@@ -201,6 +212,14 @@ public record EcommerceCartItemDto
     public decimal UnitPrice { get; init; }
     /// <summary>Quantity of the product.</summary>
     public decimal Quantity { get; init; }
+    /// <summary>
+    /// Unit type of the product ("Unit" or "Weight"), populated from the product by the server.
+    /// Populated server-side from the product, scoped to the cart's store. If the product
+    /// was deleted, deactivated, or delisted from the store between the cart write and the
+    /// read, the line falls back to "Unit" (display-only default; the line's persisted
+    /// price and totals are unchanged).
+    /// </summary>
+    public string UnitType { get; init; } = string.Empty;
     /// <summary>Tax rate applied to this line item.</summary>
     public decimal TaxRate { get; init; }
     /// <summary>Subtotal for this line before tax.</summary>

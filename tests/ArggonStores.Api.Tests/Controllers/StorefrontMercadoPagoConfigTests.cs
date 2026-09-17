@@ -76,8 +76,8 @@ public class StorefrontMercadoPagoConfigTests : IClassFixture<PostgreSqlDatabase
 
         using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         var root = document.RootElement;
-        Assert.Equal(StoreAPublicKey, root.GetProperty("public_key").GetString());
-        Assert.NotEqual(StoreBPublicKey, root.GetProperty("public_key").GetString());
+        Assert.Equal(StoreAPublicKey, root.GetProperty("publicKey").GetString());
+        Assert.NotEqual(StoreBPublicKey, root.GetProperty("publicKey").GetString());
     }
 
     [Fact]

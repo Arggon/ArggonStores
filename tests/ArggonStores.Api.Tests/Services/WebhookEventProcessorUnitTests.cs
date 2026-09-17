@@ -1,5 +1,6 @@
 using ArggonStores.Application.Orders;
 using ArggonStores.Application.Payments;
+using ArggonStores.Application.Common;
 using ArggonStores.Application.Sales;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
@@ -197,8 +198,42 @@ public class WebhookEventProcessorUnitTests
         new DbUpdateException("DB write failed", new InvalidOperationException())
     };
 
+    // Regression for bug-webhook-transient-detection-uses-message-substring:
+    // classification must be based on the typed InsufficientStockException, never
+    // on message text — the message below deliberately does NOT contain
+    // "Insufficient stock" (e.g. localized copy) and must still be retryable.
     [Fact]
     public async Task Process_InsufficientStockValidation_ReturnsRetryableWithoutMutatingEvent()
+    {
+        var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
+        var webhookEvent = BuildClaimedWebhookEvent();
+        var orderId = Guid.NewGuid();
+
+        paymentReader
+            .Setup(r => r.GetPaymentAsync(StoreId, PaymentReference, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(BuildPayment("approved", orderId));
+        orderService
+            .Setup(s => s.GetOrderEntityByIdAsync(orderId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new EcommerceOrder());
+        orderService
+            .Setup(s => s.UpdatePaymentStatusAsync(orderId, PaymentReference, PaymentStatus.Paid.ToString(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InsufficientStockException("Stock insuficiente para el producto Leche."));
+
+        var result = await processor.ProcessAsync(webhookEvent);
+
+        Assert.False(result.Succeeded);
+        Assert.True(result.IsRetryableFailure);
+        Assert.Contains("Stock insuficiente", result.Error);
+        Assert.Equal(WebhookEventStatus.Processing, webhookEvent.Status);
+        Assert.Null(webhookEvent.LastError);
+        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // A plain DomainValidationException whose message happens to contain the old
+    // "Insufficient stock" copy must NOT be retried: only the typed exception is
+    // transient (spec-result-error-handling-092).
+    [Fact]
+    public async Task Process_DomainValidationWithInsufficientStockCopy_IsNotTransient()
     {
         var processor = CreateProcessor(out var paymentReader, out var orderService, out var webhookEventRepository);
         var webhookEvent = BuildClaimedWebhookEvent();
@@ -217,11 +252,9 @@ public class WebhookEventProcessorUnitTests
         var result = await processor.ProcessAsync(webhookEvent);
 
         Assert.False(result.Succeeded);
-        Assert.True(result.IsRetryableFailure);
-        Assert.Contains("Insufficient stock", result.Error);
-        Assert.Equal(WebhookEventStatus.Processing, webhookEvent.Status);
-        Assert.Null(webhookEvent.LastError);
-        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Never);
+        Assert.False(result.IsRetryableFailure);
+        Assert.Equal(WebhookEventStatus.Failed, webhookEvent.Status);
+        webhookEventRepository.Verify(r => r.SaveAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Theory]
@@ -277,7 +310,8 @@ public class WebhookEventProcessorUnitTests
             cartRepository.Object,
             saleService.Object,
             stockVersionService.Object,
-            new Mock<IOrderChangedPublisher>().Object);
+            new Mock<IOrderChangedPublisher>().Object,
+            new Mock<IDbExceptionInspector>().Object);
 
         var processor = new WebhookEventProcessor(
             paymentReader.Object,

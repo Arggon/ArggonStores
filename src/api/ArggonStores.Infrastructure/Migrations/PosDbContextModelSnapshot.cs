@@ -282,7 +282,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<Guid?>("CustomerId")
                         .HasColumnType("uuid");
 
-                    b.Property<Guid?>("StoreId")
+                    b.Property<Guid>("StoreId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("SubTotal")
@@ -430,7 +430,7 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<int>("Status")
                         .HasColumnType("integer");
 
-                    b.Property<Guid?>("StoreId")
+                    b.Property<Guid>("StoreId")
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("SubTotal")
@@ -448,6 +448,9 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("CustomerId");
+
+                    b.HasIndex("OrderToken")
+                        .IsUnique();
 
                     b.HasIndex("SourceCartId")
                         .IsUnique();

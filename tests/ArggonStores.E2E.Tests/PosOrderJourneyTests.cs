@@ -125,7 +125,8 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
     }
 
     // GET /api/sales/{id} requires a Bearer token; log in via the API (same rate-limit
-    // workaround as PlaywrightPageTestBase — a per-call X-Forwarded-For gets its own bucket).
+    // workaround as PlaywrightPageTestBase — loopback is a trusted proxy, so a per-call
+    // X-Forwarded-For gets its own partition).
     private async Task<string> LoginForAccessTokenAsync()
     {
         var forwardedFor = $"10.0.0.{Random.Shared.Next(2, 255)}";

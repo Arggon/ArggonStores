@@ -10,8 +10,9 @@ namespace ArggonStores.Tests.Services;
 /// <summary>
 /// Unit tests for <see cref="CustomerAccountService"/> (tasks 2.1 and 2.3):
 /// registration with case-insensitive email uniqueness and guest-order claiming,
-/// login with lockout counters and generic errors, logout, profile get/update,
-/// and the single-use short-lived password reset flow.
+/// login with lockout counters and generic errors, logout, and profile get/update.
+/// (The self-service password reset flow is retired — see
+/// spec-customer-accounts-041, Password reset requirement, DEFERRED.)
 /// </summary>
 public class CustomerAccountServiceUnitTests
 {
@@ -387,142 +388,5 @@ public class CustomerAccountServiceUnitTests
         Assert.Equal("New Name", result.Value.FullName);
         Assert.Equal("555-0200", result.Value.Phone);
         _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    // ── Password reset ──────────────────────────────────────────────────────
-
-    [Fact]
-    public async Task reset_request_for_unknown_email_completes_without_persisting_anything()
-    {
-        var service = CreateService();
-        _customerRepository
-            .Setup(r => r.GetByEmailAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((Customer?)null);
-
-        var rawToken = await service.RequestPasswordResetAsync("nobody@example.com");
-
-        Assert.Null(rawToken);
-        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
-    }
-
-    [Fact]
-    public async Task reset_request_for_existing_email_stores_hashed_single_use_token()
-    {
-        var service = CreateService();
-        var customer = SetupCustomer();
-
-        var rawToken = await service.RequestPasswordResetAsync("shopper@example.com");
-
-        Assert.NotNull(rawToken);
-        Assert.NotEqual(rawToken, customer.PasswordResetTokenHash);
-        Assert.Equal(64, customer.PasswordResetTokenHash!.Length); // SHA-256 hex
-        var remaining = customer.PasswordResetTokenExpiresAt!.Value - DateTime.UtcNow;
-        Assert.True(remaining > TimeSpan.Zero && remaining <= CustomerAccountService.PasswordResetTokenLifetime);
-        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
-    }
-
-    [Fact]
-    public async Task reset_confirm_with_valid_token_sets_new_password_and_revokes_sessions()
-    {
-        var service = CreateService();
-        var customer = SetupCustomer();
-        var rawToken = await service.RequestPasswordResetAsync("shopper@example.com")!;
-        _passwordHasher.Reset();
-        _passwordHasher.Setup(h => h.Hash("NewPassw0rd")).Returns("new-hashed-password");
-
-        var result = await service.ConfirmPasswordResetAsync(new CustomerPasswordResetConfirmRequest
-        {
-            Email = "shopper@example.com",
-            Token = rawToken,
-            NewPassword = "NewPassw0rd"
-        });
-
-        Assert.False(result.IsError);
-        Assert.Equal("new-hashed-password", customer.PasswordHash);
-        // Single use: token cleared together with the new password.
-        Assert.Null(customer.PasswordResetTokenHash);
-        Assert.Null(customer.PasswordResetTokenExpiresAt);
-        _refreshTokenService.Verify(r => r.RevokeAllForCustomerAsync(customer.Id, It.IsAny<CancellationToken>()), Times.Once);
-        _unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.AtLeastOnce);
-    }
-
-    [Fact]
-    public async Task reset_confirm_token_is_single_use()
-    {
-        var service = CreateService();
-        SetupCustomer();
-        var rawToken = await service.RequestPasswordResetAsync("shopper@example.com")!;
-
-        var first = await service.ConfirmPasswordResetAsync(new CustomerPasswordResetConfirmRequest
-        {
-            Email = "shopper@example.com",
-            Token = rawToken,
-            NewPassword = "NewPassw0rd"
-        });
-
-        var second = await service.ConfirmPasswordResetAsync(new CustomerPasswordResetConfirmRequest
-        {
-            Email = "shopper@example.com",
-            Token = rawToken,
-            NewPassword = "AnotherPass1"
-        });
-
-        Assert.False(first.IsError);
-        Assert.True(second.IsError);
-    }
-
-    [Fact]
-    public async Task reset_confirm_with_wrong_token_fails()
-    {
-        var service = CreateService();
-        SetupCustomer();
-        await service.RequestPasswordResetAsync("shopper@example.com");
-
-        var result = await service.ConfirmPasswordResetAsync(new CustomerPasswordResetConfirmRequest
-        {
-            Email = "shopper@example.com",
-            Token = "wrong-token",
-            NewPassword = "NewPassw0rd"
-        });
-
-        Assert.True(result.IsError);
-        Assert.Equal(ErrorType.Failure, result.FirstError.Type);
-    }
-
-    [Fact]
-    public async Task reset_confirm_with_expired_token_fails()
-    {
-        var service = CreateService();
-        var customer = SetupCustomer();
-        customer.SetPasswordResetToken("some-token-hash", DateTime.UtcNow.AddMinutes(-1), DateTime.UtcNow.AddMinutes(-16));
-
-        var result = await service.ConfirmPasswordResetAsync(new CustomerPasswordResetConfirmRequest
-        {
-            Email = "shopper@example.com",
-            Token = "raw-token",
-            NewPassword = "NewPassw0rd"
-        });
-
-        Assert.True(result.IsError);
-        Assert.Equal("hashed-password", customer.PasswordHash); // unchanged
-    }
-
-    [Fact]
-    public async Task reset_confirm_with_weak_new_password_fails_without_touching_the_account()
-    {
-        var service = CreateService();
-        var customer = SetupCustomer();
-        await service.RequestPasswordResetAsync("shopper@example.com");
-
-        var result = await service.ConfirmPasswordResetAsync(new CustomerPasswordResetConfirmRequest
-        {
-            Email = "shopper@example.com",
-            Token = "whatever",
-            NewPassword = "weak"
-        });
-
-        Assert.True(result.IsError);
-        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
-        _refreshTokenService.Verify(r => r.RevokeAllForCustomerAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Never);
     }
 }

@@ -14,6 +14,12 @@ public partial class PendingOrdersSidebar
     private IReadOnlyList<EcommerceOrderDto> orders = [];
     private bool isLoading = true;
     private bool loadError = false;
+
+    // task-pos-surface-silent-failures-to-cashier: per-action failures (status
+    // update, receipt fetch) must be visible to the cashier, not only logged.
+    // Distinct from loadError (whole-list failure): this is a transient,
+    // dismissible banner for a single failed action.
+    private string? actionError;
     private ConfirmAction? confirmingAction;
     private bool isUpdating = false;
 
@@ -51,6 +57,7 @@ public partial class PendingOrdersSidebar
 
     private async Task ExecuteAction(Guid orderId, string status)
     {
+        actionError = null;
         try
         {
             isUpdating = true;
@@ -61,12 +68,15 @@ public partial class PendingOrdersSidebar
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error updating pending order {OrderId} status to {Status}", orderId, status);
+            actionError = "No se pudo actualizar el pedido — reintente";
         }
         finally
         {
             isUpdating = false;
         }
     }
+
+    private void DismissActionError() => actionError = null;
 
     private void OpenDetail(EcommerceOrderDto order)
     {
@@ -82,6 +92,7 @@ public partial class PendingOrdersSidebar
 
     private async Task PrintReceipt(Guid orderId)
     {
+        actionError = null;
         try
         {
             var saleResult = await SaleService.GetSaleByExternalIdAsync(orderId.ToString());
@@ -90,10 +101,18 @@ public partial class PendingOrdersSidebar
                 receiptSale = saleResult.Data;
                 showReceiptModal = true;
             }
+            else
+            {
+                // Previously a silent no-op: the cashier clicked "Recibo" and
+                // nothing happened at all.
+                Logger.LogWarning("No sale found for external order id {OrderId}; receipt not shown", orderId);
+                actionError = "No se encontró el recibo del pedido";
+            }
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading receipt sale for order {OrderId}", orderId);
+            actionError = "No se pudo cargar el recibo del pedido";
         }
     }
 
@@ -117,13 +136,6 @@ public partial class PendingOrdersSidebar
         CloseDetail();
         SetConfirmAction(id, status);
     }
-
-    private static string GetStatusBadgeClass(string status) => status switch
-    {
-        "Pending" => "bg-secondary/10 text-secondary",
-        "Paid" => "bg-primary-fixed text-primary",
-        _ => "bg-surface-container text-on-surface-variant"
-    };
 
     private async Task ResolveDisplayZoneAsync()
     {

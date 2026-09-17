@@ -16,6 +16,8 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
+using ArggonStores.Api.RateLimiting;
+
 namespace ArggonStores.Api.Controllers;
 
 [ApiController]
@@ -117,6 +119,7 @@ public class StoresController : ControllerBase
 
     [HttpGet("settings/mercadopago/oauth/callback")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<IActionResult> MercadoPagoOAuthCallback(
         [FromQuery] string? state,
         [FromQuery] string? code,
@@ -182,19 +185,22 @@ public class StoresController : ControllerBase
 
     [HttpPost("register")]
     [AllowAnonymous]
-    [EnableRateLimiting("RegisterPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Register)]
     public async Task<ActionResult<RegisterStoreResponseDto>> Register([FromBody] CreateStoreDto request)
     {
-        try
+        // Typed result errors only (task-api-endurecer-register-con-errores-tipados):
+        // known failures carry client-safe curated copy mapped by ErrorHttpMapper.
+        // No catch — an unexpected exception here goes to the global exception
+        // handler, which returns a generic 500 that never echoes exception detail
+        // to this anonymous endpoint.
+        var result = await _storeService.RegisterAsync(request, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            var result = await _storeService.RegisterAsync(request, HttpContext.RequestAborted);
-            return StatusCode(201, result);
+            _logger.LogWarning("Error registering store: {Error}", result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
-        catch (DomainValidationException ex)
-        {
-            _logger.LogWarning(ex, "Error registering store");
-            return BadRequest(ex.Message);
-        }
+
+        return StatusCode(201, result.Value);
     }
 
     [HttpPut("{id:guid}")]

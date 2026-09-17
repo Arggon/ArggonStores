@@ -694,6 +694,9 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     [Fact]
     public async Task PostSales_WithWeighableProduct_RoundsLineTotalHalfUp()
     {
+        // Weight quantities carry at most 2 decimal places (CartItem.MaxWeightDecimalPlaces).
+        // 2.5 kg x 1.29 = 3.225: half-up rounds to 3.23
+        // (MidpointRounding.ToEven would give 3.22), so the case still discriminates.
         var response = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
         {
             ExternalId = Guid.NewGuid(),
@@ -703,7 +706,7 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
                 new SaleItemRequest
                 {
                     ProductId = WeighableProductId,
-                    Quantity = 1.333m
+                    Quantity = 2.5m
                 }
             ]
         });
@@ -713,10 +716,10 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         var sale = await response.Content.ReadFromJsonAsync<SaleResponse>();
         Assert.NotNull(sale);
         Assert.Single(sale.Items);
-        Assert.Equal(1.72m, sale.Items[0].LineTotal);
-        Assert.Equal(1.72m, sale.SubTotal);
-        Assert.Equal(0.17m, sale.TaxTotal);
-        Assert.Equal(1.89m, sale.Total);
+        Assert.Equal(3.23m, sale.Items[0].LineTotal);
+        Assert.Equal(3.23m, sale.SubTotal);
+        Assert.Equal(0.32m, sale.TaxTotal);
+        Assert.Equal(3.55m, sale.Total);
     }
 
     [Fact]

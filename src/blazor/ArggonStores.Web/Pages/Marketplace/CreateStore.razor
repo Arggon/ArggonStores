@@ -8,8 +8,7 @@
 <PageTitle>Crear Tienda - ArggonStores</PageTitle>
 
 <section class="relative overflow-hidden bg-chrome-dark">
-    <div class="absolute top-0 left-0 w-full h-full pointer-events-none"
-         style="background: radial-gradient(ellipse 60% 50% at 30% 40%, rgba(26, 111, 255, 0.08) 0%, transparent 55%);">
+    <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient">
     </div>
 
     <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-16 pb-12 md:pt-24 md:pb-20">
@@ -80,7 +79,11 @@
                     </div>
                 }
 
-                <Button Variant="gradient" Size="lg" @onclick="Submit" class="w-full rounded-xl">
+                @* Wiring contract (task-issue-17, #299 guard): isLoading must feed
+                   the shared Button guard (Loading) so the OnClick callback is
+                   suppressed while a submit is in flight — covered by
+                   MarketplaceCreateStoreTest in Web.Tests. *@
+                <Button Variant="gradient" Size="lg" OnClick="Submit" Loading="isLoading" class="w-full rounded-xl">
                     @if (isLoading)
                     {
                         <LoadingSpinner Class="mr-2" Color="on-primary" />
@@ -105,7 +108,7 @@
         try
         {
             var response = await StoreService.RegisterStoreAsync(request);
-            Navigation.NavigateTo(AppRoutes.MarketplaceStoreDetail(request.Subdomain));
+            Navigation.NavigateTo(AppRoutes.MarketplaceStore(request.Subdomain));
         }
         catch (Exception ex)
         {

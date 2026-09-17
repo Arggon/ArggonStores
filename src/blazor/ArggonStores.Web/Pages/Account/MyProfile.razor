@@ -6,6 +6,8 @@
 @inject IAddressService AddressService
 @inject ICustomerSessionState CustomerSession
 
+@implements IDisposable
+
 <CustomerAuthGate>
     <div class="mx-auto flex max-w-3xl flex-col gap-6 p-6" data-testid="account-profile-page">
         <header>
@@ -135,21 +137,44 @@
             }
 
             <div class="mt-4 border-t border-outline-variant pt-4">
+                @* Address form fields use the visible label-wrapper pattern from
+                   StorefrontCheckout (task-issue-63, same defect class as #277/#336):
+                   each input is wrapped in a <label> so it has an accessible name
+                   without relying on placeholder-only text. *@
                 <h3 class="text-sm font-semibold text-on-surface">@(editingAddressId is null ? "Agregar dirección" : "Editar dirección")</h3>
-                <div class="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    <input data-testid="address-label" type="text" value="@formLabel" @oninput="e => formLabel = e.Value?.ToString() ?? string.Empty" placeholder="Etiqueta (ej. Casa)"
-                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
-                    <input data-testid="address-line1" type="text" value="@formLine1" @oninput="e => formLine1 = e.Value?.ToString() ?? string.Empty" placeholder="Calle y número"
-                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
-                    <input data-testid="address-line2" type="text" value="@formLine2" @oninput="e => formLine2 = e.Value?.ToString() ?? string.Empty" placeholder="Interior, piso… (opcional)"
-                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
-                    <input data-testid="address-city" type="text" value="@formCity" @oninput="e => formCity = e.Value?.ToString() ?? string.Empty" placeholder="Ciudad"
-                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
-                    <input data-testid="address-state" type="text" value="@formState" @oninput="e => formState = e.Value?.ToString() ?? string.Empty" placeholder="Estado / provincia"
-                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
-                    <input data-testid="address-postal" type="text" value="@formPostal" @oninput="e => formPostal = e.Value?.ToString() ?? string.Empty" placeholder="Código postal (opcional)"
-                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
-                </div>
+                <fieldset class="mt-3 grid grid-cols-1 gap-2 border-0 p-0 sm:grid-cols-2">
+                    <legend class="sr-only">@(editingAddressId is null ? "Agregar dirección" : "Editar dirección")</legend>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Etiqueta</span>
+                        <input data-testid="address-label" type="text" value="@formLabel" @oninput="e => formLabel = e.Value?.ToString() ?? string.Empty" placeholder="Etiqueta (ej. Casa)"
+                               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Dirección</span>
+                        <input data-testid="address-line1" type="text" value="@formLine1" @oninput="e => formLine1 = e.Value?.ToString() ?? string.Empty" placeholder="Calle y número"
+                               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Dirección línea 2</span>
+                        <input data-testid="address-line2" type="text" value="@formLine2" @oninput="e => formLine2 = e.Value?.ToString() ?? string.Empty" placeholder="Interior, piso… (opcional)"
+                               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Ciudad</span>
+                        <input data-testid="address-city" type="text" value="@formCity" @oninput="e => formCity = e.Value?.ToString() ?? string.Empty" placeholder="Ciudad"
+                               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Estado / provincia</span>
+                        <input data-testid="address-state" type="text" value="@formState" @oninput="e => formState = e.Value?.ToString() ?? string.Empty" placeholder="Estado / provincia"
+                               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                    </label>
+                    <label class="flex flex-col gap-1">
+                        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Código postal</span>
+                        <input data-testid="address-postal" type="text" value="@formPostal" @oninput="e => formPostal = e.Value?.ToString() ?? string.Empty" placeholder="Código postal (opcional)"
+                               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                    </label>
+                </fieldset>
 
                 @if (editingAddressId is null)
                 {
@@ -199,6 +224,7 @@
 
     private IReadOnlyList<CustomerAddressDto> addresses = [];
     private bool isLoadingAddresses = true;
+    private bool hasLoadedProfileData;
     private bool isSavingAddress;
     private string? addressError;
 
@@ -211,13 +237,44 @@
     private string formPostal = "";
     private bool formIsDefault;
 
+    protected override void OnInitialized()
+    {
+        // bug-issue-59 (task-apply-reactive-session-restoration-pattern-to-myprofile):
+        // on a hard page load the session restoration (refresh → /me) can complete
+        // after this component initialized with IsAuthenticated still false. Without
+        // the subscription the prefill and the address list would never load (the
+        // inline sign-in path depends on it too: this instance is already initialized
+        // when the session is established through the gate).
+        CustomerSession.OnChange += OnSessionChanged;
+    }
+
     protected override async Task OnInitializedAsync()
     {
         // Guests only ever see the auth gate; do not hit the API on their behalf.
         if (!CustomerSession.IsAuthenticated)
             return;
 
-        // The auth gate has bootstrapped the session by the time this renders.
+        hasLoadedProfileData = true;
+        await LoadProfileDataAsync();
+    }
+
+    public void Dispose() => CustomerSession.OnChange -= OnSessionChanged;
+
+    private void OnSessionChanged()
+    {
+        // Single-load guard: the profile data (prefill + addresses) is fetched exactly
+        // once — either here when the session becomes ready, or in OnInitializedAsync
+        // when it already was.
+        if (hasLoadedProfileData || !CustomerSession.IsAuthenticated)
+            return;
+
+        hasLoadedProfileData = true;
+        _ = InvokeAsync(LoadProfileDataAsync);
+    }
+
+    private async Task LoadProfileDataAsync()
+    {
+        // The auth gate has bootstrapped the session by the time this runs.
         var customer = CustomerSession.Customer;
         profileName = customer?.FullName ?? string.Empty;
         profilePhone = customer?.Phone ?? string.Empty;
@@ -305,6 +362,11 @@
         finally
         {
             isLoadingAddresses = false;
+            // Same lesson as MyOrders (bug-myorders-hard-load-still-stuck-after-session-restore):
+            // when the load runs through InvokeAsync (session OnChange handler), the
+            // completion does NOT re-render — an explicit render clears the loader on
+            // every path (success AND error).
+            StateHasChanged();
         }
     }
 

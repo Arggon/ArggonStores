@@ -101,9 +101,9 @@ public abstract class PlaywrightPageTestBase : PageTest
     }
 
     // POST /api/auth/login with the seeded admin credentials. The login endpoint is rate limited
-    // (10 attempts / 15 min per client IP) and the partition key is the LAST X-Forwarded-For
-    // value, so each test sends its own 10.0.0.x header to get its own bucket. The 429
-    // Retry-After fallback keeps the flow reliable even if the buckets ever share an IP.
+    // (10 attempts / 15 min per client IP); in the test/dev environment loopback is a trusted
+    // proxy, so each test sends its own 10.0.0.x X-Forwarded-For header to get its own bucket.
+    // The 429 Retry-After fallback keeps the flow reliable even if the buckets ever share an IP.
     private async Task<string> LoginViaApiAsync()
     {
         var forwardedFor = $"10.0.0.{Random.Shared.Next(2, 255)}";

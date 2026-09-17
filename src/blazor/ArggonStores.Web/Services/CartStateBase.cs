@@ -30,7 +30,9 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
     private readonly ITimer _persistTimer;
     private bool _persistPending;
 
-    protected readonly IJSRuntime JsRuntime;
+    // Instance-scoped LocalStorage wrapper (DI singleton in prod; per-test instance
+    // in bUnit so the JS module mock never leaks across tests).
+    protected readonly LocalStorage Storage;
     protected readonly ILogger Logger;
 
     /// <summary>Gets the current list of items in the cart.</summary>
@@ -39,16 +41,16 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
     /// <summary>Fires when the cart state changes.</summary>
     public event Action? OnChange;
 
-    protected CartStateBase(IJSRuntime jsRuntime, ILogger logger, TimeProvider? timeProvider = null)
+    protected CartStateBase(LocalStorage storage, ILogger logger, TimeProvider? timeProvider = null)
     {
-        JsRuntime = jsRuntime;
+        Storage = storage;
         Logger = logger;
         _persistTimer = (timeProvider ?? TimeProvider.System).CreateTimer(
             _ =>
             {
                 try
                 {
-                    _ = FlushPendingPersistAsync();
+                    _ = FlushPendingPersistAndSwallowAsync();
                 }
                 catch
                 {
@@ -95,8 +97,55 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
     /// Writes the cart immediately if a debounced save is still pending (flush-on-dispose,
     /// design D3). Also called before storage reads so a read can never race an unwritten
     /// mutation. Persistence failures are logged; the in-memory cart stays usable.
+    /// On the awaited explicit path a persistence failure is rethrown to the caller after
+    /// logging (issue #260) so a failed flush can never masquerade as a successful no-op.
+    /// Internal consumers (debounce timer, dispose flush, flush-before-read in
+    /// InitializeAsync) use <see cref="FlushPendingPersistAndSwallowAsync"/> and keep the
+    /// log-and-continue behavior.
     /// </summary>
     public async Task FlushPendingPersistAsync()
+    {
+        try
+        {
+            await FlushPendingPersistCoreAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // Circuit/app teardown mid-write: nothing to persist to anymore.
+            // Silent catch per official Blazor guidance for JSDisconnectedException
+            // during disposal — https://learn.microsoft.com/en-us/aspnet/core/blazor/javascript-interoperability/call-javascript-from-dotnet
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to persist cart to storage; keeping in-memory cart");
+            // Issue #260: surface the failure to awaited explicit flush callers
+            // (tests included) after logging.
+            throw;
+        }
+    }
+
+    // Log-and-continue wrapper for internal callers (debounce timer, dispose flush,
+    // InitializeAsync flush-before-read): a persistence failure is logged but never
+    // propagates — issue #260 keeps the rethrow on the public awaited flush only.
+    internal async Task FlushPendingPersistAndSwallowAsync()
+    {
+        try
+        {
+            await FlushPendingPersistCoreAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+            // Silent: teardown mid-write, nothing to persist to anymore.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Failed to persist cart to storage; keeping in-memory cart");
+        }
+    }
+
+    // Shared core: clears the pending flag and runs PersistAsync, letting any
+    // persistence exception propagate to the chosen failure policy above.
+    internal async Task FlushPendingPersistCoreAsync()
     {
         if (_disposed)
             return;
@@ -107,20 +156,7 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
                 return;
 
             _persistPending = false;
-            try
-            {
-                await PersistAsync();
-            }
-            catch (JSDisconnectedException)
-            {
-                // Circuit/app teardown mid-write: nothing to persist to anymore.
-                // Silent catch per official Blazor guidance for JSDisconnectedException
-                // during disposal — https://learn.microsoft.com/en-us/aspnet/core/blazor/javascript-interoperability/call-javascript-from-dotnet
-            }
-            catch (Exception ex)
-            {
-                Logger.LogWarning(ex, "Failed to persist cart to storage; keeping in-memory cart");
-            }
+            await PersistAsync();
         });
     }
 
@@ -142,19 +178,14 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
         }
     }
 
-    /// <summary>Notifies listeners that the cart state has changed.</summary>
-    protected void NotifyStateChanged()
-    {
-        try
-        {
-            OnChange?.Invoke();
-        }
-        catch (Exception ex)
-        {
-            // Error isolation: a failing subscriber must not crash the state container.
-            Logger.LogDebug(ex, "Cart state OnChange subscriber threw");
-        }
-    }
+    /// <summary>
+    /// Notifies listeners that the cart state has changed. Delegates to the shared
+    /// per-subscriber guard (spec state-container-error-isolation-105): a throwing
+    /// subscriber is logged and skipped while co-subscribers later in the invocation
+    /// list are still notified. The "Cart state" source keeps the spec-pinned
+    /// "Cart state OnChange subscriber threw" log message.
+    /// </summary>
+    protected void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, Logger, "Cart state");
 
     /// <summary>Provides mutable access to the items list for derived classes.</summary>
     protected List<TItem> MutableItems => _items;
@@ -187,7 +218,9 @@ public abstract class CartStateBase<TItem> : IAsyncDisposable, IDisposable
             try
             {
                 // Flush-on-dispose (design D3): the last mutation must never be lost.
-                await FlushPendingPersistAsync();
+                // Internal swallow wrapper: teardown must never throw (issue #260 keeps
+                // the rethrow on the public awaited flush only).
+                await FlushPendingPersistAndSwallowAsync();
             }
             catch (JSDisconnectedException)
             {

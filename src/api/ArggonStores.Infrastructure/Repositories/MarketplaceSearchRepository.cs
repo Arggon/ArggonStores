@@ -50,7 +50,7 @@ public class MarketplaceSearchRepository : IMarketplaceSearchRepository
         var pageProducts = await productQuery
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
-            .Skip((normalizedPage - 1) * normalizedPageSize)
+            .Skip(Pagination.ToSkip(normalizedPage, normalizedPageSize))
             .Take(normalizedPageSize)
             .ToListAsync(cancellationToken);
 

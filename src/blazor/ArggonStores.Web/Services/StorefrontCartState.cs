@@ -13,9 +13,12 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 {
     private readonly IStorefrontService _storefrontService;
     private readonly ILogger<StorefrontCartState> _logger;
+    private readonly TimeProvider _timeProvider;
     private string _subdomain = string.Empty;
     private Guid? _currentCartId;
     private const string StorageKeyPrefix = "storefront_cart_";
+    private const string CartSyncFailedMessage = "No pudimos guardar tu carrito. Inténtalo de nuevo.";
+    private const string CartRateLimitedCode = "cart-rate-limited";
 
     // Idempotency marker (design D4, OpenSpec 227): subdomain whose storage this instance
     // has already loaded. Null until an initialization completes a storage read for a
@@ -42,36 +45,97 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
     // Add path only: the quantity THIS AddItem call added (it may merge into an existing
     // line by incrementing), so a conflict merge can re-apply the delta, not the whole
-    // line. Int (not decimal) because the storefront cart's in-memory lines
-    // (CartItem.Quantity, Shared/Cart/CartItem.cs) are int and every write in this class
-    // truncates to int ((int)step, (int)quantity); the upsert protocol's
-    // CartLineRequest.Quantity is decimal, but this class never produces fractional
-    // quantities — fractional weight handling is a pre-existing concern outside 241.
-    private int _pendingAddQuantityDelta;
+    // line. Decimal because CartItem.Quantity (Shared/Cart/CartItem.cs) is decimal and
+    // weight-based products step in 0.1 increments (OpenSpec fix-storefront-cart-weight-
+    // quantities, D1/D2).
+    private decimal _pendingAddQuantityDelta;
 
     // Add path only: the product the pending delta applies to, so the conflict merge
     // re-applies the delta on exactly that product's server line.
     private Guid? _pendingAddProductId;
 
+    // Update path only: the product whose quantity the pending mutation changed, so a
+    // failed non-409 sync can attribute the error to that line (OpenSpec add-storefront-
+    // cart-line-remove-and-sync-errors, task 1.1). Reset together with the add intent.
+    private Guid? _pendingUpdateProductId;
+
+    // Per-line sync errors surfaced to the UI (design D1). Only mutated while holding the
+    // mutation gate. Entries clear on a successful sync, a quantity change, or removal.
+    private readonly Dictionary<Guid, CartLineError> _lineErrors = new();
+
+    public IReadOnlyDictionary<Guid, CartLineError> LineErrors => _lineErrors;
+
+    // CartPolicy 429 backoff (issue #45): when a sync fails with 429 + Retry-After, the
+    // window until which ALL sync attempts (upsert, empty-cart delete retry, 404
+    // re-create) are suppressed — one rejected request must not turn into N against the
+    // fixed window. Set only while holding the mutation gate; a 429 WITHOUT a usable
+    // Retry-After never arms it (those stay on the existing generic failure paths).
+    // Exposed to tests (InternalsVisibleTo ArggonStores.Web.Tests) so FakeTimeProvider
+    // can assert the suppression boundary directly.
+    private DateTimeOffset? _rateLimitedUntil;
+
+    internal DateTimeOffset? RateLimitedUntil => _rateLimitedUntil;
+
+    // Pending-undo snapshot (OpenSpec add-storefront-cart-line-remove-undo, design D2/D4):
+    // the most recently removed line, captured in RemoveItemCoreAsync so BOTH removal
+    // paths (delete button, quantity → 0) produce an undo offer. A newer removal replaces
+    // it; any other cart mutation, the restore itself, or an explicit dismissal clears it.
+    // Set/cleared only while holding the mutation gate. In-memory only — never persisted.
+    private StorefrontRemovedLineSnapshot? _pendingUndo;
+
+    public StorefrontRemovedLineSnapshot? PendingUndo => _pendingUndo;
+
+    /// <inheritdoc cref="IStorefrontCartState.OnPendingUndoChanged" />
+    public event Action? OnPendingUndoChanged;
+
+    // Raises the undo-offer lifecycle notification with the same error isolation the
+    // base OnChange provides (a failing subscriber must not crash the state container).
+    private void NotifyPendingUndoChanged()
+    {
+        try
+        {
+            OnPendingUndoChanged?.Invoke();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "Storefront cart OnPendingUndoChanged subscriber threw");
+        }
+    }
+
+    // Cart-level sync error (OpenSpec add-storefront-cart-line-remove-and-sync-errors,
+    // "Generic sync failure"): set only when a swallowed sync failure has no applicable
+    // pending product line. Same mutation/lifecycle discipline as _lineErrors.
+    private CartLineError? _cartError;
+
+    public CartLineError? CartError => _cartError;
+
+    // Sync-in-progress flag (OpenSpec add-storefront-cart-add-feedback-and-sync-status,
+    // design D3): true only while SyncCartWithServerCoreAsync's whole cycle runs — the
+    // upsert, the 404 re-create retry, and the 409 conflict resolution all live inside
+    // it. Toggled through SetSyncing, which notifies only on real transitions so the UI
+    // indicator appears/disappears without redundant OnChange storms.
+    private bool _isSyncing;
+
+    public bool IsSyncing => _isSyncing;
+
+    private void SetSyncing(bool value)
+    {
+        if (_isSyncing == value)
+            return;
+
+        _isSyncing = value;
+        NotifyStateChanged();
+    }
+
     /// <summary>Server-side cart identifier, if one has been synced.</summary>
     public Guid? CurrentCartId => _currentCartId;
 
-    /// <summary>
-    /// Clears the server cart identity. Kept only for the legacy-race documentation test
-    /// (StorefrontCatalogClearCartTest.OldFireAndForgetPattern_*); it has had no production
-    /// callers since OpenSpec 241 task 3.1 and is a candidate for removal in a hygiene pass.
-    /// </summary>
-    // Not gated: a bare reference write with no awaits, only ever called externally (void
-    // signature — the mutation gate is async-only and non-reentrant, so blocking on it here
-    // could deadlock the UI thread). Gated sequences clear _currentCartId inline through
-    // SyncCartWithServerCoreAsync instead.
-    public void ClearServerCartId() => _currentCartId = null;
-
-    public StorefrontCartState(IJSRuntime jsRuntime, IStorefrontService storefrontService, ILogger<StorefrontCartState> logger, TimeProvider? timeProvider = null)
-        : base(jsRuntime, logger, timeProvider)
+    public StorefrontCartState(LocalStorage storage, IStorefrontService storefrontService, ILogger<StorefrontCartState> logger, TimeProvider? timeProvider = null)
+        : base(storage, logger, timeProvider)
     {
         _storefrontService = storefrontService;
         _logger = logger;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public void SetSubdomain(string subdomain) => _subdomain = subdomain;
@@ -88,8 +152,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     private string StorageKey => $"{StorageKeyPrefix}{_subdomain}";
 
     // Idempotent per storage key (design D4, OpenSpec 227): the storefront page
-    // (Storefront.razor.cs) and the catalog (StorefrontCatalog.razor.cs) both run
-    // SetSubdomain + InitializeAsync on the same scoped instance, so a re-invocation for
+    // (Storefront.razor.cs) runs SetSubdomain + InitializeAsync, and a re-invocation for
     // the active key is a no-op instead of re-appending the stored lines (spec: "Two
     // components initialize the same cart instance"). A subdomain change invalidates the
     // marker and forces a fresh load, which replaces in-memory contents so lines of the
@@ -97,8 +160,10 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     public override async Task InitializeAsync()
     {
         // Flush-before-read (design D3): a pending debounced write must land before we
-        // read storage back, or the load could observe a stale snapshot.
-        await FlushPendingPersistAsync();
+        // read storage back, or the load could observe a stale snapshot. Swallow wrapper:
+        // a storage failure must not break app initialization (issue #260 rethrows only
+        // on the public awaited flush).
+        await FlushPendingPersistAndSwallowAsync();
 
         await RunGatedAsync(async () =>
         {
@@ -116,12 +181,16 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             {
                 _currentCartId = null;
                 _deletePending = false;
+                // Line errors belong to the previous tenant's cart: keep them from
+                // rendering as phantom banners against store B's lines.
+                _lineErrors.Clear();
+                _cartError = null;
             }
 
             var notified = false;
             try
             {
-                var stored = await LocalStorage.GetItemAsStringAsync(JsRuntime, StorageKey);
+                var stored = await Storage.GetItemAsStringAsync(StorageKey);
                 if (!string.IsNullOrEmpty(stored))
                 {
                     var data = JsonSerializer.Deserialize<StorefrontCartData>(stored);
@@ -132,6 +201,12 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                             if (!Guid.TryParse(item.ProductId, out var productGuid))
                                 continue;
 
+                            // localStorage is untrusted input (F4, defense in depth): drop
+                            // corrupted lines (non-positive quantity / negative price)
+                            // instead of loading them into the cart.
+                            if (item.Quantity <= 0 || (item.UnitPrice ?? 0) < 0)
+                                continue;
+
                             MutableItems.Add(new CartItem
                             {
                                 ProductId = productGuid,
@@ -140,7 +215,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                                 UnitType = item.UnitType ?? CartItem.UnitTypeUnit,
                                 UnitPrice = item.UnitPrice ?? 0,
                                 TaxRate = item.TaxRate ?? 0,
-                                Quantity = (int)item.Quantity
+                                Quantity = item.Quantity,
+                                Stock = item.Stock ?? 0
                             });
                         }
                         NotifyStateChanged();
@@ -166,27 +242,30 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         });
     }
 
-    public async Task AddItem(StorefrontProductDto product)
+    public Task AddItem(StorefrontProductDto product)
+        => AddItem(product, CartItem.QuantityGridFor(product.UnitType));
+
+    public async Task AddItem(StorefrontProductDto product, decimal quantity)
     {
         await RunGatedAsync(async () =>
         {
-            if (!product.InStock)
+            if (!product.InStock || quantity <= 0)
                 return;
 
-            var step = product.UnitType == "Weight" ? 0.5m : 1m;
             var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id);
-            var addedQuantityDelta = 0;
+            // The delta for the Add intent is the quantity this call adds (never the
+            // whole line), so a conflict merge can re-apply only what this call added —
+            // see MergeServerCartWithLocalItems.
 
             if (existingIndex >= 0)
             {
                 var existing = MutableItems[existingIndex];
-                var newQuantity = (int)(existing.Quantity + step);
-                addedQuantityDelta = newQuantity - existing.Quantity;
-                existing.Quantity = newQuantity;
+                // Saturating add: a crafted near-MaxValue stored Quantity must not
+                // throw on merge (bug-issue-48 class).
+                existing.Quantity = SaturatingMath.Add(existing.Quantity, quantity);
             }
             else
             {
-                addedQuantityDelta = (int)step;
                 MutableItems.Add(new CartItem
                 {
                     ProductId = product.Id,
@@ -195,15 +274,17 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                     UnitType = product.UnitType,
                     UnitPrice = product.Price,
                     TaxRate = product.TaxRate,
-                    Quantity = (int)step,
+                    Quantity = quantity,
                     Stock = product.AvailableStock
                 });
             }
 
             SchedulePersist();
             _pendingMutationKind = CartMutationKind.Add;
-            _pendingAddQuantityDelta = addedQuantityDelta;
+            _pendingAddQuantityDelta = quantity;
             _pendingAddProductId = product.Id;
+            // Any non-removal cart mutation dismisses a pending undo offer (design D4).
+            ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         });
@@ -228,6 +309,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _pendingMutationKind = CartMutationKind.None;
             _pendingAddQuantityDelta = 0;
             _pendingAddProductId = null;
+            _pendingUpdateProductId = null;
         }
     }
 
@@ -237,12 +319,149 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         var existingIndex = MutableItems.FindIndex(i => i.ProductId == productId);
         if (existingIndex >= 0)
         {
+            // Capture the undo snapshot BEFORE the line is gone (design D2): the removed
+            // item itself is the snapshot. A newer removal replaces any previous offer.
+            var removed = MutableItems[existingIndex];
+            _pendingUndo = new StorefrontRemovedLineSnapshot(
+                removed.ProductId,
+                removed.ProductName,
+                removed.Quantity,
+                removed.UnitType,
+                removed.UnitPrice,
+                removed.TaxRate);
             MutableItems.RemoveAt(existingIndex);
+            // The line is gone: its sync error (if any) must not outlive it.
+            _lineErrors.Remove(productId);
             SchedulePersist();
+            // Optimistic removal (issue #293 follow-up): the line disappears from the UI
+            // immediately; the server sync happens below and reconciles via 409/insufficient-
+            // stock feedback if the server disagrees.
+            NotifyStateChanged();
+            NotifyPendingUndoChanged();
             _pendingMutationKind = CartMutationKind.Remove;
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         }
+    }
+
+    // Undo-offer lifecycle helpers; must only run while holding the mutation gate.
+    private void ClearPendingUndoCore()
+    {
+        if (_pendingUndo is null)
+            return;
+
+        _pendingUndo = null;
+        NotifyPendingUndoChanged();
+    }
+
+    public void DismissPendingUndo()
+        // Not gated: a bare reference write with no awaits, and the mutation gate is
+        // async-only and non-reentrant — blocking on it from a void signature could
+        // deadlock the UI thread. Gated mutations clear the snapshot inline instead.
+        => ClearPendingUndoCore();
+
+    // task-issue-28: compare-and-clear for the aside's expiry timer. A timer armed
+    // for offer X must only ever clear offer X: between the state creating a
+    // replacement snapshot (RemoveItemCoreAsync) and the aside re-arming its timer,
+    // X's stale expiry can fire — and an ungated clear would discard the brand-new
+    // offer. Reference comparison (not record value equality): each removal builds a
+    // fresh snapshot instance, and two value-equal snapshots of DIFFERENT removals
+    // are different offers.
+    public void DismissPendingUndo(StorefrontRemovedLineSnapshot expected)
+    {
+        if (_pendingUndo is null || !ReferenceEquals(_pendingUndo, expected))
+            return;
+
+        ClearPendingUndoCore();
+    }
+
+    public async Task UndoRemoveAsync()
+        => await RunGatedAsync(UndoRemoveCoreAsync);
+
+    // Restore core; must only run while holding the mutation gate (from RunGatedAsync),
+    // so an undo arriving while another mutation's server sync is in flight is serialized
+    // behind it like any other mutation (design: "Undo during an in-flight sync").
+    private async Task UndoRemoveCoreAsync()
+    {
+        if (_pendingUndo is not { } snapshot)
+            return;
+
+        // Optimistic restore first (issue #293 follow-up: the line must reappear
+        // instantly). The snapshot's own values render the line; server round-trips
+        // (re-price lookup + upsert) happen afterwards and reconcile in place.
+        var existingIndex = MutableItems.FindIndex(i => i.ProductId == snapshot.ProductId);
+        if (existingIndex >= 0)
+        {
+            // The product found its way back into the cart: undo merges the removed
+            // quantity on top instead of duplicating the line. Saturating add: a
+            // crafted near-MaxValue quantity must not throw (bug-issue-48 class).
+            MutableItems[existingIndex].Quantity = SaturatingMath.Add(MutableItems[existingIndex].Quantity, snapshot.Quantity);
+        }
+        else
+        {
+            MutableItems.Add(new CartItem
+            {
+                ProductId = snapshot.ProductId,
+                ProductName = snapshot.ProductName,
+                UnitType = snapshot.UnitType,
+                UnitPrice = snapshot.UnitPrice,
+                TaxRate = snapshot.TaxRate,
+                Quantity = snapshot.Quantity
+            });
+        }
+
+        SchedulePersist();
+        // The offer is consumed: restoring IS the customer acting on it. Clearing before
+        // the notification keeps observers consistent with the cart contents.
+        ClearPendingUndoCore();
+        NotifyStateChanged();
+
+        // Re-price from the current product when the catalog still resolves it (design
+        // risk mitigation: the snapshot's price may be stale after a repricing) — but
+        // keep the snapshot's quantity/unit. A failed or absent lookup keeps the
+        // snapshot values, so an off-catalog line still restores.
+        StorefrontProductDto? product = null;
+        try
+        {
+            var result = await _storefrontService.GetStorefrontProductAsync(snapshot.ProductId, _subdomain, CancellationToken.None);
+            product = result.Data;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Could not refresh product {ProductId} for undo restore; using snapshot values.", snapshot.ProductId);
+        }
+
+        if (product is { } fresh)
+        {
+            existingIndex = MutableItems.FindIndex(i => i.ProductId == snapshot.ProductId);
+            if (existingIndex >= 0)
+            {
+                var line = MutableItems[existingIndex];
+                // Reconcile only real changes: notifying unconditionally re-renders the
+                // cart seconds after the restore when nothing moved, which reads as a
+                // spurious "refresh" (issue #293 follow-up).
+                if (line.ProductName != fresh.Name || line.Barcode != fresh.Barcode
+                    || line.UnitPrice != fresh.Price || line.TaxRate != fresh.TaxRate
+                    || line.Stock != fresh.AvailableStock)
+                {
+                    line.ProductName = fresh.Name;
+                    line.Barcode = fresh.Barcode;
+                    line.UnitPrice = fresh.Price;
+                    line.TaxRate = fresh.TaxRate;
+                    line.Stock = fresh.AvailableStock;
+                    SchedulePersist();
+                    NotifyStateChanged();
+                }
+            }
+        }
+
+        // Reuse the Add intent: the restored quantity is the delta this mutation adds,
+        // so the existing 409/insufficient-stock conflict handling applies unchanged.
+        _pendingMutationKind = CartMutationKind.Add;
+        _pendingAddQuantityDelta = snapshot.Quantity;
+        _pendingAddProductId = snapshot.ProductId;
+        await SyncCartWithServerCoreWithIntentResetAsync();
+        NotifyStateChanged();
     }
 
     // Quantities are intentionally NOT clamped client-side in the storefront. The
@@ -250,6 +469,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // (SyncCartWithServer) and SaleService fulfillment enforcement at checkout.
     public async Task UpdateQuantity(Guid productId, decimal quantity)
         => await RunGatedAsync(() => UpdateQuantityCoreAsync(productId, quantity));
+
+    public async Task ApplyServerQuantity(Guid productId)
+        => await RunGatedAsync(() => ApplyServerQuantityCoreAsync(productId));
 
     // Shared mutation core; must only run while holding the mutation gate. Removes via
     // RemoveItemCoreAsync — the public RemoveItem would re-enter the gate and deadlock.
@@ -265,12 +487,48 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         if (existingIndex >= 0)
         {
             var item = MutableItems[existingIndex];
-            item.Quantity = (int)quantity;
+            item.Quantity = quantity;
+            // The buyer changed the quantity: any prior sync error for this line is stale.
+            _lineErrors.Remove(productId);
             SchedulePersist();
             _pendingMutationKind = CartMutationKind.Update;
+            _pendingUpdateProductId = productId;
+            // Any non-removal cart mutation dismisses a pending undo offer (design D4).
+            ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         }
+    }
+
+    // Recovery action for a line error (spec: "Adjust to available stock"): set the line
+    // to the server-known quantity — or the locally-known available stock when the server
+    // did not report one — and clear the error. Must only run under the mutation gate.
+    private async Task ApplyServerQuantityCoreAsync(Guid productId)
+    {
+        if (!_lineErrors.TryGetValue(productId, out var error))
+            return;
+
+        var existingIndex = MutableItems.FindIndex(i => i.ProductId == productId);
+        if (existingIndex < 0)
+        {
+            // Line already gone (e.g. removed from another flow): just drop the error.
+            _lineErrors.Remove(productId);
+            return;
+        }
+
+        var targetQuantity = error.ServerQuantity ?? MutableItems[existingIndex].Stock;
+        if (targetQuantity is not > 0)
+            return;
+
+        MutableItems[existingIndex].Quantity = targetQuantity;
+        _lineErrors.Remove(productId);
+        SchedulePersist();
+        _pendingMutationKind = CartMutationKind.Update;
+        _pendingUpdateProductId = productId;
+        // Any non-removal cart mutation dismisses a pending undo offer (design D4).
+        ClearPendingUndoCore();
+        await SyncCartWithServerCoreWithIntentResetAsync();
+        NotifyStateChanged();
     }
 
     public async Task ClearCart()
@@ -278,20 +536,55 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         await RunGatedAsync(async () =>
         {
             MutableItems.Clear();
+            _lineErrors.Clear();
             SchedulePersist();
             _pendingMutationKind = CartMutationKind.Clear;
+            // The cart was emptied wholesale: a stale single-line undo offer would
+            // restore one line out of many (design D4: other mutations dismiss it).
+            ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         });
     }
 
+    // bug-issue-58: order creation consumes (removes) the server cart as part of its
+    // transaction, so the checkout's post-order cleanup must not issue a DELETE — it
+    // could only ever 404 (the smoke's "404 posterior al eliminar el carrito"). This
+    // clears local state and the server-cart identity without touching the network.
+    public async Task ClearCartAfterOrder()
+    {
+        await RunGatedAsync(() =>
+        {
+            MutableItems.Clear();
+            _lineErrors.Clear();
+            _cartError = null;
+            SchedulePersist();
+            _currentCartId = null;
+            _deletePending = false;
+            _pendingMutationKind = CartMutationKind.None;
+            // The cart was emptied wholesale: a stale single-line undo offer would
+            // restore one line out of many (design D4: other mutations dismiss it).
+            ClearPendingUndoCore();
+            NotifyStateChanged();
+            return Task.CompletedTask;
+        });
+    }
+
+    // Display-level money sums saturate instead of throwing (bug-issue-48 class,
+    // CartQuantityMath/SaturatingMath pattern): lines hydrate from localStorage — the
+    // load filter above drops non-positive quantities and negative prices but not
+    // extreme magnitudes — so crafted UnitPrice/Quantity/TaxRate must not crash the
+    // totals, and negative per-line results floor at 0. Server remains authoritative
+    // for money.
+    private static decimal LineAmount(CartItem i) => SaturatingMath.Multiply(i.UnitPrice, i.Quantity);
+
     public decimal GetSubTotal() =>
-        RoundMoney(MutableItems.Sum(i => i.UnitPrice * i.Quantity));
+        RoundMoney(SaturatingMath.Sum(MutableItems.Select(LineAmount)));
 
     public decimal GetTaxTotal() =>
-        RoundMoney(MutableItems.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
+        RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => SaturatingMath.Multiply(LineAmount(i), i.TaxRate))));
 
-    public decimal GetTotal() => RoundMoney(GetSubTotal() + GetTaxTotal());
+    public decimal GetTotal() => RoundMoney(SaturatingMath.Add(GetSubTotal(), GetTaxTotal()));
 
     public async Task SyncCartWithServer()
         => await RunGatedAsync(SyncCartWithServerCoreAsync);
@@ -299,11 +592,102 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // Shared mutation core; must only run while holding the mutation gate (from RunGatedAsync).
     // The public SyncCartWithServer is itself gated, and internal callers (AddItem, RemoveItem,
     // UpdateQuantity, ClearCart) already hold the gate — they must use this core, not the public
-    // entry, or the non-reentrant gate would deadlock. The 404 retry recurses through the core;
-    // 409 version conflicts resolve through one bounded refresh → re-apply → retry round (D3).
+    // entry, or the non-reentrant gate would deadlock. Wraps the sync lifecycle in the IsSyncing
+    // flag (OpenSpec add-storefront-cart-add-feedback-and-sync-status, task 2.1): true around the
+    // whole cycle, false on completion — success, failure, or early return (try/finally).
     private async Task SyncCartWithServerCoreAsync()
     {
+        SetSyncing(true);
+        try
+        {
+            await SyncCartWithServerCoreInternalAsync();
+        }
+        finally
+        {
+            SetSyncing(false);
+        }
+    }
+
+    // Client-side grid pre-validation (task-client-side-quantity-step-pre-validation-in-cart,
+    // realigned to the 2-decimal weight grid by task-align-weight-quantities-to-two-decimals):
+    // quantities that reach the sync from persisted localStorage or non-stepper paths can be
+    // off the canonical grid (CartItem.QuantityGridFor), and the server then rejects the whole
+    // upsert — a wasted round trip for an obviously-correctable value. Snap off-grid lines to
+    // the nearest grid point BEFORE the upsert (same away-from-zero convention as the quantity
+    // stepper), so the payload leaves with a quantity the server accepts; the server's
+    // validation stays authoritative and its ProblemDetails detail remains the fallback for
+    // anything still rejected (e.g. a stock snapshot that is itself off-grid). A quantity
+    // below half the grid unit (0.005 kg for weight) has no on-grid representation: the line
+    // is dropped, mirroring the load filter's discard of non-positive quantities and the
+    // qty ≤ 0 removal convention. Must only run while holding the mutation gate, from the sync
+    // core — every entry into the core is bracketed by SetSyncing notifications (and mutation
+    // callers notify after the core returns), so no extra OnChange is raised here. The pending
+    // ADD delta is snapped too: it is re-applied verbatim in a 409 conflict merge, and an
+    // off-grid delta would rebuild an off-grid retried payload on top of the refreshed server cart.
+    private void SnapOffGridQuantitiesForSync()
+    {
+        var changed = false;
+        for (var i = MutableItems.Count - 1; i >= 0; i--)
+        {
+            var line = MutableItems[i];
+            var snapped = CartItem.SnapToGrid(line.Quantity, line.UnitType);
+            if (snapped <= 0)
+            {
+                MutableItems.RemoveAt(i);
+                // The line is gone: its sync error (if any) must not outlive it.
+                _lineErrors.Remove(line.ProductId);
+                changed = true;
+            }
+            else if (snapped != line.Quantity)
+            {
+                line.Quantity = snapped;
+                changed = true;
+            }
+        }
+
+        if (_pendingMutationKind == CartMutationKind.Add
+            && _pendingAddQuantityDelta > 0
+            && _pendingAddProductId is { } addProductId)
+        {
+            var addUnitType = MutableItems.FirstOrDefault(i => i.ProductId == addProductId)?.UnitType;
+            var snappedDelta = CartItem.SnapToGrid(_pendingAddQuantityDelta, addUnitType);
+            if (snappedDelta > 0 && snappedDelta != _pendingAddQuantityDelta)
+                _pendingAddQuantityDelta = snappedDelta;
+        }
+
+        if (changed)
+            SchedulePersist();
+    }
+
+    // Sync body behind SyncCartWithServerCoreAsync; recursive paths (404 re-create retry,
+    // 409-conflict retry) re-enter THIS method, not the wrapper, so the IsSyncing flag is
+    // toggled exactly once per sync cycle. Must only run while holding the mutation gate.
+    private async Task SyncCartWithServerCoreInternalAsync()
+    {
+        // Grid pre-validation runs before anything else so even the empty-cart branch
+        // below sees the post-snap state (an all-sub-grid cart collapses to empty).
+        SnapOffGridQuantitiesForSync();
+
         SchedulePersist();
+
+        // Issue #45: while a CartPolicy 429 backoff window is open, every sync path is
+        // suppressed — the local mutation (or pending delete) is kept and retried by the
+        // NEXT mutation after the window; the surfaced cart-level rate-limit error stays
+        // until a post-window sync actually succeeds. Checked after SchedulePersist so
+        // local persistence keeps working during the window.
+        if (_rateLimitedUntil is { } rateLimitedUntil)
+        {
+            var now = _timeProvider.GetUtcNow();
+            if (now < rateLimitedUntil)
+            {
+                _logger.LogDebug(
+                    "Cart sync suppressed by CartPolicy rate limit for {Seconds}s more",
+                    Math.Ceiling((rateLimitedUntil - now).TotalSeconds));
+                return;
+            }
+
+            _rateLimitedUntil = null;
+        }
 
         if (MutableItems.Count == 0)
         {
@@ -322,6 +706,8 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 await _storefrontService.DeleteCartAsync(_currentCartId.Value, _subdomain);
                 _currentCartId = null;
                 _deletePending = false;
+                // Confirmed delete: any cart-level sync error is resolved.
+                _cartError = null;
             }
             catch (ApiException ex) when (ex.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
             {
@@ -332,12 +718,26 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 _currentCartId = null;
                 _deletePending = false;
             }
+            catch (ApiException ex) when (TryGetCartRateLimitDelay(ex, _timeProvider.GetUtcNow(), out var deleteDelay))
+            {
+                // Issue #45: the delete was rejected by the CartPolicy rate limiter with
+                // Retry-After — arm the backoff window and surface the paced-retry
+                // message instead of the generic sync-failed one.
+                ApplyRateLimitBackoff(deleteDelay);
+            }
             catch (Exception ex)
             {
                 // Identity intentionally retained as the retry handle (task 2.1 retries
                 // the delete on the next empty-cart sync).
                 _deletePending = true;
                 _logger.LogWarning(ex, "Error clearing cart on the server; delete retry pending for cart {CartId}", _currentCartId);
+                // No single line applies to an empty-cart delete failure: surface it at
+                // cart level ("Generic sync failure", OpenSpec add-storefront-cart-line-
+                // remove-and-sync-errors). LogWarning above stays.
+                _cartError = new CartLineError(
+                    Code: "cart-sync-failed",
+                    DisplayMessage: BuildGenericSyncFailedMessage(CartSyncFailedMessage, ex),
+                    ServerQuantity: null);
             }
 
             return;
@@ -359,13 +759,253 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _logger.LogWarning(ex, "Server cart {CartId} not found, clearing and retrying.", _currentCartId);
             _currentCartId = null;
             _deletePending = false;
-            await SyncCartWithServerCoreAsync();
+            await SyncCartWithServerCoreInternalAsync();
             return;
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Error syncing cart with the server");
+            RecordLineErrorFromSyncFailure(ex);
         }
+    }
+
+    // Attributes a swallowed non-409 sync failure to a cart line so the UI can render
+    // the per-line inline banner (design D1/D2). task-issue-33: the attributed line is
+    // the one the SERVER named in the rejection's productId metadata when present —
+    // the upsert carries the whole cart, so the first failing line need not be the one
+    // this mutation touched — falling back to the pending mutation's line for rejections
+    // without the extension. The LogWarning above is intentionally kept — this only
+    // adds UI state on top of the existing observability. Failures with no resolvable
+    // line (bare sync, remove/clear, empty-cart delete) set the cart-level CartError
+    // instead ("Generic sync failure").
+    private void RecordLineErrorFromSyncFailure(Exception ex)
+    {
+        // Issue #45: a 429 carrying a usable Retry-After is not a per-line failure — it
+        // is the CartPolicy limiter rejecting the WHOLE upsert. Arm the backoff window
+        // and surface the paced-retry message at cart level. A 429 without Retry-After
+        // (or with an unparseable one) keeps the existing generic paths below.
+        if (ex is ApiException rateLimitException
+            && TryGetCartRateLimitDelay(rateLimitException, _timeProvider.GetUtcNow(), out var rateLimitDelay))
+        {
+            ApplyRateLimitBackoff(rateLimitDelay);
+            return;
+        }
+
+        var pendingProductId = _pendingMutationKind == CartMutationKind.Add
+            ? _pendingAddProductId
+            : _pendingUpdateProductId;
+
+        // Classify by the structured ProblemDetails extension code (design D2): the
+        // API returns stock rejections as 400 + ProblemDetails with code/productId/
+        // availableQuantity/requestedQuantity. Uncoded errors fall through to the
+        // generic rejection handling below.
+        string? code = null;
+        decimal? serverAvailableQuantity = null;
+        decimal? serverRequestedQuantity = null;
+        Guid? rejectedProductId = null;
+        string? serverDetail = null;
+        if (ex is ApiException apiException && apiException.TryGetProblemDetails(out var problemDetails)
+            && problemDetails?.Extensions is { } extensions)
+        {
+            if (extensions.TryGetValue(CartErrorCodes.CodeKey, out var codeElement)
+                && codeElement.ValueKind == JsonValueKind.String)
+            {
+                code = codeElement.GetString();
+            }
+
+            if (extensions.TryGetValue(CartSyncErrorMetadata.AvailableQuantity, out var quantityElement)
+                && quantityElement.ValueKind == JsonValueKind.Number
+                && quantityElement.TryGetDecimal(out var quantity))
+            {
+                serverAvailableQuantity = quantity;
+            }
+
+            // task-issue-33: consume the rejection's productId — the identity of the
+            // line the SERVER rejected, resolved below in preference over the pending
+            // mutation's product. Every defensive parse failure (missing or mistyped
+            // key) leaves the pending-line fallback in charge.
+            if (extensions.TryGetValue(CartSyncErrorMetadata.ProductId, out var rejectedProductElement)
+                && rejectedProductElement.ValueKind == JsonValueKind.String
+                && Guid.TryParse(rejectedProductElement.GetString(), out var parsedRejectedProduct))
+            {
+                rejectedProductId = parsedRejectedProduct;
+            }
+
+            // task-issue-33: consume requestedQuantity so the insufficient-stock copy
+            // can say what the buyer asked for ("pediste X") next to what remains.
+            if (extensions.TryGetValue(CartSyncErrorMetadata.RequestedQuantity, out var requestedQuantityElement)
+                && requestedQuantityElement.ValueKind == JsonValueKind.Number
+                && requestedQuantityElement.TryGetDecimal(out var requestedQuantity))
+            {
+                serverRequestedQuantity = requestedQuantity;
+            }
+
+            // Issue #50: for errors WITHOUT a known code, the server's ProblemDetails
+            // "detail" (e.g. "Invalid quantity for X: multiples of 0.5 only.") is the
+            // only user-useful explanation — surface it (sanitized) instead of the
+            // generic message. Coded errors keep their dedicated Spanish messages;
+            // classification itself stays code-based (no message substring matching).
+            serverDetail = SanitizeServerDetail(problemDetails.Detail);
+        }
+
+        // task-issue-33: prefer the server-named line over the pending mutation's
+        // product. A stale localStorage line whose stock shrank can fail the upsert
+        // while the buyer edits a different, in-stock product — blaming the mutated
+        // line would point the customer (and the adjust/remove recovery actions) at
+        // a line the server accepted. Rejections without the productId extension
+        // (legacy payloads, transport failures) keep the pending-line attribution.
+        var line = (rejectedProductId is { } rejected
+                ? MutableItems.FirstOrDefault(i => i.ProductId == rejected)
+                : null)
+            ?? MutableItems.FirstOrDefault(i => i.ProductId == pendingProductId);
+        if (line is null)
+        {
+            _cartError = new CartLineError(
+                Code: "cart-sync-failed",
+                DisplayMessage: CartSyncFailedMessage,
+                ServerQuantity: null);
+            return;
+        }
+
+        var insufficientStock = code == CartErrorCodes.InsufficientStock;
+
+        // Structured line-cap rejection (issue #47): the server refused the whole
+        // upsert because the cart exceeds its per-request line cap. Surface a clear
+        // message instead of the generic "sync failed" one; no per-line quantity
+        // applies, so the adjust-to-stock recovery action must not be offered.
+        if (code == CartErrorCodes.TooManyLines)
+        {
+            _lineErrors[line.ProductId] = new CartLineError(
+                Code: CartErrorCodes.TooManyLines,
+                DisplayMessage: "El carrito tiene demasiados productos. Elimina algunas líneas e inténtalo de nuevo.",
+                ServerQuantity: null);
+            return;
+        }
+
+        // Structured per-line quantity-cap rejection (issue #46): the server refused
+        // the whole upsert because a line's quantity exceeds the per-line cap. Surface
+        // a clear message; no server quantity applies, so the adjust-to-stock recovery
+        // action must not be offered.
+        if (code == CartErrorCodes.QuantityTooLarge)
+        {
+            _lineErrors[line.ProductId] = new CartLineError(
+                Code: CartErrorCodes.QuantityTooLarge,
+                DisplayMessage: "La cantidad solicitada supera el máximo permitido por producto. Reduce la cantidad e inténtalo de nuevo.",
+                ServerQuantity: null);
+            return;
+        }
+
+        // A server-reported 0 is honored as-is: no adjust action (ServerQuantity
+        // stays null), the generic message applies.
+        // task-issue-32: the server reports min(available, requested) — the adjust-to
+        // value, never a raw live-stock readout. The rejection only fires when
+        // requested > available, so the reported value always equals the stock the
+        // line can be adjusted to: the "pediste X, solo quedan Y" copy stays true
+        // (Y = min = available) and ApplyServerQuantity's retry succeeds.
+        var available = insufficientStock ? serverAvailableQuantity : null;
+        _lineErrors[line.ProductId] = new CartLineError(
+            Code: insufficientStock ? CartErrorCodes.InsufficientStock : "cart-sync-failed",
+            DisplayMessage: insufficientStock
+                ? available is > 0
+                    ? BuildInsufficientStockMessage(available.Value, serverRequestedQuantity)
+                    : "No hay suficiente stock disponible para este producto."
+                : BuildGenericSyncFailedMessage("No se pudo guardar el carrito. Vuelve a intentarlo.", ex, serverDetail),
+            ServerQuantity: available is > 0 ? available : null);
+    }
+
+    // task-issue-33: requestedQuantity (when the server reports it) upgrades the
+    // insufficient-stock copy from a bare remaining count to "you asked for X, only
+    // Y remain" — the buyer learns the request was understood, not lost. Weight
+    // quantities format through the shared step-aware formatter (e.g. "1,5").
+    private static string BuildInsufficientStockMessage(decimal available, decimal? requestedQuantity)
+        => requestedQuantity is > 0
+            ? $"No hay suficiente stock disponible: pediste {Formatting.FormatQuantityValue(requestedQuantity.Value)} y solo quedan {Formatting.FormatQuantityValue(available)} unidades."
+            : $"No hay suficiente stock disponible: solo quedan {Formatting.FormatQuantityValue(available)} unidades.";
+
+    // Issue #50: generic/uncoded sync failures surface the server's ProblemDetails
+    // "detail" (trimmed, whitespace-collapsed, length-capped) so the user sees WHY the
+    // upsert was rejected (e.g. "multiples of 0.5 only") instead of a bare retry hint.
+    // The detail is our own API's trusted content, and the UI renders CartLineError.
+    // DisplayMessage as plain text (@-binding, never MarkupString), so it is safe.
+    // Falls back to the caller's generic message when no usable detail is present.
+    private static string BuildGenericSyncFailedMessage(
+        string fallbackMessage,
+        Exception ex,
+        string? serverDetail = null)
+    {
+        var detail = serverDetail ?? SanitizeServerDetail(
+            ex is ApiException apiException
+            && apiException.TryGetProblemDetails(out var problemDetails)
+                ? problemDetails?.Detail
+                : null);
+
+        return string.IsNullOrEmpty(detail)
+            ? fallbackMessage
+            : $"No se pudo guardar el carrito: {detail}";
+    }
+
+    private static string? SanitizeServerDetail(string? detail)
+    {
+        if (string.IsNullOrWhiteSpace(detail))
+            return null;
+
+        var collapsed = string.Join(' ', detail.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        if (collapsed.Length is 0)
+            return null;
+
+        return collapsed.Length <= MaxServerDetailLength
+            ? collapsed
+            : collapsed[..MaxServerDetailLength].TrimEnd() + "…";
+    }
+
+    private const int MaxServerDetailLength = 300;
+
+    // Issue #45: a 429 from the CartPolicy limiter only counts as a paced-retry signal
+    // when it carries a usable Retry-After (the API writes integer seconds, but the
+    // HTTP-date form is honored too). Any other status — or a 429 without the header —
+    // returns false and stays on the pre-existing generic failure paths.
+    private static bool TryGetCartRateLimitDelay(ApiException ex, DateTimeOffset now, out TimeSpan delay)
+    {
+        delay = TimeSpan.Zero;
+        if (ex.StatusCode != (int)System.Net.HttpStatusCode.TooManyRequests)
+            return false;
+
+        var raw = ex.RetryAfter;
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        if (int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
+        {
+            if (seconds <= 0)
+                return false;
+
+            delay = TimeSpan.FromSeconds(seconds);
+            return true;
+        }
+
+        if (DateTimeOffset.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var retryAt))
+        {
+            delay = retryAt - now;
+            return delay > TimeSpan.Zero;
+        }
+
+        return false;
+    }
+
+    // Arms the CartPolicy backoff window and surfaces the cart-level rate-limit error.
+    // Must only run while holding the mutation gate (both call sites do: the upsert
+    // failure classifier and the empty-cart delete catch).
+    private void ApplyRateLimitBackoff(TimeSpan delay)
+    {
+        _rateLimitedUntil = _timeProvider.GetUtcNow() + delay;
+        var seconds = (int)Math.Ceiling(delay.TotalSeconds);
+        _logger.LogWarning(
+            "Cart sync rate-limited (429); suppressing sync retries for {Seconds}s per Retry-After",
+            seconds);
+        _cartError = new CartLineError(
+            Code: CartRateLimitedCode,
+            DisplayMessage: $"Demasiadas solicitudes. Vuelve a intentarlo en {seconds} segundos.",
+            ServerQuantity: null);
     }
 
     private async Task<PublicCartDto> UpsertAsync()
@@ -382,6 +1022,10 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         // A successful upsert means the cart lives again; drop any stale pending-delete
         // flag so the next empty-cart sync doesn't log a spurious retry for this cart.
         _deletePending = false;
+        // Every line just synced successfully: no line error can survive this outcome.
+        _lineErrors.Clear();
+        // A successful upsert also resolves any cart-level sync error.
+        _cartError = null;
         SchedulePersist();
     }
 
@@ -461,7 +1105,19 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             // the recursive core cannot 409 again with a null identity).
             _currentCartId = null;
             _deletePending = false;
-            await SyncCartWithServerCoreAsync();
+            await SyncCartWithServerCoreInternalAsync();
+        }
+        catch (ApiException ex) when (TryGetCartRateLimitDelay(ex, _timeProvider.GetUtcNow(), out var retryDelay))
+        {
+            // Issue #45 family (task-intercept-429-in-cart-conflict-retry-path): the
+            // RETRY upsert was rejected by the CartPolicy limiter with Retry-After. Route
+            // through the same gate as the ordinary upsert path: arm the backoff window
+            // and surface the paced-retry message. The merged/resolved list is already
+            // the local state (ReplaceItems ran before the retry), so the conflict
+            // resolution stays resumable: the next post-window mutation re-upserts the
+            // exact same payload. A 429 WITHOUT Retry-After falls through to the generic
+            // catch below (log-only, no window), matching the established behavior.
+            ApplyRateLimitBackoff(retryDelay);
         }
         catch (Exception ex)
         {
@@ -480,7 +1136,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
         try
         {
-            var result = await _storefrontService.GetCartAsync(_currentCartId.Value);
+            var result = await _storefrontService.GetCartAsync(_currentCartId.Value, _subdomain);
             return result.Data;
         }
         catch (Exception ex)
@@ -490,20 +1146,29 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
     }
 
-    // Maps server cart lines into local cart items. The server DTO carries no unit type
-    // (a POS-side display concern), so server-originated lines default to Unit; quantity
-    // truncates to int like every other storefront line in this class.
-    private static List<CartItem> MapServerCartItems(PublicCartDto cart) =>
-        cart.Items.Select(i => new CartItem
+    // Maps server cart lines into local cart items. The server DTO carries the line's
+    // unit type (populated from the product by the API), so it is used directly — no
+    // client-side catalog lookup — and weight lines keep their exact quantity label
+    // even when the product is absent from the client's catalog.
+    private List<CartItem> MapServerCartItems(PublicCartDto cart)
+    {
+        var items = new List<CartItem>(cart.Items.Count);
+        foreach (var i in cart.Items)
         {
-            ProductId = i.ProductId,
-            ProductName = i.ProductName,
-            Barcode = i.Barcode,
-            UnitPrice = i.UnitPrice,
-            TaxRate = i.TaxRate,
-            UnitType = CartItem.UnitTypeUnit,
-            Quantity = (int)i.Quantity
-        }).ToList();
+            items.Add(new CartItem
+            {
+                ProductId = i.ProductId,
+                ProductName = i.ProductName,
+                Barcode = i.Barcode,
+                UnitPrice = i.UnitPrice,
+                TaxRate = i.TaxRate,
+                UnitType = i.UnitType,
+                Quantity = i.Quantity
+            });
+        }
+
+        return items;
+    }
 
     // Pure merge used to re-apply an ADD intent on top of the refreshed server cart
     // (design D3, OpenSpec 241 task 2.2). Server lines are authoritative and kept as-is;
@@ -519,7 +1184,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         IReadOnlyList<CartItem> serverItems,
         IReadOnlyList<CartItem> localItems,
         Guid? deltaProductId,
-        int addedQuantityDelta)
+        decimal addedQuantityDelta)
     {
         var merged = new List<CartItem>(serverItems.Count + localItems.Count);
         var indexByProduct = new Dictionary<Guid, CartItem>();
@@ -536,7 +1201,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             {
                 if (indexByProduct.TryGetValue(localItem.ProductId, out var serverLine))
                 {
-                    serverLine.Quantity = serverLine.Quantity + addedQuantityDelta;
+                    // Saturating add: the local delta can be a crafted near-MaxValue
+                    // quantity (bug-issue-48 class).
+                    serverLine.Quantity = SaturatingMath.Add(serverLine.Quantity, addedQuantityDelta);
                 }
                 else
                 {
@@ -572,7 +1239,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
         if (MutableItems.Count == 0)
         {
-            await LocalStorage.RemoveItemAsync(JsRuntime, StorageKey);
+            await Storage.RemoveItemAsync(StorageKey);
             return;
         }
 
@@ -586,11 +1253,12 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 UnitPrice = i.UnitPrice,
                 TaxRate = i.TaxRate,
                 UnitType = i.UnitType,
-                Quantity = i.Quantity
+                Quantity = i.Quantity,
+                Stock = i.Stock
             }).ToList()
         };
 
-        await LocalStorage.SetItemAsync(JsRuntime, StorageKey, JsonSerializer.Serialize(data));
+        await Storage.SetItemAsync(StorageKey, JsonSerializer.Serialize(data));
     }
 
     private class StorefrontCartData
@@ -607,5 +1275,6 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         public decimal? TaxRate { get; set; }
         public string? UnitType { get; set; }
         public decimal Quantity { get; set; }
+        public decimal? Stock { get; set; }
     }
 }

@@ -1,3 +1,4 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Infrastructure.Data;
@@ -24,11 +25,15 @@ public class StorefrontProductRepository : Repository<Product>, IStorefrontProdu
         if (storeId.HasValue)
         {
             query = query.Where(p => p.StoreProducts.Any(sp => sp.StoreId == storeId.Value && sp.IsActive));
-            // Only surface products that have a positive price configured for this
-            // store so the returned total count matches what the client will display.
-            query = query.Where(p => _context.StoreProductPrices.Any(spp =>
-                spp.StoreId == storeId.Value && spp.ProductId == p.Id && spp.Price > 0));
         }
+
+        // Only surface products that have a positive price configured — scoped to
+        // the requesting store when one is given, otherwise priceable at any
+        // store (marketplace). This MUST run before Skip/Take and before the
+        // count so pages are full and TotalCount matches what clients display
+        // (bug-pagination-underfills-pages-with-price-filter).
+        query = query.Where(p => _context.StoreProductPrices.Any(spp =>
+            spp.ProductId == p.Id && spp.Price > 0 && (!storeId.HasValue || spp.StoreId == storeId.Value)));
 
         if (categoryId.HasValue)
             query = query.Where(p => p.CategoryId == categoryId.Value);
@@ -46,7 +51,7 @@ public class StorefrontProductRepository : Repository<Product>, IStorefrontProdu
         var items = await query
             .OrderBy(p => p.Name)
             .ThenBy(p => p.Id)
-            .Skip((page - 1) * pageSize)
+            .Skip(Pagination.ToSkip(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 
@@ -72,6 +77,23 @@ public class StorefrontProductRepository : Repository<Product>, IStorefrontProdu
             .AsNoTracking()
             .Include(p => p.Category)
             .Where(p => p.IsActive && p.StoreProducts.Any(sp => sp.StoreId == storeId && sp.IsActive))
+            .ToListAsync(cancellationToken);
+    }
+
+    /// <summary>
+    /// Returns the store's categories that have at least one active product linked
+    /// to the store. Only server-translatable predicates are used so the filter
+    /// runs fully in SQL.
+    /// </summary>
+    public async Task<List<Category>> GetCategoriesWithActiveProductsAsync(Guid storeId, CancellationToken cancellationToken = default)
+    {
+        return await _context.Categories
+            .AsNoTracking()
+            .Where(c => c.Products.Any(p =>
+                p.IsActive &&
+                p.StoreProducts.Any(sp => sp.StoreId == storeId && sp.IsActive)))
+            .OrderBy(c => c.Name)
+            .ThenBy(c => c.Id)
             .ToListAsync(cancellationToken);
     }
 }

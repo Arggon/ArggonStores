@@ -1,3 +1,4 @@
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Logging;
 namespace ArggonStores.Web.Tests.Services;
@@ -33,6 +34,16 @@ public class PendingOrdersHubAdapterTest
             Times.Exactly(expected));
     }
 
+    private int HubInvocationCount(string methodName) =>
+        _hub.Invocations.Count(i => i.Method.Name == methodName);
+
+    private int ApiGetCount() => _api.Invocations.Count;
+
+    private Task WaitUntilHubAsync(string methodName, int count, string description) =>
+        WaitUntil.WaitUntilAsync(
+            () => HubInvocationCount(methodName) == count,
+            description: description);
+
     [Fact]
     public async Task Start_Authenticated_ConnectsHubAndRefetches()
     {
@@ -42,7 +53,8 @@ public class PendingOrdersHubAdapterTest
 
         adapter.Start();
 
-        await Task.Delay(50);
+        await WaitUntil.WaitUntilAsync(() => HubInvocationCount("StartAsync") == 1 && ApiGetCount() == 1,
+            description: "StartAsync == 1 and GET == 1");
         _hub.Verify(h => h.StartAsync(HubUrl, It.IsAny<CancellationToken>()), Times.Once);
         VerifyRequestCount(1);
     }
@@ -59,7 +71,8 @@ public class PendingOrdersHubAdapterTest
 
         _hub.Raise(h => h.OrderChanged += null, order.Id, "PendingPayment");
 
-        await Task.Delay(50);
+        await WaitUntil.WaitUntilAsync(() => changed == 1 && ApiGetCount() == 1,
+            description: "changed == 1 and GET == 1");
         Assert.Equal(1, changed);
         VerifyRequestCount(1);
         var item = Assert.Single(adapter.GetPending());
@@ -75,7 +88,8 @@ public class PendingOrdersHubAdapterTest
 
         _hub.Raise(h => h.Reconnected += null);
 
-        await Task.Delay(50);
+        await WaitUntil.WaitUntilAsync(() => ApiGetCount() == 1,
+            description: "GET == 1 after Reconnected");
         VerifyRequestCount(1);
     }
 
@@ -87,7 +101,6 @@ public class PendingOrdersHubAdapterTest
         await using var adapter = CreateAdapter();
 
         adapter.Start();
-        await Task.Delay(50);
         _hub.Verify(h => h.StartAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
 
         var ok = await adapter.RefreshAsync();
@@ -103,16 +116,18 @@ public class PendingOrdersHubAdapterTest
         SetupSuccess();
         await using var adapter = CreateAdapter();
         adapter.Start();
-        await Task.Delay(50);
+        await WaitUntil.WaitUntilAsync(() => HubInvocationCount("StartAsync") == 1 && ApiGetCount() == 1,
+            description: "StartAsync == 1 and GET == 1 after Start");
 
         _auth.SetupGet(a => a.IsAuthenticated).Returns(false);
         _auth.Raise(a => a.OnChange += null);
-        await Task.Delay(50);
+        await WaitUntilHubAsync("StopAsync", 1, "StopAsync == 1 after logout");
 
-        _hub.Verify(h => h.StopAsync(It.IsAny<CancellationToken>()), Times.AtLeastOnce);
+        _hub.Verify(h => h.StopAsync(It.IsAny<CancellationToken>()), Times.Once);
 
         _hub.Raise(h => h.OrderChanged += null, Guid.NewGuid(), "PendingPayment");
-        await Task.Delay(50);
+        await WaitUntil.WaitUntilAsync(() => ApiGetCount() == 1,
+            description: "GET remains == 1 after post-logout event (refresh skipped)");
 
         // Only the initial connect refresh; the post-logout event must not trigger a GET.
         VerifyRequestCount(1);
@@ -125,12 +140,14 @@ public class PendingOrdersHubAdapterTest
         SetupSuccess();
         await using var adapter = CreateAdapter();
         adapter.Start();
-        await Task.Delay(20);
         _hub.Verify(h => h.StartAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
 
         _auth.SetupGet(a => a.IsAuthenticated).Returns(true);
         _auth.Raise(a => a.OnChange += null);
-        await Task.Delay(50);
+        // OnAuthChanged may refresh twice (EnsureConnectedAsync + its own refresh),
+        // so settle on >= 1 and keep Times.AtLeastOnce.
+        await WaitUntil.WaitUntilAsync(() => HubInvocationCount("StartAsync") == 1 && ApiGetCount() >= 1,
+            description: "StartAsync == 1 and GET >= 1 after login");
 
         _hub.Verify(h => h.StartAsync(HubUrl, It.IsAny<CancellationToken>()), Times.Once);
         _api.Verify(
@@ -166,15 +183,14 @@ public class PendingOrdersHubAdapterTest
 
         adapter.Start();
         adapter.Start();
-        await Task.Delay(50);
+        await WaitUntilHubAsync("StartAsync", 1, "StartAsync == 1 after two Start calls");
         _hub.Verify(h => h.StartAsync(HubUrl, It.IsAny<CancellationToken>()), Times.Once);
 
         adapter.Stop();
-        await Task.Delay(30);
         _hub.Verify(h => h.StopAsync(It.IsAny<CancellationToken>()), Times.Never);
 
         adapter.Stop();
-        await Task.Delay(30);
+        await WaitUntilHubAsync("StopAsync", 1, "StopAsync == 1 after last Stop");
         _hub.Verify(h => h.StopAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 

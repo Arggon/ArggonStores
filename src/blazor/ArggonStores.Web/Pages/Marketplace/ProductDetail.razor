@@ -1,0 +1,274 @@
+@attribute [MarketplaceRoute]
+@page "/product/{Id:guid}"
+@layout Layouts.PublicLayout
+@implements IDisposable
+@using ArggonStores.Web.Components.UI
+@using ArggonStores.Web.Services.Abstractions
+@using Microsoft.Extensions.Logging
+
+@* Product detail page (task-issue-20, opción B de #297): public detail view for a
+   single storefront product. The store context travels as the `?store=` query param
+   (set by the ProductCard links on the storefront grid) because every storefront API
+   call — including GET by id — is scoped by subdomain (issue #27). Cart adds go
+   through the SAME IStorefrontCartState singleton the storefront grid uses, so the
+   detail page and the catalog share one cart per store. *@
+
+<PageTitle>@(product?.Name ?? "Producto") - ArggonStores</PageTitle>
+
+<div class="min-h-screen bg-surface text-on-surface animate-fade-in">
+    <div class="mx-auto max-w-5xl px-6 py-10 md:py-14">
+        @if (isLoading)
+        {
+            <div class="grid grid-cols-1 gap-10 md:grid-cols-2">
+                <Skeleton Width="100%" Height="320px" />
+                <div class="flex flex-col gap-4">
+                    <Skeleton Width="60%" Height="36px" />
+                    <Skeleton Width="30%" Height="28px" />
+                    <Skeleton Width="100%" Height="60px" />
+                    <Skeleton Width="40%" Height="48px" />
+                </div>
+            </div>
+        }
+        else if (notFound)
+        {
+            <EmptyState Icon="inventory_2" Title="Producto no encontrado" Description="El producto que buscas no existe o ya no está disponible." />
+        }
+        else if (!string.IsNullOrEmpty(loadError))
+        {
+            <EmptyState Icon="error" Title="Error de carga" Description="@loadError" />
+        }
+        else if (product is not null)
+        {
+            <a href="/storefront/@Store" class="inline-flex items-center gap-2 text-sm font-medium text-on-surface-variant hover:text-on-surface transition-colors mb-8 group">
+                <span class="material-symbols-outlined text-lg group-hover:-translate-x-0.5 transition-transform">arrow_back</span>
+                Volver a la tienda
+            </a>
+
+            <div class="grid grid-cols-1 gap-10 md:grid-cols-2">
+                <div class="flex h-72 md:h-96 items-center justify-center rounded-3xl bg-surface-container-lowest shadow-md">
+                    @* Placeholder visual (task-issue-20): the public DTO carries no image
+                       field, so the detail reuses the same ProductEmoji identity the
+                       catalog cards render. *@
+                    <span class="text-[7rem] leading-none">@ProductEmoji.GetEmoji(product.Name, product.CategoryName)</span>
+                </div>
+
+                <div class="flex flex-col gap-5">
+                    @if (!string.IsNullOrEmpty(product.CategoryName))
+                    {
+                        <span class="w-fit rounded-full bg-primary/6 px-4 py-1 text-xs font-semibold uppercase tracking-wider text-primary">@product.CategoryName</span>
+                    }
+                    <h1 class="font-headline text-3xl md:text-4xl font-extrabold tracking-tight text-on-surface" data-testid="product-detail-name">@product.Name</h1>
+                    <p class="font-headline text-2xl font-bold text-primary" data-testid="product-detail-price">
+                        @FormatMoney(product.Price, CurrencySymbol)/@GetUnitLabel(product.UnitType)
+                    </p>
+
+                    @if (!string.IsNullOrWhiteSpace(product.Description))
+                    {
+                        <p class="text-base text-on-surface-variant" data-testid="product-detail-description">@product.Description</p>
+                    }
+
+                    @* Stock semantics mirror the catalog: InStock drives availability;
+                       for weight products the remaining weight is shown because the
+                       stepper maxes at the addable amount (stock minus in-cart). *@
+                    @if (product.InStock)
+                    {
+                        <p class="flex items-center gap-2 text-sm font-medium text-primary" data-testid="product-detail-stock">
+                            <span class="material-symbols-outlined text-base">check_circle</span>
+                            @(product.UnitType == Shared.Cart.CartItem.UnitTypeWeight
+                                ? $"Disponible: {FormatQuantity(Math.Max(0, product.AvailableStock - InCartQuantity), product.UnitType)}"
+                                : "Disponible")
+                        </p>
+
+                        <div class="flex flex-col gap-3 sm:flex-row sm:items-center">
+                            <QuantityStepper Value="@quantity"
+                                             ValueChanged="HandleQuantityChanged"
+                                             Step="@Step"
+                                             ButtonStep="@ButtonStep"
+                                             Min="@Step"
+                                             Max="@StepperMax"
+                                             Unit="@GetUnitLabel(product.UnitType)"
+                                             UnitType="@product.UnitType"
+                                             InputId="product-detail-quantity" />
+                            <Button Variant="primary"
+                                    class="w-full sm:w-auto"
+                                    data-testid="product-detail-add"
+                                    OnClick="AddToCart"
+                                    Disabled="@(!CanAdd)">
+                                <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
+                                Agregar al carrito
+                            </Button>
+                        </div>
+
+                        @* task-add-already-in-cart-hint-on-product-detail-page: when the
+                           product is in stock but every available unit is already in the
+                           cart, MaxQuantity pins at 0 and Agregar disables silently. The
+                           hint explains why; the Agotado branch above (InStock == false)
+                           keeps covering the plain out-of-stock case, so this only fires
+                           when InCartQuantity > 0. *@
+                        @if (IsFullyInCart)
+                        {
+                            <p class="flex items-center gap-2 text-sm font-medium text-on-surface-variant" data-testid="product-detail-in-cart-hint">
+                                <span class="material-symbols-outlined text-base">shopping_cart</span>
+                                Ya está en tu carrito
+                            </p>
+                        }
+                    }
+                    else
+                    {
+                        <span class="flex w-fit items-center gap-2 rounded-xl bg-surface-container-high px-4 py-2 text-sm font-semibold text-on-surface-variant" data-testid="product-detail-out-of-stock">
+                            <span class="material-symbols-outlined" style="font-size: 1rem;">block</span>
+                            Agotado
+                        </span>
+                    }
+                </div>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter]
+    public Guid Id { get; set; }
+
+    [SupplyParameterFromQuery(Name = "store")]
+    public string? StoreQuery { get; set; }
+
+    [Inject]
+    private IStorefrontService StorefrontService { get; set; } = default!;
+
+    [Inject]
+    private IStorefrontCartState CartState { get; set; } = default!;
+
+    [Inject]
+    private IToastService ToastService { get; set; } = default!;
+
+    [Inject]
+    private ILogger<ProductDetail> Logger { get; set; } = default!;
+
+    private string Store => StoreQuery ?? string.Empty;
+
+    // No store fetch on this page: the detail is a leaf view and PublicStoreDto is not
+    // needed, so the currency symbol falls back to "$" via FormatMoney's overload.
+    private string? CurrencySymbol => null;
+
+    private StorefrontProductDto? product;
+    private bool isLoading = true;
+    private bool notFound;
+    private string? loadError;
+
+    // Quantity currently selected in the stepper. Seeded per unit type once the
+    // product loads: 1 unit, or the minimum sellable weight increment (0.5 kg
+    // matches the stepper's ButtonStep on the storefront flows).
+    private decimal quantity = 1m;
+
+    // Typed entry snaps to the canonical grid: 0.01 kg for weight (up to 2 decimals),
+    // whole units otherwise; the 0.5/1 button increments stay a convenience preset.
+    private decimal Step => IsWeight ? CartItem.MinWeightQuantity : CartItem.UnitQuantityStep;
+    private decimal ButtonStep => IsWeight ? 0.5m : 1m;
+
+    private bool IsWeight => product?.UnitType == Shared.Cart.CartItem.UnitTypeWeight;
+
+    // Addable ceiling = available stock minus what is already in the cart for this
+    // product (same rule as the storefront weight modal, Storefront.razor.cs
+    // GetWeightMax — via the shared CartQuantityMath sum).
+    private decimal MaxQuantity => product is null
+        ? 0m
+        : Math.Max(0, product.AvailableStock - InCartQuantity);
+
+    // In-cart amount with the storefront semantics (CartQuantityMath: unit-type
+    // filter, negative-line clamp and overflow saturation from bug-issue-48) — the
+    // hint and the ceiling must not be skewed by crafted localStorage cart lines.
+    private decimal InCartQuantity => product is null
+        ? 0m
+        : CartQuantityMath.SumQuantityFor(CartState.Items, Id, product.UnitType);
+
+    // Math.Clamp inside the stepper throws when min > max (same guard as
+    // StorefrontWeightModal.StepperMax): a fully-in-cart product pins MaxQuantity
+    // at 0, so the stepper keeps the valid range [Step, Step] while CanAdd stays
+    // gated on the real ceiling.
+    private decimal StepperMax => Math.Max(MaxQuantity, Step);
+
+    // Fully-in-cart condition (task-add-already-in-cart-hint-on-product-detail-page):
+    // the product is in stock, the cart holds some of it, and nothing is left to add
+    // — Agregar disables with no visible reason, which the hint explains.
+    private bool IsFullyInCart => product is not null
+        && product.InStock
+        && InCartQuantity > 0
+        && MaxQuantity <= 0;
+
+    private bool CanAdd => product is not null && quantity > 0 && quantity <= MaxQuantity;
+
+    // Same disposal-linked token as Storefront.razor / StoreDetail.razor: the product
+    // fetch is a network await; cancelling on disposal keeps a slow response from
+    // touching page state after Dispose.
+    private readonly CancellationTokenSource disposeCts = new();
+
+    public void Dispose()
+    {
+        disposeCts.Cancel();
+        disposeCts.Dispose();
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        isLoading = true;
+        notFound = false;
+        loadError = null;
+
+        // Same-cart guarantee (task-issue-20): the cart state is scoped per store via
+        // SetSubdomain + InitializeAsync exactly like Storefront.razor, so adding from
+        // the detail page mutates the same per-store cart.
+        try
+        {
+            CartState.SetSubdomain(Store);
+            await CartState.InitializeAsync();
+        }
+        catch (Exception ex)
+        {
+            // Cart init failure must not block rendering the product detail.
+            Logger.LogWarning(ex, "Cart initialization failed on product detail for {Subdomain}", Store);
+        }
+
+        try
+        {
+            var result = await StorefrontService.GetStorefrontProductAsync(Id, Store, disposeCts.Token);
+            product = result.Data;
+            // Uniform storefront contract: a 404 here means unknown product OR unknown
+            // store (same as the catalog grid's not-found path) — render the EmptyState.
+            notFound = result.IsError && result.StatusCode == (int)System.Net.HttpStatusCode.NotFound;
+            loadError = !notFound && result.IsError
+                ? "No se pudo cargar el producto. Intenta de nuevo más tarde."
+                : null;
+            isLoading = false;
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancellation during disposal is expected: leave page state untouched.
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "Failed to load product detail {ProductId} for {Subdomain}", Id, Store);
+            loadError = "No se pudo cargar el producto. Intenta de nuevo más tarde.";
+            isLoading = false;
+            return;
+        }
+
+        if (product is not null)
+        {
+            quantity = IsWeight ? 0.5m : 1m;
+        }
+    }
+
+    private void HandleQuantityChanged(decimal value) => quantity = value;
+
+    private async Task AddToCart()
+    {
+        if (product is null || !CanAdd)
+        {
+            return;
+        }
+
+        await CartState.AddItem(product, quantity);
+        ToastService.Show("Producto agregado al carrito", ToastType.Success);
+    }
+}

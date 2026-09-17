@@ -12,6 +12,10 @@ public class CustomerAccountService : ICustomerAccountService
 {
     public const int MaxFailedAccessCount = 5;
     public static readonly TimeSpan LockoutDuration = TimeSpan.FromMinutes(15);
+
+    // Token lifetime of the (retired) self-service password-reset flow, kept as part of
+    // the token infra for the future comeback once an email/notification layer exists
+    // (task-password-reset-tokens-are-never-delivered-no-email-layer).
     public static readonly TimeSpan PasswordResetTokenLifetime = TimeSpan.FromMinutes(15);
 
     private const string GenericInvalidCredentialsError = "Invalid email or password.";
@@ -166,63 +170,10 @@ public class CustomerAccountService : ICustomerAccountService
         return ToDto(customer);
     }
 
-    public async Task<string?> RequestPasswordResetAsync(string email, CancellationToken cancellationToken = default)
-    {
-        var normalized = NormalizeEmail(email);
-        var customer = await _customerRepository.GetByEmailAsync(normalized, cancellationToken);
-
-        if (customer is null)
-        {
-            // Symmetric dummy work (security H2): perform the same token generation and
-            // SHA-256 hashing the known-email path does, then discard everything, so
-            // response timing does not reveal whether the email is registered.
-            var dummyToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
-            _ = HashToken(dummyToken);
-            return null;
-        }
-
-        // Opaque single-use token: only its SHA-256 hash is persisted.
-        var rawToken = Convert.ToHexString(System.Security.Cryptography.RandomNumberGenerator.GetBytes(32));
-        var tokenHash = HashToken(rawToken);
-
-        customer.SetPasswordResetToken(tokenHash, DateTime.UtcNow.Add(PasswordResetTokenLifetime), DateTime.UtcNow);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return rawToken;
-    }
-
-    public async Task<ErrorOr<Success>> ConfirmPasswordResetAsync(CustomerPasswordResetConfirmRequest request, CancellationToken cancellationToken = default)
-    {
-        var email = NormalizeEmail(request.Email);
-        var now = DateTime.UtcNow;
-
-        if (string.IsNullOrWhiteSpace(request.Token))
-            return Error.Validation("Customer.Token", "A reset token is required.");
-
-        if (string.IsNullOrWhiteSpace(request.NewPassword) || !IsPasswordStrongEnough(request.NewPassword))
-            return Error.Validation("Customer.Password", "Password must be at least 8 characters long and contain at least one letter and one digit.");
-
-        var customer = await _customerRepository.GetByEmailAsync(email, cancellationToken);
-        if (customer is null)
-            return Error.Failure("Customer.InvalidResetToken", "This password reset link is invalid or has expired.");
-
-        // Constant-time hash comparison, single use (cleared together with the new password).
-        if (!customer.IsPasswordResetTokenValid(HashToken(request.Token), now))
-            return Error.Failure("Customer.InvalidResetToken", "This password reset link is invalid or has expired.");
-
-        customer.SetPassword(_passwordHasher.Hash(request.NewPassword));
-
-        // Any session established with the old password is invalidated.
-        await _refreshTokenService.RevokeAllForCustomerAsync(customer.Id, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
-
-        return Result.Success;
-    }
-
     /// <summary>
-    /// Authenticated password change: unlike the reset flow the current password is
-    /// verified first, and only the OTHER refresh families are revoked — the session
-    /// that performed the change (identified by its raw refresh cookie token) survives.
+    /// Authenticated password change: the current password is verified first, and only
+    /// the OTHER refresh families are revoked — the session that performed the change
+    /// (identified by its raw refresh cookie token) survives.
     /// </summary>
     public async Task<ErrorOr<Success>> ChangePasswordAsync(Guid customerId, CustomerChangePasswordRequest request, string? currentRefreshToken, CancellationToken cancellationToken = default)
     {
@@ -449,7 +400,7 @@ public class CustomerAccountService : ICustomerAccountService
 
         // Resolve the store identity for the page's distinct stores (bounded by pageSize,
         // so per-id lookups stay small and avoid a Store navigation on EcommerceOrder).
-        var storeIds = items.Where(o => o.StoreId.HasValue).Select(o => o.StoreId!.Value).Distinct().ToList();
+        var storeIds = items.Select(o => o.StoreId).Distinct().ToList();
         var storesById = new Dictionary<Guid, Store>();
         foreach (var storeId in storeIds)
         {
@@ -486,7 +437,7 @@ public class CustomerAccountService : ICustomerAccountService
 
     private static CustomerOrderDto ToDto(EcommerceOrder order, IReadOnlyDictionary<Guid, Store> storesById)
     {
-        var store = order.StoreId.HasValue && storesById.TryGetValue(order.StoreId.Value, out var resolved)
+        var store = storesById.TryGetValue(order.StoreId, out var resolved)
             ? resolved
             : null;
 
@@ -536,11 +487,5 @@ public class CustomerAccountService : ICustomerAccountService
         return password.Length >= 8
             && password.Any(char.IsLetter)
             && password.Any(char.IsDigit);
-    }
-
-    private static string HashToken(string rawToken)
-    {
-        return Convert.ToHexString(
-            System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(rawToken)));
     }
 }

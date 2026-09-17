@@ -36,6 +36,22 @@ public class ProductService : IProductService
         RetryCount = 2,
     };
 
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions ProductOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(2),
+        RetryCount = 2,
+    };
+
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions TopSellingOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(5),
+        RetryCount = 2,
+    };
+
     public async Task<QueryResult<PaginatedResponse<ProductDto>>> GetProductsAsync(
         int page = 1, int pageSize = 20, string? search = null, string? categoryId = null,
         CancellationToken ct = default)
@@ -57,7 +73,7 @@ public class ProductService : IProductService
         var key = QueryKeys.ProductByBarcode(barcode, CurrentStoreId, version);
         return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<ProductDto>($"/api/products/barcode/{Uri.EscapeDataString(barcode)}", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromSeconds(30), RetryCount = 3 },
+            QueryOptions.Default,
             ct);
     }
 
@@ -67,7 +83,7 @@ public class ProductService : IProductService
         var key = QueryKeys.Product(id, CurrentStoreId, version);
         return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<ProductDto>($"/api/products/{id}", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 },
+            ProductOptions,
             ct);
     }
 
@@ -77,7 +93,7 @@ public class ProductService : IProductService
         var key = QueryKeys.TopSelling(CurrentStoreId, version);
         return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<List<ProductDto>>("/api/products/top-selling", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 },
+            TopSellingOptions,
             ct);
     }
 

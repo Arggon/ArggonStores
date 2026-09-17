@@ -1,7 +1,7 @@
 @if (Show)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
-        <div class="w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] animate-modal-in">
+        <div class="w-full max-w-2xl p-6 max-h-[90vh] overflow-y-auto glass-modal rounded-3xl shadow-modal animate-modal-in">
 
             <div class="flex items-center justify-between mb-4">
                 <h2 class="text-xl font-headline font-bold text-on-surface">Pago con Tarjeta</h2>
@@ -14,7 +14,7 @@
 
             <div class="text-center mb-4">
                 <p class="text-sm text-on-surface-variant">Total a pagar</p>
-                <p class="text-3xl font-headline font-black text-primary">@FormatMoney(Amount)</p>
+                <p class="text-3xl font-headline font-extrabold text-primary">@FormatMoney(Amount)</p>
             </div>
 
             <MercadoPagoPaymentBrick

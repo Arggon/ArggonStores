@@ -144,7 +144,7 @@ public class CheckoutFacade : ICheckoutFacade
         => items.Select(i => new SaleItemRequest
         {
             ProductId = i.ProductId,
-            Quantity = i.UnitType == CartItem.UnitTypeWeight ? (i.Weight ?? 1) : i.Quantity
+            Quantity = CartQuantityMath.SaleQuantity(i)
         }).ToList();
 
     private static SaleResponse MapSaleResponse(CreateSaleResponse response) => new()
@@ -209,7 +209,7 @@ public class CheckoutFacade : ICheckoutFacade
         ProductName = i.ProductName,
         Barcode = i.Barcode ?? string.Empty,
         UnitPrice = i.UnitPrice,
-        Quantity = i.UnitType == CartItem.UnitTypeWeight ? (i.Weight ?? 1) : i.Quantity,
+        Quantity = CartQuantityMath.SaleQuantity(i),
         Weight = i.Weight,
         TaxRate = i.TaxRate,
         LineTotal = i.LineTotal

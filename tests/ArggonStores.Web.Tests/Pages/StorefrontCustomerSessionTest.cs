@@ -1,9 +1,11 @@
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Web.Pages;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -25,7 +27,7 @@ public class StorefrontCustomerSessionTest : BunitContext
 
     public StorefrontCustomerSessionTest()
     {
-        JSInterop.Mode = JSRuntimeMode.Loose;
+        _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
 
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -34,7 +36,7 @@ public class StorefrontCustomerSessionTest : BunitContext
                 false, false, null, false));
 
         _storefrontService
-            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
                 new PaginatedResponse<StorefrontProductDto>
                 {
@@ -59,14 +61,11 @@ public class StorefrontCustomerSessionTest : BunitContext
             .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<CustomerAddressDto>().AsReadOnly());
 
-        Services.AddSingleton(_marketplaceService.Object);
-        Services.AddSingleton(_storefrontService.Object);
-        Services.AddSingleton(_cartState.Object);
-        Services.AddSingleton(_customerSession.Object);
-        Services.AddSingleton(_addressService.Object);
-        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { ["Accounts:BaseUrl"] = AccountsBaseUrl })
-            .Build());
+        this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object,
+            _cartState.Object, _customerSession.Object, _addressService.Object,
+            configuration: new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Accounts:BaseUrl"] = AccountsBaseUrl })
+                .Build());
     }
 
     private void SetupAuthenticated(string accountsBaseUrl = AccountsBaseUrl)
@@ -99,7 +98,7 @@ public class StorefrontCustomerSessionTest : BunitContext
 
     private void OpenCheckout(IRenderedComponent<Storefront> cut)
     {
-        cut.FindAll("button").First(b => b.TextContent.Contains("Finalizar Compra")).Click();
+        ClickCheckoutButton(cut);
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("button[data-testid='checkout-confirm']")));
     }
 

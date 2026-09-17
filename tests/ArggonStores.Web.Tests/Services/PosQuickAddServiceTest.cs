@@ -1,4 +1,6 @@
 using Microsoft.Extensions.Logging.Abstractions;
+using ArggonStores.Web.Tests.Common;
+using static ArggonStores.Web.Tests.Common.CatalogTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
@@ -18,21 +20,10 @@ public class PosQuickAddServiceTest
             NullLogger<PosQuickAddService>.Instance);
     }
 
+    // Legacy local pinned IVA 21% and stock 100 — every call site passes them
+    // explicitly against the shared fixture (task-issue-36).
     private static ProductDto MakeProduct(string unitType = "Unit")
-    {
-        return new ProductDto
-        {
-            Id = Guid.NewGuid(),
-            Name = "Test Product",
-            Barcode = "123456",
-            UnitType = unitType,
-            Price = 10m,
-            TaxRate = 0.21m,
-            Stock = 100m,
-            MinStock = 5,
-        };
-    }
-
+        => CatalogTestFixtures.MakeProduct(unitType: unitType, taxRate: 0.21m, stock: 100m);
     private void SetupTopSelling(params ProductDto[] products)
     {
         _productService

@@ -5,6 +5,7 @@
 @using Microsoft.Extensions.Logging
 @inject ILogger<StoreDetail> Logger
 @using ArggonStores.Web.Components.UI
+@implements IDisposable
 
 <PageTitle>Detalle de Tienda - ArggonStores</PageTitle>
 
@@ -38,8 +39,7 @@
     else if (store != null)
     {
         <section class="relative overflow-hidden bg-chrome-dark">
-            <div class="absolute top-0 left-0 w-full h-full pointer-events-none"
-                 style="background: radial-gradient(ellipse 60% 50% at 50% 40%, rgba(26, 111, 255, 0.06) 0%, transparent 55%);">
+            <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient-soft">
             </div>
 
             <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-16 pb-12 md:pt-24 md:pb-20">
@@ -147,7 +147,7 @@
                 </a>
             </div>
         </section>
-        <EmptyState Icon="store_off" Title="Tienda no encontrada" Description="La tienda que buscas no existe o no está disponible." />
+        <StoreNotFoundEmptyState />
     }
 </div>
 
@@ -159,21 +159,36 @@
     private bool isLoading = true;
     private string? loadError;
 
+    // Same disposal-linked token as Storefront.razor (issue #55 / PR #347): the
+    // store fetch is a network await; if the user navigates away while the API is
+    // slow, cancelling on disposal keeps the continuation from touching page state
+    // after Dispose.
+    private readonly CancellationTokenSource disposeCts = new();
+
+    public void Dispose()
+    {
+        disposeCts.Cancel();
+        disposeCts.Dispose();
+    }
+
     protected override async Task OnParametersSetAsync()
     {
+        isLoading = true;
+        loadError = null;
         try
         {
-            isLoading = true;
-            loadError = null;
-            store = (await StoreService.GetPublicStoreAsync(Subdomain)).Data;
+            store = (await StoreService.GetPublicStoreAsync(Subdomain, disposeCts.Token)).Data;
+            isLoading = false;
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancellation during disposal is expected: leave page state untouched
+            // (same as Storefront.razor) and do not log it as an error.
         }
         catch (Exception ex)
         {
             Logger.LogError(ex, "Failed to load store detail for {Subdomain}", Subdomain);
             loadError = "No se pudo cargar la información de la tienda. Intenta de nuevo más tarde.";
-        }
-        finally
-        {
             isLoading = false;
         }
     }

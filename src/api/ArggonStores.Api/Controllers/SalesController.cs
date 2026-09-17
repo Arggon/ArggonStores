@@ -12,6 +12,8 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.RateLimiting;
 
+using ArggonStores.Api.RateLimiting;
+
 namespace ArggonStores.Api.Controllers;
 
 [ApiController]
@@ -75,6 +77,13 @@ public class SalesController : ControllerBase
         {
             _logger.LogWarning(ex, "Error creating sale for store {StoreId}", storeId);
             return BadRequest(ex.Message);
+        }
+        catch (ReceiptNumberConflictException ex)
+        {
+            // Receipt numbering lost the (StoreId, ReceiptNumber) unique index
+            // for every retry attempt — a retryable conflict, not a server fault.
+            _logger.LogWarning(ex, "Receipt number conflict creating sale for store {StoreId}", storeId);
+            return Conflict(ex.Message);
         }
     }
 
@@ -301,6 +310,11 @@ public class SalesController : ControllerBase
             _logger.LogWarning(ex, "Insufficient stock creating sale from card payment for store {StoreId}", storeId);
             return BadRequest(ex.Message);
         }
+        catch (ReceiptNumberConflictException ex)
+        {
+            _logger.LogWarning(ex, "Receipt number conflict creating sale from card payment for store {StoreId}", storeId);
+            return Conflict(ex.Message);
+        }
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error creating sale from card payment for store {StoreId}", storeId);
@@ -333,7 +347,7 @@ public class SalesController : ControllerBase
 
     [HttpPost("payment-preference")]
     [Authorize]
-    [EnableRateLimiting("PaymentPreferencePolicy")]
+    [EnableRateLimiting(RateLimitPolicies.PaymentPreference)]
     public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference([FromBody] PaymentPreferenceRequest request)
     {
         // Global PosSettings.MercadoPago block is honored only behind the rollback fallback

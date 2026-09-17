@@ -58,14 +58,18 @@ public class StorefrontProductServiceUnitTests
     // ── GetProductsAsync: availability & scoping ─────────────────────
 
     [Fact]
-    public async Task GetProducts_StoreScoped_ReturnsOnlyInStockProductsWithPositivePrice()
+    public async Task GetProducts_StoreScoped_DoesNotFilterAfterPaging_RepositoryOwnsPriceFilter()
     {
         var service = CreateService(out var storefrontRepository, out var priceResolver, out var inventoryRepository);
 
         var inStock = BuildProduct(ProductId, "Milk", "123456");
-        var noPrice = BuildProduct(OtherProductId, "Bread", "654321");
+        var priced = BuildProduct(OtherProductId, "Bread", "654321");
 
-        SetupServerSide(storefrontRepository, [inStock, noPrice], 2);
+        // The repository owns the priceable filter (bug-pagination-underfills-
+        // pages-with-price-filter): it returns only priceable, in-stock items and
+        // a TotalCount that matches. The service must pass the page through
+        // unfiltered so pages stay full and counts stay consistent.
+        SetupServerSide(storefrontRepository, [inStock, priced], 2);
 
         inventoryRepository
             .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
@@ -79,17 +83,42 @@ public class StorefrontProductServiceUnitTests
             .ReturnsAsync(new Dictionary<Guid, decimal>
             {
                 [ProductId] = 10m,
-                [OtherProductId] = 0m
+                [OtherProductId] = 4m
             });
 
         var result = await service.GetProductsAsync(null, 1, 10, null, StoreId);
 
-        var item = Assert.Single(result.Items);
-        Assert.Equal(ProductId, item.Id);
-        Assert.Equal(10m, item.Price);
-        Assert.Equal(5m, item.AvailableStock);
-        Assert.True(item.InStock);
+        Assert.Equal(2, result.Items.Count);
         Assert.Equal(2, result.TotalCount);
+        Assert.Equal(ProductId, result.Items[0].Id);
+        Assert.Equal(10m, result.Items[0].Price);
+        Assert.Equal(5m, result.Items[0].AvailableStock);
+        Assert.True(result.Items[0].InStock);
+    }
+
+    [Fact]
+    public async Task GetProducts_TotalCountMatchesItemPages_WhenRepositoryFiltersPriceables()
+    {
+        // Page fullness invariant: a page of pageSize must carry pageSize items
+        // whenever the repo reports more, and TotalCount counts priceable
+        // products only — the service must never drop items post-paging.
+        var service = CreateService(out var storefrontRepository, out var priceResolver, out var inventoryRepository);
+
+        var alpha = BuildProduct(Guid.NewGuid(), "Alpha", "100");
+        var bravo = BuildProduct(Guid.NewGuid(), "Bravo", "200");
+        SetupServerSide(storefrontRepository, [alpha, bravo], 5);
+
+        inventoryRepository
+            .Setup(r => r.GetStockForProductIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([BuildInventory(alpha.Id, StoreId, 5m), BuildInventory(bravo.Id, StoreId, 5m)]);
+        priceResolver
+            .Setup(r => r.GetPricesAsync(It.IsAny<IEnumerable<Guid>>(), StoreId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, decimal> { [alpha.Id] = 5m, [bravo.Id] = 5m });
+
+        var result = await service.GetProductsAsync(null, 1, 2, null, StoreId);
+
+        Assert.Equal(2, result.Items.Count);
+        Assert.Equal(5, result.TotalCount);
     }
 
     [Fact]

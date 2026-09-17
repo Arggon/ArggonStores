@@ -321,7 +321,10 @@ public class PosDbContext : DbContext
                 .HasFilter("\"IsDefault\" = true");
         });
 
-        // EcommerceOrder.CustomerId is nullable — guest orders never carry a customer
+        // EcommerceOrder.CustomerId is nullable — guest orders never carry a customer.
+        // StoreId is required (convention: non-nullable Guid) — orders are only created
+        // through checkout against a subdomain-resolved active store; see the
+        // MakeEcommerceOrderStoreIdRequired migration.
         modelBuilder.Entity<EcommerceOrder>(entity =>
         {
             entity.HasIndex(o => o.CustomerId);
@@ -333,7 +336,9 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
-        // EcommerceCart.CustomerId is nullable — guest carts never carry a customer
+        // EcommerceCart.CustomerId is nullable — guest carts never carry a customer.
+        // StoreId is required (convention: non-nullable Guid) — carts are always
+        // created store-scoped; see MakeEcommerceCartStoreIdRequired migration.
         modelBuilder.Entity<EcommerceCart>(entity =>
         {
             entity.HasIndex(c => c.CustomerId);
@@ -512,6 +517,13 @@ public class PosDbContext : DbContext
             entity.HasKey(o => o.Id);
 
             entity.HasIndex(o => o.StoreId);
+
+            // OrderToken is a per-order random GUID (hex) used as the anonymous
+            // lookup key for payment-preference requests. Unique index so lookups
+            // don't seq scan; PostgreSQL unique indexes allow multiple NULLs, so
+            // legacy orders without a token are unaffected.
+            entity.HasIndex(o => o.OrderToken)
+                .IsUnique();
 
             entity.Property(o => o.CustomerName)
                 .IsRequired()

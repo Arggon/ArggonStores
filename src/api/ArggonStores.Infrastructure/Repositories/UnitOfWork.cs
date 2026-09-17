@@ -29,4 +29,9 @@ public class UnitOfWork : IUnitOfWork
             return result;
         });
     }
+
+    public void ClearChangeTracker()
+    {
+        _context.ChangeTracker.Clear();
+    }
 }

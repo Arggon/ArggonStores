@@ -4,7 +4,7 @@ namespace ArggonStores.Web.Services.Abstractions;
 
 public interface IStoreCrudService
 {
-    Task<QueryResult<List<StoreDto>>> GetStoresAsync(CancellationToken ct = default);
+    Task<QueryResult<List<StoreSummaryDto>>> GetStoresAsync(CancellationToken ct = default);
     Task<QueryResult<StoreDto>> GetStoreAsync(Guid id, CancellationToken ct = default);
     Task<QueryResult<StoreDto>> GetStoreBySubdomainAsync(string subdomain, CancellationToken ct = default);
     Task<StoreDto> CreateStoreAsync(CreateStoreDto request, CancellationToken ct = default);

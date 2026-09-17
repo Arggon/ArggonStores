@@ -11,34 +11,27 @@
     OnCancel="OnCancelInternal"
     OnConfirm="HandleAdd">
     <StepperBody>
-        <div class="flex items-center bg-surface-container rounded-xl p-1 mx-auto w-full max-w-[240px] relative">
-            <button type="button"
-                @onclick="HandleDecrement"
-                class="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90">
-                <span class="material-symbols-outlined">remove</span>
-            </button>
-            <input
-                id="unit-product-quantity"
-                @ref="inputRef"
-                class="flex-1 w-full bg-transparent border-none text-center font-headline text-xl font-bold focus:ring-0 text-on-surface"
-                type="number"
-                value="@quantity"
-                @oninput="HandleQuantityChange"
-                @onkeydown="HandleInputKeyDown"
-                onfocus="this.select()"
-                min="1"
-                max="@maxQuantity"
-                step="1" />
-            <button type="button"
-                @onclick="HandleIncrement"
-                class="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90">
-                <span class="material-symbols-outlined">add</span>
-            </button>
-        </div>
+        @* Shared stepper primitive (same as WeightEntryModal / StorefrontWeightModal /
+           ProductDetail): Step = CartItem.UnitQuantityStep (whole units), typed values
+           commit on change/blur/Enter (snapped onto the whole-unit grid and clamped at
+           the available stock). OnEnter raises this modal's confirm so Enter still adds
+           to the cart; confirm/cancel and the Escape shortcut stay owned by the modal.
+           Keep this comment OUTSIDE the component tag: a Razor comment inside an
+           attribute list compiles into a literal DOM attribute and crashes the
+           renderer in the browser (bug-storefront-crash-on-weight-entry-and-checkout). *@
+        <QuantityStepper @ref="stepper"
+                         Value="quantity"
+                         ValueChanged="HandleQuantityChanged"
+                         Step="@CartItem.UnitQuantityStep"
+                         Min="1m"
+                         Max="@stepperMax"
+                         InputId="unit-product-quantity"
+                         OnEnter="HandleAdd" />
     </StepperBody>
 </PosAddItemModalLayout>
 
 @implements IAsyncDisposable
+@using ArggonStores.Web.Helpers
 
 @code {
     [Parameter]
@@ -55,10 +48,11 @@
 
     [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
     [Inject] private ICartState CartState { get; set; } = default!;
+    [Inject] private IJSRuntime JsRuntime { get; set; } = default!;
 
     private IAsyncDisposable? _shortcutHandle;
     private int quantity = 1;
-    private ElementReference inputRef;
+    private QuantityStepper? stepper;
     private bool shouldFocus;
     private bool wasShowing;
     private Guid? lastProductId;
@@ -66,10 +60,21 @@
     private decimal unitPrice => Product?.Price ?? 0;
     private decimal subtotal => unitPrice * quantity;
     private int inCartQty => Product == null ? 0
-        : CartState.Items.Where(i => i.ProductId == Product.Id).Sum(i => i.Quantity);
+        // Floor before the int cast so a fractional weight line (e.g. 2.5) is not
+        // over-truncated into an underestimated in-cart quantity. Sum Weight ?? Quantity
+        // over unit-type lines only so weight-based lines don't inflate the count.
+        // Math.Clamp guards the cast: crafted localStorage sums (bug-issue-48) can
+        // exceed int.MaxValue even though the helper floors negatives at 0.
+        : (int)Math.Clamp(Math.Floor(CartQuantityMath.ReservedQuantityFor(
+            CartState.Items, Product.Id, CartItem.UnitTypeUnit)), 0m, int.MaxValue);
     private int availableStock => Product == null ? 0
         : Math.Max(0, (int)Math.Floor(Product.Stock) - inCartQty);
     private int maxQuantity => availableStock;
+    // Math.Clamp inside the stepper throws when min > max, so a fully-in-cart product
+    // (availableStock = 0) still gets a valid stepper range; canAdd stays gated on the
+    // real maxQuantity and the inline error explains the block. (Same pattern as
+    // StorefrontWeightModal.StepperMax.)
+    private decimal stepperMax => Math.Max(maxQuantity, CartItem.UnitQuantityStep);
     private bool hasStock => availableStock >= 1;
     private string? quantityError => quantity > maxQuantity
         ? $"Stock insuficiente. Disponible: {availableStock}"
@@ -96,32 +101,21 @@
         if (shouldFocus)
         {
             shouldFocus = false;
-            await inputRef.FocusAsync();
+            // Focus + select the stepper's rendered input (reference exposed by the
+            // primitive) so typing replaces the default quantity instead of appending
+            // to it (spec pos-stock-validation-081, select-on-focus).
+            if (stepper != null)
+            {
+                await JsRuntime.FocusAndSelectAsync(stepper.InputElement);
+            }
         }
     }
 
-    private void HandleDecrement()
+    private void HandleQuantityChanged(decimal value)
     {
-        if (quantity > 1)
-        {
-            quantity--;
-        }
-    }
-
-    private void HandleIncrement()
-    {
-        if (quantity < maxQuantity)
-        {
-            quantity++;
-        }
-    }
-
-    private void HandleQuantityChange(ChangeEventArgs e)
-    {
-        if (int.TryParse(e.Value?.ToString(), out var val) && val >= 1)
-        {
-            quantity = val;
-        }
+        // Step = CartItem.UnitQuantityStep (1): the stepper snaps committed values
+        // onto the whole-unit grid, so value is always an exact integer here.
+        quantity = (int)value;
     }
 
     private async Task HandleAdd()
@@ -137,14 +131,6 @@
     private async Task OnCancelInternal()
     {
         await OnCancel.InvokeAsync();
-    }
-
-    private async Task HandleInputKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter")
-        {
-            await HandleAdd();
-        }
     }
 
     private void OnCartStateChanged() => InvokeAsync(StateHasChanged);

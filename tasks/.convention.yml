@@ -1,0 +1,105 @@
+version: 4
+branch_patterns:
+  initiative: "feat/{id}"
+  epic: "feat/{id}"
+  story: "feat/{id}"
+  task: "feat/{id}"
+  bug: "fix/{id}"
+
+x-github:
+  # Issue round-trip (task-issue-roundtrip): items carrying an `issue:` field
+  # close their GitHub issue on Arggon/ArggonStores-am when they reach done.
+  issue-roundtrip: true
+
+x-generated:
+  projectName: "ArggonStores-am"
+  .agents/skills/arggon-cli/SKILL.md:
+    template: "skills/arggon-cli/SKILL.md"
+    checksum: "sha256:14bd7a8db3091a9d3d038b0076955550932a1869b3786690eb4f4acb691376d1"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  .agents/skills/arggon-upgrade/SKILL.md:
+    template: "skills/arggon-upgrade/SKILL.md"
+    checksum: "sha256:b08d09ab479141d8a062420bab074372fe334bbc4b3ea59295eebb06859e0a20"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  .github/copilot-instructions.md:
+    template: "docs/github/copilot-instructions.md"
+    checksum: "sha256:d869360834678e533921ccbd7acad0a519427e302c0e6437b3f546c4c1cf2282"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  .mcp.json:
+    template: "docs/mcp-json"
+    checksum: "sha256:b4fe8fb96c71ea9ee3e7462b5b7a3b2e6c4d46ee044f63969bd0471d3727c33d"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  AGENTS.md:
+    template: "docs/AGENTS.md"
+    checksum: "sha256:6eed135a96c8bfd1b59b6ee7c89396efb5bdf4abd9d85b5dffb6d7862410eab1"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  ARCHITECTURE.md:
+    template: "docs/ARCHITECTURE.md"
+    checksum: "sha256:9056f14799f1d95683f6562110844689929084288712963daee72f3040ca8d30"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  CHANGELOG.md:
+    template: "docs/CHANGELOG.md"
+    checksum: "sha256:953368bc6f5b82c2e18e290f623f95b4eb0fd971a2fbca727f2a77e63cfb8636"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  CLAUDE.md:
+    template: "docs/CLAUDE.md"
+    checksum: "sha256:e6c408822bdba111e1a1859bd931c803f1e23a2dcad4dc7b01032246e8c7bcd9"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  SECURITY.md:
+    template: "docs/SECURITY.md"
+    checksum: "sha256:73e5faeba6c68bee9be9d1a4371084618729bd7778502cc0e2d2d00030744ecf"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  SUPPORT.md:
+    template: "docs/SUPPORT.md"
+    checksum: "sha256:3d037ec4657699d98c2229a27795d0a81946eda8a4dd62ce28693c3bc3523459"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  docs/convention.md:
+    template: "docs/docs/convention.md"
+    checksum: "sha256:469b6586544a94f5932d07496b349c63b1b7fc9a4124e40118342d7b5279025f"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  docs/deploy.md:
+    template: "docs/docs/deploy.md"
+    checksum: "sha256:e39f67f9e366b95181eea9fb41d912915818ee2d0b38b34f99da465ebbc11648"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  docs/engineering.md:
+    template: "docs/docs/engineering.md"
+    checksum: "sha256:3393ee2e87d80d1515c6d09b64468653bd6d8edb0cf8fb709c66c24c7ab9787f"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  docs/runbooks/README.md:
+    template: "docs/docs/runbooks/README.md"
+    checksum: "sha256:675b3b2ba2b22b4c2f613379aed94727e2bae5fdccf55fdc3ededd3c310c8bab"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true
+  docs/tracking.md:
+    template: "docs/tracking.md"
+    checksum: "sha256:8084e7e5386e588222ad7dfbd7783986396649f7571a97585bc5b1d2268d513b"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:56:38.542Z"
+    acknowledged: true

@@ -28,6 +28,15 @@ public interface ICustomerAccountClient
     /// </summary>
     Task<CustomerAuthResponse> LoginAsync(CustomerLoginRequest request, CancellationToken ct = default);
 
+    /// <summary>
+    /// Registers a customer account (POST /api/account/register). On success the API has
+    /// already set the refresh session cookie and the response carries the access token
+    /// and profile, which the caller must adopt via
+    /// <see cref="ICustomerSessionState.ApplySignIn"/>. Fails with the server's
+    /// validation message (duplicate email, weak password, ...).
+    /// </summary>
+    Task<CustomerAuthResponse> RegisterAsync(CustomerRegisterRequest request, CancellationToken ct = default);
+
     /// <summary>Loads one page of the customer's cross-store order history.</summary>
     Task<PaginatedResponse<CustomerOrderDto>> GetOrdersAsync(int page, int pageSize = 10, CancellationToken ct = default);
 }

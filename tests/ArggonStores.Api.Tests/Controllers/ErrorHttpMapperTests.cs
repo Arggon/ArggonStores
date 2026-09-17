@@ -1,4 +1,5 @@
 using ArggonStores.Api.Extensions;
+using ArggonStores.Shared.Cart;
 using ErrorOr;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -99,6 +100,33 @@ public class ErrorHttpMapperTests
 
         var badRequestResult = Assert.IsType<BadRequestObjectResult>(actionResult);
         Assert.Equal("At least one item is required.", badRequestResult.Value);
+    }
+
+    [Fact]
+    public void ToActionResult_CodedValidationError_ReturnsProblemDetailsWithExtensions()
+    {
+        var controller = CreateController();
+        var error = Error.Validation(
+            code: CartErrorCodes.InsufficientStock,
+            description: "Insufficient stock for Milk.",
+            metadata: new Dictionary<string, object>
+            {
+                [CartSyncErrorMetadata.ProductId] = Guid.NewGuid(),
+                [CartSyncErrorMetadata.AvailableQuantity] = 5m,
+                [CartSyncErrorMetadata.RequestedQuantity] = 6m
+            });
+
+        var actionResult = controller.ToActionResult(error);
+
+        var badRequestResult = Assert.IsType<BadRequestObjectResult>(actionResult);
+        var problem = Assert.IsType<ProblemDetails>(badRequestResult.Value);
+        Assert.Equal(StatusCodes.Status400BadRequest, problem.Status);
+        Assert.Equal("Insufficient stock for Milk.", problem.Detail);
+        Assert.Equal(CartErrorCodes.InsufficientStock, problem.Extensions[CartErrorCodes.CodeKey]);
+        Assert.Equal(4, problem.Extensions.Count);
+        Assert.Equal(5m, Assert.IsType<decimal>(problem.Extensions[CartSyncErrorMetadata.AvailableQuantity]));
+        Assert.Equal(6m, problem.Extensions[CartSyncErrorMetadata.RequestedQuantity]);
+        Assert.NotNull(problem.Extensions[CartSyncErrorMetadata.ProductId]);
     }
 
     [Fact]

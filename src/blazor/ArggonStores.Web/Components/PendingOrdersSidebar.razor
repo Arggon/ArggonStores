@@ -3,6 +3,7 @@
 @inject IPendingOrdersPoller Poller
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
+@using ArggonStores.Web.Helpers
 @implements IDisposable
 
 <div id="pos-pending-orders-sidebar" class="flex flex-col h-full">
@@ -12,6 +13,16 @@
             Pedidos Online
         </h2>
     </div>
+
+    @if (!string.IsNullOrEmpty(actionError))
+    {
+        <div id="pos-sidebar-action-error" class="mx-3 mt-3 p-2 rounded bg-error-container text-error text-xs flex items-center justify-between gap-2" role="alert">
+            <span>@actionError</span>
+            <button type="button" class="shrink-0 p-0.5 rounded hover:bg-error/20 transition-colors" aria-label="Cerrar" @onclick="DismissActionError">
+                <span class="material-symbols-outlined text-[14px]">close</span>
+            </button>
+        </div>
+    }
 
     <div class="flex-1 overflow-y-auto p-3 flex flex-col gap-3">
         @if (isLoading)
@@ -24,7 +35,7 @@
         }
         else if (orders.Count == 0)
         {
-            <div class="text-center py-8 text-sm text-white/40">Sin pedidos pendientes</div>
+            <div class="text-center py-8 text-sm text-on-dark-muted">Sin pedidos pendientes</div>
         }
         else
         {
@@ -42,7 +53,7 @@
                                 {
                                     <p class="text-[11px] text-white/50 truncate" title="@order.CustomerName">Cliente: @order.CustomerName</p>
                                 }
-                                <p class="text-xs text-white/40 font-mono mt-0.5">#@order.Id.ToString()[..Math.Min(8, order.Id.ToString().Length)]</p>
+                                <p class="text-xs text-on-dark-muted font-mono mt-0.5">#@order.Id.ToString()[..Math.Min(8, order.Id.ToString().Length)]</p>
                             </div>
                             <div class="text-right shrink-0 ml-2">
                                 <p class="text-sm font-bold text-on-dark">@FormatMoney(order.Total)</p>
@@ -50,12 +61,12 @@
                         </div>
 
                         <div class="flex items-center justify-between mt-1">
-                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium @GetStatusBadgeClass(order.PaymentStatus)">
-                                @(order.PaymentStatus == "Pending" ? "Pendiente" : "Pagado")
+                            <span class="inline-flex items-center px-2 py-0.5 rounded text-[10px] font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
+                                @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
                             </span>
                             <div class="flex items-center gap-2">
                                 <span class="text-[11px] text-primary-fixed font-medium">Ver Detalle</span>
-                                <span class="text-[10px] text-white/40">@FormatTime(order.CreatedAt)</span>
+                                <span class="text-[10px] text-on-dark-muted">@FormatTime(order.CreatedAt)</span>
                             </div>
                         </div>
                     </button>
@@ -136,7 +147,7 @@
                 </div>
                 <div class="flex justify-between">
                     <span class="text-sm text-on-surface-variant">Estado</span>
-                    <span class="text-sm font-medium @GetStatusBadgeClass(detailOrder.PaymentStatus)">@detailOrder.PaymentStatus</span>
+                    <span class="text-sm font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(detailOrder.PaymentStatus)">@OrderStatusDisplay.GetPaymentStatusLabel(detailOrder.PaymentStatus)</span>
                 </div>
                 <div class="border-t border-outline-variant/20 pt-3 mt-3">
                     <p class="text-xs font-semibold text-on-surface-variant mb-2">Productos</p>

@@ -15,12 +15,44 @@ public class CashShiftService : ICashShiftService
         _cache = cache;
     }
 
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions CurrentShiftOptions = new()
+    {
+        StaleTime = TimeSpan.FromSeconds(10),
+        RetryCount = 2,
+    };
+
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions ShiftsListOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(1),
+        RetryCount = 2,
+    };
+
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions ShiftReportOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(5),
+        RetryCount = 2,
+    };
+
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions PendingReconciliationOptions = new()
+    {
+        StaleTime = TimeSpan.FromSeconds(30),
+        RetryCount = 2,
+    };
+
     public async Task<QueryResult<CashShiftResponse>> GetCurrentShiftAsync(CancellationToken ct = default)
     {
         var key = "cash:current-shift";
         return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<CashShiftResponse>("/api/cash/current-shift", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromSeconds(10), RetryCount = 2 },
+            CurrentShiftOptions,
             ct);
     }
 
@@ -59,7 +91,7 @@ public class CashShiftService : ICashShiftService
         var key = $"cash:shifts:{page}:{pageSize}:{cashierId}:{from}:{to}";
         return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<PaginatedResponse<CashShiftSummary>>("/api/cash/shifts" + query, ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(1), RetryCount = 2 },
+            ShiftsListOptions,
             ct);
     }
 
@@ -68,7 +100,7 @@ public class CashShiftService : ICashShiftService
         var key = $"cash:shift-report:{shiftId}";
         return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<CashShiftReport>($"/api/cash/shifts/{shiftId}/report", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 },
+            ShiftReportOptions,
             ct);
     }
 
@@ -79,7 +111,7 @@ public class CashShiftService : ICashShiftService
         return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<PaginatedResponse<CashShiftSummary>>(
                 $"/api/cash/shifts/pending-reconciliation?page={page}&pageSize={pageSize}", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromSeconds(30), RetryCount = 2 },
+            PendingReconciliationOptions,
             ct);
     }
 

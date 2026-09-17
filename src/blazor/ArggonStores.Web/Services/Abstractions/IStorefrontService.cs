@@ -8,14 +8,16 @@ namespace ArggonStores.Web.Services.Abstractions;
 /// </summary>
 public interface IStorefrontService
 {
-    /// <summary>Gets a paginated list of products for the storefront, optionally filtered by search.</summary>
+    /// <summary>Gets a paginated list of products for the storefront, optionally filtered by search and category.</summary>
     Task<QueryResult<PaginatedResponse<StorefrontProductDto>>> GetStorefrontProductsAsync(
         string? subdomain = null, string? search = null, int page = 1, int pageSize = 24,
-        CancellationToken ct = default);
-    /// <summary>Gets a single storefront product by its ID.</summary>
-    Task<QueryResult<StorefrontProductDto>> GetStorefrontProductAsync(Guid id, CancellationToken ct = default);
-    /// <summary>Gets the current state of a storefront cart.</summary>
-    Task<QueryResult<PublicCartDto>> GetCartAsync(Guid cartId, CancellationToken ct = default);
+        Guid? categoryId = null, CancellationToken ct = default);
+    /// <summary>Gets the categories that have active products for the storefront (public reference data).</summary>
+    Task<QueryResult<List<StorefrontCategoryDto>>> GetStorefrontCategoriesAsync(string? subdomain = null, CancellationToken ct = default);
+    /// <summary>Gets a single storefront product by its ID. Uses <c>subdomain</c> to scope the store.</summary>
+    Task<QueryResult<StorefrontProductDto>> GetStorefrontProductAsync(Guid id, string? subdomain = null, CancellationToken ct = default);
+    /// <summary>Gets the current state of a storefront cart. Uses <c>subdomain</c> to scope the store — the carts endpoint requires it.</summary>
+    Task<QueryResult<PublicCartDto>> GetCartAsync(Guid cartId, string? subdomain = null, CancellationToken ct = default);
     /// <summary>Creates a new cart or updates an existing one. Uses <c>subdomain</c> to scope the store.</summary>
     Task<PublicCartDto> CreateOrUpdateCartAsync(CreateOrUpdateCartRequest request, string? subdomain = null, CancellationToken ct = default);
     /// <summary>
@@ -33,5 +35,5 @@ public interface IStorefrontService
     Task<QueryResult<EcommerceOrderDto?>> GetOrderStatusAsync(string token, CancellationToken ct = default);
     /// <summary>Creates a payment preference for a storefront order.</summary>
     /// <param name="token">Optional access token for unauthenticated order payment.</param>
-    Task<object> CreatePaymentPreferenceAsync(Guid orderId, string? token, CancellationToken ct = default);
+    Task<PaymentPreferenceResponse> CreatePaymentPreferenceAsync(Guid orderId, string? token, CancellationToken ct = default);
 }

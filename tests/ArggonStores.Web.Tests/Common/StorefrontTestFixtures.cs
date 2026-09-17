@@ -1,0 +1,192 @@
+using AngleSharp.Dom;
+
+namespace ArggonStores.Web.Tests.Common;
+
+/// <summary>
+/// Shared, stateless builders for storefront bUnit tests.
+/// Each method creates fresh instances per call; no static mutable state,
+/// so xUnit parallel execution stays safe. The caller owns the returned objects.
+/// </summary>
+public static class StorefrontTestFixtures
+{
+    public static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50, string unitType = "Unit", decimal taxRate = 0.13m)
+    {
+        return new StorefrontProductDto
+        {
+            Id = id ?? Guid.NewGuid(),
+            Name = name,
+            Barcode = "123456",
+            Price = price,
+            TaxRate = taxRate,
+            UnitType = unitType,
+            CategoryName = "Frutas",
+            InStock = inStock,
+            AvailableStock = availableStock,
+        };
+    }
+
+    /// <summary>
+    /// Name-only convenience overload — the common "make me a product called X"
+    /// shape the consolidated test classes used (task-issue-36). Keeps positional
+    /// <c>MakeProduct("Manzanas")</c> call sites compiling against the
+    /// <c>Guid? id</c>-leading full overload. Delegates positionally: a named
+    /// <c>name:</c> delegation would re-resolve to this same overload.
+    /// </summary>
+    public static StorefrontProductDto MakeProduct(string name) =>
+        MakeProduct(null, name);
+
+    /// <summary>
+    /// Storefront cart-state test builder (consolidated from
+    /// StorefrontCartStateTest / StorefrontCartSyncStatusTest, task-issue-36):
+    /// POS-style defaults (price 10, IVA 21%, stock 100) and no CategoryName,
+    /// unlike <see cref="MakeProduct(Guid?, string, decimal, bool, decimal, string, decimal)"/>.
+    /// </summary>
+    public static StorefrontProductDto MakeStorefrontProduct(
+        Guid? id = null,
+        string name = "Test Product",
+        string unitType = "Unit",
+        decimal price = 10m,
+        decimal taxRate = 0.21m,
+        decimal stock = 100m,
+        bool inStock = true)
+    {
+        return new StorefrontProductDto
+        {
+            Id = id ?? Guid.NewGuid(),
+            Name = name,
+            Barcode = "123456",
+            Price = price,
+            TaxRate = taxRate,
+            UnitType = unitType,
+            AvailableStock = stock,
+            InStock = inStock
+        };
+    }
+
+    public static CartItem MakeItem(Guid? id = null, string name = "Manzanas", decimal price = 10m,
+        decimal quantity = 0.5m, string unitType = "Weight", decimal stock = 0, decimal taxRate = 0.13m)
+    {
+        return new CartItem
+        {
+            ProductId = id ?? Guid.NewGuid(),
+            ProductName = name,
+            UnitPrice = price,
+            TaxRate = taxRate,
+            Quantity = quantity,
+            UnitType = unitType,
+            Stock = stock
+        };
+    }
+
+    /// <summary>
+    /// POS cart-line builder (consolidated from CartTest, CheckoutPanelTest,
+    /// CartItemsGridTest, CheckoutFacadeTest and UnitProductModalTest,
+    /// task-issue-36): mirrors the legacy local builders exactly — weight lines
+    /// take quantity 1 with a <c>Weight</c> value (defaulting to 1 kg), compute
+    /// <c>LineTotal</c> from the effective quantity, default IVA 21% and stock 100.
+    /// <paramref name="lineTotal"/> overrides the computed value only where a
+    /// legacy builder pinned it independent of weight (CheckoutFacadeTest).
+    /// </summary>
+    public static CartItem MakePosItem(
+        Guid? id = null,
+        string name = "Test Product",
+        string unitType = CartItem.UnitTypeUnit,
+        decimal price = 10m,
+        decimal qty = 1,
+        decimal? weight = null,
+        decimal stock = 100m,
+        decimal taxRate = 0.21m,
+        string? barcode = "123456",
+        decimal? lineTotal = null)
+    {
+        var effectiveWeight = unitType == CartItem.UnitTypeWeight ? (weight ?? 1m) : (decimal?)null;
+        return new CartItem
+        {
+            ProductId = id ?? Guid.NewGuid(),
+            ProductName = name,
+            UnitType = unitType,
+            UnitPrice = price,
+            Quantity = unitType == CartItem.UnitTypeWeight ? 1 : qty,
+            Weight = effectiveWeight,
+            LineTotal = lineTotal ?? price * (effectiveWeight ?? qty),
+            Barcode = barcode,
+            TaxRate = taxRate,
+            Stock = stock,
+        };
+    }
+
+    public static StorefrontCategoryDto MakeCategory(string name, Guid? id = null) =>
+        new() { Id = id ?? Guid.NewGuid(), Name = name };
+
+    /// <summary>
+    /// Enters a weight value into the storefront weight input
+    /// (<c>#storefront-weight-input</c>). Generic over the component type so the
+    /// same helper works on the isolated <c>StorefrontWeightModal</c> and on the
+    /// full <c>Storefront</c> page, which render the same input id (bUnit 2.x
+    /// exposes no public common rendered-fragment/base type).
+    /// </summary>
+    public static void EnterWeight<T>(IRenderedComponent<T> cut, string weight)
+        where T : IComponent =>
+        cut.Find("#storefront-weight-input").Change(weight);
+
+    /// <summary>
+    /// Locates the aside cart checkout trigger by its stable test id
+    /// <c>checkout-open</c> (task-issue-62): the "Finalizar Compra" text
+    /// predicate duplicated across cart/checkout tests (task-issue-19) broke
+    /// whenever the label copy changed.
+    /// </summary>
+    public static IElement CheckoutButton<T>(IRenderedComponent<T> cut)
+        where T : IComponent =>
+        cut.Find("[data-testid='checkout-open']");
+
+    /// <summary>
+    /// Clicks the storefront checkout trigger (<c>checkout-open</c>), shared by
+    /// the payment-redirect/focus/session tests (task-issue-19).
+    /// </summary>
+    public static void ClickCheckoutButton<T>(IRenderedComponent<T> cut)
+        where T : IComponent =>
+        cut.Find("[data-testid='checkout-open']").Click();
+
+    /// <summary>
+    /// Creates a fresh <see cref="IStorefrontCartState"/> mock bound to a caller-owned
+    /// tracked item list with computed totals.
+    /// Invariant: the caller owns <paramref name="tracked"/> (per-test instance, never
+    /// static); each call returns a new <c>Mock</c> so parallel xUnit collections stay
+    /// isolated. Totals are computed live via lambda over the list:
+    /// SubTotal = Sum(UnitPrice*Quantity), TaxTotal = Sum(UnitPrice*Quantity*TaxRate),
+    /// Total = SubTotal + TaxTotal. When <paramref name="withUpdateSemantics"/> is true,
+    /// UpdateQuantity mirrors the real state (absolute set; &lt;= 0 removes the line)
+    /// and raises OnChange. Pass false when the test needs custom UpdateQuantity
+    /// semantics (e.g. clearing per-line sync errors) and set it up locally instead.
+    /// </summary>
+    public static Mock<IStorefrontCartState> CreateCartState(List<CartItem> tracked, bool withUpdateSemantics = true)
+    {
+        var cartState = new Mock<IStorefrontCartState>();
+        cartState.Setup(c => c.Items).Returns(() => tracked.AsReadOnly());
+        cartState.Setup(c => c.GetSubTotal()).Returns(() => tracked.Sum(i => i.UnitPrice * i.Quantity));
+        cartState.Setup(c => c.GetTaxTotal()).Returns(() => tracked.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
+        cartState.Setup(c => c.GetTotal()).Returns(() =>
+            tracked.Sum(i => i.UnitPrice * i.Quantity) +
+            tracked.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
+
+        if (withUpdateSemantics)
+        {
+            // Mirror the real StorefrontCartState semantics: absolute set; <= 0 removes the line.
+            cartState.Setup(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()))
+                .Callback<Guid, decimal>((productId, quantity) =>
+                {
+                    var item = tracked.FirstOrDefault(i => i.ProductId == productId);
+                    if (item is null)
+                        return;
+                    if (quantity <= 0)
+                        tracked.Remove(item);
+                    else
+                        item.Quantity = quantity;
+                    cartState.Raise(c => c.OnChange += null);
+                })
+                .Returns(Task.CompletedTask);
+        }
+
+        return cartState;
+    }
+}

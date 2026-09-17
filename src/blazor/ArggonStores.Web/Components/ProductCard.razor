@@ -1,0 +1,49 @@
+@* Navigable card (task-issue-20, opción B de #297): when Href is set the article is
+   wrapped in a real <a> — link semantics, middle-click/open-in-new-tab for free, and
+   the cursor-pointer becomes truthful again (revisits the "No False Clickability
+   Affordances" requirement of storefront-product-card). The "Agregar" button sits
+   inside a stopPropagation wrapper so tapping it adds to the cart instead of
+   following the link. Without Href the card renders unchanged (POS/other hosts). *@
+@if (string.IsNullOrEmpty(Href))
+{
+    @Card
+}
+else
+{
+    <a href="@Href" data-testid="storefront-product-link-@Product.Id" class="block h-full rounded-[1.75rem] transition-transform duration-200 hover:-translate-y-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" aria-label="Ver detalle de @Product.Name">
+        @Card
+    </a>
+}
+
+@code {
+    // Rendered once, hosted either bare or inside the link wrapper.
+    private RenderFragment Card => @<article data-testid="storefront-product-@Product.Id" class="rounded-[1.75rem] bg-surface-container-lowest p-8 shadow-md h-full">
+        <div class="mb-4 flex h-16 w-16 items-center justify-center rounded-full bg-primary/5 text-4xl">
+            @ProductEmoji.GetEmoji(Product.Name, Product.CategoryName)
+        </div>
+        <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
+        <p class="text-sm text-on-surface-variant">@(Product.Description ?? "Disponible")</p>
+        <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <span class="text-xl font-bold font-headline text-primary">@FormatMoney(Product.Price, CurrencySymbol)/@GetUnitLabel(Product.UnitType)</span>
+            @if (Product.InStock)
+            {
+                @* preventDefault is required alongside stopPropagation: the anchor's
+                   navigation is the click's default action, which stopPropagation
+                   alone does not cancel (bug-product-detail-page-crashes). *@
+                <span class="w-full sm:w-auto" @onclick:stopPropagation @onclick:preventDefault>
+                    <Button Variant="primary" class="w-full sm:w-auto" data-testid="@($"storefront-add-{Product.Id}")" OnClick="() => OnAddToCart.InvokeAsync(Product)">
+                        <span class="material-symbols-outlined" style="font-size: 1rem;">add</span>
+                        Agregar
+                    </Button>
+                </span>
+            }
+            else
+            {
+                <span class="flex items-center gap-2 rounded-xl bg-surface-container-high px-4 py-2 text-sm font-semibold text-on-surface-variant">
+                    <span class="material-symbols-outlined" style="font-size: 1rem;">block</span>
+                    Agotado
+                </span>
+            }
+        </div>
+    </article>;
+}

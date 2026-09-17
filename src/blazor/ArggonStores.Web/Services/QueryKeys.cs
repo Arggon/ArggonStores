@@ -22,7 +22,8 @@ public static class QueryKeys
 
     public static string ProductByBarcode(string barcode, Guid? storeId = null, string? version = null)
     {
-        var key = storeId.HasValue ? $"product:barcode:{barcode}:{storeId}" : $"product:barcode:{barcode}";
+        var escapedBarcode = Esc(barcode);
+        var key = storeId.HasValue ? $"product:barcode:{escapedBarcode}:{storeId}" : $"product:barcode:{escapedBarcode}";
         return !string.IsNullOrEmpty(version) ? $"{key}:{version}" : key;
     }
 
@@ -68,7 +69,7 @@ public static class QueryKeys
 
     public static string Store(Guid id) => $"store:{id}";
 
-    public static string StoreBySubdomain(string subdomain) => $"store:subdomain:{subdomain}";
+    public static string StoreBySubdomain(string subdomain) => $"store:subdomain:{Esc(subdomain)}";
 
     public static string StoreProducts(Guid storeId, string? version = null)
         => !string.IsNullOrEmpty(version) ? $"store:{storeId}:products:{version}" : $"store:{storeId}:products";
@@ -80,19 +81,36 @@ public static class QueryKeys
 
     public static string PublicStores() => "stores:public";
 
-    public static string PublicStore(string subdomain) => $"store:public:{subdomain}";
+    public static string PublicStore(string subdomain) => $"store:public:{Esc(subdomain)}";
 
     public static string MarketplaceSearch(string query, int page = 1, int pageSize = 20)
-        => $"marketplace:search:{query}:page{page}:size{pageSize}";
+        => $"marketplace:search:{Esc(query)}:page{page}:size{pageSize}";
 
-    public static string StorefrontProducts(object? parameters = null)
-        => parameters != null ? $"storefront:products:{SerializeParams(parameters)}" : "storefront:products";
+    public static string StorefrontProducts(string? subdomain, string? search, int page, Guid? categoryId)
+        => $"storefront:products:{Esc(subdomain)}:{Esc(search)}:{categoryId?.ToString() ?? ""}:p{page}";
 
-    public static string StorefrontProduct(Guid id) => $"storefront:product:{id}";
+    public static string StorefrontCategories(string? subdomain = null)
+        => subdomain != null ? $"storefront:categories:{Esc(subdomain)}" : "storefront:categories";
 
-    public static string Cart(Guid cartId) => $"cart:{cartId}";
+    public static string StorefrontProduct(Guid id, string? subdomain = null)
+        => subdomain != null ? $"storefront:product:{Esc(subdomain)}:{id}" : $"storefront:product:{id}";
+
+    // Scoped by subdomain (task-storefront-getcartasync-sin-subdominio): carts are
+    // store-scoped on the API, so a cached read for store A must never serve store B.
+    // A null/empty subdomain keeps the legacy key shape ("cart:{id}").
+    public static string Cart(Guid cartId, string? subdomain = null)
+        => string.IsNullOrEmpty(subdomain) ? $"cart:{cartId}" : $"cart:{Esc(subdomain)}:{cartId}";
 
     public static string StorefrontOrder(Guid id) => $"storefront:order:{id}";
+
+    /// <summary>
+    /// Escapes a free-text segment (search terms, subdomains, barcodes) so it
+    /// cannot contain the ':' separator and collide with the structured form
+    /// of another cache key. Mirrors <see cref="SerializeParams"/>. Stable for
+    /// inputs made of unreserved characters (letters, digits, '-', '_', '.', '~').
+    /// </summary>
+    private static string Esc(string? value)
+        => Uri.EscapeDataString(value ?? "");
 
     private static string SerializeParams(object parameters)
     {
