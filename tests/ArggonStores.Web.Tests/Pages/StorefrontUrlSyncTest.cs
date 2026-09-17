@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using ArggonStores.Web.Tests.Common;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -49,22 +50,6 @@ public class StorefrontUrlSyncTest : BunitContext
         // Frozen clock: the search debounce (500 ms) never fires unless advanced.
         this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object,
             _cartState.Object, timeProvider: new FakeTimeProvider());
-    }
-
-    private static StorefrontProductDto MakeProduct(string name)
-    {
-        return new StorefrontProductDto
-        {
-            Id = Guid.NewGuid(),
-            Name = name,
-            Barcode = "123456",
-            Price = 2.5m,
-            TaxRate = 0.13m,
-            UnitType = "Unit",
-            CategoryName = "Frutas",
-            InStock = true,
-            AvailableStock = 50,
-        };
     }
 
     private void SetupPagedProducts(int totalPages, params StorefrontProductDto[] items)

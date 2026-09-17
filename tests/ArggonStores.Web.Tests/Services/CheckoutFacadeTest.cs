@@ -1,3 +1,5 @@
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
+
 namespace ArggonStores.Web.Tests.Services;
 
 /// <summary>
@@ -21,22 +23,6 @@ public class CheckoutFacadeTest
             _apiClient.Object);
     }
 
-    private static CartItem MakeCartItem(string unitType = CartItem.UnitTypeUnit, decimal? weight = null)
-    {
-        return new CartItem
-        {
-            ProductId = Guid.NewGuid(),
-            ProductName = "Test Product",
-            Barcode = "123456",
-            UnitType = unitType,
-            UnitPrice = 10m,
-            TaxRate = 0.21m,
-            Quantity = unitType == CartItem.UnitTypeWeight ? 1 : 3,
-            Weight = weight,
-            LineTotal = 30m,
-        };
-    }
-
     private void SetupCart(params CartItem[] items)
     {
         _cartState.Setup(c => c.Items).Returns(items.ToList());
@@ -57,7 +43,7 @@ public class CheckoutFacadeTest
     [Fact]
     public async Task CompleteCashSaleAsync_Success_ClearsCartAndRefreshesShiftInOrder()
     {
-        SetupCart(MakeCartItem());
+        SetupCart(MakePosItem(qty: 3, stock: 0m, lineTotal: 30m));
         _saleService
             .Setup(s => s.CreateSaleAsync(It.IsAny<CreateSaleRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(SuccessfulSale());
@@ -101,7 +87,7 @@ public class CheckoutFacadeTest
     [Fact]
     public async Task CompleteCashSaleAsync_Failure_DoesNotClearCartOrRefreshShift()
     {
-        SetupCart(MakeCartItem());
+        SetupCart(MakePosItem(qty: 3, stock: 0m, lineTotal: 30m));
         _saleService
             .Setup(s => s.CreateSaleAsync(It.IsAny<CreateSaleRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<CreateSaleResponse>(null, false, true, "stock error", false));
@@ -117,8 +103,9 @@ public class CheckoutFacadeTest
     [Fact]
     public async Task CompleteCashSaleAsync_BuildsSaleItemsViaSingleMapping()
     {
-        var unitItem = MakeCartItem();
-        var weightItem = MakeCartItem(CartItem.UnitTypeWeight, weight: 1.75m);
+        var unitItem = MakePosItem(qty: 3, stock: 0m, lineTotal: 30m);
+        // Legacy local pinned LineTotal at 30m regardless of weight — keep it identical (task-issue-36).
+        var weightItem = MakePosItem(unitType: CartItem.UnitTypeWeight, weight: 1.75m, stock: 0m, lineTotal: 30m);
         SetupCart(unitItem, weightItem);
         CreateSaleRequest? captured = null;
         _saleService
@@ -142,7 +129,7 @@ public class CheckoutFacadeTest
     [Fact]
     public async Task ProcessCardPaymentAsync_Success_ReturnsResolveSubmitFlagAndMappedSale()
     {
-        SetupCart(MakeCartItem());
+        SetupCart(MakePosItem(qty: 3, stock: 0m, lineTotal: 30m));
         CardPaymentRequest? captured = null;
         _saleService
             .Setup(s => s.ProcessCardPaymentAsync(It.IsAny<CardPaymentRequest>(), It.IsAny<CancellationToken>()))
@@ -171,7 +158,7 @@ public class CheckoutFacadeTest
     [Fact]
     public async Task ProcessCardPaymentAsync_Failure_FlagIndicatesNoResolve()
     {
-        SetupCart(MakeCartItem());
+        SetupCart(MakePosItem(qty: 3, stock: 0m, lineTotal: 30m));
         _saleService
             .Setup(s => s.ProcessCardPaymentAsync(It.IsAny<CardPaymentRequest>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<CardPaymentResponse>(new CardPaymentResponse
@@ -191,7 +178,7 @@ public class CheckoutFacadeTest
     [Fact]
     public async Task GetReceiptPreviewAsync_DelegatesToApiClientAndBuildsPreviewSale()
     {
-        var item = MakeCartItem();
+        var item = MakePosItem(qty: 3, stock: 0m, lineTotal: 30m);
         SetupCart(item);
         _apiClient
             .Setup(a => a.PostRawAsync("/api/sales/receipt-preview", It.IsAny<object>(), It.IsAny<CancellationToken>()))
@@ -217,7 +204,7 @@ public class CheckoutFacadeTest
     [Fact]
     public async Task GetReceiptPreviewAsync_EmptyPdf_ReturnsFailure()
     {
-        SetupCart(MakeCartItem());
+        SetupCart(MakePosItem(qty: 3, stock: 0m, lineTotal: 30m));
         _apiClient
             .Setup(a => a.PostRawAsync("/api/sales/receipt-preview", It.IsAny<object>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Array.Empty<byte>());

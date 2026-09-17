@@ -4,7 +4,9 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using Microsoft.JSInterop.Infrastructure;
 using System.Reflection;
+using System.Text.Json;
 using ArggonStores.Web.Tests;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
@@ -156,27 +158,6 @@ public class StorefrontCartStateTest : IDisposable
         }
 
         return new ValueTask<string?>((string?)null);
-    }
-
-    private static StorefrontProductDto MakeStorefrontProduct(
-        Guid? id = null,
-        string unitType = "Unit",
-        decimal price = 10m,
-        decimal taxRate = 0.21m,
-        decimal stock = 100m,
-        bool inStock = true)
-    {
-        return new StorefrontProductDto
-        {
-            Id = id ?? Guid.NewGuid(),
-            Name = "Test Product",
-            Barcode = "123456",
-            Price = price,
-            TaxRate = taxRate,
-            UnitType = unitType,
-            AvailableStock = stock,
-            InStock = inStock
-        };
     }
 
     // Seeds the in-memory cart directly (bypasses InitializeAsync) — the same
@@ -816,6 +797,99 @@ public class StorefrontCartStateTest : IDisposable
         await _cart.UpdateQuantity(productId, 0);
 
         Assert.Empty(_cart.Items);
+    }
+
+    // ── Client-side step pre-validation at the sync boundary (task-client-side-quantity-step-pre-validation-in-cart) ──
+    // Quantities that bypass the stepping controls (persisted localStorage lines restored on
+    // load, or any non-stepper entry) can be off the canonical step (CartItem.QuantityStepFor);
+    // the server rejects such upserts outright, so the sync core snaps lines to the nearest
+    // step BEFORE the upsert. The server's step validation stays authoritative and its detail
+    // remains the fallback for anything still rejected.
+
+    // Spec (storefront-cart-quantity-115): "Persisted off-step weight line syncs snapped" —
+    // a restored 1.55 kg line (not a multiple of the 0.1 kg step) upserts as 1.6 kg
+    // (away from zero, the stepper convention), locally and in the payload.
+    [Fact]
+    public async Task SyncCore_OffStepPersistedWeightLine_UpsertsSnappedQuantity()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload((productId, "Queso", 1.55m, "Weight")));
+
+        await _cart.InitializeAsync();
+        // Load semantics unchanged: the raw persisted value renders until the first sync.
+        Assert.Single(_cart.Items);
+        Assert.Equal(1.55m, _cart.Items[0].Quantity);
+
+        await _cart.UpdateQuantity(productId, 1.55m);
+
+        var request = Assert.Single(_syncRequests);
+        Assert.Single(request.Items);
+        Assert.Equal(productId, request.Items[0].ProductId);
+        Assert.Equal(1.6m, request.Items[0].Quantity);
+        Assert.Equal(1.6m, _cart.Items[0].Quantity);
+        // The payload was on-step, so no rejection path ran.
+        Assert.Empty(_cart.LineErrors);
+    }
+
+    // Spec: "On-step line syncs unchanged" — the snap is a no-op for quantities the
+    // server already accepts (restored 0.5 kg syncs as exactly 0.5).
+    [Fact]
+    public async Task SyncCore_OnStepPersistedWeightLine_IsSyncedUnchanged()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload((productId, "Queso", 0.5m, "Weight")));
+
+        await _cart.InitializeAsync();
+        await _cart.UpdateQuantity(productId, 0.5m);
+
+        var request = Assert.Single(_syncRequests);
+        Assert.Single(request.Items);
+        Assert.Equal(0.5m, request.Items[0].Quantity);
+        Assert.Equal(0.5m, _cart.Items[0].Quantity);
+    }
+
+    // Spec: "Sub-step line is dropped instead of synced" — a quantity below half a step has
+    // no on-step representation: the line is removed locally (mirroring the qty ≤ 0 removal
+    // convention), and the collapsed cart performs no upsert at all.
+    [Fact]
+    public async Task SyncCore_SubStepPersistedLine_IsDroppedWithoutServerUpsert()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload((productId, "Migas", 0.04m, "Weight")));
+
+        await _cart.InitializeAsync();
+        Assert.Single(_cart.Items);
+
+        await _cart.UpdateQuantity(productId, 0.04m);
+
+        Assert.Empty(_cart.Items);
+        Assert.Empty(_syncRequests);
+        Assert.Empty(_cart.LineErrors);
+    }
+
+    // The dropped line's removal must survive persistence: the debounced write stores the
+    // post-snap cart (the persisted snapshot never re-seeds an off-step line).
+    [Fact]
+    public async Task SyncCore_OffStepPersistedWeightLine_PersistsSnappedValue()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload((productId, "Queso", 1.55m, "Weight")));
+
+        await _cart.InitializeAsync();
+        await _cart.UpdateQuantity(productId, 1.55m);
+        await _cart.FlushPendingPersistAsync();
+
+        using var stored = System.Text.Json.JsonDocument.Parse(PayloadOf(_setItemWrites[^1]));
+        var line = stored.RootElement.GetProperty("Items").EnumerateArray().Single();
+        Assert.Equal(1.6m, line.GetProperty("Quantity").GetDecimal());
     }
 
     // ── ClearCart ──────────────────────────────────────────────────
@@ -1957,6 +2031,159 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal("insufficient-stock", error.Code);
         Assert.Null(error.ServerQuantity); // server said 0: no stale local fallback, no adjust action
         Assert.DoesNotContain("5", error.DisplayMessage);
+    }
+
+    // task-issue-33: a coded rejection that names its offending line via the productId
+    // extension — the shape CartService emits for insufficient-stock (with
+    // availableQuantity) and quantity-too-large (with requestedQuantity/maxQuantity).
+    private static ApiException CodedRejectionForProduct(
+        string code,
+        Guid productId,
+        decimal? availableQuantity = null,
+        decimal? requestedQuantity = null)
+    {
+        var extensions = new Dictionary<string, object?>
+        {
+            ["type"] = "https://tools.ietf.org/html/rfc9110#section-15.5.1",
+            ["title"] = "One or more validation errors occurred.",
+            ["status"] = 400,
+            ["code"] = code,
+            ["productId"] = productId.ToString()
+        };
+        if (availableQuantity.HasValue)
+            extensions["availableQuantity"] = availableQuantity.Value;
+        if (requestedQuantity.HasValue)
+            extensions["requestedQuantity"] = requestedQuantity.Value;
+
+        return new ApiException(
+            (int)System.Net.HttpStatusCode.BadRequest,
+            JsonSerializer.Serialize(extensions),
+            "Bad Request");
+    }
+
+    // task-issue-33: the upsert carries the WHOLE cart, so the server may reject a line
+    // other than the one this mutation touched (e.g. a stale localStorage line whose
+    // stock shrank while the buyer edits a different, in-stock product). The rejection's
+    // productId extension names the offending line: the banner (and its recovery
+    // actions) must attach THERE, not blanket-blame the mutated line.
+    [Fact]
+    public async Task SyncFailure_RejectionNamesDifferentProduct_AttachesToRejectedLine()
+    {
+        var staleProductId = Guid.NewGuid();
+        var editedProductId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: staleProductId, stock: 1));
+        await _cart.AddItem(MakeStorefrontProduct(id: editedProductId, stock: 10));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(CodedRejectionForProduct(
+            "insufficient-stock", staleProductId, availableQuantity: 1, requestedQuantity: 40));
+
+        await _cart.UpdateQuantity(editedProductId, 2);
+
+        Assert.Single(_cart.LineErrors, e => e.Key == staleProductId);
+        Assert.False(_cart.LineErrors.ContainsKey(editedProductId));
+        var error = _cart.LineErrors[staleProductId];
+        Assert.Equal("insufficient-stock", error.Code);
+        Assert.Equal(1, error.ServerQuantity);
+    }
+
+    // Same attribution rule for the other productId emitter: quantity-too-large.
+    [Fact]
+    public async Task SyncFailure_QuantityTooLargeNamesDifferentProduct_AttachesToRejectedLine()
+    {
+        var staleProductId = Guid.NewGuid();
+        var editedProductId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: staleProductId, stock: 10));
+        await _cart.AddItem(MakeStorefrontProduct(id: editedProductId, stock: 10));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(CodedRejectionForProduct(
+            "quantity-too-large", staleProductId, requestedQuantity: 99999));
+
+        await _cart.UpdateQuantity(editedProductId, 2);
+
+        Assert.Single(_cart.LineErrors, e => e.Key == staleProductId);
+        Assert.False(_cart.LineErrors.ContainsKey(editedProductId));
+        var error = _cart.LineErrors[staleProductId];
+        Assert.Equal("quantity-too-large", error.Code);
+        Assert.Null(error.ServerQuantity); // cap rejections offer no adjust-to-stock action
+    }
+
+    // task-issue-33: requestedQuantity upgrades the insufficient-stock copy from a bare
+    // remaining count to "you asked for X, only Y remain".
+    [Fact]
+    public async Task SyncFailure_InsufficientStockMessage_IncludesRequestedQuantity()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(CodedRejectionForProduct(
+            "insufficient-stock", productId, availableQuantity: 2, requestedQuantity: 5));
+
+        await _cart.UpdateQuantity(productId, 5);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal(2, error.ServerQuantity);
+        Assert.Contains("pediste 5", error.DisplayMessage);
+        Assert.Contains("quedan 2", error.DisplayMessage);
+    }
+
+    // Without the requestedQuantity extension the copy stays the bare remaining count.
+    [Fact]
+    public async Task SyncFailure_InsufficientStockWithoutRequestedQuantity_KeepsBareRemainingCopy()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(StockRejectionProblemDetailsError(availableQuantity: 2));
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Contains("solo quedan 2", error.DisplayMessage);
+        Assert.DoesNotContain("pediste", error.DisplayMessage);
+    }
+
+    // Fallback: a rejection naming a product that is NOT in the local cart (degenerate
+    // server/proxy case) attributes to the pending mutation's line, and the metadata
+    // handling stays as before the server-named attribution existed.
+    [Fact]
+    public async Task SyncFailure_RejectionNamesUnknownProduct_FallsBackToPendingLine()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(CodedRejectionForProduct(
+            "insufficient-stock", Guid.NewGuid(), availableQuantity: 2, requestedQuantity: 5));
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.Single(_cart.LineErrors, e => e.Key == productId);
+        Assert.Equal("insufficient-stock", _cart.LineErrors[productId].Code);
+    }
+
+    // Fallback: a mistyped (non-GUID) productId extension must not throw or misattach —
+    // the pending mutation's line takes over, same as a missing extension.
+    [Fact]
+    public async Task SyncFailure_RejectionWithMalformedProductId_FallsBackToPendingLine()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(new ApiException(
+            (int)System.Net.HttpStatusCode.BadRequest,
+            """{"title":"Bad Request","status":400,"code":"insufficient-stock","productId":"not-a-guid","availableQuantity":2}""",
+            "Bad Request"));
+
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.Single(_cart.LineErrors, e => e.Key == productId);
+        Assert.Equal("insufficient-stock", _cart.LineErrors[productId].Code);
+        Assert.Equal(2, _cart.LineErrors[productId].ServerQuantity);
     }
 
     // Production shape: the API writes the validation description as a bare-string

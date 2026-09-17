@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Tests.Common;
+using static ArggonStores.Web.Tests.Common.CatalogTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
@@ -20,20 +21,6 @@ public class ProductSearchTest : BunitContext
 
         Services.AddSingleton(_productService.Object);
         Services.AddSingleton(_categoryService.Object);
-    }
-
-    private static ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, int stock = 50, string unitType = "Unit", int minStock = 5)
-    {
-        return new ProductDto
-        {
-            Id = id ?? Guid.NewGuid(),
-            Name = name,
-            Barcode = "123456",
-            UnitType = unitType,
-            Price = price,
-            Stock = stock,
-            MinStock = minStock,
-        };
     }
 
     [Fact]

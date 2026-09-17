@@ -69,12 +69,12 @@ else
             @* Store not-found state (task 4.1, design D4): a 404 from the products or
                categories request means the subdomain does not resolve to an active
                store, so the catalog area (chips, grid, pager, cart) is replaced by the
-               same EmptyState StoreDetail.razor renders — an unknown store must not
-               read as a store that simply has no products. Transient (non-404)
-               failures keep the in-grid error message below. *@
+               same shared StoreNotFoundEmptyState StoreDetail.razor renders — an
+               unknown store must not read as a store that simply has no products.
+               Transient (non-404) failures keep the in-grid error message below. *@
             @if (storeNotFound)
             {
-                <EmptyState Icon="store_off" Title="Tienda no encontrada" Description="La tienda que buscas no existe o no está disponible." />
+                <StoreNotFoundEmptyState />
             }
             else
             {

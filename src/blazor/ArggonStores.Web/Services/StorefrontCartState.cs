@@ -608,11 +608,65 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
     }
 
+    // Client-side step pre-validation (task-client-side-quantity-step-pre-validation-in-cart):
+    // quantities that reach the sync from persisted localStorage or non-stepper paths can be
+    // off the canonical step (CartItem.QuantityStepFor), and the server then rejects the whole
+    // upsert — a wasted round trip for an obviously-correctable value. Snap off-step lines to
+    // the nearest step BEFORE the upsert (same away-from-zero convention as the quantity
+    // stepper), so the payload leaves with a quantity the server accepts; the server's step
+    // validation stays authoritative and its ProblemDetails detail remains the fallback for
+    // anything still rejected (e.g. a stock snapshot that is itself off-step). A quantity
+    // below half a step has no on-step representation: the line is dropped, mirroring the
+    // load filter's discard of non-positive quantities and the qty ≤ 0 removal convention.
+    // Must only run while holding the mutation gate, from the sync core — every entry into
+    // the core is bracketed by SetSyncing notifications (and mutation callers notify after
+    // the core returns), so no extra OnChange is raised here. The pending ADD delta is
+    // snapped too: it is re-applied verbatim in a 409 conflict merge, and an off-step delta
+    // would rebuild an off-step retried payload on top of the refreshed server cart.
+    private void SnapOffStepQuantitiesForSync()
+    {
+        var changed = false;
+        for (var i = MutableItems.Count - 1; i >= 0; i--)
+        {
+            var line = MutableItems[i];
+            var snapped = CartItem.SnapToStep(line.Quantity, line.UnitType);
+            if (snapped <= 0)
+            {
+                MutableItems.RemoveAt(i);
+                // The line is gone: its sync error (if any) must not outlive it.
+                _lineErrors.Remove(line.ProductId);
+                changed = true;
+            }
+            else if (snapped != line.Quantity)
+            {
+                line.Quantity = snapped;
+                changed = true;
+            }
+        }
+
+        if (_pendingMutationKind == CartMutationKind.Add
+            && _pendingAddQuantityDelta > 0
+            && _pendingAddProductId is { } addProductId)
+        {
+            var addUnitType = MutableItems.FirstOrDefault(i => i.ProductId == addProductId)?.UnitType;
+            var snappedDelta = CartItem.SnapToStep(_pendingAddQuantityDelta, addUnitType);
+            if (snappedDelta > 0 && snappedDelta != _pendingAddQuantityDelta)
+                _pendingAddQuantityDelta = snappedDelta;
+        }
+
+        if (changed)
+            SchedulePersist();
+    }
+
     // Sync body behind SyncCartWithServerCoreAsync; recursive paths (404 re-create retry,
     // 409-conflict retry) re-enter THIS method, not the wrapper, so the IsSyncing flag is
     // toggled exactly once per sync cycle. Must only run while holding the mutation gate.
     private async Task SyncCartWithServerCoreInternalAsync()
     {
+        // Step pre-validation runs before anything else so even the empty-cart branch
+        // below sees the post-snap state (an all-sub-step cart collapses to empty).
+        SnapOffStepQuantitiesForSync();
+
         SchedulePersist();
 
         // Issue #45: while a CartPolicy 429 backoff window is open, every sync path is
@@ -714,11 +768,15 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
     }
 
-    // Attributes a swallowed non-409 sync failure to the pending mutation's line so the
-    // UI can render the per-line inline banner (design D1/D2). The LogWarning above is
-    // intentionally kept — this only adds UI state on top of the existing observability.
-    // Failures without a pending Add/Update product (bare sync, remove/clear, empty-cart
-    // delete) set the cart-level CartError instead ("Generic sync failure").
+    // Attributes a swallowed non-409 sync failure to a cart line so the UI can render
+    // the per-line inline banner (design D1/D2). task-issue-33: the attributed line is
+    // the one the SERVER named in the rejection's productId metadata when present —
+    // the upsert carries the whole cart, so the first failing line need not be the one
+    // this mutation touched — falling back to the pending mutation's line for rejections
+    // without the extension. The LogWarning above is intentionally kept — this only
+    // adds UI state on top of the existing observability. Failures with no resolvable
+    // line (bare sync, remove/clear, empty-cart delete) set the cart-level CartError
+    // instead ("Generic sync failure").
     private void RecordLineErrorFromSyncFailure(Exception ex)
     {
         // Issue #45: a 429 carrying a usable Retry-After is not a per-line failure — it
@@ -732,26 +790,18 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             return;
         }
 
-        var productId = _pendingMutationKind == CartMutationKind.Add
+        var pendingProductId = _pendingMutationKind == CartMutationKind.Add
             ? _pendingAddProductId
             : _pendingUpdateProductId;
 
-        var line = MutableItems.FirstOrDefault(i => i.ProductId == productId);
-        if (line is null)
-        {
-            _cartError = new CartLineError(
-                Code: "cart-sync-failed",
-                DisplayMessage: CartSyncFailedMessage,
-                ServerQuantity: null);
-            return;
-        }
-
         // Classify by the structured ProblemDetails extension code (design D2): the
         // API returns stock rejections as 400 + ProblemDetails with code/productId/
-        // availableQuantity. Uncoded errors fall through to the generic rejection
-        // handling below.
+        // availableQuantity/requestedQuantity. Uncoded errors fall through to the
+        // generic rejection handling below.
         string? code = null;
         decimal? serverAvailableQuantity = null;
+        decimal? serverRequestedQuantity = null;
+        Guid? rejectedProductId = null;
         string? serverDetail = null;
         if (ex is ApiException apiException && apiException.TryGetProblemDetails(out var problemDetails)
             && problemDetails?.Extensions is { } extensions)
@@ -769,12 +819,51 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 serverAvailableQuantity = quantity;
             }
 
+            // task-issue-33: consume the rejection's productId — the identity of the
+            // line the SERVER rejected, resolved below in preference over the pending
+            // mutation's product. Every defensive parse failure (missing or mistyped
+            // key) leaves the pending-line fallback in charge.
+            if (extensions.TryGetValue(CartSyncErrorMetadata.ProductId, out var rejectedProductElement)
+                && rejectedProductElement.ValueKind == JsonValueKind.String
+                && Guid.TryParse(rejectedProductElement.GetString(), out var parsedRejectedProduct))
+            {
+                rejectedProductId = parsedRejectedProduct;
+            }
+
+            // task-issue-33: consume requestedQuantity so the insufficient-stock copy
+            // can say what the buyer asked for ("pediste X") next to what remains.
+            if (extensions.TryGetValue(CartSyncErrorMetadata.RequestedQuantity, out var requestedQuantityElement)
+                && requestedQuantityElement.ValueKind == JsonValueKind.Number
+                && requestedQuantityElement.TryGetDecimal(out var requestedQuantity))
+            {
+                serverRequestedQuantity = requestedQuantity;
+            }
+
             // Issue #50: for errors WITHOUT a known code, the server's ProblemDetails
             // "detail" (e.g. "Invalid quantity for X: multiples of 0.5 only.") is the
             // only user-useful explanation — surface it (sanitized) instead of the
             // generic message. Coded errors keep their dedicated Spanish messages;
             // classification itself stays code-based (no message substring matching).
             serverDetail = SanitizeServerDetail(problemDetails.Detail);
+        }
+
+        // task-issue-33: prefer the server-named line over the pending mutation's
+        // product. A stale localStorage line whose stock shrank can fail the upsert
+        // while the buyer edits a different, in-stock product — blaming the mutated
+        // line would point the customer (and the adjust/remove recovery actions) at
+        // a line the server accepted. Rejections without the productId extension
+        // (legacy payloads, transport failures) keep the pending-line attribution.
+        var line = (rejectedProductId is { } rejected
+                ? MutableItems.FirstOrDefault(i => i.ProductId == rejected)
+                : null)
+            ?? MutableItems.FirstOrDefault(i => i.ProductId == pendingProductId);
+        if (line is null)
+        {
+            _cartError = new CartLineError(
+                Code: "cart-sync-failed",
+                DisplayMessage: CartSyncFailedMessage,
+                ServerQuantity: null);
+            return;
         }
 
         var insufficientStock = code == CartErrorCodes.InsufficientStock;
@@ -812,11 +901,20 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             Code: insufficientStock ? CartErrorCodes.InsufficientStock : "cart-sync-failed",
             DisplayMessage: insufficientStock
                 ? available is > 0
-                    ? $"No hay suficiente stock disponible: solo quedan {Formatting.FormatQuantityValue(available.Value)} unidades."
+                    ? BuildInsufficientStockMessage(available.Value, serverRequestedQuantity)
                     : "No hay suficiente stock disponible para este producto."
                 : BuildGenericSyncFailedMessage("No se pudo guardar el carrito. Vuelve a intentarlo.", ex, serverDetail),
             ServerQuantity: available is > 0 ? available : null);
     }
+
+    // task-issue-33: requestedQuantity (when the server reports it) upgrades the
+    // insufficient-stock copy from a bare remaining count to "you asked for X, only
+    // Y remain" — the buyer learns the request was understood, not lost. Weight
+    // quantities format through the shared step-aware formatter (e.g. "1,5").
+    private static string BuildInsufficientStockMessage(decimal available, decimal? requestedQuantity)
+        => requestedQuantity is > 0
+            ? $"No hay suficiente stock disponible: pediste {Formatting.FormatQuantityValue(requestedQuantity.Value)} y solo quedan {Formatting.FormatQuantityValue(available)} unidades."
+            : $"No hay suficiente stock disponible: solo quedan {Formatting.FormatQuantityValue(available)} unidades.";
 
     // Issue #50: generic/uncoded sync failures surface the server's ProblemDetails
     // "detail" (trimmed, whitespace-collapsed, length-capped) so the user sees WHY the

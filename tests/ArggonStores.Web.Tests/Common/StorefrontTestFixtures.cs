@@ -25,18 +25,93 @@ public static class StorefrontTestFixtures
         };
     }
 
+    /// <summary>
+    /// Name-only convenience overload — the common "make me a product called X"
+    /// shape the consolidated test classes used (task-issue-36). Keeps positional
+    /// <c>MakeProduct("Manzanas")</c> call sites compiling against the
+    /// <c>Guid? id</c>-leading full overload. Delegates positionally: a named
+    /// <c>name:</c> delegation would re-resolve to this same overload.
+    /// </summary>
+    public static StorefrontProductDto MakeProduct(string name) =>
+        MakeProduct(null, name);
+
+    /// <summary>
+    /// Storefront cart-state test builder (consolidated from
+    /// StorefrontCartStateTest / StorefrontCartSyncStatusTest, task-issue-36):
+    /// POS-style defaults (price 10, IVA 21%, stock 100) and no CategoryName,
+    /// unlike <see cref="MakeProduct(Guid?, string, decimal, bool, decimal, string, decimal)"/>.
+    /// </summary>
+    public static StorefrontProductDto MakeStorefrontProduct(
+        Guid? id = null,
+        string name = "Test Product",
+        string unitType = "Unit",
+        decimal price = 10m,
+        decimal taxRate = 0.21m,
+        decimal stock = 100m,
+        bool inStock = true)
+    {
+        return new StorefrontProductDto
+        {
+            Id = id ?? Guid.NewGuid(),
+            Name = name,
+            Barcode = "123456",
+            Price = price,
+            TaxRate = taxRate,
+            UnitType = unitType,
+            AvailableStock = stock,
+            InStock = inStock
+        };
+    }
+
     public static CartItem MakeItem(Guid? id = null, string name = "Manzanas", decimal price = 10m,
-        decimal quantity = 0.5m, string unitType = "Weight", decimal stock = 0)
+        decimal quantity = 0.5m, string unitType = "Weight", decimal stock = 0, decimal taxRate = 0.13m)
     {
         return new CartItem
         {
             ProductId = id ?? Guid.NewGuid(),
             ProductName = name,
             UnitPrice = price,
-            TaxRate = 0.13m,
+            TaxRate = taxRate,
             Quantity = quantity,
             UnitType = unitType,
             Stock = stock
+        };
+    }
+
+    /// <summary>
+    /// POS cart-line builder (consolidated from CartTest, CheckoutPanelTest,
+    /// CartItemsGridTest, CheckoutFacadeTest and UnitProductModalTest,
+    /// task-issue-36): mirrors the legacy local builders exactly — weight lines
+    /// take quantity 1 with a <c>Weight</c> value (defaulting to 1 kg), compute
+    /// <c>LineTotal</c> from the effective quantity, default IVA 21% and stock 100.
+    /// <paramref name="lineTotal"/> overrides the computed value only where a
+    /// legacy builder pinned it independent of weight (CheckoutFacadeTest).
+    /// </summary>
+    public static CartItem MakePosItem(
+        Guid? id = null,
+        string name = "Test Product",
+        string unitType = CartItem.UnitTypeUnit,
+        decimal price = 10m,
+        decimal qty = 1,
+        decimal? weight = null,
+        decimal stock = 100m,
+        decimal taxRate = 0.21m,
+        string? barcode = "123456",
+        decimal? lineTotal = null)
+    {
+        var effectiveWeight = unitType == CartItem.UnitTypeWeight ? (weight ?? 1m) : (decimal?)null;
+        return new CartItem
+        {
+            ProductId = id ?? Guid.NewGuid(),
+            ProductName = name,
+            UnitType = unitType,
+            UnitPrice = price,
+            Quantity = unitType == CartItem.UnitTypeWeight ? 1 : qty,
+            Weight = effectiveWeight,
+            LineTotal = lineTotal ?? price * (effectiveWeight ?? qty),
+            Barcode = barcode,
+            TaxRate = taxRate,
+            Stock = stock,
         };
     }
 

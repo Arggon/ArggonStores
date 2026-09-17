@@ -1,37 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
 public class CartItemsGridTest : BunitContext
 {
-    private static CartItem MakeWeightItem()
-    {
-        return new CartItem
-        {
-            ProductId = Guid.NewGuid(),
-            ProductName = "Test Weight Product",
-            UnitType = "Weight",
-            UnitPrice = 20m,
-            Quantity = 1,
-            Weight = 0.5m,
-            LineTotal = 10m,
-        };
-    }
-
-    private static CartItem MakeUnitItem()
-    {
-        return new CartItem
-        {
-            ProductId = Guid.NewGuid(),
-            ProductName = "Test Unit Product",
-            UnitType = "Unit",
-            UnitPrice = 10m,
-            Quantity = 3,
-            Weight = null,
-            LineTotal = 30m,
-        };
-    }
-
     private void SetupCartState(params CartItem[] items)
     {
         var cartState = new Mock<ICartState>();
@@ -44,7 +17,13 @@ public class CartItemsGridTest : BunitContext
     [Fact]
     public void SummaryText_IsIdenticalInCartPanelAndCartItemsGrid()
     {
-        var items = new[] { MakeWeightItem(), MakeUnitItem() };
+        // Legacy local builders left TaxRate and Barcode unset — the named args
+        // keep the built lines byte-identical (task-issue-36).
+        var items = new[]
+        {
+            MakePosItem(name: "Test Weight Product", unitType: CartItem.UnitTypeWeight, price: 20m, weight: 0.5m, taxRate: 0m, barcode: null),
+            MakePosItem(name: "Test Unit Product", price: 10m, qty: 3, taxRate: 0m, barcode: null),
+        };
         SetupCartState(items);
 
         var cartPanel = Render<Cart>();
