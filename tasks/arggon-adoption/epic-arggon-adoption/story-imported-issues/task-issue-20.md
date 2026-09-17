@@ -29,3 +29,12 @@ Durante #297 se decidió (opción A) quitar la false affordance del ProductCard 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #20
+
+### Acceptance
+- [x] `ProductDetail.razor` en `@page "/product/{Id}"` (MarketplaceRoute, PublicLayout), con store context vía `?store=` (subdomain) porque el GET por id es store-scoped (issue #27).
+- [x] Endpoint GET por id ya existía (`IStorefrontService.GetStorefrontProductAsync` → `GET /api/storefront/products/{id}?subdomain=`); no se agregaron endpoints nuevos.
+- [x] Página: placeholder visual (ProductEmoji — el DTO público no trae imagen), nombre, categoría, precio/unidad (`FormatMoney` + `GetUnitLabel`), descripción, semántica de stock (Disponible/Agotado, restante para peso) y add-to-cart.
+- [x] Add-to-cart por el MISMO `IStorefrontCartState` (SetSubdomain + InitializeAsync, como Storefront.razor): unidad → stepper entero; peso → QuantityStepper 0.1 input / 0.5 botones, tope = stock − en-carrito.
+- [x] ProductCard navegable envuelto en `<a>` cuando recibe `Href` (clic-medio gratis, botón Agregar con stopPropagation); Storefront.razor pasa `/product/{id}?store={subdomain}` — sin tocar el code-behind de búsqueda.
+- [x] Producto inexistente → EmptyState "Producto no encontrado" (mismo patrón StoreNotFound); 404 distinguido de errores transitorios.
+- [x] Tests bUnit: render de datos, add-to-cart (unidad/peso, misma instancia de cart), not-found, agotado, wiring de navegación (card y grid). Suite Web.Tests completa: 952/952 verdes.

@@ -219,6 +219,22 @@ public class StorefrontPageTest : BunitContext
                 }));
     }
 
+    // Card -> detail navigation (task-issue-20, opción B de #297): every card in the
+    // grid renders inside an anchor to /product/{id}?store={subdomain} so the detail
+    // page's store-scoped GET-by-id can resolve the product.
+    [Fact]
+    public void ProductCards_LinkToDetailRouteWithStoreQuery()
+    {
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 2.5m);
+        SetupProducts(product);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var link = cut.Find($"a[data-testid='storefront-product-link-{product.Id}']");
+        Assert.Contains($"/product/{product.Id}?store={Subdomain}", link.GetAttribute("href"));
+    }
+
     [Fact]
     public void ProductPriceLabels_CompositeMoneyAndUnitFormat()
     {

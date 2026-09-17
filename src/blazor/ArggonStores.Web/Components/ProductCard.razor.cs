@@ -17,4 +17,13 @@ public partial class ProductCard
     /// <summary>Store-configured currency symbol (design D4); null falls back to "$".</summary>
     [Parameter]
     public string? CurrencySymbol { get; set; }
+
+    /// <summary>
+    /// Optional detail-page URL the whole card links to (task-issue-20, opción B of
+    /// #297): the storefront grid passes <c>/product/{id}?store={subdomain}</c> so the
+    /// card gets real anchor semantics (middle-click, open-in-new-tab). Null/empty
+    /// renders the card bare with no link wrapper.
+    /// </summary>
+    [Parameter]
+    public string? Href { get; set; }
 }
