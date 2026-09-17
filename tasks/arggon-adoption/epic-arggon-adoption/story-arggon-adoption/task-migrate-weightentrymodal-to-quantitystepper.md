@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #153. WeightEntryModal sigue renderizando un input crudo para peso (duplicación del patrón; ya alineado a la constante del step tras #153). Migrarlo a QuantityStepper para unificar UX y evitar divergencias futuras.
