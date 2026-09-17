@@ -79,7 +79,11 @@
                     </div>
                 }
 
-                <Button Variant="gradient" Size="lg" OnClick="Submit" class="w-full rounded-xl">
+                @* Wiring contract (task-issue-17, #299 guard): isLoading must feed
+                   the shared Button guard (Loading) so the OnClick callback is
+                   suppressed while a submit is in flight — covered by
+                   MarketplaceCreateStoreTest in Web.Tests. *@
+                <Button Variant="gradient" Size="lg" OnClick="Submit" Loading="isLoading" class="w-full rounded-xl">
                     @if (isLoading)
                     {
                         <LoadingSpinner Class="mr-2" Color="on-primary" />
