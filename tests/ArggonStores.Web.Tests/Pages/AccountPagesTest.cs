@@ -278,6 +278,134 @@ public class AccountPagesTest : BunitContext
             Times.Once);
     }
 
+    // ── profile session restoration (task-apply-reactive-session-restoration-pattern-to-myprofile,
+    //    same reactive family as the MyOrders tests above) ──
+
+    [Fact]
+    public void Profile_DirectPageLoad_SessionRestoresAfterRender_LoadsProfileDataOnce()
+    {
+        // bug-issue-59 on MyProfile: on a full page load the session restoration can
+        // complete AFTER the page initialized while IsAuthenticated was still false.
+        // The page must react to the session change and load the prefill + addresses
+        // exactly once.
+        var isAuthenticated = false;
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
+        {
+            Id = Guid.NewGuid(),
+            Email = "jane@test.com",
+            FullName = "Jane Doe",
+            Phone = "+51 999 888 777"
+        });
+
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<CustomerAddressDto> { SampleAddress(AddressId) }.AsReadOnly());
+
+        var cut = Render<MyProfile>();
+
+        // Session still restoring: no addresses request ran.
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        // The refresh exchange completes and the session container notifies subscribers.
+        isAuthenticated = true;
+        _customerSession.Raise(s => s.OnChange += null);
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-row-{AddressId}']")));
+        Assert.Equal("Jane Doe", cut.Find("[data-testid='profile-name']").GetAttribute("value"));
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Profile_HardLoad_SessionRestoresLate_RendersWithoutTestDrivenRerender()
+    {
+        // Composed page (CustomerAuthGate lives inside MyProfile) on a hard load: the
+        // session flip arrives via OnChange AFTER init; the load runs through
+        // InvokeAsync, which does NOT trigger a render. The page must re-render itself
+        // once the fetch completes — no WaitFor*/Render() polling allowed here (that
+        // would mask the bug the way the #110 standalone test did).
+        var isAuthenticated = false;
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(() => isAuthenticated);
+        _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
+        {
+            Id = Guid.NewGuid(),
+            Email = "jane@test.com",
+            FullName = "Jane Doe",
+            Phone = "+51 999 888 777"
+        });
+
+        var addressesTcs = new TaskCompletionSource<IReadOnlyList<CustomerAddressDto>>();
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .Returns(addressesTcs.Task);
+
+        var cut = Render<MyProfile>();
+
+        // Still restoring: the gate has not revealed the protected content, no fetch ran.
+        Assert.Empty(cut.FindAll("[data-testid='account-profile-page']"));
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        isAuthenticated = true;
+        _customerSession.Raise(s => s.OnChange += null);
+
+        // Let the dispatcher process the subscribers exactly like the browser does:
+        // the load starts and SUSPENDS on the in-flight request, then the gate's
+        // re-render paints "Cargando direcciones...". (A synchronously-completing mock
+        // would hide this interleaving — the real network never completes in-line.)
+        await Task.Delay(50);
+        Assert.Contains("Cargando direcciones", cut.Markup);
+
+        addressesTcs.SetResult(new List<CustomerAddressDto> { SampleAddress(AddressId) }.AsReadOnly());
+        await addressesTcs.Task;
+
+        // Pump the dispatcher (Task.Delay never re-renders the CUT) until the component
+        // leaves the loading state on its own — no test-driven Render() here (that
+        // would mask a missing StateHasChanged). Poll the rendered MARKUP, not the DOM
+        // tree: bUnit's DOM does not reliably resync for renders that complete from a
+        // TaskCompletionSource continuation, while the markup view is always current.
+        await Common.WaitUntil.WaitUntilAsync(
+            () => cut.Markup.Contains($"address-row-{AddressId}") && !cut.Markup.Contains("Cargando direcciones"),
+            description: "address row rendered after the fetch completed without a test-driven re-render");
+
+        // The fetch succeeded — the DOM must have left the loading state on its own.
+        Assert.DoesNotContain("Cargando direcciones", cut.Markup);
+        Assert.Contains("Jane Doe", cut.Markup);
+    }
+
+    [Fact]
+    public void Profile_AddressFetchFails_ShowsErrorState_NotStuckLoading()
+    {
+        SetupAuthenticated();
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerApiException("addresses unavailable"));
+
+        var cut = Render<MyProfile>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='address-error']")));
+        Assert.DoesNotContain("Cargando direcciones", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid^='address-row-']"));
+    }
+
+    [Fact]
+    public void Profile_SessionChange_AfterFirstLoad_DoesNotReload()
+    {
+        // SPA navigation case: session already restored at init → single load, even
+        // when later session notifications arrive (e.g. profile updates).
+        SetupAuthenticated();
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<CustomerAddressDto> { SampleAddress(AddressId) }.AsReadOnly());
+
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-row-{AddressId}']")));
+
+        _customerSession.Raise(s => s.OnChange += null);
+        cut.Render();
+
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
     // ── 3.1 profile ──
 
     [Fact]

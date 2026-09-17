@@ -6,6 +6,8 @@
 @inject IAddressService AddressService
 @inject ICustomerSessionState CustomerSession
 
+@implements IDisposable
+
 <CustomerAuthGate>
     <div class="mx-auto flex max-w-3xl flex-col gap-6 p-6" data-testid="account-profile-page">
         <header>
@@ -222,6 +224,7 @@
 
     private IReadOnlyList<CustomerAddressDto> addresses = [];
     private bool isLoadingAddresses = true;
+    private bool hasLoadedProfileData;
     private bool isSavingAddress;
     private string? addressError;
 
@@ -234,13 +237,44 @@
     private string formPostal = "";
     private bool formIsDefault;
 
+    protected override void OnInitialized()
+    {
+        // bug-issue-59 (task-apply-reactive-session-restoration-pattern-to-myprofile):
+        // on a hard page load the session restoration (refresh → /me) can complete
+        // after this component initialized with IsAuthenticated still false. Without
+        // the subscription the prefill and the address list would never load (the
+        // inline sign-in path depends on it too: this instance is already initialized
+        // when the session is established through the gate).
+        CustomerSession.OnChange += OnSessionChanged;
+    }
+
     protected override async Task OnInitializedAsync()
     {
         // Guests only ever see the auth gate; do not hit the API on their behalf.
         if (!CustomerSession.IsAuthenticated)
             return;
 
-        // The auth gate has bootstrapped the session by the time this renders.
+        hasLoadedProfileData = true;
+        await LoadProfileDataAsync();
+    }
+
+    public void Dispose() => CustomerSession.OnChange -= OnSessionChanged;
+
+    private void OnSessionChanged()
+    {
+        // Single-load guard: the profile data (prefill + addresses) is fetched exactly
+        // once — either here when the session becomes ready, or in OnInitializedAsync
+        // when it already was.
+        if (hasLoadedProfileData || !CustomerSession.IsAuthenticated)
+            return;
+
+        hasLoadedProfileData = true;
+        _ = InvokeAsync(LoadProfileDataAsync);
+    }
+
+    private async Task LoadProfileDataAsync()
+    {
+        // The auth gate has bootstrapped the session by the time this runs.
         var customer = CustomerSession.Customer;
         profileName = customer?.FullName ?? string.Empty;
         profilePhone = customer?.Phone ?? string.Empty;
@@ -328,6 +362,11 @@
         finally
         {
             isLoadingAddresses = false;
+            // Same lesson as MyOrders (bug-myorders-hard-load-still-stuck-after-session-restore):
+            // when the load runs through InvokeAsync (session OnChange handler), the
+            // completion does NOT re-render — an explicit render clears the loader on
+            // every path (success AND error).
+            StateHasChanged();
         }
     }
 
