@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-pos-shift-modals-decide-mobile-sheet-vs-centered-dialog
 title: "POS shift modals: decide mobile sheet vs centered dialog"
+assignee: Arggon
+branch: feat/task-pos-shift-modals-decide-mobile-sheet-vs-centered-dialog
 parent: story-arggon-adoption
 labels: [ux]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T18:18:18.235Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-pos-shift-modals-decide-mobile-sheet-vs-centered-dialog
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-pos-shift-modals-decide-mobile-sheet-vs-centered-dialog.md
