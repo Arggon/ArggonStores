@@ -37,3 +37,6 @@ _Done via PR referencing task-issue-33 (draft, base dev, not merged by subagent)
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #33
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #192: auditoria confirmo productId/requestedQuantity write-only (y maxLines/maxQuantity tambien); decision CONSUMIR con razonamiento solido - el upsert manda el carrito completo y el server valida en orden, asi que la linea fallida NO es necesariamente la mutada: la atribucion por productId arregla una real malatribucion de errores y acciones de recovery; requestedQuantity mejora el copy (pediste X, quedan Y). Contract XML por key en CartSyncErrorMetadata + spec 117 con 3 escenarios. 6 tests (misatribucion, fallbacks). 1244/1244. Smoke real-browser del escenario craftado quedara a criterio del reviewer (bUnit cubre la superficie).
