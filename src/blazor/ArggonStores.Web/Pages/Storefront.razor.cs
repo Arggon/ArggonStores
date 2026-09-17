@@ -182,7 +182,10 @@ public partial class Storefront : IDisposable
                 return;
             }
 
-            await module.InvokeAsync<int>(
+            // sweepStaleOrderTokens returns the removed keys (string[]) — an
+            // InvokeAsync<int> here threw an unmapped JsonException on every
+            // storefront load (bug-storefront-crash-on-weight-entry-and-checkout).
+            await module.InvokeAsync<string[]>(
                 "sweepStaleOrderTokens",
                 TimeSpan.FromDays(OrderTokenStorage.RetentionDays).TotalMilliseconds);
         }

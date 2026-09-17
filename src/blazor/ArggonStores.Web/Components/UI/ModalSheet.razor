@@ -53,6 +53,7 @@
     private readonly string titleId = $"modal-sheet-title-{Guid.NewGuid():N}";
     private ElementReference panelRef;
     private IJSObjectReference? interop;
+    private DotNetObjectReference<ModalSheet>? dotNetRef;
     private bool disposed;
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -73,7 +74,12 @@
             {
                 return; // import resolved after unmount — do not activate
             }
-            await interop.InvokeVoidAsync("activateDialog", panelRef);
+            // The Escape listener lives at document level (modalDialog.js): the
+            // in-panel keydown handler only fires when focus is inside the panel,
+            // and focus can legitimately rest on the body after hosted content
+            // renders (bug-storefront-crash-on-weight-entry-and-checkout).
+            dotNetRef ??= DotNetObjectReference.Create(this);
+            await interop.InvokeVoidAsync("activateDialog", panelRef, dotNetRef);
         }
         else if (interop is not null)
         {
@@ -84,6 +90,17 @@
     private async Task HandleKeyDown(KeyboardEventArgs e)
     {
         if (e.Key == "Escape")
+        {
+            await RequestClose();
+        }
+    }
+
+    // Invoked from modalDialog.js's document-level Escape listener — closes the
+    // dialog even when focus is outside the panel.
+    [JSInvokable]
+    public async Task OnEscape()
+    {
+        if (Show)
         {
             await RequestClose();
         }
@@ -109,5 +126,7 @@
                 // Runtime already gone — nothing to release.
             }
         }
+
+        dotNetRef?.Dispose();
     }
 }

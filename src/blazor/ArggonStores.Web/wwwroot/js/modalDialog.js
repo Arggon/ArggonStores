@@ -22,10 +22,13 @@ function getFocusable(root) {
 }
 
 /**
- * Make Tab cycle inside the dialog and lock background scrolling.
+ * Make Tab cycle inside the dialog and lock background scrolling. Also closes
+ * the dialog on document-level Escape: the in-panel keydown handler only fires
+ * when focus is inside the panel, and focus can legitimately rest on the body
+ * (bug-storefront-crash-on-weight-entry-and-checkout smoke finding).
  * Idempotent: activating an already-active dialog is a no-op.
  */
-export function activateDialog(element) {
+export function activateDialog(element, dotNetRef) {
   if (!element || element.__dialogActive) {
     return;
   }
@@ -51,6 +54,16 @@ export function activateDialog(element) {
   };
   element.addEventListener('keydown', element.__dialogTrap);
 
+  if (dotNetRef) {
+    element.__dialogDotNetRef = dotNetRef;
+    element.__dialogEscape = (e) => {
+      if (e.key === 'Escape') {
+        dotNetRef.invokeMethodAsync('OnEscape');
+      }
+    };
+    document.addEventListener('keydown', element.__dialogEscape);
+  }
+
   scrollLockCount += 1;
   document.body.style.overflow = 'hidden';
 }
@@ -68,6 +81,14 @@ export function deactivateDialog(element) {
   if (element.__dialogTrap) {
     element.removeEventListener('keydown', element.__dialogTrap);
     delete element.__dialogTrap;
+  }
+
+  if (element.__dialogEscape) {
+    document.removeEventListener('keydown', element.__dialogEscape);
+    delete element.__dialogEscape;
+  }
+  if (element.__dialogDotNetRef) {
+    delete element.__dialogDotNetRef;
   }
 
   scrollLockCount = Math.max(0, scrollLockCount - 1);

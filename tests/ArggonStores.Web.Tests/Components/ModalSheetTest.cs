@@ -43,6 +43,30 @@ public class ModalSheetTest : BunitContext
     }
 
     [Fact]
+    public async Task OnEscape_FromDocumentListener_InvokesOnClose()
+    {
+        // Regression (bug-storefront-crash-on-weight-entry-and-checkout): the
+        // document-level Escape listener in modalDialog.js calls back into
+        // OnEscape, so Esc closes the dialog even when focus rests on the body
+        // (observed on ShiftReportModal, where only the Cerrar button worked).
+        var cut = RenderSheet(p => p.Add(x => x.Show, true));
+
+        await cut.Instance.OnEscape();
+
+        Assert.Equal(1, _closeCount);
+    }
+
+    [Fact]
+    public async Task OnEscape_WhenHidden_DoesNotInvokeOnClose()
+    {
+        var cut = RenderSheet(p => p.Add(x => x.Show, false));
+
+        await cut.Instance.OnEscape();
+
+        Assert.Equal(0, _closeCount);
+    }
+
+    [Fact]
     public void Shown_RendersDialogSemantics()
     {
         var cut = RenderSheet(p => p.Add(x => x.Show, true));

@@ -122,6 +122,18 @@ public class WeightEntryModalTest : BunitContext
     }
 
     [Fact]
+    public void ModalMarkup_DoesNotLeakRazorCommentsAsAttributes()
+    {
+        // Regression (bug-storefront-crash-on-weight-entry-and-checkout): a Razor
+        // comment inside the QuantityStepper attribute list compiled into a literal
+        // DOM attribute — harmless in bUnit, but the real browser throws
+        // InvalidCharacterError on setAttribute and the whole renderer crashes.
+        var cut = RenderModal(stock: 5m);
+
+        Assert.DoesNotContain("@*", cut.Markup);
+    }
+
+    [Fact]
     public void AvailableStock_IsDisplayed()
     {
         var product = MakeWeightProduct(stock: 5m);
