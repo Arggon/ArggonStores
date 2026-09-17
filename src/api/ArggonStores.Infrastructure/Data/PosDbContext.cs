@@ -333,7 +333,9 @@ public class PosDbContext : DbContext
                 .OnDelete(DeleteBehavior.SetNull);
         });
 
-        // EcommerceCart.CustomerId is nullable — guest carts never carry a customer
+        // EcommerceCart.CustomerId is nullable — guest carts never carry a customer.
+        // StoreId is required (convention: non-nullable Guid) — carts are always
+        // created store-scoped; see MakeEcommerceCartStoreIdRequired migration.
         modelBuilder.Entity<EcommerceCart>(entity =>
         {
             entity.HasIndex(c => c.CustomerId);

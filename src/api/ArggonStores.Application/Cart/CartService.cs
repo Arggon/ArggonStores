@@ -321,7 +321,7 @@ public class CartService : ICartService
     private async Task<Dictionary<Guid, string>> GetUnitTypesByProductIdAsync(EcommerceCart cart, CancellationToken cancellationToken)
     {
         var productIds = cart.Items.Select(i => i.ProductId).Distinct().ToList();
-        var unitTypes = await _productRepository.GetUnitTypesByProductIdsAsync(cart.StoreId!.Value, productIds, cancellationToken);
+        var unitTypes = await _productRepository.GetUnitTypesByProductIdsAsync(cart.StoreId, productIds, cancellationToken);
 
         return unitTypes.ToDictionary(
             p => p.ProductId,
