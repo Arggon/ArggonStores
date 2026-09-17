@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #172 (bug-issue-48). Quedan 2 superficies de la misma clase crafted-localStorage: (1) PosCartState.GetStockCap (src/blazor/ArggonStores.Web/Services/PosCartState.cs:231) tiene (int)Math.Floor(item.Stock) sin guardar - no crashea pero produce un cap de UI basura para Stock craftado; (2) las sumas de dinero de StorefrontCartState (UnitPrice * Quantity sobre lineas craftadas) pueden OverflowException. Aplicar el patron de saturacion de CartQuantityMath.SumFor.
