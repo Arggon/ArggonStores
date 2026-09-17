@@ -27,7 +27,13 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-wire-footermessage-upd
 
 ## Acceptance
 
-- [ ] 
+- [x] `Store.Update(...)` acepta FooterMessage (parámetro opcional `footerMessage`), lo asigna cuando no es null y valida el máximo de 500 caracteres (DomainValidationException), consistente con `HasMaxLength(500)` en PosDbContext.
+- [x] `UpdateStoreDto.FooterMessage` (ya existía en src/shared/ArggonStores.Shared) se propaga en `StoreService.UpdateAsync` → `store.Update(...)`.
+- [x] Tests de dominio (StoreBehaviorTests): set, unchanged cuando es null, throw si >500.
+- [x] Tests unitarios de servicio (StoreServiceUnitTests): DTO mapea FooterMessage; sin FooterMessage se conserva el existente; >500 lanza.
+- [x] Tests de integración (StoreServiceTests, Testcontainers PostgreSQL): persistencia en DB, conservación al omitir, límite de 500.
+- [x] `dotnet build` (root slnx) sin errores; suites Store-related 52/52 en verde.
+- [x] Nota UI: la página admin no tiene formulario de edición de Store (StoreCrudService.UpdateStoreAsync no tiene callers); fuera del alcance de este ítem — follow-up sugerido.
 
 ## Notes
 
