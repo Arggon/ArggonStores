@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-75
 title: "issue #75: API: validar configuración de PosSettings.CurrencySymbol/CurrencyCode en binding"
+assignee: Arggon
+branch: feat/task-issue-75
 parent: story-imported-issues
 labels: [enhancement, api]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T02:21:41.284Z"
 issue: 75
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-75
 ---
 ## Follow-up de #272 (code review de seguridad, hallazgo Low)
 
@@ -33,3 +37,13 @@ issue: 75
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #75
+
+## Acceptance
+
+- [x] `PosSettings` se valida en binding mediante `IValidateOptions<PosSettings>` + `ValidateOnStart` (`src/api/ArggonStores.Api/Options/PosSettingsValidator.cs`, registrado vía `AddPosSettingsValidation()` en `Program.cs`).
+- [x] `CurrencySymbol`: no vacío tras trim, máx. 8 chars, sin caracteres de control.
+- [x] `CurrencyCode`: no vacío tras trim, exactamente 3 letras ASCII (ISO 4217), sin caracteres de control.
+- [x] `PublicController` trimea `CurrencySymbol`/`CurrencyCode` al mapear `PublicStoreDto`.
+- [x] Testing/tests: los defaults de `PosSettings` ("$" / "USD") pasan validación; appsettings.Testing.json no necesita cambios y `WebApplicationFactory` sigue funcionando.
+- [x] Tests unitarios del validador: 13 casos (defaults válidos, vacíos, longitud, ISO, control chars, valores sensibles con trim).
+- [x] `dotnet build` verde; suite completa `ArggonStores.Api.Tests` verde (1044/1044).

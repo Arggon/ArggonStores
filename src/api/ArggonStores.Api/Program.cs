@@ -22,6 +22,7 @@ using ArggonStores.Api.ForwardedHeaders;
 using ArggonStores.Api.Hubs;
 using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Observability;
+using ArggonStores.Api.Options;
 using ArggonStores.Api.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics;
 using ArggonStores.Api.Services;
@@ -220,6 +221,11 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
+// Fail-fast validation of the currency values that reach the public storefront
+// payload (task-issue-75): empty/oversized/control-character values abort startup
+// instead of propagating silently. Defaults ("$" / "USD") pass, so environments
+// that do not configure PosSettings (Testing) are unaffected.
+builder.Services.AddPosSettingsValidation();
 builder.Services.Configure<ArggonStores.Domain.Configuration.MercadoPagoApplicationSettings>(
     builder.Configuration.GetSection("MercadoPagoApplication"));
 var mercadopagoFallbackEnabled = builder.Configuration.GetValue<bool>("PosSettings:MercadoPago:FallbackEnabled", false);
