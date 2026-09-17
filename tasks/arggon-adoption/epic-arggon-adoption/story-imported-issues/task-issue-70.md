@@ -33,3 +33,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-17 @Arggon
 Review verdict (coordinator): APPROVED. PR #155: el inventario encontró UN solo sitio de mapping (la premisa de duplicación estaba desactualizada — probablemente ya deduplicada), pero la centralización igual aporta: PublicStoreMapper.ToPublicStoreDto en Application junto a MapToDto, preservando el trim de #149; 1049/1049 con tests SIN cambios (paridad). Resolver también consolidó el trabajo parcial de la sesión interrumpida.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #155: el inventario encontro UN solo sitio de mapping (la premisa de duplicacion estaba desactualizada), pero la centralizacion aporta: PublicStoreMapper.ToPublicStoreDto en Application junto a MapToDto, preservando el trim de #149; 1049/1049 con tests SIN cambios (paridad). Tambien consolido el trabajo parcial de la sesion interrumpida.
