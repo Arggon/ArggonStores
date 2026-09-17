@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-migrate-unitproductmodal-to-quantitystepper
 title: Migrate UnitProductModal to QuantityStepper
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, refactor]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T23:22:26.644Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-migrate-unitproductmodal-to-quantitystepper
 ---
 <!--
