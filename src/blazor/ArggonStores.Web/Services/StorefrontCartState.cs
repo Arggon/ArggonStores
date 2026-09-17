@@ -768,11 +768,15 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
     }
 
-    // Attributes a swallowed non-409 sync failure to the pending mutation's line so the
-    // UI can render the per-line inline banner (design D1/D2). The LogWarning above is
-    // intentionally kept — this only adds UI state on top of the existing observability.
-    // Failures without a pending Add/Update product (bare sync, remove/clear, empty-cart
-    // delete) set the cart-level CartError instead ("Generic sync failure").
+    // Attributes a swallowed non-409 sync failure to a cart line so the UI can render
+    // the per-line inline banner (design D1/D2). task-issue-33: the attributed line is
+    // the one the SERVER named in the rejection's productId metadata when present —
+    // the upsert carries the whole cart, so the first failing line need not be the one
+    // this mutation touched — falling back to the pending mutation's line for rejections
+    // without the extension. The LogWarning above is intentionally kept — this only
+    // adds UI state on top of the existing observability. Failures with no resolvable
+    // line (bare sync, remove/clear, empty-cart delete) set the cart-level CartError
+    // instead ("Generic sync failure").
     private void RecordLineErrorFromSyncFailure(Exception ex)
     {
         // Issue #45: a 429 carrying a usable Retry-After is not a per-line failure — it
@@ -786,26 +790,18 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             return;
         }
 
-        var productId = _pendingMutationKind == CartMutationKind.Add
+        var pendingProductId = _pendingMutationKind == CartMutationKind.Add
             ? _pendingAddProductId
             : _pendingUpdateProductId;
 
-        var line = MutableItems.FirstOrDefault(i => i.ProductId == productId);
-        if (line is null)
-        {
-            _cartError = new CartLineError(
-                Code: "cart-sync-failed",
-                DisplayMessage: CartSyncFailedMessage,
-                ServerQuantity: null);
-            return;
-        }
-
         // Classify by the structured ProblemDetails extension code (design D2): the
         // API returns stock rejections as 400 + ProblemDetails with code/productId/
-        // availableQuantity. Uncoded errors fall through to the generic rejection
-        // handling below.
+        // availableQuantity/requestedQuantity. Uncoded errors fall through to the
+        // generic rejection handling below.
         string? code = null;
         decimal? serverAvailableQuantity = null;
+        decimal? serverRequestedQuantity = null;
+        Guid? rejectedProductId = null;
         string? serverDetail = null;
         if (ex is ApiException apiException && apiException.TryGetProblemDetails(out var problemDetails)
             && problemDetails?.Extensions is { } extensions)
@@ -823,12 +819,51 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 serverAvailableQuantity = quantity;
             }
 
+            // task-issue-33: consume the rejection's productId — the identity of the
+            // line the SERVER rejected, resolved below in preference over the pending
+            // mutation's product. Every defensive parse failure (missing or mistyped
+            // key) leaves the pending-line fallback in charge.
+            if (extensions.TryGetValue(CartSyncErrorMetadata.ProductId, out var rejectedProductElement)
+                && rejectedProductElement.ValueKind == JsonValueKind.String
+                && Guid.TryParse(rejectedProductElement.GetString(), out var parsedRejectedProduct))
+            {
+                rejectedProductId = parsedRejectedProduct;
+            }
+
+            // task-issue-33: consume requestedQuantity so the insufficient-stock copy
+            // can say what the buyer asked for ("pediste X") next to what remains.
+            if (extensions.TryGetValue(CartSyncErrorMetadata.RequestedQuantity, out var requestedQuantityElement)
+                && requestedQuantityElement.ValueKind == JsonValueKind.Number
+                && requestedQuantityElement.TryGetDecimal(out var requestedQuantity))
+            {
+                serverRequestedQuantity = requestedQuantity;
+            }
+
             // Issue #50: for errors WITHOUT a known code, the server's ProblemDetails
             // "detail" (e.g. "Invalid quantity for X: multiples of 0.5 only.") is the
             // only user-useful explanation — surface it (sanitized) instead of the
             // generic message. Coded errors keep their dedicated Spanish messages;
             // classification itself stays code-based (no message substring matching).
             serverDetail = SanitizeServerDetail(problemDetails.Detail);
+        }
+
+        // task-issue-33: prefer the server-named line over the pending mutation's
+        // product. A stale localStorage line whose stock shrank can fail the upsert
+        // while the buyer edits a different, in-stock product — blaming the mutated
+        // line would point the customer (and the adjust/remove recovery actions) at
+        // a line the server accepted. Rejections without the productId extension
+        // (legacy payloads, transport failures) keep the pending-line attribution.
+        var line = (rejectedProductId is { } rejected
+                ? MutableItems.FirstOrDefault(i => i.ProductId == rejected)
+                : null)
+            ?? MutableItems.FirstOrDefault(i => i.ProductId == pendingProductId);
+        if (line is null)
+        {
+            _cartError = new CartLineError(
+                Code: "cart-sync-failed",
+                DisplayMessage: CartSyncFailedMessage,
+                ServerQuantity: null);
+            return;
         }
 
         var insufficientStock = code == CartErrorCodes.InsufficientStock;
@@ -866,11 +901,20 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             Code: insufficientStock ? CartErrorCodes.InsufficientStock : "cart-sync-failed",
             DisplayMessage: insufficientStock
                 ? available is > 0
-                    ? $"No hay suficiente stock disponible: solo quedan {Formatting.FormatQuantityValue(available.Value)} unidades."
+                    ? BuildInsufficientStockMessage(available.Value, serverRequestedQuantity)
                     : "No hay suficiente stock disponible para este producto."
                 : BuildGenericSyncFailedMessage("No se pudo guardar el carrito. Vuelve a intentarlo.", ex, serverDetail),
             ServerQuantity: available is > 0 ? available : null);
     }
+
+    // task-issue-33: requestedQuantity (when the server reports it) upgrades the
+    // insufficient-stock copy from a bare remaining count to "you asked for X, only
+    // Y remain" — the buyer learns the request was understood, not lost. Weight
+    // quantities format through the shared step-aware formatter (e.g. "1,5").
+    private static string BuildInsufficientStockMessage(decimal available, decimal? requestedQuantity)
+        => requestedQuantity is > 0
+            ? $"No hay suficiente stock disponible: pediste {Formatting.FormatQuantityValue(requestedQuantity.Value)} y solo quedan {Formatting.FormatQuantityValue(available)} unidades."
+            : $"No hay suficiente stock disponible: solo quedan {Formatting.FormatQuantityValue(available)} unidades.";
 
     // Issue #50: generic/uncoded sync failures surface the server's ProblemDetails
     // "detail" (trimmed, whitespace-collapsed, length-capped) so the user sees WHY the
