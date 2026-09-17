@@ -5,6 +5,7 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ArggonStores.Shared.Cart;
 using ArggonStores.Shared.Sales;
 using Microsoft.EntityFrameworkCore;
 using Moq;
@@ -153,6 +154,57 @@ public class SaleServiceReceiptNumberUnitTests
             Times.Once);
         Assert.Equal(DateTimeKind.Utc, storedSale!.CreatedAt.Kind);
         Assert.Contains(result.Sale.ReceiptNumber.Split('-')[1], storedSale!.ReceiptNumber);
+    }
+
+    [Fact]
+    public async Task CreateSaleAsync_WeightProductOffStepQuantity_ThrowsDomainValidation()
+    {
+        // Weight quantities must be exact multiples of the shared 0.1 kg step
+        // (CartItem.WeightQuantityStep), matching CartService and the client steppers.
+        var saleRepository = new Mock<ISaleRepository>();
+        var storeInventoryRepository = new Mock<IStoreInventoryRepository>();
+        var priceResolver = new Mock<IStoreProductPriceResolver>();
+        var unitOfWork = new Mock<IUnitOfWork>();
+
+        var product = new Product(ProductId, "7700000000001", "Bulk Tomatoes", null, UnitType.Weight, 0.21m, Guid.NewGuid(), DateTime.UtcNow, true);
+        var productRepository = new Mock<IProductRepository>();
+        productRepository
+            .Setup(r => r.GetByIdsAsync(It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([product]);
+
+        storeInventoryRepository
+            .Setup(r => r.GetByStoreProductIdsAsync(StoreId, It.IsAny<List<Guid>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([new StoreInventory(Guid.NewGuid(), StoreId, ProductId, 100m, 5, DateTime.UtcNow)]);
+
+        priceResolver
+            .Setup(r => r.GetPricesAsync(It.IsAny<List<Guid>>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new Dictionary<Guid, decimal> { [ProductId] = 10m });
+
+        var service = new SaleService(
+            saleRepository.Object,
+            storeInventoryRepository.Object,
+            new Mock<IStockMovementRepository>().Object,
+            priceResolver.Object,
+            unitOfWork.Object,
+            new Mock<IUserRepository>().Object,
+            productRepository.Object,
+            new Mock<ICashShiftService>().Object,
+            new Mock<IStockVersionService>().Object,
+            new Mock<IStoreSettingsRepository>().Object,
+            new Mock<IDbExceptionInspector>().Object);
+
+        var exception = await Assert.ThrowsAsync<DomainValidationException>(() =>
+            service.CreateSaleAsync(
+                StoreId,
+                new CreateSaleRequest
+                {
+                    ExternalId = Guid.NewGuid(),
+                    PaymentMethod = "card",
+                    Items = [new SaleItemRequest { ProductId = ProductId, Quantity = 1.75m }]
+                },
+                cashierId: Guid.NewGuid()));
+
+        Assert.Equal($"Quantity must be a multiple of {CartItem.WeightQuantityStep} kg for weight products.", exception.Message);
     }
 
     [Fact]

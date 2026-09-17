@@ -61,8 +61,10 @@ public class StorefrontCartEditingTest : BunitContext
     }
 
     [Fact]
-    public void WeightLine_InputEdit_CommitsExactDecimal()
+    public void WeightLine_InputEdit_SnapsToCanonicalStep()
     {
+        // Typed off-step values snap onto the shared 0.1 kg step (CartItem.WeightQuantityStep)
+        // so the committed quantity is always one the server accepts.
         var item = MakeItem(quantity: 0.5m);
         var cut = RenderWithItems(item);
 
@@ -70,10 +72,10 @@ public class StorefrontCartEditingTest : BunitContext
         cut.Find($"#cart-qty-{item.ProductId}").Blur();
 
         cut.WaitForAssertion(() =>
-            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 1.75m), Times.Once));
+            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 1.8m), Times.Once));
         cut.WaitForAssertion(() =>
         {
-            Assert.Contains("1.75", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
+            Assert.Contains("1.8", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
             Assert.Contains("kg", cut.Find($"div[data-testid='cart-line-{item.ProductId}']").TextContent);
         });
     }

@@ -27,7 +27,12 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-unify-weight-quantity-
 
 ## Acceptance
 
-- [ ] 
+- [x] Canonical step constants (`CartItem.WeightQuantityStep` = 0.1, `CartItem.UnitQuantityStep` = 1) live in Shared; helpers `IsOnStep` / `SnapToStep` added.
+- [x] Server enforces the step: CartService rejects weight quantities that are not exact multiples of 0.1 kg (replaces the ≤2-decimal-places rule); SaleService validates the same step for weight lines.
+- [x] Client honors the step: QuantityStepper snaps typed input to the step (1.75 → 1.8), defaults to the shared constant; Cart, WeightEntryModal, StorefrontWeightModal, InventoryStockModal, ProductDetail reference the shared constants instead of literals.
+- [x] Tests updated/added: CartService on-step/off-step theories, SaleService off-step rejection, stepper snap tests, cart-editing snap scenario; `dotnet build` green; Api.Tests 1035/1035 passed; Web.Tests green except the known 1-2-test load flake family (DebouncedSearch/OverlappingScan — pass isolated).
+- [x] spec-server-cart-unit-type-095 updated to record the unified step rule.
+- [x] 
 
 ## Notes
 
