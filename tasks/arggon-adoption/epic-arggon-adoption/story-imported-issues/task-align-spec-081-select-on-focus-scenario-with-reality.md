@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #219 (task-migrate-unitproductmodal). spec-pos-stock-validation-081 promete select-on-click/tab-focus del input de cantidad, pero la implementacion solo focus+select al abrir el modal (desde #167). Decidir: implementar el listener de select-on-focus o estrechar el escenario del spec a 'al abrir el modal'.
