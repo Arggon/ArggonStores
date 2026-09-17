@@ -348,4 +348,46 @@ public class StoreServiceUnitTests
         Assert.Equal(2, result.Count);
         Assert.Equal(["Alpha", "Bravo"], result.Select(s => s.Name));
     }
+
+    // ── Summary projections: FooterMessage ───────────────────────────
+
+    [Fact]
+    public async Task GetAll_PopulatesFooterMessage()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+
+        var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        SetFooterMessage(store, "Gracias por su compra");
+        storeRepository
+            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([store]);
+
+        var result = await service.GetAllAsync();
+
+        var summary = Assert.Single(result);
+        Assert.Equal("Gracias por su compra", summary.FooterMessage);
+    }
+
+    [Fact]
+    public async Task GetActiveStores_PopulatesFooterMessage()
+    {
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+
+        var store = new Store(Guid.NewGuid(), "My Store", "123 Main St", null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        SetFooterMessage(store, "Gracias por su compra");
+        storeRepository
+            .Setup(r => r.GetAllAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync([store]);
+
+        var result = await service.GetActiveStoresAsync();
+
+        var summary = Assert.Single(result);
+        Assert.Equal("Gracias por su compra", summary.FooterMessage);
+    }
+
+    private static void SetFooterMessage(Store store, string? footerMessage)
+    {
+        typeof(Store).GetProperty(nameof(Store.FooterMessage))!
+            .SetValue(store, footerMessage);
+    }
 }

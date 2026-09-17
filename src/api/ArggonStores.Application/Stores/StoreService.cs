@@ -40,6 +40,7 @@ public class StoreService : IStoreService
                 Id = s.Id,
                 Name = s.Name,
                 LogoUrl = s.LogoUrl,
+                FooterMessage = s.FooterMessage,
                 Address = s.Address,
                 Subdomain = s.Subdomain,
                 IsActive = s.IsActive
@@ -58,6 +59,7 @@ public class StoreService : IStoreService
                 Id = s.Id,
                 Name = s.Name,
                 LogoUrl = s.LogoUrl,
+                FooterMessage = s.FooterMessage,
                 Address = s.Address,
                 Subdomain = s.Subdomain,
                 IsActive = s.IsActive
