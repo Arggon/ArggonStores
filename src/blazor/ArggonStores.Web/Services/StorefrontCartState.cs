@@ -992,6 +992,18 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             _deletePending = false;
             await SyncCartWithServerCoreInternalAsync();
         }
+        catch (ApiException ex) when (TryGetCartRateLimitDelay(ex, _timeProvider.GetUtcNow(), out var retryDelay))
+        {
+            // Issue #45 family (task-intercept-429-in-cart-conflict-retry-path): the
+            // RETRY upsert was rejected by the CartPolicy limiter with Retry-After. Route
+            // through the same gate as the ordinary upsert path: arm the backoff window
+            // and surface the paced-retry message. The merged/resolved list is already
+            // the local state (ReplaceItems ran before the retry), so the conflict
+            // resolution stays resumable: the next post-window mutation re-upserts the
+            // exact same payload. A 429 WITHOUT Retry-After falls through to the generic
+            // catch below (log-only, no window), matching the established behavior.
+            ApplyRateLimitBackoff(retryDelay);
+        }
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Error re-syncing cart after conflict");

@@ -23,11 +23,16 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-intercept-429-in-cart-
 
 ## Context
 
-<!-- Why this task exists. -->
+PR #141 review follow-up: in `StorefrontCartState.ResolveConflictWithServerAsync` the retry upsert's catch chain only handled 409/404; a 429 carrying Retry-After fell into the generic `catch (Exception)` (log-only) — no backoff window armed, no paced-retry message surfaced, and the immediate retry bypassed the CartPolicy suppression gate.
+
+Decision: INTERCEPT. A 429 with a usable Retry-After on the conflict-retry path now routes through the same `ApplyRateLimitBackoff` gate as the ordinary upsert/delete paths. The merged/resolved conflict payload is already the local state (`ReplaceItems` runs before the retry), so conflict resolution stays resumable: the next post-window mutation re-upserts the exact same payload against the retained identity. A 429 WITHOUT Retry-After keeps the pre-existing log-only path.
 
 ## Acceptance
 
-- [ ] 
+- [x] 429 with Retry-After on the conflict-retry upsert arms `_rateLimitedUntil` and surfaces the `cart-rate-limited` paced-retry message (same gate as issue #45 paths).
+- [x] Conflict resolution remains resumable: merged payload retained locally, identity retained, no server calls inside the window, retry succeeds after the window.
+- [x] 429 without Retry-After keeps the existing generic behavior (no window).
+- [x] FakeTimeProvider test added (`ConflictRetry_429WithRetryAfter_ArmsWindowAndRetainsMergedPayload`); all 999 Web.Tests green.
 
 ## Notes
 
