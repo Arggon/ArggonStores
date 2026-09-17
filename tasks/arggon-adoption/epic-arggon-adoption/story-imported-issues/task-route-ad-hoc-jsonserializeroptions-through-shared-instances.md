@@ -43,3 +43,6 @@ source of truth for the Blazor client's wire JSON options; two ad-hoc
 - Out of scope (reported to coordinator): `PosCartState.cs` and `OrderTokenStorage.cs`
   still build ad-hoc options, but they round-trip app-persisted localStorage JSON, not
   API wire payloads — different semantics, candidates for a separate item.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #212: analisis por sitio solido - ambos deserializan payloads camelCase del mismo API, el flag CaseInsensitive del sitio 1 era tolerancia inalcanzable (el gate previo ya exige keys lowercase) y el sitio 2 bindea identico con policy camelCase; instancias compartidas sin nueva superficie de config; contract tests nuevos pinnnean ambos sitios contra la instancia real (patron #151). Tradeoff documentado: case-sensitivo contra names convertidos - consistente con el resto de consumers. 1302/1302. Los options de localStorage (PosCartState/OrderTokenStorage) quedan separados con justificacion (dominio distinto).
