@@ -50,10 +50,6 @@ public partial class Inventory
     // Delete confirm
     private bool showDeleteConfirm = false;
 
-    // Description Modal state
-    private bool showDescriptionModal = false;
-    private string descriptionDraft = "";
-
     // Category Modal state
     private bool showCategoryModal = false;
 
@@ -365,25 +361,7 @@ public partial class Inventory
     }
 
     // --- Description Modal ---
-    private void OpenDescriptionModal()
-    {
-        descriptionDraft = editingProductForModal?.Description ?? "";
-        showDescriptionModal = true;
-    }
-
-    private void CloseDescriptionModal()
-    {
-        showDescriptionModal = false;
-    }
-
-    private void SaveDescription(string value)
-    {
-        if (editingProductForModal != null)
-        {
-            editingProductForModal = editingProductForModal with { Description = string.IsNullOrWhiteSpace(value) ? null : value };
-        }
-        showDescriptionModal = false;
-    }
+    // (handled inside ProductFormModal via InventoryDescriptionModal)
 
     // --- Toast ---
     private void ShowToast(string message, bool isError = false)

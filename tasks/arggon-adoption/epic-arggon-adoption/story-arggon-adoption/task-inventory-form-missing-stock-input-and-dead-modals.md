@@ -27,7 +27,12 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-inventory-form-missing
 
 ## Acceptance
 
-- [ ] 
+- [x] ProductFormModal (edit mode) muestra input de Stock precargado; al guardar, un stock cambiado persiste vía `UpdateInventoryAsync` preservando MinStock; no se renderiza en modo Add.
+- [x] Botón rojo "Eliminar Producto" en modo Editar que abre `InventoryDeleteConfirmation` (antes muerto); cancelar mantiene el form abierto; confirmar elimina y cierra ambos.
+- [x] `InventoryDescriptionModal` ya no es camino muerto: se abre desde el campo compacto Descripción dentro de `ProductFormModal` (Guardar aplica texto recortado; Cancelar descarta).
+- [x] Página Inventory sin referencias muertas (estado/handlers de descripción eliminados del code-behind).
+- [x] Spec `spec-inventory-table-mobile-058` alineada (notas de gap → implementado).
+- [x] bUnit tests nuevos (ProductFormModalTest, 7 tests); suite Web.Tests completa verde (926).
 
 ## Notes
 
