@@ -22,7 +22,7 @@ The POS frontend (`index.html`) SHALL load all JavaScript from the application's
 
 #### Scenario: Normal load
 - **WHEN** a user opens the POS in a browser
-- **THEN** all executed scripts are served from the application origin and no requests are made to third-party script CDNs (the OpenTelemetry browser scripts are removed — they never loaded; see design.md)
+- **THEN** all executed scripts are served from the application origin and no requests are made to third-party script CDNs (the dead OpenTelemetry browser scripts are removed — they never loaded; permanent-removal decision recorded in `task-issue-24`; upstream design archived under `backup/2026-09-16/openspec/changes/archive/2026-09-11-add-sri-selfhost-cdn-assets/design.md`)
 
 #### Scenario: Third-party origins blocked
 - **WHEN** the browser blocks all requests to third-party CDNs

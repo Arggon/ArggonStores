@@ -75,18 +75,25 @@ Traces SHALL correlate across service boundaries.
 - **WHEN** I view the trace
 - **THEN** the same trace ID appears in the caller's and the callee's spans (HttpClient + ASP.NET Core instrumentation propagate W3C trace context)
 
-> **Known gap (pending task):** the Blazor WASM POS currently ships **no**
+> **Known gap (decided — not pending work):** the Blazor WASM POS ships **no**
 > OpenTelemetry instrumentation — `ArggonStores.Web` references no OTel packages,
 > so no spans or logs are exported from the browser client, and the previously
 > specified service names `arggonstores-api` / `arggonstores-pos` are not set
 > anywhere (the dashboard shows the Aspire resource names `api` / `pos`).
 > The Blazor-side telemetry requirement is not met by the code as shipped.
+> Browser tracing was removed permanently by product decision (task-issue-24,
+> 2026-09-17): the legacy scripts pointed at jsdelivr URLs that returned 404 and
+> never loaded, no endpoint serves `/v1/traces`, and OTel JS browser
+> instrumentation is still experimental. If frontend observability is wanted in
+> the future, decide it in a single ADR together with
+> `task-blazor-wasm-has-no-opentelemetry-observability-065`, and only once a
+> production OTLP destination exists.
 
 ### Verification checklist
 
 - [ ] API OpenTelemetry — assert OTel package references and that a request to `GET /api/products` yields an HTTP span with EF Core child spans
 - [ ] Sensitive data stays out of telemetry — assert `HubQueryStringRedactingProcessor` is registered and hub query strings are absent from exported spans
 - [ ] Aspire Dashboard displays telemetry — `aspire run`; view logs, traces, and the resource topology in the dashboard
-- [ ] Trace correlation across service boundaries — trigger a service-to-service HTTP call; assert a shared trace ID across both services' spans (browser-originated correlation is pending the Blazor OTel gap above)
+- [ ] Trace correlation across service boundaries — trigger a service-to-service HTTP call; assert a shared trace ID across both services' spans (browser-originated correlation is out of scope by decision; see the decided-gap note above)
 
 *Migrated from `openspec/specs/observability/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16); retired OpenSpec tree archived under `backup/2026-09-16/openspec/`.*
