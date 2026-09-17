@@ -46,3 +46,6 @@ Root cause: QuantityStepper.Format used a fixed 0.0## decimal format for every l
 
 ### handoff 2026-09-17 @Arggon — next: Coordinator review + smoke-gate drive (storefront cart with one unit + one weight line: steppers must show '2 und' / '1.37 kg'); PR is draft against dev, do not merge before verdict.
 - branch: feat/task-fix-unit-line-quantity-decimal-format-in-cart-lines
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #217: causa raiz en el punto unico - QuantityStepper formateaba todo con 0.0##; nuevo param UnitType con formato por tipo (weight 0.0## intacto, unit entero 0 con AwayFromZero, null legacy); superficies actualizadas (CartLines, WeightEntryModal, ProductDetail, StorefrontWeightModal); aside/recap no muestran cantidades por linea (verificado). Tests: 3 del primitivo + 2 de regresion en lines. Nota: el helper FormatQuantity se descarto con justificacion (apendia kg y su formato rompia el 1.0 kg pineado). 1316/1317 (flake conocido). Smoke gate pendiente en el re-smoke general.
