@@ -29,3 +29,6 @@ updated: "2026-09-16"
 
 ### 2026-09-16 @Arggon
 Origen: ola W02 (PR #89). `spec-observability-065` requiere telemetría del frontend Blazor WASM, pero el proyecto no referencia ningún paquete OTel ni instrumentación (verificado contra src/blazor). Relacionado: los service names explícitos `arggonstores-api`/`arggonstores-pos` tampoco se configuran en ningún lado (el dashboard muestra `api`/`pos`) — incluir el naming al instrumentar. Spec marcada con el gap; decidir: implementar OTel cliente (OTLP) o ajustar la spec al alcance real.
+
+### 2026-09-17 @Arggon
+Nota del coordinator (decision registrada, relay de PR #198 / task-issue-24): el tracing browser fue REMOVIDO permanentemente (2026-09-17) - nadie servia /v1/traces y OTel JS browser sigue experimental. Cualquier observabilidad de frontend futura debe decidirse en un UNICO ADR conjunto con este item, y solo cuando exista un destino OTLP productivo. La spec observability-065 ya lleva la nota; este item queda pendiente de esa decision futura (no de implementacion inmediata).
