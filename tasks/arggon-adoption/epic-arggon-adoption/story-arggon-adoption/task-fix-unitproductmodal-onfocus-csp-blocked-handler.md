@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: sweep de PR #157 (task-remove-dead-onfocus). UnitProductModal.razor:28 conserva onfocus= this.select() literal - vivo en dev, bloqueado por CSP en produccion (mismo hallazgo que los modals de inventario). Mismo fix: InputSelectInterop + inputSelect.js, o remover si el select-on-focus no aporta ahi.
