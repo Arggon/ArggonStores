@@ -13,4 +13,7 @@ public static class CartErrorCodes
 
     /// <summary>Upsert rejected because the request exceeds the per-cart line cap (issue #47).</summary>
     public const string TooManyLines = "too-many-lines";
+
+    /// <summary>Upsert rejected because a single line's Quantity exceeds the per-line cap (issue #46).</summary>
+    public const string QuantityTooLarge = "quantity-too-large";
 }

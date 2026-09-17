@@ -707,6 +707,19 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             return;
         }
 
+        // Structured per-line quantity-cap rejection (issue #46): the server refused
+        // the whole upsert because a line's quantity exceeds the per-line cap. Surface
+        // a clear message; no server quantity applies, so the adjust-to-stock recovery
+        // action must not be offered.
+        if (code == CartErrorCodes.QuantityTooLarge)
+        {
+            _lineErrors[line.ProductId] = new CartLineError(
+                Code: CartErrorCodes.QuantityTooLarge,
+                DisplayMessage: "La cantidad solicitada supera el máximo permitido por producto. Reduce la cantidad e inténtalo de nuevo.",
+                ServerQuantity: null);
+            return;
+        }
+
         // A server-reported 0 is honored as-is: no adjust action (ServerQuantity
         // stays null), the generic message applies.
         var available = insufficientStock ? serverAvailableQuantity : null;

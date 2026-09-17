@@ -23,6 +23,18 @@ public class CartService : ICartService
     /// </summary>
     public const int MaxLinesPerUpsert = 100;
 
+    /// <summary>
+    /// Upper bound on the requested Quantity of a single cart line (issue #46).
+    /// Until now only available stock limited Quantity, so a misconfigured stock
+    /// (e.g. 999999999999.99) would accept absurd amounts. One cap for both unit
+    /// and weight products: 10 000 units already dwarfs any legit grocery basket,
+    /// and weight lines are further bounded to 2 decimal places (a 5-digit integer
+    /// part of kg is not a plausible storefront order). Checked in the per-line
+    /// validation stage, before the stock comparison, so an over-cap line reports
+    /// the cap — not stock — as the reason.
+    /// </summary>
+    public const decimal MaxQuantityPerLine = 10_000m;
+
     private readonly ICartRepository _cartRepository;
     private readonly IStoreInventoryRepository _storeInventoryRepository;
     private readonly IProductRepository _productRepository;
@@ -146,6 +158,19 @@ public class CartService : ICartService
         {
             if (requestItem.Quantity <= 0)
                 return Error.Validation(description: "Quantity must be greater than zero.");
+
+            // issue #46: reject absurd quantities before the stock comparison so an
+            // over-cap line is reported as a cap violation, not as insufficient stock.
+            if (requestItem.Quantity > MaxQuantityPerLine)
+                return Error.Validation(
+                    code: CartErrorCodes.QuantityTooLarge,
+                    description: $"Quantity for a single line cannot exceed {MaxQuantityPerLine}.",
+                    metadata: new Dictionary<string, object>
+                    {
+                        [CartSyncErrorMetadata.ProductId] = requestItem.ProductId,
+                        [CartSyncErrorMetadata.RequestedQuantity] = requestItem.Quantity,
+                        [CartSyncErrorMetadata.MaxQuantity] = MaxQuantityPerLine
+                    });
 
             if (!products.TryGetValue(requestItem.ProductId, out var product))
                 return Error.Validation(description: "One or more products are unavailable.");

@@ -10,4 +10,7 @@ public static class CartSyncErrorMetadata
     public const string AvailableQuantity = "availableQuantity";
     public const string RequestedQuantity = "requestedQuantity";
     public const string MaxLines = "maxLines";
+
+    /// <summary>Maximum accepted Quantity per cart line (issue #46).</summary>
+    public const string MaxQuantity = "maxQuantity";
 }
