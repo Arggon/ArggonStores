@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #153 (task-unify-weight-quantity-step). ReceiptService (recepción de stock) sigue aceptando pesos arbitrarios de 2 decimales: el intake puede crear stock en pasos que el step de venta (0.1) nunca podrá liquidar completamente. Decidir: validar recepción al mismo step, o documentar explícitamente que recepción es un dominio distinto (báscula industrial) con conciliación propia.
