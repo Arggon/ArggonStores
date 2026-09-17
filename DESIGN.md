@@ -177,7 +177,7 @@ All motion uses spring-physics cubic-bezier curves — no linear or plain `ease`
 | Token | Use Case |
 |-------|----------|
 | `--spring-bezier-enter` | Elements appearing: modals, toasts, cards, spring-enter keyframes |
-| `--spring-bezier-exit` | Elements sliding in from off-screen: drawers, cart sidebar, page transitions |
+| `--spring-bezier-exit` | Elements sliding in from off-screen: drawers, cart sidebar, page transitions, bottom sheets (`animate-sheet-in`) |
 | `--spring-bezier-press` | Active/pressed states: button `:active`, drawer close, toast dismiss |
 
 ### Duration Scale
@@ -264,6 +264,14 @@ All interactive elements must be at least **48 x 48px** to accommodate the fast-
 
 - **Value Toggle:** Pill-shaped container with sliding `surface-container-lowest` indicator (Quantity / Weight modes).
 - **Status Micro-badge:** Small `primary-fixed` circle in header + `label-sm` for "Online" status.
+
+### Modals (ModalSheet)
+
+One primitive, two presentations (`Components/UI/ModalSheet.razor`): a **bottom sheet** below `md` (thumb reach — the POS runs on phones) and a **centered dialog** at `md+` (desktop look unchanged). Decided on task-pos-shift-modals-decide-mobile-sheet-vs-centered-dialog.
+
+- **Presentation:** slides up with `animate-sheet-in` (`--spring-bezier-exit`) on mobile, scales in with `animate-modal-in` (`--spring-bezier-enter`) centered; full-bleed width with top-rounded corners on mobile, `surface-container-lowest` + tinted `shadow-modal` everywhere. Respect the home-indicator area: bottom padding includes `env(safe-area-inset-bottom)`.
+- **Dialog semantics** (ARIA APG dialog pattern): `role="dialog"`, `aria-modal="true"`, `aria-labelledby` on the title, Esc to close, backdrop click and a labeled close button; focus trap (Tab cycling) and background scroll lock via `wwwroot/js/modalDialog.js`.
+- **Adopted by:** the shift modals (OpenShift, CashMovement, AdjustShift, ShiftReport). New form modals should use the primitive instead of hand-rolled `fixed inset-0` overlays.
 
 ---
 

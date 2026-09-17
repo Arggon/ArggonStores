@@ -23,13 +23,20 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-pos-shift-modals-decid
 
 ## Context
 
-<!-- Why this task exists. -->
+The POS runs on phones, but every shift modal rendered a single centered-dialog markup with no mobile adaptation. The coordinator recorded the product decision in Notes (2026-09-17): bottom sheet on mobile, centered dialog on tablet/desktop, desktop unchanged. The "shift modals" turned out to be the four modal surfaces around cash shifts — `OpenShiftModal`, `CashMovementModal`, `AdjustShiftModal` and `ShiftReportModal`; `CloseShiftScreen` is a full-screen takeover (not a centered modal) and has no confirm modals inside it, so it is intentionally left as is.
 
 ## Acceptance
 
-- [ ] 
+- [x] `Components/UI/ModalSheet.razor` primitive: one markup tree that renders a bottom sheet below `md` (full-bleed width, top-rounded, `animate-sheet-in` slide-up, safe-area bottom padding) and a centered dialog at `md+` (unchanged desktop look: `max-w-lg`/`max-w-2xl`, `rounded-2xl`, `p-6 md:p-8`, `animate-modal-in`).
+- [x] Dialog semantics per the ARIA APG dialog pattern (task-issue-80 list): `role="dialog"`, `aria-modal="true"`, `aria-labelledby` title, Esc to close, backdrop click + labeled close button, minimal focus trap (Tab cycling) and background scroll lock via `wwwroot/js/modalDialog.js`.
+- [x] Shift modals migrated (presentation only, logic untouched): `OpenShiftModal`, `CashMovementModal` (POS), `AdjustShiftModal` (Cash Reconciliation), `ShiftReportModal` (Cash Shifts). Escape-to-close ownership moved from per-input handlers to the wrapper; Enter-to-submit kept on inputs.
+- [x] `CloseShiftScreen` unchanged (full-screen takeover, not a centered modal; no confirm modals exist in it) — desktop stays as is.
+- [x] Tailwind regenerated (`npm run build:css`) with the new `sheet-in` keyframes; DESIGN.md documents the ModalSheet pattern and the `animate-sheet-in` motion token usage.
+- [x] Tests: `ModalSheetTest` (8 tests: dialog semantics, both arms of the responsive class pairs, Esc/backdrop/close-button closing, trap + scroll-lock interop activation/release, custom desktop width) and `ShiftModalsModalSheetTest` (4 tests: each migrated modal renders dialog semantics and closes via Esc / OnClose).
+- [x] `dotnet build ArggonStores.slnx` green with no new warnings; `dotnet test tests/ArggonStores.Web.Tests` green (1266 passed).
 
 ## Notes
 
 ### 2026-09-17 @Arggon
 DECISION (producto, via coordinator): sheet inferior en mobile (alcance de pulgar, convencion de plataforma; POS se usa en telefonos), dialogo centrado en tablet/desktop. Requiere un primitivo sheet + migrar los modals de shift. Desktop queda como esta.
+
