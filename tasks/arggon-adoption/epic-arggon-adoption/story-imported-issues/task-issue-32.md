@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-32
 title: "issue #32: API: evaluar atenuación de enumeración de stock exacto vía rechazos de carrito (availableQuantity)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T17:59:20.532Z"
 issue: 32
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-32
 ---
