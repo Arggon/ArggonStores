@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-5
 title: "issue #5: Web: componente compartido StoreNotFoundEmptyState (duplica Icon/Title/Description entre Storefront y StoreDetail)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, priority-low, refactor]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T15:34:42.404Z"
 issue: 5
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-5
 ---
