@@ -12,12 +12,18 @@ x-github:
   issue-roundtrip: true
 
 x-generated:
+  projectName: "ArggonStores-am"
   .agents/skills/arggon-cli/SKILL.md:
     template: "skills/arggon-cli/SKILL.md"
     checksum: "sha256:f99465d063d14e95d6edd6c9ffbdce75f6a056e9c6eb07c646d014cb53909f05"
     arggonVersion: "0.2.0"
     generatedAt: "2026-09-17T14:49:59.032Z"
     acknowledged: true
+  .agents/skills/arggon-upgrade/SKILL.md:
+    template: "skills/arggon-upgrade/SKILL.md"
+    checksum: "sha256:b08d09ab479141d8a062420bab074372fe334bbc4b3ea59295eebb06859e0a20"
+    arggonVersion: "0.3.0"
+    generatedAt: "2026-09-17T17:55:19.289Z"
   .github/copilot-instructions.md:
     template: "docs/github/copilot-instructions.md"
     checksum: "sha256:bdc2b026e53ed0b78b08719ef815a3932cfe32adeefa4b1e7b49a46c6edb2486"
