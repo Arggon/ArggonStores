@@ -11,6 +11,8 @@ created: 2026-09-16
 
 The public API surface accepts anonymous traffic: login, store registration, MercadoPago preference creation, cart creation, storefront order creation, and anonymous catalog reads. Every one of those is an abuse vector (credential brute force, store/cart/order flooding, stock pressure via orders). This capability bounds each of them with .NET's built-in `System.Threading.RateLimiting` middleware, partitioned by client IP (or, for storefront payment preferences, by the validated order token), with every limit configurable and rejections carrying a `Retry-After` hint.
 
+Per-IP partitioning bounds what a single source can do; it is a known, accepted limitation that sources with many rotating addresses (botnet, fast IPv6 rotation) each get their own budget and are not otherwise throttled — there is no CAPTCHA or proof-of-work challenge behind the limiter (OWASP API Security Top 10, API4: Unrestricted Resource Consumption). Because the budget is per source address, a deployment whose clients all resolve to one address (a reverse proxy or ingress that is not configured as a trusted proxy) collapses into a single global partition; the API therefore refuses to start outside Development without trusted proxies configured, unless the deployment explicitly acknowledges direct exposure.
+
 _Absorbs `storefront-order-rate-limiting-122` (storefront order rate limiting), consolidated 2026-09-16._
 
 _Migrated from `openspec/specs/rate-limiting/spec.md` (2026-09-16)._
@@ -190,6 +192,17 @@ The rate-limit partition key SHALL resolve the client IP through the Forwarded H
 - **THEN** the rate-limit partition SHALL be keyed on `RemoteIpAddress`
 - **AND** it SHALL NOT be keyed on request-controlled values such as subdomain or owner username
 
+#### Scenario: Startup fails without trusted proxies outside Development
+- **GIVEN** a non-Development environment with no `ForwardedHeaders:KnownProxies`/`KnownNetworks` configured
+- **WHEN** the application starts and `ForwardedHeaders:AllowMissingKnownProxies` is not enabled
+- **THEN** startup SHALL fail with an error explaining that every client would share one rate-limit partition and how to configure trusted proxies
+- **AND** a deployment that is intentionally direct-exposed SHALL start when `ForwardedHeaders:AllowMissingKnownProxies` is `true`
+
+#### Scenario: Development starts with a warning when no trusted proxies are configured
+- **GIVEN** the Development environment with no trusted proxies configured
+- **WHEN** the application starts
+- **THEN** startup SHALL succeed and a warning SHALL be logged
+
 ### Requirement: Anonymous public reads rate limited per client IP
 The anonymous storefront, public stores, and marketplace search read endpoints SHALL be rate limited by a single shared policy partitioned per client IP address, with a configurable permit limit and window (defaulting to 100 requests per 60 seconds, sliding window). Rejections SHALL use `429 Too Many Requests` with a `Retry-After` header and a rejection body consistent with the existing rate limit rejections.
 
@@ -259,6 +272,15 @@ The anonymous storefront, public stores, and marketplace search read endpoints S
 - **WHEN** either the token-partitioned limit or the IP-partitioned limit is exhausted
 - **THEN** further payment-preference requests SHALL receive `429 Too Many Requests` with a `Retry-After` header
 - **AND** a client cycling many valid tokens is still capped by its IP budget
+
+#### Scenario: Rejection reports the rejecting limiter's window
+- **WHEN** the per-IP limit rejects a request that also presented a valid order token
+- **THEN** the `Retry-After` value SHALL reflect the per-IP window's remaining time (from the rejecting limiter's lease metadata), not the per-token window
+
+#### Scenario: Invalid token validation results are cached briefly
+- **WHEN** payment-preference requests present an order token that does not resolve to an existing order
+- **THEN** the negative resolution SHALL be cached for a short TTL so repeated invalid tokens do not query the database on every request
+- **AND** while the negative entry is cached, a request presenting that token SHALL still be processed by the endpoint (its token check runs after the limiter) and SHALL only be budgeted by its client-IP partition
 
 ### Requirement: MercadoPago webhook endpoint rate limited
 The anonymous `POST /api/webhooks/mercadopago` endpoint SHALL be rate limited per client IP with a deliberately generous sliding-window budget (100 requests per 60 seconds by default, `RateLimiting:Webhook`). The budget SHALL be high enough that legitimate MercadoPago re-deliveries and retry storms are never rejected, so payment reconciliation is not disturbed; floods from a single IP SHALL be rejected with `429 Too Many Requests` and the provider re-delivers later. Signature validation SHALL remain the primary defense: passing the limiter does not exempt a request from the HMAC signature check.

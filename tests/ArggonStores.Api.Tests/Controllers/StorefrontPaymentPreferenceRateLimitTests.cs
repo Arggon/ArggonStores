@@ -121,6 +121,28 @@ public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSq
         Assert.True(body.ContainsKey("retryAfter"), "429 response must include retryAfter field");
     }
 
+    [Fact]
+    public async Task IpWindowRejection_ReportsIpWindowNotTokenWindow()
+    {
+        const string ip = "203.0.114.55";
+        using var factory = await CreateFactoryAsync(tokenPermits: 1_000, ipPermits: 1, ipWindowMinutes: 2);
+        using var client = factory.CreateClient();
+
+        Assert.Equal(HttpStatusCode.OK, (await SendPaymentPreferenceAsync(client, OrderValid1Id, TokenValid1, ip)).StatusCode);
+
+        // The IP limiter (fixed, 2-minute window) rejects while the token window
+        // (60s sliding) still has budget: Retry-After must come from the
+        // rejecting IP limiter's lease (~120s), not the 60s token-window
+        // fallback used when a lease carries no metadata (task-issue-39 finding 4).
+        var limited = await SendPaymentPreferenceAsync(client, OrderValid1Id, TokenValid1, ip);
+        Assert.Equal(HttpStatusCode.TooManyRequests, limited.StatusCode);
+
+        var retryAfterValue = limited.Headers.GetValues("Retry-After").First();
+        Assert.True(int.TryParse(retryAfterValue, out var retryAfterSeconds),
+            $"Retry-After must be a positive integer, got '{retryAfterValue}'");
+        Assert.InRange(retryAfterSeconds, 61, 120);
+    }
+
     private async Task<HttpResponseMessage> SendPaymentPreferenceAsync(
         HttpClient client, Guid orderId, string? token, string clientIp)
     {
@@ -134,7 +156,7 @@ public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSq
         return await client.SendAsync(request);
     }
 
-    private async Task<WebApplicationFactory<Program>> CreateFactoryAsync(int tokenPermits, int ipPermits)
+    private async Task<WebApplicationFactory<Program>> CreateFactoryAsync(int tokenPermits, int ipPermits, int ipWindowMinutes = 15)
     {
         await _fixture.ResetDatabaseAsync();
         await using (var context = _fixture.CreateContext())
@@ -152,7 +174,7 @@ public class StorefrontPaymentPreferenceRateLimitTests : IClassFixture<PostgreSq
                         ["RateLimiting:StorefrontPaymentPreference:Token:PermitLimit"] = tokenPermits.ToString(),
                         ["RateLimiting:StorefrontPaymentPreference:Token:WindowSeconds"] = "60",
                         ["RateLimiting:StorefrontPaymentPreference:Ip:PermitLimit"] = ipPermits.ToString(),
-                        ["RateLimiting:StorefrontPaymentPreference:Ip:WindowMinutes"] = "15"
+                        ["RateLimiting:StorefrontPaymentPreference:Ip:WindowMinutes"] = ipWindowMinutes.ToString()
                     });
                 });
             });
