@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-39
 title: "issue #39: API: robustez operativa del rate limiting storefront (partición global sin proxies, prune O(n), validación de token fuera del limiter)"
+assignee: Arggon
+branch: feat/task-issue-39
 parent: story-imported-issues
 labels: [security]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T20:30:54.435Z"
 issue: 39
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-39
 ---
 Follow-ups del code review de seguridad de #288 (PR de `add-storefront-order-rate-limiting`). No son bypass del control, son robustez/DoS:
 
