@@ -73,3 +73,6 @@ Gap analysis: item was PARTIALLY covered (PR #137 injected TimeProvider for the 
 
 ### handoff 2026-09-17 @Arggon — next: Coordinator: code-review PR #186 (merge-merge, not squash — tracker-carrying). Smoke gate: component behavior change is UI-adjacent but behavior-neutral at runtime under TimeProvider.System; docs-onl…
 - branch: feat/task-issue-29
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #186: gap analysis correcta - #137 cubrio el undo timer, #141 la ventana de rate-limit a nivel estado, y lo que quedaba era exactamente el pedido del item: HandleCartRetrySync leia DateTime.UtcNow y el test estampaba _lastRetrySyncAttemptUtc por REFLECTION. Ahora lee (TimeProvider ?? System).GetUtcNow() y el test usa FakeTimeProvider como parametro (System.Reflection eliminado) + test de boundary determinista. TickCount64 evaluado y rechazado con documentacion. Sobre el smoke sugerido: la cobertura bUnit determinista cubre el riesgo; el cooldown es un gating de 1.5s de baja superficie.
