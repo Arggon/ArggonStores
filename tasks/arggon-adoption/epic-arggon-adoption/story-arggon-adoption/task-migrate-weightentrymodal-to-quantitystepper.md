@@ -27,9 +27,17 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-migrate-weightentrymod
 
 ## Acceptance
 
-- [ ] 
+- [x] WeightEntryModal renders the shared QuantityStepper (weight mode: `CartItem.WeightQuantityStep` 0.1 kg step, Max = available stock) instead of a raw number input
+- [x] Confirm/cancel semantics and `pos-item-modal-confirm`/`pos-item-modal-cancel` test ids unchanged; Escape cancel via `KeyboardShortcutService` preserved
+- [x] Confirm payload goes through the stepper: snapped to the 0.1 kg step, clamped at available stock
+- [x] WeightEntryModalTest updated: stepper rendering, snap/clamp behavior, raw-text preservation while editing, unchanged confirm payload (15 tests green)
+- [x] Specs updated in the same PR: `weight-entry-input-138` (stepper commit semantics), `pos-stock-validation-081` (stock clamp replaces the inline over-stock error path)
+- [x] `dotnet build` (root slnx) clean; `dotnet test tests/ArggonStores.Web.Tests` all green (1069 passed, 0 failed); `arggon validate` ok
 
 ## Notes
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #153. WeightEntryModal sigue renderizando un input crudo para peso (duplicación del patrón; ya alineado a la constante del step tras #153). Migrarlo a QuantityStepper para unificar UX y evitar divergencias futuras.
+
+### 2026-09-17 @Arggon
+Migration done on feat/task-migrate-weightentrymodal-to-quantitystepper. Behavior deltas to be aware of at review: (1) Enter inside the weight input now COMMITS the typed value (shared stepper contract, same as StorefrontWeightModal/ProductDetail) instead of directly adding to cart — the Agregar al Carrito button remains the only confirm. (2) Autofocus of the input on modal open was dropped: QuantityStepper does not expose its internal input ref; +/- buttons and click-to-focus remain. If POS keyboard flow needs autofocus or Enter-to-add, file a follow-up to add an autofocus/Enter option to the QuantityStepper primitive (out of scope here — primitive may be owned by another wave). (3) The client-only 100 kg cap ('El peso no puede exceder 100.') was removed: not enforced server-side, not in any spec, and incoherent with the stepper clamp (it previously showed the error while the add button stayed enabled). Max is now the available stock, clamped by the stepper; over-stock inline error is defensive-only (mirrors StorefrontWeightModal + its reflection test). Specs weight-entry-input-138 and pos-stock-validation-081 updated in the same PR. Evidence: Web.Tests 1069 passed / 0 failed (15 in WeightEntryModalTest), spec validate clean.
