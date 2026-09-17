@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-add-architecture-test-application-has-no-infra-packages
 title: "Add architecture test: Application has no infra packages"
 assignee: Arggon
@@ -8,8 +8,7 @@ branch: feat/task-add-architecture-test-application-has-no-infra-packages
 parent: story-arggon-adoption
 labels: [tests]
 created: "2026-09-16"
-updated: "2026-09-16"
-claimed_at: "2026-09-16T23:59:57.405Z"
+updated: "2026-09-17"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-add-architecture-test-application-has-no-infra-packages
 ---
 <!--
