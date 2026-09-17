@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-24
 title: "issue #24: Telemetry: browser tracing never worked — decide: implement via ESM+bundler with real OTLP target, or remove"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [infrastructure]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T18:18:13.966Z"
 issue: 24
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-24
 ---
