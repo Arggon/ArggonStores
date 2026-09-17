@@ -14,12 +14,20 @@ public class StoreProductClientService : IStoreProductClientService
         _cache = cache;
     }
 
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions StoreProductsOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(2),
+        RetryCount = 2,
+    };
+
     public async Task<QueryResult<List<ProductDto>>> GetStoreProductsAsync(Guid storeId, CancellationToken ct = default)
     {
         var key = await _cache.GetStockVersionedKeyAsync("store-products", storeId, ct);
         return await _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<List<ProductDto>>($"/api/stores/{storeId}/products", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 },
+            StoreProductsOptions,
             ct);
     }
 

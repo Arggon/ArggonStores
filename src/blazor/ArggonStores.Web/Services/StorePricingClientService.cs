@@ -14,6 +14,14 @@ public class StorePricingClientService : IStorePricingClientService
         _cache = cache;
     }
 
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions PriceHistoryOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(30),
+        RetryCount = 2,
+    };
+
     public async Task UpdateStoreProductPriceAsync(Guid storeId, Guid productId, UpdateStoreProductPriceRequest request, CancellationToken ct = default)
     {
         await _apiClient.PutAsync<object>($"/api/stores/{storeId}/products/{productId}/price", request, ct);
@@ -25,7 +33,7 @@ public class StorePricingClientService : IStorePricingClientService
         var key = $"store:{storeId}:product:{productId}:price-history";
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<List<PriceHistoryDto>>($"/api/stores/{storeId}/products/{productId}/price-history", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(30), RetryCount = 2 },
+            PriceHistoryOptions,
             ct);
     }
 }

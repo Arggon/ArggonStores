@@ -38,6 +38,14 @@ public class SaleService : ISaleService
         RetryCount = 3,
     };
 
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions SaleOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(2),
+        RetryCount = 2,
+    };
+
     public async Task<QueryResult<CreateSaleResponse>> CreateSaleAsync(CreateSaleRequest request, CancellationToken ct = default)
     {
         _cache.InvalidateByPrefix("sales");
@@ -84,7 +92,7 @@ public class SaleService : ISaleService
         var key = QueryKeys.Sale(id, CurrentStoreId);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<SaleResponse>($"/api/sales/{id}", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 },
+            SaleOptions,
             ct);
     }
 
@@ -93,7 +101,7 @@ public class SaleService : ISaleService
         var key = $"sale:external:{externalId}";
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<SaleResponse>($"/api/sales/by-external-id/{externalId}", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(2), RetryCount = 2 },
+            SaleOptions,
             ct);
     }
 
