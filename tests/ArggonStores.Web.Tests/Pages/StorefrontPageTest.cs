@@ -4,6 +4,7 @@ using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -18,6 +19,9 @@ public class StorefrontPageTest : BunitContext
 
     public StorefrontPageTest()
     {
+        // Storefront (task-issue-56) resolves the search-debounce clock from DI.
+        Services.AddSingleton(TimeProvider.System);
+
         JSInterop.Mode = JSRuntimeMode.Loose;
 
         _marketplaceService = new Mock<IMarketplaceClientService>();
@@ -968,6 +972,68 @@ public class StorefrontPageTest : BunitContext
             "Mostrando todos los productos (2).",
             cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
+    }
+
+    // Task-issue-56: the search debounce is a Task.Delay through the injected
+    // TimeProvider, so a FakeTimeProvider (registered before render) makes the
+    // 500 ms quiet period fully deterministic — no real timer waits.
+    [Fact]
+    public async Task DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Three rapid keystrokes: each must cancel the previous pending delay.
+        var search = cut.Find("[data-testid='storefront-search']");
+        search.Input("m");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(100));
+        search.Input("ma");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(100));
+        search.Input("man");
+
+        // 300 ms after the last keystroke the quiet period is not yet complete:
+        // no load may have started for the final term.
+        fakeTime.Advance(TimeSpan.FromMilliseconds(300));
+        cut.Render();
+        Assert.Equal(0, CountProductCalls("man"));
+
+        // Completing the 500 ms quiet period fires exactly one load for the last
+        // term. The delay continuation is asynchronous, so wait for the fetch
+        // instead of asserting synchronously right after Advance.
+        fakeTime.Advance(TimeSpan.FromMilliseconds(300));
+        await WaitUntil.WaitUntilAsync(
+            () => CountProductCalls("man") >= 1,
+            description: "debounced load for the final term started");
+
+        Assert.Equal(1, CountProductCalls("man"));
+    }
+
+    // Task-issue-56: disposing mid-debounce cancels the pending delay (linked to
+    // disposeCts), so advancing the clock afterwards must neither fetch nor throw
+    // — the debounce task observes cancellation and exits silently.
+    [Fact]
+    public async Task DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("[data-testid='storefront-search']").Input("manzanas");
+        // Dispose before the quiet period completes; the pending delay must cancel.
+        // Disposed directly on the component (cut.Dispose tears down the renderer)
+        // so the page's IDisposable.Dispose is what runs here.
+        cut.Instance.Dispose();
+        fakeTime.Advance(TimeSpan.FromMilliseconds(500));
+        await Task.Yield(); // let any (unexpected) debounce continuation surface
+
+        Assert.Equal(0, CountProductCalls("manzanas"));
     }
 
     // Number of GetStorefrontProductsAsync invocations carrying an exact search term.

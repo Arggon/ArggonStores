@@ -21,6 +21,9 @@ public class StorefrontCartEditingTest : BunitContext
 
     public StorefrontCartEditingTest()
     {
+        // Storefront (task-issue-56) resolves the search-debounce clock from DI.
+        Services.AddSingleton(TimeProvider.System);
+
         JSInterop.Mode = JSRuntimeMode.Loose;
 
         _cartState = CreateCartState(_trackedItems);

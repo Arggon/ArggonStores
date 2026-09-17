@@ -29,3 +29,10 @@ Origen: follow-up de #279 (code review de calidad).
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #56
+
+### Acceptance
+- [x] `System.Timers.Timer` eliminado de `Storefront.razor.cs`; el debounce usa `Task.Delay(500ms, TimeProvider, CancellationToken)` con CTS enlazado a `disposeCts` (cada tecla cancela el delay previo).
+- [x] Comportamiento preservado: misma duración (500 ms), la búsqueda dispara solo tras el período de quietud; búsquedas inmediatas (categoría, paginación) sin cambios.
+- [x] Dispose cancela el debounce pendiente — sin fetch ni escrituras de estado post-dispose.
+- [x] Tests bUnit deterministas con `FakeTimeProvider`: (1) teclas rápidas → exactamente una búsqueda tras la quietud; (2) dispose a mitad de debounce → ningún fetch.
+- [x] `dotnet build` (slnx raíz) y `dotnet test tests/ArggonStores.Web.Tests` en verde (944/944).

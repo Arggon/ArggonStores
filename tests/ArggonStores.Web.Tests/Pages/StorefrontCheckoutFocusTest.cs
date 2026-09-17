@@ -23,6 +23,9 @@ public class StorefrontCheckoutFocusTest : BunitContext
 
     public StorefrontCheckoutFocusTest()
     {
+        // Storefront (task-issue-56) resolves the search-debounce clock from DI.
+        Services.AddSingleton(TimeProvider.System);
+
         JSInterop.Mode = JSRuntimeMode.Loose;
         _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
 

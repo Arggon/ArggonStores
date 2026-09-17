@@ -41,6 +41,12 @@ public partial class Storefront : IDisposable
     [Inject]
     private IToastService ToastService { get; set; } = default!;
 
+    // Nullable inject (same convention as StorefrontCartAside.TimeProvider):
+    // production DI registers TimeProvider.System (Program.cs) and tests may
+    // substitute a FakeTimeProvider; unset it falls back to the system clock.
+    [Inject]
+    private TimeProvider TimeProvider { get; set; } = default!;
+
     [Parameter]
     public string Subdomain { get; set; } = string.Empty;
 
@@ -118,10 +124,6 @@ public partial class Storefront : IDisposable
         {
             currentPage = requestedPage;
         }
-
-        searchTimer = new System.Timers.Timer(500);
-        searchTimer.Elapsed += async (sender, e) => await InvokeAsync(LoadProducts);
-        searchTimer.AutoReset = false;
 
         CartState.SetSubdomain(Subdomain);
 
@@ -496,11 +498,45 @@ public partial class Storefront : IDisposable
     {
         searchTerm = e.Value?.ToString() ?? "";
         currentPage = 1;
-        // The debounced load still comes from the timer; sync the URL now so the
-        // address bar never shows a stale ?page=N once the search settles.
+        // The debounced load still comes from the search debounce (task-issue-56);
+        // sync the URL now so the address bar never shows a stale ?page=N once the
+        // search settles.
         SyncPageToUrl();
-        searchTimer?.Stop();
-        searchTimer?.Start();
+        ScheduleDebouncedSearchLoad();
+    }
+
+    // Search debounce (task-issue-56, replacing the System.Timers.Timer): each
+    // keystroke cancels the previous pending delay and starts a new one, so the
+    // load fires only after the full quiet period. The delay runs through the
+    // injected TimeProvider (Task.Delay(TimeSpan, TimeProvider, CancellationToken))
+    // so tests drive it deterministically with a FakeTimeProvider instead of
+    // waiting out a real 500 ms timer. Each pending delay is linked to disposeCts,
+    // so disposal mid-debounce cancels it and no fetch (or post-dispose state
+    // write) can happen afterwards.
+    private static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(500);
+    private CancellationTokenSource? searchDebounceCts;
+    private Task? searchDebounceTask;
+
+    private void ScheduleDebouncedSearchLoad()
+    {
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
+        var cts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
+        searchDebounceCts = cts;
+        searchDebounceTask = RunDebouncedSearchLoadAsync(cts);
+    }
+
+    private async Task RunDebouncedSearchLoadAsync(CancellationTokenSource cts)
+    {
+        try
+        {
+            await Task.Delay(SearchDebounce, TimeProvider ?? TimeProvider.System, cts.Token);
+            await InvokeAsync(LoadProducts);
+        }
+        catch (OperationCanceledException)
+        {
+            // Superseded by a newer keystroke or by disposal — expected, no fetch.
+        }
     }
 
     // CartItem carries no category; look it up from the currently loaded product page
@@ -563,7 +599,6 @@ public partial class Storefront : IDisposable
     private int currentPage = 1;
     private int pageSize = 24;
     private int totalPages = 1;
-    private System.Timers.Timer? searchTimer;
 
     // Request cancellation + staleness (pagination tasks 2.1/2.2): each LoadProducts
     // gets its own CTS linked to the dispose CTS; a new load cancels the previous one.
@@ -743,7 +778,10 @@ public partial class Storefront : IDisposable
         NavigationManager.LocationChanged -= HandleLocationChanged;
         CustomerSession.OnChange -= OnCustomerSessionChanged;
         ToastService.OnChange -= HandleToastChanged;
-        searchTimer?.Dispose();
+        // Cancel any pending debounced search load before tearing down disposeCts —
+        // the linked delay must observe cancellation, never a disposed source.
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
         disposeCts.Cancel();
         disposeCts.Dispose();
         productsCts?.Dispose();
