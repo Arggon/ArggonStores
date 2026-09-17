@@ -52,6 +52,31 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         }
     }
 
+    /// <summary>
+    /// Resolves the effective price of a single product for a store.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Contract (task-define-price-resolver-semantics-for-unscoped-requests):
+    /// price resolution requires a store scope. When <paramref name="storeId"/>
+    /// is <c>null</c> the request is NOT supported — no database read happens
+    /// and <c>0m</c> is returned. A scoped request returns the store's
+    /// StoreProductPrice, or <c>0m</c> when the store has no configured price
+    /// for the product.
+    /// </para>
+    /// <para>
+    /// If multiple price rows ever match a product, the value of an arbitrary
+    /// row is returned — no max/min/base-price rule is applied. The unique
+    /// (StoreId, ProductId) index currently guarantees a single row per store
+    /// and product, so this caveat only becomes observable if unscoped reading
+    /// is ever introduced.
+    /// </para>
+    /// <para>
+    /// Marketplace caveat: before exposing a marketplace without a store, real
+    /// unscoped semantics (max/min/base price) must be defined; until then the
+    /// unscoped <c>0m</c> result is a placeholder, not a price.
+    /// </para>
+    /// </remarks>
     public async Task<decimal> GetPriceAsync(Guid productId, Guid? storeId, CancellationToken cancellationToken = default)
     {
         var cacheKey = $"cache:price:{productId}:{storeId?.ToString() ?? "default"}";
@@ -76,6 +101,31 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         return price;
     }
 
+    /// <summary>
+    /// Resolves the effective price of a batch of products for a store.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Contract (task-define-price-resolver-semantics-for-unscoped-requests):
+    /// price resolution requires a store scope. When <paramref name="storeId"/>
+    /// is <c>null</c> the request is NOT supported — no database read happens
+    /// and every product id maps to <c>0m</c>. A scoped request maps each id to
+    /// the store's StoreProductPrice, or <c>0m</c> when the store has no
+    /// configured price for that product.
+    /// </para>
+    /// <para>
+    /// If multiple price rows ever match a product, the value of an arbitrary
+    /// row is used — no max/min/base-price rule is applied. The unique
+    /// (StoreId, ProductId) index currently guarantees a single row per store
+    /// and product, so this caveat only becomes observable if unscoped reading
+    /// is ever introduced.
+    /// </para>
+    /// <para>
+    /// Marketplace caveat: before exposing a marketplace without a store, real
+    /// unscoped semantics (max/min/base price) must be defined; until then the
+    /// unscoped <c>0m</c> results are placeholders, not prices.
+    /// </para>
+    /// </remarks>
     public async Task<Dictionary<Guid, decimal>> GetPricesAsync(IEnumerable<Guid> productIds, Guid? storeId, CancellationToken cancellationToken = default)
     {
         var ids = productIds.Distinct().ToList();

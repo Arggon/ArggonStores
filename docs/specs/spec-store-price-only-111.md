@@ -13,6 +13,8 @@ The same product can cost different amounts in different stores. Modeling price 
 
 _Migrated from `openspec/specs/store-price-only/spec.md` (2026-09-16)._
 
+_Unscoped price resolution contract (`IStoreProductPriceResolver.GetPriceAsync`/`GetPricesAsync` with no `storeId`): such requests are NOT a supported surface — the resolver returns `0` for every product without consulting the database, and no HTTP route exposes them. If multiple price rows ever match a product, the value of an arbitrary row is used (no max/min/base-price rule; the unique `(StoreId, ProductId)` index currently guarantees one row per store and product). Real marketplace-without-store semantics (max/min/base price) SHALL be defined before any store-less surface is exposed (task-define-price-resolver-semantics-for-unscoped-requests)._
+
 ## Synopsis
 
 The `Product` entity SHALL have no price; every price SHALL live on a `StoreProductPrice` row (store + product) and no DTO, service, or repository SHALL reference a product-level price or fall back to one. The sale flow SHALL charge the caller's store price for every item and SHALL reject with `400 Bad Request` any item whose store price is missing, zero, or negative, without persisting the sale. Creating a product SHALL create the caller's `StoreProductPrice` from the request; updating a product SHALL update the caller's store price and record a price-history entry when it changed. Selecting products for a store SHALL initialize the store price to zero. Storefront and marketplace listings SHALL exclude products without a positive price for the store being shown.
