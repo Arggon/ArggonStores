@@ -23,6 +23,14 @@ public class OrderService : IOrderService
         RetryCount = 3,
     };
 
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions OrderDetailOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(1),
+        RetryCount = 2,
+    };
+
     public Task<QueryResult<PaginatedResponse<EcommerceOrderDto>>> GetOrdersAsync(
         int page = 1, int pageSize = 20, string? status = null, string? fulfillmentMethod = null,
         CancellationToken ct = default)
@@ -42,7 +50,7 @@ public class OrderService : IOrderService
         var key = QueryKeys.Order(id);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<EcommerceOrderDto>($"/api/storefront/orders/{id}", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(1), RetryCount = 2 },
+            OrderDetailOptions,
             ct);
     }
 

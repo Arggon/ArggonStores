@@ -29,10 +29,22 @@ Ya están 100% estáticos: `StoreCrudService`, `DashboardService`, `StockVersion
 
 **Criterios de aceptación**
 
-- [ ] Ningún método de servicio en `src/blazor/ArggonStores.Web/Services` construye `QueryOptions` inline (`rg -n "new QueryOptions" src/blazor/ArggonStores.Web/Services` solo muestra los campos estáticos y `QueryOptions.Default`)
-- [ ] Pares con valores idénticos comparten un solo campo (no duplicar estáticos con mismos valores)
-- [ ] Comentario de precondición init-only en cada campo compartido
-- [ ] `dotnet test` verde; cero cambios de comportamiento (mismos valores StaleTime/RetryCount/RefetchInterval/AbsoluteExpiration)
+- [x] Ningún método de servicio en `src/blazor/ArggonStores.Web/Services` construye `QueryOptions` inline (`rg -n "new QueryOptions" src/blazor/ArggonStores.Web/Services` solo muestra los campos estáticos y `QueryOptions.Default`)
+- [x] Pares con valores idénticos comparten un solo campo (no duplicar estáticos con mismos valores)
+- [x] Comentario de precondición init-only en cada campo compartido
+- [x] `dotnet test` verde; cero cambios de comportamiento (mismos valores StaleTime/RetryCount/RefetchInterval/AbsoluteExpiration)
+
+**Verification (2026-09-17, branch `feat/task-issue-12`)**
+
+Site count: 16 inline sites in 9 files before → 0 after (`rg -n "new QueryOptions" src/blazor/ArggonStores.Web/Services` returns no matches; remaining constructions are target-typed `new()` inside static field declarations plus the one `QueryOptions.Default` reference). 13 new `private static readonly QueryOptions` fields were added, and the identical pairs each collapse into a single field:
+
+- `SaleService`: `SaleOptions` (2m/2) shared by `GetSaleAsync` + `GetSaleByExternalIdAsync`
+- `MarketplaceClientService`: `MarketplaceOptions` (5m/2) shared by `SearchMarketplaceAsync` + `GetProductStoresAsync`; NOT merged with `PublicOptions` (10m + 1h absolute expiration — different values)
+- `ProductService`: `ProductOptions` (2m/2), `TopSellingOptions` (5m/2); `GetProductByBarcodeAsync` now passes the existing `QueryOptions.Default` (its inline 30s/3 matched the defaults exactly)
+- `CashShiftService`: `CurrentShiftOptions` (10s/2), `ShiftsListOptions` (1m/2), `ShiftReportOptions` (5m/2), `PendingReconciliationOptions` (30s/2) — four distinct value sets, no sharing
+- `StoreSettingsService`: `SettingsOptions` (5m/2) · `StoreProductClientService`: `StoreProductsOptions` (2m/2) · `StorePricingClientService`: `PriceHistoryOptions` (30m/2) · `StoreInventoryClientService`: `InventoryOptions` (1m/2) · `OrderService`: `OrderDetailOptions` (1m/2)
+
+The init-only precondition comment from `StorefrontService.CatalogOptions` is replicated verbatim on every new field, and also documented on `QueryOptions.Default` itself in `QueryCacheService.cs` (the canonical shared instance). Parity evidence: `dotnet build` (root `ArggonStores.slnx`) 0 errors; `dotnet test tests/ArggonStores.Web.Tests` 1066/1066 passed with the test files unchanged (query-shape tests such as `StorefrontServiceCartSubdomainTests` pin the wire format); all StaleTime/RetryCount/RefetchInterval/AbsoluteExpiration values byte-identical to the inline originals.
 
 
 ---

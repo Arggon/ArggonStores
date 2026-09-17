@@ -289,6 +289,9 @@ public class QueryOptions
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(1);
     public TimeSpan? AbsoluteExpirationRelativeToNow { get; init; }
 
+    // Shared default instance. Safe to share across calls because QueryOptions
+    // properties are init-only (compiler-enforced immutability) and
+    // QueryCacheService only reads them.
     public static readonly QueryOptions Default = new();
 }
 
