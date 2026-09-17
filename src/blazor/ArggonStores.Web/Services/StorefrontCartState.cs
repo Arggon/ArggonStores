@@ -896,6 +896,11 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
         // A server-reported 0 is honored as-is: no adjust action (ServerQuantity
         // stays null), the generic message applies.
+        // task-issue-32: the server reports min(available, requested) — the adjust-to
+        // value, never a raw live-stock readout. The rejection only fires when
+        // requested > available, so the reported value always equals the stock the
+        // line can be adjusted to: the "pediste X, solo quedan Y" copy stays true
+        // (Y = min = available) and ApplyServerQuantity's retry succeeds.
         var available = insufficientStock ? serverAvailableQuantity : null;
         _lineErrors[line.ProductId] = new CartLineError(
             Code: insufficientStock ? CartErrorCodes.InsufficientStock : "cart-sync-failed",

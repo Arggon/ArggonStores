@@ -335,8 +335,117 @@ public class CartServiceUnitTests
         Assert.Equal("Insufficient stock for Milk.", result.FirstError.Description);
         Assert.Equal(CartErrorCodes.InsufficientStock, result.FirstError.Code);
         Assert.Equal(ProductId, Assert.IsType<Guid>(result.FirstError.Metadata[CartSyncErrorMetadata.ProductId]));
+        // task-issue-32: availableQuantity is the adjust-to value min(available, requested);
+        // the rejection fires only when available < requested, so here min(5, 6) = 5.
         Assert.Equal(5m, Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.AvailableQuantity]));
         Assert.Equal(6m, Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.RequestedQuantity]));
+    }
+
+    [Fact]
+    public async Task UpsertCart_InsufficientStock_ReportsAdjustToQuantityAsMinOfAvailableAndRequested()
+    {
+        // task-issue-32: the metadata reports the ADJUST-TO value min(available, requested),
+        // not a raw live-stock readout — the anonymous endpoint must not publish exact stock
+        // beyond what the caller's own request implies. With stock 3 and requested 5 the
+        // rejection reports 3 (min(3, 5)), never a figure above the requested quantity.
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+
+        var product = BuildProduct(ProductId);
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 3m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = 5 }]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        Assert.Equal(CartErrorCodes.InsufficientStock, result.FirstError.Code);
+        var availableQuantity = Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.AvailableQuantity]);
+        var requestedQuantity = Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.RequestedQuantity]);
+        Assert.Equal(Math.Min(3m, 5m), availableQuantity);
+        Assert.Equal(5m, requestedQuantity);
+        Assert.True(availableQuantity <= requestedQuantity);
+    }
+
+    [Fact]
+    public async Task UpsertCart_InsufficientStock_WeightProduct_ReportsAdjustToQuantity()
+    {
+        // task-issue-32: the min applies to weight products the same way — requested
+        // 2.5 kg against 1.3 kg in stock adjusts to 1.3.
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+
+        var product = BuildProduct(ProductId, unitType: global::ArggonStores.Domain.Enums.UnitType.Weight, name: "Bananas");
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 1.3m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = 2.5m }]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.True(result.IsError);
+        Assert.Equal(CartErrorCodes.InsufficientStock, result.FirstError.Code);
+        Assert.Equal(1.3m, Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.AvailableQuantity]));
+        Assert.Equal(2.5m, Assert.IsType<decimal>(result.FirstError.Metadata[CartSyncErrorMetadata.RequestedQuantity]));
+    }
+
+    [Fact]
+    public async Task UpsertCart_StockSuffices_IsAccepted()
+    {
+        // task-issue-32: when available stock covers the request (10 ≥ 2) no rejection —
+        // and therefore no availableQuantity disclosure — exists at all.
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+
+        var product = BuildProduct(ProductId);
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 10m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = 2 }]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.False(result.IsError);
+        var item = Assert.Single(result.Value.Cart!.Items);
+        Assert.Equal(2m, item.Quantity);
+    }
+
+    [Fact]
+    public async Task UpsertCart_QuantityExactlyAtStock_IsAccepted()
+    {
+        // task-issue-32 boundary: the rejection condition is strict (available < requested),
+        // so a request exactly equal to stock is accepted, not rejected.
+        var service = CreateService(out var cartRepo, out var inventoryRepo, out var productRepo, out var priceRepo, out _);
+
+        var product = BuildProduct(ProductId);
+        SetupAvailability(inventoryRepo, productRepo, priceRepo,
+            [BuildInventory(ProductId, 5m)],
+            [product],
+            [new StoreProductPrice { ProductId = ProductId, Price = 10m }]);
+
+        var request = new CreateOrUpdateCartRequest
+        {
+            Items = [new CartLineRequest { ProductId = ProductId, Quantity = 5 }]
+        };
+
+        var result = await service.UpsertCartAsync(request, StoreId);
+
+        Assert.False(result.IsError);
+        var item = Assert.Single(result.Value.Cart!.Items);
+        Assert.Equal(5m, item.Quantity);
     }
 
     [Fact]

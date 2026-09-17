@@ -184,7 +184,16 @@ public class CartService : ICartService
                     metadata: new Dictionary<string, object>
                     {
                         [CartSyncErrorMetadata.ProductId] = product.ProductId,
-                        [CartSyncErrorMetadata.AvailableQuantity] = product.AvailableStock,
+
+                        // task-issue-32: report the ADJUST-TO value min(available, requested),
+                        // never a raw live-stock readout — the client only needs the quantity
+                        // the rejected line can be set to (its "adjust to N" action), and the
+                        // anonymous endpoint must not publish exact stock beyond what the
+                        // caller's own request implies. The rejection fires only when
+                        // available < requested, so the reported value always equals the
+                        // quantity the line can be adjusted to; the same min applies to
+                        // weight products (e.g. requested 2.5 kg vs 1.3 kg in stock → 1.3).
+                        [CartSyncErrorMetadata.AvailableQuantity] = Math.Min(product.AvailableStock, requestItem.Quantity),
                         [CartSyncErrorMetadata.RequestedQuantity] = requestItem.Quantity
                     });
 
