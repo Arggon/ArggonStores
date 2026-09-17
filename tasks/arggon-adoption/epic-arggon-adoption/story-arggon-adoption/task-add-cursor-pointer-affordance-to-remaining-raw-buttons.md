@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [blazor, ux]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-add-cursor-pointer-affordance-to-remaining-raw-buttons
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-add-cursor-pointer-affordance-to-remaining-raw-buttons.md
