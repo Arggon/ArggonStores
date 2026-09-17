@@ -123,7 +123,10 @@ else
                         {
                             @foreach (var product in products)
                             {
-                                <ProductCard Product="product" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" />
+                                @* Card → detail navigation (task-issue-20, opción B of #297):
+                                   the card itself becomes the anchor; subdomain travels as
+                                   ?store= because the detail page's GET-by-id is store-scoped. *@
+                                <ProductCard Product="product" OnAddToCart="HandleAddClick" CurrencySymbol="@CurrencySymbol" Href="@($"/product/{product.Id}?store={Subdomain}")" />
                             }
                         }
                     </div>

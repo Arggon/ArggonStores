@@ -113,4 +113,51 @@ public class ProductCardTest : BunitContext
         Assert.Contains("Agotado", card.TextContent);
         Assert.Empty(cut.FindAll($"button[data-testid='storefront-add-{product.Id}']"));
     }
+
+    // Card navigation (task-issue-20, opción B de #297): with Href the article is
+    // wrapped in a real anchor (link semantics, middle-click free); the add button
+    // stays inside a stopPropagation wrapper so "Agregar" does not follow the link.
+    [Fact]
+    public void WithHref_WrapsCardInAnchor_PointingAtDetailRoute()
+    {
+        var product = Product("Pan", 4.9m, "Unit");
+        var href = $"/product/{product.Id}?store=mi-tienda";
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, _ => { })
+            .Add(c => c.Href, href));
+
+        var link = cut.Find($"a[href='{href}']");
+        Assert.NotNull(link.QuerySelector($"article[data-testid='storefront-product-{product.Id}']"));
+    }
+
+    [Fact]
+    public void WithoutHref_RendersBareArticle_NoAnchor()
+    {
+        var product = Product("Pan", 4.9m, "Unit");
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, _ => { }));
+
+        Assert.NotNull(cut.Find($"article[data-testid='storefront-product-{product.Id}']"));
+        Assert.Empty(cut.FindAll("a"));
+    }
+
+    [Fact]
+    public void WithHref_AddButton_StillInvokesOnAddToCart()
+    {
+        var product = Product("Pan", 4.9m, "Unit");
+        StorefrontProductDto? received = null;
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, p => received = p)
+            .Add(c => c.Href, $"/product/{product.Id}?store=mi-tienda"));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+
+        Assert.Same(product, received);
+    }
 }
