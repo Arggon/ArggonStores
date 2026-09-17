@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: hallazgo de PR #130. Warnings preexistentes CS8618/CS0618 (y similares) en OrderServiceTests, CustomerAccountServiceUnitTests, SaleServiceReceiptNumberUnitTests, StoreMercadoPagoResolverTests y otros de Api.Tests. Limpieza para que build -warnaslevel limpio sea viable; tocar solo tests, sin cambios de comportamiento.
