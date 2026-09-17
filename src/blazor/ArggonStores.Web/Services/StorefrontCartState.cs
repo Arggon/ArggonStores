@@ -13,10 +13,12 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 {
     private readonly IStorefrontService _storefrontService;
     private readonly ILogger<StorefrontCartState> _logger;
+    private readonly TimeProvider _timeProvider;
     private string _subdomain = string.Empty;
     private Guid? _currentCartId;
     private const string StorageKeyPrefix = "storefront_cart_";
     private const string CartSyncFailedMessage = "No pudimos guardar tu carrito. Inténtalo de nuevo.";
+    private const string CartRateLimitedCode = "cart-rate-limited";
 
     // Idempotency marker (design D4, OpenSpec 227): subdomain whose storage this instance
     // has already loaded. Null until an initialization completes a storage read for a
@@ -62,6 +64,17 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     private readonly Dictionary<Guid, CartLineError> _lineErrors = new();
 
     public IReadOnlyDictionary<Guid, CartLineError> LineErrors => _lineErrors;
+
+    // CartPolicy 429 backoff (issue #45): when a sync fails with 429 + Retry-After, the
+    // window until which ALL sync attempts (upsert, empty-cart delete retry, 404
+    // re-create) are suppressed — one rejected request must not turn into N against the
+    // fixed window. Set only while holding the mutation gate; a 429 WITHOUT a usable
+    // Retry-After never arms it (those stay on the existing generic failure paths).
+    // Exposed to tests (InternalsVisibleTo ArggonStores.Web.Tests) so FakeTimeProvider
+    // can assert the suppression boundary directly.
+    private DateTimeOffset? _rateLimitedUntil;
+
+    internal DateTimeOffset? RateLimitedUntil => _rateLimitedUntil;
 
     // Pending-undo snapshot (OpenSpec add-storefront-cart-line-remove-undo, design D2/D4):
     // the most recently removed line, captured in RemoveItemCoreAsync so BOTH removal
@@ -122,6 +135,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     {
         _storefrontService = storefrontService;
         _logger = logger;
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public void SetSubdomain(string subdomain) => _subdomain = subdomain;
@@ -590,6 +604,25 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     {
         SchedulePersist();
 
+        // Issue #45: while a CartPolicy 429 backoff window is open, every sync path is
+        // suppressed — the local mutation (or pending delete) is kept and retried by the
+        // NEXT mutation after the window; the surfaced cart-level rate-limit error stays
+        // until a post-window sync actually succeeds. Checked after SchedulePersist so
+        // local persistence keeps working during the window.
+        if (_rateLimitedUntil is { } rateLimitedUntil)
+        {
+            var now = _timeProvider.GetUtcNow();
+            if (now < rateLimitedUntil)
+            {
+                _logger.LogDebug(
+                    "Cart sync suppressed by CartPolicy rate limit for {Seconds}s more",
+                    Math.Ceiling((rateLimitedUntil - now).TotalSeconds));
+                return;
+            }
+
+            _rateLimitedUntil = null;
+        }
+
         if (MutableItems.Count == 0)
         {
             if (!_currentCartId.HasValue)
@@ -618,6 +651,13 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                 _logger.LogWarning(ex, "Server cart {CartId} already deleted (404); releasing identity.", _currentCartId);
                 _currentCartId = null;
                 _deletePending = false;
+            }
+            catch (ApiException ex) when (TryGetCartRateLimitDelay(ex, _timeProvider.GetUtcNow(), out var deleteDelay))
+            {
+                // Issue #45: the delete was rejected by the CartPolicy rate limiter with
+                // Retry-After — arm the backoff window and surface the paced-retry
+                // message instead of the generic sync-failed one.
+                ApplyRateLimitBackoff(deleteDelay);
             }
             catch (Exception ex)
             {
@@ -670,6 +710,17 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // delete) set the cart-level CartError instead ("Generic sync failure").
     private void RecordLineErrorFromSyncFailure(Exception ex)
     {
+        // Issue #45: a 429 carrying a usable Retry-After is not a per-line failure — it
+        // is the CartPolicy limiter rejecting the WHOLE upsert. Arm the backoff window
+        // and surface the paced-retry message at cart level. A 429 without Retry-After
+        // (or with an unparseable one) keeps the existing generic paths below.
+        if (ex is ApiException rateLimitException
+            && TryGetCartRateLimitDelay(rateLimitException, _timeProvider.GetUtcNow(), out var rateLimitDelay))
+        {
+            ApplyRateLimitBackoff(rateLimitDelay);
+            return;
+        }
+
         var productId = _pendingMutationKind == CartMutationKind.Add
             ? _pendingAddProductId
             : _pendingUpdateProductId;
@@ -746,6 +797,54 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                     : "No hay suficiente stock disponible para este producto."
                 : "No se pudo guardar el carrito. Vuelve a intentarlo.",
             ServerQuantity: available is > 0 ? available : null);
+    }
+
+    // Issue #45: a 429 from the CartPolicy limiter only counts as a paced-retry signal
+    // when it carries a usable Retry-After (the API writes integer seconds, but the
+    // HTTP-date form is honored too). Any other status — or a 429 without the header —
+    // returns false and stays on the pre-existing generic failure paths.
+    private static bool TryGetCartRateLimitDelay(ApiException ex, DateTimeOffset now, out TimeSpan delay)
+    {
+        delay = TimeSpan.Zero;
+        if (ex.StatusCode != (int)System.Net.HttpStatusCode.TooManyRequests)
+            return false;
+
+        var raw = ex.RetryAfter;
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        if (int.TryParse(raw, System.Globalization.NumberStyles.Integer, System.Globalization.CultureInfo.InvariantCulture, out var seconds))
+        {
+            if (seconds <= 0)
+                return false;
+
+            delay = TimeSpan.FromSeconds(seconds);
+            return true;
+        }
+
+        if (DateTimeOffset.TryParse(raw, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var retryAt))
+        {
+            delay = retryAt - now;
+            return delay > TimeSpan.Zero;
+        }
+
+        return false;
+    }
+
+    // Arms the CartPolicy backoff window and surfaces the cart-level rate-limit error.
+    // Must only run while holding the mutation gate (both call sites do: the upsert
+    // failure classifier and the empty-cart delete catch).
+    private void ApplyRateLimitBackoff(TimeSpan delay)
+    {
+        _rateLimitedUntil = _timeProvider.GetUtcNow() + delay;
+        var seconds = (int)Math.Ceiling(delay.TotalSeconds);
+        _logger.LogWarning(
+            "Cart sync rate-limited (429); suppressing sync retries for {Seconds}s per Retry-After",
+            seconds);
+        _cartError = new CartLineError(
+            Code: CartRateLimitedCode,
+            DisplayMessage: $"Demasiadas solicitudes. Vuelve a intentarlo en {seconds} segundos.",
+            ServerQuantity: null);
     }
 
     private async Task<PublicCartDto> UpsertAsync()
