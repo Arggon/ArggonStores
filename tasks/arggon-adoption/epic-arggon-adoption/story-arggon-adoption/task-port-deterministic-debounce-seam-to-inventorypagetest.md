@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-port-deterministic-debounce-seam-to-inventorypagetest
 title: Port deterministic debounce seam to InventoryPageTest
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [tests]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T23:22:05.318Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-port-deterministic-debounce-seam-to-inventorypagetest
 ---
 <!--
