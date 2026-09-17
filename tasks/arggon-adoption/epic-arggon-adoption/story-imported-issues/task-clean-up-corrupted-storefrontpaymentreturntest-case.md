@@ -23,11 +23,19 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-clean-up-corrupted-sto
 
 ## Context
 
-<!-- Why this task exists. -->
+Flagged in the PR #162 review (task-sweep-stale-guest-order-tokens): the
+`SimilarlyNamedQueryParams_DoNotTriggerPaymentReturnState` test in
+`tests/ArggonStores.Web.Tests/Pages/StorefrontPaymentReturnTest.cs` (~lines
+112–130 at the time) looked corrupted — a lookalike `foo_orderId` param mixed
+with the exact `paymentStatus` param, and a stray duplicated assertion. PR #123
+was suspected as the editing artifact.
 
 ## Acceptance
 
-- [ ] 
+- [x] Corruption identified: the test URL `/?foo_orderId=abc-123&paymentStatus=approved` mixes a lookalike key with the exact `paymentStatus` key (contradicting the test name and the spec scenario), and `Assert.Contains("Manzanas", ...)` appeared twice. Not a PR #123 artifact — the test is byte-identical since PR #332 (5baa937c) created it.
+- [x] Intent determined: spec-storefront-payment-return-123, requirement "Payment return detection from query parameters", scenario "Lookalike parameter key does not match" (`?foo_orderId=abc-123` must NOT enter the payment-return state); not covered by any other test (all others use exact keys).
+- [x] Test rewritten as a `[Theory]` covering three lookalike combinations (spec scenario verbatim, both keys lookalike, lookalike beside the exact `paymentStatus`), each asserting the catalog renders, the URL is untouched, and no order-status fetch happens.
+- [x] Verify: `dotnet test tests/ArggonStores.Web.Tests` — all green (StorefrontPaymentReturnTest: 12/12 passed).
 
 ## Notes
 
