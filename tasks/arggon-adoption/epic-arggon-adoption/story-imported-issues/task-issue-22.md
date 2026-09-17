@@ -10,7 +10,6 @@ labels: [ux]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 22
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-22
 ---
 ### Problema
 Detectado en el smoke manual de #297 (PR #398): el primitivo `Components/UI/Button.razor` nunca definió `cursor: pointer`; Tailwind v4 preflight deja los `<button>` en `cursor: default`. Los botones primarios del design system (p.ej. "Agregar" del ProductCard) muestran flecha en desktop en vez de mano.

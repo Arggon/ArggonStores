@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [tests]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-migrate-remaining-text-selectors-in-inventory-modal-tests
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-migrate-remaining-text-selectors-in-inventory-modal-tests.md

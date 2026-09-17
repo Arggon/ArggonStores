@@ -10,7 +10,6 @@ labels: [enhancement, blazor]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 60
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-60
 ---
 ### Problema
 Follow-up de #278 (code review de calidad). `PendingOrdersSidebar.razor:54` usa un ternario binario `PaymentStatus == "Pending" ? "Pendiente" : "Pagado"` que mapea `Authorized`, `Failed`, `Refunded` y `Cancelled` todos a "Pagado" (lossy), y la línea 139 renderiza `@detailOrder.PaymentStatus` crudo. Además `Orders.razor:20-24` (filtro dropdown) usa wording distinto al canónico del helper ("Pendiente de Pago"/"Pagado"/"Completado"/"Cancelado").

@@ -10,7 +10,6 @@ labels: [bug, priority-low, security]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 48
-worktree_path: /home/arggon/Projects/ArggonStores-am-bug-issue-48
 ---
 ### Problema
 Los carritos se hidratan desde `localStorage` (`pos_cart`, `PosCartState.cs`) sin sanitización. Las sumas de stock reservado en la UI (p. ej. `UnitProductModal.razor` `inCartQty`, añadido en #283) no protegen contra datos craftados:

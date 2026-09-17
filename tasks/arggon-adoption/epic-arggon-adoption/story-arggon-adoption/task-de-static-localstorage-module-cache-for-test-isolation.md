@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [tests, reliability]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-de-static-localstorage-module-cache-for-test-isolation
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-de-static-localstorage-module-cache-for-test-isolation.md

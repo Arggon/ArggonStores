@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [infrastructure, security]
 created: "2026-09-16"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-ci-assert-swa-served-headers-csp-fonts-immutable
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-ci-assert-swa-served-headers-csp-fonts-immutable.md

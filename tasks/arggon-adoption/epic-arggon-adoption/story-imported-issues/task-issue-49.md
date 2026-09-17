@@ -10,7 +10,6 @@ labels: [priority-low, refactor]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 49
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-49
 ---
 ### Problema
 El patrón "sumar la cantidad reservada de un producto en el carrito, consciente del unit type" está duplicado en al menos 4 sitios con variaciones inconsistentes:

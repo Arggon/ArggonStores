@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [blazor, cleanup]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-remove-dead-handlesearch-handlers-in-manager-pages
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-remove-dead-handlesearch-handlers-in-manager-pages.md

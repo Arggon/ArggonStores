@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [blazor]
 created: "2026-09-17"
 updated: "2026-09-17"
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-fix-unitproductmodal-onfocus-csp-blocked-handler
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-fix-unitproductmodal-onfocus-csp-blocked-handler.md

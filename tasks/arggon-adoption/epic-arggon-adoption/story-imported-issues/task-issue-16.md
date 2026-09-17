@@ -10,7 +10,6 @@ labels: [phase-4, ui]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 16
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-16
 ---
 ### Problem
 The Sales History page renders a 7-column table on all screen sizes. On mobile, this forces horizontal scrolling — managers can't review transactions on the go without lateral scroll.

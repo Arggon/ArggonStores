@@ -10,7 +10,6 @@ labels: [priority-low, refactor, api]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 6
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-6
 ---
 Follow-up del review de calidad de #305 (PR #421).
 
