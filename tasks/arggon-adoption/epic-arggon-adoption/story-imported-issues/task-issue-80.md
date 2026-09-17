@@ -27,3 +27,6 @@ Labels: enhancement, blazor, ux
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #80
+
+### 2026-09-17 @Arggon
+DECISION (producto, via coordinator): APARCADO hasta tener feedback UX real de checkout mobile (el item mismo lo condiciona). Re-evaluar con datos de abandono o feedback de clientes; si se implementa, seguir el patron dialog ARIA completo (focus trap, Esc, scroll lock) que el body detalla.
