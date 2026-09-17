@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-13
 title: "issue #13: Web: evaluar subir la duración por defecto del toast de 3s a 5s (WCAG 2.2.1 Timing Adjustable)"
+assignee: Arggon
+branch: feat/task-issue-13
 parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T17:59:23.548Z"
 issue: 13
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-13
 ---
 ### Contexto
 
