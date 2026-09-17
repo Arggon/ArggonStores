@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #211 (task-add-cursor-pointer). El comment de Button.razor (de #173) atribuye el cursor default al preflight de Tailwind - en tailwindcss 4.3.3 el preflight NO tiene regla de cursor para button (la flecha default es del UA del browser). Corregir el comment (una linea); el fix en si sigue correcto.
