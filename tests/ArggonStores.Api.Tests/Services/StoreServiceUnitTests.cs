@@ -5,6 +5,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Store;
+using ErrorOr;
 using Moq;
 
 namespace ArggonStores.Tests.Services;
@@ -48,41 +49,53 @@ public class StoreServiceUnitTests
         };
     }
 
-    // ── RegisterAsync: validation ────────────────────────────────────
+    // ── RegisterAsync: validation (typed ErrorOr errors) ─────────────
 
     [Fact]
-    public async Task Register_MissingName_Throws()
+    public async Task Register_MissingName_ReturnsValidationError()
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest();
         request.Name = "";
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
-        Assert.Equal("Store name is required.", ex.Message);
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.Name", result.FirstError.Code);
+        Assert.Equal("Store name is required.", result.FirstError.Description);
     }
 
     [Fact]
-    public async Task Register_MissingAddress_Throws()
+    public async Task Register_MissingAddress_ReturnsValidationError()
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest();
         request.Address = "   ";
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
-        Assert.Equal("Store address is required.", ex.Message);
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.Address", result.FirstError.Code);
+        Assert.Equal("Store address is required.", result.FirstError.Description);
     }
 
     [Fact]
-    public async Task Register_MissingSubdomain_Throws()
+    public async Task Register_MissingSubdomain_ReturnsValidationError()
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest(subdomain: null);
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
-        Assert.Equal("Store subdomain is required.", ex.Message);
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.Subdomain", result.FirstError.Code);
+        Assert.Equal("Store subdomain is required.", result.FirstError.Description);
     }
 
     [Theory]
@@ -91,55 +104,74 @@ public class StoreServiceUnitTests
     [InlineData("-leading")]
     [InlineData("trailing-")]
     [InlineData("abcdefghijklmnopqrstuvwxyz0123456789abcdefghijklmnopqrstuvwxyz0123456789a")]
-    public async Task Register_InvalidSubdomain_Throws(string subdomain)
+    public async Task Register_InvalidSubdomain_ReturnsValidationError(string subdomain)
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest(subdomain: subdomain);
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
-        Assert.Equal("Store subdomain is invalid. Use only lowercase letters, numbers, and hyphens (max 63 characters).", ex.Message);
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.Subdomain", result.FirstError.Code);
+        Assert.Equal("Store subdomain is invalid. Use only lowercase letters, numbers, and hyphens (max 63 characters).", result.FirstError.Description);
     }
 
     [Fact]
-    public async Task Register_InvalidEmail_Throws()
+    public async Task Register_InvalidEmail_ReturnsValidationError()
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest();
         request.Email = "invalid-email";
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
-        Assert.Equal("Store email is invalid.", ex.Message);
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.Email", result.FirstError.Code);
+        Assert.Equal("Store email is invalid.", result.FirstError.Description);
     }
 
     [Fact]
-    public async Task Register_InvalidPhone_Throws()
+    public async Task Register_InvalidPhone_ReturnsValidationError()
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest();
         request.Phone = "abc123";
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
-        Assert.Equal("Store phone is invalid.", ex.Message);
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.Phone", result.FirstError.Code);
+        Assert.Equal("Store phone is invalid.", result.FirstError.Description);
     }
 
     [Theory]
-    [InlineData(null, "secret123")]
-    [InlineData("owner", null)]
-    public async Task Register_MissingOwnerCredentials_Throws(string? username, string? password)
+    [InlineData(null, "secret123", "Store.OwnerUsername", "Owner username is required.")]
+    [InlineData("owner", null, "Store.OwnerPassword", "Owner password is required.")]
+    public async Task Register_MissingOwnerCredentials_ReturnsValidationError(string? username, string? password, string code, string description)
     {
         var service = CreateService(out _, out _, out _, out _, out _);
 
         var request = BuildRequest(username: username, password: password);
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(request));
-        Assert.Contains("Owner", ex.Message);
+        var result = await service.RegisterAsync(request);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal(code, result.FirstError.Code);
+        Assert.Equal(description, result.FirstError.Description);
     }
 
+    // Duplicates deliberately keep the Validation type (400), not Conflict (409):
+    // spec rate-limiting-087 pins duplicates to a descriptive 400 and the CI deploy
+    // job keys idempotency off a 400 body containing "already exists".
     [Fact]
-    public async Task Register_DuplicateSubdomain_Throws()
+    public async Task Register_DuplicateSubdomain_ReturnsValidationErrorWithCuratedCopy()
     {
         var service = CreateService(out var storeRepository, out _, out _, out _, out _);
 
@@ -147,12 +179,16 @@ public class StoreServiceUnitTests
             .Setup(r => r.GetBySubdomainAsync("mystore", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new Store(Guid.NewGuid(), "Existing", "1 St", null, null, null, null, null, null, "mystore", DateTime.UtcNow));
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(BuildRequest()));
-        Assert.Equal("A store with this subdomain already exists.", ex.Message);
+        var result = await service.RegisterAsync(BuildRequest());
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.Subdomain", result.FirstError.Code);
+        Assert.Equal("A store with this subdomain already exists.", result.FirstError.Description);
     }
 
     [Fact]
-    public async Task Register_DuplicateUsername_Throws()
+    public async Task Register_DuplicateUsername_ReturnsValidationErrorWithCuratedCopy()
     {
         var service = CreateService(out _, out var userRepository, out _, out _, out _);
 
@@ -160,8 +196,12 @@ public class StoreServiceUnitTests
             .Setup(r => r.GetByUsernameAsync("owner", It.IsAny<CancellationToken>()))
             .ReturnsAsync(new User { Id = Guid.NewGuid(), Username = "owner" });
 
-        var ex = await Assert.ThrowsAsync<DomainValidationException>(() => service.RegisterAsync(BuildRequest()));
-        Assert.Equal("A user with this username already exists.", ex.Message);
+        var result = await service.RegisterAsync(BuildRequest());
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.OwnerUsername", result.FirstError.Code);
+        Assert.Equal("A user with this username already exists.", result.FirstError.Description);
     }
 
     // ── RegisterAsync: success ───────────────────────────────────────
@@ -181,16 +221,18 @@ public class StoreServiceUnitTests
 
         var result = await service.RegisterAsync(request);
 
-        Assert.NotEqual(Guid.Empty, result.StoreId);
-        Assert.NotEqual(Guid.Empty, result.UserId);
+        Assert.False(result.IsError);
+        var response = result.Value;
+        Assert.NotEqual(Guid.Empty, response.StoreId);
+        Assert.NotEqual(Guid.Empty, response.UserId);
         Assert.NotNull(addedStore);
         Assert.Equal("my-store", addedStore.Subdomain);
-        Assert.Equal(result.StoreId, addedStore.Id);
+        Assert.Equal(response.StoreId, addedStore.Id);
 
         userRepository.Verify(r => r.AddAsync(It.Is<User>(u =>
             u.Username == "owner" &&
             u.Role == UserRole.Manager &&
-            u.StoreId == result.StoreId &&
+            u.StoreId == response.StoreId &&
             u.PasswordHash == "hashed-password" &&
             u.IsActive), It.IsAny<CancellationToken>()), Times.Once);
         passwordHasher.Verify(h => h.Hash("secret123"), Times.Once);

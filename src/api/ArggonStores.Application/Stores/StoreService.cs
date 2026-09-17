@@ -5,6 +5,7 @@ using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
+using ErrorOr;
 using System.Net.Mail;
 using System.Text.RegularExpressions;
 
@@ -107,7 +108,8 @@ public class StoreService : IStoreService
 
         if (shouldCreateOwner)
         {
-            ValidateOwnerCredentials(request);
+            if (ValidateOwnerCredentials(request) is { } ownerError)
+                throw new DomainValidationException(ownerError.Description);
 
             var existingUser = await _userRepository.GetByUsernameAsync(request.OwnerUsername!, cancellationToken);
             if (existingUser is not null)
@@ -141,36 +143,47 @@ public class StoreService : IStoreService
         return MapToDto(store);
     }
 
-    public async Task<RegisterStoreResponseDto> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
+    // Anonymous self-serve store registration is hardened with typed Result errors
+    // (task-api-endurecer-register-con-errores-tipados): every known failure is a
+    // coded Error whose description is client-safe curated copy, so the controller
+    // can map them through ErrorHttpMapper without ever surfacing an exception
+    // message. Anything unexpected still throws and is contained by the global
+    // exception handler's generic 500.
+    // Duplicate subdomain/username deliberately stay Error.Validation (400), not
+    // Error.Conflict (409): spec rate-limiting-087 pins duplicates to "400 Bad
+    // Request with a descriptive validation message", and the CI deploy job treats
+    // a 400 whose body contains "already exists" as idempotent success.
+    public async Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
     {
         if (string.IsNullOrWhiteSpace(request.Name))
-            throw new DomainValidationException("Store name is required.");
+            return Error.Validation("Store.Name", "Store name is required.");
 
         if (string.IsNullOrWhiteSpace(request.Address))
-            throw new DomainValidationException("Store address is required.");
+            return Error.Validation("Store.Address", "Store address is required.");
 
         if (string.IsNullOrWhiteSpace(request.Subdomain))
-            throw new DomainValidationException("Store subdomain is required.");
+            return Error.Validation("Store.Subdomain", "Store subdomain is required.");
 
         request.Subdomain = request.Subdomain.Trim().ToLowerInvariant();
         if (!SubdomainRegex.IsMatch(request.Subdomain))
-            throw new DomainValidationException("Store subdomain is invalid. Use only lowercase letters, numbers, and hyphens (max 63 characters).");
+            return Error.Validation("Store.Subdomain", "Store subdomain is invalid. Use only lowercase letters, numbers, and hyphens (max 63 characters).");
 
         if (!string.IsNullOrWhiteSpace(request.Email) && !MailAddress.TryCreate(request.Email.Trim(), out _))
-            throw new DomainValidationException("Store email is invalid.");
+            return Error.Validation("Store.Email", "Store email is invalid.");
 
         if (!string.IsNullOrWhiteSpace(request.Phone) && !PhoneRegex.IsMatch(request.Phone.Trim()))
-            throw new DomainValidationException("Store phone is invalid.");
+            return Error.Validation("Store.Phone", "Store phone is invalid.");
 
-        ValidateOwnerCredentials(request);
+        if (ValidateOwnerCredentials(request) is { } ownerError)
+            return ownerError;
 
         var existingStore = await _storeRepository.GetBySubdomainAsync(request.Subdomain, cancellationToken);
         if (existingStore is not null)
-            throw new DomainValidationException("A store with this subdomain already exists.");
+            return Error.Validation("Store.Subdomain", "A store with this subdomain already exists.");
 
         var existingUser = await _userRepository.GetByUsernameAsync(request.OwnerUsername!, cancellationToken);
         if (existingUser is not null)
-            throw new DomainValidationException("A user with this username already exists.");
+            return Error.Validation("Store.OwnerUsername", "A user with this username already exists.");
 
         var store = new Store(
             Guid.NewGuid(),
@@ -263,13 +276,17 @@ public class StoreService : IStoreService
         UpdatedAt = store.UpdatedAt
     };
 
-    private static void ValidateOwnerCredentials(CreateStoreDto request)
+    // Single home of the owner-credential validation copy. Returns a coded Error for
+    // the typed RegisterAsync result; CreateAsync's legacy exception contract wraps it.
+    private static Error? ValidateOwnerCredentials(CreateStoreDto request)
     {
         if (string.IsNullOrWhiteSpace(request.OwnerUsername))
-            throw new DomainValidationException("Owner username is required.");
+            return Error.Validation("Store.OwnerUsername", "Owner username is required.");
 
         if (string.IsNullOrWhiteSpace(request.OwnerPassword))
-            throw new DomainValidationException("Owner password is required.");
+            return Error.Validation("Store.OwnerPassword", "Owner password is required.");
+
+        return null;
     }
 
     private User CreateOwnerUser(CreateStoreDto request, Guid storeId)

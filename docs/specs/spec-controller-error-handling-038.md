@@ -130,6 +130,18 @@ The API SHALL map insufficient-stock failures to `400 Bad Request` based on the 
 - **WHEN** a validation error result carries no code or metadata
 - **THEN** the response SHALL be a `400 Bad Request` with a plain-string body (backward-compatible shape)
 
+### Requirement: Anonymous store registration surfaces only curated typed errors
+`POST /api/stores/register` SHALL communicate every expected failure (missing or invalid fields, duplicate subdomain, duplicate owner username) as a coded `Error` result whose description is client-safe curated copy, mapped through the shared error mapper. The endpoint SHALL NOT catch and echo exception messages; any unexpected exception behind this anonymous endpoint SHALL be contained by the global exception handler's generic 500 body.
+
+#### Scenario: Known validation failure keeps its curated copy
+- **WHEN** a register request fails validation (including a duplicate subdomain or owner username, which stay `400` per the rate-limiting spec's registration contract)
+- **THEN** the response SHALL be `400 Bad Request` carrying only the curated client-safe message for that failure
+
+#### Scenario: Unexpected exception does not leak internal detail
+- **WHEN** the registration service throws an exception that is not an expected validation failure
+- **THEN** the response SHALL be the generic `500` body with `error`, `statusCode`, and `traceId`
+- **AND** the body SHALL NOT contain the exception message or exception type
+
 ### Verification checklist
 
 - [ ] Card payment business failures map to explicit status codes — exercise gateway rejection, sale-creation failure, insufficient stock, and disabled provider; assert 422/422/400/503 with ProblemDetails where specified
@@ -138,5 +150,6 @@ The API SHALL map insufficient-stock failures to `400 Bad Request` based on the 
 - [ ] Exceptions logged on error responses — assert Warning logs on 4xx catch paths and the global handler's Error log + sanitized 500 body
 - [ ] Insufficient stock returns 400 via typed domain validation error — exercise sale create/void/card-payment against over-demand; assert typed-catch 400 independent of message text
 - [ ] Storefront cart stock rejections return structured ProblemDetails — upsert a cart exceeding stock; assert `code`/`productId`/`availableQuantity` (the adjust-to value min(available, requested))/`requestedQuantity` extensions, acceptance for requests within or exactly at stock, and the legacy string body for non-coded errors
+- [ ] Anonymous store registration surfaces only curated typed errors — force a validation failure and an unexpected service exception on `POST /api/stores/register`; assert the curated 400 copy and the sanitized generic 500 (StoresRegisterErrorSanitizationTests)
 
 *Migrated from `openspec/specs/controller-error-handling/spec.md` during the OpenSpec → ArggonManager governance migration (2026-09-16); retired OpenSpec tree archived under `backup/2026-09-16/openspec/`.*

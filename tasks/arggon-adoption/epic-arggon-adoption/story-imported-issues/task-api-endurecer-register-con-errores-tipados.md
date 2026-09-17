@@ -23,11 +23,15 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-api-endurecer-register
 
 ## Context
 
-<!-- Why this task exists. -->
+The anonymous `POST /api/stores/register` endpoint used to catch `DomainValidationException` and echo `ex.Message`. It was safe only because every message thrown by `StoreService.RegisterAsync` happened to be client-curated; any future throw with internal detail would leak to anonymous clients. The repo's established conventions (ErrorOr `Error.Validation` with codes + `ErrorHttpMapper`) remove the echo path entirely.
 
 ## Acceptance
 
-- [ ] 
+- [x] `StoreService.RegisterAsync` returns `ErrorOr<RegisterStoreResponseDto>`: every known failure is a coded `Error.Validation` ("Store.*") with the same curated client-safe copy; the service no longer throws on the register path. Duplicate subdomain/username deliberately stay `Error.Validation` (400) — pinned by spec rate-limiting-087 and the CI deploy idempotency check (400 + "already exists").
+- [x] `StoresController.Register` has no catch: `result.IsError` → log Warning + `ToActionResult(result.FirstError)`; unexpected exceptions fall through to the global exception handler's generic 500 (no exception message/type reaches the client).
+- [x] Regression tests (`tests/ArggonStores.Api.Tests/Controllers/StoresRegisterErrorSanitizationTests.cs`): a stub `IStoreService` throwing an internal-looking `DomainValidationException` yields the generic 500 with no internal detail; duplicate subdomain and invalid subdomain keep their exact curated 400 copy. `StoreServiceUnitTests` Register_* tests updated to assert error type/code/curated description.
+- [x] `dotnet build` green; full `dotnet test tests/ArggonStores.Api.Tests` green.
+- [x] `docs/specs/spec-controller-error-handling-038.md` documents the contract ("Anonymous store registration surfaces only curated typed errors"); `arggon spec validate` clean.
 
 ## Notes
 

@@ -2,6 +2,7 @@ using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Store;
+using ErrorOr;
 
 namespace ArggonStores.Tests.Common;
 
@@ -53,7 +54,7 @@ public sealed class CountingStoreService(IStoreService inner, QueryCounter count
         return inner.CreateAsync(request, cancellationToken);
     }
 
-    public Task<RegisterStoreResponseDto> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
+    public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
     {
         counter.Increment();
         return inner.RegisterAsync(request, cancellationToken);
