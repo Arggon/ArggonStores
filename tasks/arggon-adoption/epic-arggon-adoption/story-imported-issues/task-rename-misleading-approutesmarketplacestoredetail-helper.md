@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-rename-misleading-approutesmarketplacestoredetail-helper
 title: Rename misleading AppRoutes.MarketplaceStoreDetail helper
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, cleanup]
 created: "2026-09-17"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T15:09:36.181Z"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-rename-misleading-approutesmarketplacestoredetail-helper
 ---
 <!--
