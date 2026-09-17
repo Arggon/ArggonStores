@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-29
 title: "issue #29: Web: inyectar TimeProvider en StorefrontCartAside para cooldown del retry sin reflection en tests"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T15:05:50.727Z"
 issue: 29
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-29
 ---
