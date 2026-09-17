@@ -155,6 +155,44 @@ public partial class Storefront : IDisposable
         accountsBaseUrl = Configuration.GetValue<string?>("Accounts:BaseUrl");
         await CustomerSession.InitializeAsync();
         ApplyAuthenticatedSession();
+
+        // Token hygiene (task sweep-stale-guest-order-tokens-from-localstorage):
+        // every storefront boot drops envelope entries older than the retention
+        // window, so tokens of abandoned pending-payment orders don't persist
+        // forever. Failures are non-fatal — the page must still load.
+        await SweepStaleOrderTokensAsync();
+    }
+
+    // Boot-time sweep of stale order tokens. The storage.js module is imported
+    // dynamically (same pattern as the other ES-module interop); a null module in
+    // Loose-mode test doubles means the sweep is a no-op. Unparsable (legacy plain
+    // or corrupt) entries are left for the consumption path — see OrderTokenStorage.
+    private async Task SweepStaleOrderTokensAsync()
+    {
+        try
+        {
+            var module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/storage.js");
+            if (module is null)
+            {
+                return;
+            }
+
+            await module.InvokeAsync<int>(
+                "sweepStaleOrderTokens",
+                TimeSpan.FromDays(OrderTokenStorage.RetentionDays).TotalMilliseconds);
+        }
+        catch (JSException ex)
+        {
+            Logger.LogWarning(ex, "Order token sweep failed");
+        }
+        catch (JSDisconnectedException)
+        {
+            // Circuit/tab gone — nothing left to sweep.
+        }
+        catch (ObjectDisposedException)
+        {
+            // Disposed during the sweep — expected teardown race, not an error.
+        }
     }
 
     // The store only feeds branding and is immutable for the visit, so it is
@@ -207,7 +245,11 @@ public partial class Storefront : IDisposable
             if (Guid.TryParse(paymentReturnOrderId, out var orderId))
             {
                 var tokenKey = $"order_token_{orderId}";
-                var savedToken = await JSRuntime.InvokeAsync<string>("localStorage.getItem", tokenKey);
+                var storedToken = await JSRuntime.InvokeAsync<string>("localStorage.getItem", tokenKey);
+                // Envelope-aware read (task sweep-stale-guest-order-tokens-from-
+                // localstorage): entries written after the sweep landed are JSON
+                // envelopes {token, createdAt}; pre-sweep entries are the bare token.
+                var savedToken = OrderTokenStorage.ExtractToken(storedToken);
                 if (!string.IsNullOrEmpty(savedToken))
                 {
                     var orderResult = await StorefrontService.GetOrderStatusAsync(savedToken);
@@ -698,7 +740,14 @@ public partial class Storefront : IDisposable
         {
             try
             {
-                await JSRuntime.InvokeVoidAsync("localStorage.setItem", $"order_token_{created.Order.Id}", created.Order.OrderToken);
+                // Envelope shape (task sweep-stale-guest-order-tokens-from-
+                // localstorage): {token, createdAt} lets the boot sweep drop
+                // tokens of orders the shopper never returns to, without touching
+                // tokens still inside the payment-retry window.
+                await JSRuntime.InvokeVoidAsync(
+                    "localStorage.setItem",
+                    $"order_token_{created.Order.Id}",
+                    OrderTokenStorage.ToStorageValue(created.Order.OrderToken, TimeProvider.GetUtcNow()));
             }
             catch (JSException ex)
             {
