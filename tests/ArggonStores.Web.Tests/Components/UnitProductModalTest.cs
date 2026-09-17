@@ -2,6 +2,8 @@ using AngleSharp.Dom;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using ArggonStores.Web.Tests.Common;
+
 
 
 namespace ArggonStores.Web.Tests.Components;
@@ -58,63 +60,15 @@ public class UnitProductModalTest : BunitContext
 
 
 
+    // Adapters over the shared fixtures; this modal's family pins
+    // "Gaseosa 600ml" / price 5m and no tax rate (task-issue-36).
     private static ProductDto MakeUnitProduct(int stock = 10, decimal price = 5m, string? barcode = "123456")
-
-    {
-
-        return new ProductDto
-
-        {
-
-            Id = Guid.NewGuid(),
-
-            Name = "Gaseosa 600ml",
-
-            Barcode = barcode,
-
-            UnitType = "Unit",
-
-            Price = price,
-
-            Stock = stock,
-
-            MinStock = 5,
-
-        };
-
-    }
+        => CatalogTestFixtures.MakeProduct(name: "Gaseosa 600ml", price: price, stock: stock, barcode: barcode);
 
 
 
     private static CartItem MakeUnitItem(Guid productId, int qty, int stock)
-
-    {
-
-        return new CartItem
-
-        {
-
-            ProductId = productId,
-
-            ProductName = "Gaseosa 600ml",
-
-            Barcode = "123456",
-
-            UnitType = "Unit",
-
-            UnitPrice = 5m,
-
-            Quantity = qty,
-
-            Weight = null,
-
-            LineTotal = 5m * qty,
-
-            Stock = stock,
-
-        };
-
-    }
+        => StorefrontTestFixtures.MakePosItem(id: productId, name: "Gaseosa 600ml", price: 5m, qty: qty, stock: stock, taxRate: 0m);
 
 
 

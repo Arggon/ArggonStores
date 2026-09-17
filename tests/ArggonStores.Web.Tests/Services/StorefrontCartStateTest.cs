@@ -5,6 +5,7 @@ using Microsoft.Extensions.Time.Testing;
 using Microsoft.JSInterop.Infrastructure;
 using System.Reflection;
 using ArggonStores.Web.Tests;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Services;
 
@@ -156,27 +157,6 @@ public class StorefrontCartStateTest : IDisposable
         }
 
         return new ValueTask<string?>((string?)null);
-    }
-
-    private static StorefrontProductDto MakeStorefrontProduct(
-        Guid? id = null,
-        string unitType = "Unit",
-        decimal price = 10m,
-        decimal taxRate = 0.21m,
-        decimal stock = 100m,
-        bool inStock = true)
-    {
-        return new StorefrontProductDto
-        {
-            Id = id ?? Guid.NewGuid(),
-            Name = "Test Product",
-            Barcode = "123456",
-            Price = price,
-            TaxRate = taxRate,
-            UnitType = unitType,
-            AvailableStock = stock,
-            InStock = inStock
-        };
     }
 
     // Seeds the in-memory cart directly (bypasses InitializeAsync) — the same
