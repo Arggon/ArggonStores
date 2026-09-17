@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: review de PR #201 (task-evaluate-non-nullable-storeid). (1) AGENTS.md no lista tests/ArggonStores.E2E.Tests (Playwright + Aspire host) - documentarlo. (2) Las corridas E2E dentro del dotnet test de toda la solucion flanquean esperando el boot de Blazor WASM bajo carga (4/8 con suite concurrente, 6/8 sola) - evaluar excluir E2E de la corrida whole-solution (filtro/categoria) y correrlo en job separado, o documentar el stagger.
