@@ -38,3 +38,6 @@ Decision: INTERCEPT. A 429 with a usable Retry-After on the conflict-retry path 
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #141 (task-issue-45). ResolveConflictWithServerAsync solo captura 409/404: si el retry del conflicto recibe 429, se propaga sin pasar por el gate de rate-limit (que contiene los syncs siguientes, pero no ese retry inmediato). Evaluar interceptar 429 allí también, o documentar por qué no.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #154: decisión INTERCEPT — catch de ApiException con TryGetCartRateLimitDelay en ResolveConflictWithServerAsync reutiliza ApplyRateLimitBackoff (ventana + mensaje carrito); resolución de conflicto resumable (payload mergeado ya es estado local, identidad retenida); 429 sin Retry-After mantiene el path genérico. Test con FakeTimeProvider de ventana+retención+post-ventana. 998/999 (1 flake conocido). Nota de proceso: arggon start falló por orden de commits y el agente lo resolvió con update-then-start.
