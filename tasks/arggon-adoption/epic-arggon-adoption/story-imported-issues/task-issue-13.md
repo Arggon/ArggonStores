@@ -31,6 +31,14 @@ Subir el default de `ToastService.Show` de 3000 → 5000 ms (impacto: todos los 
 
 - Si se acepta: actualizar default + tests que asumen 3000 (`ToastServiceTest` usa duraciones explícitas, revisar asserts que dependan del default), y anotar la decisión en `IToastService`.
 
+### Acceptance
+
+- [x] Default de `ToastService.Show` / `IToastService.Show` sube de 3000 → 5000 ms (ambas firmas sincronizadas).
+- [x] Clamp [2000, 10000] ms y contrato persistente (`<= 0`) intactos.
+- [x] Test que asumía el default actualizado: `ToastServiceTest.Show_FiresOnChangeOnce_AndAutoDismissFiresItAgain` avanza 5000 ms y quedan los tests de duraciones explícitas sin cambios.
+- [x] Decisión anotada en `IToastService.Show` (remarks: WCAG 2.2.1 Timing Adjustable, fecha 2026-09-17, task-issue-13).
+- [x] `dotnet build` verde y `ArggonStores.Web.Tests` verde (1253/1253).
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #13

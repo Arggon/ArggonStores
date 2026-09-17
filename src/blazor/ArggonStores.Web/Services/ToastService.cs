@@ -44,7 +44,7 @@ public sealed class ToastService : IToastService
     /// the auto-dismiss timer is scheduled. Zero or negative keeps the toast
     /// persistent (no timer): it closes only through explicit dismissal.
     /// </summary>
-    public void Show(string message, ToastType type = ToastType.Info, int durationMs = 3000)
+    public void Show(string message, ToastType type = ToastType.Info, int durationMs = 5000)
     {
         Current = new ToastMessage(message, type, Interlocked.Increment(ref _sequence));
         if (durationMs > 0)

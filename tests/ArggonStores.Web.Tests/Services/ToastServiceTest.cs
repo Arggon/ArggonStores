@@ -45,6 +45,8 @@ public class ToastServiceTest
 
     // OnChange is the only reactivity seam (the toast host re-renders from it):
     // exactly one notification per Show and exactly one on auto-dismiss.
+    // Show() without durationMs pins the DEFAULT duration: 5000 ms since
+    // task-issue-13 (2026-09-17, WCAG 2.2.1 Timing Adjustable example).
     [Fact]
     public void Show_FiresOnChangeOnce_AndAutoDismissFiresItAgain()
     {
@@ -56,7 +58,7 @@ public class ToastServiceTest
 
         Assert.Equal(1, onChangeCount);
 
-        _time.Advance(TimeSpan.FromMilliseconds(3000));
+        _time.Advance(TimeSpan.FromMilliseconds(5000));
 
         Assert.Null(service.Current);
         Assert.Equal(2, onChangeCount);
