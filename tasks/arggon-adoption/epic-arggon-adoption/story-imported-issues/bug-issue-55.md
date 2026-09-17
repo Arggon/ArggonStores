@@ -32,3 +32,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Helper de extensión NO extraído: solo quedan 2 sitios con el mismo plumbing (Storefront + StoreDetail); por debajo del umbral de 3+ y Storefront ya fija el precedente per-site.
 - [x] Tests bUnit (`StoreDetailCancellationTest`): disposal mid-flight con TaskCompletionSource no escribe estado tras Dispose ni loguea la cancelación; happy path sin cambios.
 - [x] `dotnet build` (root slnx) OK; `dotnet test tests/ArggonStores.Web.Tests` 921/921 green.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #128: patrón de Storefront portado (disposeCts + OCE capturado sin loguear) y mejora correcta: removió el finally isLoading=false que escribía estado post-Dispose. Solo 2 sitios con el plumbing → sin helper (bajo el umbral). Test bUnit con TCS: dispose mid-flight → sin escritura ni log. 921/921. Observación anotada en follow-up: CTS por-load si re-entrancia por parámetros llegara a importar.
