@@ -21,3 +21,6 @@ Labels: refactor, blazor, tests
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #78
+
+### 2026-09-17 @Arggon
+CERRADO por sustancia cubierta: PR #163 (task-issue-19) creo tests/ArggonStores.Web.Tests/Common/StorefrontTestServices.cs - extension RegisterStorefrontServices con parametros opcionales que centraliza exactamente el registro DI duplicado que este item pedia para los tests de Storefront (17 clases migradas, -118 lineas). Los pedidos de base comun mas alla de eso (mocks de otros modulos) quedan cubiertos por el patron a replicar.
