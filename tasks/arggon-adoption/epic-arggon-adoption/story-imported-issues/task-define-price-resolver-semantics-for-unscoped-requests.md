@@ -23,11 +23,15 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-define-price-resolver-
 
 ## Context
 
-<!-- Why this task exists. -->
+PR #122 review surfaced that `StoreProductPriceResolver.GetPriceAsync`/`GetPricesAsync` return `0` for requests without a `storeId`, and that with multiple matching price rows the value of an arbitrary row is returned (no max/min/base rule). The unscoped route is not exposed over HTTP today (`StorefrontController` requires a store subdomain). DECISION (product): document the current contract; real unscoped semantics are defined only if marketplace-without-store becomes a feature.
 
 ## Acceptance
 
-- [ ] 
+- [x] Contract documented in the resolver XML docs (`StoreProductPriceResolver.GetPriceAsync`/`GetPricesAsync`): scoped = store's `StoreProductPrice` (0 when unset); unscoped = NOT supported (always 0, no DB read); arbitrary-row caveat; marketplace caveat (define max/min/base semantics before exposing a store-less surface).
+- [x] Contract note added to the owning spec `docs/specs/spec-store-price-only-111.md` (`arggon spec validate` green).
+- [x] Unscoped behavior pinned by tests: pre-existing `GetPriceAsync_WithoutStore_ReturnsZero` (PR-era coverage) plus new `GetPricesAsync_WithoutStore_ReturnsZeros` (unscoped batch maps every id to 0 even when a price exists at a store). Verify: `dotnet test tests/ArggonStores.Api.Tests`.
+- [x] Build and test suite green: `dotnet build` and `dotnet test tests/ArggonStores.Api.Tests` (Docker running for Testcontainers).
+- [x] `arggon validate --json` ok before each commit.
 
 ## Notes
 
