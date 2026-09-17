@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-remove-dead-handlesearch-handlers-in-manager-pages
 title: Remove dead HandleSearch handlers in manager pages
+assignee: Arggon
+branch: feat/task-remove-dead-handlesearch-handlers-in-manager-pages
 parent: story-arggon-adoption
 labels: [blazor, cleanup]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T09:04:16.625Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-remove-dead-handlesearch-handlers-in-manager-pages
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-remove-dead-handlesearch-handlers-in-manager-pages.md
