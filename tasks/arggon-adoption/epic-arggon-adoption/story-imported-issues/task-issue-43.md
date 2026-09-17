@@ -33,3 +33,6 @@ Follow-up from the #287 code review (SRP/escalabilidad).
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #43
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #193: extraccion con verificacion de paridad exemplary - capturo el markup renderizado bUnit ANTES (probe temporal, 2 escenarios), refactorizo, y difio normalizado despues: contenido identico (solo indentacion que colapsa y blazor:onclick=N del runtime); data-testids preservados. StorefrontCartLines (lineas + banners por linea con Ajustar/Eliminar) y StorefrontCartLiveRegion (role status/alert) como hijos; el aside queda como contenedor (header, sync, customer blocks, undo, totals, checkout trigger). Suites existentes SIN cambios: 1253/1253. Hallazgo archivado: Components/AGENTS.md stale (dice que solo 2 componentes usan code-behind - la carpeta Storefront es uniforme .razor+.razor.cs con cobertura).
