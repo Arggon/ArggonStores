@@ -42,12 +42,14 @@
 @code {
     [Parameter] public decimal Value { get; set; }
     [Parameter] public EventCallback<decimal> ValueChanged { get; set; }
-    [Parameter] public decimal Step { get; set; } = CartItem.WeightQuantityStep;
+    // Default snap grid: the canonical weight grid (0.01 kg, i.e. up to 2 decimal
+    // places — the rule CartService/SaleService enforce via CartItem.IsWithinDecimalPlaces).
+    [Parameter] public decimal Step { get; set; } = CartItem.MinWeightQuantity;
     /// <summary>
     /// Increment applied by the +/- buttons; the input's `step` attribute keeps using
-    /// <see cref="Step"/>. Defaults to <see cref="Step"/>. Storefront weight lines need
-    /// 0.1 input steps with 0.5 button steps (OpenSpec storefront-weight-quantity-
-    /// selection), which a single Step cannot express.
+    /// <see cref="Step"/>. Defaults to <see cref="Step"/>. Callers pass a coarser
+    /// ButtonStep (0.1 or 0.5) as a typing convenience while the typed-input snap grid
+    /// stays the canonical 0.01 kg, which a single Step cannot express.
     /// </summary>
     [Parameter] public decimal? ButtonStep { get; set; }
     [Parameter] public decimal Min { get; set; } = 0m;
@@ -97,16 +99,17 @@
         }
     }
 
-    // Up to 2 decimals so partial typing like "1.75" is not distorted mid-edit; on commit
-    // the value is snapped to the step (0.1 kg → 1.8) and displayed re-formatted.
+    // Up to 3 decimals so partial typing like "1.755" is not distorted mid-edit; on commit
+    // the value is snapped onto the grid (1.555 kg → 1.56) and displayed re-formatted.
     private static string Format(decimal value) => value.ToString("0.0##", CultureInfo.InvariantCulture);
 
     private decimal Clamp(decimal value) =>
         Math.Clamp(Math.Round(value, 2, MidpointRounding.ToZero), Min, Max);
 
-    // Snap a typed value onto the canonical step so the committed quantity is one the
-    // server accepts (CartService/SaleService validate weight multiples of 0.1 kg via
-    // CartItem.IsOnStep). Midpoints round away from zero: typing 1.75 kg commits 1.8 kg.
+    // Snap a typed value onto the canonical grid so the committed quantity is one the
+    // server accepts (CartService/SaleService validate weight quantities with at most 2
+    // decimal places via CartItem.IsWithinDecimalPlaces). Midpoints round away from
+    // zero: typing 1.555 kg commits 1.56 kg; 1.75 kg is already on-grid and stays.
     private decimal Snap(decimal value) =>
         Math.Round(value / Step, MidpointRounding.AwayFromZero) * Step;
 

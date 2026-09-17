@@ -160,7 +160,9 @@
     // matches the stepper's ButtonStep on the storefront flows).
     private decimal quantity = 1m;
 
-    private decimal Step => IsWeight ? CartItem.WeightQuantityStep : CartItem.UnitQuantityStep;
+    // Typed entry snaps to the canonical grid: 0.01 kg for weight (up to 2 decimals),
+    // whole units otherwise; the 0.5/1 button increments stay a convenience preset.
+    private decimal Step => IsWeight ? CartItem.MinWeightQuantity : CartItem.UnitQuantityStep;
     private decimal ButtonStep => IsWeight ? 0.5m : 1m;
 
     private bool IsWeight => product?.UnitType == Shared.Cart.CartItem.UnitTypeWeight;

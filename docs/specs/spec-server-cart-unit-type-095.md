@@ -13,7 +13,7 @@ Make the server cart response self-contained: each cart line carries its product
 
 ## Synopsis
 
-The server cart response includes each line's unit type (`"Unit"` or `"Weight"`), populated from the product record when the response is built, so clients render restored lines without catalog lookups. Weight quantities submitted to the cart are validated server-side by an exact decimal rule: at most 2 decimal places (compared with `MidpointRounding.ToEven`, no floating-point tolerance), and unit-product quantities must be positive whole units. The shared cart model defines the client-side entry step per unit type (`CartItem.QuantityStepFor`: 0.1 for weight, 1 for unit), which clients use to step quantity entry.
+The server cart response includes each line's unit type (`"Unit"` or `"Weight"`), populated from the product record when the response is built, so clients render restored lines without catalog lookups. Weight quantities submitted to the cart are validated server-side by an exact decimal rule: at most 2 decimal places (the same rule stock reception applies; compared exactly, no floating-point tolerance), and unit-product quantities must be positive whole units. The shared cart model defines the canonical quantity grid per unit type (`CartItem.QuantityGridFor`: 0.01 for weight — `MaxWeightDecimalPlaces` = 2, 1 for unit), which clients use to snap typed quantity entry onto the grid.
 
 ## Acceptance criteria
 
@@ -40,16 +40,16 @@ When a client restores cart lines from the server, each line SHALL be displayed 
 - **THEN** the line still renders with the unit type provided by the server response
 
 ### Requirement: Shared quantity rules for cart lines
-The shared cart model SHALL define the quantity step per unit type in one place (`CartItem.QuantityStepFor`: `WeightQuantityStep` = 0.1 for `"Weight"`, `UnitQuantityStep` = 1 for `"Unit"`). Client quantity entry SHALL step in, and snap typed values to, multiples of that constant. Server-side cart validation (CartService and SaleService) SHALL enforce, per line: a positive quantity; whole-unit quantities for unit products; and weight quantities that are exact multiples of the shared 0.1 kg step, using exact decimal arithmetic (no floating-point tolerance margin).
+The shared cart model SHALL define the quantity grid per unit type in one place (`CartItem.QuantityGridFor`: `MinWeightQuantity` = 0.01 kg for `"Weight"`, with `MaxWeightDecimalPlaces` = 2; `UnitQuantityStep` = 1 for `"Unit"`). Client quantity entry SHALL snap typed values onto that grid (midpoints round away from zero, so 1.555 kg commits as 1.56 kg). Server-side cart validation (CartService and SaleService) SHALL enforce, per line: a positive quantity; whole-unit quantities for unit products; and weight quantities with at most 2 decimal places, using exact decimal arithmetic (no floating-point tolerance margin).
 
-> Unified per task-unify-weight-quantity-step-client-vs-server: the earlier rule (server accepted any weight with at most 2 decimal places, e.g. 0.05 or 1.75) is replaced by the shared step multiple — client and server now share `CartItem.WeightQuantityStep` so neither can produce a quantity the other rejects.
+> Realigned per task-align-weight-quantities-to-two-decimals (product decision 2026-09-17): the 0.1 kg step multiple introduced by task-unify-weight-quantity-step-client-vs-server is reverted to the up-to-2-decimals rule — stock reception already accepts 2 decimals, and cart, sale and UI align to the same rule. The shared-constant location and the client snap-on-entry concept from the unify task are kept; the snap grid becomes the 0.01 kg grid.
 
-#### Scenario: Weight quantity off the shared step rejected
-- **WHEN** a client submits a cart line with a weighable product and weight 1.75 (or 0.05, 0.333)
-- **THEN** the server rejects the request with a validation error indicating weight quantities must be multiples of 0.1 kg
+#### Scenario: Weight quantity beyond two decimals rejected
+- **WHEN** a client submits a cart line with a weighable product and weight 1.555 (or 0.001, 0.333)
+- **THEN** the server rejects the request with a validation error indicating at most 2 decimal places for weight products
 
 #### Scenario: Two-decimal weight quantity accepted
-- **WHEN** a client submits a cart line with a weighable product and weight 1.75
+- **WHEN** a client submits a cart line with a weighable product and weight 1.75 (or 0.05, 0.12)
 - **THEN** the server accepts the line
 
 #### Scenario: Exact decimal comparison

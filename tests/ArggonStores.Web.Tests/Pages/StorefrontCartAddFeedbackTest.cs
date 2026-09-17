@@ -49,7 +49,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
         _cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>()))
             .Callback<StorefrontProductDto>(p =>
             {
-                var step = CartItem.QuantityStepFor(p.UnitType);
+                var step = CartItem.QuantityGridFor(p.UnitType);
                 var existing = _trackedItems.FirstOrDefault(i => i.ProductId == p.Id);
                 if (existing is not null)
                     existing.Quantity += step;

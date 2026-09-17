@@ -59,7 +59,7 @@ public class StorefrontWeightModalTest : BunitContext
         Assert.Equal(1.5m, confirmed);
     }
 
-    // The stepper clamps typed/button values at StepperMax (= Math.Max(MaxWeight, 0.1m)),
+    // The stepper clamps typed/button values at StepperMax (= Math.Max(MaxWeight, 0.01m)),
     // so entering a quantity above MaxWeight is unreachable through the real UI: the input
     // and + button can never commit a value greater than Max. The validation branch
     // (_quantity > MaxWeight) is defensive only — it guards a direct Confirm call against

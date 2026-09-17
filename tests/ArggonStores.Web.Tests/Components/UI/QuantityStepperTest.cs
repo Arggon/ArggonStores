@@ -14,7 +14,7 @@ public class QuantityStepperTest : BunitContext
 {
     private IRenderedComponent<QuantityStepper> RenderStepper(
         decimal value = 0m,
-        decimal step = 0.1m,
+        decimal step = CartItem.MinWeightQuantity,
         decimal min = 0m,
         decimal max = 100m,
         string? unit = null,
@@ -72,7 +72,7 @@ public class QuantityStepperTest : BunitContext
     public void Decrement_BelowMin_ClampsAtMin()
     {
         decimal? raised = null;
-        var cut = RenderStepper(value: 0.05m, min: 0m, onValueChanged: d => raised = d);
+        var cut = RenderStepper(value: 0.005m, min: 0m, onValueChanged: d => raised = d);
 
         DecrementButton(cut).Click();
 
@@ -174,17 +174,31 @@ public class QuantityStepperTest : BunitContext
     }
 
     [Fact]
-    public void TypedOffStepWeight_SnapsToCanonicalStep_OnCommit()
+    public void TypedTwoDecimalWeight_IsAcceptedUnchanged_OnCommit()
     {
         decimal? raised = null;
-        var cut = RenderStepper(value: 1m, step: CartItem.WeightQuantityStep, onValueChanged: d => raised = d);
+        var cut = RenderStepper(value: 1m, step: CartItem.MinWeightQuantity, onValueChanged: d => raised = d);
 
         Input(cut).Input("1.75");
         Input(cut).Blur();
 
-        // 1.75 is not a multiple of the shared 0.1 kg step; midpoint rounds away from zero.
-        Assert.Equal(1.8m, raised);
-        Assert.Contains("value=\"1.8\"", cut.Markup);
+        // 1.75 is on the canonical 0.01 kg grid (up to 2 decimals): committed as typed.
+        Assert.Equal(1.75m, raised);
+        Assert.Contains("value=\"1.75\"", cut.Markup);
+    }
+
+    [Fact]
+    public void TypedOffGridWeight_SnapsToCanonicalGrid_OnCommit()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(value: 1m, step: CartItem.MinWeightQuantity, onValueChanged: d => raised = d);
+
+        Input(cut).Input("1.555");
+        Input(cut).Blur();
+
+        // 1.555 has 3 decimal places; midpoint rounds away from zero onto the grid.
+        Assert.Equal(1.56m, raised);
+        Assert.Contains("value=\"1.56\"", cut.Markup);
     }
 
     [Fact]
@@ -201,7 +215,7 @@ public class QuantityStepperTest : BunitContext
     }
 
     [Fact]
-    public void DefaultStep_IsSharedWeightQuantityStep()
+    public void DefaultStep_IsSharedMinWeightQuantity()
     {
         decimal? raised = null;
         var cut = Render<QuantityStepper>(p =>
@@ -210,10 +224,10 @@ public class QuantityStepperTest : BunitContext
             p.Add(c => c.ValueChanged, EventCallback.Factory.Create<decimal>(this, d => raised = d));
         });
 
-        Input(cut).Input("0.05");
+        Input(cut).Input("0.005");
         Input(cut).Blur();
 
-        Assert.Equal(0.1m, raised);
+        Assert.Equal(0.01m, raised);
     }
 
     // --- Attribute-splat hardening (issue #18, same pattern as #299) ---

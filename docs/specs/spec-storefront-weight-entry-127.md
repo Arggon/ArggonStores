@@ -60,19 +60,19 @@ When a customer presses "Add" on a storefront product card for a weight-based pr
 - **THEN** the displayed value reverts to the last committed quantity and no value-changed event is raised
 
 ### Requirement: Weight confirmation applies in a single cart mutation
-When a customer confirms a weight in the storefront quantity selection modal, the storefront SHALL apply the entered quantity to the cart as a single cart mutation that creates or merges the product line with the confirmed quantity. Each weight confirmation SHALL produce at most one cart server synchronization (upsert), at most one local persistence, and SHALL NOT persist or synchronize an intermediate default-step quantity (e.g., 0.1 kg) before the confirmed quantity is applied.
+When a customer confirms a weight in the storefront quantity selection modal, the storefront SHALL apply the entered quantity to the cart as a single cart mutation that creates or merges the product line with the confirmed quantity. Each weight confirmation SHALL produce at most one cart server synchronization (upsert), at most one local persistence, and SHALL NOT persist or synchronize an intermediate default-grid quantity (e.g., 0.01 kg) before the confirmed quantity is applied.
 
 #### Scenario: Custom weight on product without existing cart line
 - **WHEN** the customer confirms a weight of 1.5 for a weight-based product that has no line in the cart
-- **THEN** the cart contains a single line for that product with quantity 1.5, applied in one cart mutation with one server synchronization and one local persistence, and no intermediate 0.1 quantity was persisted or sent to the server
+- **THEN** the cart contains a single line for that product with quantity 1.5, applied in one cart mutation with one server synchronization and one local persistence, and no intermediate 0.01 quantity was persisted or sent to the server
 
 #### Scenario: Custom weight merged into an existing cart line
 - **WHEN** the cart already contains a line with quantity 0.5 for the product and the customer confirms an additional weight of 1.5
 - **THEN** the resulting cart line quantity is 2.0, applied in one cart mutation with one server synchronization, and the merge delta matches the confirmed weight (consistent with the cart's server-merge invariant)
 
-#### Scenario: Default-step confirmation remains single mutation
-- **WHEN** the customer confirms a weight equal to the default step (0.1) on a product with no existing cart line
-- **THEN** the cart line with quantity 0.1 is created in one cart mutation with one server synchronization and one local persistence
+#### Scenario: Default-grid confirmation remains single mutation
+- **WHEN** the customer confirms a weight equal to the default grid quantity (0.01) on a product with no existing cart line
+- **THEN** the cart line with quantity 0.01 is created in one cart mutation with one server synchronization and one local persistence
 
 ### Verification checklist
 

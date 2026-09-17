@@ -32,8 +32,12 @@
             <p class="mb-2 text-sm text-on-surface-variant">Seleccionar cantidad (@unitLabel)</p>
             <QuantityStepper Value="@_quantity"
                              ValueChanged="HandleQuantityChanged"
-                             Step="@CartItem.WeightQuantityStep"
-                             Min="@CartItem.WeightQuantityStep"
+                             @* Typed entry snaps to the canonical 0.01 kg grid (up to 2
+                               decimals, the server-accepted rule); the +/- buttons keep a
+                               0.1 convenience step. *@
+                             Step="@CartItem.MinWeightQuantity"
+                             ButtonStep="0.1m"
+                             Min="@CartItem.MinWeightQuantity"
                              Max="@StepperMax"
                              Unit="@unitLabel"
                              InputId="storefront-weight-input" />
@@ -85,20 +89,20 @@
 
     [Parameter] public EventCallback<decimal> OnConfirm { get; set; }
 
-    // Draft quantity; reset to the 0.1 kg step minimum each time the modal opens or the
-    // product changes (same reset semantics as the POS WeightEntryModal).
+    // Draft quantity; reset to the canonical minimum weight (0.01 kg) each time the modal
+    // opens or the product changes (same reset semantics as the POS WeightEntryModal).
     private decimal _quantity;
     private bool _wasShowing;
     private Guid? _lastProductId;
 
     private decimal EstimatedSubtotal => Product is null ? 0 : _quantity * Product.Price;
 
-    private bool CanConfirm => Product is not null && _quantity >= CartItem.WeightQuantityStep && _quantity <= MaxWeight;
+    private bool CanConfirm => Product is not null && _quantity >= CartItem.MinWeightQuantity && _quantity <= MaxWeight;
 
     // Math.Clamp inside the stepper throws when min > max, so a fully-in-cart product
     // (MaxWeight = 0) still gets a valid stepper range; Confirm stays gated on the real
     // MaxWeight and the validation message explains the block.
-    private decimal StepperMax => Math.Max(MaxWeight, CartItem.WeightQuantityStep);
+    private decimal StepperMax => Math.Max(MaxWeight, CartItem.MinWeightQuantity);
 
     // The stepper clamps typed values at Max, so this branch is defensive (it guards a
     // direct Confirm call against racing a MaxWeight that shrank after render).
@@ -113,7 +117,7 @@
 
         if (opening || productChanged)
         {
-            _quantity = Math.Min(CartItem.WeightQuantityStep, MaxWeight);
+            _quantity = Math.Min(CartItem.MinWeightQuantity, MaxWeight);
             _lastProductId = Product?.Id;
         }
 

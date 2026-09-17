@@ -20,7 +20,9 @@
                     <p class="text-[0.9375rem] font-medium truncate">@item.ProductName</p>
                     <QuantityStepper Value="@item.Quantity"
                                      ValueChanged="@(q => OnQuantityChanged.InvokeAsync((item.ProductId, q)))"
-                                     Step="@(item.UnitType == Shared.Cart.CartItem.UnitTypeWeight ? 0.1m : 1m)"
+                                     @* Typed entry snaps to the canonical 0.01 kg weight grid
+                                        (up to 2 decimals); +/- buttons keep a 0.1 convenience step. *@
+                                     Step="@(item.UnitType == Shared.Cart.CartItem.UnitTypeWeight ? Shared.Cart.CartItem.MinWeightQuantity : Shared.Cart.CartItem.UnitQuantityStep)"
                                      ButtonStep="@(item.UnitType == Shared.Cart.CartItem.UnitTypeWeight ? 0.1m : 1m)"
                                      Min="0"
                                      Max="@GetCartLineMax(item)"

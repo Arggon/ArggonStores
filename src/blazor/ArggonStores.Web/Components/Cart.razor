@@ -34,7 +34,7 @@
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" aria-label="Disminuir cantidad" @onclick="() => Decrement(index)">
                                         <span class="text-lg font-bold">−</span>
                                     </button>
-                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@CartItem.QuantityStepFor(item.UnitType)" min="0" max="@GetInputMax(item)" />
+                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@CartItem.QuantityGridFor(item.UnitType)" min="0" max="@GetInputMax(item)" />
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" aria-label="Aumentar cantidad" @onclick="() => Increment(index)" disabled="@IsAtCap(item)">
                                         <span class="text-lg font-bold">+</span>
                                     </button>
@@ -65,7 +65,7 @@
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" aria-label="Disminuir cantidad" @onclick="() => Decrement(index)">
                                         <span class="text-lg font-bold">−</span>
                                     </button>
-                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@CartItem.QuantityStepFor(item.UnitType)" min="0" max="@GetInputMax(item)" />
+                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@CartItem.QuantityGridFor(item.UnitType)" min="0" max="@GetInputMax(item)" />
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" aria-label="Aumentar cantidad" @onclick="() => Increment(index)" disabled="@IsAtCap(item)">
                                         <span class="text-lg font-bold">+</span>
                                     </button>
