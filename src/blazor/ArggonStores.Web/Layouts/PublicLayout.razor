@@ -3,6 +3,7 @@
 @inject IJSRuntime JSRuntime
 @inject NavigationManager Navigation
 @inject IFeatureFlags FeatureFlags
+@inject ICustomerSessionState CustomerSession
 
 <div class="flex flex-col min-h-screen bg-surface">
     <header @ref="_headerRef"
@@ -22,7 +23,17 @@
             }
             @if (!_isLoginPage)
             {
-                <a href="/login" class="text-sm text-white/80 hover:text-white border border-white/20 hover:border-white/40 rounded-xl px-4 py-2 transition-all">Iniciar Sesión</a>
+                @if (CustomerSession.IsAuthenticated)
+                {
+                    <span data-testid="header-customer-name" class="text-sm text-white/80 px-3 py-2 truncate max-w-[16rem]">@CustomerDisplayName</span>
+                    <a href="/@AppRoutes.AccountProfile" class="text-sm text-white/80 hover:text-white border border-white/20 hover:border-white/40 rounded-xl px-4 py-2 transition-all">Mi perfil</a>
+                    <button type="button" data-testid="header-sign-out" @onclick="SignOutAsync"
+                            class="text-sm text-white/80 hover:text-white rounded-xl px-4 py-2 transition-all hover:bg-chrome-dark-hover">Cerrar sesión</button>
+                }
+                else
+                {
+                    <a href="/login" class="text-sm text-white/80 hover:text-white border border-white/20 hover:border-white/40 rounded-xl px-4 py-2 transition-all">Iniciar Sesión</a>
+                }
             }
         </nav>
 
@@ -51,7 +62,17 @@
                     <div class="my-2 border-t border-white/8"></div>
                     @if (!_isLoginPage)
                     {
-                        <a href="/login" @onclick="CloseMenu" class="text-white border border-white/20 rounded-xl px-4 py-3.5 text-base text-center hover:border-white/40 transition-all">Iniciar Sesión</a>
+                        @if (CustomerSession.IsAuthenticated)
+                        {
+                            <span data-testid="drawer-customer-name" class="text-white/80 px-4 py-3 text-sm truncate">@CustomerDisplayName</span>
+                            <a href="/@AppRoutes.AccountProfile" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Mi perfil</a>
+                            <button type="button" data-testid="drawer-sign-out" @onclick="SignOutAsync"
+                                    class="text-left text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Cerrar sesión</button>
+                        }
+                        else
+                        {
+                            <a href="/login" @onclick="CloseMenu" class="text-white border border-white/20 rounded-xl px-4 py-3.5 text-base text-center hover:border-white/40 transition-all">Iniciar Sesión</a>
+                        }
                     }
                 </nav>
             </div>
@@ -87,7 +108,14 @@
                                 <li><a href="/marketplace/stores" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Tiendas</a></li>
                             }
                         }
-                        <li><a href="/login" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Iniciar Sesión</a></li>
+                        @if (CustomerSession.IsAuthenticated)
+                        {
+                            <li><a href="/@AppRoutes.AccountProfile" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Mi perfil</a></li>
+                        }
+                        else
+                        {
+                            <li><a href="/login" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Iniciar Sesión</a></li>
+                        }
                     </ul>
                 </div>
             </div>
@@ -114,6 +142,30 @@
         _isLoginPage = IsLoginPage(Navigation.Uri);
         _isStoresPage = IsStoresPage(Navigation.Uri);
         Navigation.LocationChanged += OnLocationChanged;
+        // task-bind-publiclayout-header-login-button-to-customersession: CustomerSession
+        // restores asynchronously on boot. During that brief window the header renders
+        // the guest state ("Iniciar Sesión") — chosen deliberately so guests see the
+        // expected link immediately; once restoration completes, OnChange fires and the
+        // header flips to the authenticated identity without a manual reload (same
+        // pattern as CustomerAuthGate / bug-issue-59).
+        CustomerSession.OnChange += OnSessionChanged;
+    }
+
+    private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
+
+    private string CustomerDisplayName
+    {
+        get
+        {
+            var customer = CustomerSession.Customer;
+            if (customer is null) return string.Empty;
+            return string.IsNullOrWhiteSpace(customer.FullName) ? customer.Email : customer.FullName;
+        }
+    }
+
+    private void SignOutAsync()
+    {
+        CustomerSession.SignOut();
     }
 
     private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
@@ -160,6 +212,7 @@
     public async ValueTask DisposeAsync()
     {
         Navigation.LocationChanged -= OnLocationChanged;
+        CustomerSession.OnChange -= OnSessionChanged;
         if (_jsModule is not null)
         {
             try

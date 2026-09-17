@@ -23,11 +23,16 @@ worktree_path: /home/arggon/Projects/ArggonStores-am-task-bind-publiclayout-head
 
 ## Context
 
-<!-- Why this task exists. -->
+El header de PublicLayout mostraba "Iniciar Sesión" hard-codeado también con sesión de cliente activa (detectado en smoke E2E de task-issue-57, PR #127).
 
 ## Acceptance
 
-- [ ] 
+- [x] PublicLayout suscrito a `ICustomerSessionState.OnChange` (baja en `DisposeAsync`, mismo patrón que CustomerAuthGate/bug-issue-59).
+- [x] Guest: muestra "Iniciar Sesión" en header desktop, drawer móvil y footer (comportamiento existente preservado).
+- [x] Autenticado: muestra identidad del cliente (FullName, fallback a Email), enlace "Mi perfil" (`/account/profile`) y acción "Cerrar sesión" que llama `CustomerSession.SignOut()`; "Iniciar Sesión" oculto en las tres ubicaciones.
+- [x] Restauración asíncrona: durante la ventana de restore se muestra el estado guest; cuando `InitializeAsync` completa, `OnChange` invierte el header sin recarga manual (documentado en el código).
+- [x] Tests bUnit en `PublicLayoutTest` (12 tests): guest, autenticado, fallback a email, sign-out + OnChange vuelve a guest, restauración tardía, drawer móvil autenticado, footer condicional. Suite Web.Tests: 971/972 green (el único fallo, `DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod`, falla igual en dev baseline — preexistente, no relacionado).
+- [x] `dotnet build` raíz: 0 errores.
 
 ## Notes
 
