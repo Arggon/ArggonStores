@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-inventory-form-missing-stock-input-and-dead-modals
 title: "Inventory form: missing Stock input and dead modals"
 assignee: Arggon
@@ -8,8 +8,7 @@ branch: feat/task-inventory-form-missing-stock-input-and-dead-modals
 parent: story-arggon-adoption
 labels: []
 created: "2026-09-16"
-updated: "2026-09-16"
-claimed_at: "2026-09-16T23:59:58.356Z"
+updated: "2026-09-17"
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-inventory-form-missing-stock-input-and-dead-modals
 ---
 <!--
