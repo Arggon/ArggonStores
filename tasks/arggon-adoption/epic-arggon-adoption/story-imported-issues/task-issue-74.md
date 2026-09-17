@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-74
 title: "issue #74: Refactorizar reglas de emoji a tabla de datos y matching por límite de palabra"
+assignee: Arggon
+branch: feat/task-issue-74
 parent: story-imported-issues
 labels: [blazor, refactor]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-17"
+claimed_at: "2026-09-17T12:50:07.075Z"
 issue: 74
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-74
 ---
 ### Problema
 Tras consolidar el mapeo producto→emoji en `Services/ProductEmoji.cs` (issue #273, PR #321), el catálogo quedó como cadena de ~47 `if` imperativos:
