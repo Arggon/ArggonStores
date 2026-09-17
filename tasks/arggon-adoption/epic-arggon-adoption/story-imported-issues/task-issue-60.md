@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-60
 title: "issue #60: POS: migrar estados de PendingOrdersSidebar al helper OrderStatusDisplay (ternario lossy + render crudo)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
 updated: "2026-09-17"
-claimed_at: "2026-09-17T08:20:41.530Z"
 issue: 60
 worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-60
 ---
