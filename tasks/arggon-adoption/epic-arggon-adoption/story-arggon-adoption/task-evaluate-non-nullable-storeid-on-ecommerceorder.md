@@ -26,3 +26,6 @@ updated: "2026-09-17"
 - [ ] 
 
 ## Notes
+
+### 2026-09-17 @Arggon
+Origen: handoff de PR #201 (task-evaluate-non-nullable-storeid-on-ecommercecart). EcommerceOrder.StoreId es nullable con el mismo smell (!.Value en OrderService). Mismo analisis: rutas de creacion, posibilidad historica de nulls, migracion si aplica. El cart hermano quedo non-nullable con la migracion MakeEcommerceCartStoreIdRequired (PR #201).
