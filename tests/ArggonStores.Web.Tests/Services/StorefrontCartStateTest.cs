@@ -2057,6 +2057,120 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Null(_cart.CartError);
     }
 
+    // ── CartPolicy 429 + Retry-After (issue #45) ──
+
+    private static ApiException RateLimitError(string? retryAfter) => new(
+        (int)System.Net.HttpStatusCode.TooManyRequests,
+        """{"title":"Too Many Requests","status":429}""",
+        "Too Many Requests")
+    {
+        RetryAfter = retryAfter
+    };
+
+    // Spec (issue #45): a 429 carrying Retry-After surfaces a CLEAR paced-retry message
+    // at cart level (not the generic sync-failed one), arms the backoff window, and a
+    // sync attempt inside the window performs NO server call.
+    [Fact]
+    public async Task SyncFailure_429WithRetryAfter_ShowsPacedMessageAndSuppressesSyncUntilWindowPasses()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+        Assert.Null(_cart.CartError);
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(RateLimitError("60"));
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.NotNull(_cart.CartError);
+        Assert.Equal("cart-rate-limited", _cart.CartError!.Code);
+        Assert.Contains("60", _cart.CartError.DisplayMessage);
+        Assert.DoesNotContain("No se pudo guardar el carrito", _cart.CartError.DisplayMessage);
+        Assert.Equal(_fakeTime.GetUtcNow() + TimeSpan.FromSeconds(60), _cart.RateLimitedUntil);
+
+        // Inside the window: the mutation stays local and NO server call is made.
+        _mockStorefrontService.Invocations.Clear();
+        await _cart.UpdateQuantity(productId, 4);
+        _mockStorefrontService.Verify(
+            s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.Equal(4m, _cart.Items.Single(i => i.ProductId == productId).Quantity);
+        Assert.NotNull(_cart.CartError); // the rate-limit error survives until a real sync succeeds
+
+        // After the window: the next mutation syncs and success clears the error.
+        _fakeTime.Advance(TimeSpan.FromSeconds(60));
+        EnqueueUpsertSuccess(new PublicCartDto { Id = Guid.NewGuid() });
+        await _cart.UpdateQuantity(productId, 2);
+        _mockStorefrontService.Verify(
+            s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        Assert.Null(_cart.CartError);
+        Assert.Null(_cart.RateLimitedUntil);
+    }
+
+    // Spec (issue #45): a 429 on the empty-cart delete path also honors Retry-After —
+    // the retained-identity delete retry is suppressed inside the window and fires after it.
+    [Fact]
+    public async Task EmptyCartDelete_429WithRetryAfter_SuppressesDeleteRetryUntilWindowPasses()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        _mockStorefrontService
+            .Setup(s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(RateLimitError("30"));
+        await _cart.RemoveItem(productId); // empty cart; the delete hits the 429
+
+        Assert.NotNull(_cart.CartError);
+        Assert.Equal("cart-rate-limited", _cart.CartError!.Code);
+        Assert.Contains("30", _cart.CartError.DisplayMessage);
+        Assert.Equal(_serverCart.Id, _cart.CurrentCartId); // retry handle retained
+
+        // Inside the window: the retry is suppressed entirely.
+        _mockStorefrontService.Invocations.Clear();
+        await _cart.SyncCartWithServer();
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        // After the window: the pending delete retries against the SAME identity.
+        _fakeTime.Advance(TimeSpan.FromSeconds(30));
+        _mockStorefrontService
+            .Setup(s => s.DeleteCartAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(Task.CompletedTask);
+        await _cart.SyncCartWithServer();
+        _mockStorefrontService.Verify(
+            s => s.DeleteCartAsync(_serverCart.Id, "test-store", It.IsAny<CancellationToken>()),
+            Times.Once);
+        Assert.Null(_cart.CurrentCartId);
+        Assert.Null(_cart.CartError);
+    }
+
+    // Spec (issue #45): a 429 WITHOUT Retry-After keeps the existing generic path —
+    // per-line generic error for an attributed mutation, no backoff window armed.
+    [Fact]
+    public async Task SyncFailure_429WithoutRetryAfter_KeepsExistingGenericPath()
+    {
+        var productId = Guid.NewGuid();
+        await _cart.AddItem(MakeStorefrontProduct(id: productId, stock: 5));
+
+        InstallQueuedUpsertHandler();
+        EnqueueUpsertFailure(RateLimitError(retryAfter: null));
+        await _cart.UpdateQuantity(productId, 3);
+
+        Assert.True(_cart.LineErrors.TryGetValue(productId, out var error));
+        Assert.Equal("cart-sync-failed", error.Code);
+        Assert.Null(_cart.RateLimitedUntil);
+        Assert.Null(_cart.CartError);
+
+        // No window armed: the very next sync goes straight back to the server.
+        EnqueueUpsertSuccess(new PublicCartDto { Id = Guid.NewGuid() });
+        await _cart.UpdateQuantity(productId, 2);
+        _mockStorefrontService.Verify(
+            s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.AtLeastOnce);
+        Assert.Empty(_cart.LineErrors);
+    }
+
     // ── Pending-undo snapshot and restore (OpenSpec add-storefront-cart-line-remove-undo, group 1) ──
 
     // Task 1.2, spec: "Undo offered after delete-button removal" — removing a line via

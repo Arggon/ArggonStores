@@ -23,6 +23,15 @@ Cuando se introduzca lógica de reintento de sync de carrito, respetar `ApiExcep
 - Code review de seguridad del PR de #286 (INFO, no bloqueante)
 - #310 (rate limiting storefront products)
 
+### Acceptance
+- [x] 429 con `Retry-After` en el path de sync (upsert y delete de carrito vacío): mensaje claro a nivel de carrito ("Demasiadas solicitudes. Vuelve a intentarlo en N segundos.", código `cart-rate-limited`) y ventana de backoff armada (`_rateLimitedUntil`, reloj inyectable `TimeProvider`).
+- [x] Mientras la ventana está abierta, TODA sincronización (upsert, retry del delete pendiente, re-create por 404) se suprime: cero requests contra la fixed window de `CartPolicy`; las mutaciones quedan locales y el error persiste hasta que un sync post-ventana tenga éxito.
+- [x] 429 SIN `Retry-After` (o con header no parseable) y demás errores: siguen en sus paths genéricos existentes, sin backoff (verificado por test).
+- [x] Tests con `FakeTimeProvider`: mensaje mostrado; sin retry antes de la ventana; retry permitido después; caso sin header. Suite `ArggonStores.Web.Tests` 945/945 verde (x2 runs).
+- [x] `dotnet build` raíz sin errores.
+
+- #310 (rate limiting storefront products)
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #45
