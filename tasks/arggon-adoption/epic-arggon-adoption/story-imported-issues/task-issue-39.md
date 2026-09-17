@@ -10,7 +10,6 @@ labels: [security]
 created: "2026-09-16"
 updated: "2026-09-17"
 issue: 39
-worktree_path: /home/arggon/Projects/ArggonStores-am-task-issue-39
 ---
 Follow-ups del code review de seguridad de #288 (PR de `add-storefront-order-rate-limiting`). No son bypass del control, son robustez/DoS:
 
