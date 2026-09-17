@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-add-already-in-cart-hint-on-product-detail-page
 title: Add already-in-cart hint on product detail page
+assignee: Arggon
+branch: feat/task-add-already-in-cart-hint-on-product-detail-page
 parent: story-imported-issues
 labels: [blazor, ux]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T12:50:22.243Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-add-already-in-cart-hint-on-product-detail-page
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-add-already-in-cart-hint-on-product-detail-page.md
