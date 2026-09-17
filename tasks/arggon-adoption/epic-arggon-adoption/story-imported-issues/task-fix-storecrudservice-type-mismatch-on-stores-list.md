@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-fix-storecrudservice-type-mismatch-on-stores-list
 title: Fix StoreCrudService type mismatch on stores list
+assignee: Arggon
+branch: feat/task-fix-storecrudservice-type-mismatch-on-stores-list
 parent: story-imported-issues
 labels: [blazor, refactor]
 created: "2026-09-17"
 updated: "2026-09-17"
+claimed_at: "2026-09-17T21:16:57.394Z"
+worktree_path: /home/arggon/Projects/ArggonStores-am-task-fix-storecrudservice-type-mismatch-on-stores-list
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-fix-storecrudservice-type-mismatch-on-stores-list.md
@@ -19,11 +23,13 @@ updated: "2026-09-17"
 
 ## Context
 
-<!-- Why this task exists. -->
+Origin: review of PR #135 (task-issue-71). `GET /api/stores` (`StoresController.GetAll`) returns `List<StoreSummaryDto>`, but the Blazor client (`IStoreCrudService`/`StoreCrudService.GetStoresAsync`) declared and deserialized `List<StoreDto>`. It worked only through JSON shape tolerance (extra `StoreDto` fields silently null), which is a type mismatch against the API contract. Resolution per item body: use the correct DTO (`StoreSummaryDto`) — no dedicated endpoint needed, the API already projects summaries. PR #156's admin StoreDetails page uses `GetStoreAsync` (full `StoreDto` via `/api/stores/{id}`), which was already correctly typed and is untouched.
 
 ## Acceptance
 
-- [ ] 
+- [x] `IStoreCrudService.GetStoresAsync` and `StoreCrudService.GetStoresAsync` are typed `QueryResult<List<StoreSummaryDto>>`, matching the `List<StoreSummaryDto>` payload of `GET /api/stores`.
+- [x] Client tests pin the summary contract: endpoint URL + typed summary data, list caching under the `stores` key, and cache invalidation on update (`tests/ArggonStores.Web.Tests/Services/StoreCrudServiceTests.cs`).
+- [x] `dotnet build` (root `ArggonStores.slnx`) green; `tests/ArggonStores.Web.Tests` fully green (1302/1302, including the 3 new tests).
 
 ## Notes
 
