@@ -76,6 +76,17 @@ public static class RateLimiterPolicyExtensions
             options.AddPolicy(RateLimitPolicies.AuthenticatedApi, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "AuthenticatedApi", 100, 15));
 
+            // MercadoPago webhook receiver (task-decide-rate-limiting-for-mercadopago-webhook-endpoint):
+            // deliberately GENEROUS per-IP budget (100/min). Legitimate MercadoPago
+            // re-deliveries and retries stay far below it, so payment reconciliation is
+            // never disturbed; a flood from one IP is capped with 429 and MercadoPago
+            // re-delivers later. Signature validation remains the PRIMARY defense — this
+            // limiter is only a secondary flood cap. Sliding window smooths the
+            // fixed-window 2x burst at window edges, matching the Order/Antiforgery
+            // policies that also face bursty non-interactive traffic.
+            options.AddPolicy(RateLimitPolicies.Webhook, context =>
+                CreateSlidingWindowPartition(context, ResolveConfig(context), "Webhook", 100, 60));
+
             options.OnRejected = async (context, cancellationToken) =>
             {
                 var policyName = context.HttpContext.GetEndpoint()?.Metadata
