@@ -30,3 +30,6 @@ Detectado en code review del PR #404 (issue #298).
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #19
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #163: inventario real 17 clases (crecio con TimeProvider de #140); diseno correcto - extension RegisterStorefrontServices con parametros opcionales (defaults funcionales: TimeProvider.System), sin god-fixture; overrides por-test funcionan (last-registration-wins); DebouncedSearch bodies byte-identicos segun coordinacion (el conflicto con #158 se resolvio tomando el lado del helper - semanticamente equivalente); net -118 lineas; CheckoutButton fixture extraido. 1007/1008 (flake conocido).
