@@ -2,7 +2,7 @@
 type: task
 status: in_progress
 id: task-issue-34
-title: "issue #34: Web: retirar fallback legacy por substring \\\\\\\\\\\\\\\"Insufficient stock\\\\\\\\\\\\\\\" en clasificación de rechazos de carrito"
+title: "issue #34: Web: retirar fallback legacy por substring \\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\"Insufficient stock\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\\" en clasificación de rechazos de carrito"
 assignee: Arggon
 branch: feat/task-issue-34
 parent: story-imported-issues
@@ -34,3 +34,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Substring fallback removed from `StorefrontCartState.RecordLineErrorFromSyncFailure` (`errorText` / `legacyInsufficientStock` / local-stock inference gone); classification is code-only, uncoded errors fall to the generic `cart-sync-failed` path.
 - [x] Cart-flow sweep: no other message-substring classification remains in the cart sync path (remaining `Contains(` hits in Web are unrelated: ProductEmoji, OAuth query, endpoint matching).
 - [x] Tests updated: bare-string-era tests removed/replaced; new test proves uncoded "Insufficient stock" text classifies as generic; coded-without-quantity no longer infers local stock. `dotnet build` clean; `tests/ArggonStores.Web.Tests` 919/919 green.
+
+### 2026-09-17 @Arggon
+Review verdict (coordinator): APPROVED. PR #129: verificado que UpsertCartAsync es el único productor de rechazos de stock y SIEMPRE emite código estructurado; fallback substring eliminado — clasificación solo por código, availableQuantity solo del server; uncoded → manejo genérico intacto (test nuevo prueba que texto de stock en mensaje NO clasifica como stock). Nota de contrato: código sin extensión availableQuantity ya no cae a stock local (server siempre la manda hoy). 919/919.
