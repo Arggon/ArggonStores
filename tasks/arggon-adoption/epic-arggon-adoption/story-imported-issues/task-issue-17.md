@@ -35,3 +35,6 @@ Durante #299 (PR #406) la validación detectó que `Marketplace/Homepage.razor` 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #17
+
+### 2026-09-17 @Arggon
+Implementado en PR #133 (draft, base dev). Hallazgo clave: CreateStore.razor NO pasaba Loading=is_loading al <Button> (el guard OnClick restaurado en #299 nunca se activaba; doble-submit posible). Se añadió el wiring y el test Submit_DisabledWhileLoading_ThroughButtonOnClickGuard falla sin él (verificado revertiendo). Patrón registrado en doc-comments de ambos tests: ButtonTest.cs cubre el mecanismo del guard; MarketplaceHomepageTest/MarketplaceCreateStoreTest cubren el wiring de las páginas. Suite Web.Tests 934/934 verde.
