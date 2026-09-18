@@ -49,3 +49,6 @@ and await-the-task test pattern.
 
 ### 2026-09-17 @Arggon
 Origen: investigacion de task-issue-26 (4 corridas: unico flake restante = SalesHistoryPageTest.DebouncedSearch_RapidKeystrokes, poll de wall-clock de 5s que muere bajo carga; 2/4 corridas fallaron). Fix: porte el seam SearchDebounceTaskForTests a SalesHistory.razor (como #158 Storefront y #216 Inventory) y reescribir los 2 tests DebouncedSearch awaiting el task. task-port-deterministic-debounce-seam-to-inventorypagetest (#216) es el precedente exacto y NO cubre SalesHistory.
+
+### 2026-09-18 @Arggon
+Fix aplicado: porte el seam SearchDebounceTaskForTests a SalesHistory.razor (patrón exacto de #158 Storefront / #216 Inventory): searchDebounceTask trackea RunDebouncedSearchLoadAsync y la propiedad interna lo expone (InternalsVisibleTo ya presente). Reescribí los 2 tests DebouncedSearch de SalesHistoryPageTest para awaitear el task tras fakeTime.Advance — sin WaitUntil.WaitUntilAsync de 5s ni Task.Yield en el camino crítico; FakeTimeProvider se mantiene. Aceptación completada en el md del ítem. Verificación: SalesHistoryPageTest filtrado 14/14 en 5 corridas consecutivas; suite Web completa 1322/1322; dotnet build raíz verde (0 errores). Commit 565e6298.
