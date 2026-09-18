@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-7
 title: "issue #7: Web: Storefront asume un subdominio por instancia — estado (incl. storeNotFound) queda stale en navegación SPA entre tiendas"
+assignee: Arggon
+branch: feat/task-issue-7
 parent: story-imported-issues
 labels: [blazor, priority-low, ux, architectural-debt]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-18"
+claimed_at: "2026-09-18T17:22:03.597Z"
 issue: 7
+worktree_path: /home/arggon/Projects/ArggonStores-task-issue-7
 ---
 Follow-up del review de #305 (PR #421).
 
