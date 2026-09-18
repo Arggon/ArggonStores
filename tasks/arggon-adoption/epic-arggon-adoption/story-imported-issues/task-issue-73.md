@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-73
 title: "issue #73: Unificar el idiom de hover de cards: shadow-sm/hover:shadow-lg vs shadow-card/hover:shadow-card-hover"
+assignee: Arggon
+branch: feat/task-issue-73
 parent: story-imported-issues
 labels: [blazor, refactor]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-18"
+claimed_at: "2026-09-18T21:46:42.285Z"
 issue: 73
+worktree_path: /home/arggon/Projects/ArggonStores-task-issue-73
 ---
 ### Problema
 Tras #274 conviven dos idiom para cards con hover-lift:
