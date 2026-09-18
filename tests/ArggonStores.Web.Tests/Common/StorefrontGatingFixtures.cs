@@ -88,39 +88,62 @@ public static class StorefrontGatingFixtures
             TotalCount = totalPages is { } pages ? pages * PageSize : items.Length,
         });
 
-    /// <summary>
-    /// Registers an immediate <c>GetStorefrontProductsAsync</c> answer: every
-    /// request matching <paramref name="request"/> resolves to a page built by
-    /// <see cref="MakeProductPage(StorefrontProductDto[])"/>. Pass
-    /// <paramref name="totalPages"/> to size a multi-page catalog (see
-    /// <see cref="MakeProductPage(int, StorefrontProductDto[])"/>); omitted, the
-    /// catalog totals exactly the stubbed items.
-    /// </summary>
-    public static void SetupProducts(
-        this Mock<IStorefrontService> storefront,
-        StorefrontProductRequest? request = null,
-        int? totalPages = null,
-        params StorefrontProductDto[] items) =>
-        SetupProducts(storefront, request ?? StorefrontProductRequest.Any, MakePage(totalPages, items), gate: null, throwOnRelease: null);
+    // ---- Immediate setups (response returns as soon as the page requests it) ----
 
     /// <summary>
-    /// Registers a gate-deferred <c>GetStorefrontProductsAsync</c> answer: matching
-    /// requests park on <paramref name="gate"/> until it is released
-    /// (<c>SetResult</c>), then return the page — or, with
-    /// <paramref name="throwOnRelease"/>, throw after release (cancellation
-    /// semantics tests). Holding a superseded response in flight this way is what
-    /// makes the stale-response tests deterministic: no timing races.
+    /// Registers an immediate <c>GetStorefrontProductsAsync</c> answer for EVERY
+    /// request: the mock resolves to a page built by
+    /// <see cref="MakeProductPage(StorefrontProductDto[])"/> (TotalCount = items.Length).
     /// </summary>
-    public static void SetupDelayedProducts(
-        this Mock<IStorefrontService> storefront,
-        TaskCompletionSource gate,
-        StorefrontProductRequest? request = null,
-        int? totalPages = null,
-        Func<Exception>? throwOnRelease = null,
-        params StorefrontProductDto[] items) =>
-        SetupProducts(storefront, request ?? StorefrontProductRequest.Any, MakePage(totalPages, items), gate, throwOnRelease);
+    public static void SetupProducts(this Mock<IStorefrontService> storefront, params StorefrontProductDto[] items) =>
+        SetupProductsCore(storefront, StorefrontProductRequest.Any, MakePage(null, items), gate: null, throwOnRelease: null);
 
-    private static void SetupProducts(
+    /// <summary>
+    /// Immediate answer for every request, sized as a multi-page catalog
+    /// (TotalCount = <paramref name="totalPages"/> × 24) so pagination counters
+    /// ("Mostrando página 2 de 10") and pager bounds render from it.
+    /// </summary>
+    public static void SetupProducts(this Mock<IStorefrontService> storefront, int totalPages, params StorefrontProductDto[] items) =>
+        SetupProductsCore(storefront, StorefrontProductRequest.Any, MakePage(totalPages, items), gate: null, throwOnRelease: null);
+
+    /// <summary>
+    /// Immediate answer only for requests matching <paramref name="request"/>
+    /// (search term / page / category, exact — see <see cref="StorefrontProductRequest"/>),
+    /// with TotalCount = items.Length.
+    /// </summary>
+    public static void SetupProducts(this Mock<IStorefrontService> storefront, StorefrontProductRequest request, params StorefrontProductDto[] items) =>
+        SetupProductsCore(storefront, request, MakePage(null, items), gate: null, throwOnRelease: null);
+
+    /// <summary>Matched immediate answer for a multi-page catalog (TotalCount = totalPages × 24).</summary>
+    public static void SetupProducts(this Mock<IStorefrontService> storefront, StorefrontProductRequest request, int totalPages, params StorefrontProductDto[] items) =>
+        SetupProductsCore(storefront, request, MakePage(totalPages, items), gate: null, throwOnRelease: null);
+
+    // ---- Gated setups (response parks on a TaskCompletionSource until released) ----
+
+    /// <summary>
+    /// Registers a gate-deferred <c>GetStorefrontProductsAsync</c> answer for
+    /// requests matching <paramref name="request"/>: they park on
+    /// <paramref name="gate"/> until it is released (<c>SetResult</c>), then return
+    /// the page. Holding a superseded response in flight this way is what makes
+    /// the stale-response tests deterministic: no timing races.
+    /// </summary>
+    public static void SetupDelayedProducts(this Mock<IStorefrontService> storefront, TaskCompletionSource gate, StorefrontProductRequest request, params StorefrontProductDto[] items) =>
+        SetupProductsCore(storefront, request, MakePage(null, items), gate, throwOnRelease: null);
+
+    /// <summary>Matched gated answer for a multi-page catalog (TotalCount = totalPages × 24).</summary>
+    public static void SetupDelayedProducts(this Mock<IStorefrontService> storefront, TaskCompletionSource gate, StorefrontProductRequest request, int totalPages, params StorefrontProductDto[] items) =>
+        SetupProductsCore(storefront, request, MakePage(totalPages, items), gate, throwOnRelease: null);
+
+    /// <summary>
+    /// Matched gated answer that THROWS after the gate is released
+    /// (<paramref name="throwOnRelease"/>) — the cancellation-semantics shape: a
+    /// superseded request observes cancellation when the newer load starts, and
+    /// the test proves the error never surfaces.
+    /// </summary>
+    public static void SetupDelayedProducts(this Mock<IStorefrontService> storefront, TaskCompletionSource gate, StorefrontProductRequest request, Func<Exception> throwOnRelease, int totalPages, params StorefrontProductDto[] items) =>
+        SetupProductsCore(storefront, request, MakePage(totalPages, items), gate, throwOnRelease);
+
+    private static void SetupProductsCore(
         Mock<IStorefrontService> storefront,
         StorefrontProductRequest request,
         QueryResult<PaginatedResponse<StorefrontProductDto>> page,
