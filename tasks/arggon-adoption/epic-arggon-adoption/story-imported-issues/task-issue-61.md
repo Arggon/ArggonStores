@@ -22,6 +22,12 @@ Definir `--font-label` + utilidad `font-label` en el `@theme` de Tailwind (ver D
 ### Verificación
 `npm run build:css` genera la regla y el render visual no cambia (o cambia al tipografía intended de DESIGN.md).
 
+### Aceptación
+- [x] Regla `.font-label { font-family: var(--font-family-label); }` definida en `Styles/app.css` siguiendo el patrón existente de `.font-headline` (regla CSS plana junto a ella, sin inventar un mecanismo nuevo).
+- [x] `npm run build:css` regeneró `wwwroot/css/app.css` y ahora contiene `.font-label{font-family:var(--font-family-label)}` y emite el token `--font-family-label` (antes tree-shakeado por no tener usos).
+- [x] Los 8 componentes que usan `font-label` (.razor) quedan intactos — la clase ahora resuelve a la tipografía label de DESIGN.md (§3: Inter + tracking expandido).
+- [x] `dotnet build` verde y `dotnet test tests/ArggonStores.Web.Tests` verde (1322/1322).
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #61
