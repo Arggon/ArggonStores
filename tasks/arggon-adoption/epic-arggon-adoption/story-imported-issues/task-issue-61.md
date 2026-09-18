@@ -10,7 +10,6 @@ labels: [enhancement, blazor, priority-low]
 created: "2026-09-16"
 updated: "2026-09-18"
 issue: 61
-worktree_path: /home/arggon/Projects/ArggonStores-task-issue-61
 ---
 ### Problema
 La clase `font-label` se usa en `Storefront.razor`, `CheckoutPanel.razor`, `PosAddItemModalLayout.razor`, etc. (16+ usos), pero Tailwind v4 no tiene esa utilidad y `app.css` solo define `.font-headline` manualmente — `font-label` no genera ninguna regla (verificado en PR #336). Pariente de #325 (token shadow-hero muerto).

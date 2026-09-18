@@ -10,7 +10,6 @@ labels: [bug, blazor, priority-low]
 created: "2026-09-16"
 updated: "2026-09-18"
 issue: 66
-worktree_path: /home/arggon/Projects/ArggonStores-bug-issue-66
 ---
 ### Problema
 Detectado en el code review del PR #332 (#276). En `Storefront.razor.cs`, el flujo de retorno de pago solo se procesa (y la URL se limpia) cuando están **ambos** params (`orderId` y `paymentStatus`). Si la URL llega solo con `?orderId=X`:

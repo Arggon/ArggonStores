@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [tests]
 created: "2026-09-17"
 updated: "2026-09-18"
-worktree_path: /home/arggon/Projects/ArggonStores-task-port-deterministic-debounce-seam-to-saleshistorypagetest
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-port-deterministic-debounce-seam-to-saleshistorypagetest.md
