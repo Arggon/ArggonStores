@@ -37,3 +37,14 @@ Follow-up from the review of PR #208 (task-api-endurecer-register-con-errores-ti
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #208 (task-api-endurecer-register). Quedan sitios de echo ex.Message en StoresController (Create, Update, GetProducts, SelectProducts, UpdateInventory, UpdateStoreProductPrice) - todos tras Authorize/Manager (riesgo menor que el Register anonimo), pero el mismo patron de future-leak. Migrar el controlador completo al patron Result codificado con ErrorHttpMapper, como se hizo para Register.
+
+### 2026-09-18 @Arggon
+Migrado StoresController completo al patron Result codificado con ErrorHttpMapper (patron Register de task-api-endurecer-register-con-errores-tipados). Los 6 sitios de echo ex.Message (Create, Update, GetProducts, SelectProducts, UpdateInventory, UpdateStoreProductPrice) ya no tienen catch: consumen ErrorOr<T> tipado y mapean result.FirstError via ToActionResult tras log Warning server-side (el detalle nunca llega al cliente); excepciones inesperadas caen al handler global (500 saneado).
+
+Codigos por servicio (semantica HTTP y copy de negocio intactas; happy-paths sin cambios):
+- StoreService.CreateAsync/UpdateAsync: Store.Name, Store.Address, Store.Subdomain, Store.OwnerUsername, Store.OwnerPassword, Store.FooterMessage (pre-check del guard de 500 chars de Store.Update para que siga siendo 400 y no 500), Store.NotFound (Error.NotFound -> 404, mismo shape ProblemDetails de antes).
+- StoreProductService.GetProducts/SelectProducts: Store.NotFound, Store.ProductIds (Validation 400, contrato previo).
+- StoreInventoryService.UpdateInventory: Store.NotFound, Product.NotFound, Store.ProductNotLinked (Validation 400, contrato previo).
+- StoreProductPriceService.UpdateStoreProductPrice: StoreProductPrice.Invalid, Store.NotFound, Product.NotFound, Store.ProductNotLinked (Validation 400, contrato previo).
+
+Tests: nuevos StoresControllerTypedErrorTests (8 HTTP: copy 400 de negocio por endpoint, 404 ProblemDetails para store inexistente en Update, throw plantado de IStoreService detras de Create -> 500 generico sin detalle interno); suites unitarias/integracion actualizadas a asserts de type/code/description en vez de DomainValidationException. Suite completa Api.Tests: 1088/1088 verde. arggon validate verde. PR: referencia al id del item; NO merged, NO status done (queda para review del coordinador).
