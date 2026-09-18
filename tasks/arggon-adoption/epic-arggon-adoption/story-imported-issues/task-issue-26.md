@@ -59,3 +59,6 @@ CONCLUSION: la familia residual se redujo a UN test con UN mecanismo (poll wall-
 
 ### 2026-09-17 @Arggon
 CIERRE DE INVESTIGACION (coordinator): APPROVED el cierre segun la propia regla del item. Evidencia final (PR #218, 4 corridas completas de 1311 tests): la familia rotativa de flakes CONVERGIO a un solo test (SalesHistoryPageTest.DebouncedSearch, poll wall-clock de 5s, 2/4 corridas); los nombres historicos (OverlappingScan, InitializeAsync_AfterSubdomainChange, UndoRemoveAsync, Orders_HardLoad) NO recurrieron en 4/4 - la causa raiz principal (cache estatico del modulo, removida en #176) y la superficie DebouncedSearch de Storefront (seam de #158) estan resueltas. El subconjunto de timing restante queda trackeado en task-port-deterministic-debounce-seam-to-saleshistorypagetest (creado); el fix de InventoryPageTest aterrizo en #216.
+
+### 2026-09-18 @Arggon
+Auditoría 2026-09-18: este ítem está correctamente cerrado (investigación completa, causa raíz convergió a SalesHistoryPageTest.DebouncedSearch, follow-up trackeado en task-port-deterministic-debounce-seam-to-saleshistorypagetest). El issue GH #393 sigue ABIERTO — se recomienda cerrarlo referenciando este cierre de investigación y el follow-up.
