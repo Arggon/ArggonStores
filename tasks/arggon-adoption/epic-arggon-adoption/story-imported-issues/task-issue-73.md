@@ -57,3 +57,6 @@ VERIFICACION: grep hover:shadow-(lg|md|xl) en src/blazor sin resultados en cards
 
 ### 2026-09-18 @Arggon
 Review verdict (coordinator): APPROVED. PR #445 — las 9 cards ya usaban Card con Hover=false + receta manual; migrar a Hover=true delega en la receta canónica y elimina la duplicación (el paso 'receta al componente' del md resuelto donde era directo); exclusiones justificadas (CTA/heros/tiles, intensidad canonical documentada); UI/Card.razor intacto (exclusión de ola respetada); grep sin hover-shadow en cards; suite 1371/1371. Datapoint: UndoRemoveAsync falló 1 vez en corrida completa y pasó aislado+re-run — el watchlist de flake de task-issue-26 ya lo documenta. Mergeado en dev. Issue GH #324 cerrado.
+
+### 2026-09-18 @Arggon
+Smoke retroactivo (coordinator, browser real — ADR 0008): OK. Stack dev post-merge, login admin, 3 pantallas: orders=4 shadow-card, inventory=2, sales-history=3 (desktop 1280 Y mobile 390, con 10 filas de datos), hover-legacy=0 en todas; cero errores de consola relevantes (solo el probe anónimo 401 pre-login, normal). Screenshots en /tmp/smoke-445/. Nota operativa: el rate limit del LoginPolicy bloqueó sesiones de smoke repetidas (retryAfter 900s) — comportamiento correcto de #365/#422; para smokes encadenados, reiniciar el stack o esperar la ventana.
