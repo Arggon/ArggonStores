@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-4
 title: "issue #4: UI: migrar pagers restantes (CashShifts, CashReconciliation, SalesHistory, Orders) a PagerNav"
+assignee: Arggon
+branch: feat/task-issue-4
 parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-18"
+claimed_at: "2026-09-18T14:57:23.939Z"
 issue: 4
+worktree_path: /home/arggon/Projects/ArggonStores-task-issue-4
 ---
 Follow-up de #308 (PR #427). El audit del issue #308 encontró **10 instancias del pager en 7 archivos**; el PR #427 migró solo las 3 del alcance original (Storefront, Inventory, StoreSearch) al componente compartido `PagerNav` (`Components/UI/`). Quedan **7 instancias en 4 páginas**, todas agregadas/estabilizadas en los merges de mobile card lists (13-14/09):
 
