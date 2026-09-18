@@ -35,25 +35,28 @@ public static class CartLiveRegionAnnouncer
         int newCount,
         IReadOnlyDictionary<Guid, CartLineError> newErrors)
     {
-        var alertMessage = newErrors
-            .FirstOrDefault(e => !previousErrors.TryGetValue(e.Key, out var previous) || previous != e.Value)
-            .Value?.DisplayMessage ?? string.Empty;
+        bool IsNewOrChanged(KeyValuePair<Guid, CartLineError> error)
+            => !previousErrors.TryGetValue(error.Key, out var previous) || previous != error.Value;
+
+        var alertMessage = newErrors.FirstOrDefault(IsNewOrChanged).Value?.DisplayMessage ?? string.Empty;
+        var hasNewOrChangedErrors = newErrors.Any(IsNewOrChanged);
+
+        // A key present before and gone now is a resolved line error: the
+        // forward diff above never sees it, so it is detected explicitly. It
+        // changes nothing on the alert channel but is still a real transition.
+        var hasRemovedErrors = previousErrors.Keys.Any(key => !newErrors.ContainsKey(key));
 
         var statusMessage = newCount switch
         {
             var n when n < previousCount => RemovedMessage,
             var n when n > previousCount => CountMessage(n),
-            // Same count and same error content: nothing new to announce.
-            _ when alertMessage.Length == 0 && ErrorsEqual(previousErrors, newErrors) => string.Empty,
-            _ => QuantityUpdatedMessage
+            // Same count: a new, replaced or removed line error announces the
+            // quantity update; an identical error set leaves the prior
+            // announcement accurate, so re-announcing it would be noise.
+            _ when hasNewOrChangedErrors || hasRemovedErrors => QuantityUpdatedMessage,
+            _ => string.Empty
         };
 
         return (statusMessage, alertMessage);
     }
-
-    private static bool ErrorsEqual(
-        IReadOnlyDictionary<Guid, CartLineError> previousErrors,
-        IReadOnlyDictionary<Guid, CartLineError> newErrors)
-        => previousErrors.Count == newErrors.Count
-            && newErrors.All(e => previousErrors.TryGetValue(e.Key, out var previous) && previous == e.Value);
 }

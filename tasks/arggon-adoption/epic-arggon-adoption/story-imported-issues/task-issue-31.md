@@ -14,10 +14,14 @@ issue: 31
 worktree_path: /home/arggon/Projects/ArggonStores-task-issue-31
 ---
 ## Contexto
-Follow-up menor del dead-code review de #291 (PR #381): en `CartLiveRegionAnnouncer.ComputeLiveMessages`, el chequeo `ErrorsEqual` en el fallthrough `_` solo es necesario para detectar claves **removidas** (presentes antes, ausentes ahora), que el diff forward no ve. Puede simplificarse a un chequeo explícito de "claves removidas" sin cambiar comportamiento (cobertura: 8 tests en `CartLiveRegionAnnouncerTest`).
+Follow-up del dead-code review de #291 (PR #381): en `CartLiveRegionAnnouncer.ComputeLiveMessages`, el fallthrough `_` del pattern-match usaba un gate de igualdad profunda (`ErrorsEqual`, comparación de conteo + contenido por clave) para detectar claves removidas de forma indirecta. La semántica real del gate era: "con count sin cambios, anunciar solo si el set de errores cambió (claves nuevas, reemplazadas o removidas); silencio si es idéntico". Se reemplaza por detección explícita: `hasNewOrChangedErrors` (diff forward, ya existente) + `hasRemovedErrors` (claves de `previousErrors` ausentes en `newErrors`), eliminando el helper `ErrorsEqual`.
 
-## Nota
-Cosmético, riesgo bajo de regresión en el camino count-unchanged; mantener solo si se toca el helper por otra razón.
+## Aceptación
+- [x] El gate `ErrorsEqual` del fallthrough `_` fue reemplazado por detección explícita de claves removidas (`hasRemovedErrors`) junto al diff forward (`hasNewOrChangedErrors`); el helper `ErrorsEqual` ya no existe.
+- [x] Comportamiento observable idéntico: los 9 tests preexistentes de `CartLiveRegionAnnouncerTest` pasan sin modificación (contrato).
+- [x] Tests nuevos pinnean los huecos de cobertura: remoción parcial entre varias claves (`PartiallyRemovedErrors_WithUnchangedCount_StillAnnounceQuantityUpdate`) y remoción + clave nueva en la misma transición (`RemovedErrorReplacedByNewKey_WithUnchangedCount_AnnouncesNewError`).
+- [x] Suite completa `ArggonStores.Web.Tests` verde: 1373 passed / 0 failed (11 en `CartLiveRegionAnnouncerTest`).
+- [x] `arggon validate` verde antes del commit; sin cambios fuera de alcance (no se tocó `StorefrontCartState.cs`).
 
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
