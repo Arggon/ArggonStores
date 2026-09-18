@@ -127,6 +127,14 @@ public partial class Storefront : IDisposable
 
     protected override async Task OnInitializedAsync()
     {
+        // Mark the load cycle's subdomain BEFORE any await (task-issue-7): the clamp
+        // path below (deep link beyond the last page) navigates via SyncPageToUrl
+        // while this initialization is still in flight, and the renderer may re-enter
+        // OnParametersSetAsync for that navigation — the marker must already be
+        // current so the reload detection sees those parameter sets as belonging to
+        // this same cycle instead of starting a spurious second load.
+        loadedSubdomain = Subdomain;
+
         // URL page sync (pagination task 3.1): read the ?page= query param before the
         // first load so deep links land on the right page; out-of-range values are
         // clamped after the load reveals the real totalPages.
@@ -172,10 +180,6 @@ public partial class Storefront : IDisposable
         // window, so tokens of abandoned pending-payment orders don't persist
         // forever. Failures are non-fatal — the page must still load.
         await SweepStaleOrderTokensAsync();
-
-        // Mark this visit loaded (task-issue-7): a later OnParametersSetAsync only
-        // reloads when the marker differs from the incoming Subdomain.
-        loadedSubdomain = Subdomain;
     }
 
     // Boot-time sweep of stale order tokens. The storage.js module is imported
