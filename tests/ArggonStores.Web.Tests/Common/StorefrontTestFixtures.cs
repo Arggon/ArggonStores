@@ -1,4 +1,6 @@
 using AngleSharp.Dom;
+using Bunit;
+using Moq;
 
 namespace ArggonStores.Web.Tests.Common;
 
@@ -9,7 +11,10 @@ namespace ArggonStores.Web.Tests.Common;
 /// </summary>
 public static class StorefrontTestFixtures
 {
-    public static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50, string unitType = "Unit", decimal taxRate = 0.13m)
+    private const string WeightInputSelector = "#storefront-weight-input";
+    private const string CheckoutButtonSelector = "[data-testid='checkout-open']";
+
+    public static StorefrontProductDto MakeProduct(Guid? id = null, string name = "Manzanas", decimal price = 2.5m, bool inStock = true, decimal availableStock = 50, string unitType = CartItem.UnitTypeUnit, decimal taxRate = 0.13m)
     {
         return new StorefrontProductDto
         {
@@ -44,7 +49,7 @@ public static class StorefrontTestFixtures
     public static StorefrontProductDto MakeStorefrontProduct(
         Guid? id = null,
         string name = "Test Product",
-        string unitType = "Unit",
+        string unitType = CartItem.UnitTypeUnit,
         decimal price = 10m,
         decimal taxRate = 0.21m,
         decimal stock = 100m,
@@ -64,7 +69,7 @@ public static class StorefrontTestFixtures
     }
 
     public static CartItem MakeItem(Guid? id = null, string name = "Manzanas", decimal price = 10m,
-        decimal quantity = 0.5m, string unitType = "Weight", decimal stock = 0, decimal taxRate = 0.13m)
+        decimal quantity = 0.5m, string unitType = CartItem.UnitTypeWeight, decimal stock = 0, decimal taxRate = 0.13m)
     {
         return new CartItem
         {
@@ -127,7 +132,7 @@ public static class StorefrontTestFixtures
     /// </summary>
     public static void EnterWeight<T>(IRenderedComponent<T> cut, string weight)
         where T : IComponent =>
-        cut.Find("#storefront-weight-input").Change(weight);
+        cut.Find(WeightInputSelector).Change(weight);
 
     /// <summary>
     /// Locates the aside cart checkout trigger by its stable test id
@@ -137,7 +142,7 @@ public static class StorefrontTestFixtures
     /// </summary>
     public static IElement CheckoutButton<T>(IRenderedComponent<T> cut)
         where T : IComponent =>
-        cut.Find("[data-testid='checkout-open']");
+        cut.Find(CheckoutButtonSelector);
 
     /// <summary>
     /// Clicks the storefront checkout trigger (<c>checkout-open</c>), shared by
@@ -145,7 +150,7 @@ public static class StorefrontTestFixtures
     /// </summary>
     public static void ClickCheckoutButton<T>(IRenderedComponent<T> cut)
         where T : IComponent =>
-        cut.Find("[data-testid='checkout-open']").Click();
+        cut.Find(CheckoutButtonSelector).Click();
 
     /// <summary>
     /// Creates a fresh <see cref="IStorefrontCartState"/> mock bound to a caller-owned
@@ -162,12 +167,12 @@ public static class StorefrontTestFixtures
     public static Mock<IStorefrontCartState> CreateCartState(List<CartItem> tracked, bool withUpdateSemantics = true)
     {
         var cartState = new Mock<IStorefrontCartState>();
+        decimal SubTotal() => tracked.Sum(i => i.UnitPrice * i.Quantity);
+        decimal TaxTotal() => tracked.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate);
         cartState.Setup(c => c.Items).Returns(() => tracked.AsReadOnly());
-        cartState.Setup(c => c.GetSubTotal()).Returns(() => tracked.Sum(i => i.UnitPrice * i.Quantity));
-        cartState.Setup(c => c.GetTaxTotal()).Returns(() => tracked.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
-        cartState.Setup(c => c.GetTotal()).Returns(() =>
-            tracked.Sum(i => i.UnitPrice * i.Quantity) +
-            tracked.Sum(i => i.UnitPrice * i.Quantity * i.TaxRate));
+        cartState.Setup(c => c.GetSubTotal()).Returns(SubTotal);
+        cartState.Setup(c => c.GetTaxTotal()).Returns(TaxTotal);
+        cartState.Setup(c => c.GetTotal()).Returns(() => SubTotal() + TaxTotal());
 
         if (withUpdateSemantics)
         {
