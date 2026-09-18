@@ -26,3 +26,6 @@ Follow-up del dead-code review de #291 (PR #381): en `CartLiveRegionAnnouncer.Co
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #31
+
+### 2026-09-18 @Arggon
+Rediseño del gate listo en feat/task-issue-31. Antes: el fallthrough _ (count sin cambios) usaba 'alertMessage.Length == 0 && ErrorsEqual(previous, new)' — igualdad profunda (conteo + contenido por clave) cuya única función real era detectar claves removidas que el diff forward no ve. Después: dos predicados explícitos — hasNewOrChangedErrors (diff forward: clave nueva o contenido reemplazado) y hasRemovedErrors (claves de previousErrors ausentes en newErrors) — con status QuantityUpdated si alguno dispara y silencio si el set es idéntico; el helper privado ErrorsEqual se eliminó. Equivalencia verificada caso por caso (incluye el edge de DisplayMessage vacío, donde alertMessage.Length no es un proxy válido de 'hay cambios': por eso los predicados son de claves, no del mensaje). Comportamiento observable idéntico: los 9 tests preexistentes pasan sin tocarlos; se agregaron 2 pins de huecos (remoción parcial entre varias claves y remoción+alta en la misma transición). Suite Web.Tests: 1373 passed / 0 failed; arggon validate verde. PR a dev por abrir.
