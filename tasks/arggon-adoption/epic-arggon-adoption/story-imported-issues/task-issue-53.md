@@ -26,6 +26,15 @@ Notas del change archivado `2026-09-10-fix-public-layout-footer-dead-links`:
 - El grid del footer quedó en 2 columnas; al re-agregar secciones volver a 3-4 columnas.
 - Spec aplicable: `openspec/specs/ui/layout-system.md` (Global Footer Component — "relevant links").
 
+### Acceptance
+- [x] Rutas nuevas `/privacy` y `/terms` (legal) y `/help` y `/contact` (soporte): páginas Blazor estáticas con `PublicLayout` en `Pages/Public/` (`Privacy.razor`, `Terms.razor`, `HelpCenter.razor`, `Contact.razor`).
+- [x] Footer de `PublicLayout.razor` re-enlazado: secciones "Soporte" (Centro de Ayuda → `/help`, Contacto → `/contact`) y "Legal" (Privacidad → `/privacy`, Términos → `/terms`) re-incorporadas en un solo change, sin `href="#"`.
+- [x] Grid del footer de vuelta a 4 columnas responsive (`grid-cols-1 sm:grid-cols-2 lg:grid-cols-4`).
+- [x] Contenido marco realista en español, sin datos legales vinculantes: aviso visible "sujeto a revisión legal" + comentarios `TODO(legal)`/`TODO(business)`; canales de contacto sin datos definitivos marcados "por definir" (el dominio no tiene datos de contacto a nivel plataforma; los campos de Store son por-tienda).
+- [x] Help Center cubre los temas reales del dominio grocery: pedidos, pagos (Mercado Pago), envíos/retiros (Delivery / Retiro en tienda, opciones reales del checkout) y devoluciones.
+- [x] Tests bUnit: `PublicSupportPagesTest` (8 tests, render + secciones clave de las 4 páginas) y 3 tests nuevos en `PublicLayoutTest` (footer enlaza las 4 rutas, sin anchors muertos, grid 4 columnas). Suite completa verde: 1382/1382.
+- [x] Spec revisado (`docs/specs/spec-ui-layout-system-135.md`): ninguna afirmación queda falsa — "no dead links / every link points to an existing page" se cumple mejor que antes; no requiere cambios.
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #53
