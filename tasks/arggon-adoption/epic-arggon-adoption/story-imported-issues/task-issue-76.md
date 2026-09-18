@@ -1,12 +1,14 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-76
 title: "issue #76: Tests: selector robusto para la etiqueta de IVA del carrito (data-testid en vez de clase Tailwind)"
+assignee: Arggon
 parent: story-imported-issues
 labels: [blazor, tests]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-18"
+claimed_at: "2026-09-18T03:30:57.464Z"
 issue: 76
 ---
 ### Contexto
