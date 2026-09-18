@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-35
 title: "issue #35: Tests: polish StorefrontTestFixtures API (options enum, constants, conventions)"
+assignee: Arggon
+branch: feat/task-issue-35
 parent: story-imported-issues
 labels: []
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-18"
+claimed_at: "2026-09-18T23:12:09.040Z"
 issue: 35
+worktree_path: /home/arggon/Projects/ArggonStores-task-issue-35
 ---
 Follow-up of #289 (PR #378). Non-blocking review notes on `tests/ArggonStores.Web.Tests/Common/StorefrontTestFixtures.cs`:
 
