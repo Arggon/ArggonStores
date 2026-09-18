@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-44
 title: "issue #44: StorefrontCartState: colapsar campos pending-intent en un record struct cuando se agregue un nuevo tipo de mutación"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [refactor]
 created: "2026-09-16"
 updated: "2026-09-18"
-claimed_at: "2026-09-18T21:46:31.168Z"
 issue: 44
 worktree_path: /home/arggon/Projects/ArggonStores-task-issue-44
 ---
