@@ -21,3 +21,6 @@ bUnit: retorno con `?orderId=X&paymentStatus=Y&page=2` dispara exactamente una c
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #65
+
+### 2026-09-18 @Arggon
+Resuelto PRE-migración (commits 5baa937 + 9247dee) y re-verificado en auditoría 2026-09-18 (HEAD 6880a898): el retorno de pago se procesa en OnParametersSetAsync (después de leer ?page) y HandleLocationChanged descarta same-page, así la limpieza de URL ya no genera segunda carga (StorefrontPaymentReturnTest fija 'exactly once'). Issue GH #334 cerrado.
