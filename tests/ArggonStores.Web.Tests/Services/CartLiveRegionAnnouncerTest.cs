@@ -115,4 +115,34 @@ public class CartLiveRegionAnnouncerTest
         Assert.Equal(string.Empty, alert);
         Assert.Equal(CartLiveRegionAnnouncer.QuantityUpdatedMessage, status);
     }
+
+    [Fact]
+    public void PartiallyRemovedErrors_WithUnchangedCount_StillAnnounceQuantityUpdate()
+    {
+        var otherId = Guid.NewGuid();
+        var previous = new Dictionary<Guid, CartLineError>
+        {
+            [ProductId] = InsufficientStock(),
+            [otherId] = InsufficientStock(),
+        };
+        var remaining = new Dictionary<Guid, CartLineError> { [otherId] = InsufficientStock() };
+
+        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(2, previous, 2, remaining);
+
+        Assert.Equal(string.Empty, alert);
+        Assert.Equal(CartLiveRegionAnnouncer.QuantityUpdatedMessage, status);
+    }
+
+    [Fact]
+    public void RemovedErrorReplacedByNewKey_WithUnchangedCount_AnnouncesNewError()
+    {
+        var otherId = Guid.NewGuid();
+        var previous = new Dictionary<Guid, CartLineError> { [ProductId] = InsufficientStock() };
+        var replaced = new Dictionary<Guid, CartLineError> { [otherId] = InsufficientStock() };
+
+        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(1, previous, 1, replaced);
+
+        Assert.Equal(InsufficientStock().DisplayMessage, alert);
+        Assert.Equal(CartLiveRegionAnnouncer.QuantityUpdatedMessage, status);
+    }
 }
