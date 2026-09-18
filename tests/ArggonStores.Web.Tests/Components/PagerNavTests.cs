@@ -24,6 +24,9 @@ public class PagerNavTests : BunitContext
         int totalPages,
         bool isBusy = false,
         string? cssClass = null,
+        int? totalCount = null,
+        int? pageSize = null,
+        string? justify = null,
         Dictionary<string, object>? additionalAttributes = null)
     {
         return Render<PagerNav>(p =>
@@ -32,6 +35,21 @@ public class PagerNavTests : BunitContext
             p.Add(x => x.TotalPages, totalPages);
             p.Add(x => x.IsBusy, isBusy);
             p.Add(x => x.PageChanged, EventCallback.Factory.Create<int>(this, _requestedPages.Add));
+
+            if (totalCount is not null)
+            {
+                p.Add(x => x.TotalCount, totalCount);
+            }
+
+            if (pageSize is not null)
+            {
+                p.Add(x => x.PageSize, pageSize);
+            }
+
+            if (justify is not null)
+            {
+                p.Add(x => x.Justify, justify);
+            }
 
             if (cssClass is not null)
             {
@@ -133,6 +151,73 @@ public class PagerNavTests : BunitContext
             Assert.Contains("cursor-pointer", classAttribute);
             Assert.Contains("disabled:cursor-not-allowed", classAttribute);
         }
+    }
+
+    // ---- Row-range counter + justification + icon a11y (task-issue-4) ----
+
+    [Fact]
+    public void RangeCounter_ShownWhenTotalCountAndPageSizeSupplied()
+    {
+        var cut = RenderPager(currentPage: 2, totalPages: 3, totalCount: 45, pageSize: 20);
+
+        var counter = cut.Find("nav").QuerySelector("[aria-current='page']");
+        Assert.NotNull(counter);
+        Assert.Contains("Mostrando 21 - 40 de 45", counter!.TextContent);
+        Assert.DoesNotContain("Mostrando página", counter.TextContent);
+    }
+
+    [Fact]
+    public void RangeCounter_ClampsLastRowToTotalCount_OnFinalPartialPage()
+    {
+        var cut = RenderPager(currentPage: 3, totalPages: 3, totalCount: 45, pageSize: 20);
+
+        var counter = cut.Find("nav").QuerySelector("[aria-current='page']");
+        Assert.NotNull(counter);
+        Assert.Contains("Mostrando 41 - 45 de 45", counter!.TextContent);
+    }
+
+    [Fact]
+    public void SimpleCounter_KeptWhenRangeParamsOmitted()
+    {
+        // Default (no TotalCount/PageSize) keeps the original indicator — the
+        // storefront/search hosts must not see any copy change.
+        var cut = RenderPager(currentPage: 2, totalPages: 3);
+
+        var counter = cut.Find("nav").QuerySelector("[aria-current='page']");
+        Assert.NotNull(counter);
+        Assert.Contains("Mostrando página 2 de 3", counter!.TextContent);
+    }
+
+    [Fact]
+    public void ChevronIcons_AreAriaHidden_ButtonsKeepCleanAccessibleNames()
+    {
+        // The material-symbols ligature text ("chevron_left") is rendered inline
+        // (textContent includes it), but aria-hidden="true" keeps it out of the
+        // buttons' accessible names — the name is just the label.
+        var cut = RenderPager(currentPage: 1, totalPages: 3);
+
+        var (anterior, siguiente) = PagerButtons(cut);
+        Assert.Equal("true", anterior.QuerySelector("span.material-symbols-outlined")!.GetAttribute("aria-hidden"));
+        Assert.Equal("true", siguiente.QuerySelector("span.material-symbols-outlined")!.GetAttribute("aria-hidden"));
+    }
+
+    [Theory]
+    [InlineData(null, "justify-center")]
+    [InlineData("center", "justify-center")]
+    [InlineData("between", "justify-between")]
+    [InlineData("start", "justify-start")]
+    [InlineData("end", "justify-end")]
+    [InlineData("nonsense", "justify-center")]
+    public void Justify_SelectsRowAlignment_UnknownFallsBackToCenter(string? justify, string expectedClass)
+    {
+        var cut = justify is null
+            ? RenderPager(currentPage: 1, totalPages: 3)
+            : RenderPager(currentPage: 1, totalPages: 3, justify: justify);
+
+        var classAttribute = cut.Find("nav").GetAttribute("class");
+        Assert.NotNull(classAttribute);
+        Assert.Contains(expectedClass, classAttribute);
+        Assert.DoesNotContain("!", classAttribute);
     }
 
     // ---- PageChanged requests ----

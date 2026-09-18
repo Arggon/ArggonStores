@@ -1,16 +1,18 @@
 @namespace ArggonStores.Web.Components.UI
 @using Microsoft.Extensions.Logging
 
-@* Shared Previous/Next pager (OpenSpec add-shared-pagernav-component, D3/D4):
+@* Shared Previous/Next pager (OpenSpec add-shared-pagernav-component, D3/D4;
+   task-issue-4 extended it with the row-range counter, the Justify parameter
+   and aria-hidden chevrons so the manager pages could drop their inline pagers):
    single source of truth for the pager copy-pasted across pages. Markup mirrors
    the storefront pager verbatim (labeled nav, aria-busy, chevron buttons,
-   aria-current="page" counter); layout is host-controlled via Class and extra
-   attributes (data-testid) flow through the splat. Hidden entirely when there
-   is at most one page. Buttons disable at bounds and while the host reports a
-   load in flight; that busy disabling is a visual/a11y affordance only — the
-   guard re-checks bounds so an out-of-bounds click can never raise PageChanged,
-   while request gating under load is owned by the host (the storefront discards
-   stale responses). *@
+   aria-current="page" counter); layout is host-controlled via Class and Justify,
+   and extra attributes (data-testid) flow through the splat. Hidden entirely
+   when there is at most one page. Buttons disable at bounds and while the host
+   reports a load in flight; that busy disabling is a visual/a11y affordance
+   only — the guard re-checks bounds so an out-of-bounds click can never raise
+   PageChanged, while request gating under load is owned by the host (the
+   storefront discards stale responses). *@
 @if (TotalPages > 1)
 {
     <nav aria-label="paginación" aria-busy="@(IsBusy ? "true" : "false")"
@@ -18,17 +20,19 @@
         <button type="button" @onclick="OnPreviousClicked"
                 disabled="@(IsBusy || CurrentPage <= 1)"
                 class="cursor-pointer inline-flex items-center gap-1.5 rounded-full bg-surface-container px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40">
-            <span class="material-symbols-outlined text-base">chevron_left</span>
+            @* Decorative glyph: the button's accessible name is "Anterior"; the
+               chevron ligature text must not leak into it. *@
+            <span aria-hidden="true" class="material-symbols-outlined text-base">chevron_left</span>
             Anterior
         </button>
         <span aria-current="page" class="font-headline text-sm font-semibold text-on-surface-variant">
-            Mostrando página @CurrentPage de @TotalPages
+            @CounterText
         </span>
         <button type="button" @onclick="OnNextClicked"
                 disabled="@(IsBusy || CurrentPage >= TotalPages)"
                 class="cursor-pointer inline-flex items-center gap-1.5 rounded-full bg-surface-container px-4 py-2 text-sm font-medium text-on-surface transition-colors hover:bg-surface-container-high disabled:cursor-not-allowed disabled:opacity-40">
             Siguiente
-            <span class="material-symbols-outlined text-base">chevron_right</span>
+            <span aria-hidden="true" class="material-symbols-outlined text-base">chevron_right</span>
         </button>
     </nav>
 }
@@ -38,9 +42,24 @@
 
     [Parameter] public int TotalPages { get; set; }
 
+    // Optional row-range counter (task-issue-4): when the host supplies both,
+    // the indicator shows "Mostrando N - M de T" (rows of the current page)
+    // instead of the simple "Mostrando página X de Y". Null (the default)
+    // keeps the original counter, so existing hosts are unaffected.
+    [Parameter] public int? TotalCount { get; set; }
+
+    [Parameter] public int? PageSize { get; set; }
+
     [Parameter] public bool IsBusy { get; set; } = false;
 
     [Parameter] public EventCallback<int> PageChanged { get; set; }
+
+    // Horizontal justification of the pager row (task-issue-4). The centered
+    // default keeps the storefront/search layout; "between" spreads counter and
+    // controls across a table footer without hosts resorting to `justify-*!`
+    // overrides. Kept as a string param with a switch, mirroring Button's
+    // Variant/Size; unknown values fall back to the centered default.
+    [Parameter] public string Justify { get; set; } = "center";
 
     [Parameter] public string? Class { get; set; }
 
@@ -58,6 +77,22 @@
 
     [Inject]
     private ILogger<PagerNav> Logger { get; set; } = default!;
+
+    // aria-current="page" stays on the indicator in both modes: it is the
+    // region's current-position marker for assistive technology, whether the
+    // position reads as a page number or a row range.
+    private string CounterText
+        => TotalCount is int totalCount && PageSize is int pageSize && totalCount > 0 && pageSize > 0
+            ? $"Mostrando {(CurrentPage - 1) * pageSize + 1} - {Math.Min(CurrentPage * pageSize, totalCount)} de {totalCount}"
+            : $"Mostrando página {CurrentPage} de {TotalPages}";
+
+    private string JustifyClasses => Justify switch
+    {
+        "between" => "justify-between",
+        "start" => "justify-start",
+        "end" => "justify-end",
+        _ => "justify-center",
+    };
 
     private Task OnPreviousClicked() => RequestPage(CurrentPage - 1);
 
@@ -129,7 +164,7 @@
 
     private string GetClasses()
     {
-        var baseStyles = "flex items-center justify-center gap-4";
+        var baseStyles = $"flex items-center {JustifyClasses} gap-4";
 
         // `Class` is the declared layout hook (D3); a `class` splat is still
         // accepted as a fallback, mirroring the Button.razor merge (#265).
