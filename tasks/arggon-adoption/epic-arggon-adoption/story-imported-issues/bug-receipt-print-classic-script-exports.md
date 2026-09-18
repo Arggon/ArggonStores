@@ -1,12 +1,16 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-receipt-print-classic-script-exports
 title: "receipt-print.js: exports en script clásico rompen impresión de recibos"
+assignee: Arggon
+branch: fix/bug-receipt-print-classic-script-exports
 parent: story-imported-issues
 labels: [bug, blazor, reliability]
 created: "2026-09-18"
 updated: "2026-09-18"
+claimed_at: "2026-09-18T17:22:00.833Z"
+worktree_path: /home/arggon/Projects/ArggonStores-bug-receipt-print-classic-script-exports
 ---
 
 
