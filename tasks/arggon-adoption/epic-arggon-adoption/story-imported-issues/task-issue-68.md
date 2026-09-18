@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-68
 title: "issue #68: Nit: single-source storefront hero default tagline into a const"
+assignee: Arggon
+branch: feat/task-issue-68
 parent: story-imported-issues
 labels: []
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-18"
+claimed_at: "2026-09-18T23:12:14.727Z"
 issue: 68
+worktree_path: /home/arggon/Projects/ArggonStores-task-issue-68
 ---
 Found during #275.
 
