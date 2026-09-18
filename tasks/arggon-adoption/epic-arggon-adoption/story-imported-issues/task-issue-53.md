@@ -38,3 +38,14 @@ Notas del change archivado `2026-09-10-fix-public-layout-footer-dead-links`:
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #53
+
+### 2026-09-18 @Arggon
+Implemented in worktree feat/task-issue-53 (PR refs issue #352 / #53).
+
+Scope shipped in one change, per the archived 2026-09-10-fix-public-layout-footer-dead-links note:
+- New static pages under Pages/Public/ using PublicLayout and design tokens only: /privacy (Privacy.razor), /terms (Terms.razor), /help (HelpCenter.razor), /contact (Contact.razor). Deliberately NOT tagged [MarketplaceRoute] so footer links stay valid when the marketplace flag is off.
+- PublicLayout footer: Support (Centro de Ayuda, Contacto) and Legal (Privacidad, Términos) sections reintroduced together; grid back to 4 columns responsive (1 / sm:2 / lg:4).
+- Content decisions: framework copy in Spanish, no binding legal data. Signaled placeholders: visible 'sujeto a revisión legal' notice on both legal pages, TODO(legal)/TODO(business) HTML comments, and undefined contact channels marked 'por definir' (domain has per-store contact data only, no platform-level business channels). Help Center answers reflect real storefront behavior (Delivery/Pickup fulfillment, Mercado Pago card processing).
+- Tests: PublicSupportPagesTest (8 render tests) + 3 new PublicLayoutTest footer tests (4 links present even with flag off, no dead anchors, responsive grid). Full Web suite green: 1382/1382.
+- Spec docs/specs/spec-ui-layout-system-135.md reviewed: no statement became false (no-dead-links requirement now satisfied more strongly); left unchanged.
+- Out of scope / follow-ups (not filed per subagent rules): replace signaled placeholders when Legal/business define real data; visible production pages should not ship 'por definir' forever.
