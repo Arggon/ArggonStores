@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-80
 title: "issue #80: Storefront: evaluar drawer/paso fullscreen para checkout en mobile"
 assignee: Arggon
@@ -8,7 +8,6 @@ parent: story-imported-issues
 labels: [enhancement, blazor, ux]
 created: "2026-09-16"
 updated: "2026-09-18"
-claimed_at: "2026-09-18T03:30:58.498Z"
 issue: 80
 ---
 ### Contexto
