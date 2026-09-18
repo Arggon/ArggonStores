@@ -2,6 +2,7 @@
 @using ArggonStores.Web.Services.Abstractions
 @inject ICustomerSessionState CustomerSession
 @inject ICustomerAccountClient AccountClient
+@implements IDisposable
 
 @if (!bootstrapped)
 {
@@ -37,6 +38,11 @@ else
                     style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
                 @(isSigningIn ? "Ingresando..." : "Iniciar sesión")
             </button>
+
+            <p class="text-sm text-on-surface-variant">
+                ¿No tienes cuenta?
+                <a href="@AppRoutes.AccountRegister" class="font-semibold text-primary transition-colors duration-200 hover:text-primary-container">Regístrate</a>
+            </p>
         </div>
     </div>
 }
@@ -52,6 +58,15 @@ else
     private string password = "";
     private string? error;
 
+    protected override void OnInitialized()
+    {
+        // bug-issue-59: restoration may complete after this gate rendered the guest
+        // panel (e.g. another component started InitializeAsync first and the
+        // once-only guard returned early). Re-render on session change so the
+        // protected content appears without a manual reload.
+        CustomerSession.OnChange += OnSessionChanged;
+    }
+
     protected override async Task OnInitializedAsync()
     {
         // Bootstrap the session from the refresh cookie (task 3.4): an authenticated
@@ -60,6 +75,10 @@ else
         await CustomerSession.InitializeAsync();
         bootstrapped = true;
     }
+
+    public void Dispose() => CustomerSession.OnChange -= OnSessionChanged;
+
+    private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
 
     private async Task SignInAsync()
     {

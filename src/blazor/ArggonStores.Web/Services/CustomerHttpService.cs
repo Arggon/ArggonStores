@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -42,6 +43,25 @@ public abstract class CustomerHttpService(
     protected virtual Task<string?> ResolveCsrfTokenAsync(CancellationToken ct)
         => Task.FromResult<string?>(null);
 
+    /// <summary>
+    /// Single-flight silent refresh attempted on a 401 for an authenticated call
+    /// (mirrors the staff <c>TokenManager</c>/<c>ApiClient</c> contract from
+    /// spec-session-persistence-100, adapted to the customer cookie transport).
+    /// Returns true when a new access token is available and the original request
+    /// should be retried once. The base implementation never refreshes.
+    /// </summary>
+    protected virtual Task<bool> RefreshOnUnauthorizedAsync(CancellationToken ct)
+        => Task.FromResult(false);
+
+    /// <summary>
+    /// Invoked when a 401 could not be repaired (refresh failed, or the retried
+    /// request was 401 again). Derived sessions transition to the signed-out state;
+    /// the 401 response itself is still returned so the caller surfaces its normal
+    /// error path (customers fall back to the guest UX — no /login redirect).
+    /// </summary>
+    protected virtual Task HandleSessionExpiredAsync(CancellationToken ct)
+        => Task.CompletedTask;
+
     protected async Task<HttpResponseMessage> SendAsync(
         HttpMethod method,
         string endpoint,
@@ -50,12 +70,48 @@ public abstract class CustomerHttpService(
         string? csrfToken = null,
         string? accessToken = null)
     {
+        var token = accessToken ?? GetBearerToken();
+        var response = await SendCoreAsync(method, endpoint, content, token, csrfToken, ct);
+
+        // Silent 401 handling (mirrors spec-session-persistence-100): only intercept
+        // when a bearer token was actually held (guest 401s surface normally), and
+        // never for the session endpoints themselves — a failed refresh call or an
+        // antiforgery bootstrap must not re-enter the refresh path.
+        if (response.StatusCode == HttpStatusCode.Unauthorized
+            && !string.IsNullOrEmpty(token)
+            && !IsSessionEndpoint(endpoint))
+        {
+            if (await RefreshOnUnauthorizedAsync(ct))
+            {
+                // Retry once with the renewed token (GetBearerToken() now returns the
+                // fresh value); re-resolve the antiforgery token — the old pair may
+                // have been rotated with the session.
+                response = await SendCoreAsync(method, endpoint, content, accessToken ?? GetBearerToken(), csrfToken, ct);
+                if (response.StatusCode == HttpStatusCode.Unauthorized)
+                    await HandleSessionExpiredAsync(ct);
+            }
+            else
+            {
+                await HandleSessionExpiredAsync(ct);
+            }
+        }
+
+        return response;
+    }
+
+    private async Task<HttpResponseMessage> SendCoreAsync(
+        HttpMethod method,
+        string endpoint,
+        HttpContent? content,
+        string? token,
+        string? csrfToken,
+        CancellationToken ct)
+    {
         var request = new HttpRequestMessage(method, endpoint) { Content = content };
         // The session and antiforgery cookies are HttpOnly parent-domain cookies: without
         // Include they never reach the API from a storefront subdomain (design D3/D4).
         request.SetBrowserRequestCredentials(BrowserRequestCredentials.Include);
 
-        var token = accessToken ?? GetBearerToken();
         if (!string.IsNullOrEmpty(token))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
@@ -65,6 +121,15 @@ public abstract class CustomerHttpService(
 
         return await HttpClient.SendAsync(request, ct);
     }
+
+    /// <summary>
+    /// The refresh and antiforgery-bootstrap endpoints are excluded from 401
+    /// interception: both run inside (or immediately before) the refresh flow itself,
+    /// so a 401 there must degrade to guest instead of recursing.
+    /// </summary>
+    private static bool IsSessionEndpoint(string endpoint) =>
+        endpoint.Contains("api/account/refresh", StringComparison.Ordinal)
+        || endpoint.Contains("api/account/antiforgery", StringComparison.Ordinal);
 
     protected async Task<T?> ReadAsync<T>(HttpResponseMessage response, CancellationToken ct = default)
     {

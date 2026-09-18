@@ -101,13 +101,13 @@ public class CashShiftsPageTest : BunitContext
                 It.Is<DateTimeOffset>(dto => dto.Offset == TimeSpan.Zero && dto.Hour == 3),
                 DateTimeFormats.ListDateTime,
                 BuenosAires),
-            Times.Once);
+            Times.Exactly(2));
         _dateTimeZoneService.Verify(
             s => s.Format(
                 It.Is<DateTimeOffset>(dto => dto.Offset == TimeSpan.Zero && dto.Hour == 12),
                 DateTimeFormats.ListDateTime,
                 BuenosAires),
-            Times.Once);
+            Times.Exactly(2));
     }
 
     [Theory]

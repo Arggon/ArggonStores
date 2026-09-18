@@ -1,5 +1,7 @@
 using ArggonStores.Api.Extensions;
+using ArggonStores.Api.Filters;
 using ArggonStores.Application.Cart;
+using ArggonStores.Shared.Payment;
 using ArggonStores.Shared.Products;
 using ArggonStores.Shared.Sales;
 using ArggonStores.Shared.Store;
@@ -13,7 +15,10 @@ using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Configuration;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.OutputCaching;
 using Microsoft.AspNetCore.RateLimiting;
+
+using ArggonStores.Api.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -21,6 +26,13 @@ namespace ArggonStores.Api.Controllers;
 [Route("api/storefront")]
 public class StorefrontController : ControllerBase
 {
+    // Generic, client-safe messages for anonymous 4xx bodies (task-issue-40):
+    // the full exception detail is logged server-side and must never reach an
+    // unauthenticated caller.
+    private const string AnonymousCartError = "The cart could not be processed.";
+    private const string AnonymousOrderError = "The order could not be created. Please review your cart and try again.";
+    private const string AnonymousPaymentPreferenceError = "The payment preference could not be created. Please try again later.";
+
     private readonly IStorefrontProductService _productService;
     private readonly ICartService _cartService;
     private readonly IOrderService _orderService;
@@ -49,6 +61,10 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("products")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
+    [OutputCache(PolicyName = CachePolicies.PublicRead)]
+    [ResponseCache(CacheProfileName = CachePolicies.PublicRead)]
+    [CacheSuccessfulResponsesOnly]
     public async Task<ActionResult<PaginatedResponse<StorefrontProductDto>>> GetProducts(
         [FromQuery] string? subdomain = null,
         [FromQuery] string? search = null,
@@ -56,59 +72,53 @@ public class StorefrontController : ControllerBase
         [FromQuery] int pageSize = 24,
         [FromQuery] Guid? categoryId = null)
     {
-        if (string.IsNullOrWhiteSpace(subdomain))
+        var (storeId, _, error) = await ResolveRequiredStoreAsync(subdomain);
+        if (error is not null)
         {
-            return Ok(new PaginatedResponse<StorefrontProductDto>
-            {
-                Items = [],
-                Page = page,
-                PageSize = pageSize,
-                TotalCount = 0
-            });
+            return error;
         }
 
-        var normalizedSubdomain = subdomain.Trim().ToLower();
-        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
-
-        if (store is null || !store.IsActive)
-        {
-            return Ok(new PaginatedResponse<StorefrontProductDto>
-            {
-                Items = [],
-                Page = page,
-                PageSize = pageSize,
-                TotalCount = 0
-            });
-        }
-
-        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, store.Id, HttpContext.RequestAborted);
+        var result = await _productService.GetProductsAsync(search, page, pageSize, categoryId, storeId!.Value, HttpContext.RequestAborted);
 
         return Ok(result);
     }
 
     [HttpGet("products/{id:guid}")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<ActionResult<StorefrontProductDto>> GetProductById(Guid id, [FromQuery] string? subdomain = null)
     {
-        if (string.IsNullOrWhiteSpace(subdomain))
+        var (storeId, _, storeError) = await ResolveRequiredStoreAsync(subdomain);
+        if (storeError is not null)
         {
-            return NotFound();
+            return storeError;
         }
 
-        var normalizedSubdomain = subdomain.Trim().ToLower();
-        var store = await _storeService.GetBySubdomainAsync(normalizedSubdomain, HttpContext.RequestAborted);
-
-        if (store is null || !store.IsActive)
-        {
-            return NotFound();
-        }
-
-        var product = await _productService.GetProductByIdAsync(id, store.Id, HttpContext.RequestAborted);
+        var product = await _productService.GetProductByIdAsync(id, storeId!.Value, HttpContext.RequestAborted);
         return product is null ? NotFound() : Ok(product);
+    }
+
+    [HttpGet("categories")]
+    [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
+    [OutputCache(PolicyName = CachePolicies.PublicRead)]
+    [ResponseCache(CacheProfileName = CachePolicies.PublicRead)]
+    [CacheSuccessfulResponsesOnly]
+    public async Task<ActionResult<List<StorefrontCategoryDto>>> GetCategories([FromQuery] string subdomain)
+    {
+        var (storeId, _, error) = await ResolveRequiredStoreAsync(subdomain);
+        if (error is not null)
+        {
+            return error;
+        }
+
+        var categories = await _productService.GetCategoriesAsync(storeId!.Value, HttpContext.RequestAborted);
+        return Ok(categories);
     }
 
     [HttpGet("carts/{id:guid}")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<ActionResult<PublicCartDto>> GetCartById(Guid id, [FromQuery] string subdomain)
     {
         var (storeId, normalizedSubdomain, error) = await ResolveRequiredStoreAsync(subdomain);
@@ -139,7 +149,7 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("carts")]
     [AllowAnonymous]
-    [EnableRateLimiting("CartPolicy")]
+    [EnableRateLimiting(RateLimitPolicies.Cart)]
     public async Task<ActionResult<PublicCartDto>> UpsertCart(
             [FromBody] CreateOrUpdateCartRequest request,
             [FromQuery] string subdomain)
@@ -183,6 +193,7 @@ public class StorefrontController : ControllerBase
 
     [HttpDelete("carts/{id:guid}")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Cart)]
     public async Task<ActionResult> DeleteCart(Guid id, [FromQuery] string subdomain)
     {
         try
@@ -199,7 +210,7 @@ public class StorefrontController : ControllerBase
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error deleting cart {CartId}", id);
-            return BadRequest(ex.Message);
+            return BadRequest(AnonymousCartError);
         }
     }
 
@@ -241,6 +252,7 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("orders")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.Order)]
     public async Task<ActionResult<AnonymousOrderResponseDto>> CreateOrder([FromBody] CreateOrderRequest request, [FromQuery] string subdomain)
     {
         try
@@ -277,7 +289,7 @@ public class StorefrontController : ControllerBase
         catch (DomainValidationException ex)
         {
             _logger.LogWarning(ex, "Error creating order for subdomain {Subdomain}", subdomain);
-            return BadRequest(ex.Message);
+            return BadRequest(AnonymousOrderError);
         }
     }
 
@@ -294,6 +306,7 @@ public class StorefrontController : ControllerBase
 
     [HttpGet("orders/status")]
     [AllowAnonymous]
+    [EnableRateLimiting(RateLimitPolicies.PublicRead)]
     public async Task<ActionResult<PublicOrderDto>> GetOrderStatus()
     {
         var token = Request.Headers["X-Order-Token"].FirstOrDefault();
@@ -324,7 +337,8 @@ public class StorefrontController : ControllerBase
 
     [HttpPost("orders/{orderId:guid}/payment-preference")]
     [AllowAnonymous]
-    public async Task<ActionResult<object>> CreatePaymentPreference(Guid orderId)
+    [EnableRateLimiting(RateLimitPolicies.StorefrontPaymentPreference)]
+    public async Task<ActionResult<PaymentPreferenceResponse>> CreatePaymentPreference(Guid orderId)
     {
         var token = Request.Headers["X-Order-Token"].FirstOrDefault();
 
@@ -344,9 +358,7 @@ public class StorefrontController : ControllerBase
 
         try
         {
-            var storeDto = order.StoreId.HasValue
-                ? await _storeService.GetByIdAsync(order.StoreId.Value, HttpContext.RequestAborted)
-                : null;
+            var storeDto = await _storeService.GetByIdAsync(order.StoreId, HttpContext.RequestAborted);
 
             var storefrontBaseUrl = storeDto is not null
                 ? $"{Request.Scheme}://{Request.Host}/marketplace/stores/{storeDto.Subdomain}"
@@ -358,26 +370,24 @@ public class StorefrontController : ControllerBase
                 "Payment preference created for order {OrderId}. InitPoint returned: {HasInitPoint}, PreferenceId: {PreferenceId}",
                 orderId, !string.IsNullOrWhiteSpace(initPoint), preferenceId);
 
-            var storePublicKey = string.Empty;
-            if (order.StoreId is { } storeId)
+            var credentials = await _mercadoPagoResolver.ResolveAsync(order.StoreId, HttpContext.RequestAborted);
+            var storePublicKey = credentials?.PublicKey ?? string.Empty;
+
+            return Ok(new PaymentPreferenceResponse
             {
-                var credentials = await _mercadoPagoResolver.ResolveAsync(storeId, HttpContext.RequestAborted);
-                storePublicKey = credentials?.PublicKey ?? string.Empty;
-            }
-
-            return Ok(new { init_point = initPoint, preference_id = preferenceId, public_key = storePublicKey });
+                InitPoint = initPoint,
+                PreferenceId = preferenceId,
+                PublicKey = storePublicKey
+            });
         }
-        catch (DomainValidationException ex)
+        // Exception details stay server-side (logged); anonymous clients only ever
+        // see the generic message (task-issue-40). Gateway/infrastructure messages
+        // from InvalidOperationException can carry internal MercadoPago details.
+        catch (Exception ex) when (ex is DomainValidationException or InvalidOperationException)
         {
             _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
 
-            return BadRequest(ex.Message);
-        }
-        catch (InvalidOperationException ex)
-        {
-            _logger.LogWarning(ex, "Failed to create payment preference for order {OrderId}: {Message}", orderId, ex.Message);
-
-            return BadRequest(ex.Message);
+            return BadRequest(AnonymousPaymentPreferenceError);
         }
     }
 
@@ -422,6 +432,14 @@ public class StorefrontController : ControllerBase
         {
             _logger.LogWarning(ex, "Order {OrderId} not found when updating status", id);
             return NotFound();
+        }
+        catch (ReceiptNumberConflictException ex)
+        {
+            // Receipt numbering lost the (StoreId, ReceiptNumber) unique index
+            // for every retry attempt while converting the paid order to a
+            // sale — a retryable conflict, not a server fault.
+            _logger.LogWarning(ex, "Receipt number conflict converting order {OrderId} to sale", id);
+            return Conflict(ex.Message);
         }
         catch (InvalidStatusException ex)
         {

@@ -44,6 +44,8 @@ public record PublicStoreDto
     public double? Latitude { get; init; }
     public double? Longitude { get; init; }
     public string Subdomain { get; init; } = string.Empty;
+    public string CurrencySymbol { get; init; } = string.Empty;
+    public string CurrencyCode { get; init; } = string.Empty;
 }
 
 public record CreateStoreDto

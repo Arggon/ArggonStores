@@ -1,7 +1,10 @@
+using AngleSharp.Dom;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
+using ArggonStores.Web.Tests.Common;
 using Bunit;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Web.Tests.Pages;
 
@@ -22,6 +25,10 @@ public class InventoryPageTest : BunitContext
     public InventoryPageTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
+
+        // Inventory (task-replace-remaining-systemtimerstimer-debounces) resolves
+        // the search-debounce clock from DI; every render of the page needs it.
+        Services.AddSingleton(TimeProvider.System);
 
         _inventoryService = new Mock<IStoreInventoryClientService>();
         _productClientService = new Mock<IStoreProductClientService>();
@@ -62,21 +69,10 @@ public class InventoryPageTest : BunitContext
         Services.AddSingleton(_keyboardShortcutService.Object);
     }
 
+    // Adapter: the shared fixture covers construction; this test's locals pin
+    // CategoryId to the instance field and IsActive = true (task-issue-36).
     private ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, decimal stock = 50, string? barcode = "123456")
-    {
-        return new ProductDto
-        {
-            Id = id ?? Guid.NewGuid(),
-            Name = name,
-            Barcode = barcode ?? string.Empty,
-            UnitType = "Unit",
-            Price = price,
-            Stock = stock,
-            MinStock = 5,
-            IsActive = true,
-            CategoryId = _categoryId,
-        };
-    }
+        => CatalogTestFixtures.MakeProduct(id, name, price, stock, barcode: barcode, isActive: true, categoryId: _categoryId);
 
     private void SetupProducts(params ProductDto[] products)
     {
@@ -113,6 +109,40 @@ public class InventoryPageTest : BunitContext
                     },
                     isLoading: false, isError: false, error: null, isStale: false);
             });
+    }
+
+    // OpenSpec add-shared-pagernav-component, task 3.2: multi-page data for the
+    // PagerNav assertions. PaginatedResponse.TotalPages is computed from
+    // TotalCount / PageSize, so `totalPages * 20` products "exist" server-side
+    // while the page only receives its own slice — mirroring the storefront's
+    // SetupPagedProducts pattern (StorefrontPaginationTest) at Inventory's
+    // PageSize of 20.
+    private void SetupPagedProducts(int totalPages, params ProductDto[] items)
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(
+                new PaginatedResponse<ProductDto>
+                {
+                    Items = items.ToList().AsReadOnly(),
+                    TotalCount = totalPages * 20,
+                    PageSize = 20,
+                },
+                isLoading: false, isError: false, error: null, isStale: false));
+    }
+
+    private void SetupPagedProductsForPage(int page, int totalPages, params ProductDto[] items)
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(
+                new PaginatedResponse<ProductDto>
+                {
+                    Items = items.ToList().AsReadOnly(),
+                    TotalCount = totalPages * 20,
+                    PageSize = 20,
+                },
+                isLoading: false, isError: false, error: null, isStale: false));
     }
 
     private void NavigateTo(string uri)
@@ -515,4 +545,132 @@ public class InventoryPageTest : BunitContext
 
         Assert.Empty(cut.FindAll("tbody input[type=\"number\"]"));
     }
+
+    // ---- OpenSpec add-shared-pagernav-component, task 3.2: the inventory
+    // table footer is the shared PagerNav (data-testid="inventory-pagination"). ----
+
+    [Fact]
+    public void Pagination_Rendered_WhenMultiplePages()
+    {
+        SetupPagedProducts(totalPages: 3, MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var nav = cut.Find("nav[data-testid='inventory-pagination']");
+        Assert.Equal("paginación", nav.GetAttribute("aria-label"));
+        Assert.Contains("Mostrando página 1 de 3", nav.TextContent);
+    }
+
+    [Fact]
+    public void Pagination_Hidden_WhenSinglePage()
+    {
+        SetupPagedProducts(totalPages: 1, MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Empty(cut.FindAll("nav[data-testid='inventory-pagination']"));
+    }
+
+    [Fact]
+    public void SiguienteDisabled_OnLastPage()
+    {
+        SetupPagedProductsForPage(1, totalPages: 2, MakeProduct(name: "Manzanas"));
+        SetupPagedProductsForPage(2, totalPages: 2, MakeProduct(name: "Plátanos Página 2"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("nav[data-testid='inventory-pagination'] button:last-child").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut.Markup));
+
+        var buttons = cut.FindAll("nav[data-testid='inventory-pagination'] button").ToList();
+        Assert.False(buttons[0].IsDisabled());
+        Assert.True(buttons[^1].IsDisabled());
+    }
+
+    // Task-replace-remaining-systemtimerstimer-debounces: the search debounce is a
+    // Task.Delay through the injected TimeProvider, so a FakeTimeProvider (registered
+    // before render) makes the 500 ms quiet period fully deterministic — the same
+    // pattern as StorefrontPageTest's DebouncedSearch tests.
+    [Fact]
+    public async Task DebouncedSearch_RapidKeystrokes_FiresSingleLoadAfterQuietPeriod()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+        SetupProducts(MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Three rapid keystrokes: each must cancel the previous pending delay.
+        var search = cut.Find("input[placeholder='Buscar por nombre o código...']");
+        search.Input("m");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(100));
+        search.Input("ma");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(100));
+        search.Input("man");
+
+        // 300 ms after the last keystroke the quiet period is not yet complete:
+        // no load may have started for the final term.
+        fakeTime.Advance(TimeSpan.FromMilliseconds(300));
+        cut.Render();
+        Assert.Equal(0, CountProductCalls("man"));
+
+        // Completing the 500 ms quiet period fires exactly one load for the last
+        // term. The delay continuation is asynchronous, so instead of polling the
+        // mock on a wall clock (which lost the race under full-suite parallel load),
+        // advance the fake clock and await the component's debounce task itself
+        // (task-port-deterministic-debounce-seam-to-inventorypagetest, mirroring the
+        // StorefrontPageTest pattern): RunDebouncedSearchLoadAsync only completes
+        // after InvokeAsync(LoadProducts) has run, and LoadProducts records the
+        // fetch invocation synchronously before its first await.
+        fakeTime.Advance(TimeSpan.FromMilliseconds(300));
+        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        Assert.NotNull(debounceTask);
+        await debounceTask;
+
+        Assert.Equal(1, CountProductCalls("man"));
+    }
+
+    // Task-replace-remaining-systemtimerstimer-debounces: disposing mid-debounce
+    // cancels the pending delay (linked to disposeCts), so advancing the clock
+    // afterwards must neither fetch nor throw — the debounce task observes
+    // cancellation and exits silently.
+    [Fact]
+    public async Task DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+        SetupProducts(MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("input[placeholder='Buscar por nombre o código...']").Input("manzanas");
+        // Dispose before the quiet period completes; the pending delay must cancel.
+        // Disposed directly on the component (cut.Dispose tears down the renderer)
+        // so the page's IDisposable.Dispose is what runs here.
+        cut.Instance.Dispose();
+        fakeTime.Advance(TimeSpan.FromMilliseconds(500));
+
+        // Harden against the async-continuation race (same rationale as the rapid
+        // keystrokes test): await the debounce task to quiescence instead of a bare
+        // Task.Yield. RunDebouncedSearchLoadAsync swallows the expected
+        // OperationCanceledException, so this completes normally whether the delay
+        // was cancelled or (regression) allowed to run.
+        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        Assert.NotNull(debounceTask);
+        await debounceTask;
+
+        Assert.True(debounceTask.IsCompleted);
+        Assert.Equal(0, CountProductCalls("manzanas"));
+    }
+
+    // Number of GetProductsAsync invocations carrying an exact search term.
+    private int CountProductCalls(string searchTerm) =>
+        _productService.Invocations.Count(i =>
+            i.Method.Name == nameof(IProductService.GetProductsAsync)
+            && Equals(i.Arguments[2], searchTerm));
 }

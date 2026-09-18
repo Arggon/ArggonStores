@@ -45,8 +45,8 @@ public record CustomerOrderDto
 {
     /// <summary>Unique identifier for the order.</summary>
     public Guid Id { get; init; }
-    /// <summary>Identifier of the vendor store the order belongs to.</summary>
-    public Guid? StoreId { get; init; }
+    /// <summary>Identifier of the vendor store the order belongs to. Always present: orders are store-scoped at creation.</summary>
+    public Guid StoreId { get; init; }
     /// <summary>Display name of the vendor store.</summary>
     public string StoreName { get; init; } = string.Empty;
     /// <summary>Subdomain of the vendor store.</summary>

@@ -28,8 +28,8 @@ public class InventoryDeleteConfirmationTest : BunitContext
         var cut = Render<InventoryDeleteConfirmation>(p => p
             .Add(c => c.IsOpen, true));
 
-        Assert.Contains("Eliminar", cut.Markup);
-        Assert.Contains("Cancelar", cut.Markup);
+        cut.Find("[data-testid='inventory-delete-modal-confirm']");
+        cut.Find("[data-testid='inventory-delete-modal-cancel']");
     }
 
     [Fact]
@@ -40,7 +40,7 @@ public class InventoryDeleteConfirmationTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.OnConfirmDelete, EventCallback.Factory.Create(this, () => confirmed = true)));
 
-        cut.FindAll("button").First(b => b.TextContent.Contains("Eliminar")).Click();
+        cut.Find("[data-testid='inventory-delete-modal-confirm']").Click();
 
         Assert.True(confirmed);
     }
@@ -53,7 +53,7 @@ public class InventoryDeleteConfirmationTest : BunitContext
             .Add(c => c.IsOpen, true)
             .Add(c => c.OnClose, EventCallback.Factory.Create(this, () => closed = true)));
 
-        cut.FindAll("button").First(b => b.TextContent.Contains("Cancelar")).Click();
+        cut.Find("[data-testid='inventory-delete-modal-cancel']").Click();
 
         Assert.True(closed);
     }

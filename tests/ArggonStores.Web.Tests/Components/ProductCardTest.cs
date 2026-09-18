@@ -1,0 +1,163 @@
+using ArggonStores.Web.Components;
+
+namespace ArggonStores.Web.Tests.Components;
+
+// Migrated from the deleted zombie StorefrontCatalog tests (OpenSpec
+// fix-storefront-product-card-price-button, tasks 3.1-3.2): the card no longer touches
+// the cart — it asserts the EventCallback contract instead. Cart flows (AddItem/ClearCart,
+// including server-delete semantics) are covered by StorefrontCartStateTest and the
+// storefront page tests.
+public class ProductCardTest : BunitContext
+{
+    private StorefrontProductDto Product(string name, decimal price, string unitType, bool inStock = true) => new()
+    {
+        Id = Guid.NewGuid(),
+        Name = name,
+        Price = price,
+        TaxRate = 0.21m,
+        UnitType = unitType,
+        InStock = inStock,
+        AvailableStock = inStock ? 50 : 0,
+    };
+
+    [Fact]
+    public void RendersNamePriceAndAddButton()
+    {
+        var product = Product("Manzanas", 15.5m, "Weight");
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, _ => { }));
+
+        var card = cut.Find($"article[data-testid='storefront-product-{product.Id}']");
+        Assert.Contains("Manzanas", card.TextContent);
+        Assert.Contains("$15.50/kg", card.TextContent);
+
+        var addBtn = cut.Find($"button[data-testid='storefront-add-{product.Id}']");
+        Assert.Contains("Agregar", addBtn.TextContent);
+    }
+
+    [Fact]
+    public void PriceLabel_CompositeMoneyAndUnitFormat()
+    {
+        var weight = Product("Manzanas", 15.5m, "Weight");
+        var volume = Product("Agua", 8m, "Volume");
+        var unit = Product("Pan", 4.9m, "Unit");
+
+        var weightCard = Render<ProductCard>(p => p.Add(c => c.Product, weight).Add(c => c.OnAddToCart, _ => { }));
+        Assert.Contains("$15.50/kg", weightCard.Find($"article[data-testid='storefront-product-{weight.Id}']").TextContent);
+
+        var volumeCard = Render<ProductCard>(p => p.Add(c => c.Product, volume).Add(c => c.OnAddToCart, _ => { }));
+        Assert.Contains("$8.00/lt", volumeCard.Find($"article[data-testid='storefront-product-{volume.Id}']").TextContent);
+
+        var unitCard = Render<ProductCard>(p => p.Add(c => c.Product, unit).Add(c => c.OnAddToCart, _ => { }));
+        Assert.Contains("$4.90/und", unitCard.Find($"article[data-testid='storefront-product-{unit.Id}']").TextContent);
+    }
+
+    [Theory]
+    [InlineData("₡", "₡15.50/kg")]
+    [InlineData("S/", "S/15.50/kg")]
+    public void PriceLabel_WithConfiguredCurrencySymbol_PrefixesSymbol(string symbol, string expected)
+    {
+        var product = Product("Manzanas", 15.5m, "Weight");
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, _ => { })
+            .Add(c => c.CurrencySymbol, symbol));
+
+        Assert.Contains(expected, cut.Find($"article[data-testid='storefront-product-{product.Id}']").TextContent);
+    }
+
+    [Theory]
+    [InlineData(null, "$15.50/kg")]
+    [InlineData("", "$15.50/kg")]
+    [InlineData("   ", "$15.50/kg")]
+    public void PriceLabel_WithMissingOrBlankCurrencySymbol_FallsBackToDollar(string? symbol, string expected)
+    {
+        var product = Product("Manzanas", 15.5m, "Weight");
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, _ => { })
+            .Add(c => c.CurrencySymbol, symbol));
+
+        Assert.Contains(expected, cut.Find($"article[data-testid='storefront-product-{product.Id}']").TextContent);
+    }
+
+    [Fact]
+    public void AddButton_InvokesOnAddToCartWithProduct()
+    {
+        var product = Product("Pan", 4.9m, "Unit");
+        StorefrontProductDto? received = null;
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, p => received = p));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+
+        Assert.Same(product, received);
+    }
+
+    [Fact]
+    public void OutOfStock_ShowsAgotadoBadge_AndNoAddButton()
+    {
+        var product = Product("Manzanas", 15.5m, "Weight", inStock: false);
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, _ => { }));
+
+        var card = cut.Find($"article[data-testid='storefront-product-{product.Id}']");
+        Assert.Contains("Agotado", card.TextContent);
+        Assert.Empty(cut.FindAll($"button[data-testid='storefront-add-{product.Id}']"));
+    }
+
+    // Card navigation (task-issue-20, opción B de #297): with Href the article is
+    // wrapped in a real anchor (link semantics, middle-click free); the add button
+    // stays inside a stopPropagation wrapper so "Agregar" does not follow the link.
+    [Fact]
+    public void WithHref_WrapsCardInAnchor_PointingAtDetailRoute()
+    {
+        var product = Product("Pan", 4.9m, "Unit");
+        var href = $"/product/{product.Id}?store=mi-tienda";
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, _ => { })
+            .Add(c => c.Href, href));
+
+        var link = cut.Find($"a[href='{href}']");
+        Assert.NotNull(link.QuerySelector($"article[data-testid='storefront-product-{product.Id}']"));
+    }
+
+    [Fact]
+    public void WithoutHref_RendersBareArticle_NoAnchor()
+    {
+        var product = Product("Pan", 4.9m, "Unit");
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, _ => { }));
+
+        Assert.NotNull(cut.Find($"article[data-testid='storefront-product-{product.Id}']"));
+        Assert.Empty(cut.FindAll("a"));
+    }
+
+    [Fact]
+    public void WithHref_AddButton_StillInvokesOnAddToCart()
+    {
+        var product = Product("Pan", 4.9m, "Unit");
+        StorefrontProductDto? received = null;
+
+        var cut = Render<ProductCard>(p => p
+            .Add(c => c.Product, product)
+            .Add(c => c.OnAddToCart, p => received = p)
+            .Add(c => c.Href, $"/product/{product.Id}?store=mi-tienda"));
+
+        cut.Find($"button[data-testid='storefront-add-{product.Id}']").Click();
+
+        Assert.Same(product, received);
+    }
+}

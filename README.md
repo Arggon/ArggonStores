@@ -15,12 +15,6 @@ Grocery POS + e-commerce monorepo: .NET 10 API (Clean Architecture + Aspire), Bl
 
 > **Importante:** Docker Desktop debe estar **abierto y funcionando** antes de ejecutar cualquier comando Aspire. Si ves contenedores como `unhealthy`, probablemente Docker no está corriendo.
 
-OpenSpec
-
-```bash
-npm install -g @fission-ai/openspec@latest
-```
-
 ---
 
 [codebase-memory-mcp](https://deusdata.github.io/codebase-memory-mcp/)
@@ -53,7 +47,8 @@ Unblock-File .\install.ps1
 
 [sentrux](https://github.com/sentrux/sentrux)
 
-Architectural quality sensor for AI agents (MCP). Already wired at project level in `.opencode/opencode.json` (`sentrux --mcp`) — only the binary needs to be installed:
+Architectural quality sensor for AI agents (MCP). Wire it in your local agent
+config (MCP client settings) — only the binary needs to be installed:
 
 macOS:
 
@@ -98,20 +93,20 @@ cd C:\Users\<user>\Desktop\ArggonStores
 ### 2. Limpiar builds previos (solo primera vez o si antes usaste WSL)
 
 ```powershell
-Remove-Item -Recurse -Force src\api\AppHost\bin,src\api\AppHost\obj -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force aspire\ArggonStores.AppHost\bin,aspire\ArggonStores.AppHost\obj -ErrorAction SilentlyContinue
 Remove-Item -Recurse -Force src\blazor\ArggonStores.Web\bin,src\blazor\ArggonStores.Web\obj -ErrorAction SilentlyContinue
 ```
 
 ### 3. Restaurar paquetes NuGet
 
 ```powershell
-dotnet restore src\api\ArggonStores.sln
+dotnet restore ArggonStores.slnx
 ```
 
 ### 4. Configurar secretos
 
 ```powershell
-cd src\api\AppHost
+cd aspire\ArggonStores.AppHost
 dotnet user-secrets init
 dotnet user-secrets set "JWT_SECRET" "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired"
 
@@ -163,7 +158,7 @@ Para usar pagos con tarjeta en el POS se necesita un par de credenciales de Merc
 ### Configurar en el proyecto
 
 ```powershell
-cd src\api\AppHost
+cd aspire\ArggonStores.AppHost
 dotnet user-secrets set "MERCADOPAGO_ACCESS_TOKEN" "TEST-2955591400089282-042114-..."
 dotnet user-secrets set "MERCADOPAGO_PUBLIC_KEY" "TEST-60667c8c-059f-4df4-bb5e-..."
 cd ..\..\..
@@ -202,23 +197,69 @@ En el campo **"Nombre del titular"** de la tarjeta, ingresar el código según e
 
 ---
 
+## Rate limiting y proxies de confianza (producción)
+
+La API aplica rate limiting por IP de cliente en los endpoints de storefront y login
+(sección `RateLimiting` de `appsettings.json`). La IP del cliente se resuelve con
+**Forwarded Headers Middleware** (`X-Forwarded-For` / `X-Forwarded-Proto`): los
+headers solo se honran si la conexión llega directamente de un proxy de confianza;
+de lo contrario se ignoran y se usa la IP de conexión directa. Esto impide que un
+cliente evite el límite enviando un `X-Forwarded-For` falso.
+
+### Requisito de producción: `ForwardedHeaders:KnownProxies`
+
+Si la API se despliega detrás de un reverse proxy o ingress (nginx, Azure Container
+Apps, Azure Front Door, ...), **es obligatorio** registrar la IP del proxy en
+`ForwardedHeaders:KnownProxies` (IPs individuales o CIDR) o
+`ForwardedHeaders:KnownNetworks` (solo CIDR). Sin esta configuración los headers
+reenviados se ignoran y **todos los clientes comparten una única partición de rate
+limiting** (la IP del proxy), bloqueando tráfico legítimo. La API registra un
+warning en el log al iniciar cuando no hay proxies de confianza configurados fuera
+de Development.
+
+```json
+"ForwardedHeaders": {
+  "ForwardLimit": 1,
+  "KnownProxies": ["10.0.0.5", "10.0.0.0/8"],
+  "KnownNetworks": ["172.16.0.0/12"]
+}
+```
+
+- `ForwardLimit`: cantidad de saltos de proxy de confianza (1 en el caso típico de
+  un único ingress; alinéalo con cuántos proxies agregan `X-Forwarded-For`).
+- `KnownProxies` acepta IPs y CIDR; `KnownNetworks` solo CIDR.
+
+En desarrollo (`aspire start`) no hace falta configurar nada: `appsettings.Development.json`
+registra loopback (`127.0.0.1`, `::1`) como proxy de confianza, así que el `X-Forwarded-For`
+del proxy de Aspire se honra. Ten en cuenta que los limiters son **in-memory por instancia**:
+si escalaras a N réplicas, el límite efectivo por cliente sería N× el configurado (mitígalo
+en el edge, p. ej. proxy/CDN, o con un limiter distribuido).
+
+---
+
 ## Estructura del proyecto
 
 ```
-src/
-├── api/                        # .NET 10 solution (Clean Architecture)
-│   ├── AppHost/                # Aspire orchestrator
-│   ├── ArggonStores.Api/       # Controllers, middleware, Program.cs
-│   ├── ArggonStores.Application/  # Use cases, DTOs, servicios
-│   ├── ArggonStores.Domain/    # Entities, enums, configuration POCOs
-│   ├── ArggonStores.Infrastructure/ # DbContext, migrations, repositorios
-│   └── ArggonStores.Tests/     # Tests unitarios (xUnit)
-└── blazor/
-    └── ArggonStores.Web/       # Blazor WASM (POS + e-commerce)
-        ├── Components/         # Componentes reutilizables
-        ├── Pages/              # Páginas (Checkout, Storefront, etc.)
-        ├── Services/           # ApiClient, servicios del frontend
-        └── wwwroot/            # Static assets, JS, CSS
+ArggonStores-am/
+├── ArggonStores.slnx           # Fuente de verdad: lo que compila y se testea
+├── aspire/                     # AppHost (orquestador Aspire) + ServiceDefaults
+├── src/
+│   ├── api/                    # .NET 10 — Clean Architecture
+│   │   ├── ArggonStores.Api/            # Controllers, middleware, Program.cs
+│   │   ├── ArggonStores.Application/    # Use cases, servicios
+│   │   ├── ArggonStores.Domain/         # Entities, enums
+│   │   └── ArggonStores.Infrastructure/ # DbContext, migrations, repositorios
+│   ├── blazor/
+│   │   └── ArggonStores.Web/   # Blazor WASM (POS + e-commerce)
+│   │       ├── Components/     # Componentes reutilizables
+│   │       ├── Pages/          # Páginas (Checkout, Storefront, etc.)
+│   │       ├── Services/       # ApiClient, servicios del frontend
+│   │       └── wwwroot/        # Static assets, JS, CSS
+│   └── shared/
+│       └── ArggonStores.Shared/  # DTOs canónicos compartidos API ↔ Blazor
+├── tests/                      # Api.Tests (xUnit + Testcontainers), Web.Tests (bUnit)
+├── docs/                       # specs (docs/specs/), estándares, deploy, runbooks
+└── tasks/                      # tracking de trabajo (arggon)
 ```
 
 ---
@@ -228,8 +269,8 @@ src/
 ```powershell
 # Levantar proyecto completo
 aspire start
-# Ejecutar tests
-dotnet test src\api
+# Ejecutar tests (desde la raíz; la suite de integración usa Testcontainers → Docker abierto)
+dotnet test
 
 # Agregar migration de EF Core (ejecutar desde src\api\ArggonStores.Infrastructure)
 dotnet ef migrations add NombreMigration
@@ -237,11 +278,11 @@ dotnet ef migrations add NombreMigration
 # Reconstruir Tailwind CSS (desde src\blazor\ArggonStores.Web)
 npm run build:css
 
-# Ver secretos configurados (desde src\api\AppHost)
+# Ver secretos configurados (desde aspire\ArggonStores.AppHost; secrets id: aspire-arggonstores)
 dotnet user-secrets list
 
 # Limpiar completamente y rebuildear
-Remove-Item -Recurse -Force src\api\AppHost\bin,src\api\AppHost\obj -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force aspire\ArggonStores.AppHost\bin,aspire\ArggonStores.AppHost\obj -ErrorAction SilentlyContinue
 ```
 
 ---
@@ -260,12 +301,18 @@ Si querés ejecutar desde WSL (no recomendado para este proyecto):
 
 # Workflow
 
-1. explore with `openspec-explore`
-2. create a new change proposal based on exploration with `openspec-new-change`
-3. create proposal artifacts.
-4. complete all tasks acording to `openspec-apply-change`
-5. verify that implemented code satisfy change proposal artifacts with `openspec-verify-change`
-6. sync deltas with main specs with `openspec-sync-specs`
-7. archive change with `openspec-archive-change`
-8. create atomics commits following conventional commits
-9. create a PR.
+El trabajo se gestiona **en el repo** con [ArggonManager](https://github.com/Arggon/ArggonManager):
+los work items viven en `tasks/` y GitHub es solo para PRs.
+
+1. elegí trabajo con `arggon next --json` (o `arggon list --status todo --json`)
+2. reclamalo: `arggon update <id> --status in_progress --assignee <tu-usuario>` y `arggon branch <id>`
+3. los issues de GitHub están importados en el tracker (`task-issue-<N>` / `bug-issue-<N>`);
+   marcar un item importado como `done` cierra su issue automáticamente
+4. specs del producto: `docs/specs/` (lenguaje de comportamiento, Given/When/Then, en inglés);
+   una nueva capacidad empieza con `arggon spec new <slug>`
+5. commits atómicos siguiendo conventional commits, y un PR por work item (hacia `dev`)
+6. `arggon validate` en verde antes de cada commit
+
+Guías: [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`docs/tracking.md`](docs/tracking.md) ·
+[`docs/engineering.md`](docs/engineering.md) · [`docs/convention.md`](docs/convention.md) ·
+[`ARCHITECTURE.md`](ARCHITECTURE.md)

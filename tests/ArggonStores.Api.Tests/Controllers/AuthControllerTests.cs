@@ -307,6 +307,20 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
+
+    // task-issue-9: refresh/logout share the LoginPolicy partition, so the
+    // counting tests below use a dedicated client IP to stay isolated from
+    // the other tests in this class.
+    private async Task<HttpResponseMessage> PostAsLoginPolicyTestAsync<T>(string url, T payload, string clientIp)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(payload)
+        };
+        request.Headers.Add("X-Forwarded-For", clientIp);
+        return await _client.SendAsync(request);
+    }
+
     [Fact]
     public async Task Login_RateLimit_Returns429()
     {
@@ -318,11 +332,11 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
         int attempts = permitLimit + 2;
         for (int i = 0; i < attempts; i++)
         {
-            var response = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+            var response = await PostAsLoginPolicyTestAsync("/api/auth/login", new LoginRequest
             {
                 Username = "nonexistent",
                 Password = "wrong"
-            });
+            }, "203.0.113.101");
 
             if (i < permitLimit)
                 Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
@@ -334,20 +348,30 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
     [Fact]
     public async Task Login_RateLimit_NotAppliedToOtherEndpoints()
     {
+        // task-issue-9: /api/auth/refresh and /api/auth/logout now share the
+        // LoginPolicy per-IP budget (same partition as /api/auth/login), so
+        // after exhausting it the requests are limited too.
         using var scope = _factory.Services.CreateScope();
         var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         var permitLimit = config.GetValue<int>("RateLimiting:Login:PermitLimit");
 
         for (int i = 0; i < permitLimit + 5; i++)
         {
-            var response = await _client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest
+            var response = await PostAsLoginPolicyTestAsync("/api/auth/refresh", new RefreshRequest
             {
                 RefreshToken = ""
-            });
-            // Should NOT be rate limited (LoginPolicy only applies to /login)
-            Assert.NotEqual(HttpStatusCode.TooManyRequests, response.StatusCode);
-            // Should be 400 (BadRequest) because refresh token is empty
-            Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            }, "203.0.113.102");
+
+            if (i < permitLimit)
+            {
+                // 400 (BadRequest) because the refresh token is empty
+                Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+            }
+            else
+            {
+                Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
+                Assert.True(response.Headers.Contains("Retry-After"));
+            }
         }
     }
 
@@ -389,11 +413,11 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
 
         for (int i = 0; i < 5; i++)
         {
-            var response = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+            var response = await PostAsLoginPolicyTestAsync("/api/auth/login", new LoginRequest
             {
                 Username = username,
                 Password = password
-            });
+            }, "203.0.113.103");
 
             if (i < 3)
                 Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -411,11 +435,11 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
 
         for (int i = 0; i < permitLimit + 1; i++)
         {
-            var response = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+            var response = await PostAsLoginPolicyTestAsync("/api/auth/login", new LoginRequest
             {
                 Username = "nonexistent",
                 Password = "wrong"
-            });
+            }, "203.0.113.104");
 
             if (i < permitLimit)
                 continue;
@@ -469,28 +493,43 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
 
         for (int i = 0; i < 3; i++)
         {
-            var response = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
             {
-                Username = "reset_window_user",
-                Password = "TestPass123!"
-            });
+                Content = JsonContent.Create(new LoginRequest
+                {
+                    Username = "reset_window_user",
+                    Password = "TestPass123!"
+                })
+            };
+            request.Headers.Add("X-Forwarded-For", "203.0.113.105");
+            var response = await client.SendAsync(request);
             Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         }
 
-        var limitedResponse = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+        using var limitedRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
         {
-            Username = "reset_window_user",
-            Password = "TestPass123!"
-        });
+            Content = JsonContent.Create(new LoginRequest
+            {
+                Username = "reset_window_user",
+                Password = "TestPass123!"
+            })
+        };
+        limitedRequest.Headers.Add("X-Forwarded-For", "203.0.113.105");
+        var limitedResponse = await client.SendAsync(limitedRequest);
         Assert.Equal(HttpStatusCode.TooManyRequests, limitedResponse.StatusCode);
 
         await Task.Delay(TimeSpan.FromSeconds(11));
 
-        var afterReset = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+        using var afterResetRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
         {
-            Username = "reset_window_user",
-            Password = "TestPass123!"
-        });
+            Content = JsonContent.Create(new LoginRequest
+            {
+                Username = "reset_window_user",
+                Password = "TestPass123!"
+            })
+        };
+        afterResetRequest.Headers.Add("X-Forwarded-For", "203.0.113.105");
+        var afterReset = await client.SendAsync(afterResetRequest);
         Assert.Equal(HttpStatusCode.OK, afterReset.StatusCode);
     }
 }

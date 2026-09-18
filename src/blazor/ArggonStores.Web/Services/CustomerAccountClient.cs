@@ -25,6 +25,17 @@ public class CustomerAccountClient(
     protected override Task<string?> ResolveCsrfTokenAsync(CancellationToken ct)
         => customerSession.GetAntiforgeryTokenAsync(ct);
 
+    // Silent 401 handling (spec-session-persistence-100 contract, customer variant):
+    // a mid-session expiry repairs itself through the session's single-flight refresh.
+    protected override Task<bool> RefreshOnUnauthorizedAsync(CancellationToken ct)
+        => customerSession.TrySilentRefreshAsync(ct);
+
+    protected override Task HandleSessionExpiredAsync(CancellationToken ct)
+    {
+        customerSession.SignOut();
+        return Task.CompletedTask;
+    }
+
     public Task<CustomerDto> UpdateProfileAsync(CustomerProfileUpdateRequest request, CancellationToken ct = default)
         => SendAndReadOkAsync<CustomerDto>(HttpMethod.Put, "api/account/profile", JsonContent.Create(request, options: JsonOptions), "No se pudo actualizar el perfil.", ct);
 
@@ -37,6 +48,11 @@ public class CustomerAccountClient(
 
     public Task<CustomerAuthResponse> LoginAsync(CustomerLoginRequest request, CancellationToken ct = default)
         => SendAndReadOkAsync<CustomerAuthResponse>(HttpMethod.Post, "api/account/login", JsonContent.Create(request, options: JsonOptions), "Email o contraseña incorrectos.", ct);
+
+    // Register surfaces typed validation errors (duplicate email, weak password), so the
+    // server's own message is preferred over the generic fallback.
+    public Task<CustomerAuthResponse> RegisterAsync(CustomerRegisterRequest request, CancellationToken ct = default)
+        => SendAndReadOkAsync<CustomerAuthResponse>(HttpMethod.Post, "api/account/register", JsonContent.Create(request, options: JsonOptions), "No se pudo crear la cuenta.", ct);
 
     public Task<PaginatedResponse<CustomerOrderDto>> GetOrdersAsync(int page, int pageSize = 10, CancellationToken ct = default)
         => SendAndReadOkAsync<PaginatedResponse<CustomerOrderDto>>(HttpMethod.Get, $"api/account/orders?page={page}&pageSize={pageSize}", content: null, "No se pudo cargar el historial de pedidos.", ct);

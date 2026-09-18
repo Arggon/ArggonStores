@@ -1,5 +1,6 @@
 using ArggonStores.Web.Components.Inventory;
 using Microsoft.Extensions.DependencyInjection;
+using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Components;
 
@@ -20,19 +21,10 @@ public class InventoryPriceModalTest : BunitContext
         Services.AddSingleton(_authState.Object);
     }
 
+    // Legacy local pinned name/barcode/stock defaults — the named args keep the
+    // built ProductDto byte-identical (task-issue-36).
     private static ProductDto MakeProduct(decimal price = 15.50m)
-    {
-        return new ProductDto
-        {
-            Id = Guid.NewGuid(),
-            Name = "Naranjas",
-            Barcode = "789012",
-            UnitType = "Unit",
-            Price = price,
-            Stock = 20m,
-            MinStock = 5,
-        };
-    }
+        => CatalogTestFixtures.MakeProduct(name: "Naranjas", price: price, barcode: "789012", stock: 20m);
 
     [Fact]
     public void Renders_WhenIsOpen_WithProductName()
@@ -43,6 +35,17 @@ public class InventoryPriceModalTest : BunitContext
             .Add(c => c.Product, product));
 
         Assert.Contains("Editar Precio: Naranjas", cut.Markup);
+    }
+
+    [Fact]
+    public void Input_DoesNotRenderLiteralOnfocusAttribute()
+    {
+        var product = MakeProduct();
+        var cut = Render<InventoryPriceModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, product));
+
+        Assert.DoesNotContain("onfocus=", cut.Markup);
     }
 
     [Fact]

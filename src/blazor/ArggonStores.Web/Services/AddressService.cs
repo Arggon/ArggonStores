@@ -25,6 +25,17 @@ public class AddressService(
     protected override Task<string?> ResolveCsrfTokenAsync(CancellationToken ct)
         => customerSession.GetAntiforgeryTokenAsync(ct);
 
+    // Silent 401 handling (spec-session-persistence-100 contract, customer variant):
+    // a mid-session expiry repairs itself through the session's single-flight refresh.
+    protected override Task<bool> RefreshOnUnauthorizedAsync(CancellationToken ct)
+        => customerSession.TrySilentRefreshAsync(ct);
+
+    protected override Task HandleSessionExpiredAsync(CancellationToken ct)
+    {
+        customerSession.SignOut();
+        return Task.CompletedTask;
+    }
+
     public async Task<IReadOnlyList<CustomerAddressDto>> GetAddressesAsync(CancellationToken ct = default)
     {
         var response = await SendAsync(HttpMethod.Get, "api/account/addresses", content: null, ct);

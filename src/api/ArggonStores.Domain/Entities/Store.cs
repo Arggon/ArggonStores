@@ -82,7 +82,8 @@ public class Store
         string? logoUrl,
         double? latitude,
         double? longitude,
-        string? subdomain)
+        string? subdomain,
+        string? footerMessage = null)
     {
         if (!string.IsNullOrWhiteSpace(name))
         {
@@ -127,6 +128,16 @@ public class Store
         if (!string.IsNullOrWhiteSpace(subdomain))
         {
             Subdomain = subdomain;
+        }
+
+        if (footerMessage is not null)
+        {
+            if (footerMessage.Length > 500)
+            {
+                throw new DomainValidationException("Store footer message must be at most 500 characters long.");
+            }
+
+            FooterMessage = footerMessage;
         }
 
         UpdatedAt = DateTime.UtcNow;

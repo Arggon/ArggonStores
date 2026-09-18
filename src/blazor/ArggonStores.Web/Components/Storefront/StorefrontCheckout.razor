@@ -1,0 +1,101 @@
+@* Storefront checkout form (OpenSpec refactor-storefront-checkout-extraction,
+   tasks 2.1/2.2): order-local form state, inline validation, focus handling, and
+   order + payment-preference creation live here. Child → parent communication is
+   EventCallback only (design D1): OnCancel returns to the cart summary, and
+   OnOrderCreated hands the created order (plus its payment preference result) to
+   the page, which owns the confirmation / payment-return state. No CascadingValue. *@
+<div data-testid="checkout-form" class="flex flex-col gap-3 scroll-mt-24">
+    @if (!string.IsNullOrEmpty(errorMessage))
+    {
+        <p class="mb-1 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@errorMessage</p>
+    }
+
+    <h3 class="text-base font-bold font-headline text-on-surface">Datos del pedido</h3>
+
+    <label class="flex flex-col gap-1">
+        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Nombre</span>
+        <input @ref="customerNameInput" data-testid="checkout-customer-name" type="text" value="@model.CustomerName"
+               @oninput="e => model.CustomerName = e.Value?.ToString() ?? string.Empty"
+               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary" />
+    </label>
+    <label class="flex flex-col gap-1">
+        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Email</span>
+        <input data-testid="checkout-customer-email" type="email" value="@model.CustomerEmail"
+               @oninput="e => model.CustomerEmail = e.Value?.ToString() ?? string.Empty"
+               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary" />
+    </label>
+    <label class="flex flex-col gap-1">
+        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Teléfono</span>
+        <input data-testid="checkout-customer-phone" type="tel" value="@model.CustomerPhone"
+               @oninput="e => model.CustomerPhone = e.Value?.ToString()"
+               class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary" />
+    </label>
+
+    @if (IsAuthenticated)
+    {
+        <AddressSelector CurrentAddress="@BuildCurrentAddressRequest()" OnAddressSelected="HandleAddressSelected" />
+    }
+
+    <div class="flex flex-col gap-1">
+        <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Entrega</span>
+        <select data-testid="checkout-fulfillment" value="@model.FulfillmentMethod" @onchange="HandleFulfillmentChange"
+                class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary">
+            <option value="Delivery">Delivery</option>
+            <option value="Pickup">Retiro en tienda</option>
+        </select>
+    </div>
+
+    @if (model.FulfillmentMethod == "Delivery")
+    {
+        <fieldset class="m-0 flex flex-col gap-3 border-0 p-0">
+            <legend class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Dirección de envío</legend>
+            <label class="flex flex-col gap-1">
+                <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Dirección</span>
+                <input data-testid="checkout-shipping-line1" type="text" value="@model.ShippingAddressLine1"
+                       @oninput="e => model.ShippingAddressLine1 = e.Value?.ToString()"
+                       class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary" />
+            </label>
+            <label class="flex flex-col gap-1">
+                <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Dirección línea 2</span>
+                <input data-testid="checkout-shipping-line2" type="text" value="@model.ShippingAddressLine2"
+                       @oninput="e => model.ShippingAddressLine2 = e.Value?.ToString()"
+                       placeholder="Departamento, piso (opcional)"
+                       class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+            </label>
+            <div class="grid grid-cols-2 gap-2">
+                <label class="flex flex-col gap-1">
+                    <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Ciudad</span>
+                    <input data-testid="checkout-shipping-city" type="text" value="@model.City"
+                           @oninput="e => model.City = e.Value?.ToString()"
+                           placeholder="Ciudad"
+                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                </label>
+                <label class="flex flex-col gap-1">
+                    <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Provincia</span>
+                    <input data-testid="checkout-shipping-state" type="text" value="@model.StateOrProvince"
+                           @oninput="e => model.StateOrProvince = e.Value?.ToString()"
+                           placeholder="Provincia"
+                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                </label>
+                <label class="col-span-2 flex flex-col gap-1">
+                    <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Código postal</span>
+                    <input data-testid="checkout-shipping-postal" type="text" value="@model.PostalCode"
+                           @oninput="e => model.PostalCode = e.Value?.ToString()"
+                           placeholder="Código postal"
+                           class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface placeholder-on-surface-variant outline-none transition-colors duration-200 focus:border-primary" />
+                </label>
+            </div>
+        </fieldset>
+    }
+
+    <button type="button" data-testid="checkout-confirm" @onclick="SubmitOrder" disabled="@(CartState.Items.Count == 0)"
+            class="mt-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-gradient-to-br from-primary to-primary-container px-4 py-3 text-base font-semibold text-on-primary transition-all duration-300 hover:-translate-y-0.5 hover:shadow-glow disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0"
+            style="transition-timing-function: cubic-bezier(0.34, 1.56, 0.64, 1)">
+        Confirmar Pedido
+        <span class="material-symbols-outlined">check_circle</span>
+    </button>
+    <button type="button" @onclick="HandleCancel"
+            class="rounded-2xl border border-outline-variant px-4 py-2 text-sm font-medium text-on-surface-variant transition-colors duration-200 hover:bg-surface-container-low">
+        Cancelar
+    </button>
+</div>

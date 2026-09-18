@@ -28,11 +28,11 @@ public class StoreCrudService : IStoreCrudService
         RetryCount = 2,
     };
 
-    public Task<QueryResult<List<StoreDto>>> GetStoresAsync(CancellationToken ct = default)
+    public Task<QueryResult<List<StoreSummaryDto>>> GetStoresAsync(CancellationToken ct = default)
     {
         var key = QueryKeys.Stores();
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.GetAsync<List<StoreDto>>("/api/stores", ct),
+            () => _apiClient.GetAsync<List<StoreSummaryDto>>("/api/stores", ct),
             StoreListOptions,
             ct);
     }

@@ -18,13 +18,21 @@ public class StoreSettingsService : IStoreSettingsService
 
     private Guid? CurrentStoreId => Guid.TryParse(_authState.StoreId, out var storeId) ? storeId : null;
 
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions SettingsOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(5),
+        RetryCount = 2,
+    };
+
     public Task<QueryResult<StoreSettingsDto>> GetSettingsAsync(CancellationToken ct = default)
     {
         var storeId = CurrentStoreId ?? throw new InvalidOperationException("Store not found");
         var key = QueryKeys.StoreSettings(storeId);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<StoreSettingsDto>($"/api/stores/{storeId}/settings", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 },
+            SettingsOptions,
             ct);
     }
 

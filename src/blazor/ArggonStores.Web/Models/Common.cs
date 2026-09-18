@@ -1,4 +1,6 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using ArggonStores.Web.Serialization;
 
 namespace ArggonStores.Web.Models;
 
@@ -7,12 +9,6 @@ public class ApiException : Exception
     public int StatusCode { get; }
     public string? ResponseBody { get; }
     public string? RetryAfter { get; init; }
-
-    private static readonly JsonSerializerOptions _jsonOptions = new()
-    {
-        PropertyNameCaseInsensitive = true,
-        PropertyNamingPolicy = JsonNamingPolicy.CamelCase
-    };
 
     public ApiException(int statusCode, string? responseBody, string? message) : base(GetMessage(responseBody, message))
     {
@@ -32,9 +28,13 @@ public class ApiException : Exception
         {
             using var doc = JsonDocument.Parse(ResponseBody);
             var root = doc.RootElement;
+            // The gate below only accepts lowercase "type"/"title"/"detail" keys, so any
+            // body that reaches Deserialize is camelCase — exactly what the shared client
+            // options (camelCase naming policy) bind. The former ad-hoc options' extra
+            // PropertyNameCaseInsensitive was unreachable tolerance.
             if (root.TryGetProperty("type", out _) || root.TryGetProperty("title", out _) || root.TryGetProperty("detail", out _))
             {
-                problemDetails = JsonSerializer.Deserialize<ProblemDetails>(ResponseBody, _jsonOptions);
+                problemDetails = JsonSerializer.Deserialize<ProblemDetails>(ResponseBody, ClientJsonSerializerOptions.Default);
                 return problemDetails != null;
             }
         }
@@ -99,6 +99,12 @@ public record ProblemDetails
     public int? Status { get; init; }
     public string? Detail { get; init; }
     public Dictionary<string, JsonElement>? Errors { get; init; }
+
+    // ASP.NET Core serializes ProblemDetails extension entries at the root of the
+    // JSON body, so non-standard members (e.g. code, productId, availableQuantity)
+    // land here via [JsonExtensionData].
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? Extensions { get; init; }
 }
 
 public class StockVersionResponse

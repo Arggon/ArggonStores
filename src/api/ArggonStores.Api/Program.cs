@@ -1,4 +1,5 @@
 using System.Net;
+using System.Collections.Concurrent;
 using ArggonStores.Application.Auth;
 using ArggonStores.Application.Cart;
 using ArggonStores.Application.Categories;
@@ -13,14 +14,16 @@ using ArggonStores.Application.Stores;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using System.Threading.RateLimiting;
-using Microsoft.AspNetCore.RateLimiting;
+using Microsoft.AspNetCore.Mvc;
 using ArggonStores.Api.HealthChecks;
 using ArggonStores.Api.Auth;
 using ArggonStores.Api.Controllers;
+using ArggonStores.Api.ForwardedHeaders;
 using ArggonStores.Api.Hubs;
 using ArggonStores.Api.Middleware;
 using ArggonStores.Api.Observability;
+using ArggonStores.Api.Options;
+using ArggonStores.Api.RateLimiting;
 using Microsoft.AspNetCore.Diagnostics;
 using ArggonStores.Api.Services;
 using QuestPDF.Infrastructure;
@@ -58,6 +61,11 @@ builder.WebHost.ConfigureKestrel(options =>
     }
 });
 
+// Shared source of truth for the public-read cache duration: the ResponseCache
+// profile (Cache-Control headers) and the OutputCache policy (server-side TTL)
+// must never diverge, or shared caches would expire at a different pace than
+// the origin caches. Both read the value lazily (DI-resolved configuration /
+// first-request policy build) so configuration overrides apply.
 builder.Services.AddControllers()
     .AddJsonOptions(options =>
     {
@@ -66,6 +74,18 @@ builder.Services.AddControllers()
         options.JsonSerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip;
         options.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
+
+builder.Services.AddOptions<MvcOptions>().Configure<IConfiguration>((options, config) =>
+{
+    options.CacheProfiles[CachePolicies.PublicRead] = new CacheProfile
+    {
+        Duration = config.GetValue("Caching:PublicReadSeconds", 60),
+        // Emit Vary: Origin so downstream shared caches (future CDN) keep the
+        // CORS echo (computed per request origin) from being replayed across
+        // origins; the server-side OutputCache already varies by Origin.
+        VaryByHeader = "Origin"
+    };
+});
 
 builder.Services.AddSignalR();
 
@@ -130,56 +150,30 @@ builder.Services.AddCors(options =>
 });
 
 // ── Rate Limiting ──
+// Policy definitions, partition keying and the chained storefront
+// payment-preference limiter live in RateLimiting/ (task-issue-38).
+builder.Services.AddAppRateLimiting();
 
-builder.Services.AddRateLimiter(options =>
+// ── Output Caching ──
+
+// Server-side cache for the anonymous public reads tagged with
+// [OutputCache(PolicyName = CachePolicies.PublicRead)]. Default output-cache rules pair
+// cleanly with the 404/400 contract: only 200 GET/HEAD responses without
+// cookies or an Authorization header are stored, and the cache key is the
+// scheme + host + port + path + full query string, so per-subdomain entries
+// never cross. The TTL must stay below the Blazor client's own freshness
+// windows (2–5 min) so the caches compose instead of compounding staleness.
+builder.Services.AddOutputCache(options =>
 {
-    options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-
-    options.AddPolicy("LoginPolicy", context =>
-        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Login", 5, 15));
-
-    options.AddPolicy("RegisterPolicy", context =>
-        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Register", 10, 15));
-
-    options.AddPolicy("PaymentPreferencePolicy", context =>
-        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "PaymentPreference", 30, 15));
-
-    options.AddPolicy("CartPolicy", context =>
-        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "Cart", 60, 15));
-
-    // Generous budget for authenticated customer API usage (address book, orders):
-    // protects the endpoints from runaway clients without disturbing normal shoppers.
-    options.AddPolicy("AuthenticatedApiPolicy", context =>
-        CreateFixedWindowPartition(context, context.RequestServices.GetRequiredService<IConfiguration>(), "AuthenticatedApi", 100, 15));
-
-    options.OnRejected = async (context, cancellationToken) =>
-    {
-        var policyName = context.HttpContext.GetEndpoint()?.Metadata
-            .GetMetadata<EnableRateLimitingAttribute>()?.PolicyName ?? "LoginPolicy";
-
-        var sectionName = policyName.EndsWith("Policy", StringComparison.Ordinal)
-            ? policyName[..^"Policy".Length]
-            : policyName;
-
-        var section = context.HttpContext.RequestServices.GetRequiredService<IConfiguration>().GetSection($"RateLimiting:{sectionName}");
-        var ws = section.GetValue<int>("WindowSeconds");
-        var wm = section.GetValue<int>("WindowMinutes", 15);
-
-        var retryAfterSeconds = ws > 0 ? ws : wm * 60;
-        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-        {
-            retryAfterSeconds = (int)retryAfter.TotalSeconds;
-        }
-
-        context.HttpContext.Response.StatusCode = StatusCodes.Status429TooManyRequests;
-        context.HttpContext.Response.Headers.RetryAfter = retryAfterSeconds.ToString();
-
-        var waitText = retryAfterSeconds < 60
-            ? $"{retryAfterSeconds} segundos"
-            : $"{retryAfterSeconds / 60} {(retryAfterSeconds / 60 == 1 ? "minuto" : "minutos")}";
-        var response = new { error = $"Demasiados intentos. Intente nuevamente en {waitText}", retryAfter = retryAfterSeconds };
-        await context.HttpContext.Response.WriteAsJsonAsync(response, cancellationToken);
-    };
+    // Built at registration from startup configuration — appsettings, environment
+    // and test overrides are already applied by this point (there is no
+    // "compiled on first use" late binding here).
+    options.AddPolicy(CachePolicies.PublicRead, cachePolicy => cachePolicy
+        .Expire(TimeSpan.FromSeconds(builder.Configuration.GetValue("Caching:PublicReadSeconds", 60)))
+        // The CORS policy echoes the request Origin with credentials; varying
+        // by Origin keeps a cached response from being replayed to another
+        // origin with the wrong Access-Control-Allow-Origin.
+        .SetVaryByHeader("Origin"));
 });
 
 // ── Health Checks ──
@@ -227,6 +221,11 @@ builder.Services.AddSwaggerGen(options =>
 });
 
 builder.Services.Configure<PosSettings>(builder.Configuration.GetSection("PosSettings"));
+// Fail-fast validation of the currency values that reach the public storefront
+// payload (task-issue-75): empty/oversized/control-character values abort startup
+// instead of propagating silently. Defaults ("$" / "USD") pass, so environments
+// that do not configure PosSettings (Testing) are unaffected.
+builder.Services.AddPosSettingsValidation();
 builder.Services.Configure<ArggonStores.Domain.Configuration.MercadoPagoApplicationSettings>(
     builder.Configuration.GetSection("MercadoPagoApplication"));
 var mercadopagoFallbackEnabled = builder.Configuration.GetValue<bool>("PosSettings:MercadoPago:FallbackEnabled", false);
@@ -513,6 +512,8 @@ if (isMercadoPagoEnabled)
 
 var app = builder.Build();
 
+app.UseAppForwardedHeaders();
+
 app.UseExceptionHandler(appBuilder =>
 {
     appBuilder.Run(async context =>
@@ -543,6 +544,7 @@ app.UseHttpLogging();
 app.UseRouting();
 app.UseCors("ApiCors");
 app.UseRateLimiter();
+app.UseOutputCache();
 app.UseMiddleware<SubdomainMiddleware>();
 
 app.UseAuthentication();
@@ -603,49 +605,6 @@ app.Run();
 
 public partial class Program
 {
-    private static RateLimitPartition<string> CreateFixedWindowPartition(
-        HttpContext context,
-        IConfiguration config,
-        string sectionName,
-        int defaultPermits,
-        int defaultWindowMinutes)
-    {
-        var section = config.GetSection($"RateLimiting:{sectionName}");
-        var ws = section.GetValue<int>("WindowSeconds");
-        var wm = section.GetValue<int>("WindowMinutes", defaultWindowMinutes);
-        var pl = section.GetValue<int>("PermitLimit", defaultPermits);
-        var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
-
-        return RateLimitPartition.GetFixedWindowLimiter(
-            ResolveClientIp(context),
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = pl,
-                Window = window,
-                QueueLimit = 0
-            });
-    }
-
-    private static string ResolveClientIp(HttpContext context)
-    {
-        var forwardedFor = context.Request.Headers["X-Forwarded-For"].ToString();
-        if (!string.IsNullOrWhiteSpace(forwardedFor))
-        {
-            // The trusted ingress (Aspire dev proxy, ACA ingress) appends the client
-            // IP as the LAST value; earlier values are client-controlled and must
-            // not be trusted for partitioning. ToString() joins multi-line header
-            // entries (e.g. two separate header lines) into one comma-separated
-            // value so the last element is the one appended by the ingress.
-            var last = forwardedFor.Split(',').Select(p => p.Trim()).LastOrDefault();
-            if (!string.IsNullOrEmpty(last) && IPAddress.TryParse(last, out var ip))
-            {
-                return ip.IsIPv4MappedToIPv6 ? ip.MapToIPv4().ToString() : ip.ToString();
-            }
-        }
-
-        return context.Connection.RemoteIpAddress?.ToString() ?? string.Empty;
-    }
-
     private static async Task WriteDetailedResponse(HttpContext context, HealthReport report)
     {
         context.Response.ContentType = "application/json; charset=utf-8";

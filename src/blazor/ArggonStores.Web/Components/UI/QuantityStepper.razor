@@ -1,0 +1,215 @@
+@namespace ArggonStores.Web.Components.UI
+
+@using System.Globalization
+@using ArggonStores.Shared.Cart
+@using Microsoft.Extensions.Logging
+
+<div class="@GetDivClasses()" @attributes="GetSplatAttributes()">
+    <button type="button"
+            @onclick="Decrement"
+            disabled="@(_value <= Min)"
+            aria-label="Decrement"
+            class="cursor-pointer w-12 h-12 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
+        <span class="material-symbols-outlined">remove</span>
+    </button>
+    <div class="flex-1 flex items-center justify-center gap-1">
+        <input id="@InputId"
+               @ref="_inputElement"
+               class="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0 input-spring"
+               type="number"
+               value="@_displayText"
+               @oninput="HandleInput"
+               @onchange="HandleChange"
+               @onblur="HandleBlur"
+               @onkeydown="HandleKeyDown"
+               placeholder="0"
+               min="@Min"
+               max="@Max"
+               step="any" />
+        @if (!string.IsNullOrEmpty(Unit))
+        {
+            <span class="text-on-surface-variant font-headline font-bold text-lg pr-4">@Unit</span>
+        }
+    </div>
+    <button type="button"
+            @onclick="Increment"
+            disabled="@(_value >= Max)"
+            aria-label="Increment"
+            class="cursor-pointer w-12 h-12 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
+        <span class="material-symbols-outlined">add</span>
+    </button>
+</div>
+
+@code {
+    [Parameter] public decimal Value { get; set; }
+    [Parameter] public EventCallback<decimal> ValueChanged { get; set; }
+    // Default snap grid: the canonical weight grid (0.01 kg, i.e. up to 2 decimal
+    // places — the rule CartService/SaleService enforce via CartItem.IsWithinDecimalPlaces).
+    [Parameter] public decimal Step { get; set; } = CartItem.MinWeightQuantity;
+    /// <summary>
+    /// Increment applied by the +/- buttons; the input's `step` attribute keeps using
+    /// <see cref="Step"/>. Defaults to <see cref="Step"/>. Callers pass a coarser
+    /// ButtonStep (0.1 or 0.5) as a typing convenience while the typed-input snap grid
+    /// stays the canonical 0.01 kg, which a single Step cannot express.
+    /// </summary>
+    [Parameter] public decimal? ButtonStep { get; set; }
+    [Parameter] public decimal Min { get; set; } = 0m;
+    [Parameter] public decimal Max { get; set; } = decimal.MaxValue;
+    [Parameter] public string? Unit { get; set; }
+    [Parameter] public string? InputId { get; set; }
+    /// <summary>
+    /// Raised after the input commits on Enter. The commit runs first, so handlers
+    /// observe the committed value. Fired even when the commit was a no-op (invalid
+    /// or unchanged input) — this mirrors the modal-owned Enter handling it replaces,
+    /// where the confirm handler re-checked validity. Enables direct-confirm flows
+    /// (e.g. the POS unit-product modal adds to cart on Enter).
+    /// </summary>
+    [Parameter] public EventCallback OnEnter { get; set; }
+
+    /// Unit type of the quantity being edited (<see cref="CartItem.UnitTypeWeight"/> or
+    /// <see cref="CartItem.UnitTypeUnit"/>), driving the display format the same way
+    /// <see cref="CartItem.QuantityGridFor"/> drives the snap grid: weight quantities render
+    /// with decimals ("1.37"), unit quantities as whole numbers ("1", never "1.0" —
+    /// task-fix-unit-line-quantity-decimal-format-in-cart-lines). <c>null</c> keeps the
+    /// legacy decimal display, coherent with the default <see cref="Step"/> being the
+    /// canonical weight grid.
+    /// </summary>
+    [Parameter] public string? UnitType { get; set; }
+
+    [Inject]
+    private ILogger<QuantityStepper> Logger { get; set; } = default!;
+
+    private Dictionary<string, object> GetSplatAttributes()
+    {
+        // Filtered out instead of splatted: `class` (merged into
+        // GetDivClasses(), #265) and `on*` event-handler attributes (#299) via
+        // the shared SplatGuard contract (#18).
+        return SplatGuard.Filter(AdditionalAttributes, "QuantityStepper", Logger);
+    }
+
+    private string GetDivClasses()
+    {
+        // Case-insensitive lookup (shared helper), mirroring the `class`
+        // exclusion in GetSplatAttributes() (#265).
+        var splattedClass = SplatGuard.FindClass(AdditionalAttributes) ?? "";
+
+        return $"flex items-center bg-surface-container rounded-xl p-1 w-full max-w-[240px] mx-auto {splattedClass}".Trim();
+    }
+
+    /// <summary>
+    /// Last committed quantity. Kept internally (never mutating the <see cref="Value"/>
+    /// parameter — a Blazor anti-pattern) and resynced from the parameter on each render.
+    /// Bounds checks and arithmetic use this so button disabled states stay correct even
+    /// before the parent re-renders.
+    /// </summary>
+    private decimal _value;
+    /// <summary>Raw text shown in the input; kept as typed while editing so typing is not reformatted.</summary>
+    private string _displayText = "";
+    private bool _isEditing;
+
+    protected override void OnParametersSet()
+    {
+        _value = Value;
+        // Only resync the displayed text from the parameter when the user is not
+        // mid-edit; otherwise typing would be reformatted under their fingers.
+        if (!_isEditing)
+        {
+            _displayText = Format(Value);
+        }
+    }
+
+    // Weight quantities render with up to 3 decimals so partial typing like "1.755" is not
+    // distorted mid-edit; on commit the value is snapped onto the grid (1.555 kg → 1.56) and
+    // displayed re-formatted. Unit quantities render as whole numbers — a unit cart line shows
+    // "1 und", never "1.0 und" (task-fix-unit-line-quantity-decimal-format-in-cart-lines) —
+    // mirroring the unit-type split of Formatting.FormatQuantity/CartItem.QuantityGridFor.
+    private string Format(decimal value) => IsDecimalDisplay
+        ? value.ToString("0.0##", CultureInfo.InvariantCulture)
+        : Math.Round(value, 0, MidpointRounding.AwayFromZero).ToString("0", CultureInfo.InvariantCulture);
+
+    // Null keeps the legacy decimal display: the default Step is the canonical weight grid,
+    // so an unspecified unit type is weight-like (every in-repo caller passes UnitType).
+    private bool IsDecimalDisplay => UnitType is null || UnitType == CartItem.UnitTypeWeight;
+
+    private decimal Clamp(decimal value) =>
+        Math.Clamp(Math.Round(value, 2, MidpointRounding.ToZero), Min, Max);
+
+    // Snap a typed value onto the canonical grid so the committed quantity is one the
+    // server accepts (CartService/SaleService validate weight quantities with at most 2
+    // decimal places via CartItem.IsWithinDecimalPlaces). Midpoints round away from
+    // zero: typing 1.555 kg commits 1.56 kg; 1.75 kg is already on-grid and stays.
+    private decimal Snap(decimal value) =>
+        Math.Round(value / Step, MidpointRounding.AwayFromZero) * Step;
+
+    private decimal EffectiveButtonStep => ButtonStep ?? Step;
+
+    private async Task Increment()
+    {
+        await SetValueAsync(Clamp(_value + EffectiveButtonStep));
+    }
+
+    private async Task Decrement()
+    {
+        await SetValueAsync(Clamp(_value - EffectiveButtonStep));
+    }
+
+    private async Task SetValueAsync(decimal newValue)
+    {
+        _isEditing = false;
+
+        if (newValue == _value)
+        {
+            // Already at a bound (or unchanged): normalize display, no event.
+            _displayText = Format(_value);
+            return;
+        }
+
+        _value = newValue;
+        _displayText = Format(newValue);
+        await ValueChanged.InvokeAsync(newValue);
+    }
+
+    private void HandleInput(ChangeEventArgs e)
+    {
+        _isEditing = true;
+        _displayText = e.Value?.ToString() ?? "";
+        // Parsing is deferred to commit (change/blur/Enter) so partial input like "" stays.
+    }
+
+    private async Task HandleChange(ChangeEventArgs e)
+    {
+        await CommitText(e.Value?.ToString() ?? "");
+    }
+
+    private async Task HandleBlur(FocusEventArgs e)
+    {
+        await CommitText(_displayText);
+    }
+
+    private async Task HandleKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Enter")
+        {
+            // Commit before raising OnEnter so a direct-confirm handler (OnEnter)
+            // observes the committed value, not the raw typed text.
+            await CommitText(_displayText);
+            await OnEnter.InvokeAsync();
+        }
+    }
+
+    private async Task CommitText(string text)
+    {
+        _isEditing = false;
+
+        // HTML number inputs always emit "." as the decimal separator regardless
+        // of the browser locale, so parse with InvariantCulture.
+        if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+        {
+            // Invalid/empty input: revert display, do not raise ValueChanged.
+            _displayText = Format(_value);
+            return;
+        }
+
+        await SetValueAsync(Clamp(Snap(parsed)));
+    }
+}

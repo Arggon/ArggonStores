@@ -7,14 +7,96 @@ public interface IStorefrontCartState
 {
     IReadOnlyList<CartItem> Items { get; }
     Guid? CurrentCartId { get; }
+    /// <summary>
+    /// Server sync failures attributed per cart line (OpenSpec
+    /// add-storefront-cart-line-remove-and-sync-errors): keyed by product id. Entries
+    /// clear on a successful sync, a quantity change, or removal of the line.
+    /// </summary>
+    IReadOnlyDictionary<Guid, CartLineError> LineErrors { get; }
+    /// <summary>
+    /// Cart-level sync failure that no single line is attributable to (OpenSpec
+    /// add-storefront-cart-line-remove-and-sync-errors, "Generic sync failure"): set
+    /// when a sync fails without a pending Add/Update product (bare sync, remove/clear,
+    /// empty-cart delete). Clears on a successful sync, subdomain re-initialization,
+    /// or a successful retry.
+    /// </summary>
+    CartLineError? CartError { get; }
+    /// <summary>
+    /// True while a server-cart synchronization is in flight (OpenSpec
+    /// add-storefront-cart-add-feedback-and-sync-status, D3): set around the whole
+    /// sync cycle (including 404 retry and 409 conflict resolution) and cleared on
+    /// completion — success, failure, or early return. Drives the storefront
+    /// "Guardando…" indicator without replacing the error banners.
+    /// </summary>
+    bool IsSyncing { get; }
+    /// <summary>
+    /// Snapshot of the most recently removed line (OpenSpec
+    /// add-storefront-cart-line-remove-undo, design D2/D4): non-null while an undo
+    /// offer is active. A newer removal replaces it; any other cart mutation, the
+    /// restore itself, or an explicit dismissal clears it. In-memory only — it never
+    /// survives a page reload.
+    /// </summary>
+    StorefrontRemovedLineSnapshot? PendingUndo { get; }
     event Action? OnChange;
+    /// <summary>
+    /// Fires when the pending-undo snapshot appears, is replaced, or is cleared
+    /// (OpenSpec add-storefront-cart-line-remove-undo, task 1.1): lets the cart aside
+    /// react to undo-offer lifecycle changes independently of general cart changes.
+    /// Fires alongside <see cref="OnChange"/> for the same mutations.
+    /// </summary>
+    event Action? OnPendingUndoChanged;
     void SetSubdomain(string subdomain);
     Task InitializeAsync();
     Task AddItem(StorefrontProductDto product);
+    /// <summary>
+    /// Adds the product with an explicit quantity in a single mutation: creates or
+    /// merges the line with the given quantity, using the confirmed quantity itself
+    /// as the merge delta for the server-sync flow. See <see cref="AddItem(StorefrontProductDto)"/>
+    /// for the default-step variant.
+    /// </summary>
+    Task AddItem(StorefrontProductDto product, decimal quantity);
     Task RemoveItem(Guid productId);
+    /// <summary>
+    /// Restores the most recently removed line from the pending-undo snapshot (OpenSpec
+    /// add-storefront-cart-line-remove-undo, design D3): runs through the same mutation
+    /// gate → persist → server-sync pipeline as any other mutation, so the existing
+    /// 409/404 and insufficient-stock feedback paths apply unchanged. Merges into the
+    /// line when the product is already back in the cart. Clears the snapshot on
+    /// success; a no-op when no undo offer is pending.
+    /// </summary>
+    Task UndoRemoveAsync();
+    /// <summary>
+    /// Clears the pending-undo snapshot without restoring the line (the undo bar's
+    /// explicit dismiss control). No-op when no offer is pending. Whatever offer is
+    /// currently pending is cleared — callers that arm work against a specific
+    /// captured offer (e.g. the expiry timer) must use
+    /// <see cref="DismissPendingUndo(StorefrontRemovedLineSnapshot)"/> instead.
+    /// </summary>
+    void DismissPendingUndo();
+    /// <summary>
+    /// Identity-gated dismissal (task-issue-28): clears the pending-undo snapshot
+    /// ONLY when the current offer is still the <paramref name="expected"/> instance
+    /// the caller captured (e.g. when arming the expiry timer). A newer offer that
+    /// replaced it survives — a stale timer expiry can no longer discard a
+    /// freshly-created offer. No-op on any mismatch, including no offer pending.
+    /// </summary>
+    void DismissPendingUndo(StorefrontRemovedLineSnapshot expected);
     Task UpdateQuantity(Guid productId, decimal quantity);
+    /// <summary>
+    /// Recovery action for a line error (OpenSpec add-storefront-cart-line-remove-and-
+    /// sync-errors): applies the server-known quantity when the error reported one —
+    /// falling back to the locally-known available stock — and clears the line error.
+    /// No-op when the line has no error or no quantity is known.
+    /// </summary>
+    Task ApplyServerQuantity(Guid productId);
     Task ClearCart();
-    void ClearServerCartId();
+    /// <summary>
+    /// Clears the local cart after the server cart was already consumed by order
+    /// creation (bug-issue-58): wipes items, the server-cart identity, and any
+    /// pending delete/retry state WITHOUT issuing a server DELETE — order creation
+    /// removed the server cart itself, so a DELETE here could only ever 404.
+    /// </summary>
+    Task ClearCartAfterOrder();
     decimal GetSubTotal();
     decimal GetTaxTotal();
     decimal GetTotal();

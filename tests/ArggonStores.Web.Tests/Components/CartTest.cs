@@ -1,27 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
 public class CartTest : BunitContext
 {
-    private static CartItem MakeItem(Guid? id = null, string unitType = "Unit", decimal price = 10m, int qty = 1, decimal? weight = null, decimal stock = 100m)
-    {
-        var item = new CartItem
-        {
-            ProductId = id ?? Guid.NewGuid(),
-            ProductName = "Test Product",
-            UnitType = unitType,
-            UnitPrice = price,
-            Quantity = unitType == "Weight" ? 1 : qty,
-            Weight = unitType == "Weight" ? (weight ?? 1m) : null,
-            LineTotal = price * (unitType == "Weight" ? (weight ?? 1m) : qty),
-            Barcode = "123456",
-            TaxRate = 0.21m,
-            Stock = stock,
-        };
-        return item;
-    }
-
     [Fact]
     public void EmptyCart_ShowsPlaceholder()
     {
@@ -39,7 +22,7 @@ public class CartTest : BunitContext
     [Fact]
     public void CartWithItems_RendersItemList()
     {
-        var items = new List<CartItem> { MakeItem() }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem() }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -54,7 +37,7 @@ public class CartTest : BunitContext
     [Fact]
     public void UnitItem_ShowsCorrectSummary()
     {
-        var items = new List<CartItem> { MakeItem(price: 10m, qty: 3) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(price: 10m, qty: 3) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
 
@@ -69,7 +52,7 @@ public class CartTest : BunitContext
     [Fact]
     public void WeightItem_ShowsCorrectSummary()
     {
-        var items = new List<CartItem> { MakeItem(unitType: "Weight", price: 5m, weight: 2.5m) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(unitType: "Weight", price: 5m, weight: 2.5m) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
 
@@ -83,7 +66,7 @@ public class CartTest : BunitContext
     [Fact]
     public void SelectedItem_HasHighlightClass()
     {
-        var items = new List<CartItem> { MakeItem(), MakeItem(id: Guid.NewGuid()) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(), MakePosItem(id: Guid.NewGuid()) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(0);
@@ -99,7 +82,7 @@ public class CartTest : BunitContext
     [Fact]
     public void IncrementButton_UnitItem_CallsUpdateQuantity()
     {
-        var items = new List<CartItem> { MakeItem(qty: 1) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(qty: 1) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -119,7 +102,7 @@ public class CartTest : BunitContext
     [Fact]
     public void IncrementButton_UnitItemAtStockCap_IsDisabledAndDoesNotIncrease()
     {
-        var items = new List<CartItem> { MakeItem(qty: 5, stock: 5m) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(qty: 5, stock: 5m) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -139,7 +122,7 @@ public class CartTest : BunitContext
     [Fact]
     public void IncrementButton_UnitItemBelowStockCap_Increments()
     {
-        var items = new List<CartItem> { MakeItem(qty: 3, stock: 5m) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(qty: 3, stock: 5m) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -159,7 +142,7 @@ public class CartTest : BunitContext
     [Fact]
     public void QuantityInput_AboveStockCap_ForwardsValueToCartState()
     {
-        var items = new List<CartItem> { MakeItem(qty: 1, stock: 5m) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(qty: 1, stock: 5m) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -178,7 +161,7 @@ public class CartTest : BunitContext
     [Fact]
     public void QuantityInput_HasMaxAttributeSetToStockCap()
     {
-        var items = new List<CartItem> { MakeItem(qty: 1, stock: 5m) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(qty: 1, stock: 5m) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -195,7 +178,7 @@ public class CartTest : BunitContext
     [Fact]
     public void QuantityInput_WeightItem_HasMaxAttributeSetToStockCap()
     {
-        var items = new List<CartItem> { MakeItem(unitType: "Weight", price: 5m, weight: 1m, stock: 5m) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(unitType: "Weight", price: 5m, weight: 1m, stock: 5m) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -212,7 +195,7 @@ public class CartTest : BunitContext
     [Fact]
     public void IncrementButton_WeightItemAtStockCap_IsDisabledAndDoesNotIncrease()
     {
-        var items = new List<CartItem> { MakeItem(unitType: "Weight", price: 5m, weight: 5m, stock: 5m) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(unitType: "Weight", price: 5m, weight: 5m, stock: 5m) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -232,7 +215,7 @@ public class CartTest : BunitContext
     [Fact]
     public void IncrementButton_WeightItemBelowStockCap_Increments()
     {
-        var items = new List<CartItem> { MakeItem(unitType: "Weight", price: 5m, weight: 3m, stock: 5m) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(unitType: "Weight", price: 5m, weight: 3m, stock: 5m) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -246,13 +229,13 @@ public class CartTest : BunitContext
         Assert.Null(incrementBtn.GetAttribute("disabled"));
         incrementBtn.Click();
 
-        cartState.Verify(x => x.UpdateQuantity(0, 3.5m), Times.Once);
+        cartState.Verify(x => x.UpdateQuantity(0, 3.1m), Times.Once);
     }
 
     [Fact]
-    public void IncrementButton_WeightItem_CallsUpdateQuantityWithHalf()
+    public void IncrementButton_WeightItem_CallsUpdateQuantityWithTenth()
     {
-        var items = new List<CartItem> { MakeItem(unitType: "Weight", price: 5m, weight: 1m) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(unitType: "Weight", price: 5m, weight: 1m) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -266,13 +249,13 @@ public class CartTest : BunitContext
         var incrementBtn = plusButtons.First(b => b.TextContent.Trim() == "+");
         incrementBtn.Click();
 
-        cartState.Verify(x => x.UpdateQuantity(0, 1.5m), Times.Once);
+        cartState.Verify(x => x.UpdateQuantity(0, 1.1m), Times.Once);
     }
 
     [Fact]
     public void DecrementButton_UnitItem_CallsUpdateQuantity()
     {
-        var items = new List<CartItem> { MakeItem(qty: 3) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(qty: 3) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -291,7 +274,7 @@ public class CartTest : BunitContext
     [Fact]
     public void DecrementButton_UnitItemAtOne_CallsRemoveItem()
     {
-        var items = new List<CartItem> { MakeItem(qty: 1) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(qty: 1) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -310,7 +293,7 @@ public class CartTest : BunitContext
     [Fact]
     public void DecrementButton_WeightItem_DecrementsWeight()
     {
-        var items = new List<CartItem> { MakeItem(unitType: "Weight", price: 5m, weight: 2m) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(unitType: "Weight", price: 5m, weight: 2m) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -323,13 +306,13 @@ public class CartTest : BunitContext
         var decrementBtn = buttons.First(b => b.TextContent.Trim() == "−");
         decrementBtn.Click();
 
-        cartState.Verify(x => x.UpdateQuantity(0, 1.5m), Times.Once);
+        cartState.Verify(x => x.UpdateQuantity(0, 1.9m), Times.Once);
     }
 
     [Fact]
     public void RemoveButton_CallsRemoveItem()
     {
-        var items = new List<CartItem> { MakeItem() }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem() }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -349,7 +332,7 @@ public class CartTest : BunitContext
     [Fact]
     public void QuantityInput_ValidValue_CallsUpdateQuantity()
     {
-        var items = new List<CartItem> { MakeItem(qty: 1) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(qty: 1) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -367,7 +350,7 @@ public class CartTest : BunitContext
     [Fact]
     public void QuantityInput_ZeroOrNegative_CallsRemoveItem()
     {
-        var items = new List<CartItem> { MakeItem(qty: 1) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(qty: 1) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -385,7 +368,7 @@ public class CartTest : BunitContext
     [Fact]
     public void QuantityInput_InvalidValue_DoesNothing()
     {
-        var items = new List<CartItem> { MakeItem(qty: 1) }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem(qty: 1) }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -404,7 +387,7 @@ public class CartTest : BunitContext
     [Fact]
     public void ClearCartButton_CallsClearCart()
     {
-        var items = new List<CartItem> { MakeItem() }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem() }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);
@@ -452,7 +435,7 @@ public class CartTest : BunitContext
     [Fact]
     public void Dispose_RaisesOnChange_ComponentRendersCorrectly()
     {
-        var items = new List<CartItem> { MakeItem() }.AsReadOnly();
+        var items = new List<CartItem> { MakePosItem() }.AsReadOnly();
         var cartState = new Mock<ICartState>();
         cartState.SetupGet(x => x.Items).Returns(items);
         cartState.SetupGet(x => x.SelectedIndex).Returns(-1);

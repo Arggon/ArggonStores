@@ -15,7 +15,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     public int SelectedIndex { get; set; } = -1;
 
-    public PosCartState(IJSRuntime jsRuntime, ILogger<PosCartState> logger, TimeProvider? timeProvider = null) : base(jsRuntime, logger, timeProvider)
+    public PosCartState(LocalStorage storage, ILogger<PosCartState> logger, TimeProvider? timeProvider = null) : base(storage, logger, timeProvider)
     {
         _logger = logger;
     }
@@ -23,20 +23,78 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
     public override async Task InitializeAsync()
     {
         // Flush-before-read (design D3): see StorefrontCartState for rationale.
-        await FlushPendingPersistAsync();
+        // Swallow wrapper keeps initialization failure-tolerant (issue #260).
+        await FlushPendingPersistAndSwallowAsync();
 
         await RunGatedAsync(async () =>
         {
             try
             {
-                var stored = await LocalStorage.GetItemAsStringAsync(JsRuntime, StorageKey);
+                var stored = await Storage.GetItemAsStringAsync(StorageKey);
                 if (!string.IsNullOrEmpty(stored))
                 {
                     var items = JsonSerializer.Deserialize<List<CartItem>>(stored, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
                     if (items != null)
                     {
                         MutableItems.Clear();
-                        MutableItems.AddRange(items);
+                        // Crafted-line load filter (mirror of the storefront drop-on-load
+                        // filter in StorefrontCartState.InitializeAsync, task-mirror-
+                        // storefront-crafted-line-load-filter-in-poscartstate): POS lines
+                        // hydrate from localStorage unvalidated and the checkout sale is the
+                        // only server gate. Clearly-invalid lines are dropped SILENTLY — the
+                        // same product decision as the storefront (a line with no sellable
+                        // representation has no useful "marked invalid" state in the POS;
+                        // the operator simply re-adds the product). Dropped: negative price,
+                        // non-positive/negative weights (they would render as negative
+                        // quantities in Cart.razor and leak into IsAtCap/GetStockCap
+                        // comparisons), and quantities that are non-positive or have no
+                        // on-grid representation. Stock is deliberately NOT clamped at load:
+                        // this class has no product-catalog reference at load time and the
+                        // persisted Stock snapshot is itself untrusted localStorage — the
+                        // server sale validation stays authoritative for stock and every
+                        // other rejection.
+                        foreach (var item in items)
+                        {
+                            // Storefront parity: a negative unit price renders a negative
+                            // line total; drop the line instead of loading it.
+                            if (item.UnitPrice < 0)
+                                continue;
+
+                            // Grid pre-validation on restore (task-client-side-quantity-step-
+                            // pre-validation-in-cart, realigned to the 2-decimal weight grid by
+                            // task-align-weight-quantities-to-two-decimals): an off-grid weight
+                            // (3+ decimals) stored by an older version or crafted storage
+                            // would otherwise survive every local edit untouched and only
+                            // fail at checkout. Normalize each surviving line onto the
+                            // canonical grid (CartItem.QuantityGridFor) at load; weight lines
+                            // snap their Weight (the sale quantity driver — Quantity is a
+                            // 1-line placeholder), unit lines snap their Quantity. On-grid
+                            // values — including 2-decimal weights, valid under the canonical
+                            // rule — are kept exactly as stored.
+                            if (item.UnitType == CartItem.UnitTypeWeight)
+                            {
+                                // A weight line without a strictly positive weight (negative,
+                                // zero or null — none of which AddItem/UpdateQuantity ever
+                                // persist) has nothing sellable: dropped, mirroring the
+                                // storefront load filter's discard of non-positive quantities.
+                                if (item.Weight is not > 0)
+                                    continue;
+
+                                var snappedWeight = CartItem.SnapToGrid(item.Weight.Value, item.UnitType);
+                                if (snappedWeight <= 0)
+                                    continue;
+                                item.Weight = snappedWeight;
+                            }
+                            else
+                            {
+                                var snappedQuantity = CartItem.SnapToGrid(item.Quantity, item.UnitType);
+                                if (snappedQuantity <= 0)
+                                    continue;
+                                item.Quantity = snappedQuantity;
+                            }
+
+                            MutableItems.Add(item);
+                        }
                         NotifyStateChanged();
                     }
                 }
@@ -61,8 +119,11 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                 {
                     var item = MutableItems[existingIndex];
                     item.Stock = product.Stock;
+                    // GetStockCap is bounded to [0, int.MaxValue], so the cast cannot
+                    // overflow; the merge add saturates so a crafted near-MaxValue
+                    // Quantity from localStorage cannot throw (bug-issue-48 class).
                     var maxQuantity = (int)GetStockCap(item);
-                    var newQuantity = Math.Min(item.Quantity + quantity, maxQuantity);
+                    var newQuantity = Math.Min(SaturatingMath.Add(item.Quantity, quantity), maxQuantity);
                     item.Quantity = newQuantity;
                     item.LineTotal = CalculateLineTotal(item.UnitPrice, newQuantity);
                     SchedulePersist();
@@ -80,7 +141,8 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                     // Cap semantics aligned with GetStockCap (Max(existing weight, stock)): if the
                     // line already holds a weight above current stock (legacy/diverged state), the
                     // merge preserves it rather than shrinking it — same policy as UpdateQuantity.
-                    var newWeight = Math.Min((item.Weight ?? 0m) + (weight ?? 0m), GetStockCap(item));
+                    // Saturating add: a crafted near-MaxValue Weight must not throw.
+                    var newWeight = Math.Min(SaturatingMath.Add(item.Weight ?? 0m, weight ?? 0m), GetStockCap(item));
                     item.Weight = newWeight;
                     item.LineTotal = CalculateLineTotal(item.UnitPrice, newWeight);
                     SchedulePersist();
@@ -181,7 +243,16 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         if (item.UnitType == "Weight")
         {
             var maxWeight = GetStockCap(item);
-            var newWeight = Math.Min(qty, maxWeight);
+            // Grid pre-validation (task-client-side-quantity-step-pre-validation-in-cart,
+            // realigned to the 2-decimal weight grid by task-align-weight-quantities-to-two-decimals):
+            // the cart grid's number input commits whatever is typed (the HTML step
+            // attribute does not constrain change events), so an off-grid weight with 3+
+            // decimals like 1.555 would otherwise be stored and only rejected at checkout
+            // by the sale's server validation. Snap the committed weight onto the canonical
+            // grid first, then clamp at the stock cap — the same snap-then-clamp convention
+            // as the entry modals' stepper. A snap to zero (below half the grid unit,
+            // 0.005 kg) falls through to the existing zero-weight removal.
+            var newWeight = Math.Min(CartItem.SnapToGrid(qty, item.UnitType), maxWeight);
             if (newWeight <= 0)
             {
                 await RemoveItemCoreAsync(index);
@@ -193,7 +264,9 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         else
         {
             var maxQuantity = (int)GetStockCap(item);
-            var newQuantity = Math.Min((int)qty, maxQuantity);
+            // Clamp before the cast: qty is a decimal from the UI and a crafted/huge
+            // value must saturate at int.MaxValue instead of wrapping (bug-issue-48 class).
+            var newQuantity = Math.Min((int)Math.Clamp(qty, 0m, int.MaxValue), maxQuantity);
             if (newQuantity <= 0)
             {
                 await RemoveItemCoreAsync(index);
@@ -218,21 +291,36 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         });
     }
 
-    public decimal GetSubTotal() => RoundMoney(MutableItems.Sum(i => i.LineTotal));
+    // Display-level money sums saturate instead of throwing (bug-issue-48 class,
+    // CartQuantityMath/SaturatingMath pattern): POS lines hydrate from localStorage
+    // unvalidated, so crafted extreme LineTotal/TaxRate magnitudes must not crash
+    // the totals and negative lines floor at 0. Server remains authoritative for money.
+    public decimal GetSubTotal() => RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => i.LineTotal)));
 
-    public decimal GetTaxTotal() => RoundMoney(MutableItems.Sum(i => CalculateLineTotal(i.LineTotal, i.TaxRate)));
+    // Per-line rounding preserved via CalculateLineTotal (now saturating), so
+    // legitimate totals are unchanged; only the overflow behavior differs.
+    public decimal GetTaxTotal() => RoundMoney(SaturatingMath.Sum(MutableItems.Select(i => CalculateLineTotal(i.LineTotal, i.TaxRate))));
 
-    public decimal GetTotal() => RoundMoney(GetSubTotal() + GetTaxTotal());
+    public decimal GetTotal() => RoundMoney(SaturatingMath.Add(GetSubTotal(), GetTaxTotal()));
 
+    // Crafted-localStorage guard (bug-issue-48 class): Stock/Quantity/Weight hydrate
+    // from localStorage unvalidated. Clamp the decimal into int range before the
+    // floor/cast (same precedent as UnitProductModal), floor negatives at 0, and bound
+    // the unit cap to int.MaxValue so callers' (int) casts cannot overflow.
     public decimal GetStockCap(CartItem item) =>
         item.UnitType == "Weight"
-            ? Math.Max(item.Weight ?? 0m, item.Stock)
-            : Math.Max(item.Quantity, (int)Math.Floor(item.Stock));
+            ? Math.Max(0m, Math.Max(item.Weight ?? 0m, item.Stock))
+            : Math.Min(
+                Math.Max(item.Quantity, (int)Math.Floor(Math.Clamp(item.Stock, 0m, int.MaxValue))),
+                int.MaxValue);
 
-    private static decimal CalculateLineTotal(decimal unitPrice, decimal quantity) => RoundMoney(unitPrice * quantity);
+    // Saturating product: a crafted near-MaxValue UnitPrice must not throw when
+    // multiplied by the line quantity (bug-issue-48 class).
+    private static decimal CalculateLineTotal(decimal unitPrice, decimal quantity)
+        => RoundMoney(SaturatingMath.Multiply(unitPrice, quantity));
 
     protected override async Task PersistAsync()
     {
-        await LocalStorage.SetItemAsync(JsRuntime, StorageKey, JsonSerializer.Serialize(Items));
+        await Storage.SetItemAsync(StorageKey, JsonSerializer.Serialize(Items));
     }
 }

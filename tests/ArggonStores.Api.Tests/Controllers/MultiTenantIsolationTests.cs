@@ -183,11 +183,11 @@ public class MultiTenantIsolationTests : IClassFixture<PostgreSqlDatabaseFixture
     }
 
     [Fact]
-    public async Task GetStorefrontProduct_WithoutSubdomain_Returns404()
+    public async Task GetStorefrontProduct_WithoutSubdomain_Returns400()
     {
         var response = await _client.GetAsync($"/api/storefront/products/{ProductAId}");
 
-        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Fact]

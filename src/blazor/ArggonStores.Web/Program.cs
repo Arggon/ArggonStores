@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Components.Web;
 using Microsoft.AspNetCore.Components.WebAssembly.Hosting;
 using Microsoft.Extensions.Caching.Memory;
 using ArggonStores.Web;
+using ArggonStores.Web.Serialization;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 
@@ -47,11 +48,7 @@ var apiBaseUrl = builder.Configuration.GetValue<string>("ApiBaseUrl")
 // Feeds the SignalR adapter registration in task 4.4.
 var ordersHubUrl = $"{apiBaseUrl.TrimEnd('/')}/hubs/orders";
 
-var jsonOptions = new JsonSerializerOptions
-{
-    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-    UnmappedMemberHandling = JsonUnmappedMemberHandling.Skip
-};
+var jsonOptions = ClientJsonSerializerOptions.Default;
 builder.Services.AddSingleton(jsonOptions);
 
 // Singleton: consumed by singleton AuthState (see note above). BaseAddress is
@@ -68,6 +65,7 @@ builder.Services.AddSingleton<IBroadcastChannelService, BroadcastChannelService>
 // from the root provider, and Blazor WASM forbids resolving scoped services
 // directly from the root (DirectScopedResolvedFromRootException). WASM runs a
 // single app-wide scope, so the singleton lifetime is equivalent.
+builder.Services.AddSingleton<LocalStorage>();
 builder.Services.AddSingleton<IAuthState, AuthState>();
 builder.Services.AddScoped<IApiClient, ApiClient>();
 builder.Services.AddMemoryCache();
@@ -110,6 +108,9 @@ builder.Services.AddScoped<IShiftActionService, ShiftActionService>();
 builder.Services.AddScoped<IStoreSettingsService, StoreSettingsService>();
 builder.Services.AddScoped<IDateTimeZoneService, DateTimeZoneService>();
 builder.Services.AddScoped<IReceiptPrintService, ReceiptPrintService>();
+// Singleton: app-global toast state (OpenSpec add-storefront-cart-add-feedback-
+// and-sync-status); the storefront toast host subscribes to its OnChange event.
+builder.Services.AddSingleton<IToastService, ToastService>();
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddScoped<IOrdersHubClient, OrdersHubClient>();
 builder.Services.AddScoped<IPendingOrdersPoller>(sp =>

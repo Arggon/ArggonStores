@@ -42,6 +42,16 @@ var dataProtectionBlobUri = !string.IsNullOrWhiteSpace(builder.Configuration["Pa
 var dataProtectionKeyVaultKeyId = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:dataprotection-keyvault-key-id"])
     ? builder.AddParameter("dataprotection-keyvault-key-id")
     : null;
+// Trusted-proxy configuration for Forwarded Headers (storefront public read
+// hardening): behind the ACA ingress every request's socket address is the
+// Envoy hop, so without trusted proxies the per-IP public read rate limiter
+// would collapse ALL anonymous visitors into one partition. Optional by the
+// same pattern as Data Protection: only injected when configured, so local dev
+// never prompts. Value: one IP or CIDR network (e.g. the ingress VNet CIDR)
+// via Parameters__forwarded_headers_known_networks at deploy time.
+var forwardedHeadersKnownNetwork = !string.IsNullOrWhiteSpace(builder.Configuration["Parameters:forwarded-headers-known-networks"])
+    ? builder.AddParameter("forwarded-headers-known-networks")
+    : null;
 var seedDefaultPassword = builder.AddParameter("seed-default-password", secret: true);
 var seedDefaultUsername = builder.AddParameter("seed-default-username");
 var seedDefaultRole = builder.AddParameter("seed-default-role");
@@ -54,9 +64,10 @@ var dbSeedData = builder.AddParameter("db-seeddata");
 // Dev value lives in AppHost user-secrets (Parameters:pos-origin); production
 // is supplied at deploy time via Parameters__pos_origin=...
 var posOrigin = builder.AddParameter("pos-origin");
-// Absolute POS SPA URL for the OAuth callback redirect. The parameter is a bare
-// host:port (localhost:8080 in dev, SWA hostname in prod), so the scheme is
-// derived from the environment: http in Development, https elsewhere.
+// Absolute POS SPA URL for the OAuth callback redirect. The parameter may be a bare
+// host:port (localhost:8080 in dev, SWA hostname in prod) or a full URL; the scheme is
+// derived from the environment: http in Development, https elsewhere. Any scheme the
+// operator included in the parameter value is stripped to avoid "https://https://...".
 var posScheme = builder.Environment.EnvironmentName == "Development" ? "http" : "https";
 // UseTestToken is always false: OAuth must return the credentials of the seller that
 // authorized, not the app's. test_token=true would hand back the app owner's sandbox
@@ -114,8 +125,19 @@ var api = builder.AddProject<Projects.ArggonStores_Api>("api")
     // The OAuth callback redirects the Manager's browser back to the POS SPA. The
     // URI must be absolute: a relative path would resolve against the callback host
     // (the public API tunnel in local dev), not against the POS origin.
-    .WithEnvironment("MercadoPagoApplication__OAuthSuccessRedirectUri", $"{posScheme}://{posOrigin.Resource}/inventory/store-settings")
-    .WithEnvironment("MercadoPagoApplication__OAuthFailureRedirectUri", $"{posScheme}://{posOrigin.Resource}/inventory/store-settings")
+    .WithEnvironment(context =>
+    {
+        // Strip a scheme if the operator included it in the parameter value
+        // (e.g. "https://host") so we never emit "https://https://host".
+        var rawOrigin = posOrigin.Resource.Value ?? string.Empty;
+        var origin = rawOrigin.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
+            ? rawOrigin["http://".Length..]
+            : rawOrigin.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+                ? rawOrigin["https://".Length..]
+                : rawOrigin.TrimEnd('/');
+        context.EnvironmentVariables["MercadoPagoApplication__OAuthSuccessRedirectUri"] = $"{posScheme}://{origin}/inventory/store-settings";
+        context.EnvironmentVariables["MercadoPagoApplication__OAuthFailureRedirectUri"] = $"{posScheme}://{origin}/inventory/store-settings";
+    })
     .WithExternalHttpEndpoints();
 
 // Data Protection persistence is optional (only ACA/deploy): inject the env vars only
@@ -128,6 +150,11 @@ if (dataProtectionBlobUri is not null)
 if (dataProtectionKeyVaultKeyId is not null)
 {
     api.WithEnvironment("DataProtection__AzureKeyVault__KeyIdentifier", dataProtectionKeyVaultKeyId);
+}
+
+if (forwardedHeadersKnownNetwork is not null)
+{
+    api.WithEnvironment("ForwardedHeaders__KnownNetworks__0", forwardedHeadersKnownNetwork);
 }
 
 // ═══════════════════════════════════════════

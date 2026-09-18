@@ -1,6 +1,6 @@
 @namespace ArggonStores.Web.Components.UI
 
-<button type="@Type" class="@GetClasses()" disabled="@(Disabled || Loading)" @onclick="OnClickCallback" @attributes="AdditionalAttributes">
+<button type="@Type" class="@GetClasses()" disabled="@(Disabled || Loading)" @onclick="OnClickCallback" @attributes="GetSplatAttributes()">
     <span class="@(Loading ? "opacity-0" : "opacity-100") transition-opacity duration-200 inline-flex items-center justify-center">
         @ChildContent
     </span>
@@ -20,7 +20,6 @@
     [Parameter] public bool Disabled { get; set; }
     [Parameter] public string Type { get; set; } = "button";
     [Parameter] public EventCallback<MouseEventArgs> OnClick { get; set; }
-    [Parameter(CaptureUnmatchedValues = true)] public Dictionary<string, object>? AdditionalAttributes { get; set; }
 
     private async Task OnClickCallback(MouseEventArgs e)
     {
@@ -30,9 +29,21 @@
         }
     }
 
+    private Dictionary<string, object> GetSplatAttributes()
+    {
+        // Filtered out instead of splatted: `class` (merged into GetClasses(),
+        // #265) and `on*` event-handler attributes (#299) — the shared
+        // ui/attribute-splat-hardening contract, extracted into SplatGuard for
+        // the whole component family (#18).
+        return SplatGuard.Filter(AdditionalAttributes, "Button", Logger);
+    }
+
     private string GetClasses()
     {
-        var baseStyles = "relative overflow-hidden inline-flex items-center justify-center font-medium rounded-xl btn-spring min-h-[44px] min-w-[44px]";
+        // `cursor-pointer` restores the hand cursor Tailwind v4 preflight removed
+        // from <button> (issue #22); `disabled:cursor-not-allowed` below keeps the
+        // higher-specificity variant so disabled/loading buttons stay not-allowed.
+        var baseStyles = "relative overflow-hidden inline-flex items-center justify-center font-medium rounded-xl btn-spring min-h-[44px] min-w-[44px] cursor-pointer";
         
         var sizeStyles = Size switch
         {
@@ -50,13 +61,14 @@
             _ => "bg-primary text-on-primary hover:bg-primary-container active:bg-primary-container active:scale-[0.98] hover:scale-[1.02] hover:-translate-y-0.5"
         };
 
-        var disabledStyles = (Disabled || Loading) ? "opacity-50 cursor-not-allowed" : "";
+        // `disabled:` variant (not bare `cursor-not-allowed`) so it wins the
+        // cascade over `cursor-pointer` in baseStyles (issue #22).
+        var disabledStyles = (Disabled || Loading) ? "opacity-50 disabled:cursor-not-allowed" : "";
         
-        var customClass = "";
-        if (AdditionalAttributes != null && AdditionalAttributes.TryGetValue("class", out var classObj))
-        {
-            customClass = classObj?.ToString() ?? "";
-        }
+        // Case-insensitive lookup (shared helper), mirroring the `class`
+        // exclusion in GetSplatAttributes(): both must agree or a
+        // differently-cased `class` splat would be dropped instead of merged (#265).
+        var customClass = SplatGuard.FindClass(AdditionalAttributes) ?? "";
 
         return $"{baseStyles} {sizeStyles} {variantStyles} {disabledStyles} {customClass}".Trim();
     }

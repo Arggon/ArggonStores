@@ -1,16 +1,17 @@
 using ArggonStores.Web.Components.Storefront;
+using ArggonStores.Web.Helpers;
 
 namespace ArggonStores.Web.Tests.Components;
 
 public class StorefrontOrderConfirmationTest : BunitContext
 {
-    private static EcommerceOrderDto MakeOrder(string paymentStatus = "Pending")
+    private static EcommerceOrderDto MakeOrder(string status = "PendingPayment", string paymentStatus = "Pending")
     {
         return new EcommerceOrderDto
         {
             Id = Guid.NewGuid(),
             Total = 150.00m,
-            Status = "Created",
+            Status = status,
             PaymentStatus = paymentStatus,
         };
     }
@@ -24,7 +25,62 @@ public class StorefrontOrderConfirmationTest : BunitContext
 
         Assert.Contains(order.Id.ToString().Substring(0, 8), cut.Markup);
         Assert.Contains("$150.00", cut.Markup);
-        Assert.Contains("Created", cut.Markup);
+        Assert.Contains("Pendiente de pago", cut.Markup);
+        Assert.DoesNotContain("PendingPayment", cut.Markup);
+    }
+
+    [Theory]
+    [InlineData("Draft", "Borrador")]
+    [InlineData("PendingPayment", "Pendiente de pago")]
+    [InlineData("Paid", "Pagada")]
+    [InlineData("Cancelled", "Anulada")]
+    [InlineData("Failed", "Fallida")]
+    [InlineData("Fulfilled", "Completada")]
+    public void RendersSpanishLabel_ForEachOrderStatus(string status, string expectedLabel)
+    {
+        var order = MakeOrder(status: status);
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.Contains(expectedLabel, cut.Markup);
+        Assert.DoesNotContain(status, cut.Markup);
+    }
+
+    [Theory]
+    [InlineData("Pending", "Pendiente")]
+    [InlineData("Authorized", "Autorizado")]
+    [InlineData("Paid", "Pagado")]
+    [InlineData("Failed", "Fallido")]
+    [InlineData("Refunded", "Reembolsado")]
+    [InlineData("Cancelled", "Anulado")]
+    public void RendersSpanishLabel_ForEachPaymentStatus(string paymentStatus, string expectedLabel)
+    {
+        var order = MakeOrder(status: "Paid", paymentStatus: paymentStatus);
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.Contains(expectedLabel, cut.Markup);
+        Assert.DoesNotContain(paymentStatus, cut.Markup);
+    }
+
+    [Fact]
+    public void FallsBackToRawString_WhenOrderStatusIsUnknown()
+    {
+        var order = MakeOrder(status: "SomeFutureStatus");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.Contains("SomeFutureStatus", cut.Markup);
+    }
+
+    [Fact]
+    public void FallsBackToRawString_WhenPaymentStatusIsUnknown()
+    {
+        var order = MakeOrder(paymentStatus: "SomeFutureStatus");
+        var cut = Render<StorefrontOrderConfirmation>(p => p
+            .Add(c => c.OrderConfirmation, order));
+
+        Assert.Contains("SomeFutureStatus", cut.Markup);
     }
 
     [Fact]

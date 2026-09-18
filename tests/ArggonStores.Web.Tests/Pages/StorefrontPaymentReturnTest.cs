@@ -1,0 +1,276 @@
+using ArggonStores.Web.Pages;
+using ArggonStores.Web.Services.Abstractions;
+using Microsoft.Extensions.DependencyInjection;
+using ArggonStores.Web.Tests.Common;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
+
+namespace ArggonStores.Web.Tests.Pages;
+
+// OpenSpec fix-storefront-payment-return-query-parsing, tasks 4.1–4.3: the
+// Storefront page must parse the payment-return query params with exact keys
+// (QueryHelpers.ParseQuery), and after processing must strip orderId/paymentStatus
+// from the URL (keeping e.g. ?page) via a replace navigation.
+public class StorefrontPaymentReturnTest : BunitContext
+{
+    private const string Subdomain = "mi-tienda";
+
+    private readonly Mock<IMarketplaceClientService> _marketplaceService;
+    private readonly Mock<IStorefrontService> _storefrontService;
+    private readonly Mock<IStorefrontCartState> _cartState;
+
+    public StorefrontPaymentReturnTest()
+    {
+        _marketplaceService = new Mock<IMarketplaceClientService>();
+        _marketplaceService
+            .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PublicStoreDto>(
+                new PublicStoreDto { Id = Guid.NewGuid(), Name = "Mi Tienda", Subdomain = Subdomain },
+                false, false, null, false));
+
+        _storefrontService = new Mock<IStorefrontService>();
+        _storefrontService
+            .Setup(s => s.GetStorefrontCategoriesAsync(It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
+                new List<StorefrontCategoryDto>(), false, false, null, false));
+        _storefrontService
+            .Setup(s => s.CreateOrUpdateCartAsync(It.IsAny<CreateOrUpdateCartRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new PublicCartDto { Id = Guid.NewGuid() });
+
+        _cartState = new Mock<IStorefrontCartState>();
+        _cartState.Setup(c => c.Items).Returns(new List<CartItem>().AsReadOnly());
+        _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
+        _cartState.Setup(c => c.GetSubTotal()).Returns(0m);
+        _cartState.Setup(c => c.GetTaxTotal()).Returns(0m);
+        _cartState.Setup(c => c.GetTotal()).Returns(0m);
+
+        this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object, _cartState.Object);
+    }
+
+    private void SetupProducts(params StorefrontProductDto[] items)
+    {
+        _storefrontService
+            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
+                new PaginatedResponse<StorefrontProductDto>
+                {
+                    Items = items.ToList().AsReadOnly(),
+                    PageSize = 24,
+                    // Enough pages that a ?page=2 deep link survives the post-load clamp.
+                    TotalCount = 10 * 24,
+                },
+                false, false, null, false));
+    }
+
+    private NavigationManager Nav => Services.GetRequiredService<NavigationManager>();
+
+    private void NavigateTo(string relativeUri) => Nav.NavigateTo(relativeUri, forceLoad: false);
+
+    private IRenderedComponent<Storefront> RenderStorefront(params StorefrontProductDto[] products)
+    {
+        SetupProducts(products.Length > 0 ? products : new[] { MakeProduct("Manzanas") });
+        return Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+    }
+
+    // Task 4.1: an exact `?orderId=...&paymentStatus=...` return enters the
+    // payment-return state — the confirmation section renders in its
+    // "returning from payment" mode.
+    [Fact]
+    public void PaymentReturnQuery_EntersPaymentReturnState_AndRendersConfirmation()
+    {
+        NavigateTo("/?orderId=abc-123&paymentStatus=approved");
+
+        var cut = RenderStorefront();
+
+        // The page swaps the catalog grid for the confirmation section while a
+        // payment return is in memory (paymentReturnOrderId set), rendered in the
+        // returning-from-payment mode rather than the "order created" mode.
+        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        Assert.Contains("Tu pedido está en espera de pago.", cut.Markup);
+        Assert.DoesNotContain("Pedido Creado", cut.Markup);
+        Assert.DoesNotContain("Manzanas", cut.Markup);
+
+        // No saved token in localStorage → the order fetch is skipped but the
+        // return state must not crash the page.
+        _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Task 4.2 (spec-storefront-payment-return-123, "Lookalike parameter key does
+    // not match"): similarly-named query keys must NOT trigger the payment-return
+    // state — parsing binds the exact `orderId`/`paymentStatus` keys only, so a URL
+    // without the exact `orderId` never enters the return flow (and nothing is
+    // cleaned from the URL), no matter what other params accompany the lookalike.
+    [Theory]
+    [InlineData("/?foo_orderId=abc-123")]                            // spec scenario: lookalike orderId alone
+    [InlineData("/?foo_orderId=abc-123&foo_paymentStatus=approved")] // both return keys lookalike
+    [InlineData("/?foo_orderId=abc-123&paymentStatus=approved")]     // lookalike orderId beside the exact paymentStatus
+    public void SimilarlyNamedQueryParams_DoNotTriggerPaymentReturnState(string relativeUri)
+    {
+        NavigateTo(relativeUri);
+
+        var cut = RenderStorefront();
+
+        // Catalog grid renders instead of the order confirmation.
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
+        Assert.DoesNotContain("Pedido Creado", cut.Markup);
+
+        // URL must be left untouched: nothing to clean up.
+        Assert.Contains("foo_orderId=abc-123", Nav.Uri);
+        _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Task 4.3: after processing a return, the URL is rewritten without
+    // orderId/paymentStatus while other params (page=2) survive the cleanup.
+    [Fact]
+    public void PaymentReturn_NavigatesToCleanUrl_KeepingOtherParams()
+    {
+        NavigateTo("/?orderId=abc-123&paymentStatus=approved&page=2");
+
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("orderId", Nav.Uri);
+            Assert.DoesNotContain("paymentStatus", Nav.Uri);
+            Assert.Contains("page=2", Nav.Uri);
+        });
+
+        // The grid honors the surviving ?page=2 deep link (initial load plus the
+        // LocationChanged-triggered reload both request page 2).
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(
+                Subdomain, It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+            Times.AtLeastOnce);
+    }
+
+    // Change task 3.2 (design D3): the return params are evaluated on every
+    // navigation, not only the initial load — an SPA navigation to the storefront
+    // URL carrying ?orderId&paymentStatus after initial render must enter the
+    // payment-return state, exactly once (no re-processing on the replace
+    // navigation or subsequent re-renders).
+    [Fact]
+    public void SpaNavigationWithReturnParams_EntersPaymentReturnState_ExactlyOnce()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = "approved" },
+                false, false, null, false));
+
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        Assert.DoesNotContain("Manzanas", cut.Markup);
+
+        // Cleanup strips both params (replace navigation, no history entry).
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("orderId", Nav.Uri);
+            Assert.DoesNotContain("paymentStatus", Nav.Uri);
+        });
+
+        // Once-only: extra renders after the URL was cleaned must not re-process
+        // the same return — the order-status fetch happened exactly one time.
+        cut.Render();
+        Assert.Contains("Estado del Pedido", cut.Markup);
+        _storefrontService.Verify(
+            s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Issue #64 (token hygiene): once the payment return resolves the order with a
+    // TERMINAL payment status, the stored `order_token_{id}` is consumed — the page
+    // must remove it from localStorage instead of accumulating valid order tokens.
+    [Fact]
+    public void PaymentReturnWithTerminalStatus_RemovesOrderTokenFromLocalStorage()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = "Paid" },
+                false, false, null, false));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+
+        // Token removed exactly for this order's key — unrelated keys untouched.
+        cut.WaitForAssertion(() =>
+        {
+            var invocations = JSInterop.Invocations["localStorage.removeItem"].ToList();
+            Assert.Single(invocations);
+            Assert.Equal(tokenKey, Assert.IsType<string>(invocations[0].Arguments[0]));
+        });
+        Assert.Single(JSInterop.Invocations["localStorage.removeItem"]);
+    }
+
+    // Issue #64: a non-terminal status (pending/authorized) must KEEP the token —
+    // the shopper may still pay, and the post-payment return of this same order
+    // needs it for the status lookup.
+    [Theory]
+    [InlineData("Pending")]
+    [InlineData("Authorized")]
+    public void PaymentReturnWithNonTerminalStatus_KeepsOrderTokenInLocalStorage(string paymentStatus)
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = paymentStatus },
+                false, false, null, false));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=pending");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        _storefrontService.Verify(
+            s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()), Times.Once);
+
+        Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "localStorage.removeItem");
+    }
+
+    // Issue #64: other terminal spellings (Failed/Refunded/Cancelled) also consume
+    // the token.
+    [Theory]
+    [InlineData("Failed")]
+    [InlineData("Refunded")]
+    [InlineData("Cancelled")]
+    public void PaymentReturnWithOtherTerminalStatuses_RemoveOrderToken(string paymentStatus)
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto { Id = orderId, OrderToken = "tok-123", PaymentStatus = paymentStatus },
+                false, false, null, false));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=failed");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+
+        cut.WaitForAssertion(() =>
+        {
+            var invocations = JSInterop.Invocations["localStorage.removeItem"].ToList();
+            Assert.Single(invocations);
+            Assert.Equal(tokenKey, Assert.IsType<string>(invocations[0].Arguments[0]));
+        });
+    }
+}

@@ -5,106 +5,50 @@ using ArggonStores.Shared.Products;
 using System.Reflection;
 using System.Text.Json;
 using ArggonStores.Web.Tests;
+using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
-// Shares the static LocalStorage module cache with StorefrontCartStateTest — must not run in parallel with it.
-[Collection(nameof(LocalStorageCollection))]
+// Each test owns a fresh LocalStorage instance (instance-scoped JS module cache), so
+// this class no longer shares module state with StorefrontCartStateTest and needs no
+// collection serialization.
 public class CartStateTest
 {
     private readonly Mock<IJSInProcessRuntime> _jsRuntime;
-    private readonly Mock<IJSObjectReference> _module;
+    // Issue #25: the fake module (store + write log + completion signals + optional
+    // gate) was extracted from this class into the reusable FakeLocalStorageModule.
+    private readonly FakeLocalStorageModule _localStorage = new();
+    private readonly LocalStorage _storage;
     private readonly FakeTimeProvider _fakeTime = new();
     private readonly PosCartState _cartState;
 
-    // Concurrency seam (OpenSpec 227, task 2.1): when armed via ArmSetItemGate(), the
-    // FIRST setItem write does not complete until the test releases the TCS — the same
-    // pattern as PosQuickAddServiceTest.AddByIndexAsync_ConcurrentTriggers_ShareSingleFetch.
-    // TaskCreationOptions.RunContinuationsAsynchronously (see QueryCacheServiceRefreshTest)
-    // keeps releasing the gate from inlining the parked mutation's continuation on the
-    // releasing thread, so every interleaving below is deterministic — no Task.Delay.
-    private TaskCompletionSource? _setItemGate;
-    private bool _setItemGateConsumed;
-
-    // Every setItem invocation in call order: args = [key, serializedPayload].
-    private readonly List<object?[]?> _setItemWrites = new();
-
-    // One completion signal per setItem invocation, appended when the write is invoked
-    // and completed when the (possibly gated) write finishes. After advancing the fake
-    // clock, tests await the newest signal so post-Advance assertions observe the write
-    // AFTER the timer-callback-initiated flush has fully completed — without relying on
-    // the mocked JS runtime completing synchronously.
-    private readonly List<Task> _setItemWriteSignals = new();
-
     public CartStateTest()
     {
-        LocalStorageTestReset.Reset();
-
-        _module = new Mock<IJSObjectReference>();
-        _module
-            .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
-            .ReturnsAsync((string?)null);
-        _module
-            .Setup(m => m.InvokeAsync<IJSVoidResult>("setItem", It.IsAny<object?[]?>()))
-            .Returns((string methodName, object?[]? args) => HandleSetItem(args));
-
-        _jsRuntime = new Mock<IJSInProcessRuntime>();
+        _jsRuntime = new Mock<IJSInProcessRuntime>(MockBehavior.Strict);
         _jsRuntime
             .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
-            .ReturnsAsync(_module.Object);
+            .ReturnsAsync(_localStorage.Object);
 
-        _cartState = new PosCartState(_jsRuntime.Object, Mock.Of<ILogger<PosCartState>>(), _fakeTime);
+        // Per-test LocalStorage instance: the JS module cache is instance-scoped, so a
+        // disposed mock from a previous test can no longer leak in (no reflection reset).
+        _storage = new LocalStorage(_jsRuntime.Object);
+
+        _cartState = new PosCartState(_storage, Mock.Of<ILogger<PosCartState>>(), _fakeTime);
     }
 
-    // Arms the storage seam for the current test: the next setItem call freezes until
-    // SetResult() is called on the gate. Only the FIRST write is gated, so a caller that
-    // reaches storage while the gate is still closed is proof it bypassed the mutation
-    // gate — that is what makes the concurrency tests fail without serialization.
-    private void ArmSetItemGate()
-    {
-        _setItemGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _setItemGateConsumed = false;
-    }
-
-    private ValueTask<IJSVoidResult> HandleSetItem(object?[]? args)
-    {
-        _setItemWrites.Add(args);
-        var signal = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-        _setItemWriteSignals.Add(signal.Task);
-
-        if (_setItemGate is { Task.IsCompleted: false } && !_setItemGateConsumed)
-        {
-            _setItemGateConsumed = true;
-            var gate = _setItemGate;
-            return new ValueTask<IJSVoidResult>(
-                gate.Task.ContinueWith<IJSVoidResult>(
-                    _ =>
-                    {
-                        signal.SetResult();
-                        return Mock.Of<IJSVoidResult>();
-                    },
-                    TaskScheduler.Default));
-        }
-
-        signal.SetResult();
-        return new ValueTask<IJSVoidResult>();
-    }
-
-    private static string PayloadOf(object?[]? setItemArgs) => setItemArgs![1]!.ToString()!;
-
+    // Adapter: the shared fixture covers construction; this suite's family
+    // default is IVA 21% (task-issue-36).
     private static ProductDto MakeProduct(Guid? id = null, string unitType = "Unit", decimal price = 10m, decimal taxRate = 0.21m, decimal stock = 100m)
+        => CatalogTestFixtures.MakeProduct(id, unitType: unitType, price: price, taxRate: taxRate, stock: stock);
+
+    // Seeds the in-memory cart directly (bypasses InitializeAsync) — the same
+    // reflection seam the existing totals tests use, as a helper for the
+    // crafted-localStorage data tests.
+    private void SetItems(List<CartItem> items)
     {
-        return new ProductDto
-        {
-            Id = id ?? Guid.NewGuid(),
-            Name = "Test Product",
-            Barcode = "123456",
-            UnitType = unitType,
-            Price = price,
-            TaxRate = taxRate,
-            Stock = stock,
-            MinStock = 5,
-        };
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, items);
     }
 
     [Fact]
@@ -115,7 +59,7 @@ public class CartStateTest
             new() { ProductId = Guid.NewGuid(), ProductName = "Item1", UnitPrice = 10m, Quantity = 2, LineTotal = 20m }
         };
         var json = JsonSerializer.Serialize(items);
-        _module
+        _localStorage.Mock
             .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
             .ReturnsAsync(json);
 
@@ -125,6 +69,11 @@ public class CartStateTest
 
         await _cartState.InitializeAsync();
 
+        // Issue #295: synchronize on the loaded state instead of asserting immediately —
+        // the awaited InitializeAsync is the completion signal, and the bounded poll
+        // (TestWait.UntilAsync) makes the assertion deterministic even if loading ever
+        // becomes fire-and-forget.
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
         Assert.Single(_cartState.Items);
         Assert.Equal("Item1", _cartState.Items[0].ProductName);
     }
@@ -132,7 +81,7 @@ public class CartStateTest
     [Fact]
     public async Task InitializeAsync_EmptyStorage_ReturnsEmptyList()
     {
-        _module
+        _localStorage.Mock
             .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
             .ReturnsAsync((string?)null);
 
@@ -144,7 +93,7 @@ public class CartStateTest
     [Fact]
     public async Task InitializeAsync_InvalidJson_HandlesGracefully()
     {
-        _module
+        _localStorage.Mock
             .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
             .ReturnsAsync("not valid json");
 
@@ -396,6 +345,235 @@ public class CartStateTest
         Assert.Empty(_cartState.Items);
     }
 
+    // ── Grid pre-validation (task-client-side-quantity-step-pre-validation-in-cart) ──
+    // The cart grid's number input commits whatever is typed (the HTML step attribute does
+    // not constrain change events) and persisted carts hydrate unvalidated; the checkout
+    // sale is the only server gate, so off-grid weights (3+ decimals) must be normalized
+    // client-side (task-align-weight-quantities-to-two-decimals: the grid is 0.01 kg).
+
+    // Spec (pos-stock-validation-081): "Typed off-grid cart weight snaps" — committing
+    // 1.555 stores 1.56 (away from zero, the shared stepper convention).
+    [Fact]
+    public async Task UpdateQuantity_WeightItem_OffGridTypedValue_Snaps()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 10m);
+        await _cartState.AddItem(product, weight: 1m);
+
+        await _cartState.UpdateQuantity(0, 1.555m);
+
+        Assert.Equal(1.56m, _cartState.Items[0].Weight);
+        Assert.Equal(15.6m, _cartState.Items[0].LineTotal);
+
+        // On-grid values are untouched by the snap: 1.5 stays, and two-decimal weights
+        // like 1.55 are valid under the canonical rule and stay exactly as typed.
+        await _cartState.UpdateQuantity(0, 1.5m);
+        Assert.Equal(1.5m, _cartState.Items[0].Weight);
+
+        await _cartState.UpdateQuantity(0, 1.55m);
+        Assert.Equal(1.55m, _cartState.Items[0].Weight);
+    }
+
+    // A value below half the grid unit (0.005 kg) snaps to zero and removes the line (the
+    // established zero-quantity convention), instead of storing a weight the sale would reject.
+    [Fact]
+    public async Task UpdateQuantity_WeightItem_SubGridValue_RemovesLine()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 10m);
+        await _cartState.AddItem(product, weight: 1m);
+
+        await _cartState.UpdateQuantity(0, 0.004m);
+
+        Assert.Empty(_cartState.Items);
+    }
+
+    // Spec: "Persisted off-grid weight normalizes on restore" — a weight line stored off
+    // the canonical grid (older version or crafted storage) is snapped on load so the
+    // checkout payload can never carry it; on-grid lines load unchanged.
+    [Fact]
+    public async Task InitializeAsync_OffGridStoredWeight_SnapsToCanonicalGrid()
+    {
+        var offGrid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "OffGrid", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 1.555m };
+        var onGrid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "OnGrid", UnitPrice = 10m, Quantity = 2 };
+        var json = JsonSerializer.Serialize(new List<CartItem> { offGrid, onGrid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 2);
+        Assert.Equal(1.56m, _cartState.Items[0].Weight);
+        Assert.Equal(2, _cartState.Items[1].Quantity);
+    }
+
+    // Spec: "Persisted sub-grid weight is dropped on restore" — a weight below half the
+    // grid unit has no on-grid representation and the line is dropped, mirroring the
+    // storefront load filter's discard of non-positive quantities.
+    [Fact]
+    public async Task InitializeAsync_SubGridStoredWeight_DropsLine()
+    {
+        var subGrid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "SubGrid", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 0.004m };
+        var valid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Valid", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 0.5m };
+        var json = JsonSerializer.Serialize(new List<CartItem> { subGrid, valid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("Valid", _cartState.Items[0].ProductName);
+        Assert.Equal(0.5m, _cartState.Items[0].Weight);
+    }
+
+    // ── Crafted-line load filter (task-mirror-storefront-crafted-line-load-filter-in-
+    // poscartstate): the POS load drops clearly-invalid persisted lines SILENTLY — the
+    // same product decision as the storefront drop-on-load filter — so negative weights
+    // and quantities never render in Cart.razor or leak into its cap comparisons.
+
+    // Regression (PR #188 review): a crafted negative stored weight used to load as-is
+    // and rendered as a negative quantity in the cart; the line is now dropped while
+    // valid sibling lines load normally.
+    [Fact]
+    public async Task InitializeAsync_NegativeStoredWeight_DropsLine()
+    {
+        var negative = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Negative", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = -1.5m };
+        var valid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Valid", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 1.5m };
+        var json = JsonSerializer.Serialize(new List<CartItem> { negative, valid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("Valid", _cartState.Items[0].ProductName);
+        Assert.Equal(1.5m, _cartState.Items[0].Weight);
+    }
+
+    // Zero and null stored weights have nothing sellable (no POS path persists them):
+    // dropped like the negative case.
+    [Fact]
+    public async Task InitializeAsync_ZeroOrNullStoredWeight_DropsLines()
+    {
+        var zero = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Zero", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 0m };
+        var nullWeight = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Null", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = null };
+        var json = JsonSerializer.Serialize(new List<CartItem> { zero, nullWeight });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 0);
+        Assert.Empty(_cartState.Items);
+    }
+
+    // A negative stored quantity is clearly invalid (the storefront filter drops
+    // Quantity <= 0): dropped on load, valid lines kept.
+    [Fact]
+    public async Task InitializeAsync_NegativeStoredQuantity_DropsLine()
+    {
+        var negative = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Negative", UnitPrice = 10m, Quantity = -2, LineTotal = -20m };
+        var valid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Valid", UnitPrice = 10m, Quantity = 3 };
+        var json = JsonSerializer.Serialize(new List<CartItem> { negative, valid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("Valid", _cartState.Items[0].ProductName);
+        Assert.Equal(3, _cartState.Items[0].Quantity);
+    }
+
+    // A zero stored quantity is dropped (the qty <= 0 removal convention).
+    [Fact]
+    public async Task InitializeAsync_ZeroStoredQuantity_DropsLine()
+    {
+        var zero = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Zero", UnitPrice = 10m, Quantity = 0 };
+        var valid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Valid", UnitPrice = 10m, Quantity = 2 };
+        var json = JsonSerializer.Serialize(new List<CartItem> { zero, valid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("Valid", _cartState.Items[0].ProductName);
+    }
+
+    // Storefront parity: a negative unit price renders a negative line total, so the
+    // line is dropped on load instead (positive-price lines are untouched).
+    [Fact]
+    public async Task InitializeAsync_NegativeStoredUnitPrice_DropsLine()
+    {
+        var negativePrice = new CartItem { ProductId = Guid.NewGuid(), ProductName = "NegativePrice", UnitPrice = -5m, Quantity = 2, LineTotal = -10m };
+        var valid = new CartItem { ProductId = Guid.NewGuid(), ProductName = "Valid", UnitPrice = 10m, Quantity = 1 };
+        var json = JsonSerializer.Serialize(new List<CartItem> { negativePrice, valid });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("Valid", _cartState.Items[0].ProductName);
+    }
+
+    // Two-decimal weights are VALID under the canonical rule (task-align-weight-
+    // quantities-to-two-decimals): they load unchanged — the filter must not drop or
+    // alter on-grid values.
+    [Fact]
+    public async Task InitializeAsync_TwoDecimalStoredWeight_KeptAsIs()
+    {
+        var twoDecimals = new CartItem { ProductId = Guid.NewGuid(), ProductName = "TwoDecimals", UnitType = "Weight", UnitPrice = 10m, Quantity = 1, Weight = 1.25m };
+        var json = JsonSerializer.Serialize(new List<CartItem> { twoDecimals });
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "pos_cart" }))
+            .ReturnsAsync(json);
+
+        var field = typeof(CartStateBase<CartItem>).GetField("_items",
+            BindingFlags.Instance | BindingFlags.NonPublic);
+        field?.SetValue(_cartState, new List<CartItem>());
+
+        await _cartState.InitializeAsync();
+
+        await TestWait.UntilAsync(() => _cartState.Items.Count == 1);
+        Assert.Equal("TwoDecimals", _cartState.Items[0].ProductName);
+        Assert.Equal(1.25m, _cartState.Items[0].Weight);
+    }
+
     [Fact]
     public async Task AddItem_SetsStockSnapshot()
     {
@@ -625,6 +803,66 @@ public class CartStateTest
         Assert.Equal(24.20m, result);
     }
 
+    // ── Crafted-localStorage money sums (bug-issue-48 class) ──────
+
+    // POS lines hydrate from localStorage unvalidated, so extreme magnitudes must
+    // saturate instead of throwing OverflowException, and negative lines floor at 0.
+    [Fact]
+    public void GetSubTotal_CraftedLineTotalsNearMaxValue_SaturatesInsteadOfThrowing()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 1m, Quantity = 1, LineTotal = decimal.MaxValue },
+            new() { ProductId = Guid.NewGuid(), ProductName = "B", UnitPrice = 1m, Quantity = 1, LineTotal = decimal.MaxValue },
+        };
+        SetItems(items);
+
+        var result = _cartState.GetSubTotal();
+
+        Assert.Equal(decimal.MaxValue, result);
+    }
+
+    [Fact]
+    public void GetTaxTotal_CraftedLineTotalAndTaxRate_DoesNotThrow()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 1m, Quantity = 1, LineTotal = decimal.MaxValue, TaxRate = 2m },
+        };
+        SetItems(items);
+
+        var result = _cartState.GetTaxTotal();
+
+        Assert.Equal(decimal.MaxValue, result);
+    }
+
+    [Fact]
+    public void GetTotal_SaturatedSubtotalAndTax_DoesNotThrow()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 1m, Quantity = 1, LineTotal = decimal.MaxValue, TaxRate = 1m },
+        };
+        SetItems(items);
+
+        var result = _cartState.GetTotal();
+
+        // SubTotal and TaxTotal each saturate at MaxValue; their sum must not throw.
+        Assert.Equal(decimal.MaxValue, result);
+    }
+
+    [Fact]
+    public void GetSubTotal_NegativeLineTotal_FloorsAtZero()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitPrice = 1m, Quantity = 1, LineTotal = -5m },
+        };
+        SetItems(items);
+
+        Assert.Equal(0m, _cartState.GetSubTotal());
+    }
+
     [Fact]
     public async Task GetStockCap_UnitItem_EqualsFlooredStock()
     {
@@ -701,6 +939,115 @@ public class CartStateTest
         Assert.Equal(6m, cap);
     }
 
+    // ── Crafted-localStorage stock caps (bug-issue-48 class) ──────
+
+    // Stock hydrates from localStorage unvalidated: negatives must floor the cap at 0
+    // and magnitudes beyond int range saturate (no wrap, no OverflowException from the
+    // guarded cast) so the unit cap stays sane for the UI and castable by callers.
+    [Fact]
+    public void GetStockCap_UnitItem_CraftedStockNearMaxValue_SaturatesAtIntMax()
+    {
+        var item = new CartItem { ProductName = "A", UnitType = "Unit", Quantity = 1, Stock = decimal.MaxValue };
+
+        var cap = _cartState.GetStockCap(item);
+
+        Assert.Equal(int.MaxValue, cap);
+    }
+
+    [Fact]
+    public void GetStockCap_UnitItem_NegativeStock_FloorsAtZero()
+    {
+        var item = new CartItem { ProductName = "A", UnitType = "Unit", Quantity = 0, Stock = -10m };
+
+        var cap = _cartState.GetStockCap(item);
+
+        Assert.Equal(0m, cap);
+    }
+
+    [Fact]
+    public void GetStockCap_UnitItem_NegativeStock_KeepsExistingQuantityCap()
+    {
+        // The cap is Max(existing quantity, stock): a legacy line already above the
+        // (crafted-negative) stock keeps its quantity as the cap.
+        var item = new CartItem { ProductName = "A", UnitType = "Unit", Quantity = 3, Stock = -10m };
+
+        var cap = _cartState.GetStockCap(item);
+
+        Assert.Equal(3m, cap);
+    }
+
+    [Fact]
+    public void GetStockCap_WeightItem_NegativeWeightAndStock_FloorsAtZero()
+    {
+        var item = new CartItem { ProductName = "A", UnitType = "Weight", Quantity = 1, Weight = -5m, Stock = -2m };
+
+        var cap = _cartState.GetStockCap(item);
+
+        Assert.Equal(0m, cap);
+    }
+
+    // End-to-end through the localStorage surface: a crafted stored Stock must yield a
+    // sane cap after hydration.
+    [Fact]
+    public async Task InitializeAsync_CraftedStockNearMaxValue_GetStockCapStaysSane()
+    {
+        var items = new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "Crafted", UnitPrice = 10m, Quantity = 1, Stock = decimal.MaxValue }
+        };
+        _localStorage.Mock
+            .Setup(m => m.InvokeAsync<string?>("getItem", It.IsAny<object?[]?>()))
+            .ReturnsAsync(JsonSerializer.Serialize(items));
+
+        await _cartState.InitializeAsync();
+
+        Assert.Single(_cartState.Items);
+        Assert.Equal(int.MaxValue, _cartState.GetStockCap(_cartState.Items[0]));
+    }
+
+    // A crafted near-MaxValue stored Quantity must saturate the merge add instead of
+    // throwing, and the merged line stays bounded by the int-range stock cap.
+    [Fact]
+    public async Task AddItem_ExistingUnitProduct_CraftedQuantityNearMaxValue_SaturatesWithoutThrowing()
+    {
+        var product = MakeProduct(stock: decimal.MaxValue);
+        SetItems(new List<CartItem>
+        {
+            new() { ProductId = product.Id, ProductName = "A", UnitType = "Unit", UnitPrice = 10m, Quantity = decimal.MaxValue, Stock = decimal.MaxValue }
+        });
+
+        await _cartState.AddItem(product);
+
+        Assert.Equal(int.MaxValue, _cartState.Items[0].Quantity);
+    }
+
+    [Fact]
+    public async Task AddItem_ExistingWeightProduct_CraftedWeightNearMaxValue_SaturatesWithoutThrowing()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 5m, stock: decimal.MaxValue);
+        SetItems(new List<CartItem>
+        {
+            new() { ProductId = product.Id, ProductName = "A", UnitType = "Weight", UnitPrice = 5m, Quantity = 1, Weight = decimal.MaxValue, Stock = decimal.MaxValue }
+        });
+
+        await _cartState.AddItem(product, weight: 1m);
+
+        Assert.Equal(decimal.MaxValue, _cartState.Items[0].Weight);
+    }
+
+    // A crafted huge UI-supplied quantity must clamp to the stock cap instead of
+    // throwing in the cast (decimal casts throw OverflowException out of range).
+    [Fact]
+    public async Task UpdateQuantity_UnitItem_CraftedHugeQuantity_ClampsToStockCap()
+    {
+        var product = MakeProduct(stock: 5m);
+        await _cartState.AddItem(product);
+
+        await _cartState.UpdateQuantity(0, decimal.MaxValue);
+
+        Assert.Equal(5, _cartState.Items[0].Quantity);
+    }
+
     [Fact]
     public async Task Mutations_FireOnChange()
     {
@@ -726,7 +1073,7 @@ public class CartStateTest
     {
         var product = MakeProduct();
 
-        ArmSetItemGate();
+        _localStorage.ArmSetItemGate();
         var first = _cartState.AddItem(product);
         var second = _cartState.AddItem(product);
         await Task.WhenAll(first, second);
@@ -738,16 +1085,16 @@ public class CartStateTest
         Assert.Equal(20m, _cartState.GetSubTotal());
 
         // No write happened yet (debounced), and the flush parks on the gated write.
-        Assert.Empty(_setItemWrites);
+        Assert.Empty(_localStorage.SetItemWrites);
         var flush = _cartState.FlushPendingPersistAsync();
         Assert.False(flush.IsCompleted);
 
-        _setItemGate!.SetResult();
+        _localStorage.CompleteSetItemGate();
         await flush;
 
         // The two rapid mutations coalesced into a single write of the final state.
-        Assert.Single(_setItemWrites);
-        var lastWrite = JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]));
+        Assert.Single(_localStorage.SetItemWrites);
+        var lastWrite = JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload);
         Assert.Single(lastWrite!);
         Assert.Equal(product.Id, lastWrite![0].ProductId);
         Assert.Equal(2, lastWrite[0].Quantity);
@@ -782,10 +1129,10 @@ public class CartStateTest
         // assertions after the timer-triggered flush has fully completed.
         // The debounce is driven via _fakeTime, so the write signal list is guaranteed
         // non-empty here — but state that invariant explicitly before indexing it.
-        Assert.NotEmpty(_setItemWriteSignals);
-        await _setItemWriteSignals[^1];
-        Assert.Single(_setItemWrites);
-        Assert.Equal(3, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
+        Assert.NotEmpty(_localStorage.SetItemWriteSignals);
+        await _localStorage.SetItemWriteSignals[^1];
+        Assert.Single(_localStorage.SetItemWrites);
+        Assert.Equal(3, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
     // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
@@ -807,8 +1154,8 @@ public class CartStateTest
         Assert.Equal(2, _cartState.Items[0].Quantity);
 
         await _cartState.FlushPendingPersistAsync();
-        Assert.Single(_setItemWrites);
-        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
+        Assert.Single(_localStorage.SetItemWrites);
+        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
     // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
@@ -830,8 +1177,8 @@ public class CartStateTest
         Assert.Equal(4.00m, _cartState.GetSubTotal());
 
         await _cartState.FlushPendingPersistAsync();
-        Assert.Single(_setItemWrites);
-        Assert.Equal(0.8m, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Weight);
+        Assert.Single(_localStorage.SetItemWrites);
+        Assert.Equal(0.8m, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Weight);
     }
 
     // Spec: "Repeated adds merge into a single cart line → Rapid repeated adds of the
@@ -852,8 +1199,8 @@ public class CartStateTest
         Assert.Equal(0.7m, _cartState.Items[0].Weight);
 
         await _cartState.FlushPendingPersistAsync();
-        Assert.Single(_setItemWrites);
-        Assert.Equal(0.7m, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Weight);
+        Assert.Single(_localStorage.SetItemWrites);
+        Assert.Equal(0.7m, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Weight);
     }
 
     // Design D2/D3 (issue #248), debounce boundary: the debounced write must not fire
@@ -867,21 +1214,21 @@ public class CartStateTest
 
         await _cartState.AddItem(product);
         await _cartState.AddItem(product);
-        Assert.Empty(_setItemWrites); // scheduled, but the window has not elapsed
+        Assert.Empty(_localStorage.SetItemWrites); // scheduled, but the window has not elapsed
 
         _fakeTime.Advance(TimeSpan.FromMilliseconds(CartStateBase<CartItem>.DebounceDelayMilliseconds - 1));
-        Assert.Empty(_setItemWrites); // 1 ms short of the boundary: still no write
+        Assert.Empty(_localStorage.SetItemWrites); // 1 ms short of the boundary: still no write
 
         _fakeTime.Advance(TimeSpan.FromMilliseconds(1));
         // Await the write signal so the assertions happen after the timer-callback
         // flush has fully completed — deterministically, not via sync-JS coincidence.
         // The debounce is driven via _fakeTime, so the write signal list is guaranteed
         // non-empty here — but state that invariant explicitly before indexing it.
-        Assert.NotEmpty(_setItemWriteSignals);
-        await _setItemWriteSignals[^1];
+        Assert.NotEmpty(_localStorage.SetItemWriteSignals);
+        await _localStorage.SetItemWriteSignals[^1];
 
-        Assert.Single(_setItemWrites); // exactly one write of the merged final state
-        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
+        Assert.Single(_localStorage.SetItemWrites); // exactly one write of the merged final state
+        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
     // Design D3 (OpenSpec 231), flush-on-dispose: a debounced save still pending when the
@@ -891,41 +1238,43 @@ public class CartStateTest
     {
         var product = MakeProduct();
         var logger = new Mock<ILogger<PosCartState>>();
-        var cart = new PosCartState(_jsRuntime.Object, logger.Object, _fakeTime);
+        var cart = new PosCartState(_storage, logger.Object, _fakeTime);
 
         await cart.AddItem(product);
         await cart.AddItem(product);
-        Assert.Empty(_setItemWrites); // debounced: nothing written yet
+        Assert.Empty(_localStorage.SetItemWrites); // debounced: nothing written yet
 
         await ((IAsyncDisposable)cart).DisposeAsync();
 
-        Assert.Single(_setItemWrites); // coalesced into the single dispose flush
-        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
+        Assert.Single(_localStorage.SetItemWrites); // coalesced into the single dispose flush
+        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 
-    // Design D3: a persistence failure during the debounced write is logged through the
-    // injected ILogger and must not throw — the in-memory cart stays usable.
+    // Design D3 + issue #260: the debounced write itself still logs-and-continues, but an
+    // awaited explicit flush now surfaces the persistence failure to the caller (after the
+    // warning log). The in-memory cart stays usable either way.
     [Fact]
-    public async Task FlushPendingPersistAsync_WriteFailure_LogsWarningAndKeepsCartUsable()
+    public async Task FlushPendingPersistAsync_WriteFailure_LogsWarningThrowsOnExplicitFlushAndKeepsCartUsable()
     {
         var product = MakeProduct();
         var logger = new Mock<ILogger<PosCartState>>();
-        var cart = new PosCartState(_jsRuntime.Object, logger.Object, _fakeTime);
+        var cart = new PosCartState(_storage, logger.Object, _fakeTime);
 
         var failuresLeft = 1;
-        _module
+        _localStorage.Mock
             .Setup(m => m.InvokeAsync<IJSVoidResult>("setItem", It.IsAny<object?[]?>()))
             .Returns((string methodName, object?[]? args) =>
             {
                 if (Interlocked.Exchange(ref failuresLeft, 0) == 1)
                     return ValueTask.FromException<IJSVoidResult>(new JSException("storage full"));
-                return HandleSetItem(args);
+                return _localStorage.HandleSetItem(args);
             });
 
         await cart.AddItem(product);
 
-        var flushEx = await Record.ExceptionAsync(() => cart.FlushPendingPersistAsync());
-        Assert.Null(flushEx);
+        // Issue #260: the explicit awaited flush rethrows the persistence failure
+        // (JSException wrapped as JSException/AggregateException by interop) to the caller.
+        await Assert.ThrowsAnyAsync<Exception>(() => cart.FlushPendingPersistAsync());
 
         logger.Verify(
             l => l.Log(
@@ -940,7 +1289,7 @@ public class CartStateTest
         await cart.AddItem(product);
         await ((IAsyncDisposable)cart).DisposeAsync();
 
-        Assert.Single(_setItemWrites);
-        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(PayloadOf(_setItemWrites[^1]))![0].Quantity);
+        Assert.Single(_localStorage.SetItemWrites);
+        Assert.Equal(2, JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload)![0].Quantity);
     }
 }

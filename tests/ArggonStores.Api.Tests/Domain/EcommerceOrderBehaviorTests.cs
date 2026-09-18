@@ -23,7 +23,7 @@ public class EcommerceOrderBehaviorTests
     [Fact]
     public void TransitionTo_DraftToFulfilled_ThrowsAndStatusUnchanged()
     {
-        var order = new EcommerceOrder(null, EcommerceOrderStatus.Draft);
+        var order = new EcommerceOrder(StoreId, EcommerceOrderStatus.Draft);
 
         var ex = Assert.Throws<InvalidStatusException>(() => order.TransitionTo(EcommerceOrderStatus.Fulfilled));
 
@@ -32,21 +32,9 @@ public class EcommerceOrderBehaviorTests
     }
 
     [Fact]
-    public void TransitionTo_PaidWithoutStore_Throws()
-    {
-        var order = new EcommerceOrder(null, EcommerceOrderStatus.PendingPayment);
-
-        var ex = Assert.Throws<DomainValidationException>(() => order.TransitionTo(EcommerceOrderStatus.Paid));
-
-        Assert.Equal("Order must be associated with a store to be paid.", ex.Message);
-        Assert.Equal(EcommerceOrderStatus.PendingPayment, order.Status);
-        Assert.NotEqual(PaymentStatus.Paid, order.PaymentStatus);
-    }
-
-    [Fact]
     public void TransitionTo_PendingPaymentToCancelled_SetsCancelled()
     {
-        var order = new EcommerceOrder(null, EcommerceOrderStatus.PendingPayment);
+        var order = new EcommerceOrder(StoreId, EcommerceOrderStatus.PendingPayment);
 
         order.TransitionTo(EcommerceOrderStatus.Cancelled);
 
@@ -76,7 +64,7 @@ public class EcommerceOrderBehaviorTests
     [Fact]
     public void TransitionTo_FromCancelled_RejectsAnyTransition()
     {
-        var order = new EcommerceOrder(null, EcommerceOrderStatus.Cancelled);
+        var order = new EcommerceOrder(StoreId, EcommerceOrderStatus.Cancelled);
 
         Assert.Throws<InvalidStatusException>(() => order.TransitionTo(EcommerceOrderStatus.Fulfilled));
 
@@ -86,7 +74,7 @@ public class EcommerceOrderBehaviorTests
     [Fact]
     public void TransitionTo_SameStatus_IsAllowed()
     {
-        var order = new EcommerceOrder(null, EcommerceOrderStatus.Draft);
+        var order = new EcommerceOrder(StoreId, EcommerceOrderStatus.Draft);
 
         order.TransitionTo(EcommerceOrderStatus.Draft);
 
@@ -117,17 +105,6 @@ public class EcommerceOrderBehaviorTests
     }
 
     [Fact]
-    public void ApplyPaymentStatus_PaidWithoutStore_Throws()
-    {
-        var order = new EcommerceOrder(null, EcommerceOrderStatus.PendingPayment);
-
-        var ex = Assert.Throws<DomainValidationException>(() => order.ApplyPaymentStatus(PaymentStatus.Paid));
-
-        Assert.Equal("Order must be associated with a store to be paid.", ex.Message);
-        Assert.Equal(EcommerceOrderStatus.PendingPayment, order.Status);
-    }
-
-    [Fact]
     public void ApplyPaymentStatus_NonPaidOnPaidOrder_Throws()
     {
         var order = new EcommerceOrder(StoreId, EcommerceOrderStatus.Paid);
@@ -141,7 +118,7 @@ public class EcommerceOrderBehaviorTests
     [Fact]
     public void ApplyPaymentStatus_OnCancelledOrder_Throws()
     {
-        var order = new EcommerceOrder(null, EcommerceOrderStatus.Cancelled);
+        var order = new EcommerceOrder(StoreId, EcommerceOrderStatus.Cancelled);
 
         var ex = Assert.Throws<DomainValidationException>(() => order.ApplyPaymentStatus(PaymentStatus.Pending));
 
@@ -161,7 +138,7 @@ public class EcommerceOrderBehaviorTests
     [Fact]
     public void ApplyPaymentStatus_Pending_MapsOrderToPendingPayment()
     {
-        var order = new EcommerceOrder(null, EcommerceOrderStatus.Draft);
+        var order = new EcommerceOrder(StoreId, EcommerceOrderStatus.Draft);
 
         order.ApplyPaymentStatus(PaymentStatus.Pending);
 
@@ -172,7 +149,7 @@ public class EcommerceOrderBehaviorTests
     [Fact]
     public void ApplyPaymentStatus_Failed_MapsOrderToFailed()
     {
-        var order = new EcommerceOrder(null, EcommerceOrderStatus.Draft);
+        var order = new EcommerceOrder(StoreId, EcommerceOrderStatus.Draft);
 
         order.ApplyPaymentStatus(PaymentStatus.Failed);
 
@@ -220,26 +197,13 @@ public class EcommerceOrderBehaviorTests
     [InlineData(PaymentStatus.Cancelled)]
     public void ApplyPaymentStatus_UnsupportedNonPaidStatus_ThrowsAndStateUnchanged(PaymentStatus paymentStatus)
     {
-        var order = new EcommerceOrder(null, EcommerceOrderStatus.Draft);
+        var order = new EcommerceOrder(StoreId, EcommerceOrderStatus.Draft);
 
         var ex = Assert.Throws<InvalidStatusException>(() => order.ApplyPaymentStatus(paymentStatus));
 
         Assert.Equal("Unsupported payment status value.", ex.Message);
         Assert.Equal(EcommerceOrderStatus.Draft, order.Status);
         Assert.Equal(PaymentStatus.Pending, order.PaymentStatus);
-    }
-
-    [Fact]
-    public void ApplyPaymentStatus_PaidOnDraftOrderWithoutStore_ThrowsAndStateUnchanged()
-    {
-        var order = new EcommerceOrder(null, EcommerceOrderStatus.Draft);
-
-        var ex = Assert.Throws<DomainValidationException>(() => order.ApplyPaymentStatus(PaymentStatus.Paid));
-
-        Assert.Equal("Order must be associated with a store to be paid.", ex.Message);
-        Assert.Equal(EcommerceOrderStatus.Draft, order.Status);
-        Assert.Equal(PaymentStatus.Pending, order.PaymentStatus);
-        Assert.Null(order.PaidAt);
     }
 
     [Fact]

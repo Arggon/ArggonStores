@@ -10,8 +10,7 @@
 <PageTitle>Marketplace - ArggonStores</PageTitle>
 
 <section class="relative overflow-hidden bg-chrome-dark">
-    <div class="absolute top-0 left-0 w-full h-full pointer-events-none"
-         style="background: radial-gradient(ellipse 70% 60% at 25% 40%, rgba(26, 111, 255, 0.08) 0%, transparent 60%);">
+    <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-glow-top-left">
     </div>
 
     <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-20 pb-16 md:pt-32 md:pb-28">
@@ -37,7 +36,7 @@
             </div>
 
             <div class="flex gap-4 flex-wrap">
-                <Button Variant="gradient" Size="lg" @onclick="SearchStores">
+                <Button Variant="gradient" Size="lg" OnClick="SearchStores">
                     <span class="material-symbols-outlined mr-2 text-lg">storefront</span>
                     Explorar Tiendas
                 </Button>
@@ -75,7 +74,7 @@
         <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
             @for (int i = 0; i < 6; i++)
             {
-                <div class="bg-surface-container-lowest rounded-3xl p-8 shadow-[0_4px_24px_rgba(26,111,255,0.07)] @(i == 0 ? "lg:col-span-2 lg:row-span-2 lg:p-12" : "")">
+                <div class="bg-surface-container-lowest rounded-3xl p-8 shadow-md @(i == 0 ? "lg:col-span-2 lg:row-span-2 lg:p-12" : "")">
                     <Skeleton Circle="true" Width="@(i == 0 ? "72px" : "56px")" Height="@(i == 0 ? "72px" : "56px")" />
                     <Skeleton Width="80%" Height="20px" class="mt-4" />
                     <Skeleton Width="60%" Height="16px" class="mt-2" />
@@ -98,7 +97,7 @@
             {
                 var isFirst = stores.IndexOf(store) == 0;
                 <a href="/marketplace/stores/@store.Subdomain"
-                   class="group bg-surface-container-lowest rounded-3xl @(isFirst ? "p-10 md:p-12 lg:row-span-2" : "p-8") shadow-[0_4px_24px_rgba(26,111,255,0.07)] hover:shadow-[0_12px_40px_rgba(26,111,255,0.12)] hover:-translate-y-1 card-spring flex flex-col">
+                   class="group bg-surface-container-lowest rounded-3xl @(isFirst ? "p-10 md:p-12 lg:row-span-2" : "p-8") shadow-md hover:shadow-lg hover:-translate-y-1 card-spring flex flex-col">
                     <div class="@(isFirst ? "w-18 h-18" : "w-14 h-14") rounded-full bg-primary/6 flex items-center justify-center mb-5">
                         <span class="material-symbols-outlined @(isFirst ? "text-3xl" : "text-2xl") text-primary">store</span>
                     </div>
@@ -167,8 +166,7 @@
 </section>
 
 <section class="relative overflow-hidden bg-chrome-dark py-24 md:py-32">
-    <div class="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full pointer-events-none"
-         style="background: radial-gradient(ellipse 60% 50% at 50% 30%, rgba(26, 111, 255, 0.06) 0%, transparent 55%);">
+    <div class="absolute top-0 left-1/2 -translate-x-1/2 w-full h-full pointer-events-none bg-glow-center">
     </div>
 
     <div class="relative z-10 max-w-xl mx-auto px-6 text-center">

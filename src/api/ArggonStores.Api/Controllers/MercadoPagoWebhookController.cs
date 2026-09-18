@@ -1,10 +1,12 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ArggonStores.Api.RateLimiting;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 namespace ArggonStores.Api.Controllers;
 
@@ -33,6 +35,12 @@ public class MercadoPagoWebhookController : ControllerBase
     }
 
     [HttpPost]
+    // Deliberately generous per-IP flood cap (100/min, task-decide-rate-limiting-for-
+    // mercadopago-webhook-endpoint): legitimate MercadoPago re-deliveries stay far below
+    // it, so payment reconciliation is never disturbed; floods get 429 and the provider
+    // re-delivers later. Signature validation below remains the PRIMARY defense — a
+    // request that passes the limiter is still untrusted until the HMAC check succeeds.
+    [EnableRateLimiting(RateLimitPolicies.Webhook)]
     public async Task<IActionResult> Receive()
     {
         Request.EnableBuffering();

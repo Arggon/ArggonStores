@@ -28,19 +28,12 @@ public interface ICustomerAccountService
 
     Task<ErrorOr<CustomerDto>> UpdateProfileAsync(Guid customerId, CustomerProfileUpdateRequest request, CancellationToken cancellationToken = default);
 
-    /// <summary>
-    /// Creates a single-use short-lived reset token for the account when it exists.
-    /// Always completes successfully; callers respond identically regardless of whether
-    /// the email was registered. Returns the raw token (null when no account matched) so
-    /// the delivery layer can send it; it is never exposed to the requester.
-    /// </summary>
-    Task<string?> RequestPasswordResetAsync(string email, CancellationToken cancellationToken = default);
-
-    /// <summary>
-    /// Confirms a password reset: validates the token (hash comparison, unexpired,
-    /// single-use), sets the new password and revokes the customer's refresh families.
-    /// </summary>
-    Task<ErrorOr<Success>> ConfirmPasswordResetAsync(CustomerPasswordResetConfirmRequest request, CancellationToken cancellationToken = default);
+    // NOTE: the self-service password reset methods (RequestPasswordResetAsync /
+    // ConfirmPasswordResetAsync) were RETIRED with their endpoints: reset tokens were
+    // generated and persisted but never delivered (no email/notification layer).
+    // task-password-reset-tokens-are-never-delivered-no-email-layer records the
+    // decision; the token persistence infra on the Customer aggregate stays for
+    // historical data and future reuse.
 
     /// <summary>
     /// Changes the password for an authenticated customer: verifies the current password,

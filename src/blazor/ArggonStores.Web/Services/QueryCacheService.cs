@@ -1,5 +1,6 @@
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Logging;
+using ArggonStores.Web.Models;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
@@ -96,7 +97,8 @@ public class QueryCacheService : IQueryCacheService
             false,
             !result.Success,
             result.Error,
-            false
+            false,
+            statusCode: result.StatusCode
         );
     }
 
@@ -183,6 +185,7 @@ public class QueryCacheService : IQueryCacheService
     {
         int attempts = 0;
         Exception? lastError = null;
+        int? lastStatusCode = null;
 
         while (attempts <= retryCount)
         {
@@ -201,6 +204,27 @@ public class QueryCacheService : IQueryCacheService
             catch (Exception ex)
             {
                 lastError = ex;
+                // StatusCode reflects the LAST failed attempt: set for ApiException,
+                // reset to null otherwise, so a stale HTTP status (e.g. an early 404
+                // followed by a non-HTTP failure) is never reported as the last try.
+                if (ex is ApiException apiEx)
+                {
+                    lastStatusCode = apiEx.StatusCode;
+                    // Deterministic 4xx will not change on retry: retrying a 404 just
+                    // multiplies doomed requests (and backoff) — e.g. an unknown
+                    // storefront pays 3x requests + ~3s before rendering not-found —
+                    // and a 429 retry hits inside the same limiter window. Surface
+                    // QueryResult{IsError, StatusCode} on the first failure. Only
+                    // transient statuses (5xx) and network errors are retried.
+                    if (IsDeterministicClientError(apiEx.StatusCode))
+                    {
+                        return new FetchResult<T>(default, false, ex.Message, apiEx.StatusCode);
+                    }
+                }
+                else
+                {
+                    lastStatusCode = null;
+                }
                 attempts++;
                 if (attempts <= retryCount)
                 {
@@ -209,8 +233,12 @@ public class QueryCacheService : IQueryCacheService
             }
         }
 
-        return new FetchResult<T>(default, false, lastError?.Message ?? "Unknown error");
+        return new FetchResult<T>(default, false, lastError?.Message ?? "Unknown error", lastStatusCode);
     }
+
+    // Deterministic 4xx: retrying cannot change the outcome (task-issue-8).
+    private static bool IsDeterministicClientError(int statusCode) =>
+        statusCode is 400 or 401 or 403 or 404 or 429;
 
     private class CacheEntry
     {
@@ -230,17 +258,22 @@ public class QueryCacheService : IQueryCacheService
         public DateTime FetchedAt { get; } = fetchedAt;
     }
 
+    // Private transport between the retry loop and the cache/failure mapping.
+    // StatusCode carries the HTTP status of the last failed attempt when that
+    // failure was an HTTP error (ApiException); null for non-HTTP failures.
     private struct FetchResult<T>
     {
         public T? Data { get; init; }
         public bool Success { get; init; }
         public string? Error { get; init; }
+        public int? StatusCode { get; init; }
 
-        public FetchResult(T? data, bool success, string? error)
+        public FetchResult(T? data, bool success, string? error, int? statusCode = null)
         {
             Data = data;
             Success = success;
             Error = error;
+            StatusCode = statusCode;
         }
     }
 }
@@ -256,6 +289,9 @@ public class QueryOptions
     public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(1);
     public TimeSpan? AbsoluteExpirationRelativeToNow { get; init; }
 
+    // Shared default instance. Safe to share across calls because QueryOptions
+    // properties are init-only (compiler-enforced immutability) and
+    // QueryCacheService only reads them.
     public static readonly QueryOptions Default = new();
 }
 
@@ -271,7 +307,18 @@ public class QueryResult<T>
     public bool IsStale { get; init; }
     public int TotalPages { get; init; }
 
-    public QueryResult(T? data, bool isLoading, bool isError, string? error, bool isStale, int totalPages = 0)
+    /// <summary>
+    /// HTTP status of the last failed fetch attempt when that failure was an HTTP
+    /// error (ApiException); null for non-HTTP failures and for successes. With
+    /// retries exhausted the status is the final attempt's; deterministic 4xx
+    /// (400/401/403/404/429) surface it on the first attempt without retrying.
+    /// Lets callers distinguish contract failures (e.g. 404 → storefront
+    /// not-found state) from transient ones without the query cache re-throwing
+    /// past its retry loop.
+    /// </summary>
+    public int? StatusCode { get; init; }
+
+    public QueryResult(T? data, bool isLoading, bool isError, string? error, bool isStale, int totalPages = 0, int? statusCode = null)
     {
         Data = data;
         IsLoading = isLoading;
@@ -279,6 +326,7 @@ public class QueryResult<T>
         Error = error;
         IsStale = isStale;
         TotalPages = totalPages;
+        StatusCode = statusCode;
     }
 
     public static QueryResult<T> FromCache(T data, bool isStale)

@@ -1,3 +1,4 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -26,7 +27,7 @@ public class CashShiftRepository : Repository<CashShift>, ICashShiftRepository
                 && (!from.HasValue || cs.OpenedAt >= from.Value)
                 && (!to.HasValue || cs.OpenedAt <= to.Value))
             .OrderByDescending(cs => cs.OpenedAt)
-            .Skip((page - 1) * pageSize)
+            .Skip(Pagination.ToSkip(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken);
     }
@@ -48,7 +49,7 @@ public class CashShiftRepository : Repository<CashShift>, ICashShiftRepository
                 && cs.Status == CashShiftStatus.Closed
                 && cs.ReconciliationStatus == CashReconciliationStatus.Pending)
             .OrderByDescending(cs => cs.OpenedAt)
-            .Skip((page - 1) * pageSize)
+            .Skip(Pagination.ToSkip(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken);
     }

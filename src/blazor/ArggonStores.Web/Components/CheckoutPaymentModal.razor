@@ -1,12 +1,12 @@
 @if (Show)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
-        <div class="w-full max-w-lg p-8 glass-modal rounded-3xl shadow-[0px_30px_60px_rgba(25,28,30,0.15)] animate-modal-in">
+        <div class="w-full max-w-lg p-8 glass-modal rounded-3xl shadow-modal animate-modal-in">
 
             @if (Step == CheckoutModalStep.Method)
             {
                 <div class="text-center mb-6">
-                    <p class="text-4xl font-headline font-black text-primary">@FormatMoney(Total)</p>
+                    <p class="text-4xl font-headline font-extrabold text-primary">@FormatMoney(Total)</p>
                     <p class="text-sm text-on-surface-variant mt-1">Selecciona el método de pago</p>
                 </div>
 
@@ -42,22 +42,22 @@
             {
                 @if (!string.IsNullOrEmpty(errorMsg))
                 {
-                    <Toast Message="@errorMsg" Type="error" OnClose="() => errorMsg = null" />
+                    <Toast Message="@errorMsg" Type="ToastType.Error" OnClose="() => errorMsg = null" />
                 }
 
                 <div class="text-center mb-6">
                     <p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-1">Monto a Pagar</p>
-                    <p class="text-4xl font-headline font-black text-primary">@FormatMoney(Total)</p>
+                    <p class="text-4xl font-headline font-extrabold text-primary">@FormatMoney(Total)</p>
                 </div>
 
                 <div class="mb-4">
                     <p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-2">Efectivo Recibido</p>
-                    <Input @ref="cashInputRef" Value="@cashInput" ValueChanged="OnCashInputChanged" Type="text" Prefix="$" AdditionalAttributes="CashInputAttributes" />
+                    <Input @ref="cashInputRef" Value="@cashInput" ValueChanged="OnCashInputChanged" OnKeyDown="OnCashInputKeyDown" Type="text" Prefix="$" AdditionalAttributes="CashInputAttributes" />
                 </div>
 
                 <div class="mb-6">
                     <p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-2">Cambio</p>
-                    <p class="text-2xl font-headline font-black @(Change >= 0 ? "text-primary" : "text-error")">
+                    <p class="text-2xl font-headline font-extrabold @(Change >= 0 ? "text-primary" : "text-error")">
                         @(Change >= 0 ? FormatMoney(Change) : "Insuficiente")
                     </p>
                 </div>
@@ -114,11 +114,13 @@
 
     [Inject] private IKeyboardShortcutService KeyboardShortcutService { get; set; } = default!;
 
+    // `onkeydown` used to be splatted here; Input now blocks on* splat
+    // attributes (issue #18, same denylist as #299) and exposes the declared
+    // OnKeyDown parameter instead.
     private Dictionary<string, object> CashInputAttributes => new()
     {
         ["inputmode"] = "decimal",
-        ["placeholder"] = "0.00",
-        ["onkeydown"] = EventCallback.Factory.Create<KeyboardEventArgs>(this, OnCashInputKeyDown)
+        ["placeholder"] = "0.00"
     };
 
     private IAsyncDisposable? _shortcutHandle;

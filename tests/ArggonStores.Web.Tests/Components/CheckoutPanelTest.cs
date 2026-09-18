@@ -1,23 +1,10 @@
 using Microsoft.Extensions.DependencyInjection;
+using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
 public class CheckoutPanelTest : BunitContext
 {
-    private static CartItem MakeItem(decimal price = 10m, int qty = 1, decimal taxRate = 0.21m)
-    {
-        return new CartItem
-        {
-            ProductId = Guid.NewGuid(),
-            ProductName = "Test",
-            UnitType = "Unit",
-            UnitPrice = price,
-            Quantity = qty,
-            LineTotal = price * qty,
-            TaxRate = taxRate,
-        };
-    }
-
     private static Mock<ICartState> SetupCart(List<CartItem> items)
     {
         var cartState = new Mock<ICartState>();
@@ -31,7 +18,7 @@ public class CheckoutPanelTest : BunitContext
     [Fact]
     public void ShowsTotals_WhenCartHasItems()
     {
-        var items = new List<CartItem> { MakeItem(price: 10m, qty: 2) };
+        var items = new List<CartItem> { MakePosItem(name: "Test", price: 10m, qty: 2, stock: 0m, barcode: null) };
         var cartState = SetupCart(items);
 
         Services.AddSingleton(cartState.Object);
@@ -73,7 +60,7 @@ public class CheckoutPanelTest : BunitContext
     [Fact]
     public void PayButton_Enabled_WhenCartHasItems()
     {
-        var items = new List<CartItem> { MakeItem() };
+        var items = new List<CartItem> { MakePosItem(name: "Test", stock: 0m, barcode: null) };
         var cartState = SetupCart(items);
 
         Services.AddSingleton(cartState.Object);
@@ -88,7 +75,7 @@ public class CheckoutPanelTest : BunitContext
     public void PayClick_InvokesCallback()
     {
         var payClicked = false;
-        var items = new List<CartItem> { MakeItem() };
+        var items = new List<CartItem> { MakePosItem(name: "Test", stock: 0m, barcode: null) };
         var cartState = SetupCart(items);
 
         Services.AddSingleton(cartState.Object);

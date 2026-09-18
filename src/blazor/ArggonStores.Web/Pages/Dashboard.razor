@@ -68,84 +68,144 @@
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
-            <!-- Critical Stock Alerts -->
-            <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-hidden flex flex-col transition-all duration-300">
-                <div class="lg:p-6 border-b border-outline-variant/20 bg-secondary/5">
-                    <h2 class="text-base font-bold font-headline text-secondary flex items-center gap-1">
-                        <span class="material-symbols-outlined">warning</span>
-                        Alertas Críticas de Stock
-                        <span class="ml-auto flex items-center gap-1 text-sm font-bold">
-                            <span class="inline-flex items-center gap-1 px-2 py-1 rounded bg-error/20 text-error">
-                                <span class="material-symbols-outlined text-[14px]">block</span>
-                                Sin Stock (@stats.CriticalStockAlerts.Count(a => a.CurrentStock == 0))
-                            </span>
-                            <span class="inline-flex items-center gap-1 px-2 py-1 rounded" style="background-color: #fef3c7; color: #92400e;">
-                                <span class="material-symbols-outlined text-[14px]">report_problem</span>
-                                Stock Bajo (@stats.CriticalStockAlerts.Count(a => a.CurrentStock > 0))
-                            </span>
-                        </span>
-                    </h2>
-                </div>
-                <div class="p-0 overflow-x-auto">
-                    <table class="w-full text-left border-collapse">
-                        <thead>
-                            <tr class="bg-surface-container/50 text-center text-on-surface-variant text-xs uppercase tracking-wider">
-                                <th class="p-2 lg:p-4 font-medium">Producto</th>
-                                <th class="p-2 lg:p-4 font-medium">Categoría</th>
-                                <th class="p-2 lg:p-4 font-medium">Stock</th>
-                                <th class="p-2 lg:p-4 font-medium">Estado</th>
-                            </tr>
-                        </thead>
-                        <tbody class="divide-y divide-outline-variant/10">
-                            @foreach (var alert in stats.CriticalStockAlerts)
-                            {
-                                <tr class="hover:bg-surface-container/30 transition-colors">
-                                    <td class="p-2 lg:p-4">
-                                        <p class="font-medium text-on-surface">@alert.Name</p>
-                                        <p class="text-xs text-on-surface-variant">@alert.Barcode</p>
-                                    </td>
-                                    <td class="p-2 lg:p-4 text-sm text-on-surface-variant">@alert.CategoryName</td>
-                                    <td class="p-2 lg:p-4 text-right">
-                                        <div class="grid items-center justify-end gap-2">
-                                            <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
-                                                @alert.CurrentStock / @alert.MinStock
-                                            </span>
-                                            <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+            @if (HasAnyAlerts)
+            {
+                <div class="bg-surface-container-lowest rounded-2xl shadow-card-soft overflow-hidden flex flex-col transition-all duration-300">
+                    <div class="lg:p-6 border-b border-outline-variant/20 bg-secondary/5">
+                        <h2 class="text-base font-bold font-headline text-secondary flex items-center gap-1">
+                            <span class="material-symbols-outlined">warning</span>
+                            Alertas Críticas de Stock
+                        </h2>
+                    </div>
+                    <div class="p-0">
+                        @if (emptyStockAlerts.Count > 0)
+                        {
+                            <div class="border-b border-outline-variant/10">
+                                <div class="px-4 lg:px-6 py-3 bg-error/5">
+                                    <h3 class="text-sm font-bold text-error flex items-center gap-1">
+                                        <span class="material-symbols-outlined text-[16px]">block</span>
+                                        Sin Stock (@emptyStockAlerts.Count)
+                                    </h3>
+                                </div>
+                                <div class="hidden lg:block overflow-x-auto">
+                                    <table class="w-full text-left border-collapse">
+                                        <thead>
+                                            <tr class="bg-surface-container/50 text-center text-on-surface-variant text-xs uppercase tracking-wider">
+                                                <th class="p-4 font-medium">Producto</th>
+                                                <th class="p-4 font-medium">Categoría</th>
+                                                <th class="p-4 font-medium">Stock</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-outline-variant/10">
+                                            @foreach (var alert in emptyStockAlerts)
+                                            {
+                                                <tr class="hover:bg-surface-container/30 transition-colors">
+                                                    <td class="p-4">
+                                                        <p class="font-medium text-on-surface">@alert.Name</p>
+                                                        <p class="text-xs text-on-surface-variant">@alert.Barcode</p>
+                                                    </td>
+                                                    <td class="p-4 text-sm text-on-surface-variant">@alert.CategoryName</td>
+                                                    <td class="p-4 text-right">
+                                                        <div class="grid items-center justify-end gap-2">
+                                                            <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
+                                                                @alert.CurrentStock / @alert.MinStock
+                                                            </span>
+                                                            <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="block lg:hidden flex flex-col gap-3 p-4">
+                                    @foreach (var alert in emptyStockAlerts)
+                                    {
+                                        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2">
+                                            <p class="font-bold text-on-surface">@alert.Name</p>
+                                            <p class="text-xs text-on-surface-variant">@alert.CategoryName · @alert.Barcode</p>
+                                            <div class="flex items-center justify-between mt-1">
+                                                <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
+                                                    @alert.CurrentStock / @alert.MinStock
+                                                </span>
+                                                <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                            </div>
                                         </div>
-                                    </td>
-                                    <td class="p-2 lg:p-4">
-                                        @if (alert.CurrentStock == 0)
-                                        {
-                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-error/20 text-error">
-                                                <span class="material-symbols-outlined text-[12px]">block</span>
-                                                Sin Stock
-                                            </span>
-                                        }
-                                        else
-                                        {
-                                            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold" style="background-color: #fef3c7; color: #92400e;">
-                                                <span class="material-symbols-outlined text-[14px]">report_problem</span>
-                                                Stock Bajo
-                                            </span>
-                                        }
-                                    </td>
-                                </tr>
-                            }
-                            @if (!stats.CriticalStockAlerts.Any())
-                            {
-                                <tr>
-                                    <td colspan="4" class="p-8 text-center text-on-surface-variant text-sm">
-                                        No hay alertas críticas
-                                    </td>
-                                </tr>
-                            }
-                        </tbody>
-                    </table>
+                                    }
+                                </div>
+                            </div>
+                        }
+                        @if (lowStockAlerts.Count > 0)
+                        {
+                            <div>
+                                <div class="px-4 lg:px-6 py-3 bg-warning-container">
+                                    <h3 class="text-sm font-bold flex items-center gap-1 text-on-warning-container">
+                                        <span class="material-symbols-outlined text-[16px]">report_problem</span>
+                                        Stock Bajo (@lowStockAlerts.Count)
+                                    </h3>
+                                </div>
+                                <div class="hidden lg:block overflow-x-auto">
+                                    <table class="w-full text-left border-collapse">
+                                        <thead>
+                                            <tr class="bg-surface-container/50 text-center text-on-surface-variant text-xs uppercase tracking-wider">
+                                                <th class="p-4 font-medium">Producto</th>
+                                                <th class="p-4 font-medium">Categoría</th>
+                                                <th class="p-4 font-medium">Stock</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody class="divide-y divide-outline-variant/10">
+                                            @foreach (var alert in lowStockAlerts)
+                                            {
+                                                <tr class="hover:bg-surface-container/30 transition-colors">
+                                                    <td class="p-4">
+                                                        <p class="font-medium text-on-surface">@alert.Name</p>
+                                                        <p class="text-xs text-on-surface-variant">@alert.Barcode</p>
+                                                    </td>
+                                                    <td class="p-4 text-sm text-on-surface-variant">@alert.CategoryName</td>
+                                                    <td class="p-4 text-right">
+                                                        <div class="grid items-center justify-end gap-2">
+                                                            <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
+                                                                @alert.CurrentStock / @alert.MinStock
+                                                            </span>
+                                                            <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                                        </div>
+                                                    </td>
+                                                </tr>
+                                            }
+                                        </tbody>
+                                    </table>
+                                </div>
+                                <div class="block lg:hidden flex flex-col gap-3 p-4">
+                                    @foreach (var alert in lowStockAlerts)
+                                    {
+                                        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2">
+                                            <p class="font-bold text-on-surface">@alert.Name</p>
+                                            <p class="text-xs text-on-surface-variant">@alert.CategoryName · @alert.Barcode</p>
+                                            <div class="flex items-center justify-between mt-1">
+                                                <span class="inline-flex items-center justify-center px-2 py-1 rounded text-xs font-bold bg-secondary/10 text-secondary">
+                                                    @alert.CurrentStock / @alert.MinStock
+                                                </span>
+                                                <a href="/inventory/products?productId=@alert.ProductId" class="text-xs text-primary hover:text-primary-container font-medium">Reabastecer</a>
+                                            </div>
+                                        </div>
+                                    }
+                                </div>
+                            </div>
+                        }
+                    </div>
                 </div>
-            </div>
+            }
+            else
+            {
+                <div class="bg-surface-container-lowest rounded-2xl shadow-card-soft overflow-hidden flex flex-col transition-all duration-300">
+                    <div class="p-8 text-center text-on-surface-variant text-sm">
+                        No hay alertas de Stock. Todos los artículos están propiamente abastecidos.
+                    </div>
+                </div>
+            }
 
 <!-- Stock by Category -->
-            <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-hidden flex flex-col transition-all duration-300">
+            <div class="bg-surface-container-lowest rounded-2xl shadow-md overflow-hidden flex flex-col transition-all duration-300">
                 <div class="p-4 lg:p-8 border-b border-outline-variant/20">
                     <h2 class="text-lg font-bold font-headline text-on-surface flex items-center gap-2">
                         <span class="material-symbols-outlined text-primary">pie_chart</span>
@@ -158,14 +218,14 @@
             </div>
 
             <!-- Recent Movements -->
-            <div class="bg-surface-container-lowest rounded-2xl shadow-[0_4px_24px_rgba(26,111,255,0.07)] overflow-hidden flex flex-col transition-all duration-300 lg:col-span-2">
+            <div class="bg-surface-container-lowest rounded-2xl shadow-md overflow-hidden flex flex-col transition-all duration-300 lg:col-span-2">
                 <div class="p-4 lg:p-8 border-b border-outline-variant/20">
                     <h2 class="text-lg font-bold font-headline text-on-surface flex items-center gap-2">
                         <span class="material-symbols-outlined text-primary">history</span>
                         Movimientos Recientes
                     </h2>
                 </div>
-                <div class="p-0 overflow-x-auto">
+                <div class="hidden lg:block p-0 overflow-x-auto">
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-surface-container/50 text-on-surface-variant text-center text-xs uppercase tracking-wider">
@@ -210,6 +270,36 @@
                         </tbody>
                     </table>
                 </div>
+                <div class="block lg:hidden flex flex-col gap-3 p-4">
+                    @foreach (var mov in stats.RecentMovements)
+                    {
+                        var typeLower = mov.Type.ToLower();
+                        var typeColor = typeLower.Contains("in") || typeLower.Contains("entrada") ? "bg-primary-fixed text-primary" :
+                                        typeLower.Contains("out") || typeLower.Contains("salida") ? "bg-error-container text-error" :
+                                        "bg-primary-fixed-dim text-primary";
+                        <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2">
+                            <div class="flex items-center justify-between">
+                                <p class="font-bold text-on-surface text-sm">@mov.ProductName</p>
+                                <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold @typeColor">
+                                    @mov.Type
+                                </span>
+                            </div>
+                            <div class="flex items-center justify-between">
+                                <p class="text-sm font-medium text-on-surface">
+                                    @(mov.Quantity > 0 ? "+" : "")@Formatting.FormatQuantityValue(mov.Quantity)
+                                </p>
+                                <p class="text-xs text-on-surface-variant">@mov.UserName</p>
+                            </div>
+                            <p class="text-xs text-on-surface-variant">@FormatCreatedAt(mov.CreatedAt)</p>
+                        </div>
+                    }
+                    @if (!stats.RecentMovements.Any())
+                    {
+                        <p class="p-4 text-center text-on-surface-variant text-sm">
+                            No hay movimientos recientes
+                        </p>
+                    }
+                </div>
             </div>
         </div>
     }
@@ -224,6 +314,14 @@
 @code {
     private DashboardStatsResponse? stats;
     private TimeZoneInfo? displayZone;
+
+    private List<CriticalStockAlertDto> emptyStockAlerts =>
+        stats?.CriticalStockAlerts.Where(a => a.CurrentStock == 0).ToList() ?? new();
+
+    private List<CriticalStockAlertDto> lowStockAlerts =>
+        stats?.CriticalStockAlerts.Where(a => a.CurrentStock > 0).ToList() ?? new();
+
+    private bool HasAnyAlerts => stats?.CriticalStockAlerts.Count > 0;
 
     protected override async Task OnInitializedAsync()
     {

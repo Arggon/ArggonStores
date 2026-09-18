@@ -1,3 +1,4 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Infrastructure.Data;
@@ -30,7 +31,7 @@ public class StoreProductRepository : Repository<StoreProduct>, IStoreProductRep
         var items = await query
             .Include(sp => sp.Product)
             .OrderByDescending(sp => sp.AddedAt)
-            .Skip((page - 1) * pageSize)
+            .Skip(Pagination.ToSkip(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken);
 

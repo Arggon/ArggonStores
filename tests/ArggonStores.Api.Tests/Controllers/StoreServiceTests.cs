@@ -129,4 +129,73 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
 
         await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAsync(dto));
     }
+
+    // ── UpdateAsync: FooterMessage ───────────────────────────────────
+
+    [Fact]
+    public async Task Update_WithFooterMessage_PersistsFooterMessage()
+    {
+        await _fixture.ResetDatabaseAsync();
+        using var context = _fixture.CreateContext();
+
+        var service = CreateService(context);
+        var created = await service.CreateAsync(new CreateStoreDto
+        {
+            Name = "Footer Store",
+            Address = "123 Footer St",
+            Subdomain = "footer-store"
+        });
+
+        var updated = await service.UpdateAsync(created.Id, new UpdateStoreDto
+        {
+            FooterMessage = "Gracias por su compra"
+        });
+
+        Assert.NotNull(updated);
+        Assert.Equal("Gracias por su compra", updated!.FooterMessage);
+
+        using var verifyContext = _fixture.CreateContext();
+        var persisted = await verifyContext.Stores.SingleAsync(s => s.Id == created.Id);
+        Assert.Equal("Gracias por su compra", persisted.FooterMessage);
+    }
+
+    [Fact]
+    public async Task Update_WithoutFooterMessage_KeepsExistingFooterMessage()
+    {
+        await _fixture.ResetDatabaseAsync();
+        using var context = _fixture.CreateContext();
+
+        var service = CreateService(context);
+        var created = await service.CreateAsync(new CreateStoreDto
+        {
+            Name = "Footer Keep Store",
+            Address = "123 Footer St",
+            Subdomain = "footer-keep-store"
+        });
+
+        await service.UpdateAsync(created.Id, new UpdateStoreDto { FooterMessage = "Gracias por su compra" });
+        var renamed = await service.UpdateAsync(created.Id, new UpdateStoreDto { Name = "Renamed Store" });
+
+        Assert.NotNull(renamed);
+        Assert.Equal("Renamed Store", renamed!.Name);
+        Assert.Equal("Gracias por su compra", renamed.FooterMessage);
+    }
+
+    [Fact]
+    public async Task Update_WithFooterMessageOver500Chars_Throws()
+    {
+        await _fixture.ResetDatabaseAsync();
+        using var context = _fixture.CreateContext();
+
+        var service = CreateService(context);
+        var created = await service.CreateAsync(new CreateStoreDto
+        {
+            Name = "Footer Limit Store",
+            Address = "123 Footer St",
+            Subdomain = "footer-limit-store"
+        });
+
+        await Assert.ThrowsAsync<DomainValidationException>(
+            () => service.UpdateAsync(created.Id, new UpdateStoreDto { FooterMessage = new string('x', 501) }));
+    }
 }

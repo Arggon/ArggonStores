@@ -1,5 +1,3 @@
-@using System.Globalization
-
 <PosAddItemModalLayout Show="Show" Product="Product" ModalId="pos-weight-entry-modal"
     InStock="inStock"
     UnitPriceSuffix="/ kg"
@@ -13,33 +11,19 @@
     OnCancel="OnCancelInternal"
     OnConfirm="HandleAddToCart">
     <StepperBody>
-        <div class="flex items-center bg-surface-container rounded-xl p-1 mx-auto w-full max-w-[240px] relative">
-            <button type="button"
-                @onclick="HandleDecrement"
-                class="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90">
-                <span class="material-symbols-outlined">remove</span>
-            </button>
-            <div class="flex-1 flex items-center justify-center gap-1">
-                <input
-                    id="weight-entry-input"
-                    @ref="inputRef"
-                    class="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0"
-                    type="number"
-                    value="@weightInput"
-                    @oninput="HandleInputChange"
-                    @onkeydown="HandleInputKeyDown"
-                    placeholder="0"
-                    min="0.1"
-                    max="@maxWeight"
-                    step="0.1" />
-                <span class="text-on-surface-variant font-headline font-bold text-lg pr-4">kg</span>
-            </div>
-            <button type="button"
-                @onclick="HandleIncrement"
-                class="w-12 h-12 rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90">
-                <span class="material-symbols-outlined">add</span>
-            </button>
-        </div>
+        @* Shared stepper primitive (same as StorefrontWeightModal / ProductDetail):
+           commits typed values on change/blur/Enter, snapping to the canonical
+           0.01 kg grid (up to 2 decimals) and clamping at the available stock.
+           The +/- buttons keep a 0.1 convenience step. Confirm/cancel and the
+           Escape shortcut stay owned by this modal. *@
+        <QuantityStepper Value="@draftWeight"
+                         ValueChanged="HandleQuantityChanged"
+                         Step="@CartItem.MinWeightQuantity"
+                         ButtonStep="0.1m"
+                         Max="@maxWeight"
+                         Unit="kg"
+                         UnitType="@CartItem.UnitTypeWeight"
+                         InputId="weight-entry-input" />
     </StepperBody>
 </PosAddItemModalLayout>
 
@@ -63,16 +47,13 @@
 
     private IAsyncDisposable? _shortcutHandle;
     private decimal draftWeight;
-    private string weightInput = "";
-    private ElementReference inputRef;
-    private bool shouldFocus;
     private bool wasShowing;
     private Guid? lastProductId;
 
     private decimal unitPrice => Product?.Price ?? 0;
     private decimal estimatedSubtotal => draftWeight > 0 ? draftWeight * unitPrice : 0;
     private decimal inCartWeight => Product == null ? 0
-        : CartState.Items.Where(i => i.ProductId == Product.Id && i.UnitType == "Weight").Sum(i => i.Weight ?? 0m);
+        : CartQuantityMath.ReservedWeightFor(CartState.Items, Product.Id, CartItem.UnitTypeWeight);
     private decimal availableStock => Product == null ? 0
         : Math.Max(0, Product.Stock - inCartWeight);
     private decimal maxWeight => availableStock;
@@ -88,40 +69,13 @@
         if (opening || (Show && productChanged))
         {
             draftWeight = 0;
-            weightInput = "";
-            shouldFocus = true;
             lastProductId = Product?.Id;
         }
 
         wasShowing = Show;
     }
 
-    protected override async Task OnAfterRenderAsync(bool firstRender)
-    {
-        if (shouldFocus)
-        {
-            shouldFocus = false;
-            await inputRef.FocusAsync();
-        }
-    }
-
-    private void HandleIncrement()
-    {
-        draftWeight = Math.Min(Math.Round(draftWeight + 0.1m, 1), maxWeight);
-        weightInput = draftWeight.ToString("0.0");
-    }
-
-    private void HandleDecrement()
-    {
-        draftWeight = Math.Max(0, Math.Round(draftWeight - 0.1m, 1));
-        weightInput = draftWeight.ToString("0.0");
-    }
-
-    private void HandleInputChange(ChangeEventArgs e)
-    {
-        weightInput = e.Value?.ToString() ?? "";
-        decimal.TryParse(weightInput, NumberStyles.Number, CultureInfo.InvariantCulture, out draftWeight);
-    }
+    private void HandleQuantityChanged(decimal value) => draftWeight = value;
 
     private async Task HandleAddToCart()
     {
@@ -138,20 +92,11 @@
         await OnCancel.InvokeAsync();
     }
 
-    private async Task HandleInputKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Enter")
-        {
-            await HandleAddToCart();
-        }
-    }
-
+    // Defensive only: the stepper clamps committed values at Max (= available stock),
+    // so a draft above stock is unreachable through the UI and can only happen when
+    // maxWeight shrinks between renders (same pattern as StorefrontWeightModal).
     private string? ValidateWeight(decimal weight)
     {
-        if (weight <= 0)
-            return "Ingresa un peso mayor a 0.";
-        if (weight > 100)
-            return "El peso no puede exceder 100.";
         if (weight > availableStock)
             return $"Stock insuficiente. Disponible: {Formatting.FormatQuantity(availableStock, "Weight")}";
         return null;

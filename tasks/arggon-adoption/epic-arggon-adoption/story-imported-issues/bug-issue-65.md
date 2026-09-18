@@ -1,0 +1,23 @@
+---
+type: bug
+status: todo
+id: bug-issue-65
+title: "issue #65: Storefront: doble carga inicial de productos al limpiar la URL del retorno de pago con ?page"
+parent: story-imported-issues
+labels: [bug, blazor, priority-low]
+created: "2026-09-16"
+updated: "2026-09-16"
+issue: 65
+---
+### Problema
+Detectado en el code review del PR #332 (#276). Tras procesar un retorno de pago con `?page=N` en la URL, la navegación de limpieza (`NavigateTo(cleanUrl, replace: true)`) dispara `LocationChanged` → `HandleLocationChanged` → `LoadProducts` **antes** del `LoadProducts()` explícito de la inicialización, generando dos fetchs consecutivos del catálogo (sin impacto de corrección, pero trabajo duplicado y posible flash de la grilla).
+
+### Propuesta
+Evitar la recarga duplicada: por ejemplo, ejecutar la limpieza de URL después de la carga inicial, o hacer que `HandleLocationChanged` no recargue cuando solo cambiaron params de limpieza (path idéntico).
+
+### Verificación
+bUnit: retorno con `?orderId=X&paymentStatus=Y&page=2` dispara exactamente una carga de productos de página 2.
+
+---
+_Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
+> imported from issue #65

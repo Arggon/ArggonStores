@@ -4,14 +4,14 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using System.Net.Http.Json;
-using System.Text.Json;
+using ArggonStores.Web.Serialization;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
 public class AuthState : IAuthState, IAuthStateTokenMutator
 {
-    private readonly IJSRuntime _jsRuntime;
+    private readonly LocalStorage _storage;
     private readonly HttpClient _httpClient;
     private readonly ITokenManager _tokenManager;
     private readonly IBroadcastChannelService _broadcastChannel;
@@ -30,9 +30,9 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     public event Action? OnChange;
     public event Action? OnRefreshNeeded;
 
-    public AuthState(IJSRuntime jsRuntime, HttpClient httpClient, ITokenManager tokenManager, IBroadcastChannelService broadcastChannel, NavigationManager navigation, IQueryCacheService queryCache, ILogger<AuthState> logger)
+    public AuthState(LocalStorage storage, HttpClient httpClient, ITokenManager tokenManager, IBroadcastChannelService broadcastChannel, NavigationManager navigation, IQueryCacheService queryCache, ILogger<AuthState> logger)
     {
-        _jsRuntime = jsRuntime;
+        _storage = storage;
         _httpClient = httpClient;
         _tokenManager = tokenManager;
         _broadcastChannel = broadcastChannel;
@@ -70,13 +70,13 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                 {
                     if (!IsAuthenticated && !string.IsNullOrEmpty(RefreshToken))
                     {
-                        OnRefreshNeeded?.Invoke();
+                        NotifyRefreshNeeded();
                     }
                 }
             };
             _broadcastChannel.OnMessage += _onBroadcastMessage;
 
-            var refreshToken = await LocalStorage.GetItemAsStringAsync(_jsRuntime, "pos_refresh_token");
+            var refreshToken = await _storage.GetItemAsStringAsync("pos_refresh_token");
             if (!string.IsNullOrEmpty(refreshToken))
             {
                 try
@@ -88,7 +88,10 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                     var response = await _httpClient.SendAsync(request);
                     if (response.IsSuccessStatusCode)
                     {
-                        var refreshResponse = await response.Content.ReadFromJsonAsync<RefreshResponse>(new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                        // Shared client options (camelCase naming policy) bind the API's
+                        // camelCase refresh payload identically to the former ad-hoc
+                        // case-insensitive-only options; see Serialization/ClientJsonSerializerOptions.cs.
+                        var refreshResponse = await response.Content.ReadFromJsonAsync<RefreshResponse>(ClientJsonSerializerOptions.Default);
                         if (refreshResponse != null)
                         {
                             _tokenManager.UpdateTokens(refreshResponse.AccessToken, refreshResponse.RefreshToken);
@@ -170,8 +173,8 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         CancelRefresh();
 
         await ClearRefreshTokenAsync();
-        await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_token");
-        await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_user");
+        await _storage.RemoveItemAsync("pos_token");
+        await _storage.RemoveItemAsync("pos_user");
 
         NotifyStateChanged();
 
@@ -187,7 +190,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         _refreshTimer?.Dispose();
         _refreshTimer = new Timer(async _ =>
         {
-            OnRefreshNeeded?.Invoke();
+            NotifyRefreshNeeded();
         }, null, delay, Timeout.InfiniteTimeSpan);
     }
 
@@ -199,21 +202,21 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
 
     public async Task PersistRefreshTokenAsync(string refreshToken)
     {
-        await LocalStorage.SetItemAsync(_jsRuntime, "pos_refresh_token", refreshToken);
+        await _storage.SetItemAsync("pos_refresh_token", refreshToken);
     }
 
     private async Task ClearRefreshTokenAsync()
     {
-        await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_refresh_token");
+        await _storage.RemoveItemAsync("pos_refresh_token");
     }
 
     private async Task MigrateFromOldFormatAsync()
     {
-        var oldToken = await LocalStorage.GetItemAsStringAsync(_jsRuntime, "pos_token");
+        var oldToken = await _storage.GetItemAsStringAsync("pos_token");
         if (!string.IsNullOrEmpty(oldToken))
         {
-            await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_token");
-            await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_user");
+            await _storage.RemoveItemAsync("pos_token");
+            await _storage.RemoveItemAsync("pos_user");
         }
     }
 
@@ -229,8 +232,8 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         CancelRefresh();
 
         await ClearRefreshTokenAsync();
-        await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_token");
-        await LocalStorage.RemoveItemAsync(_jsRuntime, "pos_user");
+        await _storage.RemoveItemAsync("pos_token");
+        await _storage.RemoveItemAsync("pos_user");
 
         NotifyStateChanged();
     }
@@ -281,5 +284,12 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         GC.SuppressFinalize(this);
     }
 
-    private void NotifyStateChanged() => OnChange?.Invoke();
+    // Error isolation (spec state-container-error-isolation-105): a throwing
+    // subscriber must not break co-subscribers or propagate to the mutator.
+    private void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, _logger, nameof(AuthState));
+
+    // Same isolation for the silent-refresh hooks (broadcast "logged-in" relay and the
+    // refresh timer): a throwing OnRefreshNeeded handler must not break co-subscribers
+    // or crash the timer/broadcast callback.
+    private void NotifyRefreshNeeded() => GuardedOnChange.Invoke(OnRefreshNeeded, _logger, nameof(AuthState));
 }

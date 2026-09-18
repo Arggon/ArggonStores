@@ -21,6 +21,14 @@ public class MarketplaceClientService : IMarketplaceClientService
         RetryCount = 2,
     };
 
+    // Safe to share across calls because QueryOptions properties are init-only
+    // (compiler-enforced immutability) and QueryCacheService only reads them.
+    private static readonly QueryOptions MarketplaceOptions = new()
+    {
+        StaleTime = TimeSpan.FromMinutes(5),
+        RetryCount = 2,
+    };
+
     public Task<QueryResult<List<PublicStoreDto>>> GetPublicStoresAsync(CancellationToken ct = default)
     {
         var key = QueryKeys.PublicStores();
@@ -44,7 +52,7 @@ public class MarketplaceClientService : IMarketplaceClientService
         var key = QueryKeys.MarketplaceSearch(query, page, pageSize);
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.PublicGetAsync<PaginatedResponse<SearchResult>>($"/api/marketplace/search?query={Uri.EscapeDataString(query)}&page={page}&pageSize={pageSize}", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 },
+            MarketplaceOptions,
             ct);
     }
 
@@ -53,7 +61,7 @@ public class MarketplaceClientService : IMarketplaceClientService
         var key = $"product:{productId}:stores";
         return _cache.GetOrFetchAsync(key,
             () => _apiClient.GetAsync<List<StoreProductResult>>($"/api/marketplace/products/{productId}/stores", ct),
-            new QueryOptions { StaleTime = TimeSpan.FromMinutes(5), RetryCount = 2 },
+            MarketplaceOptions,
             ct);
     }
 }

@@ -1,4 +1,5 @@
 using ArggonStores.Application.Cart;
+using ArggonStores.Shared.Cart;
 using ArggonStores.Shared.Products;
 using ArggonStores.Domain;
 using ArggonStores.Domain.Abstractions;
@@ -11,6 +12,33 @@ namespace ArggonStores.Application.Cart;
 
 public class CartService : ICartService
 {
+    // Accepts any quantity on the shared weight grid (CartItem.MaxWeightDecimalPlaces,
+    // up to 2 decimals — the same rule stock reception applies); the client steppers snap
+    // typed entry onto the same grid, so the client cannot produce a quantity the server
+    // rejects (task-align-weight-quantities-to-two-decimals).
+    private const int WeightQuantityMaxDecimalPlaces = CartItem.MaxWeightDecimalPlaces;
+
+    /// <summary>
+    /// Upper bound on the number of lines accepted per upsert request (issue #47).
+    /// Real storefront carts are far smaller; the cap prevents unbounded per-request
+    /// work (payload size + one availability lookup per distinct product). Checked
+    /// before any DB access so oversized payloads are rejected cheaply.
+    /// </summary>
+    public const int MaxLinesPerUpsert = 100;
+
+    /// <summary>
+    /// Upper bound on the requested Quantity of a single cart line (issue #46).
+    /// Until now only available stock limited Quantity, so a misconfigured stock
+    /// (e.g. 999999999999.99) would accept absurd amounts. One cap for both unit
+    /// and weight products: 10 000 units already dwarfs any legit grocery basket,
+    /// and weight lines are further bounded to 2 decimal places (a 5-digit integer
+    /// part of kg is not a plausible storefront order) and to the shared 2-decimal
+    /// weight grid (<see cref="CartItem.MaxWeightDecimalPlaces"/>). Checked in the per-line
+    /// validation stage, before the stock comparison, so an over-cap line reports
+    /// the cap — not stock — as the reason.
+    /// </summary>
+    public const decimal MaxQuantityPerLine = 10_000m;
+
     private readonly ICartRepository _cartRepository;
     private readonly IStoreInventoryRepository _storeInventoryRepository;
     private readonly IProductRepository _productRepository;
@@ -25,7 +53,8 @@ public class CartService : ICartService
         string Barcode,
         decimal Price,
         decimal TaxRate,
-        decimal AvailableStock);
+        decimal AvailableStock,
+        Domain.Enums.UnitType UnitType);
 
     public CartService(
         ICartRepository cartRepository,
@@ -52,7 +81,7 @@ public class CartService : ICartService
         if (cart is null || cart.StoreId != storeId)
             return null;
 
-        return MapCart(cart);
+        return MapCart(cart, await GetUnitTypesByProductIdAsync(cart, cancellationToken));
     }
 
     public async Task<bool> DeleteCartAsync(Guid id, Guid storeId, CancellationToken cancellationToken = default)
@@ -71,6 +100,17 @@ public class CartService : ICartService
     {
         if (request.Items.Count == 0)
             return Error.Validation(description: "At least one item is required.");
+
+        // Checked against the raw request (not the purchasable-filtered list) and
+        // before any repository call: an oversized payload must not pay for lookups.
+        if (request.Items.Count > MaxLinesPerUpsert)
+            return Error.Validation(
+                code: CartErrorCodes.TooManyLines,
+                description: $"The cart cannot contain more than {MaxLinesPerUpsert} lines.",
+                metadata: new Dictionary<string, object>
+                {
+                    [CartSyncErrorMetadata.MaxLines] = MaxLinesPerUpsert
+                });
 
         var now = DateTime.UtcNow;
         EcommerceCart cart;
@@ -97,26 +137,77 @@ public class CartService : ICartService
         var productIds = request.Items.Select(i => i.ProductId).Distinct().ToList();
         var products = await GetProductAvailabilityAsync(productIds, storeId, cancellationToken);
 
-        if (products.Count != productIds.Count)
+        // Lines for products that are no longer purchasable in this store (inactive,
+        // not stocked, or unpriced — the storefront never lists them) are dropped
+        // instead of rejecting the whole upsert (bug-issue-58): the client re-sends
+        // every persisted line on each sync, so one stale localStorage line must not
+        // block persistence of the rest of the guest cart. If nothing valid remains,
+        // the upsert is rejected as before.
+        var purchasableItems = request.Items
+            .Where(i => products.TryGetValue(i.ProductId, out var product) && product.Price > 0m)
+            .ToList();
+
+        if (purchasableItems.Count == 0)
             return Error.Validation(description: "One or more products are unavailable.");
+
+        var unitTypesByProductId = products.ToDictionary(
+            p => p.Key,
+            p => MapUnitType(p.Value.UnitType));
 
         var cartItems = new List<EcommerceCartItem>();
         decimal subtotal = 0m;
         decimal taxTotal = 0m;
 
-        foreach (var requestItem in request.Items)
+        foreach (var requestItem in purchasableItems)
         {
             if (requestItem.Quantity <= 0)
                 return Error.Validation(description: "Quantity must be greater than zero.");
+
+            // issue #46: reject absurd quantities before the stock comparison so an
+            // over-cap line is reported as a cap violation, not as insufficient stock.
+            if (requestItem.Quantity > MaxQuantityPerLine)
+                return Error.Validation(
+                    code: CartErrorCodes.QuantityTooLarge,
+                    description: $"Quantity for a single line cannot exceed {MaxQuantityPerLine}.",
+                    metadata: new Dictionary<string, object>
+                    {
+                        [CartSyncErrorMetadata.ProductId] = requestItem.ProductId,
+                        [CartSyncErrorMetadata.RequestedQuantity] = requestItem.Quantity,
+                        [CartSyncErrorMetadata.MaxQuantity] = MaxQuantityPerLine
+                    });
 
             if (!products.TryGetValue(requestItem.ProductId, out var product))
                 return Error.Validation(description: "One or more products are unavailable.");
 
             if (product.AvailableStock < requestItem.Quantity)
-                return Error.Validation(description: $"Insufficient stock for {product.Name}.");
+                return Error.Validation(
+                    code: CartErrorCodes.InsufficientStock,
+                    description: $"Insufficient stock for {product.Name}.",
+                    metadata: new Dictionary<string, object>
+                    {
+                        [CartSyncErrorMetadata.ProductId] = product.ProductId,
 
-            if (product.Price <= 0)
-                return Error.Validation(description: $"Product {product.Name} has no price configured for this store.");
+                        // task-issue-32: report the ADJUST-TO value min(available, requested),
+                        // never a raw live-stock readout — the client only needs the quantity
+                        // the rejected line can be set to (its "adjust to N" action), and the
+                        // anonymous endpoint must not publish exact stock beyond what the
+                        // caller's own request implies. The rejection fires only when
+                        // available < requested, so the reported value always equals the
+                        // quantity the line can be adjusted to; the same min applies to
+                        // weight products (e.g. requested 2.5 kg vs 1.3 kg in stock → 1.3).
+                        [CartSyncErrorMetadata.AvailableQuantity] = Math.Min(product.AvailableStock, requestItem.Quantity),
+                        [CartSyncErrorMetadata.RequestedQuantity] = requestItem.Quantity
+                    });
+
+            var unitType = MapUnitType(product.UnitType);
+
+            if (unitType == CartItem.UnitTypeUnit &&
+                (requestItem.Quantity < 1 || requestItem.Quantity != Math.Floor(requestItem.Quantity)))
+                return Error.Validation(description: $"Invalid quantity for {product.Name}: whole units only.");
+
+            if (unitType == CartItem.UnitTypeWeight &&
+                decimal.Round(requestItem.Quantity, WeightQuantityMaxDecimalPlaces, MidpointRounding.ToEven) != requestItem.Quantity)
+                return Error.Validation(description: $"Invalid quantity for {product.Name}: at most {WeightQuantityMaxDecimalPlaces} decimal places for weight products.");
 
             var lineSubtotal = Money.Round(product.Price * requestItem.Quantity);
             var lineTaxTotal = Money.Round(lineSubtotal * product.TaxRate);
@@ -179,7 +270,7 @@ public class CartService : ICartService
                 return Error.Conflict(description: "The cart was modified by another operation. Please try again.");
             }
 
-            return new UpsertCartResult(MapCart(cart), created, true);
+            return new UpsertCartResult(MapCart(cart, unitTypesByProductId), created, true);
         }
 
         // The barrier runs BEFORE the guarded write: a retry by the Npgsql
@@ -218,8 +309,35 @@ public class CartService : ICartService
             customerEmail,
             now);
 
-        return new UpsertCartResult(MapCart(cart), created, true);
+        return new UpsertCartResult(MapCart(cart, unitTypesByProductId), created, true);
     }
+
+    /// <summary>
+    /// Resolves the unit types for a cart's lines on the read path, scoped to
+    /// the cart's store (issue #51): the lookup mirrors the upsert path's
+    /// store-scoped availability semantics, so a product that is inactive or
+    /// delisted from this store (including a product deleted after the line was
+    /// written) contributes no entry. <see cref="MapCart"/> then falls back to
+    /// <see cref="CartItem.UnitTypeUnit"/> for such lines — a documented,
+    /// display-only default, never a re-validation of the line.
+    /// </summary>
+    private async Task<Dictionary<Guid, string>> GetUnitTypesByProductIdAsync(EcommerceCart cart, CancellationToken cancellationToken)
+    {
+        var productIds = cart.Items.Select(i => i.ProductId).Distinct().ToList();
+        var unitTypes = await _productRepository.GetUnitTypesByProductIdsAsync(cart.StoreId, productIds, cancellationToken);
+
+        return unitTypes.ToDictionary(
+            p => p.ProductId,
+            p => MapUnitType(p.UnitType));
+    }
+
+    /// <summary>
+    /// Maps the domain enum to the shared wire constant. Mirrors
+    /// <see cref="Domain.Enums.UnitType"/> onto <see cref="CartItem"/> unit type strings;
+    /// update both together if a new unit type is added.
+    /// </summary>
+    private static string MapUnitType(Domain.Enums.UnitType unitType) =>
+        unitType == Domain.Enums.UnitType.Weight ? CartItem.UnitTypeWeight : CartItem.UnitTypeUnit;
 
     private async Task<Dictionary<Guid, ProductAvailability>> GetProductAvailabilityAsync(
         IReadOnlyCollection<Guid> productIds,
@@ -247,11 +365,12 @@ public class CartService : ICartService
                         p?.Barcode ?? "",
                         priceDict.GetValueOrDefault(g.Key),
                         p?.TaxRate ?? 0m,
-                        g.Sum(i => i.Stock));
+                        g.Sum(i => i.Stock),
+                        p?.UnitType ?? Domain.Enums.UnitType.Unit);
                 });
     }
 
-    private static EcommerceCartDto MapCart(EcommerceCart cart)
+    private static EcommerceCartDto MapCart(EcommerceCart cart, IReadOnlyDictionary<Guid, string> unitTypesByProductId)
     {
         return new EcommerceCartDto
         {
@@ -271,6 +390,7 @@ public class CartService : ICartService
                     Barcode = i.Barcode,
                     UnitPrice = i.UnitPrice,
                     Quantity = i.Quantity,
+                    UnitType = unitTypesByProductId.GetValueOrDefault(i.ProductId, CartItem.UnitTypeUnit),
                     TaxRate = i.TaxRate,
                     LineSubTotal = i.LineSubTotal,
                     LineTaxTotal = i.LineTaxTotal,
