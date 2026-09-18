@@ -44,63 +44,6 @@ public class StorefrontPaginationTest : BunitContext
         this.RegisterStorefrontServices(_marketplaceService.Object, _storefrontService.Object, _cartState.Object);
     }
 
-    private void SetupPagedProducts(int totalPages, params StorefrontProductDto[] items)
-    {
-        _storefrontService
-            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
-                new PaginatedResponse<StorefrontProductDto>
-                {
-                    Items = items.ToList().AsReadOnly(),
-                    PageSize = 24,
-                    TotalCount = totalPages * 24,
-                },
-                false, false, null, false));
-    }
-
-    // The setup above but only while the requested page matches `page` — lets a test
-    // give page 1 and page 2 different (possibly delayed) responses.
-    private void SetupPagedProductsForPage(int page, int totalPages, params StorefrontProductDto[] items)
-    {
-        _storefrontService
-            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new QueryResult<PaginatedResponse<StorefrontProductDto>>(
-                new PaginatedResponse<StorefrontProductDto>
-                {
-                    Items = items.ToList().AsReadOnly(),
-                    PageSize = 24,
-                    TotalCount = totalPages * 24,
-                },
-                false, false, null, false));
-    }
-
-    private void SetupDelayedProductsForPage(int page, TaskCompletionSource gate, int totalPages, params StorefrontProductDto[] items)
-        => SetupDelayedProductsForPage(page, gate, () => null!, totalPages, items);
-
-    private void SetupDelayedProductsForPage(int page, TaskCompletionSource gate, Func<Exception> exceptionFactory, int totalPages, params StorefrontProductDto[] items)
-    {
-        _storefrontService
-            .Setup(s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))
-            .Returns(new Func<string?, string?, int, int, Guid?, CancellationToken, Task<QueryResult<PaginatedResponse<StorefrontProductDto>>>>(
-                async (_, _, _, _, _, _) =>
-                {
-                    await gate.Task;
-                    if (exceptionFactory() is { } ex)
-                    {
-                        throw ex;
-                    }
-
-                    return new QueryResult<PaginatedResponse<StorefrontProductDto>>(
-                        new PaginatedResponse<StorefrontProductDto>
-                        {
-                            Items = items.ToList().AsReadOnly(),
-                            PageSize = 24,
-                            TotalCount = totalPages * 24,
-                        },
-                        false, false, null, false);
-                }));
-    }
-
     private void VerifyProductsCalledWithPage(int page, Times times) =>
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
@@ -126,7 +69,7 @@ public class StorefrontPaginationTest : BunitContext
     [Fact]
     public void Pagination_Hidden_WhenSinglePage()
     {
-        SetupPagedProducts(totalPages: 1, MakeProduct("Manzanas"));
+        _storefrontService.SetupProducts(totalPages: 1, MakeProduct("Manzanas"));
 
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
@@ -137,7 +80,7 @@ public class StorefrontPaginationTest : BunitContext
     [Fact]
     public void Pagination_Hidden_WhenZeroPages()
     {
-        SetupPagedProducts(totalPages: 0, MakeProduct("Manzanas"));
+        _storefrontService.SetupProducts(totalPages: 0, MakeProduct("Manzanas"));
 
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
@@ -148,7 +91,7 @@ public class StorefrontPaginationTest : BunitContext
     [Fact]
     public void Pagination_Rendered_WhenMultiplePages_WithAriaCurrent()
     {
-        SetupPagedProducts(totalPages: 3, MakeProduct("Manzanas"));
+        _storefrontService.SetupProducts(totalPages: 3, MakeProduct("Manzanas"));
 
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
@@ -164,8 +107,8 @@ public class StorefrontPaginationTest : BunitContext
     [Fact]
     public void SiguienteClick_RequestsPage2_AndUpdatesCounter()
     {
-        SetupPagedProductsForPage(1, totalPages: 3, MakeProduct("Manzanas"));
-        SetupPagedProductsForPage(2, totalPages: 3, MakeProduct("Plátanos Página 2"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(1), totalPages: 3, MakeProduct("Manzanas"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(2), totalPages: 3, MakeProduct("Plátanos Página 2"));
 
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
@@ -181,7 +124,7 @@ public class StorefrontPaginationTest : BunitContext
     [Fact]
     public void AnteriorDisabled_OnFirstPage()
     {
-        SetupPagedProducts(totalPages: 3, MakeProduct("Manzanas"));
+        _storefrontService.SetupProducts(totalPages: 3, MakeProduct("Manzanas"));
 
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
@@ -194,8 +137,8 @@ public class StorefrontPaginationTest : BunitContext
     [Fact]
     public void SiguienteDisabled_OnLastPage()
     {
-        SetupPagedProductsForPage(1, totalPages: 2, MakeProduct("Manzanas"));
-        SetupPagedProductsForPage(2, totalPages: 2, MakeProduct("Plátanos Página 2"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(1), totalPages: 2, MakeProduct("Manzanas"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(2), totalPages: 2, MakeProduct("Plátanos Página 2"));
 
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
@@ -215,8 +158,8 @@ public class StorefrontPaginationTest : BunitContext
     public void PagerButtons_DisabledAndNavAriaBusy_WhileTransitionInFlight()
     {
         var gate = new TaskCompletionSource();
-        SetupPagedProductsForPage(1, totalPages: 2, MakeProduct("Manzanas"));
-        SetupDelayedProductsForPage(2, gate, totalPages: 2, MakeProduct("Plátanos Página 2"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(1), totalPages: 2, MakeProduct("Manzanas"));
+        _storefrontService.SetupDelayedProducts(gate, StorefrontProductRequest.OnPage(2), totalPages: 2, MakeProduct("Plátanos Página 2"));
 
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
@@ -256,9 +199,9 @@ public class StorefrontPaginationTest : BunitContext
     public void StalePageResponse_Discarded_GridShowsNewestPageOnly()
     {
         var page2Gate = new TaskCompletionSource();
-        SetupPagedProductsForPage(1, totalPages: 3, MakeProduct("Manzanas"));
-        SetupDelayedProductsForPage(2, page2Gate, totalPages: 3, MakeProduct("Viejo Producto Página 2"));
-        SetupPagedProductsForPage(3, totalPages: 3, MakeProduct("Nuevo Producto Página 3"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(1), totalPages: 3, MakeProduct("Manzanas"));
+        _storefrontService.SetupDelayedProducts(page2Gate, StorefrontProductRequest.OnPage(2), totalPages: 3, MakeProduct("Viejo Producto Página 2"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(3), totalPages: 3, MakeProduct("Nuevo Producto Página 3"));
 
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
@@ -271,7 +214,7 @@ public class StorefrontPaginationTest : BunitContext
 
         // The superseded page-2 response lands late; it must never reach the grid.
         page2Gate.SetResult();
-        cut.WaitForAssertion(() => cut.Render());
+        cut.WaitForQuiescence();
 
         Assert.Contains("Nuevo Producto Página 3", cut.Markup);
         Assert.DoesNotContain("Viejo Producto Página 2", cut.Markup);
@@ -282,9 +225,9 @@ public class StorefrontPaginationTest : BunitContext
     public void CancelledRequest_DoesNotShowProductsLoadError()
     {
         var page2Gate = new TaskCompletionSource();
-        SetupPagedProductsForPage(1, totalPages: 3, MakeProduct("Manzanas"));
-        SetupDelayedProductsForPage(2, page2Gate, () => new OperationCanceledException(), totalPages: 3, MakeProduct("Producto Página 2"));
-        SetupPagedProductsForPage(3, totalPages: 3, MakeProduct("Producto Página 3"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(1), totalPages: 3, MakeProduct("Manzanas"));
+        _storefrontService.SetupDelayedProducts(page2Gate, StorefrontProductRequest.OnPage(2), throwOnRelease: () => new OperationCanceledException(), totalPages: 3, MakeProduct("Producto Página 2"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(3), totalPages: 3, MakeProduct("Producto Página 3"));
 
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
@@ -296,7 +239,7 @@ public class StorefrontPaginationTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Producto Página 3", cut!.Markup));
 
         page2Gate.SetResult();
-        cut.WaitForAssertion(() => cut.Render());
+        cut.WaitForQuiescence();
 
         Assert.Contains("Producto Página 3", cut.Markup);
         Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
@@ -310,9 +253,9 @@ public class StorefrontPaginationTest : BunitContext
     public void StalePageResponse_Discarded_WhenLocationChangedSupersedesRequest()
     {
         var page2Gate = new TaskCompletionSource();
-        SetupPagedProductsForPage(1, totalPages: 3, MakeProduct("Manzanas"));
-        SetupDelayedProductsForPage(2, page2Gate, totalPages: 3, MakeProduct("Viejo Producto Página 2"));
-        SetupPagedProductsForPage(3, totalPages: 3, MakeProduct("Nuevo Producto Página 3"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(1), totalPages: 3, MakeProduct("Manzanas"));
+        _storefrontService.SetupDelayedProducts(page2Gate, StorefrontProductRequest.OnPage(2), totalPages: 3, MakeProduct("Viejo Producto Página 2"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.OnPage(3), totalPages: 3, MakeProduct("Nuevo Producto Página 3"));
 
         cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
@@ -333,7 +276,7 @@ public class StorefrontPaginationTest : BunitContext
         // The superseded page-2 response lands late; it must never reach the grid,
         // and neither its arrival nor its cancellation may surface as an error.
         page2Gate.SetResult();
-        cut.WaitForAssertion(() => cut.Render());
+        cut.WaitForQuiescence();
 
         Assert.Contains("Nuevo Producto Página 3", cut.Markup);
         Assert.DoesNotContain("Viejo Producto Página 2", cut.Markup);
