@@ -1,7 +1,7 @@
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
-using ArggonStores.Domain.Exceptions;
+using ErrorOr;
 
 namespace ArggonStores.Application.Stores;
 
@@ -41,7 +41,12 @@ public class StoreProductPriceService : IStoreProductPriceService
         return await _storeProductPriceRepository.GetByStoreAndProductAsync(storeId, productId, cancellationToken);
     }
 
-    public async Task<StoreProductPrice> UpdateStoreProductPriceAsync(
+    // Typed result errors (task-migrate-storescontroller-to-typed-result-errors):
+    // known failures are coded Error.Validation entries keeping today's 400 status
+    // and business copy, mapped by ErrorHttpMapper instead of catch-and-echo.
+    // "Store.NotFound"/"Product.NotFound" deliberately stay Validation (400) — the
+    // previous contract for this endpoint — rather than Error.NotFound (404).
+    public async Task<ErrorOr<StoreProductPrice>> UpdateStoreProductPriceAsync(
         Guid storeId,
         Guid productId,
         decimal price,
@@ -49,19 +54,19 @@ public class StoreProductPriceService : IStoreProductPriceService
         CancellationToken cancellationToken = default)
     {
         if (price <= 0)
-            throw new DomainValidationException("Price must be greater than zero.");
+            return Error.Validation("StoreProductPrice.Invalid", "Price must be greater than zero.");
 
         var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
         if (store is null)
-            throw new DomainValidationException("Store not found.");
+            return Error.Validation("Store.NotFound", "Store not found.");
 
         var product = await _productRepository.GetByIdAsync(productId, cancellationToken);
         if (product is null)
-            throw new DomainValidationException("Product not found.");
+            return Error.Validation("Product.NotFound", "Product not found.");
 
         var storeProduct = await _storeProductRepository.GetByStoreAndProductAsync(storeId, productId, cancellationToken);
         if (storeProduct is null || !storeProduct.IsActive)
-            throw new DomainValidationException("Product is not linked to this store.");
+            return Error.Validation("Store.ProductNotLinked", "Product is not linked to this store.");
 
         var now = DateTime.UtcNow;
 

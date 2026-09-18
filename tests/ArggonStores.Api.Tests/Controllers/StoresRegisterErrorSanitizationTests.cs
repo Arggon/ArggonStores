@@ -136,13 +136,13 @@ public class StoresRegisterErrorSanitizationTests
         public Task<StoreDto?> GetBySubdomainAsync(string subdomain, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
-        public Task<StoreDto> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
+        public Task<ErrorOr<StoreDto>> CreateAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<ErrorOr<RegisterStoreResponseDto>> RegisterAsync(CreateStoreDto request, CancellationToken cancellationToken = default)
             => throw new DomainValidationException(InternalDetail);
 
-        public Task<StoreDto?> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default)
+        public Task<ErrorOr<StoreDto>> UpdateAsync(Guid id, UpdateStoreDto request, CancellationToken cancellationToken = default)
             => throw new NotSupportedException();
 
         public Task<bool> DeleteAsync(Guid id, CancellationToken cancellationToken = default)
