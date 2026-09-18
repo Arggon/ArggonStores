@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-4
 title: "issue #4: UI: migrar pagers restantes (CashShifts, CashReconciliation, SalesHistory, Orders) a PagerNav"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
 updated: "2026-09-18"
-claimed_at: "2026-09-18T14:57:23.939Z"
 issue: 4
 worktree_path: /home/arggon/Projects/ArggonStores-task-issue-4
 ---
