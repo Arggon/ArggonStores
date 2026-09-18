@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Products;
+using ArggonStores.Web.Helpers;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 
@@ -105,9 +106,9 @@ public partial class StorefrontCheckout : ComponentBase
     private string? errorMessage;
 
     // The form (and its first input) mounts only when revealed, so the initial
-    // render defers focusing to OnAfterRenderAsync via this pending flag.
+    // render defers focusing to OnAfterRenderAsync via the pending-focus flag.
     private ElementReference customerNameInput;
-    private bool pendingFocus = true;
+    private readonly PendingFocus focusCustomerName = PendingFocus.Requested();
 
     private Task HandleCancel() => OnCancel.InvokeAsync();
 
@@ -132,12 +133,9 @@ public partial class StorefrontCheckout : ComponentBase
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (pendingFocus)
-        {
-            // Reset before awaiting so a re-render during focus doesn't double-invoke.
-            pendingFocus = false;
-            await customerNameInput.FocusAsync();
-        }
+        // PendingFocus resets the flag before awaiting so a re-render during
+        // focus doesn't double-invoke.
+        await focusCustomerName.RunAsync(customerNameInput);
     }
 
     private void HandleFulfillmentChange(ChangeEventArgs e)
