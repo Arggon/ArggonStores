@@ -51,3 +51,6 @@ Gates:
 - Nota ambiental: bajo carga pesada paralela (otros agentes compilando/testeando) se observaron 2 cuelgues de testhost EN EL ARRANQUE (antes de ejecutar cualquier test; matados por protocolo de contención) y 1 fallo de DashboardPageTest.Renders_MetricsFromMockedService — archivo NO tocado por esta rama, pasa 3/3 aislado: es la misma familia documentada en bug-debouncedsearch-bunit-test-is-flaky-under-load (race de visibilidad asíncrona: espera Contains(Total SKU) y aserta el resto sin WaitForAssertion). Sin relación con este cambio (no agrega clases/tests ni toca ese archivo).
 
 Follow-up sugerido (no lo fileo por alcance): endurecer los asserts de DashboardPageTest.Renders_MetricsFromMockedService con WaitForAssertion o el patrón de quiescencia, e investigar el arranque de testhost bajo carga paralela.
+
+### 2026-09-18 @Arggon
+Review verdict (coordinator): APPROVED. PR #448 — hogar unico Common/StorefrontGatingFixtures.cs con matcher por eje + setups diferidos (TCS, throwOnRelease para cancelacion) + WaitForQuiescence documentando el idioma de drenado FIFO; duplicacion 9→0 bloques inline y 10→0 helpers locales (−166 lineas netas en tests); StorefrontTestFixtures.cs intacto (exclusion para ola B respetada); filtro Stale 8/8; suite verificada por mi: 1371/1371 en 4s + 3 corridas consecutivas del agente. Mergeado en dev. Issue GH #418 cerrado.
