@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-migrate-storescontroller-to-typed-result-errors
 title: Migrate StoresController to typed Result errors
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [api, security]
 created: "2026-09-17"
 updated: "2026-09-18"
-claimed_at: "2026-09-18T17:22:06.259Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-migrate-storescontroller-to-typed-result-errors
 ---
 <!--
