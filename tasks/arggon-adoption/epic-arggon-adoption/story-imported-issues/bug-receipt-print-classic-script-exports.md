@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [bug, blazor, reliability]
 created: "2026-09-18"
 updated: "2026-09-18"
-worktree_path: /home/arggon/Projects/ArggonStores-bug-receipt-print-classic-script-exports
 ---
 
 

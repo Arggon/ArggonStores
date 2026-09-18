@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [api, security]
 created: "2026-09-17"
 updated: "2026-09-18"
-worktree_path: /home/arggon/Projects/ArggonStores-task-migrate-storescontroller-to-typed-result-errors
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-migrate-storescontroller-to-typed-result-errors.md

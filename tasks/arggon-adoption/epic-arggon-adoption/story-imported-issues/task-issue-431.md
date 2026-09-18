@@ -10,7 +10,6 @@ labels: [tests, storefront]
 created: "2026-09-18"
 updated: "2026-09-18"
 issue: 431
-worktree_path: /home/arggon/Projects/ArggonStores-task-issue-431
 ---
 
 # issue #431: Tests: pin de edge cases restantes de ReadPageFromUri (page duplicado y clave codificada)

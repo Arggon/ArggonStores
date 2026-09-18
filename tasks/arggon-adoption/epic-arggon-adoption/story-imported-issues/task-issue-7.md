@@ -10,7 +10,6 @@ labels: [blazor, priority-low, ux, architectural-debt]
 created: "2026-09-16"
 updated: "2026-09-18"
 issue: 7
-worktree_path: /home/arggon/Projects/ArggonStores-task-issue-7
 ---
 Follow-up del review de #305 (PR #421).
 
