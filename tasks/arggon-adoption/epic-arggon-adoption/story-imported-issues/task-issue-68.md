@@ -21,6 +21,17 @@ Also optional: consolidate the duplicate `GetPublicStoreAsync` mock setup in `St
 
 Labels suggested: tech-debt, priority-low
 
+## Context
+
+GitHub issue #330 (imported here from the original repo's issue #68), found during #275. The storefront hero tagline fallback ("Directo del campo a tu mesa. Cada pieza seleccionada con cuidado para garantizar la mejor calidad y sabor.") lived as an inline string literal in `Storefront.razor:34`, while the bUnit hero tests asserted only on the "Directo del campo" substring — two copies of the same copy that could drift silently. Verified no other hero shares this default (`StoreDetails.razor` only hosts the admin FooterMessage textarea).
+
+## Acceptance
+
+- [x] `internal const string DefaultHeroTagline` single-sources the fallback in the `Storefront` code-behind (`Storefront.razor.cs`), following the page's existing const idiom (`activeChipClass`/`idleChipClass`); `internal` + the existing `InternalsVisibleTo ArggonStores.Web.Tests` lets tests assert on it. `AppRoutes` was rejected as home — it is scoped to route definitions.
+- [x] `Storefront.razor` renders `DefaultHeroTagline` instead of the inline literal (only the tagline line touched).
+- [x] bUnit tests `Hero_ShowsStoreFooterMessage_WhenSet` and `Hero_ShowsFallbackMessage_WhenFooterMessageMissing` assert on `Storefront.DefaultHeroTagline` — no magic strings; the old substring assertion is upgraded to the exact const, which is now drift-proof by construction.
+- [x] `dotnet build` clean (0 errors) and `dotnet test tests/ArggonStores.Web.Tests` green: 1384/1384 passed.
+
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #68
