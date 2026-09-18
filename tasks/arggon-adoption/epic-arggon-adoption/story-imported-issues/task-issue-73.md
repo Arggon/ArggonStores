@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-73
 title: "issue #73: Unificar el idiom de hover de cards: shadow-sm/hover:shadow-lg vs shadow-card/hover:shadow-card-hover"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, refactor]
 created: "2026-09-16"
 updated: "2026-09-18"
-claimed_at: "2026-09-18T21:46:42.285Z"
 issue: 73
 worktree_path: /home/arggon/Projects/ArggonStores-task-issue-73
 ---
