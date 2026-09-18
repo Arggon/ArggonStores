@@ -115,6 +115,16 @@ public partial class Storefront : IDisposable
         ToastService.OnChange += HandleToastChanged;
     }
 
+    // Subdomain currently loaded (task-issue-7): the two storefront routes
+    // (`/storefront/{subdomain}` and `/marketplace/stores/{subdomain}`) reuse the same
+    // component instance across same-template SPA navigations, so OnParametersSetAsync
+    // compares the incoming Subdomain against this marker and forces a fresh visit
+    // (ReloadForSubdomainAsync) whenever they differ. Set only after a load completes;
+    // the very first OnParametersSetAsync runs after OnInitializedAsync finished
+    // (Blazor awaits init before the first parameter-set callback), so it sees the
+    // marker already current and stays out of the way.
+    private string loadedSubdomain = string.Empty;
+
     protected override async Task OnInitializedAsync()
     {
         // URL page sync (pagination task 3.1): read the ?page= query param before the
@@ -162,6 +172,10 @@ public partial class Storefront : IDisposable
         // window, so tokens of abandoned pending-payment orders don't persist
         // forever. Failures are non-fatal — the page must still load.
         await SweepStaleOrderTokensAsync();
+
+        // Mark this visit loaded (task-issue-7): a later OnParametersSetAsync only
+        // reloads when the marker differs from the incoming Subdomain.
+        loadedSubdomain = Subdomain;
     }
 
     // Boot-time sweep of stale order tokens. The storage.js module is imported
@@ -207,11 +221,21 @@ public partial class Storefront : IDisposable
     // fetched exactly once per visit — from OnInitializedAsync, before the first
     // LoadProducts (which handles URL-sync page clamping that can re-invoke it
     // recursively). One of the three concurrent initial fetches (design D1).
+    // Request-id guard (task-issue-7): a subdomain-change reload starts a newer
+    // fetch; a slow response for the previous subdomain must never clobber the new
+    // store's branding (same staleness policy as the products request id).
+    private int storeRequestId;
+
     private async Task LoadStore()
     {
+        var requestId = ++storeRequestId;
         try
         {
             var storeResult = await StoreService.GetPublicStoreAsync(Subdomain, disposeCts.Token);
+            if (requestId != storeRequestId)
+            {
+                return;
+            }
             if (storeResult.Data != null)
             {
                 store = storeResult.Data;
@@ -234,6 +258,22 @@ public partial class Storefront : IDisposable
     // initial load and every SPA navigation that changes the bound query params.
     protected override async Task OnParametersSetAsync()
     {
+        // Subdomain change (task-issue-7): the component instance is reused across
+        // same-template SPA navigations between the two storefront routes, so a changed
+        // Subdomain must pass through a reload equivalent to the initial visit —
+        // otherwise store branding, products, categories, filters and (never reset)
+        // storeNotFound would leak from the previous store. The detection runs BEFORE
+        // the payment-return early-return below: with no return params in the URL
+        // (the common case) that guard would otherwise skip the whole parameter set.
+        // Ordering vs payment-return: the reload completes first, then a URL carrying
+        // a fresh return pair is processed against the new store's clean state — the
+        // exact behavior of a full-page load of the same URL. Same-subdomain sets
+        // (payment returns, ?page syncs, query re-bindings) never reload here.
+        if (Subdomain != loadedSubdomain)
+        {
+            await ReloadForSubdomainAsync();
+        }
+
         if (OrderIdQuery is null)
         {
             return;
@@ -309,6 +349,85 @@ public partial class Storefront : IDisposable
         // re-initialization cannot re-process the payment return. The in-memory
         // display fields are kept so the confirmation stays visible.
         StripPaymentReturnParamsFromUrl();
+    }
+
+    // Fresh-visit reload for a changed subdomain (task-issue-7): mirrors
+    // OnInitializedAsync's shape — cart re-initialization, store + categories in
+    // parallel, then products — preceded by a synchronous reset of every piece of
+    // per-store state, so nothing from the previous storefront can survive into the
+    // new one (storeNotFound included: a navigation from a not-found store to a valid
+    // one must render the catalog again).
+    //
+    // Cancellation/staleness reuses the existing patterns: a pending debounced search
+    // is cancelled so it cannot fire a stale load for the previous subdomain, and
+    // LoadProducts/LocateStore/LoadCategories discard superseded responses via their
+    // request-id guards (products additionally cancels its in-flight CTS at entry —
+    // WASM fetches are not abortable, so the sequence guard is the real protection).
+    // Supersession checks after each await make an interleaved second reload (rapid
+    // A→B→C navigation) abandon this one instead of racing its state writes.
+    private async Task ReloadForSubdomainAsync()
+    {
+        var targetSubdomain = Subdomain;
+
+        searchDebounceCts?.Cancel();
+        searchDebounceCts?.Dispose();
+        searchDebounceCts = null;
+        searchDebounceTask = null;
+
+        // Per-store reset — a changed subdomain is a new store visit. Read the page
+        // from the new URL like a deep link (same semantics as the initial load).
+        store = null;
+        products = new();
+        categories = new();
+        isLoadingProducts = true;
+        storeNotFound = false;
+        productsLoadError = null;
+        productListAnnouncement = string.Empty;
+        searchTerm = "";
+        selectedCategoryId = null;
+        currentPage = ReadPageFromUri();
+        totalPages = 1;
+        weightModalProduct = null;
+        showCheckoutForm = false;
+        isRedirecting = false;
+        orderConfirmation = null;
+        paymentPreferenceUrl = null;
+        checkoutError = null;
+        paymentReturnOrderId = null;
+        paymentReturnStatus = null;
+        returningFromPayment = false;
+        processedReturn = null;
+
+        // Cart display state: SetSubdomain + InitializeAsync is the documented
+        // re-initialization contract — the state reloads the new tenant's storage key
+        // and drops the previous storefront's lines/identity inside its mutation gate.
+        CartState.SetSubdomain(targetSubdomain);
+        await CartState.InitializeAsync();
+        if (targetSubdomain != Subdomain)
+        {
+            return;
+        }
+
+        try
+        {
+            await Task.WhenAll(LoadCategories(), LoadStore());
+        }
+        catch (OperationCanceledException)
+        {
+            // Disposal during the reload is expected and must not be logged as an error.
+        }
+
+        if (targetSubdomain != Subdomain)
+        {
+            return;
+        }
+
+        await LoadProducts();
+
+        if (targetSubdomain == Subdomain)
+        {
+            loadedSubdomain = targetSubdomain;
+        }
     }
 
     // Shared URL cleanup for both payment-return branches (bug-issue-66): drops
@@ -514,11 +633,21 @@ public partial class Storefront : IDisposable
     // list empty (no chips) while the page keeps working — same tolerated-degradation
     // pattern as the payment-preference fetch above. Chips are toggle buttons whose
     // aria-pressed and classes both derive from selectedCategoryId (design D4).
+    // Request-id guard (task-issue-7): same supersession policy as LoadStore — a
+    // response (or a 404 flipping storeNotFound) from the previous subdomain must
+    // never land after the reload for the new one has started.
+    private int categoriesRequestId;
+
     private async Task LoadCategories()
     {
+        var requestId = ++categoriesRequestId;
         try
         {
             var categoriesResult = await StorefrontService.GetStorefrontCategoriesAsync(Subdomain);
+            if (requestId != categoriesRequestId)
+            {
+                return;
+            }
             // Same uniform store contract as the products load, via the result path:
             // a categories 404 (IsError + StatusCode) also means the store does not
             // resolve, so the not-found flag flips here too (the spec triggers on
