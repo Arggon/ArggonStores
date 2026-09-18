@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-11
 title: "issue #11: Tests: consolidar helpers de gating y quiescencia de storefront (duplicación StorefrontPageTest/StorefrontPaginationTest)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [refactor, tests]
 created: "2026-09-16"
 updated: "2026-09-18"
-claimed_at: "2026-09-18T21:46:38.464Z"
 issue: 11
 worktree_path: /home/arggon/Projects/ArggonStores-task-issue-11
 ---
