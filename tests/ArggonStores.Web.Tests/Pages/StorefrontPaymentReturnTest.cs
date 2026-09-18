@@ -137,12 +137,66 @@ public class StorefrontPaymentReturnTest : BunitContext
             Assert.Contains("page=2", Nav.Uri);
         });
 
-        // The grid honors the surviving ?page=2 deep link (initial load plus the
-        // LocationChanged-triggered reload both request page 2).
+        // The grid honors the surviving ?page=2 deep link with exactly one load:
+        // the cleanup's replace navigation is same-page (?page=2 both before and
+        // after), so HandleLocationChanged stays out of the way (bug-issue-66
+        // regression guard: the URL cleanup must not reload products).
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
                 Subdomain, It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
-            Times.AtLeastOnce);
+            Times.Once);
+    }
+
+    // Bug-issue-66 (orphan orderId): `?orderId=X` WITHOUT paymentStatus was never
+    // a payment return — the page must NOT enter any payment-return state, must
+    // strip the orphan param from the URL (shareable URL), and must load products
+    // exactly once (the replace navigation is same-page → no extra reload).
+    [Fact]
+    public void OrphanOrderIdWithoutPaymentStatus_StripsParam_NoPaymentReturnState_SingleLoad()
+    {
+        NavigateTo("/?orderId=abc-123");
+
+        var cut = RenderStorefront();
+
+        // Catalog grid renders — no payment-return confirmation of either flavor.
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
+        Assert.DoesNotContain("Pedido Creado", cut.Markup);
+
+        // URL rewritten without the orphan orderId.
+        cut.WaitForAssertion(() => Assert.DoesNotContain("orderId", Nav.Uri));
+
+        // Exactly one products load: the cleanup replace-navigation must not
+        // trigger a second one, and no order-status lookup ever runs.
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(
+                Subdomain, It.IsAny<string?>(), 1, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Bug-issue-66: the orphan strip reuses the payment-return cleanup URL shape —
+    // unrelated params (page=2) survive, and the deep-link page still loads once.
+    [Fact]
+    public void OrphanOrderId_StripsParam_KeepingOtherParams_SingleLoad()
+    {
+        NavigateTo("/?orderId=abc-123&page=2");
+
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("orderId", Nav.Uri);
+            Assert.Contains("page=2", Nav.Uri);
+        });
+
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(
+                Subdomain, It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     // Change task 3.2 (design D3): the return params are evaluated on every

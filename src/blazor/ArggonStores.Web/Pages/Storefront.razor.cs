@@ -234,9 +234,29 @@ public partial class Storefront : IDisposable
     // initial load and every SPA navigation that changes the bound query params.
     protected override async Task OnParametersSetAsync()
     {
-        // Exact keys only: both orderId and paymentStatus must be present, and the
-        // pair must not have been processed already (once-per-return guard).
-        if (OrderIdQuery is null || PaymentStatusQuery is null || processedReturn == (OrderIdQuery, PaymentStatusQuery))
+        if (OrderIdQuery is null)
+        {
+            return;
+        }
+
+        // Bug-issue-66 (orphan orderId): a lone ?orderId=X without paymentStatus was
+        // never a payment return — the gateway appends the pair together, so an
+        // unpaired orderId only shows up in stale/shared/bookmarked URLs captured
+        // mid-redirect. No payment state is set (no confirmation banner, no order
+        // lookup): the orphan param is just stripped so the URL stays clean and
+        // shareable. The replace navigation below is same-page for the products
+        // load, so HandleLocationChanged skips it — no extra reload.
+        if (PaymentStatusQuery is null)
+        {
+            StripPaymentReturnParamsFromUrl();
+            return;
+        }
+
+        // Once-per-return guard: the exact (orderId, paymentStatus) pair that has
+        // been processed already never re-triggers the flow (re-renders, our own
+        // replace navigation below, refreshes of the cleaned URL all pass through
+        // here again).
+        if (processedReturn == (OrderIdQuery, PaymentStatusQuery))
         {
             return;
         }
@@ -246,8 +266,6 @@ public partial class Storefront : IDisposable
         paymentReturnStatus = PaymentStatusQuery;
         returningFromPayment = true;
 
-        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
-        var query = QueryHelpers.ParseQuery(uri.Query);
         try
         {
             if (Guid.TryParse(paymentReturnOrderId, out var orderId))
@@ -289,8 +307,17 @@ public partial class Storefront : IDisposable
 
         // Strip the return params from the URL (keeping e.g. ?page) so a refresh or
         // re-initialization cannot re-process the payment return. The in-memory
-        // display fields are kept so the confirmation stays visible. Replace-state
-        // semantics: no new history entry.
+        // display fields are kept so the confirmation stays visible.
+        StripPaymentReturnParamsFromUrl();
+    }
+
+    // Shared URL cleanup for both payment-return branches (bug-issue-66): drops
+    // orderId/paymentStatus from the query string (keeping e.g. ?page) and
+    // re-navigates with replace-state semantics — no new history entry.
+    private void StripPaymentReturnParamsFromUrl()
+    {
+        var uri = NavigationManager.ToAbsoluteUri(NavigationManager.Uri);
+        var query = QueryHelpers.ParseQuery(uri.Query);
         var remainingParams = query
             .Where(kvp => kvp.Key is not ("orderId" or "paymentStatus"))
             .ToDictionary(kvp => kvp.Key, kvp => (string?)kvp.Value.ToString());
