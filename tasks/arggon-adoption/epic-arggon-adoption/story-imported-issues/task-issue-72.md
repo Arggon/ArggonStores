@@ -29,3 +29,18 @@ Dos hallazgos del code review de #274:
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #72
+
+### 2026-09-18 @Arggon
+Implementado en feat/task-issue-72 (PR a dev).
+
+1) Login depth: nuevo token @theme --shadow-dark = 0 8px 32px color-mix(primary 8%) + 0 2px 8px rgba(0,0,0,0.2) — geometría exacta de la sombra de dos capas original (0_8px_32px_rgba(26,111,255,0.08),0_2px_8px_rgba(0,0,0,0.2)) que 570e5051 (#323, migración a tokens) colapsó en shadow-md de una capa. Login.razor:21 ahora usa shadow-dark. Nomenclatura sigue el patrón dark existente (chrome-dark, glass-search-dark).
+
+2) shadow-hero: huérfano por accidente, no a propósito — 3858c6b8 lo usaba en Storefront.razor:18 y el rewrite d06b919e eliminó ese div sin reemplazo. Storefront.razor* está fuera de alcance de este task (edición paralela), así que quedó DOCUMENTADO COMO RESERVADO en DESIGN.md (re-aplicar al restylear el hero del storefront, no sustituir por shadow-xl/modal).
+
+3) DESIGN.md: documentado shadow-dark + regla dark-surface, agregado shadow-card-soft (existía en app.css sin documentar), eliminado snippet muerto --shadow-tint (removido en 570e5051).
+
+4) CSS regenerado: .shadow-dark emitido + 9 utilidades que estaban stale en el CSS versionado (gap-12, mt-12, md:py-8, etc. — todas verificadas en uso real en razor); 0 reglas eliminadas (verificado por set-diff de reglas).
+
+5) Suite: dotnet build 0 errores; Web.Tests 1384/1384 verde.
+
+Smoke Playwright para el review: /login — card glass sobre fondo chrome-dark debe recuperar profundidad (sombra visible bajo la card, no plancha); / (storefront) — sin regresiones (no se tocó; shadow-hero sigue reservado).
