@@ -53,6 +53,13 @@ public partial class Storefront : IDisposable
 
     private PublicStoreDto? store;
 
+    // Hero tagline fallback (issue #330, task-issue-68): the generic copy rendered
+    // when the store carries no FooterMessage. Single-sourced here so the .razor
+    // markup and the bUnit hero assertions (InternalsVisibleTo) reference the same
+    // const and cannot drift apart.
+    internal const string DefaultHeroTagline =
+        "Directo del campo a tu mesa. Cada pieza seleccionada con cuidado para garantizar la mejor calidad y sabor.";
+
     // Store-configured currency symbol (design D4): from the loaded PublicStoreDto;
     // FormatMoney's overload falls back to "$" when null/whitespace.
     private string? CurrencySymbol => store?.CurrencySymbol;

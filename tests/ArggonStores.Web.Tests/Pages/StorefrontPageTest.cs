@@ -533,7 +533,7 @@ public class StorefrontPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         Assert.Contains("Ventas mayoristas todos los viernes.", cut.Markup);
-        Assert.DoesNotContain("Directo del campo", cut.Markup);
+        Assert.DoesNotContain(Storefront.DefaultHeroTagline, cut.Markup);
     }
 
     [Fact]
@@ -545,7 +545,7 @@ public class StorefrontPageTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        Assert.Contains("Directo del campo", cut.Markup);
+        Assert.Contains(Storefront.DefaultHeroTagline, cut.Markup);
     }
 
     // Hero hours tests (issue #275, task 3.1): hours render only when the store has them.
