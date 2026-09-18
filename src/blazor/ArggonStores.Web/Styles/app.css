@@ -164,6 +164,10 @@ h1, h2, h3, .font-headline {
   font-family: var(--font-family-headline);
 }
 
+.font-label {
+  font-family: var(--font-family-label);
+}
+
 .material-symbols-outlined {
   font-family: 'Material Symbols Outlined';
   font-weight: normal;
