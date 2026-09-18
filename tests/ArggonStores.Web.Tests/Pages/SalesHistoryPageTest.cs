@@ -378,4 +378,149 @@ public class SalesHistoryPageTest : BunitContext
         _saleService.Invocations.Count(i =>
             i.Method.Name == nameof(ISaleService.GetSalesAsync)
             && Equals(i.Arguments[2], searchTerm));
+
+    // ---- Pagination via shared PagerNav (task-issue-4) ---------------------
+    // The desktop table and the mobile card list each host their own PagerNav
+    // instance (both rendered; CSS picks per viewport), asserted via their
+    // stable data-testids. PageSize is 10 on this page.
+
+    private static SaleResponse MakeSale(int page) => new()
+    {
+        ReceiptNumber = $"REC-P{page}",
+        CashierName = "cajero",
+        Status = "Completed",
+        Total = 150m,
+        CreatedAt = SaleCreatedAtUtc,
+    };
+
+    private void SetupSalesPage(int page, int totalPages)
+    {
+        _saleService
+            .Setup(s => s.GetSalesAsync(It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<SaleResponse>>(
+                new PaginatedResponse<SaleResponse>
+                {
+                    Items = new List<SaleResponse> { MakeSale(page) },
+                    Page = page,
+                    PageSize = 10,
+                    TotalCount = totalPages * 10,
+                }, false, false, null, false));
+    }
+
+    private void SetupDelayedSalesPage(int page, TaskCompletionSource gate, int totalPages)
+    {
+        _saleService
+            .Setup(s => s.GetSalesAsync(It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await gate.Task;
+                return new QueryResult<PaginatedResponse<SaleResponse>>(
+                    new PaginatedResponse<SaleResponse>
+                    {
+                        Items = new List<SaleResponse> { MakeSale(page) },
+                        Page = page,
+                        PageSize = 10,
+                        TotalCount = totalPages * 10,
+                    }, false, false, null, false);
+            });
+    }
+
+    private void VerifySalesCalledWithPage(int page, Times times) =>
+        _saleService.Verify(
+            s => s.GetSalesAsync(page, It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()),
+            times);
+
+    [Fact]
+    public void Pagination_Rendered_WhenMultiplePages()
+    {
+        SetupSalesPage(1, totalPages: 3);
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-P1", cut.Markup));
+
+        var desktop = cut.Find("nav[data-testid='sales-history-pagination-desktop']");
+        Assert.Equal("paginación", desktop.GetAttribute("aria-label"));
+        Assert.Contains("Mostrando página 1 de 3", desktop.TextContent);
+
+        var mobile = cut.Find("nav[data-testid='sales-history-pagination-mobile']");
+        Assert.Contains("Mostrando página 1 de 3", mobile.TextContent);
+    }
+
+    [Fact]
+    public void Pagination_Hidden_WhenSinglePage()
+    {
+        SetupSalesPage(1, totalPages: 1);
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-P1", cut.Markup));
+
+        Assert.Empty(cut.FindAll("nav[data-testid='sales-history-pagination-desktop']"));
+        Assert.Empty(cut.FindAll("nav[data-testid='sales-history-pagination-mobile']"));
+    }
+
+    [Fact]
+    public void SiguienteClick_RequestsPage2_AndUpdatesCounter()
+    {
+        SetupSalesPage(1, totalPages: 3);
+        SetupSalesPage(2, totalPages: 3);
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-P1", cut.Markup));
+
+        cut.Find("nav[data-testid='sales-history-pagination-mobile'] button:last-child").Click();
+        cut.WaitForAssertion(() => Assert.Contains("REC-P2", cut.Markup));
+
+        VerifySalesCalledWithPage(2, Times.Once());
+        Assert.Contains("Mostrando página 2 de 3", cut.Find("nav[data-testid='sales-history-pagination-mobile']").TextContent);
+    }
+
+    [Fact]
+    public void PagerButtons_DisabledAtBounds()
+    {
+        SetupSalesPage(1, totalPages: 3);
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-P1", cut.Markup));
+
+        var buttons = cut.FindAll("nav[data-testid='sales-history-pagination-mobile'] button").ToList();
+        Assert.True(buttons[0].IsDisabled());    // Anterior on page 1
+        Assert.False(buttons[^1].IsDisabled());  // Siguiente enabled
+    }
+
+    [Fact]
+    public void PagerButtons_DisabledAndNavAriaBusy_WhileTransitionInFlight_SecondClickGated()
+    {
+        var gate = new TaskCompletionSource();
+        SetupSalesPage(1, totalPages: 2);
+        SetupDelayedSalesPage(2, gate, totalPages: 2);
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-P1", cut.Markup));
+
+        var siguiente = cut.Find("nav[data-testid='sales-history-pagination-mobile'] button:last-child");
+        siguiente.Click();
+
+        // Request in flight: nav announces busy, both controls disabled. The
+        // host owns request gating, so the (visually disabled, still wired)
+        // button accepts a second click that must NOT fire a second request.
+        cut.Render();
+        var nav = cut.Find("nav[data-testid='sales-history-pagination-mobile']");
+        Assert.Equal("true", nav.GetAttribute("aria-busy"));
+        foreach (var button in nav.QuerySelectorAll("button"))
+        {
+            Assert.True(button.IsDisabled());
+        }
+
+        siguiente.Click();
+        VerifySalesCalledWithPage(2, Times.Once());
+
+        gate.SetResult();
+        cut.WaitForAssertion(() => Assert.Contains("REC-P2", cut.Markup));
+
+        cut.Render();
+        Assert.Equal("false", cut.Find("nav[data-testid='sales-history-pagination-mobile']").GetAttribute("aria-busy"));
+    }
 }

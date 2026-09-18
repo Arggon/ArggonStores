@@ -1,4 +1,5 @@
 using System.Globalization;
+using AngleSharp.Dom;
 using ArggonStores.Web.Pages;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -91,5 +92,144 @@ public class OrdersPageTest : BunitContext
         Assert.Contains(FormattedBuenosAires, cut.Markup);
         Assert.DoesNotContain("2026-08-01T00", cut.Markup);
         Assert.DoesNotContain("+00:00", cut.Markup);
+    }
+
+    // ---- Pagination via shared PagerNav (task-issue-4) ---------------------
+    // Single pager under the orders table; PageSize is 10 on this page.
+
+    private static EcommerceOrderDto MakeOrder(int page) => new()
+    {
+        CustomerName = $"Cliente Página {page}",
+        Status = "Paid",
+        PaymentStatus = "Paid",
+        Total = 200m,
+        CreatedAt = OrderCreatedAtUtc,
+    };
+
+    private void SetupOrdersPage(int page, int totalPages)
+    {
+        _orderService
+            .Setup(s => s.GetOrdersAsync(It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<EcommerceOrderDto>>(
+                new PaginatedResponse<EcommerceOrderDto>
+                {
+                    Items = new List<EcommerceOrderDto> { MakeOrder(page) },
+                    Page = page,
+                    PageSize = 10,
+                    TotalCount = totalPages * 10,
+                }, false, false, null, false));
+    }
+
+    private void SetupDelayedOrdersPage(int page, TaskCompletionSource gate, int totalPages)
+    {
+        _orderService
+            .Setup(s => s.GetOrdersAsync(It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await gate.Task;
+                return new QueryResult<PaginatedResponse<EcommerceOrderDto>>(
+                    new PaginatedResponse<EcommerceOrderDto>
+                    {
+                        Items = new List<EcommerceOrderDto> { MakeOrder(page) },
+                        Page = page,
+                        PageSize = 10,
+                        TotalCount = totalPages * 10,
+                    }, false, false, null, false);
+            });
+    }
+
+    private void VerifyOrdersCalledWithPage(int page, Times times) =>
+        _orderService.Verify(
+            s => s.GetOrdersAsync(page, It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            times);
+
+    [Fact]
+    public void Pagination_Rendered_WhenMultiplePages()
+    {
+        SetupOrdersPage(1, totalPages: 3);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
+
+        var nav = cut.Find("nav[data-testid='orders-pagination']");
+        Assert.Equal("paginación", nav.GetAttribute("aria-label"));
+        Assert.Contains("Mostrando página 1 de 3", nav.TextContent);
+    }
+
+    [Fact]
+    public void Pagination_Hidden_WhenSinglePage()
+    {
+        SetupOrdersPage(1, totalPages: 1);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
+
+        Assert.Empty(cut.FindAll("nav[data-testid='orders-pagination']"));
+    }
+
+    [Fact]
+    public void SiguienteClick_RequestsPage2_AndUpdatesCounter()
+    {
+        SetupOrdersPage(1, totalPages: 3);
+        SetupOrdersPage(2, totalPages: 3);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
+
+        cut.Find("nav[data-testid='orders-pagination'] button:last-child").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Página 2", cut.Markup));
+
+        VerifyOrdersCalledWithPage(2, Times.Once());
+        Assert.Contains("Mostrando página 2 de 3", cut.Find("nav[data-testid='orders-pagination']").TextContent);
+    }
+
+    [Fact]
+    public void PagerButtons_DisabledAtBounds()
+    {
+        SetupOrdersPage(1, totalPages: 3);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
+
+        var buttons = cut.FindAll("nav[data-testid='orders-pagination'] button").ToList();
+        Assert.True(buttons[0].IsDisabled());    // Anterior on page 1
+        Assert.False(buttons[^1].IsDisabled());  // Siguiente enabled
+    }
+
+    [Fact]
+    public void PagerButtons_DisabledAndNavAriaBusy_WhileTransitionInFlight_SecondClickGated()
+    {
+        var gate = new TaskCompletionSource();
+        SetupOrdersPage(1, totalPages: 2);
+        SetupDelayedOrdersPage(2, gate, totalPages: 2);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
+
+        var siguiente = cut.Find("nav[data-testid='orders-pagination'] button:last-child");
+        siguiente.Click();
+
+        // Request in flight: nav announces busy, both controls disabled. The
+        // host owns request gating, so the (visually disabled, still wired)
+        // button accepts a second click that must NOT fire a second request.
+        cut.Render();
+        var nav = cut.Find("nav[data-testid='orders-pagination']");
+        Assert.Equal("true", nav.GetAttribute("aria-busy"));
+        foreach (var button in nav.QuerySelectorAll("button"))
+        {
+            Assert.True(button.IsDisabled());
+        }
+
+        siguiente.Click();
+        VerifyOrdersCalledWithPage(2, Times.Once());
+
+        gate.SetResult();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Página 2", cut.Markup));
+
+        cut.Render();
+        Assert.Equal("false", cut.Find("nav[data-testid='orders-pagination']").GetAttribute("aria-busy"));
     }
 }

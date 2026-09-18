@@ -590,6 +590,88 @@ public class InventoryPageTest : BunitContext
         Assert.True(buttons[^1].IsDisabled());
     }
 
+    // ---- task-issue-4: load flag + stale-response guard --------------------
+    // Inventory now reports its loads to PagerNav (IsBusy) and discards
+    // superseded responses (same pattern as StorefrontPaginationTest).
+
+    private void SetupDelayedProductsForPage(int page, TaskCompletionSource gate, int totalPages, params ProductDto[] items)
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(async () =>
+            {
+                await gate.Task;
+                return new QueryResult<PaginatedResponse<ProductDto>>(
+                    new PaginatedResponse<ProductDto>
+                    {
+                        Items = items.ToList().AsReadOnly(),
+                        TotalCount = totalPages * 20,
+                        PageSize = 20,
+                    },
+                    isLoading: false, isError: false, error: null, isStale: false);
+            });
+    }
+
+    [Fact]
+    public void PagerButtons_DisabledAndNavAriaBusy_WhileTransitionInFlight()
+    {
+        var gate = new TaskCompletionSource();
+        SetupPagedProductsForPage(1, totalPages: 2, MakeProduct(name: "Manzanas"));
+        SetupDelayedProductsForPage(2, gate, totalPages: 2, MakeProduct(name: "Plátanos Página 2"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("nav[data-testid='inventory-pagination'] button:last-child").Click();
+
+        // Request in flight: nav announces busy, both controls disabled.
+        cut.Render();
+        var nav = cut.Find("nav[data-testid='inventory-pagination']");
+        Assert.Equal("true", nav.GetAttribute("aria-busy"));
+        foreach (var button in nav.QuerySelectorAll("button"))
+        {
+            Assert.True(button.IsDisabled());
+        }
+
+        gate.SetResult();
+        cut.WaitForAssertion(() => Assert.Contains("Plátanos Página 2", cut.Markup));
+
+        cut.Render();
+        Assert.Equal("false", cut.Find("nav[data-testid='inventory-pagination']").GetAttribute("aria-busy"));
+    }
+
+    [Fact]
+    public void StaleProductsResponse_Discarded_WhenNewerLoadSupersedes()
+    {
+        var gate = new TaskCompletionSource();
+        SetupPagedProductsForPage(1, totalPages: 3, MakeProduct(name: "Manzanas"));
+        SetupDelayedProductsForPage(2, gate, totalPages: 3, MakeProduct(name: "Viejo Producto Página 2"));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // Page 2 requested; response held in flight by the gate.
+        cut.Find("nav[data-testid='inventory-pagination'] button:last-child").Click();
+
+        // A category change supersedes the in-flight page-2 load (back to page 1).
+        cut.Find("select").Change(_categoryId.ToString());
+        cut.WaitForAssertion(() =>
+        {
+            cut.Render();
+            Assert.Equal("false", cut.Find("nav[data-testid='inventory-pagination']").GetAttribute("aria-busy"));
+        });
+
+        // The superseded page-2 response lands late; it must never reach the
+        // grid, and neither its arrival nor its cancellation may surface as an
+        // error toast.
+        gate.SetResult();
+        cut.WaitForAssertion(() => cut.Render());
+
+        Assert.Contains("Manzanas", cut.Markup);
+        Assert.DoesNotContain("Viejo Producto Página 2", cut.Markup);
+        Assert.DoesNotContain("Error al cargar productos", cut.Markup);
+    }
+
     // Task-replace-remaining-systemtimerstimer-debounces: the search debounce is a
     // Task.Delay through the injected TimeProvider, so a FakeTimeProvider (registered
     // before render) makes the 500 ms quiet period fully deterministic — the same

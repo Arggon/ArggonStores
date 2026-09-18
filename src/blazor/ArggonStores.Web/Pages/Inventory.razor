@@ -96,9 +96,11 @@
             </tbody>
         </table>
         
-        @* justify-between! beats the component's justify-center base (table-footer layout, design D3/D5) *@
-        <PagerNav CurrentPage="currentPage" TotalPages="totalPages" PageChanged="ChangePage"
-                  Class="justify-between! px-4 py-3 border-t border-outline-variant/20 bg-surface-container/30"
+        @* Table-footer layout via the Justify parameter (task-issue-4), replacing
+           the justify-between! override — no !important needed anymore. *@
+        <PagerNav CurrentPage="currentPage" TotalPages="totalPages" IsBusy="isBusy" PageChanged="ChangePage"
+                  Justify="between"
+                  Class="px-4 py-3 border-t border-outline-variant/20 bg-surface-container/30"
                   data-testid="inventory-pagination" />
     </div>
 </div>

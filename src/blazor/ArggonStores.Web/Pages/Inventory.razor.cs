@@ -45,6 +45,15 @@ public partial class Inventory
     private int totalPages = 1;
     private int totalCount = 0;
 
+    // Load flag + response-staleness guard (task-issue-4): PagerNav's
+    // disabled-by-busy state is only a visual/a11y affordance — the host owns
+    // request gating under load. Each LoadProducts cancels the previous
+    // in-flight load, and a superseded response is discarded instead of
+    // clobbering the grid (same pattern as Storefront.razor.cs).
+    private bool isBusy;
+    private CancellationTokenSource? productsCts;
+    private int productsRequestId;
+
     // Search debounce (task-replace-remaining-systemtimerstimer-debounces, replacing
     // the System.Timers.Timer, same pattern as Storefront.razor.cs): each keystroke
     // cancels the previous pending delay and starts a new one, so the load fires
@@ -165,48 +174,93 @@ public partial class Inventory
 
     private async Task LoadProducts()
     {
+        // Cancel any in-flight load and start a fresh linked CTS for this request.
+        productsCts?.Cancel();
+        productsCts?.Dispose();
+        productsCts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
+        var requestId = ++productsRequestId;
+
         try
         {
-            if (!string.IsNullOrEmpty(AuthState.StoreId))
+            if (string.IsNullOrEmpty(AuthState.StoreId))
             {
-                var response = await ProductService.GetProductsAsync(currentPage, pageSize, search, selectedCategoryId);
-                var data = response.Data;
-                if (data != null)
+                return;
+            }
+
+            isBusy = true;
+            var response = await ProductService.GetProductsAsync(currentPage, pageSize, search, selectedCategoryId, productsCts.Token);
+            if (requestId != productsRequestId)
+            {
+                // A newer load superseded this one (rapid page/search/category
+                // change); discard the stale response instead of clobbering the UI.
+                return;
+            }
+
+            var data = response.Data;
+            if (data != null)
+            {
+                products = data.Items.ToList();
+                totalCount = data.TotalCount;
+                totalPages = data.TotalPages;
+            }
+
+            try
+            {
+                var inventoryResult = await StoreService.GetStoreInventoryAsync(Guid.Parse(AuthState.StoreId!), productsCts.Token);
+                if (requestId != productsRequestId)
                 {
-                    products = data.Items.ToList();
-                    totalCount = data.TotalCount;
-                    totalPages = data.TotalPages;
+                    return;
                 }
 
-                try
+                if (inventoryResult.Data != null)
                 {
-                    var inventoryResult = await StoreService.GetStoreInventoryAsync(Guid.Parse(AuthState.StoreId!));
-                    if (inventoryResult.Data != null)
+                    var inventory = inventoryResult.Data;
+                    for (var i = 0; i < products.Count; i++)
                     {
-                        var inventory = inventoryResult.Data;
-                        for (var i = 0; i < products.Count; i++)
+                        var product = products[i];
+                        var inv = inventory.FirstOrDefault(inv => inv.ProductId == product.Id);
+                        if (inv != null)
                         {
-                            var product = products[i];
-                            var inv = inventory.FirstOrDefault(inv => inv.ProductId == product.Id);
-                            if (inv != null)
-                            {
-                                products[i] = product with { Stock = inv.Stock, MinStock = inv.MinStock };
-                            }
+                            products[i] = product with { Stock = inv.Stock, MinStock = inv.MinStock };
                         }
                     }
                 }
-                catch (Exception ex)
-                {
-                    Logger.LogWarning(ex, "Error merging store inventory for store {StoreId}", AuthState.StoreId);
-                }
-
-                StateHasChanged();
             }
+            catch (OperationCanceledException)
+            {
+                // Superseded or disposed mid-merge: handled by the guard/finally.
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Error merging store inventory for store {StoreId}", AuthState.StoreId);
+            }
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled by a newer load or by disposal: not an error, leave the UI as-is.
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading products");
             ShowToast("Error al cargar productos", true);
+        }
+        finally
+        {
+            if (requestId == productsRequestId)
+            {
+                isBusy = false;
+                // Refresh the grid even when a guard above returned early; the
+                // pager's busy affordance must clear with the request's outcome.
+                // Disposal can race the in-flight load: re-rendering a disposed
+                // component throws, so guard it (same as Storefront.razor.cs).
+                try
+                {
+                    StateHasChanged();
+                }
+                catch (ObjectDisposedException)
+                {
+                }
+            }
         }
     }
 
@@ -234,8 +288,15 @@ public partial class Inventory
         await LoadProducts();
     }
 
+    // PagerNav callback: the pager re-checks the page bounds itself; the busy
+    // guard here owns request gating under load (see LoadProducts).
     private async Task ChangePage(int page)
     {
+        if (isBusy || page == currentPage)
+        {
+            return;
+        }
+
         if (page >= 1 && page <= totalPages)
         {
             currentPage = page;
@@ -423,6 +484,9 @@ public partial class Inventory
         // the linked delay must observe cancellation, never a disposed source.
         searchDebounceCts?.Cancel();
         searchDebounceCts?.Dispose();
+        // Same hygiene for an in-flight product load linked to disposeCts.
+        productsCts?.Cancel();
+        productsCts?.Dispose();
         disposeCts.Cancel();
         disposeCts.Dispose();
         BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
