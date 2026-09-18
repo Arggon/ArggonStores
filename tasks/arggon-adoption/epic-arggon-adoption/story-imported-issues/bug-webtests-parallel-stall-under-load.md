@@ -28,3 +28,6 @@ updated: "2026-09-18"
 - [ ] 
 
 ## Notes
+
+### 2026-09-18 @Arggon
+Patron recurrente de stall de la suite Web bajo carga concurrente: (1) ronda 1: testhost 31 min a CPU ~0; (2) PR #445: fallo transitorio UndoRemoveAsync en corrida completa, verde aislado; (3) PR #447: deadlock 3x reportado en arbol virgen bajo contencion, serializada pasa ~15s, coordinator no lo reprodujo (1371/1371 en 4s). Hipotesis: thread pool/xUnit scheduler starved, no deadlock logico. Sugerencia: reproducir con carga sintetica; evaluar MaxParallelThreads en runsettings para corridas locales concurrentes.
