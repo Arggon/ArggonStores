@@ -3,7 +3,7 @@ using ArggonStores.Shared.Products;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
-using ArggonStores.Domain.Exceptions;
+using ErrorOr;
 
 namespace ArggonStores.Application.Stores;
 
@@ -35,11 +35,16 @@ public class StoreProductService : IStoreProductService
         _stockVersionService = stockVersionService;
     }
 
-    public async Task<List<ProductDto>> GetProductsAsync(Guid storeId, CancellationToken cancellationToken = default)
+    // Typed result errors (task-migrate-storescontroller-to-typed-result-errors):
+    // known failures are coded Error.Validation entries keeping today's 400 status
+    // and business copy, so the controller maps them via ErrorHttpMapper instead of
+    // echoing exception messages. "Store.NotFound" deliberately stays Validation
+    // (400) — the previous contract for this endpoint — rather than Error.NotFound.
+    public async Task<ErrorOr<List<ProductDto>>> GetProductsAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
         var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
         if (store is null)
-            throw new DomainValidationException("Store not found.");
+            return Error.Validation("Store.NotFound", "Store not found.");
 
         var productIds = await _storeProductRepository.GetActiveProductIdsAsync(storeId, cancellationToken);
         var products = await _productRepository.GetByIdsAsync(productIds, cancellationToken);
@@ -65,21 +70,21 @@ public class StoreProductService : IStoreProductService
         }).ToList();
     }
 
-    public async Task<List<ProductDto>> SelectProductsAsync(Guid storeId, SelectProductsRequest request, CancellationToken cancellationToken = default)
+    public async Task<ErrorOr<List<ProductDto>>> SelectProductsAsync(Guid storeId, SelectProductsRequest request, CancellationToken cancellationToken = default)
     {
         var store = await _storeRepository.GetByIdAsync(storeId, cancellationToken);
         if (store is null)
-            throw new DomainValidationException("Store not found.");
+            return Error.Validation("Store.NotFound", "Store not found.");
 
         if (request.ProductIds is null || request.ProductIds.Count == 0)
-            throw new DomainValidationException("At least one product must be selected.");
+            return Error.Validation("Store.ProductIds", "At least one product must be selected.");
 
         var validProducts = await _productRepository.GetByIdsAsync(request.ProductIds, cancellationToken);
         var validIds = validProducts.Select(p => p.Id).ToHashSet();
 
         var invalidIds = request.ProductIds.Where(id => !validIds.Contains(id)).ToList();
         if (invalidIds.Count > 0)
-            throw new DomainValidationException($"Products not found: {string.Join(", ", invalidIds)}");
+            return Error.Validation("Store.ProductIds", $"Products not found: {string.Join(", ", invalidIds)}");
 
         var existingLinks = await _storeProductRepository.GetByStoreAndProductIdsAsync(storeId, request.ProductIds, cancellationToken);
 
@@ -170,7 +175,13 @@ public class StoreProductService : IStoreProductService
 
         await _stockVersionService.BumpAsync(storeId, cancellationToken);
 
-        return await GetProductsAsync(storeId, cancellationToken);
+        // The store was just verified above, so GetProductsAsync cannot fail here;
+        // propagate defensively instead of assuming Success.
+        var productsResult = await GetProductsAsync(storeId, cancellationToken);
+        if (productsResult.IsError)
+            return productsResult.Errors;
+
+        return productsResult.Value;
     }
 
     public async Task<bool> RemoveProductAsync(Guid storeId, Guid productId, CancellationToken cancellationToken = default)

@@ -242,32 +242,28 @@ public class StoresController : ControllerBase
     [HttpGet("{storeId:guid}/products")]
     public async Task<ActionResult<List<ProductDto>>> GetProducts(Guid storeId)
     {
-        try
+        var result = await _storeProductService.GetProductsAsync(storeId, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            var products = await _storeProductService.GetProductsAsync(storeId, HttpContext.RequestAborted);
-            return Ok(products);
+            _logger.LogWarning("Error getting products for store {StoreId}: {Error}", storeId, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
-        catch (DomainValidationException ex)
-        {
-            _logger.LogWarning(ex, "Error getting products for store {StoreId}", storeId);
-            return BadRequest(ex.Message);
-        }
+
+        return Ok(result.Value);
     }
 
     [HttpPost("{storeId:guid}/products")]
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<List<ProductDto>>> SelectProducts(Guid storeId, [FromBody] SelectProductsRequest request)
     {
-        try
+        var result = await _storeProductService.SelectProductsAsync(storeId, request, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            var products = await _storeProductService.SelectProductsAsync(storeId, request, HttpContext.RequestAborted);
-            return Ok(products);
+            _logger.LogWarning("Error selecting products for store {StoreId}: {Error}", storeId, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
-        catch (DomainValidationException ex)
-        {
-            _logger.LogWarning(ex, "Error selecting products for store {StoreId}", storeId);
-            return BadRequest(ex.Message);
-        }
+
+        return Ok(result.Value);
     }
 
     [HttpDelete("{storeId:guid}/products/{productId:guid}")]

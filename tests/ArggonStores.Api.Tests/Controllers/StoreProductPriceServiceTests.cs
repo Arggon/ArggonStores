@@ -465,7 +465,8 @@ public class StoreProductPriceServiceTests : IClassFixture<PostgreSqlDatabaseFix
             ProductIds = [product.Id]
         });
 
-        Assert.Single(result);
+        Assert.False(result.IsError);
+        Assert.Single(result.Value);
 
         var priceRow = await context.StoreProductPrices
             .FirstOrDefaultAsync(sp => sp.StoreId == store.Id && sp.ProductId == product.Id);
