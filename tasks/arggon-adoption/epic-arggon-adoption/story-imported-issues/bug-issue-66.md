@@ -1,6 +1,6 @@
 ---
 type: bug
-status: in_progress
+status: done
 id: bug-issue-66
 title: "issue #66: Storefront: URL sucia y título engañoso cuando llega solo orderId sin paymentStatus"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [bug, blazor, priority-low]
 created: "2026-09-16"
 updated: "2026-09-18"
-claimed_at: "2026-09-18T03:48:39.922Z"
 issue: 66
 worktree_path: /home/arggon/Projects/ArggonStores-bug-issue-66
 ---
