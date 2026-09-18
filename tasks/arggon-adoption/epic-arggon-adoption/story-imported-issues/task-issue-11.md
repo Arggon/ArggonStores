@@ -25,10 +25,10 @@ Propuesta:
 
 **Criterios de aceptación**
 
-- [ ] Un solo hogar para los helpers de gating de storefront; cero bloques duplicados de construcción de `QueryResult<PaginatedResponse<>>` en los archivos de test de storefront
-- [ ] Helper nombrado para el patrón de quiescencia, usado por todos los sitios actuales (incluidos los preexistentes de paginación)
-- [ ] Los 6 tests de respuestas obsoletas (paging, select, clear, search, back/forward + cancelación) siguen verdes: `dotnet test tests/ArggonStores.Web.Tests --filter "FullyQualifiedName~Stale"` y suite completa verde
-- [ ] Sin flakiness: suite corrida 3 veces consecutivas sin fallos
+- [x] Un solo hogar para los helpers de gating de storefront; cero bloques duplicados de construcción de `QueryResult<PaginatedResponse<>>` en los archivos de test de storefront
+- [x] Helper nombrado para el patrón de quiescencia, usado por todos los sitios actuales (incluidos los preexistentes de paginación)
+- [x] Los 6 tests de respuestas obsoletas (paging, select, clear, search, back/forward + cancelación) siguen verdes: `dotnet test tests/ArggonStores.Web.Tests --filter "FullyQualifiedName~Stale"` y suite completa verde
+- [x] Sin flakiness: suite corrida 3 veces consecutivas sin fallos
 
 
 ---
