@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-11
 title: "issue #11: Tests: consolidar helpers de gating y quiescencia de storefront (duplicación StorefrontPageTest/StorefrontPaginationTest)"
+assignee: Arggon
+branch: feat/task-issue-11
 parent: story-imported-issues
 labels: [refactor, tests]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-18"
+claimed_at: "2026-09-18T21:46:38.464Z"
 issue: 11
+worktree_path: /home/arggon/Projects/ArggonStores-task-issue-11
 ---
 Seguimiento del code review de #304 (PR #416, hallazgos M4/N6/N4/N5): los tests de respuestas obsoletas de storefront introdujeron ~90 líneas de helpers de fixtures en `StorefrontPageTest.cs` (148-219) que duplican la forma de los helpers de gating de `StorefrontPaginationTest.cs` (`SetupPagedProductsForPage`/`SetupDelayedProductsForPage`), y el bloque de construcción de `QueryResult<PaginatedResponse<...>>` está copiado 6 veces en el archivo.
 
