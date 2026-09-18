@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-back-off-client-cart-delete-on-429
 title: Back off client cart delete on 429
+assignee: Arggon
+branch: feat/task-back-off-client-cart-delete-on-429
 parent: story-imported-issues
 labels: [blazor, reliability]
 created: "2026-09-17"
-updated: "2026-09-17"
+updated: "2026-09-18"
+claimed_at: "2026-09-18T03:48:35.074Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-back-off-client-cart-delete-on-429
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-back-off-client-cart-delete-on-429.md
