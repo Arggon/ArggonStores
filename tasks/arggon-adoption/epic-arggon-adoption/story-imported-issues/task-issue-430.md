@@ -10,22 +10,25 @@ updated: "2026-09-18"
 issue: 430
 ---
 
-
-<!--
-  Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-issue-430.md
-  Leaves live only under a story. id is the filename stem: task-issue-430.
-  CLI `arggon create task issue-430` adds the task- prefix (do not pass it twice).
-  parent MUST be the story id. Omit assignee when unassigned. Omit blocked_reason unless status is blocked.
--->
-
 # issue #430: E2E: automatizar smoke de back/forward (popstate) de la paginación del storefront
 
-## Context
+### Problema
+Follow-up de #311 (PR #429, change archivado `add-storefront-url-sync-bunit-coverage`, decisión D3 del design). El back/forward real del navegador (popstate) no es simulable en bUnit por diseño — el fake `NavigationManager` no puede recorrer el history stack — así que el único cubrimiento hoy es el smoke manual con Playwright CLI que se corrió al validar #311 (Siguiente → `?page=2`; Back → página 1 restaurada; búsqueda desde página 2 → sin `page`; Back tras búsqueda → sin página stale; deep link `?page=999` → reescrito a `?page=3`).
 
-<!-- Why this task exists. -->
+### Tareas
+- [ ] Test Playwright 1: back/forward entre `?page=2` y `?page=3` restaura el grid con una sola carga por traversal.
+- [ ] Test Playwright 2: replace semantics visibles en el history real — tras reset por búsqueda, Back desde la URL reseteada no vuelve a la página pre-reset.
+- [ ] Test Playwright 3: clamp de deep link fuera de rango (`?page=999` → `?page=3` en la barra).
 
-## Acceptance
+### Contexto
+- Automatizar como tests Playwright en `tests/ArggonStores.E2E.Tests` (ya existe infraestructura).
+- La spec `e2e-testing` ya cubre el enfoque general; este issue acota el alcance a la URL-sync de paginación.
+- Los datos del seed (`principal`, 51 productos / 3 páginas) alcanzan para los 3 escenarios sin fixtures nuevos.
 
-- [ ] 
+### Acceptance
+- [ ] Los 3 escenarios de popstate de la paginación del storefront corren en `tests/ArggonStores.E2E.Tests` y quedan en verde.
+- [ ] `dotnet test tests/ArggonStores.E2E.Tests` (o el runner correspondiente) verde.
 
-## Notes
+---
+_Importado manualmente desde Arggon/ArggonStores#430 (creado post-importación del 2026-09-16)._
+> imported from issue #430
