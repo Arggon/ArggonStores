@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-53
 title: "issue #53: Storefront: agregar páginas legales/de soporte (Privacidad, Términos, Centro de ayuda, Contacto) y re-enlazar footer"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
 updated: "2026-09-18"
-claimed_at: "2026-09-18T21:46:26.742Z"
 issue: 53
 worktree_path: /home/arggon/Projects/ArggonStores-task-issue-53
 ---
