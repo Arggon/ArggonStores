@@ -298,16 +298,14 @@ public class StoresController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<InventoryDto>> UpdateInventory(Guid storeId, Guid productId, [FromBody] UpdateInventoryDto request)
     {
-        try
+        var result = await _storeInventoryService.UpdateInventoryAsync(storeId, productId, request, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            var updated = await _storeInventoryService.UpdateInventoryAsync(storeId, productId, request, HttpContext.RequestAborted);
-            return Ok(updated);
+            _logger.LogWarning("Error updating inventory for store {StoreId} product {ProductId}: {Error}", storeId, productId, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
-        catch (DomainValidationException ex)
-        {
-            _logger.LogWarning(ex, "Error updating inventory for store {StoreId} product {ProductId}", storeId, productId);
-            return BadRequest(ex.Message);
-        }
+
+        return Ok(result.Value);
     }
 
     [HttpPut("{storeId:guid}/products/{productId:guid}/price")]
