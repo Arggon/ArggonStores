@@ -34,3 +34,20 @@ Propuesta:
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #11
+
+### 2026-09-18 @Arggon
+Implementación completa en feat/task-issue-11 (PR a dev, ref #418).
+
+Qué se hizo:
+1. Hogar único: nuevo tests/ArggonStores.Web.Tests/Common/StorefrontGatingFixtures.cs (StorefrontTestFixtures.cs NO tocado — API pública intacta para la otra ola). Contiene: builder MakeProductPage(params)/MakeProductPage(int totalPages, params) vía QueryResultFixtures.Success; SetupProducts/SetupDelayedProducts (extensiones sobre Mock<IStorefrontService>) parametrizados por un StorefrontProductRequest matcher (Any/ForSearch/OnPage/InCategory — exacto por eje, incluidos null-categoría y búsqueda vacía; inmediato o diferido por TaskCompletionSource con throwOnRelease opcional para cancelación); y WaitForQuiescence (extensión IRenderedComponent) que nombra el idioma cut.WaitForAssertion(() => cut.Render()) con comentario de por qué drena la cola FIFO del renderer antes de los asserts.
+2. Migración: 10 helpers locales eliminados (6 en StorefrontPageTest, 4 en StorefrontPaginationTest); 9 bloques QueryResult<PaginatedResponse<>> inline → 1 solo builder. Archivos de test: -166 líneas netas (+215 en el hogar compartido, ~la mitad doc). Test files: StorefrontPageTest -109 neto, StorefrontPaginationTest -57 neto.
+3. Quiescencia: los 6 sitios (PageTest 3 + PaginationTest 3, incluidos los preexistentes :274/:299) usan cut.WaitForQuiescence().
+4. N5 (opcional): CountProductCalls resuelve el argumento search por NOMBRE de parámetro (static SearchParameterIndex) en vez de Arguments[1] posicional — sobrevive reordenamientos de firma.
+Desvío menor: InitialFetches_RunConcurrently conserva Setup explícito porque necesita el Callback de request-started (documentado in situ); usa el builder compartido para la respuesta, así el bloque QueryResult desaparece igual.
+
+Gates:
+- Filtro Stale exacto (--filter FullyQualifiedName~Stale): 8/8 verde; los 6 tests del ítem (5 Stale + CancelledRequest) verdes en filtro ampliado y en toda corrida completa.
+- Suite completa 1371/1371 verde en múltiples corridas; 3 consecutivas sin fallos (serie final: 3x exit=0, 4s c/u).
+- Nota ambiental: bajo carga pesada paralela (otros agentes compilando/testeando) se observaron 2 cuelgues de testhost EN EL ARRANQUE (antes de ejecutar cualquier test; matados por protocolo de contención) y 1 fallo de DashboardPageTest.Renders_MetricsFromMockedService — archivo NO tocado por esta rama, pasa 3/3 aislado: es la misma familia documentada en bug-debouncedsearch-bunit-test-is-flaky-under-load (race de visibilidad asíncrona: espera Contains(Total SKU) y aserta el resto sin WaitForAssertion). Sin relación con este cambio (no agrega clases/tests ni toca ese archivo).
+
+Follow-up sugerido (no lo fileo por alcance): endurecer los asserts de DashboardPageTest.Renders_MetricsFromMockedService con WaitForAssertion o el patrón de quiescencia, e investigar el arranque de testhost bajo carga paralela.
