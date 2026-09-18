@@ -37,3 +37,21 @@ Consolidar en un solo patrón (preferible: el token `shadow-card`/`shadow-card-h
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #73
+
+### 2026-09-18 @Arggon
+Unificacion de idiom de hover de cards completada (branch feat/task-issue-73, PR a dev).
+
+MIGRADOS al token shadow-card/hover:shadow-card-hover:
+- Orders.razor (x4 KPI cards), SalesHistory.razor (x3), Inventory.razor (x1): ahora usan el recipe del componente Card (Hover=true -> shadow-card hover:shadow-card-hover hover:-translate-y-0.5 card-spring), eliminando la receta manual duplicada (paso 3 del md: resuelto sin rediseño, el componente ya existia).
+- Homepage.razor card de tiendas: swap directo shadow-md/hover:shadow-lg -> tokens (se conserva lift -translate-y-1 y card-spring).
+- CartItemsGrid.razor tiles del carrito POS: shadow-sm/hover:shadow-md -> tokens.
+
+FUERA (no-cards, con justificacion):
+- Botones CTA gradiente shadow-lg hover:shadow-xl (CheckoutPanel, CheckoutPaymentModal x3, UI/Button variant gradient) y heros con hover:shadow-xl (Homepage, StartSelling x2, StoreDetail) y hover:shadow-glow (StorefrontCartAside/Checkout/WeightModal): idiom de botones, no cards.
+- StartSelling.razor x4 tiles de iconos 80px (shadow-md group-hover:shadow-lg): decorativos, shadow-card (0 20px 40px) los desbordaria visualmente.
+- Sombras estaticas sin hover (tablas contenedores, empty states, shadow-card-soft de Dashboard): otro eje, follow-up si se quiere.
+- EXCLUIDOS por alcance: ProductCard.razor y UI/Card.razor (otra ola).
+
+MATICES senalados en el PR (no forzados): hover:shadow-card-hover (0 24px 60px, 12%) es mas intenso que el viejo hover:shadow-lg (0 16px 40px, 10%) y claramente mas que hover:shadow-md del tile de carrito; y las KPI cards ahora descansan en shadow-card (6% suave) en vez de shadow-sm, igual que el resto de las cards Card-based en produccion. Las filas mobile de SalesHistory/Orders no usan sombra en hover (solo bg), no habia nada que migrar ahi.
+
+VERIFICACION: grep hover:shadow-(lg|md|xl) en src/blazor sin resultados en cards. Suite tests/ArggonStores.Web.Tests 1371/1371 verde (un flake puntual de StorefrontCartStateTest.UndoRemoveAsync_RepriceUnchanged_DoesNotNotifyAgain, pasa en aislamiento y en re-run). Smoke Playwright omitido: tokens ya en uso productivo (Card/Checkout/StoreDetail/StoreSearch/MyProfile) y utilidades presentes en CSS compilado; no hubo cambios de CSS fuente (no hizo falta npm run build:css).
