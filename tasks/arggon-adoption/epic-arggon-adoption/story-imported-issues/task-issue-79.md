@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-79
 title: "issue #79: Blazor: extraer helper reutilizable para patrón pending-focus + FocusAsync en OnAfterRenderAsync"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [blazor, refactor]
 created: "2026-09-16"
 updated: "2026-09-18"
-claimed_at: "2026-09-18T17:22:08.915Z"
 issue: 79
 worktree_path: /home/arggon/Projects/ArggonStores-task-issue-79
 ---
