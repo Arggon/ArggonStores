@@ -34,3 +34,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-18 @Arggon
 Implementado: regla .font-label { font-family: var(--font-family-label); } agregada en Styles/app.css junto a .font-headline (mismo patrón CSS plano); el token @theme ya existia (DESIGN.md secion 3) pero estaba tree-shakeado por falta de usos. CSS regenerado con npm run build:css: wwwroot/css/app.css ahora contiene .font-label{font-family:var(--font-family-label)} y emite --font-family-label. Los 8 componentes que usan font-label quedaron intactos. dotnet build verde; dotnet test tests/ArggonStores.Web.Tests 1322/1322. Nota: la regeneracion tambien emite .lowercase (catch-up del scan implicito de Tailwind sobre comentarios .cs posteriores al ultimo rebuild; ningun markup la usa). Aceptacion completada en el task md. Commit 91f6726f.
+
+### 2026-09-18 @Arggon
+Review verdict (coordinator): APPROVED. PR #435 — regla plana junto a .font-headline (patrón existente, sin mecanismo nuevo); verificado en el generado (.font-label{font-family:var(--font-family-label)} + token emitido); catch-up .lowercase benigno y documentado; 8 usos intactos; build + suite 1322/1322. Mergeado en dev. Issue GH #339 cerrado.
