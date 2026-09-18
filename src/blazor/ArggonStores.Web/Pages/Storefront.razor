@@ -31,7 +31,7 @@ else
                     </h1>
                     <p class="mt-4 text-lg text-on-dark/70 max-w-xl">
                         @(string.IsNullOrWhiteSpace(store?.FooterMessage)
-                            ? "Directo del campo a tu mesa. Cada pieza seleccionada con cuidado para garantizar la mejor calidad y sabor."
+                            ? DefaultHeroTagline
                             : store.FooterMessage)
                     </p>
                     @if (!string.IsNullOrWhiteSpace(store?.Hours))
