@@ -30,3 +30,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-17 @Arggon
 DECISION (producto, via coordinator): APARCADO hasta tener feedback UX real de checkout mobile (el item mismo lo condiciona). Re-evaluar con datos de abandono o feedback de clientes; si se implementa, seguir el patron dialog ARIA completo (focus trap, Esc, scroll lock) que el body detalla.
+
+### 2026-09-18 @Arggon
+Evaluación completada 2026-09-17 (decisión APARCADO registrada arriba): no se implementa fullscreen/drawer hasta tener feedback UX real o datos de abandono; si se retoma, seguir el patrón dialog ARIA del body. Issue GH #313 cerrado por decisión documentada.
