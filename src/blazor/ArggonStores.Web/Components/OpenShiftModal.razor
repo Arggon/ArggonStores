@@ -67,7 +67,7 @@
     private string? successMessage;
     private string? errorMessage;
     private ElementReference initialBalanceInputRef;
-    private bool shouldFocusInitialBalance;
+    private readonly PendingFocus focusInitialBalance = new();
 
     public void Show()
     {
@@ -76,17 +76,13 @@
         notes = null;
         successMessage = null;
         errorMessage = null;
-        shouldFocusInitialBalance = true;
+        focusInitialBalance.Request();
         StateHasChanged();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (shouldFocusInitialBalance)
-        {
-            shouldFocusInitialBalance = false;
-            await initialBalanceInputRef.FocusAsync();
-        }
+        await focusInitialBalance.RunAsync(initialBalanceInputRef);
     }
 
     private void HandleKeyDown(KeyboardEventArgs e)

@@ -155,7 +155,7 @@
     private string? successMessage;
     private string? errorMessage;
     private ElementReference declaredBalanceInputRef;
-    private bool shouldFocusDeclaredBalance;
+    private readonly PendingFocus focusDeclaredBalance = new();
 
     protected override async Task OnInitializedAsync()
     {
@@ -216,17 +216,13 @@
             isLoading = false;
         }
 
-        shouldFocusDeclaredBalance = true;
+        focusDeclaredBalance.Request();
         StateHasChanged();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (shouldFocusDeclaredBalance)
-        {
-            shouldFocusDeclaredBalance = false;
-            await declaredBalanceInputRef.FocusAsync();
-        }
+        await focusDeclaredBalance.RunAsync(declaredBalanceInputRef);
     }
 
     private void HandleKeyDown(KeyboardEventArgs e)
