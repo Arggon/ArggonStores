@@ -32,3 +32,6 @@ Origen: ola W02 (PR #89). `spec-observability-065` requiere telemetría del fron
 
 ### 2026-09-17 @Arggon
 Nota del coordinator (decision registrada, relay de PR #198 / task-issue-24): el tracing browser fue REMOVIDO permanentemente (2026-09-17) - nadie servia /v1/traces y OTel JS browser sigue experimental. Cualquier observabilidad de frontend futura debe decidirse en un UNICO ADR conjunto con este item, y solo cuando exista un destino OTLP productivo. La spec observability-065 ya lleva la nota; este item queda pendiente de esa decision futura (no de implementacion inmediata).
+
+### 2026-09-18 @Arggon
+Cierre en GH: el issue #395 (Telemetry: browser tracing never worked — decide) fue cerrado el 2026-09-18 referenciando la decisión registrada acá (browser tracing removido permanentemente; si se retoma OTLP será via ADR único).
