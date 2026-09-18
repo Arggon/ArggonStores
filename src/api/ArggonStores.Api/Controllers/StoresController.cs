@@ -9,7 +9,6 @@ using ArggonStores.Application.Inventory;
 using ArggonStores.Application.MercadoPago;
 using ArggonStores.Application.Products;
 using ArggonStores.Application.Stores;
-using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
@@ -312,25 +311,24 @@ public class StoresController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<StoreProductPriceDto>> UpdateStoreProductPrice(Guid storeId, Guid productId, [FromBody] UpdateStoreProductPriceRequest request)
     {
-        try
-        {
-            var userId = User.GetUserId();
+        var userId = User.GetUserId();
 
-            var updated = await _storeProductPriceService.UpdateStoreProductPriceAsync(storeId, productId, request.Price, userId, HttpContext.RequestAborted);
-            return Ok(new StoreProductPriceDto
-            {
-                Id = updated.Id,
-                StoreId = updated.StoreId,
-                ProductId = updated.ProductId,
-                Price = updated.Price,
-                UpdatedAt = updated.UpdatedAt
-            });
-        }
-        catch (DomainValidationException ex)
+        var result = await _storeProductPriceService.UpdateStoreProductPriceAsync(storeId, productId, request.Price, userId, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            _logger.LogWarning(ex, "Error updating price for store {StoreId} product {ProductId}", storeId, productId);
-            return BadRequest(ex.Message);
+            _logger.LogWarning("Error updating price for store {StoreId} product {ProductId}: {Error}", storeId, productId, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
+
+        var updated = result.Value;
+        return Ok(new StoreProductPriceDto
+        {
+            Id = updated.Id,
+            StoreId = updated.StoreId,
+            ProductId = updated.ProductId,
+            Price = updated.Price,
+            UpdatedAt = updated.UpdatedAt
+        });
     }
 
     [HttpGet("{storeId:guid}/products/{productId:guid}/price-history")]

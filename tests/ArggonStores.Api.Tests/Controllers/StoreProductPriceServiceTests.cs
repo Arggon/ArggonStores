@@ -3,10 +3,10 @@ using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Tests.Common;
+using ErrorOr;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Distributed;
 using Microsoft.Extensions.Caching.Memory;
@@ -39,6 +39,17 @@ public class StoreProductPriceServiceTests : IClassFixture<PostgreSqlDatabaseFix
         context.Products.Add(product);
         return (category, store, product);
     }
+
+    private static StoreProductPriceService CreatePriceService(PosDbContext context)
+        => new(
+            new StoreProductPriceRepository(context),
+            new StoreRepository(context),
+            new ProductRepository(context, TestCache.Instance),
+            new StoreProductRepository(context),
+            new UserRepository(context),
+            new UnitOfWork(context),
+            new StoreProductPriceResolver(context, TestCache.Instance),
+            new StockVersionService(TestCache.Instance));
 
     private static User CreateUser(Guid userId, Guid storeId)
         => new()
@@ -158,7 +169,8 @@ public class StoreProductPriceServiceTests : IClassFixture<PostgreSqlDatabaseFix
         var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
         var result = await service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m, userId);
 
-        Assert.Equal(20.00m, result.Price);
+        Assert.False(result.IsError);
+        Assert.Equal(20.00m, result.Value.Price);
 
         var history = await context.ProductPriceHistories
             .Where(h => h.StoreId == store.Id && h.ProductId == product.Id)
@@ -202,7 +214,8 @@ public class StoreProductPriceServiceTests : IClassFixture<PostgreSqlDatabaseFix
         var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
         var result = await service.UpdateStoreProductPriceAsync(store.Id, product.Id, 25.00m);
 
-        Assert.Equal(25.00m, result.Price);
+        Assert.False(result.IsError);
+        Assert.Equal(25.00m, result.Value.Price);
 
         var history = await context.ProductPriceHistories
             .Where(h => h.StoreId == store.Id && h.ProductId == product.Id)
@@ -215,23 +228,21 @@ public class StoreProductPriceServiceTests : IClassFixture<PostgreSqlDatabaseFix
     }
 
     [Fact]
-    public async Task UpdateStoreProductPriceAsync_ProductNotLinkedToStore_ThrowsException()
+    public async Task UpdateStoreProductPriceAsync_ProductNotLinkedToStore_ReturnsValidationError()
     {
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
         var (_, store, product) = CreateStoreProduct(context);
         await context.SaveChangesAsync();
 
-        var storeProductPriceRepo = new StoreProductPriceRepository(context);
-        var storeRepo = new StoreRepository(context);
-        var productRepo = new ProductRepository(context, TestCache.Instance);
-        var storeProductRepo = new StoreProductRepository(context);
-        var userRepo = new UserRepository(context);
-        var uow = new UnitOfWork(context);
-        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
+        var service = CreatePriceService(context);
 
-        await Assert.ThrowsAsync<DomainValidationException>(
-            () => service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m));
+        var result = await service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.ProductNotLinked", result.FirstError.Code);
+        Assert.Equal("Product is not linked to this store.", result.FirstError.Description);
     }
 
     [Fact]
@@ -291,7 +302,7 @@ public class StoreProductPriceServiceTests : IClassFixture<PostgreSqlDatabaseFix
     }
 
     [Fact]
-    public async Task UpdateStoreProductPriceAsync_InactiveLink_ThrowsException()
+    public async Task UpdateStoreProductPriceAsync_InactiveLink_ReturnsValidationError()
     {
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
@@ -306,16 +317,14 @@ public class StoreProductPriceServiceTests : IClassFixture<PostgreSqlDatabaseFix
         });
         await context.SaveChangesAsync();
 
-        var storeProductPriceRepo = new StoreProductPriceRepository(context);
-        var storeRepo = new StoreRepository(context);
-        var productRepo = new ProductRepository(context, TestCache.Instance);
-        var storeProductRepo = new StoreProductRepository(context);
-        var userRepo = new UserRepository(context);
-        var uow = new UnitOfWork(context);
-        var service = new StoreProductPriceService(storeProductPriceRepo, storeRepo, productRepo, storeProductRepo, userRepo, uow, new StoreProductPriceResolver(context, TestCache.Instance), new StockVersionService(TestCache.Instance));
+        var service = CreatePriceService(context);
 
-        await Assert.ThrowsAsync<DomainValidationException>(
-            () => service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m));
+        var result = await service.UpdateStoreProductPriceAsync(store.Id, product.Id, 20.00m);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.ProductNotLinked", result.FirstError.Code);
+        Assert.Equal("Product is not linked to this store.", result.FirstError.Description);
     }
 
     [Fact]
