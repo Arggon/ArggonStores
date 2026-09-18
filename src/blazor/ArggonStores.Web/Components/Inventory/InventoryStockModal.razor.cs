@@ -25,24 +25,20 @@ public partial class InventoryStockModal : ComponentBase
     private string modalStockInput = "";
     private bool isSavingStock = false;
     private ElementReference stockModalInputRef;
-    private bool shouldFocusStockInput;
+    private readonly PendingFocus focusStockInput = new();
 
     protected override void OnParametersSet()
     {
         if (IsOpen && Product != null)
         {
             modalStockInput = Formatting.FormatQuantityInput(Product.Stock, Product.UnitType);
-            shouldFocusStockInput = true;
+            focusStockInput.Request();
         }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (shouldFocusStockInput)
-        {
-            shouldFocusStockInput = false;
-            await JsRuntime.FocusAndSelectAsync(stockModalInputRef);
-        }
+        await focusStockInput.RunAsync(() => JsRuntime.FocusAndSelectAsync(stockModalInputRef));
     }
 
     private async Task HandleStockModalKeyDown(KeyboardEventArgs e)
