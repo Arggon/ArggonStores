@@ -49,3 +49,6 @@ Scope shipped in one change, per the archived 2026-09-10-fix-public-layout-foote
 - Tests: PublicSupportPagesTest (8 render tests) + 3 new PublicLayoutTest footer tests (4 links present even with flag off, no dead anchors, responsive grid). Full Web suite green: 1382/1382.
 - Spec docs/specs/spec-ui-layout-system-135.md reviewed: no statement became false (no-dead-links requirement now satisfied more strongly); left unchanged.
 - Out of scope / follow-ups (not filed per subagent rules): replace signaled placeholders when Legal/business define real data; visible production pages should not ship 'por definir' forever.
+
+### 2026-09-18 @Arggon
+Review verdict (coordinator): APPROVED con smoke. PR #446 — 4 páginas (/privacy /terms /help /contact) con tokens del design system (cero colores crudos, verificado), 30 marcadores TODO(legal)/TODO(business) señalizados + aviso visible 'sujeto a revisión legal', footer a 4 columnas con las secciones Soporte+Legal en un solo change (criterio del change archivado); rutas sin MarketplaceRoute a propósito (documentado). Suite 1382/1382 + SMOKE browser real: 4 páginas renderizan con h1 correctos y 0 errores de consola; footer público muestra los 4 links (verificado en DOM). Mergeado en dev. Issue GH #352 cerrado.
