@@ -5,6 +5,10 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <StaticWebAssetFingerprintingEnabled>false</StaticWebAssetFingerprintingEnabled>
+    <!-- task-issue-44: a non-exhaustive enum switch expression (CS8509) is a compile
+         error, so adding a CartMutationKind breaks the build until every Kind-dispatching
+         switch in StorefrontCartState decides its semantics. Clean today: zero CS8509. -->
+    <WarningsAsErrors>$(WarningsAsErrors);CS8509</WarningsAsErrors>
   </PropertyGroup>
 
   <ItemGroup>

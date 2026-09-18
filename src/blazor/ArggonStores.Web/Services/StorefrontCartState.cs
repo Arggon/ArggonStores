@@ -638,12 +638,28 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             }
         }
 
-        if (_pendingMutation is { Kind: CartMutationKind.Add, ProductId: { } addProductId, AddDelta: > 0 } pendingAdd)
+        // task-issue-44: the Kind dispatch below is an exhaustive switch with no default
+        // arm on purpose — adding a CartMutationKind breaks compilation until its sync
+        // semantics (does its pending delta snap to the quantity grid?) are decided here.
+        if (_pendingMutation is { } pending)
         {
-            var addUnitType = MutableItems.FirstOrDefault(i => i.ProductId == addProductId)?.UnitType;
-            var snappedDelta = CartItem.SnapToGrid(pendingAdd.AddDelta, addUnitType);
-            if (snappedDelta > 0 && snappedDelta != pendingAdd.AddDelta)
-                _pendingMutation = pendingAdd with { AddDelta = snappedDelta };
+            switch (pending.Kind)
+            {
+                case CartMutationKind.Add when pending.ProductId is { } addProductId && pending.AddDelta > 0:
+                    {
+                        var addUnitType = MutableItems.FirstOrDefault(i => i.ProductId == addProductId)?.UnitType;
+                        var snappedDelta = CartItem.SnapToGrid(pending.AddDelta, addUnitType);
+                        if (snappedDelta > 0 && snappedDelta != pending.AddDelta)
+                            _pendingMutation = pending with { AddDelta = snappedDelta };
+                        break;
+                    }
+
+                case CartMutationKind.Add:
+                case CartMutationKind.Update:
+                case CartMutationKind.Remove:
+                case CartMutationKind.Clear:
+                    break;
+            }
         }
 
         if (changed)
@@ -782,8 +798,14 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             return;
         }
 
-        var pendingProductId = _pendingMutation is { Kind: CartMutationKind.Add or CartMutationKind.Update }
-            ? _pendingMutation.Value.ProductId
+        // task-issue-44: exhaustive by Kind with no default arm — a new CartMutationKind
+        // must decide which line a non-409 failure blames (or that no single line does).
+        Guid? pendingProductId = _pendingMutation is { } pending
+            ? pending.Kind switch
+            {
+                CartMutationKind.Add or CartMutationKind.Update => pending.ProductId,
+                CartMutationKind.Remove or CartMutationKind.Clear => null,
+            }
             : null;
 
         // Classify by the structured ProblemDetails extension code (design D2): the
@@ -1058,19 +1080,21 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
         // The resolved list becomes both the displayed cart and the retried payload, so
         // the visitor always sees exactly what was sent to the server.
-        List<CartItem> resolved;
-        if (_pendingMutation is { Kind: CartMutationKind.Add } pendingAdd)
-        {
-            resolved = MergeServerCartWithLocalItems(
-                MapServerCartItems(refreshed), MutableItems,
-                pendingAdd.ProductId, pendingAdd.AddDelta);
-        }
-        else
-        {
-            // Absolute intent: snapshot the local state (ReplaceItems clears the source
-            // list, so the retried payload must not alias it).
-            resolved = MutableItems.ToList();
-        }
+        // task-issue-44: exhaustive by Kind with no default arm — the compile break for a
+        // new CartMutationKind is the value of this collapse: its conflict semantics
+        // (additive delta re-apply vs absolute local-state adoption) must be decided here.
+        List<CartItem> resolved = _pendingMutation is not { } pending
+            ? MutableItems.ToList()
+            : pending.Kind switch
+            {
+                CartMutationKind.Add => MergeServerCartWithLocalItems(
+                    MapServerCartItems(refreshed), MutableItems,
+                    pending.ProductId, pending.AddDelta),
+                // Absolute intent: snapshot the local state (ReplaceItems clears the source
+                // list, so the retried payload must not alias it).
+                CartMutationKind.Update or CartMutationKind.Remove or CartMutationKind.Clear
+                    => MutableItems.ToList(),
+            };
 
         ReplaceItems(resolved);
         SchedulePersist();
