@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-31
 title: "issue #31: Web: simplificar gate ErrorsEqual en CartLiveRegionAnnouncer (detección de claves removidas)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [enhancement]
 created: "2026-09-16"
 updated: "2026-09-18"
-claimed_at: "2026-09-18T21:46:34.988Z"
 issue: 31
 worktree_path: /home/arggon/Projects/ArggonStores-task-issue-31
 ---
