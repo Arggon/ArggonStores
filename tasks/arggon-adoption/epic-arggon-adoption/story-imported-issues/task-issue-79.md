@@ -17,8 +17,14 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-issue-79
 Follow-up del code review de #269 (PR #312). El patrón "flag pendiente + `FocusAsync()` en `OnAfterRenderAsync`" ya se repite en 4 lugares (modales de Inventory y Storefront checkout). Es aceptable bajo YAGNI porque los disparadores difieren, pero si aparece un 5.º caso conviene extraer un helper (p. ej. `FocusOnRender.razor` o extensión sobre `ElementReference`).
 
 ### Criterio
-- Al 5.º uso del patrón, extraer y migrar los existentes.
-- Mantener el reset del flag antes del `await` (evita doble invocación).
+- [x] Al 5.º uso del patrón, extraer y migrar los existentes.
+- [x] Mantener el reset del flag antes del `await` (evita doble invocación).
+
+### Acceptance
+- [x] Helper created: `src/blazor/ArggonStores.Web/Helpers/PendingFocus.cs` — flag-owning state object (`Request()` at the trigger, `RunAsync(...)` in `OnAfterRenderAsync`) whose flag resets BEFORE the focus action is awaited. A state object was chosen over the suggested `FocusOnRender.razor` component because the nine call sites focus heterogeneous targets (raw input refs, an `Input` component ref, a stepper's exposed element) with differing triggers; the object collapses only the repeated `OnAfterRenderAsync` boilerplate while keeping triggers visible.
+- [x] All 9 pattern sites migrated: CashMovementModal, OpenShiftModal, CheckoutPaymentModal, CloseShiftScreen, StorefrontCheckout, UnitProductModal, InventoryPrice/Stock/DescriptionModal (null guards on component/stepper refs and the focus-and-select interop preserved).
+- [x] Reset-before-await preserved (helper contract pinned by `tests/ArggonStores.Web.Tests/Helpers/PendingFocusTest.cs`, including the re-entry-during-focus scenario).
+- [x] Suite green: `dotnet test tests/ArggonStores.Web.Tests` — 1363 passed / 0 failed, including the existing focus tests (StorefrontCheckoutFocusTest, StorefrontCheckoutTest, InventoryPageTest).
 
 Labels: refactor, blazor
 
