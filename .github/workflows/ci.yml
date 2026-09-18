@@ -42,7 +42,11 @@ jobs:
           swa_pid=$!
           trap 'kill "$swa_pid" 2>/dev/null || true' EXIT
           ready=0
-          for _ in $(seq 1 30); do
+          # The first run on a runner has a cold npm cache: `npx -y` spends the
+          # budget downloading the CLI before the emulator even starts, so 30s
+          # was not enough (failed on the first CI run after the migration
+          # merge). 120s covers a cold install; warm runs still break out in ~2s.
+          for _ in $(seq 1 120); do
             if curl -sf -o /dev/null http://localhost:4280/; then ready=1; break; fi
             sleep 1
           done
