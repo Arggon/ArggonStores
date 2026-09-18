@@ -24,24 +24,20 @@ public partial class InventoryPriceModal : ComponentBase
     private decimal modalPriceValue;
     private bool isSavingPrice = false;
     private ElementReference priceModalInputRef;
-    private bool shouldFocusPriceInput;
+    private readonly PendingFocus focusPriceInput = new();
 
     protected override void OnParametersSet()
     {
         if (IsOpen && Product != null)
         {
             modalPriceValue = Product.Price;
-            shouldFocusPriceInput = true;
+            focusPriceInput.Request();
         }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (shouldFocusPriceInput)
-        {
-            shouldFocusPriceInput = false;
-            await JsRuntime.FocusAndSelectAsync(priceModalInputRef);
-        }
+        await focusPriceInput.RunAsync(() => JsRuntime.FocusAndSelectAsync(priceModalInputRef));
     }
 
     private async Task HandlePriceModalKeyDown(KeyboardEventArgs e)

@@ -127,7 +127,7 @@
     private string? errorMsg;
     private bool isSubmitting;
     private Input? cashInputRef;
-    private bool shouldFocus;
+    private readonly PendingFocus focusCashInput = new();
     private bool wasShowing;
 
     private CheckoutModalStep Step { get; set; } = CheckoutModalStep.Method;
@@ -152,20 +152,15 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (shouldFocus)
-        {
-            shouldFocus = false;
-            if (cashInputRef != null)
-            {
-                await cashInputRef.FocusAsync();
-            }
-        }
+        // Null-guard preserved: the Input component ref is only set once the
+        // cash step has rendered.
+        await focusCashInput.RunAsync(() => cashInputRef?.FocusAsync() ?? Task.CompletedTask);
     }
 
     private void SelectCash()
     {
         Step = CheckoutModalStep.Cash;
-        shouldFocus = true;
+        focusCashInput.Request();
     }
 
     private async Task SelectCard()

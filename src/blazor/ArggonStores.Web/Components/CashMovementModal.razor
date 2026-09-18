@@ -68,7 +68,7 @@
     private string? successMessage;
     private string? errorMessage;
     private ElementReference amountInputRef;
-    private bool shouldFocusAmount;
+    private readonly PendingFocus focusAmount = new();
 
     public void ShowPayIn()
     {
@@ -78,7 +78,7 @@
         successMessage = null;
         errorMessage = null;
         isVisible = true;
-        shouldFocusAmount = true;
+        focusAmount.Request();
         StateHasChanged();
     }
 
@@ -90,17 +90,13 @@
         successMessage = null;
         errorMessage = null;
         isVisible = true;
-        shouldFocusAmount = true;
+        focusAmount.Request();
         StateHasChanged();
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
-        if (shouldFocusAmount)
-        {
-            shouldFocusAmount = false;
-            await amountInputRef.FocusAsync();
-        }
+        await focusAmount.RunAsync(amountInputRef);
     }
 
     private void HandleKeyDown(KeyboardEventArgs e)
