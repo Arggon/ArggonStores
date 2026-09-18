@@ -27,7 +27,13 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-back-off-client-cart-dele
 
 ## Acceptance
 
-- [ ] 
+- [x] A 429 on the empty-cart cart DELETE (DELETE /api/storefront/carts/{id} rejected by CartPolicy) arms the existing backoff window (`ApplyRateLimitBackoff` / `_rateLimitedUntil`) honoring Retry-After — behavior verified as already implemented in `StorefrontCartState.cs` (issue #45 machinery, commit 09c57b11); no prod-code change needed.
+- [x] The Retry-After numeric-seconds form is pinned by a test on the delete path: paced cart-level message, window armed 30s, retained cart id as retry handle, retry suppressed inside the window, delete retried against the SAME id after the window (`EmptyCartDelete_429WithRetryAfter_SuppressesDeleteRetryUntilWindowPasses`).
+- [x] The Retry-After HTTP-date form is pinned by a new test on the delete path: window arms to `retryAt - now`, retry suppressed inside the window, retried after it (`EmptyCartDelete_429WithHttpDateRetryAfter_ArmsWindowAndSuppressesDeleteRetryUntilDate`).
+- [x] A 429 WITHOUT a usable Retry-After on the delete path never arms the window: generic `cart-sync-failed` error, retained identity, and the next sync retries the delete ungated (`EmptyCartDelete_429WithoutRetryAfter_KeepsGenericPendingDeletePath`).
+- [x] The benign post-order handling is untouched: `ClearCartAfterOrder` issues no DELETE and the delete-path 404 keeps releasing the cart identity (`ClearCartAfterOrder` tests still green).
+- [x] Full Web suite green: 1324 passed / 0 failed (baseline before pinning tests: 1322).
+
 
 ## Notes
 
