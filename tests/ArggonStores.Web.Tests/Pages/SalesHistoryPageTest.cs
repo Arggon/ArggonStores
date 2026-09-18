@@ -195,19 +195,25 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Equal(0, CountSalesCalls("rec"));
 
         // Completing the 500 ms quiet period fires exactly one load for the last
-        // term. The delay continuation is asynchronous, so wait for the fetch
-        // instead of asserting synchronously right after Advance.
+        // term. The delay continuation is asynchronous, so instead of polling the
+        // mock on a wall clock (which lost the race under full-suite parallel load),
+        // advance the fake clock and await the component's debounce task itself
+        // (task-port-deterministic-debounce-seam-to-saleshistorypagetest, mirroring
+        // the StorefrontPageTest pattern): RunDebouncedSearchLoadAsync only completes
+        // after InvokeAsync(LoadData) has run, and the mocked service calls return
+        // completed tasks, so both fetch invocations are recorded before it completes.
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
-        await WaitUntil.WaitUntilAsync(
-            () => CountSalesCalls("rec") >= 1,
-            description: "debounced load for the final term started");
+        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        Assert.NotNull(debounceTask);
+        await debounceTask;
 
         Assert.Equal(1, CountSalesCalls("rec"));
     }
 
     // Task-replace-remaining-systemtimerstimer-debounces: disposing mid-debounce
     // cancels the pending delay (linked to disposeCts), so advancing the clock
-    // afterwards must neither fetch nor throw.
+    // afterwards must neither fetch nor throw — the debounce task observes
+    // cancellation and exits silently.
     [Fact]
     public async Task DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose()
     {
@@ -219,10 +225,21 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.Find("input[placeholder='Buscar por recibo o cajero...']").Input("rec");
         // Dispose before the quiet period completes; the pending delay must cancel.
+        // Disposed directly on the component (cut.Dispose tears down the renderer)
+        // so the page's IDisposable.Dispose is what runs here.
         cut.Instance.Dispose();
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
-        await Task.Yield(); // let any (unexpected) debounce continuation surface
 
+        // Harden against the async-continuation race (same rationale as the rapid
+        // keystrokes test): await the debounce task to quiescence instead of a bare
+        // Task.Yield. RunDebouncedSearchLoadAsync swallows the expected
+        // OperationCanceledException, so this completes normally whether the delay
+        // was cancelled or (regression) allowed to run.
+        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        Assert.NotNull(debounceTask);
+        await debounceTask;
+
+        Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountSalesCalls("rec"));
     }
 
