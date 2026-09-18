@@ -24,7 +24,6 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
     {
         await ConfigureApiBaseUrlAsync();
         await SignInViaApiAsync();
-        await EnsureOpenShiftAsync();
         await ScanBarcodeAsync("7891234567890");
 
         await Page.ClickAsync("#pos-pay-now");
@@ -91,37 +90,6 @@ public sealed class PosOrderJourneyTests(E2EAppHostFixture fixture) : Playwright
         // barcode.js buffers rapid keystrokes (inter-key gap < 50ms) and flushes on Enter.
         await Page.Keyboard.TypeAsync(barcode);
         await Page.Keyboard.PressAsync("Enter");
-    }
-
-    // Cash sales require an open cash shift; the fixture seeds none, and the AppHost's persistent
-    // Postgres volume keeps an open shift across runs — only open one when none is open.
-    private async Task EnsureOpenShiftAsync()
-    {
-        // Since the shift UI redesign (#255), a closed shift renders an onboarding overlay
-        // ("Abrí tu turno para empezar") with an "Abrir Turno" button that opens the modal.
-        // The overlay only renders after Checkout finishes loading the shift state, so wait
-        // for it before deciding the shift is already open (otherwise this races page load).
-        var overlayHeading = Page.GetByRole(AriaRole.Heading, new() { Name = "Abrí tu turno para empezar" });
-        try
-        {
-            await overlayHeading.WaitForAsync(new() { Timeout = 5000 });
-        }
-        catch (TimeoutException)
-        {
-            return;   // shift already open → overlay never appears
-        }
-
-        await Page.GetByRole(AriaRole.Button, new() { Name = "Abrir Turno", Exact = true }).ClickAsync();
-
-        var modal = Page.Locator("input[placeholder='0.00'][type='number']");
-        await Expect(modal).ToBeVisibleAsync();
-        await modal.FillAsync("100");
-
-        // The overlay button is still in the DOM behind the modal → target the modal's submit.
-        var submitButton = Page.GetByRole(AriaRole.Button, new() { Name = "Abrir Turno", Exact = true }).Last;
-        await submitButton.ClickAsync();
-
-        await Expect(overlayHeading).ToHaveCountAsync(0);
     }
 
     // GET /api/sales/{id} requires a Bearer token; log in via the API (same rate-limit

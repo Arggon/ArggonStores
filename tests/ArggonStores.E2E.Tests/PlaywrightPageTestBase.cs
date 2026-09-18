@@ -1,4 +1,5 @@
 using System.Net.Http.Json;
+using System.Net.Http.Headers;
 using System.Reflection;
 using System.Text.Json;
 using Microsoft.Playwright;
@@ -87,9 +88,10 @@ public abstract class PlaywrightPageTestBase : PageTest
     // single key is all that must be present — the access token is kept in-memory.
     protected async Task SignInViaApiAsync()
     {
-        var refreshToken = await LoginViaApiAsync();
+        var login = await LoginViaApiAsync();
+        await EnsureOpenShiftViaApiAsync(login.AccessToken);
         await Context.AddInitScriptAsync(
-            $"localStorage.setItem('pos_refresh_token', {JsonSerializer.Serialize(refreshToken)});");
+            $"localStorage.setItem('pos_refresh_token', {JsonSerializer.Serialize(login.RefreshToken)});");
 
         await Page.GotoAsync(PosBaseUrl);
         await WaitForBlazorInteractiveAsync();
@@ -100,11 +102,46 @@ public abstract class PlaywrightPageTestBase : PageTest
         });
     }
 
+    // Checkout renders the POS cart only while a cash shift is open: with no open shift the
+    // page shows the onboarding overlay instead (shift UI redesign #255), so on a fresh
+    // database — CI, or a new AppHost data volume — #pos-cart never renders and the wait
+    // above would time out. Open the shift through the API before the browser visit.
+    private async Task EnsureOpenShiftViaApiAsync(string accessToken)
+    {
+        using var current = new HttpRequestMessage(HttpMethod.Get, "/api/cash/current-shift");
+        current.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var currentResponse = await Fixture.ApiClient.SendAsync(current);
+        if (currentResponse.IsSuccessStatusCode)
+        {
+            return;
+        }
+
+        if (currentResponse.StatusCode != System.Net.HttpStatusCode.NotFound)
+        {
+            var currentBody = await currentResponse.Content.ReadAsStringAsync();
+            throw new InvalidOperationException(
+                $"GET /api/cash/current-shift failed with {(int)currentResponse.StatusCode}: {currentBody}");
+        }
+
+        using var open = new HttpRequestMessage(HttpMethod.Post, "/api/cash/start-shift")
+        {
+            Content = JsonContent.Create(new { openingBalance = 0m }),
+        };
+        open.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var openResponse = await Fixture.ApiClient.SendAsync(open);
+        if (!openResponse.IsSuccessStatusCode)
+        {
+            var openBody = await openResponse.Content.ReadAsStringAsync();
+            throw new InvalidOperationException(
+                $"POST /api/cash/start-shift failed with {(int)openResponse.StatusCode}: {openBody}");
+        }
+    }
+
     // POST /api/auth/login with the seeded admin credentials. The login endpoint is rate limited
     // (10 attempts / 15 min per client IP); in the test/dev environment loopback is a trusted
     // proxy, so each test sends its own 10.0.0.x X-Forwarded-For header to get its own bucket.
     // The 429 Retry-After fallback keeps the flow reliable even if the buckets ever share an IP.
-    private async Task<string> LoginViaApiAsync()
+    private async Task<LoginResponseDto> LoginViaApiAsync()
     {
         var forwardedFor = $"10.0.0.{Random.Shared.Next(2, 255)}";
         for (var attempt = 0; ; attempt++)
@@ -125,7 +162,7 @@ public abstract class PlaywrightPageTestBase : PageTest
                         "API login succeeded but the response did not include a refresh token.");
                 }
 
-                return login.RefreshToken;
+                return login;
             }
 
             if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests && attempt < 5)
