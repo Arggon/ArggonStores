@@ -46,3 +46,6 @@ Reset explicito en el reload: storeNotFound, store/branding, productos, categori
 Tests nuevos (StorefrontSubdomainChangeTest, 4): A→B same-component renderiza datos de B (branding/chips/productos, carrito re-bound, query en defaults de visita nueva); no-encontrada (404 result contract) → valida NO muestra 'Tienda no encontrada'; reset de searchTerm; payment-return same-subdomain sigue procesando exactamente una vez.
 
 Suite Web completa: 1362/1362 verde (StorefrontPaymentReturnTest, StorefrontPaginationTest, StorefrontNotFoundStateTest, StorefrontPageTest incluidos). PR a continuacion.
+
+### 2026-09-18 @Arggon
+Review verdict (coordinator): APPROVED. PR #443 — detección en OnParametersSetAsync con ordenamiento correcto vs payment-return (documentado); marcador asignado pre-await en init (evita recarga espuria del clamp de deep-links, regresión cazada por la suite); reset exhaustivo incluido storeNotFound; guards request-id nuevos en LoadStore/LoadCategories + supersession tras cada await (A→B→C); carrito via SetSubdomain+InitializeAsync con contrato documentado; 4 tests nuevos de cambio de tienda. Suite 1362/1362. Mergeado en dev. Issue GH #424 cerrado.
