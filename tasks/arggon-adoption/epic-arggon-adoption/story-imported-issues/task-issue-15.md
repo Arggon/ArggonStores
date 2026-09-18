@@ -37,3 +37,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-17 @Arggon
 DECISION (producto, via coordinator): opcion (b) - el mecanismo queda verificado por cobertura automatizada (axe + tests de announcement de #169/#192); la verificacion con NVDA real se mueve a la checklist de release manual (los 4 puntos de validacion de este item son la checklist). Cerrar como decision, no como verificacion ejecutada.
+
+### 2026-09-18 @Arggon
+Materializada la checklist de release manual que la decisión del 2026-09-17 referenciaba (docs/runbooks/release-checklist.md, indexada en el README de runbooks): los 4 puntos de validación NVDA de este ítem son su primera sección. Issue GH #411 cerrado.
