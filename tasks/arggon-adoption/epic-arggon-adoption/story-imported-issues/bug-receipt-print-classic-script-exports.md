@@ -25,11 +25,15 @@ worktree_path: /home/arggon/Projects/ArggonStores-bug-receipt-print-classic-scri
 
 ## Context
 
-<!-- What went wrong / how to reproduce. -->
+`wwwroot/js/receipt-print.js` declara exports ESM (líneas 95, 175, 199, 241: buildReceiptCommands/discoverPrinter/printReceipt/isWebUsbSupported) pero `wwwroot/index.html:42` lo cargaba como script clásico (sin `type="module"`) → `SyntaxError: Unexpected token 'export'` al parsear en TODAS las páginas; el archivo nunca cargaba y la impresión térmica de recibos POS quedó rota desde 86393679. Repro: cualquier página del POS con window.onerror muestra el SyntaxError; el botón de impresión térmica falla porque el módulo referenciado por `import('./js/receipt-print.js')` nunca llegó a parsear. Introducido por 86393679 (feat: receipt printing service); detectado en el smoke Playwright de task-issue-4 (PR #438).
 
 ## Acceptance
 
-- [ ] 
+- [x] El tag de `js/receipt-print.js` en `index.html` usa `type="module"` (archivo verificado como ES module válido: import de Node → exports buildReceiptCommands/discoverPrinter/printReceipt/isWebUsbSupported).
+- [x] Sin SyntaxError al cargar: el script ya no se parsea como clásico; CSP `script-src 'self'` permite módulos same-origin (mismo mecanismo ya usado por date-time.js).
+- [x] Impresión de recibos funcional: `ReceiptPrintService` consume el módulo vía dynamic `import()` (patrón establecido del repo, sin cambios C#) y sus identifiers (`isWebUsbSupported`, `discoverPrinter`, `printReceipt`) están cubiertos por `ReceiptPrintServiceTest`.
+- [x] Test de regresión `IndexHtmlScriptTagsTest` (2/2): (a) todo `js/*.js` listado estáticamente en index.html con exports top-level debe tener `type="module"`; (b) assertion focalizada sobre receipt-print.js.
+- [x] Suite Web completa verde: 1360/1360 (`dotnet test tests/ArggonStores.Web.Tests`).
 
 ## Notes
 
