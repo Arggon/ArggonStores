@@ -120,7 +120,14 @@ public static class StorefrontTestFixtures
         };
     }
 
-    public static StorefrontCategoryDto MakeCategory(string name, Guid? id = null) =>
+    /// <summary>
+    /// (<c>Guid? id</c>, <c>string name</c>) order aligned with
+    /// <see cref="MakeProduct(Guid?, string, decimal, bool, decimal, string, decimal)"/>
+    /// and <see cref="MakeItem(Guid?, string, decimal, decimal, string, decimal, decimal)"/>
+    /// (task-issue-35). The <c>"Frutas"</c> default mirrors MakeProduct's
+    /// CategoryName so name-only call sites keep compiling positionally-free.
+    /// </summary>
+    public static StorefrontCategoryDto MakeCategory(Guid? id = null, string name = "Frutas") =>
         new() { Id = id ?? Guid.NewGuid(), Name = name };
 
     /// <summary>
