@@ -210,4 +210,50 @@ public class PublicLayoutTest : BunitContext
         Assert.Empty(cut.FindAll("footer a[href=\"/login\"]"));
         Assert.NotEmpty(cut.FindAll("footer a[href=\"/account/profile\"]"));
     }
+
+    [Fact]
+    public void Footer_LinksAllSupportAndLegalPages()
+    {
+        // task-issue-53: Support + Legal sections are back, pointing to the real
+        // static pages (Pages/Public/), which render regardless of the marketplace
+        // feature flag — so the links are valid in both guest and flagged-off states.
+        Services.AddSingleton(FlagMock(enabled: false).Object);
+
+        var cut = Render<PublicLayout>();
+
+        Assert.NotEmpty(cut.FindAll("footer a[href=\"/help\"]"));
+        Assert.NotEmpty(cut.FindAll("footer a[href=\"/contact\"]"));
+        Assert.NotEmpty(cut.FindAll("footer a[href=\"/privacy\"]"));
+        Assert.NotEmpty(cut.FindAll("footer a[href=\"/terms\"]"));
+    }
+
+    [Fact]
+    public void Footer_HasNoDeadAnchors()
+    {
+        // Criterion from archived change 2026-09-10-fix-public-layout-footer-dead-links:
+        // every rendered footer anchor must point to a real destination.
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+
+        Assert.All(
+            cut.FindAll("footer a"),
+            a => Assert.True(
+                Uri.IsWellFormedUriString(a.GetAttribute("href"), UriKind.RelativeOrAbsolute)
+                && a.GetAttribute("href") != "#",
+                $"dead anchor in footer: {a.OuterHtml}"));
+    }
+
+    [Fact]
+    public void Footer_UsesResponsiveFourColumnGrid()
+    {
+        // Re-adding Support + Legal restores the 3-4 column layout (1 on mobile,
+        // 2 on sm, 4 on lg); verified via the responsive grid classes.
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+
+        Assert.NotEmpty(cut.FindAll("footer [class~=\"sm:grid-cols-2\"]"));
+        Assert.NotEmpty(cut.FindAll("footer [class~=\"lg:grid-cols-4\"]"));
+    }
 }

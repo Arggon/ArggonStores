@@ -1,0 +1,106 @@
+@page "/privacy"
+@layout Layouts.PublicLayout
+
+<PageTitle>Política de Privacidad - ArggonStores</PageTitle>
+
+@* Static legal page (task-issue-53 / issue #352): framework copy only — no binding
+   legal data. Spots requiring Legal review are marked with TODO(legal) comments. *@
+<section class="relative overflow-hidden bg-chrome-dark">
+    <div class="absolute top-0 left-0 w-full h-full pointer-events-none bg-ambient"></div>
+
+    <div class="relative z-10 max-w-[1400px] mx-auto px-6 pt-16 pb-12 md:pt-24 md:pb-16">
+        <div class="max-w-2xl">
+            <p class="font-headline text-xs font-bold uppercase tracking-[0.1em] text-primary mb-3">Legal</p>
+            <h1 class="font-headline text-4xl md:text-6xl font-extrabold text-on-dark tracking-tight leading-[1.05] mb-6">
+                Política de Privacidad
+            </h1>
+            <p class="font-body text-lg text-on-dark-muted max-w-xl leading-relaxed">
+                Cómo ArggonStores recopila, usa y protege tus datos personales cuando usas el marketplace y las tiendas conectadas.
+            </p>
+        </div>
+    </div>
+</section>
+
+<section class="max-w-4xl mx-auto px-6 py-16 md:py-20">
+    <div class="rounded-3xl bg-surface-container-lowest shadow-md border border-outline-variant/40 px-6 py-6 md:px-10 md:py-8 flex items-start gap-4 mb-10">
+        <span class="material-symbols-outlined text-2xl text-primary shrink-0">info</span>
+        <p class="text-sm text-on-surface-variant leading-relaxed">
+            Este documento es un texto marco informativo y está sujeto a revisión legal.
+            <!-- TODO(legal): revisar --> El texto definitivo debe validar el alcance real del tratamiento de datos,
+            la base jurídica aplicable y la jurisdicción correspondiente antes de producción.
+        </p>
+    </div>
+
+    <div class="flex flex-col gap-10">
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">1. Responsable del tratamiento</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                ArggonStores opera la plataforma de marketplace donde tiendas locales publican y venden sus productos.
+                <!-- TODO(legal): revisar --> La identificación completa del responsable (razón social, domicilio y datos de registro)
+                debe ser completada por Legal.
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">2. Datos que recopilamos</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                Para operar pedidos y entregas, tratamos los datos que nos proporcionas al registrarte o al finalizar una compra:
+            </p>
+            <ul class="flex flex-col gap-2.5 text-base text-on-surface-variant leading-relaxed">
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    Datos de cuenta: nombre, correo electrónico y teléfono.
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    Datos de pedido: productos, cantidades, tienda y estado del pedido.
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    Datos de entrega: dirección de envío cuando eliges delivery.
+                </li>
+                <li class="flex items-start gap-2.5">
+                    <span class="material-symbols-outlined text-base text-primary mt-1 shrink-0">check_circle</span>
+                    <!-- TODO(legal): revisar --> Datos de pago: gestionados por Mercado Pago como procesador; ArggonStores no almacena números de tarjeta.
+                </li>
+            </ul>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">3. Uso de los datos</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                Usamos tus datos para crear y administrar tu cuenta, procesar pedidos, coordinar la entrega o el retiro en tienda,
+                y darte soporte. <!-- TODO(legal): revisar --> No vendemos tus datos personales a terceros; las tiendas involucradas
+                en tu pedido reciben únicamente la información necesaria para cumplirlo.
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">4. Conservación y derechos</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed mb-4">
+                Conservamos tus datos mientras tu cuenta esté activa y, luego, solo por el tiempo necesario para cumplir
+                obligaciones legales y fiscales.
+                <!-- TODO(legal): revisar --> Definir plazos de conservación concretos según la normativa aplicable.
+            </p>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                Puedes acceder, rectificar o solicitar la eliminación de tus datos desde tu perfil o escribiendo a nuestro
+                canal de soporte (ver <a href="/contact" class="text-primary font-medium hover:underline">Contacto</a>).
+            </p>
+        </article>
+
+        <article class="rounded-3xl bg-surface-container-lowest shadow-md px-6 py-8 md:px-10 md:py-10">
+            <h2 class="font-headline text-2xl md:text-3xl font-bold text-on-surface tracking-tight mb-4">5. Cambios en esta política</h2>
+            <p class="text-base text-on-surface-variant leading-relaxed">
+                Publicaremos aquí cualquier actualización de esta política, indicando la fecha de entrada en vigencia.
+                Última actualización: <span class="font-medium text-on-surface">pendiente de definición</span>.
+                <!-- TODO(legal): revisar -->
+            </p>
+        </article>
+    </div>
+
+    <p class="mt-10 text-sm text-on-surface-variant">
+        Consulta también nuestros
+        <a href="/terms" class="text-primary font-medium hover:underline">Términos y Condiciones</a>
+        o vuelve al <a href="/marketplace" class="text-primary font-medium hover:underline">marketplace</a>.
+    </p>
+</section>
