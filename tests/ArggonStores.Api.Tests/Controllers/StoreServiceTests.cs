@@ -2,11 +2,11 @@ using ArggonStores.Application.Auth;
 using ArggonStores.Application.Stores;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
-using ArggonStores.Domain.Exceptions;
 using ArggonStores.Infrastructure.Auth;
 using ArggonStores.Infrastructure.Data;
 using ArggonStores.Infrastructure.Repositories;
 using ArggonStores.Tests.Common;
+using ErrorOr;
 using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Tests.Controllers;
@@ -51,13 +51,13 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
 
         var result = await service.CreateAsync(dto);
 
-        Assert.NotNull(result);
-        Assert.Equal("Test Store", result.Name);
-        Assert.Equal("teststore", result.Subdomain);
+        Assert.False(result.IsError);
+        Assert.Equal("Test Store", result.Value.Name);
+        Assert.Equal("teststore", result.Value.Subdomain);
     }
 
     [Fact]
-    public async Task CreateStore_ThrowsException_WhenDuplicateSubdomain()
+    public async Task CreateStore_DuplicateSubdomain_ReturnsValidationError()
     {
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
@@ -70,9 +70,15 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Subdomain = "duplicate"
         };
 
-        await service.CreateAsync(dto);
+        var created = await service.CreateAsync(dto);
+        Assert.False(created.IsError);
 
-        await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAsync(dto));
+        var result = await service.CreateAsync(dto);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.Subdomain", result.FirstError.Code);
+        Assert.Equal("A store with this subdomain already exists.", result.FirstError.Description);
     }
 
     [Fact]
@@ -93,14 +99,15 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
 
         var result = await service.CreateAsync(dto);
 
+        Assert.False(result.IsError);
         var owner = await context.Users.SingleAsync(u => u.Username == "admin");
-        Assert.Equal(result.Id, owner.StoreId);
+        Assert.Equal(result.Value.Id, owner.StoreId);
         Assert.Equal(UserRole.Manager, owner.Role);
         Assert.True(BCrypt.Net.BCrypt.Verify("Test123!", owner.PasswordHash));
     }
 
     [Fact]
-    public async Task CreateStore_WithExistingOwnerUsername_ThrowsException()
+    public async Task CreateStore_WithExistingOwnerUsername_ReturnsValidationError()
     {
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
@@ -127,7 +134,12 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             OwnerPassword = "Test123!"
         };
 
-        await Assert.ThrowsAsync<DomainValidationException>(() => service.CreateAsync(dto));
+        var result = await service.CreateAsync(dto);
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.OwnerUsername", result.FirstError.Code);
+        Assert.Equal("A user with this username already exists.", result.FirstError.Description);
     }
 
     // ── UpdateAsync: FooterMessage ───────────────────────────────────
@@ -145,17 +157,18 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "123 Footer St",
             Subdomain = "footer-store"
         });
+        Assert.False(created.IsError);
 
-        var updated = await service.UpdateAsync(created.Id, new UpdateStoreDto
+        var updated = await service.UpdateAsync(created.Value.Id, new UpdateStoreDto
         {
             FooterMessage = "Gracias por su compra"
         });
 
-        Assert.NotNull(updated);
-        Assert.Equal("Gracias por su compra", updated!.FooterMessage);
+        Assert.False(updated.IsError);
+        Assert.Equal("Gracias por su compra", updated.Value.FooterMessage);
 
         using var verifyContext = _fixture.CreateContext();
-        var persisted = await verifyContext.Stores.SingleAsync(s => s.Id == created.Id);
+        var persisted = await verifyContext.Stores.SingleAsync(s => s.Id == created.Value.Id);
         Assert.Equal("Gracias por su compra", persisted.FooterMessage);
     }
 
@@ -172,17 +185,18 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "123 Footer St",
             Subdomain = "footer-keep-store"
         });
+        Assert.False(created.IsError);
 
-        await service.UpdateAsync(created.Id, new UpdateStoreDto { FooterMessage = "Gracias por su compra" });
-        var renamed = await service.UpdateAsync(created.Id, new UpdateStoreDto { Name = "Renamed Store" });
+        await service.UpdateAsync(created.Value.Id, new UpdateStoreDto { FooterMessage = "Gracias por su compra" });
+        var renamed = await service.UpdateAsync(created.Value.Id, new UpdateStoreDto { Name = "Renamed Store" });
 
-        Assert.NotNull(renamed);
-        Assert.Equal("Renamed Store", renamed!.Name);
-        Assert.Equal("Gracias por su compra", renamed.FooterMessage);
+        Assert.False(renamed.IsError);
+        Assert.Equal("Renamed Store", renamed.Value.Name);
+        Assert.Equal("Gracias por su compra", renamed.Value.FooterMessage);
     }
 
     [Fact]
-    public async Task Update_WithFooterMessageOver500Chars_Throws()
+    public async Task Update_WithFooterMessageOver500Chars_ReturnsValidationError()
     {
         await _fixture.ResetDatabaseAsync();
         using var context = _fixture.CreateContext();
@@ -194,8 +208,13 @@ public class StoreServiceTests : IClassFixture<PostgreSqlDatabaseFixture<StoreSe
             Address = "123 Footer St",
             Subdomain = "footer-limit-store"
         });
+        Assert.False(created.IsError);
 
-        await Assert.ThrowsAsync<DomainValidationException>(
-            () => service.UpdateAsync(created.Id, new UpdateStoreDto { FooterMessage = new string('x', 501) }));
+        var result = await service.UpdateAsync(created.Value.Id, new UpdateStoreDto { FooterMessage = new string('x', 501) });
+
+        Assert.True(result.IsError);
+        Assert.Equal(ErrorType.Validation, result.FirstError.Type);
+        Assert.Equal("Store.FooterMessage", result.FirstError.Code);
+        Assert.Equal("Store footer message must be at most 500 characters long.", result.FirstError.Description);
     }
 }

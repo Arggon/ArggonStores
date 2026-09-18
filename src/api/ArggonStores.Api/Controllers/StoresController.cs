@@ -171,16 +171,18 @@ public class StoresController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult<StoreDto>> Create([FromBody] CreateStoreDto request)
     {
-        try
+        // Typed result errors only (task-migrate-storescontroller-to-typed-result-errors):
+        // no catch-and-echo of exception messages — coded errors are mapped by
+        // ErrorHttpMapper and unexpected exceptions fall to the global handler's
+        // generic 500.
+        var result = await _storeService.CreateAsync(request, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            var created = await _storeService.CreateAsync(request, HttpContext.RequestAborted);
-            return CreatedAtAction(nameof(GetById), new { id = created.Id }, created);
+            _logger.LogWarning("Error creating store: {Error}", result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
         }
-        catch (DomainValidationException ex)
-        {
-            _logger.LogWarning(ex, "Error creating store");
-            return BadRequest(ex.Message);
-        }
+
+        return CreatedAtAction(nameof(GetById), new { id = result.Value.Id }, result.Value);
     }
 
     [HttpPost("register")]
@@ -208,19 +210,14 @@ public class StoresController : ControllerBase
     [RequireStore(ParameterName = "id")]
     public async Task<ActionResult<StoreDto>> Update(Guid id, [FromBody] UpdateStoreDto request)
     {
-        try
+        var result = await _storeService.UpdateAsync(id, request, HttpContext.RequestAborted);
+        if (result.IsError)
         {
-            var updated = await _storeService.UpdateAsync(id, request, HttpContext.RequestAborted);
-            if (updated is null)
-                return NotFound();
+            _logger.LogWarning("Error updating store {StoreId}: {Error}", id, result.FirstError.Description);
+            return this.ToActionResult(result.FirstError);
+        }
 
-            return Ok(updated);
-        }
-        catch (DomainValidationException ex)
-        {
-            _logger.LogWarning(ex, "Error updating store {StoreId}", id);
-            return BadRequest(ex.Message);
-        }
+        return Ok(result.Value);
     }
 
     [HttpDelete("{id:guid}")]
