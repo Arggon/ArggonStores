@@ -1,12 +1,14 @@
 ---
 type: bug
-status: todo
+status: in_progress
 id: bug-issue-65
 title: "issue #65: Storefront: doble carga inicial de productos al limpiar la URL del retorno de pago con ?page"
+assignee: Arggon
 parent: story-imported-issues
 labels: [bug, blazor, priority-low]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-18"
+claimed_at: "2026-09-18T03:30:56.249Z"
 issue: 65
 ---
 ### Problema
