@@ -67,22 +67,27 @@ Maintain a minimum clear space equal to the wheel radius (≈ 25% of logo height
 
 ### Tinted Shadows
 
-All shadows use a blue tint (`rgba(26, 111, 255, α)`) instead of pure gray. This keeps the interface feeling alive and connected to the primary brand color.
+All shadows use a blue tint (`rgba(26, 111, 255, α)`) instead of pure gray. This keeps the interface feeling alive and connected to the primary brand color. Implemented as Tailwind v4 `@theme` tokens (`--shadow-*`) with the tint derived from `--color-primary` via `color-mix`, so utilities are generated natively and support state variants (e.g., `hover:shadow-card-hover`).
 
 ```css
-/* Token */
---shadow-tint: rgba(26, 111, 255, 0.15);
-
 /* Scale */
-.shadow-sm  { box-shadow: 0  2px  8px  rgba(26, 111, 255, 0.06); }
-.shadow-md  { box-shadow: 0  8px  24px rgba(26, 111, 255, 0.08); }
-.shadow-lg  { box-shadow: 0 16px  40px rgba(26, 111, 255, 0.10); }
-.shadow-xl  { box-shadow: 0 24px  60px rgba(26, 111, 255, 0.12); }
-.shadow-card      { box-shadow: 0 20px 40px rgba(26, 111, 255, 0.06); }
-.shadow-card-hover { box-shadow: 0 24px 60px rgba(26, 111, 255, 0.12); }
-.shadow-hero  { box-shadow: 0 24px 60px rgba(26, 111, 255, 0.16); }
-.shadow-modal { box-shadow: 0 30px 60px rgba(26, 111, 255, 0.15); }
+.shadow-sm           { box-shadow: 0  2px  8px  rgba(26, 111, 255, 0.06); }
+.shadow-md           { box-shadow: 0  8px  24px rgba(26, 111, 255, 0.08); }
+.shadow-lg           { box-shadow: 0 16px  40px rgba(26, 111, 255, 0.10); }
+.shadow-xl           { box-shadow: 0 24px  60px rgba(26, 111, 255, 0.12); }
+.shadow-card-soft    { box-shadow: 0  4px 24px rgba(26, 111, 255, 0.07); }
+.shadow-card         { box-shadow: 0 20px 40px rgba(26, 111, 255, 0.06); }
+.shadow-card-hover   { box-shadow: 0 24px 60px rgba(26, 111, 255, 0.12); }
+.shadow-hero         { box-shadow: 0 24px 60px rgba(26, 111, 255, 0.16); }
+.shadow-modal        { box-shadow: 0 30px 60px rgba(26, 111, 255, 0.15); }
+
+/* Dark-surface elevation: tinted ambient layer + neutral dark occlusion layer */
+.shadow-dark         { box-shadow: 0  8px 32px rgba(26, 111, 255, 0.08), 0 2px 8px rgba(0, 0, 0, 0.2); }
 ```
+
+**Dark surfaces (`chrome-dark`):** blue-tinted shadows alone have no contrast on dark chrome, so single-layer tinted utilities flatten there. Floating surfaces on dark backgrounds (login card, glass panels) MUST use `shadow-dark`, whose second occlusion layer (`rgba(0, 0, 0, 0.2)`) restores perceived depth. Added in `task-issue-72`: the #323 token migration had collapsed the login card's original two-layer shadow (`0 8px 32px rgba(26,111,255,0.08), 0 2px 8px rgba(0,0,0,0.2)`) into the single-layer `shadow-md`.
+
+**Reserved tokens:** `shadow-hero` is reserved for the storefront hero surface (dark hero banner on `/`). Its only usage was dropped when the storefront page rewrite replaced the hero card; re-apply it when that surface is restyled rather than reaching for `shadow-xl`/`shadow-modal`.
 
 ---
 
