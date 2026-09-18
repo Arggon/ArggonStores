@@ -35,3 +35,6 @@ GitHub issue #330 (imported here from the original repo's issue #68), found duri
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #68
+
+### 2026-09-18 @Arggon
+Implemented on feat/task-issue-68. Extracted internal const string DefaultHeroTagline into the Storefront code-behind (Storefront.razor.cs) — the page's existing const idiom (activeChipClass/idleChipClass); AppRoutes was rejected since it is scoped to route definitions. The .razor markup now renders the const and both bUnit hero tests (Hero_ShowsStoreFooterMessage_WhenSet, Hero_ShowsFallbackMessage_WhenFooterMessageMissing) assert on Storefront.DefaultHeroTagline via the existing InternalsVisibleTo ArggonStores.Web.Tests, eliminating the 'Directo del campo' magic substring — the old substring assert was upgraded to the exact const, drift-proof by construction. Verified StoreDetails.razor does not share the default (admin FooterMessage textarea only). Suite: dotnet build clean, dotnet test tests/ArggonStores.Web.Tests 1384/1384 green. The optional GetPublicStoreAsync mock-setup consolidation (constructor vs SetupStore) was left untouched: that file region is being edited in parallel by another agent. PR opened against dev.
