@@ -28,3 +28,6 @@ updated: "2026-09-18"
 - [ ] 
 
 ## Notes
+
+### 2026-09-18 @Arggon
+Hallazgo del smoke Playwright de task-issue-4 (PR #438, fuera de alcance de ese ítem): wwwroot/js/receipt-print.js declara exports (líneas 95, 175, 199, 241: buildReceiptCommands/discoverPrinter/printReceipt/isWebUsbSupported) pero index.html:42 lo carga como script clásico sin type='module' → SyntaxError: Unexpected token 'export' en TODAS las páginas (verificado con window.onerror desde login); el módulo nunca carga y la impresión de recibos está rota. Introducido por commit 86393679 (feat: receipt printing service). Fix sugerido: type='module' en el tag + import dinámico desde los callers, o quitar los exports. Evidencia adicional en el PR #438 y reporte del smoke (/tmp/smoke-task-issue-4/).
