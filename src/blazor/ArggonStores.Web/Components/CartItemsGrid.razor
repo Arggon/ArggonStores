@@ -13,7 +13,7 @@ else
     <div id="pos-cart-items-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
         @foreach (var entry in GetKeyedItems())
         {
-            <button type="button" class="group rounded-2xl overflow-hidden shadow-sm hover:shadow-md hover:-translate-y-1 transition-all duration-300 cursor-pointer text-left @(CartState.SelectedIndex == entry.Index ? "ring-2 ring-primary bg-primary/5" : "bg-surface-container-low")" @onclick="() => HandleItemClick(entry.Index, entry.Item)">
+            <button type="button" class="group rounded-2xl overflow-hidden shadow-card hover:shadow-card-hover hover:-translate-y-1 transition-all duration-300 cursor-pointer text-left @(CartState.SelectedIndex == entry.Index ? "ring-2 ring-primary bg-primary/5" : "bg-surface-container-low")" @onclick="() => HandleItemClick(entry.Index, entry.Item)">
                 <div class="w-full h-32 bg-gradient-to-br from-primary-fixed to-surface-container flex items-center justify-center">
                     <span class="text-5xl font-black text-primary/20 uppercase">
                         @(entry.Item.ProductName.Length > 0 ? entry.Item.ProductName[0] : "?")
