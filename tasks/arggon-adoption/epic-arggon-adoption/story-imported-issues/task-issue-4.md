@@ -44,3 +44,16 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-16 @Arggon
 Evidencia de la ola W09 (PR #97): SalesHistory sigue con paginación inline (Anterior/Siguiente) en vez de `PagerNav` — `spec-sales-history-mobile-093` quedó con cross-reference a `spec-shared-pager-navigation-102` y nota de gap. Este item cubre esa migración.
+
+### 2026-09-18 @Arggon
+Migración completada (PR feat/task-issue-4 -> dev). Veredicto: los 7 pagers inline de las 4 páginas ahora renderizan exclusivamente vía PagerNav; grep "Mostrando página" en Pages/ sin matches.
+
+Cambios: PagerNav gana TotalCount/PageSize opcionales (contador de rango "Mostrando N - M de T" con clamp en la última página parcial), param Justify (center default/between/start/end) que reemplaza el único justify-between! del repo, y aria-hidden en los chevrons. Handlers migrados a firma PageChanged(int) (design D3). Cada host posee su gating con flag isBusy (contrato busy-no-gatea). Inventory: flag de carga + guard de stale responses por request-id + cancelación linked a disposeCts (patrón Storefront.razor.cs); OCE ya no surfacea como toast de error.
+
+Gates: dotnet build OK (0 errores); dotnet test tests/ArggonStores.Web.Tests 1354/1354 (incluye StorefrontPaginationTest/StorefrontNotFoundStateTest intactos y ~24 tests nuevos: contador rango/simple, clamp, Justify matrix, chevron a11y, region present/absent por data-testid, bounds, aria-busy en vuelo, doble-click gateado, stale-response descartado); dotnet format --verify-no-changes exit 0; arggon validate ok.
+
+Smoke Playwright (stack del worktree, admin/admin123, datos demo 45 turnos/35 ventas/35 pedidos): 4 pantallas x desktop(1280)+mobile(390), 58/58 checks — pager renderiza, contadores correctos (rango "Mostrando 1 - 20 de 45" en desktop Caja/Conciliación, "página 1 de 3/4" en el resto), Anterior disabled en página 1, Siguiente/Anterior navegan y actualizan contador, aria-busy false en reposo, sin errores de consola atribuibles. Screenshots: /tmp/smoke-task-issue-4/ (8 png).
+
+Finding preexistente (fuera de alcance, reportado): wwwroot/js/receipt-print.js contiene statements export pero se carga como classic script en index.html -> SyntaxError "Unexpected token 'export'" en TODAS las páginas (verificado con window.onerror probe desde la pantalla de login, archivo intacto en esta branch; commit 86393679). Sugerencia: type="module" o quitar el export.
+
+Specs: spec-shared-pager-navigation-102 actualizada (contador de rango, Justify, chevron a11y, escenario de doble-click); gap note de spec-sales-history-mobile-093 marcada resuelta. Criterios de aceptación tickeados en el md del ítem.
