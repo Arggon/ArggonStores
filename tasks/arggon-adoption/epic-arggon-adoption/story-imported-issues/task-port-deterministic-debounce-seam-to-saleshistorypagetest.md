@@ -52,3 +52,6 @@ Origen: investigacion de task-issue-26 (4 corridas: unico flake restante = Sales
 
 ### 2026-09-18 @Arggon
 Fix aplicado: porte el seam SearchDebounceTaskForTests a SalesHistory.razor (patrón exacto de #158 Storefront / #216 Inventory): searchDebounceTask trackea RunDebouncedSearchLoadAsync y la propiedad interna lo expone (InternalsVisibleTo ya presente). Reescribí los 2 tests DebouncedSearch de SalesHistoryPageTest para awaitear el task tras fakeTime.Advance — sin WaitUntil.WaitUntilAsync de 5s ni Task.Yield en el camino crítico; FakeTimeProvider se mantiene. Aceptación completada en el md del ítem. Verificación: SalesHistoryPageTest filtrado 14/14 en 5 corridas consecutivas; suite Web completa 1322/1322; dotnet build raíz verde (0 errores). Commit 565e6298.
+
+### 2026-09-18 @Arggon
+Review verdict (coordinator): APPROVED. PR #434 — seam idéntico al patrón Storefront/Inventory (referencia retenida en vez de discard, cero cambio de comportamiento); tests capturan el task post-Advance correctamente; DisposedMidDebounce endurecido con await a quiescencia. Verificación: 14/14 x5 corridas filtradas + suite completa 1322/1322 + build verde. Mergeado en dev (merge commit).
