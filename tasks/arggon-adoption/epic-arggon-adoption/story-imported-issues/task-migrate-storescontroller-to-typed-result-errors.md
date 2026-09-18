@@ -48,3 +48,6 @@ Codigos por servicio (semantica HTTP y copy de negocio intactas; happy-paths sin
 - StoreProductPriceService.UpdateStoreProductPrice: StoreProductPrice.Invalid, Store.NotFound, Product.NotFound, Store.ProductNotLinked (Validation 400, contrato previo).
 
 Tests: nuevos StoresControllerTypedErrorTests (8 HTTP: copy 400 de negocio por endpoint, 404 ProblemDetails para store inexistente en Update, throw plantado de IStoreService detras de Create -> 500 generico sin detalle interno); suites unitarias/integracion actualizadas a asserts de type/code/description en vez de DomainValidationException. Suite completa Api.Tests: 1088/1088 verde. arggon validate verde. PR: referencia al id del item; NO merged, NO status done (queda para review del coordinador).
+
+### 2026-09-18 @Arggon
+Review verdict (coordinator): APPROVED. PR #442 — patrón Register fiel (ErrorOr + ErrorHttpMapper + Warning log estructurado server-side); cero catches en el controlador (verificado: los 2 matches de grep son comentarios); firmas ErrorOr<T> consistentes en las 4 interfaces de servicio; desviaciones deliberadas bien documentadas (NotFound-as-Validation preserva contratos HTTP previos por endpoint; pre-check de footer evita 500); tests HTTP nuevos cubren 400s de negocio + 404 + throw→500 sin detalle; suite completa Api.Tests 1088/1088 (Testcontainers). Mergeado en dev.
