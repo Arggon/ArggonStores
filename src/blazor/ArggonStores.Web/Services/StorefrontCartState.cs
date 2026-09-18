@@ -27,37 +27,39 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // storefront invalidates prior initialization without any change to SetSubdomain.
     private string? _initializedForSubdomain;
 
-    // Pending mutation intent (OpenSpec 241, task 1.1): what the in-flight mutation means,
+    // Pending mutation intent (OpenSpec 241, task 1.1; collapsed into the nullable
+    // PendingMutation record struct per task-issue-44): what the in-flight mutation means,
     // so the 409 conflict resolution can tell additive (Add) from absolute (Update/Remove/
     // Clear) intent without threading a parameter through the re-enterable sync core.
-    // Set inside the same mutation-gate scope that performs the mutation and reset after
+    // Set inside the same mutation-gate scope that performs the mutation and cleared after
     // SyncCartWithServerCoreAsync completes (including its conflict resolution, which runs
     // inside the core) — via try/finally, so a failed sync can never leave stale intent.
-    private enum CartMutationKind { None, Add, Update, Remove, Clear }
+    // Null IS the "no intent" state (the former CartMutationKind.None).
+    private enum CartMutationKind { Add, Update, Remove, Clear }
 
-    private CartMutationKind _pendingMutationKind;
+    // ProductId: the product the pending mutation touches — the Add delta's target or the
+    // updated line a failed non-409 sync attributes the error to (OpenSpec add-storefront-
+    // cart-line-remove-and-sync-errors, task 1.1; the former parallel _pendingAddProductId/
+    // _pendingUpdateProductId — only one mutation is ever in flight, and Remove/Clear carry
+    // no product). AddDelta: the quantity THIS AddItem call added (it may merge into an
+    // existing line by incrementing), so a conflict merge can re-apply the delta, not the
+    // whole line. Decimal because CartItem.Quantity (Shared/Cart/CartItem.cs) is decimal
+    // and weight-based products step in 0.1 increments (OpenSpec fix-storefront-cart-
+    // weight-quantities, D1/D2).
+    private readonly record struct PendingMutation(
+        CartMutationKind Kind,
+        Guid? ProductId,
+        decimal AddDelta);
+
+    private PendingMutation? _pendingMutation;
 
     // Pending server-cart delete (OpenSpec 241/F4, task 1.1): set when the empty-cart
     // delete fails so the retained _currentCartId stays a deliberate retry handle, not
     // a forgotten one. Cleared only on a confirmed delete outcome (success or 404) and
     // by a successful upsert reviving the cart — it is a log/retry-intent marker only.
+    // Deliberately kept OUTSIDE PendingMutation: unlike the mutation intent, it survives
+    // across syncs until a confirmed delete outcome.
     private bool _deletePending;
-
-    // Add path only: the quantity THIS AddItem call added (it may merge into an existing
-    // line by incrementing), so a conflict merge can re-apply the delta, not the whole
-    // line. Decimal because CartItem.Quantity (Shared/Cart/CartItem.cs) is decimal and
-    // weight-based products step in 0.1 increments (OpenSpec fix-storefront-cart-weight-
-    // quantities, D1/D2).
-    private decimal _pendingAddQuantityDelta;
-
-    // Add path only: the product the pending delta applies to, so the conflict merge
-    // re-applies the delta on exactly that product's server line.
-    private Guid? _pendingAddProductId;
-
-    // Update path only: the product whose quantity the pending mutation changed, so a
-    // failed non-409 sync can attribute the error to that line (OpenSpec add-storefront-
-    // cart-line-remove-and-sync-errors, task 1.1). Reset together with the add intent.
-    private Guid? _pendingUpdateProductId;
 
     // Per-line sync errors surfaced to the UI (design D1). Only mutated while holding the
     // mutation gate. Entries clear on a successful sync, a quantity change, or removal.
@@ -280,9 +282,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             }
 
             SchedulePersist();
-            _pendingMutationKind = CartMutationKind.Add;
-            _pendingAddQuantityDelta = quantity;
-            _pendingAddProductId = product.Id;
+            _pendingMutation = new PendingMutation(CartMutationKind.Add, product.Id, quantity);
             // Any non-removal cart mutation dismisses a pending undo offer (design D4).
             ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
@@ -306,10 +306,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         }
         finally
         {
-            _pendingMutationKind = CartMutationKind.None;
-            _pendingAddQuantityDelta = 0;
-            _pendingAddProductId = null;
-            _pendingUpdateProductId = null;
+            _pendingMutation = null;
         }
     }
 
@@ -338,7 +335,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             // stock feedback if the server disagrees.
             NotifyStateChanged();
             NotifyPendingUndoChanged();
-            _pendingMutationKind = CartMutationKind.Remove;
+            _pendingMutation = new PendingMutation(CartMutationKind.Remove, ProductId: null, AddDelta: 0);
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         }
@@ -457,9 +454,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
 
         // Reuse the Add intent: the restored quantity is the delta this mutation adds,
         // so the existing 409/insufficient-stock conflict handling applies unchanged.
-        _pendingMutationKind = CartMutationKind.Add;
-        _pendingAddQuantityDelta = snapshot.Quantity;
-        _pendingAddProductId = snapshot.ProductId;
+        _pendingMutation = new PendingMutation(CartMutationKind.Add, snapshot.ProductId, snapshot.Quantity);
         await SyncCartWithServerCoreWithIntentResetAsync();
         NotifyStateChanged();
     }
@@ -491,8 +486,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             // The buyer changed the quantity: any prior sync error for this line is stale.
             _lineErrors.Remove(productId);
             SchedulePersist();
-            _pendingMutationKind = CartMutationKind.Update;
-            _pendingUpdateProductId = productId;
+            _pendingMutation = new PendingMutation(CartMutationKind.Update, productId, AddDelta: 0);
             // Any non-removal cart mutation dismisses a pending undo offer (design D4).
             ClearPendingUndoCore();
             await SyncCartWithServerCoreWithIntentResetAsync();
@@ -523,8 +517,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         MutableItems[existingIndex].Quantity = targetQuantity;
         _lineErrors.Remove(productId);
         SchedulePersist();
-        _pendingMutationKind = CartMutationKind.Update;
-        _pendingUpdateProductId = productId;
+        _pendingMutation = new PendingMutation(CartMutationKind.Update, productId, AddDelta: 0);
         // Any non-removal cart mutation dismisses a pending undo offer (design D4).
         ClearPendingUndoCore();
         await SyncCartWithServerCoreWithIntentResetAsync();
@@ -538,7 +531,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             MutableItems.Clear();
             _lineErrors.Clear();
             SchedulePersist();
-            _pendingMutationKind = CartMutationKind.Clear;
+            _pendingMutation = new PendingMutation(CartMutationKind.Clear, ProductId: null, AddDelta: 0);
             // The cart was emptied wholesale: a stale single-line undo offer would
             // restore one line out of many (design D4: other mutations dismiss it).
             ClearPendingUndoCore();
@@ -561,7 +554,7 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             SchedulePersist();
             _currentCartId = null;
             _deletePending = false;
-            _pendingMutationKind = CartMutationKind.None;
+            _pendingMutation = null;
             // The cart was emptied wholesale: a stale single-line undo offer would
             // restore one line out of many (design D4: other mutations dismiss it).
             ClearPendingUndoCore();
@@ -645,14 +638,12 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             }
         }
 
-        if (_pendingMutationKind == CartMutationKind.Add
-            && _pendingAddQuantityDelta > 0
-            && _pendingAddProductId is { } addProductId)
+        if (_pendingMutation is { Kind: CartMutationKind.Add, ProductId: { } addProductId, AddDelta: > 0 } pendingAdd)
         {
             var addUnitType = MutableItems.FirstOrDefault(i => i.ProductId == addProductId)?.UnitType;
-            var snappedDelta = CartItem.SnapToGrid(_pendingAddQuantityDelta, addUnitType);
-            if (snappedDelta > 0 && snappedDelta != _pendingAddQuantityDelta)
-                _pendingAddQuantityDelta = snappedDelta;
+            var snappedDelta = CartItem.SnapToGrid(pendingAdd.AddDelta, addUnitType);
+            if (snappedDelta > 0 && snappedDelta != pendingAdd.AddDelta)
+                _pendingMutation = pendingAdd with { AddDelta = snappedDelta };
         }
 
         if (changed)
@@ -791,9 +782,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             return;
         }
 
-        var pendingProductId = _pendingMutationKind == CartMutationKind.Add
-            ? _pendingAddProductId
-            : _pendingUpdateProductId;
+        var pendingProductId = _pendingMutation is { Kind: CartMutationKind.Add or CartMutationKind.Update }
+            ? _pendingMutation.Value.ProductId
+            : null;
 
         // Classify by the structured ProblemDetails extension code (design D2): the
         // API returns stock rejections as 400 + ProblemDetails with code/productId/
@@ -1046,8 +1037,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // follows the failed upsert, so the server snapshot already contains every previously
     // synced line and re-adding whole local lines would double-count. Update/Remove/Clear
     // are absolute: the visitor's local state IS the retried payload (no additive
-    // re-apply, so no over-count or resurrection of removed lines). None (a conflict
-    // during a bare/intent-less sync via the public SyncCartWithServer) is also absolute
+    // re-apply, so no over-count or resurrection of removed lines). A null intent
+    // (a conflict during a bare/intent-less sync via the public SyncCartWithServer,
+    // which leaves _pendingMutation null) is also absolute
     // by the same fall-through: the unmodified local state is adopted verbatim as the
     // retried payload — deliberate, since a bare sync carries no mutation intent of its
     // own and must not invent an additive merge. A second conflict
@@ -1067,11 +1059,11 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         // The resolved list becomes both the displayed cart and the retried payload, so
         // the visitor always sees exactly what was sent to the server.
         List<CartItem> resolved;
-        if (_pendingMutationKind == CartMutationKind.Add)
+        if (_pendingMutation is { Kind: CartMutationKind.Add } pendingAdd)
         {
             resolved = MergeServerCartWithLocalItems(
                 MapServerCartItems(refreshed), MutableItems,
-                _pendingAddProductId, _pendingAddQuantityDelta);
+                pendingAdd.ProductId, pendingAdd.AddDelta);
         }
         else
         {
