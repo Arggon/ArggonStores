@@ -110,10 +110,9 @@ The search input and date filter fields SHALL be fully visible and usable on mob
 ### Requirement: Pagination is shared between table and card list
 Pagination visibility and behavior is owned by `spec-shared-pager-navigation-102` (pager visible below the card list on mobile and below the table on desktop).
 
-> **Known gap (recorded per ADR-0001, rule 3):** Sales History currently renders its
-> own inline Anterior/Siguiente pagination markup instead of the shared `PagerNav`
-> component; migrating it to `PagerNav` is a candidate follow-up for
-> `shared-pager-navigation-102` scope.
+> **Resolved (task-issue-4, 2026-09-18):** Sales History now renders its table and
+> card-list pagers through the shared `PagerNav` component; the earlier inline
+> Anterior/Siguiente markup gap is closed.
 
 ### Verification checklist
 
