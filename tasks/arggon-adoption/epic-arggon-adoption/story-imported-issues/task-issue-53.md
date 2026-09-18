@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-53
 title: "issue #53: Storefront: agregar páginas legales/de soporte (Privacidad, Términos, Centro de ayuda, Contacto) y re-enlazar footer"
+assignee: Arggon
+branch: feat/task-issue-53
 parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-18"
+claimed_at: "2026-09-18T21:46:26.742Z"
 issue: 53
+worktree_path: /home/arggon/Projects/ArggonStores-task-issue-53
 ---
 ### Contexto
 En #280 se eliminaron los 6 dead links (`href="#"`) del footer de `PublicLayout.razor` en vez de crear páginas stub: "Centro de ayuda", "Contacto", "Privacidad" (x2), "Términos" (x2). Las secciones "Soporte" y "Legal" del footer quedaron removidas a la espera de contenido real.
