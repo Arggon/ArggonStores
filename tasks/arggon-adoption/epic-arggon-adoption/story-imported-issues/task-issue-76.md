@@ -21,3 +21,6 @@ Detectado en code review del PR #316.
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #76
+
+### 2026-09-18 @Arggon
+Resuelto en la migración: el markup expone data-testid por tasa (StorefrontCartAside.razor:128) y los tests usan [data-testid^='cart-tax-rate-'] (StorefrontPageTest.cs:516, StorefrontCartAsideTaxBreakdownTest) — variante del data-testid='cart-tax-label' propuesto, adaptada al breakdown por tasa de #317. Issue GH #318 cerrado.
