@@ -31,10 +31,10 @@ Follow-up de #308 (PR #427). El audit del issue #308 encontró **10 instancias d
 
 ## Criterios de aceptación
 
-- Las 4 páginas renderizan el pager exclusivamente vía `PagerNav` (grep "Mostrando página" en `Pages/` sin matches).
-- El componente soporta contador simple y de rango sin breaking changes para los 3 hosts existentes.
-- `StorefrontPaginationTest`/`StorefrontNotFoundStateTest` siguen intactos; cada página migrada gana assertions mínimas de pager (region present/absent, bounds, busy).
-- `dotnet build`, `dotnet test tests/ArggonStores.Web.Tests` (818+), `dotnet format --verify-no-changes`, y smoke Playwright de las 4 pantallas (desktop + mobile).
+- [x] Las 4 páginas renderizan el pager exclusivamente vía `PagerNav` (grep "Mostrando página" en `Pages/` sin matches).
+- [x] El componente soporta contador simple y de rango sin breaking changes para los 3 hosts existentes.
+- [x] `StorefrontPaginationTest`/`StorefrontNotFoundStateTest` siguen intactos; cada página migrada gana assertions mínimas de pager (region present/absent, bounds, busy).
+- [x] `dotnet build`, `dotnet test tests/ArggonStores.Web.Tests` (818+), `dotnet format --verify-no-changes`, y smoke Playwright de las 4 pantallas (desktop + mobile).
 
 Referencias: #308, PR #427, spec `shared-pager-navigation`, `openspec/changes/archive/2026-09-15-add-shared-pagernav-component/` (design Riesgos/Trade-offs).
 
