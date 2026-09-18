@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-431
 title: "issue #431: Tests: pin de edge cases restantes de ReadPageFromUri (page duplicado y clave codificada)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [tests, storefront]
 created: "2026-09-18"
 updated: "2026-09-18"
-claimed_at: "2026-09-18T17:22:11.274Z"
 issue: 431
 worktree_path: /home/arggon/Projects/ArggonStores-task-issue-431
 ---
