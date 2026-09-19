@@ -32,3 +32,7 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-migrate-order-token-sweep
 - [ ] 
 
 ## Notes
+
+### Acceptance
+- [x] StorefrontOrderTokenSweepTest registra sus servicios exclusivamente vía `RegisterStorefrontServices` (regresión del patrón de #405 eliminada: bloque inline de 8 AddSingleton + JSInterop.Mode + TimeProvider → 1 llamada).
+- [x] Suite Web completa 1384/1384; `dotnet format --verify-no-changes` exit 0.
