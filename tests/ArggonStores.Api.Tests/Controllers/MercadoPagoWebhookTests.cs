@@ -441,7 +441,7 @@ public class MercadoPagoWebhookTests : IClassFixture<PostgreSqlDatabaseFixture<M
             UpdatedAt = now
         });
 
-        var order = new EcommerceOrder(OrderId, StoreId, Guid.Empty, null, "Webhook Customer", "webhook@test.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 50m, 5m, 55m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
+        var order = new EcommerceOrder(OrderId, StoreId, Guid.Empty, null!, "Webhook Customer", "webhook@test.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 50m, 5m, 55m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
         {
             Items = [
                 new EcommerceOrderItem(Guid.NewGuid(), ProductId, "Webhook Test Product", "", 50m, 1m, 0.10m, 50m, 5m, 55m)

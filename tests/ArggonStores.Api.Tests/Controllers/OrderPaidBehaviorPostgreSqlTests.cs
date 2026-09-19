@@ -297,7 +297,7 @@ public class OrderPaidBehaviorPostgreSqlTests : IClassFixture<PostgreSqlDatabase
     private static EcommerceOrder CreateOrder(Guid storeId, Guid productId)
     {
         var now = DateTime.UtcNow;
-        var order = new EcommerceOrder(Guid.NewGuid(), storeId, Guid.Empty, null, "Jane Doe", "jane@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 10m, 1m, 11m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
+        var order = new EcommerceOrder(Guid.NewGuid(), storeId, Guid.Empty, null!, "Jane Doe", "jane@example.com", null, FulfillmentMethod.Pickup, null, null, null, null, null, null, 10m, 1m, 11m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
         {
             Items =
             [
