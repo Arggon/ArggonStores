@@ -13,6 +13,7 @@ namespace ArggonStores.E2E.Tests;
 // All three scenarios are anonymous (no login, no LoginPolicy pressure) and rely
 // only on the deterministic seed: store `principal`, ~51 products at pageSize 24
 // → exactly 3 pages.
+[Trait("Category", "E2E")]
 public sealed class StorefrontPaginationHistoryTests(E2EAppHostFixture fixture) : PlaywrightPageTestBase(fixture)
 {
     private const string StoreSubdomain = "principal";
