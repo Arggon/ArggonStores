@@ -83,12 +83,21 @@ After extraction, `Inventory.razor` MUST contain only the page header, stats car
 - **WHEN** the split is complete
 - **THEN** `Storefront.razor` (markup + code-behind combined) is under 150 lines
 
-> **Known gap (recorded per ADR-0001, rule 3):** the storefront catalog view is not
-> yet extracted — there is no `StorefrontCatalog` component, so the catalog markup
-> stays inline in `Storefront.razor` (186 markup lines + 719 code-behind lines).
-> The order-confirmation extraction and the orchestrator selection logic below ARE
-> implemented. Line-budget scenarios for `Inventory.razor.cs` (413 lines vs the
-> 300-line budget) and `Storefront` are also currently exceeded.
+> **Update (task-decompose-pages-over-size-budget-storefront-inventory):** the
+> storefront catalog view is now extracted: `StorefrontCatalog`
+> (`Components/Storefront/`) owns the catalog plane (hero, search, filters,
+> products, pagination, weight modal, cart aside + checkout, toast host), and the
+> orchestrator selects the view through the component's `CatalogActive` gate — the
+> catalog component stays mounted so a payment-return deep link still boots the
+> catalog exactly once in the background and "Crear Otro Pedido" re-reveals it
+> with retained state. Line-budget scenarios remain partially exceeded and stay
+> recorded per ADR-0001 rule 3: the storefront orchestrator (Storefront.razor +
+> .razor.cs, 344 lines combined vs the 150-line scenario) carries the
+> payment-return, orphan-orderId, order-token envelope and init_point
+> host-validation contracts that merged after this spec's estimate; and
+> `Inventory.razor.cs` (475 lines vs the 300-line budget) is, by this spec's own
+> definition, only orchestration (modals, loads, refresh coordination) — further
+> reduction would need a data-plane extraction this spec does not name.
 
 ### Requirement: PendingOrdersSidebar uses code-behind pattern
 `PendingOrdersSidebar.razor` MUST be split into `.razor` markup and `.razor.cs` code-behind, following the same partial class pattern used by `Inventory.razor.cs` and `Storefront.razor.cs`.
