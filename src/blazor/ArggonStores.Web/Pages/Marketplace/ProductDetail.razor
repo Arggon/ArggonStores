@@ -158,7 +158,7 @@
 
     // Quantity currently selected in the stepper. Seeded per unit type once the
     // product loads: 1 unit, or the minimum sellable weight increment (0.5 kg
-    // matches the stepper's ButtonStep on the storefront flows).
+    // matches this page's ButtonStep — the storefront surfaces step by 0.1).
     private decimal quantity = 1m;
 
     // Typed entry snaps to the canonical grid: 0.01 kg for weight (up to 2 decimals),
