@@ -709,9 +709,9 @@ public class InventoryPageTest : BunitContext
         // after InvokeAsync(LoadProducts) has run, and LoadProducts records the
         // fetch invocation synchronously before its first await.
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
-        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
-        Assert.NotNull(debounceTask);
-        await debounceTask;
+        // AwaitSeam bounds the await so CPU starvation fails the test instead of
+        // hanging the whole runner (task-bound-debounce-seam-await-under-load).
+        await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
 
         Assert.Equal(1, CountProductCalls("man"));
     }
@@ -742,9 +742,7 @@ public class InventoryPageTest : BunitContext
         // Task.Yield. RunDebouncedSearchLoadAsync swallows the expected
         // OperationCanceledException, so this completes normally whether the delay
         // was cancelled or (regression) allowed to run.
-        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
-        Assert.NotNull(debounceTask);
-        await debounceTask;
+        var debounceTask = await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
 
         Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountProductCalls("manzanas"));
