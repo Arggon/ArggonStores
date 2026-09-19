@@ -27,7 +27,11 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-keybinding-registry-expan
 
 ## Acceptance
 
-- [ ] 
+- [x] Dispatch fault isolation: `CommandRegistry.DispatchAsync` awaits the winning handler inside a fault boundary — handler exceptions are logged at warning level, the keypress stays consumed (no cascade to lower-priority handlers, no legacy-event fallback for the same keypress), and a throwing `canExecute` is treated as not executable (spec 059 requirement + tests).
+- [x] Remaining keyboard.js-forwarded keys (arrows, Delete/Backspace, Ctrl+Shift+1..9) route through the registry; legacy events fire only for unconsumed keypresses; PosLayout's async void handlers removed (spec 059 known gap closed).
+- [x] Inline Escape-only handlers migrated where the registry listener is reachable: ShiftBadgePopover and CloseShiftScreen (priority 100, visibility-gated canExecute); Enter-to-confirm and input-context keys stay local, documented in spec 059.
+- [x] Off-registry surfaces (ModalSheet/modalDialog.js, inventory modals, storefront/marketplace) documented as deliberate; listener-lifecycle extension beyond PosLayout flagged as follow-up candidate in the item comment.
+- [x] Specs 059/060 updated in the same PR; full ArggonStores.Web.Tests suite green; `arggon validate` ok.
 
 ## Notes
 
