@@ -39,6 +39,20 @@ public class StoreSettingsService : IStoreSettingsService
         _logger = logger;
     }
 
+    /// <summary>
+    /// Read-only settings lookup (spec store-commerce-capabilities-140): returns
+    /// <c>null</c> when the store has no settings row instead of creating one, so
+    /// public paths (public store payload, storefront order validation) can read
+    /// capability flags without the ensure-write side effect of
+    /// <see cref="GetOrEnsureAsync"/>. A missing row means every capability flag
+    /// is at its default (enabled).
+    /// </summary>
+    public async Task<StoreSettingsDto?> GetAsync(Guid storeId, CancellationToken cancellationToken = default)
+    {
+        var settings = await _storeSettingsRepository.GetByStoreIdAsync(storeId, cancellationToken);
+        return settings is null ? null : ToDto(settings);
+    }
+
     public async Task<ErrorOr<StoreSettingsDto>> GetOrEnsureAsync(Guid storeId, CancellationToken cancellationToken = default)
     {
         var settings = await _storeSettingsRepository.GetByStoreIdAsync(storeId, cancellationToken);
@@ -86,6 +100,11 @@ public class StoreSettingsService : IStoreSettingsService
         var timezoneResult = ApplyTimezone(settings, request);
         if (timezoneResult.IsError)
             return timezoneResult.Errors;
+
+        if (request.DeliveryEnabled is { } deliveryEnabled)
+        {
+            settings.UpdateDeliveryEnabled(deliveryEnabled);
+        }
 
         await ApplyMercadoPagoChangesAsync(settings, request, cancellationToken);
 
@@ -200,6 +219,7 @@ public class StoreSettingsService : IStoreSettingsService
             Timezone = settings.Timezone,
             CreatedAt = settings.CreatedAt,
             UpdatedAt = settings.UpdatedAt,
+            DeliveryEnabled = settings.DeliveryEnabled,
             MercadoPagoEnabled = settings.MercadoPagoEnabled,
             MercadoPagoConfigured = configured,
             MercadoPagoMode = settings.MercadoPagoMode,

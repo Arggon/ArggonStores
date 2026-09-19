@@ -13,6 +13,10 @@
             {
                 <span>Pago Fallido.</span>
             }
+            else if (AwaitsCoordinatedPayment)
+            {
+                <span>Recibimos tu pedido.</span>
+            }
             else
             {
                 <span>Tu pedido está en espera de pago.</span>
@@ -26,6 +30,10 @@
             else if (ReturningFromPayment && (PaymentReturnStatus == "failed" || PaymentReturnStatus == "failure"))
             {
                 <span>Hubo un problema procesando tu pago. Por favor intenta de nuevo.</span>
+            }
+            else if (AwaitsCoordinatedPayment)
+            {
+                <span>Esta tienda no ofrece pago en línea. El vendedor se contactará contigo para coordinar el pago y la entrega.</span>
             }
             else
             {
@@ -58,7 +66,7 @@
         }
 
         <div class="mt-8 flex flex-col gap-4 sm:flex-row">
-            @if (OrderConfirmation?.PaymentStatus?.ToLowerInvariant() == "pending")
+            @if (ShowsPayNow)
             {
                 <button type="button" @onclick="OnPayNow" disabled="@IsRedirecting" class="rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60 disabled:hover:translate-y-0">
                     @(IsRedirecting ? "Redirigiendo a Mercado Pago..." : "Pagar Ahora")

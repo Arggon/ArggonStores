@@ -135,6 +135,15 @@ public partial class StoreSettings
         }
     }
 
+    private void ToggleDeliveryEnabled()
+    {
+        if (settings != null)
+        {
+            settings = settings with { DeliveryEnabled = !settings.DeliveryEnabled };
+            formError = null;
+        }
+    }
+
     private void ToggleMercadoPagoEnabled()
     {
         mercadoPagoEnabled = !mercadoPagoEnabled;
@@ -208,6 +217,7 @@ public partial class StoreSettings
             {
                 RequireIndependentApprover = settings.RequireIndependentApprover,
                 Timezone = string.IsNullOrWhiteSpace(selectedTimezone) ? null : selectedTimezone!.Trim(),
+                DeliveryEnabled = settings.DeliveryEnabled,
                 MercadoPagoEnabled = mercadoPagoEnabled,
                 MercadoPagoAccessToken = manualAccessToken,
                 MercadoPagoPublicKey = manualPublicKey,

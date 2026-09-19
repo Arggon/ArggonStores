@@ -763,6 +763,12 @@ public class PosDbContext : DbContext
             entity.Property(x => x.RequireIndependentApprover)
                 .IsRequired();
 
+            // Commerce capability toggle (spec store-commerce-capabilities-140):
+            // NOT NULL with a true default so pre-toggle rows keep delivery on.
+            entity.Property(x => x.DeliveryEnabled)
+                .IsRequired()
+                .HasDefaultValue(true);
+
             entity.Property(x => x.CreatedAt)
                 .IsRequired();
 

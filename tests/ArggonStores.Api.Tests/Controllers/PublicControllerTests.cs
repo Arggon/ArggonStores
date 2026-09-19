@@ -134,4 +134,101 @@ public class PublicControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Pub
         Assert.True(json.RootElement.TryGetProperty("footerMessage", out var footerMessage));
         Assert.Equal(JsonValueKind.Null, footerMessage.ValueKind);
     }
+
+    // ── Commerce capability flags (spec store-commerce-capabilities-140) ──
+
+    [Fact]
+    public async Task GetBySubdomain_WithoutSettingsRow_ReportsBothCapabilitiesEnabled()
+    {
+        using var client = CreateClient(null, null);
+
+        var response = await client.GetAsync($"/api/public/stores/{TestDataBuilder.StoreSubdomain}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var store = await response.Content.ReadFromJsonAsync<PublicStoreDto>();
+        Assert.NotNull(store);
+        Assert.True(store.DeliveryEnabled);
+        // A store that never configured per-store MercadoPago keeps today's
+        // fail-open default (the payment-preference endpoint has the final say).
+        Assert.True(store.MercadoPagoEnabled);
+    }
+
+    [Fact]
+    public async Task GetBySubdomain_WithDeliveryDisabled_ReportsDeliveryDisabled()
+    {
+        await using (var context = _fixture.CreateContext())
+        {
+            var settings = new ArggonStores.Domain.Entities.StoreSettings(Guid.NewGuid(), TestDataBuilder.StoreId);
+            settings.UpdateDeliveryEnabled(false);
+            context.StoreSettings.Add(settings);
+            await context.SaveChangesAsync();
+        }
+
+        using var client = CreateClient(null, null);
+
+        var response = await client.GetAsync($"/api/public/stores/{TestDataBuilder.StoreSubdomain}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var store = await response.Content.ReadFromJsonAsync<PublicStoreDto>();
+        Assert.NotNull(store);
+        Assert.False(store.DeliveryEnabled);
+    }
+
+    [Fact]
+    public async Task GetBySubdomain_WithMercadoPagoEnabledAndConfigured_ReportsMercadoPagoEnabled()
+    {
+        await using (var context = _fixture.CreateContext())
+        {
+            var settings = new ArggonStores.Domain.Entities.StoreSettings(Guid.NewGuid(), TestDataBuilder.StoreId);
+            settings.UpdateMercadoPagoCredentials(
+                enabled: true,
+                accessTokenEncrypted: "encrypted-token",
+                publicKey: "APP_USR-public-key",
+                webhookSecretEncrypted: null,
+                mode: "prod",
+                collectorId: null,
+                userId: null,
+                refreshTokenEncrypted: null);
+            context.StoreSettings.Add(settings);
+            await context.SaveChangesAsync();
+        }
+
+        using var client = CreateClient(null, null);
+
+        var response = await client.GetAsync($"/api/public/stores/{TestDataBuilder.StoreSubdomain}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var store = await response.Content.ReadFromJsonAsync<PublicStoreDto>();
+        Assert.NotNull(store);
+        Assert.True(store.MercadoPagoEnabled);
+    }
+
+    [Fact]
+    public async Task GetBySubdomain_WithMercadoPagoDisabled_ReportsMercadoPagoDisabled()
+    {
+        await using (var context = _fixture.CreateContext())
+        {
+            var settings = new ArggonStores.Domain.Entities.StoreSettings(Guid.NewGuid(), TestDataBuilder.StoreId);
+            settings.UpdateMercadoPagoCredentials(
+                enabled: false,
+                accessTokenEncrypted: "encrypted-token",
+                publicKey: "APP_USR-public-key",
+                webhookSecretEncrypted: null,
+                mode: "prod",
+                collectorId: null,
+                userId: null,
+                refreshTokenEncrypted: null);
+            context.StoreSettings.Add(settings);
+            await context.SaveChangesAsync();
+        }
+
+        using var client = CreateClient(null, null);
+
+        var response = await client.GetAsync($"/api/public/stores/{TestDataBuilder.StoreSubdomain}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var store = await response.Content.ReadFromJsonAsync<PublicStoreDto>();
+        Assert.NotNull(store);
+        Assert.False(store.MercadoPagoEnabled);
+    }
 }
