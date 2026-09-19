@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-correct-buttonrazor-comment-on-cursor-default-cause
 title: Correct Button.razor comment on cursor default cause
+assignee: Arggon
+branch: feat/task-correct-buttonrazor-comment-on-cursor-default-cause
 parent: story-arggon-adoption
 labels: [blazor, cleanup]
 created: "2026-09-17"
-updated: "2026-09-17"
+updated: "2026-09-19"
+claimed_at: "2026-09-19T16:19:31.825Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-correct-buttonrazor-comment-on-cursor-default-cause
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-correct-buttonrazor-comment-on-cursor-default-cause.md
