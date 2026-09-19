@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-split-storefront-catalog-data-plane
 title: "Split del data-plane de StorefrontCatalog (807 lineas) + presupuestos de pagina restantes (Storefront 344/150, Inventory 475/300)"
+assignee: Arggon
+branch: feat/task-split-storefront-catalog-data-plane
 parent: story-imported-issues
 labels: [architectural-debt, blazor]
 created: "2026-09-19"
 updated: "2026-09-19"
+claimed_at: "2026-09-19T19:59:23.893Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-split-storefront-catalog-data-plane
 ---
 
 
