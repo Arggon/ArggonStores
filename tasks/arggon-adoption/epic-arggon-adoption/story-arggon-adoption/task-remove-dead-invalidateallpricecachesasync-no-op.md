@@ -27,7 +27,10 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-remove-dead-invalidateall
 
 ## Acceptance
 
-- [ ] 
+- [x] `InvalidateAllPriceCachesAsync` eliminado de `StoreProductPriceResolver` (Infrastructure) — era no-op con cuerpo vacío.
+- [x] Sin callers: grep repo-wide de `InvalidateAllPriceCachesAsync` (src + tests) da 0 matches en código tras la remoción; la interfaz `IStoreProductPriceResolver` ya no lo declaraba, no quedaron members huérfanos (el método era vacío, sin usings propios).
+- [x] `dotnet build` raíz verde: 0 errores.
+- [x] Verificación de tests: `dotnet test tests/ArggonStores.Web.Tests` 1384/1384 passed. Api.Tests no corridos: el grep previo mostró que ningún test referenciaba el método (únicas coincidencias eran registros históricos en `tasks/*.md`).
 
 ## Notes
 
