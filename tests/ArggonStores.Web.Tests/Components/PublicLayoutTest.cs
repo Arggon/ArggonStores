@@ -272,6 +272,54 @@ public class PublicLayoutTest : BunitContext
     // ── R3 (spec unified-login-marketplace-header-140): contextual header ──
 
     [Fact]
+    public void Boot_RestoresBothSessionContainers_ExactlyOnce()
+    {
+        // Header-only public pages (e.g. /marketplace) render no CustomerAuthGate and
+        // no StorefrontCatalog: the layout itself must bootstrap both containers, or a
+        // hard reload with a valid session on file would keep the header in the guest
+        // state forever (PR #479 review gap). The containers' guards make this a no-op
+        // on pages that bootstrap them again (gate/catalog/POS layouts).
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        Render<PublicLayout>();
+
+        _customerSession.Verify(s => s.InitializeAsync(), Times.Once);
+        _authState.Verify(s => s.InitializeAsync(), Times.Once);
+    }
+
+    [Fact]
+    public void CustomerSessionRestoredDuringBoot_FlipsHeaderToAccountMenu()
+    {
+        // Mirror of the staff restoration test below, for the customer container: the
+        // boot-time restore completes asynchronously, OnChange fires, and the header
+        // leaves the guest state without a reload.
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+        _customerSession
+            .Setup(s => s.InitializeAsync())
+            .Callback(() =>
+            {
+                // The real CustomerSessionState.InitializeAsync flips the session and
+                // raises OnChange (NotifyStateChanged); the mock replicates both.
+                _customerSession.SetupGet(s => s.IsAuthenticated).Returns(true);
+                _customerSession.SetupGet(s => s.Customer).Returns(new CustomerDto
+                {
+                    Id = Guid.NewGuid(),
+                    FullName = "Ana García",
+                    Email = "ana@example.com"
+                });
+                _customerSession.Raise(s => s.OnChange += null);
+            })
+            .Returns(Task.CompletedTask);
+
+        var cut = Render<PublicLayout>();
+
+        Assert.Empty(cut.FindAll("a[href=\"/login\"]"));
+        Assert.Equal("Ana García", cut.Find("[data-testid=\"header-customer-name\"]").TextContent.Trim());
+        Assert.NotEmpty(cut.FindAll("a[href=\"/account/profile\"]"));
+        Assert.Empty(cut.FindAll("[data-testid=\"header-enter-pos\"]"));
+    }
+
+    [Fact]
     public void StaffSession_ShowsEnterPos_HidesLoginLinkAndCustomerMenu()
     {
         Services.AddSingleton(FlagMock(enabled: true).Object);

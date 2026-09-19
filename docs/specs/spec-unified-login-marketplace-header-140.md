@@ -106,13 +106,18 @@ The public layout header (desktop, mobile drawer and footer) SHALL reflect the a
 - **WHEN** the visitor is on a public page
 - **THEN** the header shows "Entrar al POS" (the customer account menu remains reachable at its own routes); exactly one identity affordance is shown
 
+#### Scenario: Hard reload on a public page with a valid customer session
+- **GIVEN** a browser holds a valid customer refresh cookie but the page being opened (e.g. `/marketplace`) renders no account gate or storefront catalog
+- **WHEN** the visitor hard-reloads the page
+- **THEN** the public layout bootstraps the customer session container from the cookie and the header renders the customer's account menu, never a stale "Iniciar Sesión"
+
 #### Scenario: Late session restoration flips the header without reload
 - **GIVEN** a public page rendered while either session container was still restoring
 - **WHEN** the restoration completes and the container raises its change notification
 - **THEN** the header re-renders into the matching contextual state without a manual reload
 
 ### Requirement: Session isolation on public pages
-The public header SHALL read the staff and customer state from their own containers only, and bootstrapping the staff session from a public page SHALL be side-effect free for guests.
+The public header SHALL read the staff and customer state from their own containers only, and bootstrapping either session from a public page SHALL be side-effect free for guests. Public pages that render no session-bootstrapping component (no account gate, no storefront catalog) SHALL have their public layout bootstrap both containers once per boot; the containers' one-shot guards keep this free where a page bootstraps them itself.
 
 #### Scenario: Guest bootstrap on a public page never redirects
 - **GIVEN** a visitor without a staff refresh token browses `/marketplace`
@@ -123,6 +128,8 @@ The public header SHALL read the staff and customer state from their own contain
 - **GIVEN** a staff member is signed in and a customer is not
 - **WHEN** the public header renders
 - **THEN** the customer menu is not shown and the customer session container still reports an anonymous session (the containers never exchange tokens or subjects)
+
+_Rate-limit note (verified, existing API policy — not changed here): `POST /api/account/refresh` (customer, like the staff refresh) is tagged with the shared per-IP `Login` partition (5/15 min), so every page boot that runs a restore exchange spends one permit — guests included (a guest's bootstrap also reaches the refresh endpoint and is rejected). This is the pre-existing per-boot behavior of the storefront catalog bootstrapper (`StorefrontCatalog`); extending the bootstrap to the public layout makes the cost uniform across public pages instead of adding a new one. If per-IP budgets prove tight for browsing, retagging the refresh endpoints out of the `Login` partition is an API-side follow-up._
 
 ### Requirement: State containers do not navigate
 Session containers SHALL NOT perform navigation as a side effect of initialization; navigation belongs to the components that guard routes.

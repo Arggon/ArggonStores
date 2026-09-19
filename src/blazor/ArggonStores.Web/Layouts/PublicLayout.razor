@@ -197,9 +197,16 @@
 
     protected override async Task OnInitializedAsync()
     {
-        // One-shot (guarded) restore of the staff session: an in-tab POS session is
-        // already in memory; a hard reload restores it from the persisted refresh
-        // token so /marketplace shows "Entrar al POS" there too. Guests just no-op.
+        // One-shot (guarded) restores of BOTH session containers. Pages that manage
+        // their own sessions (CustomerAuthGate, StorefrontCatalog, the POS layouts)
+        // call the same InitializeAsync first — the guards make this a no-op there —
+        // but header-only public pages (e.g. /marketplace) have no other bootstrapper:
+        // without these restores the header would keep showing the guest state after a
+        // hard reload even with a valid session on file (review gap on PR #479: the
+        // customer side never restored outside gate/catalog pages).
+        // Both are side-effect free for guests (spec-state-containers-do-not-navigate:
+        // neither container redirects on a stale token — the guards own navigation).
+        await CustomerSession.InitializeAsync();
         await AuthState.InitializeAsync();
     }
 
