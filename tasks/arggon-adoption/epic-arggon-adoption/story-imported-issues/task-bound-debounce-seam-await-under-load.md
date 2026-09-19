@@ -28,3 +28,6 @@ updated: "2026-09-19"
 - [ ] 
 
 ## Notes
+
+### 2026-09-19 @Arggon
+Origen: PR #467 (investigacion del stall). Ambas capturas independientes del hang aterrizan en tests del seam de debounce (SalesHistoryPageTest.DebouncedSearch_RapidKeystrokes; ProductSearchTest.SearchInput_TriggersDebouncedSearch). Fix candidato de raiz: acotar el 'await cut.Instance.SearchDebounceTaskForTests' con Task.WaitAsync(timeout) en los tests del seam (y evaluar el mismo bound en el seam de produccion si aplica), para que un await suspendido por starvation aborte en vez de colgar la corrida. Los awaiter del seam: Storefront, SalesHistory, Inventory (precedentes #158/#216/#434). Tocar cuando no haya agentes en esas areas.
