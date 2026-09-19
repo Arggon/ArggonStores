@@ -27,7 +27,11 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-clean-up-nullable-and-obs
 
 ## Acceptance
 
-- [ ] 
+- [x] Inventario capturado antes del trabajo: 40 warnings únicos en `dotnet build tests/ArggonStores.Api.Tests` — 29 en el proyecto de tests (11× CS8625, 11× CS8602, 5× CS8604, 2× CS0618) y 11 en `src/` (9× CS0618, 1× CS8601, 1× SYSLIB0014).
+- [x] Tests en 0 warnings de esos códigos: los 29 warnings del proyecto de tests corregidos en 6 commits incrementales, sin cambios de comportamiento (idioms: `null!` del estándar de la suite para CS8625/CS8602/CS8604; `#pragma warning disable/restore CS0618` acotado, mismo idiom ya existente en el archivo).
+- [x] `dotnet build tests/ArggonStores.Api.Tests` emite 0 warnings desde `tests/`; `dotnet build --no-dependencies -p:TreatWarningsAsErrors=true` del proyecto de tests compila limpio (0 warnings / 0 errores), demostrando que warnings-como-errores es viable para Api.Tests.
+- [x] Verificación sin regresiones: filtros dirigidos de las 11 clases tocadas → 144/144 passed; suite completa Api.Tests una vez al final → 1088/1088 passed, 0 failed.
+- [x] Los 11 warnings restantes están en `src/` (producción, fuera del alcance de este ítem "solo tests") y quedan documentados en el comentario del ítem como hallazgo para un ítem de seguimiento.
 
 ## Notes
 
