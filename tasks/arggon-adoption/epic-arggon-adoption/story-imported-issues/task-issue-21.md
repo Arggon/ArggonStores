@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-21
 title: "issue #21: Refactor: migrar ProductCard al primitivo UI/Card (duplica layout de card con clases crudas)"
 assignee: Arggon
@@ -8,8 +8,7 @@ branch: feat/task-issue-21
 parent: story-imported-issues
 labels: [refactor]
 created: "2026-09-16"
-updated: "2026-09-18"
-claimed_at: "2026-09-18T23:12:06.097Z"
+updated: "2026-09-19"
 issue: 21
 worktree_path: /home/arggon/Projects/ArggonStores-task-issue-21
 ---
