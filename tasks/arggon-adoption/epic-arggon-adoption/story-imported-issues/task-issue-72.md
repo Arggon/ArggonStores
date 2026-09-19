@@ -44,3 +44,6 @@ Implementado en feat/task-issue-72 (PR a dev).
 5) Suite: dotnet build 0 errores; Web.Tests 1384/1384 verde.
 
 Smoke Playwright para el review: /login — card glass sobre fondo chrome-dark debe recuperar profundidad (sombra visible bajo la card, no plancha); / (storefront) — sin regresiones (no se tocó; shadow-hero sigue reservado).
+
+### 2026-09-19 @Arggon
+Review verdict (coordinator): APPROVED con smoke real. PR #451 — arqueología exacta (570e5051 colapsó la doble capa del login; d06b919e dejó shadow-hero huérfano); shadow-dark con la geometría original (tinte + oclusión 0 2px 8px rgba(0,0,0,.2)); DESIGN.md con regla dark-surface + token reservado documentado + limpieza de snippet muerto; CSS regenerado con diff mínimo (9 utilidades stale catch-up, 0 eliminadas). SMOKE: /login renderiza shadow-dark computado de dos capas. Suite 1384/1384. Mergeado en dev. Issue GH #325 cerrado.
