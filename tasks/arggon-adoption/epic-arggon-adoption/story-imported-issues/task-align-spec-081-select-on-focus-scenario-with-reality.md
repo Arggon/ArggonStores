@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-align-spec-081-select-on-focus-scenario-with-reality
 title: Align spec-081 select-on-focus scenario with reality
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [documentation]
 created: "2026-09-17"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T16:25:20.803Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-align-spec-081-select-on-focus-scenario-with-reality
 ---
 <!--
