@@ -36,3 +36,14 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-track-and-gitignore-the-l
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #198 (task-issue-24). src/blazor/ArggonStores.Web/ArggonStores.Web.csproj.lscache (cache del language service de C# Dev Kit) esta trackeada en git. Agregar a .gitignore y git rm --cached. Menor.
+
+### 2026-09-19 @Arggon
+Ejecutado en worktree (branch feat/task-track-and-gitignore-the-lscache-language-cache).
+
+Hallazgos:
+- El patrón *.lscache YA estaba en .gitignore (línea 8, sección # .NET, commit 2cdd499c); los archivos seguían trackeados porque .gitignore no afecta archivos ya trackeados. La corrección fue solo git rm --cached, sin tocar .gitignore.
+- No era solo el de Blazor: había 5 untrackeados (Api, Application, Domain, Infrastructure, Web).
+
+Verificación: git status muestra las 5 remociones staged/commiteadas; los archivos siguen en disco; git check-ignore -v confirma .gitignore:8:*.lscache; git ls-files ya no lista ningún *.lscache.
+
+Build/test no requeridos: cambio solo en el índice de git, cero líneas de código. Acceptance tiqueada con criterios reales.
