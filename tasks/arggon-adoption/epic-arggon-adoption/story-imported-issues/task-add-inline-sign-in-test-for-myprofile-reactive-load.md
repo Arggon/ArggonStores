@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-add-inline-sign-in-test-for-myprofile-reactive-load
 title: Add inline sign-in test for MyProfile reactive load
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [tests]
 created: "2026-09-17"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T16:25:18.158Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-add-inline-sign-in-test-for-myprofile-reactive-load
 ---
 <!--
