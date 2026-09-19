@@ -1,4 +1,5 @@
 using System.Net;
+using ArggonStores.Web.Components.Storefront;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Web.Tests.Common;
@@ -920,7 +921,7 @@ public class StorefrontPageTest : BunitContext
         // only completes after InvokeAsync(LoadProducts) has run, and LoadProducts
         // records the fetch invocation synchronously before its first await.
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
-        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        var debounceTask = Catalog(cut).SearchDebounceTaskForTests;
         Assert.NotNull(debounceTask);
         await debounceTask;
 
@@ -942,9 +943,10 @@ public class StorefrontPageTest : BunitContext
 
         cut.Find("[data-testid='storefront-search']").Input("manzanas");
         // Dispose before the quiet period completes; the pending delay must cancel.
-        // Disposed directly on the component (cut.Dispose tears down the renderer)
-        // so the page's IDisposable.Dispose is what runs here.
-        cut.Instance.Dispose();
+        // Disposed directly on the catalog component (cut.Dispose tears down the
+        // renderer) so the catalog's IDisposable.Dispose is what runs here — the
+        // debounce machinery moved there with the catalog extraction (spec 056).
+        Catalog(cut).Dispose();
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
 
         // Harden against the async-continuation race (same rationale as the rapid
@@ -952,7 +954,7 @@ public class StorefrontPageTest : BunitContext
         // Task.Yield. RunDebouncedSearchLoadAsync swallows the expected
         // OperationCanceledException, so this completes normally whether the delay
         // was cancelled or (regression) allowed to run.
-        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        var debounceTask = Catalog(cut).SearchDebounceTaskForTests;
         Assert.NotNull(debounceTask);
         await debounceTask;
 
@@ -981,7 +983,7 @@ public class StorefrontPageTest : BunitContext
 
         cut.Find("[data-testid='storefront-search']").Input("man");
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
-        var debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        var debounceTask = Catalog(cut).SearchDebounceTaskForTests;
         Assert.NotNull(debounceTask);
         await debounceTask;
         cut.WaitForAssertion(() => Assert.Equal(
@@ -990,7 +992,7 @@ public class StorefrontPageTest : BunitContext
         // Clearing the search restores the unfiltered wording.
         cut.Find("[data-testid='storefront-search']").Input("");
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
-        debounceTask = cut.Instance.SearchDebounceTaskForTests;
+        debounceTask = Catalog(cut).SearchDebounceTaskForTests;
         Assert.NotNull(debounceTask);
         await debounceTask;
         cut.WaitForAssertion(() => Assert.Equal(
@@ -1011,4 +1013,9 @@ public class StorefrontPageTest : BunitContext
         _storefrontService.Invocations.Count(i =>
             i.Method.Name == nameof(IStorefrontService.GetStorefrontProductsAsync)
             && Equals(i.Arguments[SearchParameterIndex], searchTerm));
+
+    // The search-debounce machinery lives on the StorefrontCatalog child since the
+    // spec-056 extraction; the seam and dispose surface moved with it.
+    private static StorefrontCatalog Catalog(IRenderedComponent<Storefront> cut) =>
+        cut.FindComponent<StorefrontCatalog>().Instance;
 }

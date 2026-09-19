@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
+using ArggonStores.Web.Helpers;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Products;
 using Microsoft.Extensions.Logging;
@@ -54,47 +55,28 @@ public partial class Inventory
     private CancellationTokenSource? productsCts;
     private int productsRequestId;
 
-    // Search debounce (task-replace-remaining-systemtimerstimer-debounces, replacing
-    // the System.Timers.Timer, same pattern as Storefront.razor.cs): each keystroke
-    // cancels the previous pending delay and starts a new one, so the load fires
-    // only after the full 500 ms quiet period. The delay runs through the injected
-    // TimeProvider (Task.Delay(TimeSpan, TimeProvider, CancellationToken)) so tests
-    // drive it deterministically with a FakeTimeProvider. Each pending delay is
-    // linked to disposeCts, so disposal mid-debounce cancels it and no fetch can
-    // happen afterwards.
-    private static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(500);
-    private CancellationTokenSource? searchDebounceCts;
-    private Task? searchDebounceTask;
+    // Search debounce (task-replace-remaining-systemtimerstimer-debounces): the
+    // shared scheduler (same pattern as StorefrontCatalog, spec 056) cancels the
+    // previous pending delay on every keystroke, so the load fires only after the
+    // full 500 ms quiet period, driven through the injected TimeProvider so tests
+    // advance it deterministically. Each pending delay is linked to disposeCts, so
+    // disposal mid-debounce cancels it and no fetch can happen afterwards. Built
+    // in the constructor because field initializers cannot reference this.disposeCts.
     private readonly CancellationTokenSource disposeCts = new();
+    private readonly SearchDebounceScheduler searchDebounce;
 
-    // Test seam (task-port-deterministic-debounce-seam-to-inventorypagetest, mirroring
-    // Storefront's SearchDebounceTaskForTests): awaiting this task deterministically
-    // drives the asynchronous Task.Delay continuation and the subsequent
-    // InvokeAsync(LoadProducts) to quiescence — no wall-clock polling, which raced
-    // the thread pool under full-suite parallel load. Same convention as the other
-    // InternalsVisibleTo test exposures in Services/.
-    internal Task? SearchDebounceTaskForTests => searchDebounceTask;
+    // Test seam (task-port-deterministic-debounce-seam-to-inventorypagetest,
+    // mirroring Storefront's SearchDebounceTaskForTests): awaiting the pending task
+    // deterministically drives the asynchronous Task.Delay continuation and the
+    // subsequent InvokeAsync(LoadProducts) to quiescence — no wall-clock polling,
+    // which raced the thread pool under full-suite parallel load.
+    internal Task? SearchDebounceTaskForTests => searchDebounce.PendingLoad;
 
-    private void ScheduleDebouncedSearchLoad()
+    private void ScheduleDebouncedSearchLoad() => searchDebounce.Schedule(TimeProvider);
+
+    public Inventory()
     {
-        searchDebounceCts?.Cancel();
-        searchDebounceCts?.Dispose();
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
-        searchDebounceCts = cts;
-        searchDebounceTask = RunDebouncedSearchLoadAsync(cts);
-    }
-
-    private async Task RunDebouncedSearchLoadAsync(CancellationTokenSource cts)
-    {
-        try
-        {
-            await Task.Delay(SearchDebounce, TimeProvider ?? TimeProvider.System, cts.Token);
-            await InvokeAsync(LoadProducts);
-        }
-        catch (OperationCanceledException)
-        {
-            // Superseded by a newer keystroke or by disposal — expected, no fetch.
-        }
+        searchDebounce = SearchDebounceScheduler.LinkedTo(disposeCts, () => InvokeAsync(LoadProducts));
     }
 
     // Product Modal state
@@ -482,8 +464,7 @@ public partial class Inventory
     {
         // Cancel any pending debounced search load before tearing down disposeCts —
         // the linked delay must observe cancellation, never a disposed source.
-        searchDebounceCts?.Cancel();
-        searchDebounceCts?.Dispose();
+        searchDebounce.Dispose();
         // Same hygiene for an in-flight product load linked to disposeCts.
         productsCts?.Cancel();
         productsCts?.Dispose();
