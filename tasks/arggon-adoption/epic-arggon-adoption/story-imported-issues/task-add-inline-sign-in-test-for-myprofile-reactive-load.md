@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-add-inline-sign-in-test-for-myprofile-reactive-load
 title: Add inline sign-in test for MyProfile reactive load
+assignee: Arggon
+branch: feat/task-add-inline-sign-in-test-for-myprofile-reactive-load
 parent: story-imported-issues
 labels: [tests]
 created: "2026-09-17"
-updated: "2026-09-17"
+updated: "2026-09-19"
+claimed_at: "2026-09-19T16:25:18.158Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-add-inline-sign-in-test-for-myprofile-reactive-load
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-add-inline-sign-in-test-for-myprofile-reactive-load.md
