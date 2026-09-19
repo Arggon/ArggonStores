@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-repoint-rate-limit-tests-xml-doc-to-rate-limiting-087
 title: Repoint rate-limit tests XML-doc to rate-limiting-087
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: []
 created: "2026-09-16"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T16:25:26.118Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-repoint-rate-limit-tests-xml-doc-to-rate-limiting-087
 ---
 <!--
