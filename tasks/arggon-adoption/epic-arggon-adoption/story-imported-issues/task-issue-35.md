@@ -28,3 +28,10 @@ Each item is small; can land as one polish change with `dotnet test tests/Arggon
 ---
 _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager; el número original permanece en el repo original)._
 > imported from issue #35
+
+### Acceptance
+- [x] Ítem 5: `RemoveItem` (+ raise de OnChange) migrado a la factory con hook opcional `onLineRemoved<Guid>` — `StorefrontCartLineRemoveTest` y `StorefrontCartSyncErrorTest` ya no lo duplican (el SyncError usa `RemoveItemSemantics` + hook de limpieza de `_lineErrors`; las semánticas custom de error quedan locales como corresponde).
+- [x] Firma clara: `CreateCartState(List, CartStateMockOptions, Action<Guid>?)` con `[Flags]` enum (`None`/`UpdateQuantitySemantics`/`RemoveItemSemantics`/`Default`) — el bool `withUpdateSemantics` ya no bifurca la construcción.
+- [x] Ítem 6: `MakeCategory` alineada al orden `(Guid? id, string name)` de MakeProduct/MakeItem.
+- [x] Ítem 7: `using Moq; using Bunit;` explícitos en el fixture; `GetTotal()` como `GetSubTotal()+GetTaxTotal()`; magic strings `"Unit"`/`"Weight"` a constants.
+- [x] Gates: suite Web completa 1384/1384 + `dotnet format --verify-no-changes` exit 0.

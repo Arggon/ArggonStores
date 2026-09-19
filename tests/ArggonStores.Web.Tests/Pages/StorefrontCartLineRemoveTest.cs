@@ -20,19 +20,9 @@ public class StorefrontCartLineRemoveTest : BunitContext
 
     public StorefrontCartLineRemoveTest()
     {
+        // Default options mirror the real state's RemoveItem (drop + OnChange raise).
         _cartState = CreateCartState(_trackedItems);
         _cartState.Setup(c => c.LineErrors).Returns(new Dictionary<Guid, CartLineError>());
-
-        _cartState.Setup(c => c.RemoveItem(It.IsAny<Guid>()))
-            .Callback<Guid>(productId =>
-            {
-                var item = _trackedItems.FirstOrDefault(i => i.ProductId == productId);
-                if (item is null)
-                    return;
-                _trackedItems.Remove(item);
-                _cartState.Raise(c => c.OnChange += null);
-            })
-            .Returns(Task.CompletedTask);
 
         this.RegisterStorefrontServices(cartState: _cartState.Object);
     }

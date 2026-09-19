@@ -166,12 +166,17 @@ public static class StorefrontTestFixtures
     /// static); each call returns a new <c>Mock</c> so parallel xUnit collections stay
     /// isolated. Totals are computed live via lambda over the list:
     /// SubTotal = Sum(UnitPrice*Quantity), TaxTotal = Sum(UnitPrice*Quantity*TaxRate),
-    /// Total = SubTotal + TaxTotal. When <paramref name="withUpdateSemantics"/> is true,
-    /// UpdateQuantity mirrors the real state (absolute set; &lt;= 0 removes the line)
-    /// and raises OnChange. Pass false when the test needs custom UpdateQuantity
-    /// semantics (e.g. clearing per-line sync errors) and set it up locally instead.
+    /// Total = SubTotal + TaxTotal. <paramref name="options"/> selects which real-state
+    /// mutation semantics are mirrored (see <see cref="CartStateMockOptions"/>);
+    /// <paramref name="onLineRemoved"/> runs inside the mirrored RemoveItem after the
+    /// line leaves the list and before OnChange is raised — e.g. clearing per-line
+    /// error bookkeeping (StorefrontCartSyncErrorTest). Tests needing fully custom
+    /// semantics pass <see cref="CartStateMockOptions.None"/> and set up locally.
     /// </summary>
-    public static Mock<IStorefrontCartState> CreateCartState(List<CartItem> tracked, bool withUpdateSemantics = true)
+    public static Mock<IStorefrontCartState> CreateCartState(
+        List<CartItem> tracked,
+        CartStateMockOptions options = CartStateMockOptions.Default,
+        Action<Guid>? onLineRemoved = null)
     {
         var cartState = new Mock<IStorefrontCartState>();
         decimal SubTotal() => tracked.Sum(i => i.UnitPrice * i.Quantity);
@@ -181,7 +186,7 @@ public static class StorefrontTestFixtures
         cartState.Setup(c => c.GetTaxTotal()).Returns(TaxTotal);
         cartState.Setup(c => c.GetTotal()).Returns(() => SubTotal() + TaxTotal());
 
-        if (withUpdateSemantics)
+        if (options.HasFlag(CartStateMockOptions.UpdateQuantitySemantics))
         {
             // Mirror the real StorefrontCartState semantics: absolute set; <= 0 removes the line.
             cartState.Setup(c => c.UpdateQuantity(It.IsAny<Guid>(), It.IsAny<decimal>()))
@@ -199,6 +204,45 @@ public static class StorefrontTestFixtures
                 .Returns(Task.CompletedTask);
         }
 
+        if (options.HasFlag(CartStateMockOptions.RemoveItemSemantics))
+        {
+            // Mirror the real state: drop the line, run the optional caller hook
+            // (per-removal bookkeeping), then announce via OnChange.
+            cartState.Setup(c => c.RemoveItem(It.IsAny<Guid>()))
+                .Callback<Guid>(productId =>
+                {
+                    var item = tracked.FirstOrDefault(i => i.ProductId == productId);
+                    if (item is null)
+                        return;
+                    tracked.Remove(item);
+                    onLineRemoved?.Invoke(productId);
+                    cartState.Raise(c => c.OnChange += null);
+                })
+                .Returns(Task.CompletedTask);
+        }
+
         return cartState;
     }
+}
+
+/// <summary>
+/// Which real <c>StorefrontCartState</c> behaviors <see cref="StorefrontTestFixtures.CreateCartState"/>
+/// mirrors on the mock. Flags so tests opt out per behavior instead of a bool
+/// bifurcating construction (task-issue-35: a third mode — RemoveItem with a
+/// post-removal hook — made the old <c>withUpdateSemantics</c> flag insufficient).
+/// </summary>
+[Flags]
+public enum CartStateMockOptions
+{
+    /// <summary>Bare mock: Items plus live-computed totals only; mutations stay plain stubs.</summary>
+    None = 0,
+
+    /// <summary>UpdateQuantity mirrors the real state (absolute set; &lt;= 0 removes the line) and raises OnChange.</summary>
+    UpdateQuantitySemantics = 1 << 0,
+
+    /// <summary>RemoveItem removes the line from the tracked list and raises OnChange.</summary>
+    RemoveItemSemantics = 1 << 1,
+
+    /// <summary>Mirrors the real StorefrontCartState mutation semantics (UpdateQuantity + RemoveItem).</summary>
+    Default = UpdateQuantitySemantics | RemoveItemSemantics
 }
