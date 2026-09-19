@@ -16,7 +16,7 @@ namespace ArggonStores.Tests.Controllers;
 
 /// <summary>
 /// Integration tests for the chained storefront payment-preference rate limit
-/// (spec storefront-order-rate-limiting — "Storefront payment preference rate
+/// (spec-rate-limiting-087 — "Storefront payment preference rate
 /// limited per order token"): a validated order token gets its own sliding-window
 /// partition (~10/min) chained with the per-IP fixed window (~30/15min); without
 /// a validated token only the IP partition applies.
