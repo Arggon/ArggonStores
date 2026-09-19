@@ -48,3 +48,6 @@ Evidencia de corridas: (a) dotnet test --filter StorefrontPaginationHistoryTests
 
 ### 2026-09-19 @Arggon
 PR abierto: Arggon/ArggonStores#454 (test(e2e): automate storefront pagination back/forward popstate smoke, base dev, head feat/task-issue-430).
+
+### 2026-09-19 @Arggon
+Review verdict (coordinator): APPROVED. PR #454 — 3 escenarios del smoke manual de #311 automatizados con Playwright real (GoBack/GoForward + WaitForURL/WaitForResponse + conteo exacto de requests por evento, desacoplado del cache WASM y documentado); fixture E2EAppHostFixture con teardown verificado; ×3 corridas verdes + suite E2E completa 11/11; anónimo (sin LoginPolicy). Mergeado en dev. Issue GH #430: cierre via roundtrip.
