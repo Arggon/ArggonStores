@@ -6,7 +6,14 @@
    and unsubscribes in Dispose, so cart events re-render only this subtree
    instead of the whole page. The checkout form is supplied by the page as a
    RenderFragment and replaces the trigger when revealed. *@
-<aside class="w-full lg:sticky lg:top-6 lg:w-[25rem] lg:self-start">
+@* The sticky column scrolls INTERNALLY on lg (spec-customer-checkout-042):
+   max-h caps it to the viewport minus the top-6/bottom breathing room and
+   overflow-y-auto makes it a real scroll container — when the revealed
+   checkout form makes the column taller than the viewport, the document
+   cannot move it (the column is pinned), so scrollReveal.intoView relies on
+   this internal scroller to bring the form into view. When content fits,
+   overflow-y:auto renders exactly like visible (no scrollbar, no clipping). *@
+<aside class="w-full lg:sticky lg:top-6 lg:w-[25rem] lg:self-start lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto">
     <div class="rounded-3xl bg-surface-container-lowest p-6 shadow-md">
         <div class="flex items-center gap-3 border-b border-outline-variant pb-4 mb-4">
             <span class="material-symbols-outlined text-on-surface">shopping_cart</span>

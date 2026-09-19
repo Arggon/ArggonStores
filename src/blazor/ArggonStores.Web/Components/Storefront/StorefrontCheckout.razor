@@ -4,7 +4,7 @@
    EventCallback only (design D1): OnCancel returns to the cart summary, and
    OnOrderCreated hands the created order (plus its payment preference result) to
    the page, which owns the confirmation / payment-return state. No CascadingValue. *@
-<div data-testid="checkout-form" class="flex flex-col gap-3 scroll-mt-24">
+<div @ref="checkoutFormContainer" data-testid="checkout-form" class="flex flex-col gap-3 scroll-mt-24">
     @if (!string.IsNullOrEmpty(errorMessage))
     {
         <p class="mb-1 rounded-2xl bg-error/10 px-4 py-3 text-sm text-error">@errorMessage</p>

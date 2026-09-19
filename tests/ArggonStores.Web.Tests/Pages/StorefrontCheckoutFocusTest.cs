@@ -3,14 +3,17 @@ using ArggonStores.Shared.Auth;
 using ArggonStores.Web.Pages;
 using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Configuration;
 using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Pages;
 
 /// <summary>
-/// Checkout-form focus behavior on the storefront (openspec fix-storefront-checkout-scroll-focus,
-/// task 3.1): revealing the checkout form must invoke FocusAsync on the customer name field.
+/// Checkout-form reveal behavior on the storefront (openspec
+/// fix-storefront-checkout-scroll-focus, task 3.1, plus spec-customer-checkout-042
+/// reveal scroll): revealing the checkout form must invoke FocusAsync on the
+/// customer name field AND scroll the form into view.
 /// </summary>
 public class StorefrontCheckoutFocusTest : BunitContext
 {
@@ -78,5 +81,23 @@ public class StorefrontCheckoutFocusTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='checkout-customer-name']")));
 
         JSInterop.VerifyFocusAsyncInvoke();
+    }
+
+    [Fact]
+    public void RevealCheckoutForm_InvokesScrollIntoViewInterop()
+    {
+        // spec-customer-checkout-042 ("Form revealed on mobile viewport"): the
+        // reveal scrolls the form into view through the full page flow (tap
+        // "Finalizar Compra" → form mounts). The smooth vs reduced-motion choice
+        // lives in the JS helper and is verified by the visual smoke.
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        ClickCheckoutButton(cut);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='checkout-customer-name']")));
+
+        var scroll = JSInterop.VerifyInvoke("window.scrollReveal.intoView");
+        Assert.Single(scroll.Arguments);
+        Assert.IsType<ElementReference>(scroll.Arguments[0]);
     }
 }

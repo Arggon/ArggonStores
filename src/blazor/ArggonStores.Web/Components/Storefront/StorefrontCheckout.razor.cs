@@ -1,5 +1,6 @@
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.Logging;
+using Microsoft.JSInterop;
 using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Helpers;
@@ -23,7 +24,8 @@ public sealed record StorefrontCheckoutOrderCreated(
 /// <summary>
 /// Storefront checkout form (OpenSpec refactor-storefront-checkout-extraction,
 /// design D1): owns the order-local <c>CheckoutFormModel</c>, inline validation,
-/// submit state, and focus handling. Parent → child state is passed as explicit
+/// submit state, and the reveal choreography (scroll-into-view + focus,
+/// spec-customer-checkout-042). Parent → child state is passed as explicit
 /// parameters (store/customer context); child → parent is <see cref="EventCallback{T}"/>
 /// only — the component never writes to its own parameters and no CascadingValue
 /// is used. The page owns the confirmation / payment-return state and keeps
@@ -39,6 +41,9 @@ public partial class StorefrontCheckout : ComponentBase
 
     [Inject]
     private ILogger<StorefrontCheckout> Logger { get; set; } = default!;
+
+    [Inject]
+    private IJSRuntime JSRuntime { get; set; } = default!;
 
     /// <summary>Store subdomain used to scope order creation.</summary>
     [Parameter]
@@ -106,8 +111,10 @@ public partial class StorefrontCheckout : ComponentBase
     private string? errorMessage;
 
     // The form (and its first input) mounts only when revealed, so the initial
-    // render defers focusing to OnAfterRenderAsync via the pending-focus flag.
+    // render defers the reveal choreography (scroll-into-view + focus) to
+    // OnAfterRenderAsync via the pending-focus flag.
     private ElementReference customerNameInput;
+    private ElementReference checkoutFormContainer;
     private readonly PendingFocus focusCustomerName = PendingFocus.Requested();
 
     private Task HandleCancel() => OnCancel.InvokeAsync();
@@ -134,8 +141,28 @@ public partial class StorefrontCheckout : ComponentBase
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         // PendingFocus resets the flag before awaiting so a re-render during
-        // focus doesn't double-invoke.
-        await focusCustomerName.RunAsync(customerNameInput);
+        // the reveal choreography doesn't double-invoke it — the scroll and the
+        // focus are one unit consumed through the same pending request.
+        await focusCustomerName.RunAsync(RevealAsync);
+    }
+
+    /// <summary>
+    /// Reveal choreography (spec-customer-checkout-042): the revealed form must
+    /// be scrolled into view AND keyboard focus must land on the customer name
+    /// field. Focus runs first — Blazor's FocusAsync triggers the browser's
+    /// native INSTANT focus-scroll, which would cancel an in-flight smooth
+    /// scroll if it came second — then the explicit scrollIntoView settles the
+    /// form smoothly at its final position. Header clearance is CSS-side: the
+    /// container's <c>scroll-mt-24</c> (96px) clears the 64px sticky public
+    /// header, and the JS helper picks smooth vs instant from
+    /// prefers-reduced-motion (the html element's global scroll-smooth only
+    /// animates CSS-triggered scrolls, so the explicit option is what makes the
+    /// reduced-motion fallback observable).
+    /// </summary>
+    private async Task RevealAsync()
+    {
+        await customerNameInput.FocusAsync().AsTask();
+        await JSRuntime.InvokeVoidAsync("window.scrollReveal.intoView", checkoutFormContainer);
     }
 
     private void HandleFulfillmentChange(ChangeEventArgs e)
