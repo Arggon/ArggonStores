@@ -26,7 +26,7 @@ public class PosSettingsValidatorTests
         var result = _validator.Validate(Options.DefaultName, settings);
 
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures, f => f.Contains(nameof(PosSettings.CurrencySymbol)));
+        Assert.Contains(result.Failures!, f => f.Contains(nameof(PosSettings.CurrencySymbol)));
     }
 
     [Theory]
@@ -39,7 +39,7 @@ public class PosSettingsValidatorTests
         var result = _validator.Validate(Options.DefaultName, settings);
 
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures, f => f.Contains(nameof(PosSettings.CurrencyCode)));
+        Assert.Contains(result.Failures!, f => f.Contains(nameof(PosSettings.CurrencyCode)));
     }
 
     [Fact]
@@ -50,7 +50,7 @@ public class PosSettingsValidatorTests
         var result = _validator.Validate(Options.DefaultName, settings);
 
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures, f => f.Contains(nameof(PosSettings.CurrencySymbol)) && f.Contains("characters"));
+        Assert.Contains(result.Failures!, f => f.Contains(nameof(PosSettings.CurrencySymbol)) && f.Contains("characters"));
     }
 
     [Theory]
@@ -64,7 +64,7 @@ public class PosSettingsValidatorTests
         var result = _validator.Validate(Options.DefaultName, settings);
 
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures, f => f.Contains(nameof(PosSettings.CurrencyCode)));
+        Assert.Contains(result.Failures!, f => f.Contains(nameof(PosSettings.CurrencyCode)));
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public class PosSettingsValidatorTests
         var result = _validator.Validate(Options.DefaultName, settings);
 
         Assert.False(result.Succeeded);
-        Assert.Contains(result.Failures, f => f.Contains("control characters"));
+        Assert.Contains(result.Failures!, f => f.Contains("control characters"));
     }
 
     [Theory]
