@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-keybinding-registry-expand-usage-observe-handler-faults
 title: "Keybinding registry: expand usage, observe handler faults"
+assignee: Arggon
+branch: feat/task-keybinding-registry-expand-usage-observe-handler-faults
 parent: story-arggon-adoption
 labels: []
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-19"
+claimed_at: "2026-09-19T16:33:27.373Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-keybinding-registry-expand-usage-observe-handler-faults
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-keybinding-registry-expand-usage-observe-handler-faults.md
