@@ -28,3 +28,6 @@ updated: "2026-09-19"
 - [ ] 
 
 ## Notes
+
+### 2026-09-19 @Arggon
+Detectado en smoke del PR #456 (pre-existente): FocusOnNavigate de Blazor deja un focus ring visible sobre el h1 de las paginas manager recien navegadas (desktop y mobile). Aceptacion: sin ring persistente tras navegacion normal.
