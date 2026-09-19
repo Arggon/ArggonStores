@@ -1,0 +1,15 @@
+@* Toast host (task 3.1): single container rendering the existing Toast.razor from
+   IToastService state. The service owns auto-dismiss (design D2), so the component
+   gets Duration="0" to disable its internal timer; its close button routes back
+   through the service. Keyed on a sequence so rapid adds remount the component and
+   restart the entrance animation (design D5 replacement). *@
+@if (ToastService.Current is { } currentToast)
+{
+    <div data-testid="toast-host">
+        <Toast @key="toastSequence"
+               Message="@currentToast.Message"
+               Type="@currentToast.Type"
+               Duration="0"
+               OnClose="HandleToastClose" />
+    </div>
+}

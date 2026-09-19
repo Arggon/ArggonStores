@@ -29,7 +29,7 @@
             </div>
             <div>
                 <p class="text-sm text-on-surface-variant font-medium">Total de Productos</p>
-                <p class="text-2xl font-bold font-headline text-on-surface">@totalCount</p>
+                <p class="text-2xl font-bold font-headline text-on-surface">@DataPlane.TotalCount</p>
             </div>
         </Card>
     </div>
@@ -38,12 +38,12 @@
         <div class="flex gap-3">
             <div class="relative flex-1">
                 <span class="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-on-surface-variant text-[20px]">search</span>
-                <input type="text" placeholder="Buscar por nombre o código..." @bind="search" @bind:event="oninput" @bind:after="HandleSearchInput" class="w-full pl-10 pr-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30" />
+                <input type="text" placeholder="Buscar por nombre o código..." @bind="DataPlane.SearchTerm" @bind:event="oninput" @bind:after="DataPlane.HandleSearchInput" class="w-full pl-10 pr-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface placeholder:text-on-surface-variant/60 focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30" />
             </div>
             <div class="w-64">
-                <select @bind="selectedCategoryId" @bind:after="OnCategoryChanged" class="w-full px-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30">
+                <select @bind="DataPlane.SelectedCategoryId" @bind:after="DataPlane.OnCategoryChanged" class="w-full px-4 py-2.5 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30">
                     <option value="">Todas las categorías</option>
-                    @foreach (var category in categories)
+                    @foreach (var category in DataPlane.Categories)
                     {
                         <option value="@category.Id">@category.Name</option>
                     }
@@ -65,7 +65,7 @@
                 </tr>
             </thead>
             <tbody>
-                @foreach (var product in products)
+                @foreach (var product in DataPlane.Products)
                 {
                     <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors">
                         <td class="p-2 lg:p-4">
@@ -98,7 +98,7 @@
         
         @* Table-footer layout via the Justify parameter (task-issue-4), replacing
            the justify-between! override — no !important needed anymore. *@
-        <PagerNav CurrentPage="currentPage" TotalPages="totalPages" IsBusy="isBusy" PageChanged="ChangePage"
+        <PagerNav CurrentPage="DataPlane.CurrentPage" TotalPages="DataPlane.TotalPages" IsBusy="DataPlane.IsBusy" PageChanged="DataPlane.ChangePage"
                   Justify="between"
                   Class="px-4 py-3 border-t border-outline-variant/20 bg-surface-container/30"
                   data-testid="inventory-pagination" />
@@ -121,7 +121,7 @@
 
 <InventoryCategoryModal
     IsOpen="showCategoryModal"
-    Categories="categories"
+    Categories="DataPlane.Categories"
     OnClose="CloseCategoryModal"
     OnSuccess="HandleCategorySuccess" />
 

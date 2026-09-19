@@ -1,5 +1,4 @@
 using Microsoft.AspNetCore.Components;
-using Microsoft.AspNetCore.Components.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.JSInterop;
 using ArggonStores.Web.Services;
@@ -12,12 +11,16 @@ using Microsoft.Extensions.Logging;
 namespace ArggonStores.Web.Components.Storefront;
 
 /// <summary>
-/// Storefront catalog view + its data plane (spec
-/// inventory-component-decomposition-056): hero with search, category chips,
-/// product grid, pagination, weight-entry modal, cart aside with the checkout
-/// form, and the toast host. Extracted verbatim from <c>Storefront.razor</c>,
-/// which remains the orchestrator owning the order-confirmation / payment-return
-/// flow and decides whether the catalog view is visible.
+/// Storefront catalog view (spec inventory-component-decomposition-056): hero with
+/// search, category chips, product grid, pagination, weight-entry modal, cart aside
+/// with the checkout form, and the toast host. Extracted verbatim from
+/// <c>Storefront.razor</c>, which remains the orchestrator owning the
+/// order-confirmation / payment-return flow and decides whether the catalog view is
+/// visible. Since task task-split-storefront-catalog-data-plane, the catalog data
+/// plane (products/categories/store loading, pagination + <c>?page</c> URL sync,
+/// search/debounce, filters, staleness guards) lives in
+/// <see cref="StorefrontCatalogDataPlane"/>; this code-behind keeps the view plane
+/// (params/events, cart interaction, session glue, boot orchestration).
 /// </summary>
 /// <remarks>
 /// Lifetime contract: the catalog stays MOUNTED for the page's whole visit — the
@@ -55,6 +58,8 @@ public partial class StorefrontCatalog : IDisposable
     [Inject]
     private IJSRuntime JSRuntime { get; set; } = default!;
 
+    // The add-to-cart flow raises toasts through the service; the HOST markup lives
+    // in the StorefrontToastHost child since the data-plane split.
     [Inject]
     private IToastService ToastService { get; set; } = default!;
 
@@ -86,7 +91,14 @@ public partial class StorefrontCatalog : IDisposable
     [Parameter]
     public EventCallback<StorefrontCheckoutOrderCreated> OnOrderCreated { get; set; }
 
-    private PublicStoreDto? store;
+    // Catalog data plane (loads, pagination + URL sync, search/debounce, filters,
+    // staleness guards). Component-owned by design — see the class remarks on
+    // StorefrontCatalogDataPlane. Built in OnInitialized, the first point where the
+    // injected collaborators exist; the renderer never evaluates markup before it,
+    // so DataPlane is non-null whenever markup reads it. Created with the LIVE
+    // Subdomain parameter (via closure) so mid-load parameter updates are observed
+    // exactly as when the data plane lived on this class.
+    internal StorefrontCatalogDataPlane DataPlane { get; private set; } = null!;
 
     // Hero tagline fallback (issue #330, task-issue-68): the generic copy rendered
     // when the store carries no FooterMessage. Single-sourced here so the markup
@@ -97,9 +109,7 @@ public partial class StorefrontCatalog : IDisposable
 
     // Store-configured currency symbol (design D4): from the loaded PublicStoreDto;
     // FormatMoney's overload falls back to "$" when null/whitespace.
-    private string? CurrencySymbol => store?.CurrencySymbol;
-    private List<StorefrontProductDto> products = new();
-    private bool isLoadingProducts = true;
+    private string? CurrencySymbol => DataPlane.Store?.CurrencySymbol;
 
     // Central accounts host links render only when configured (task 2.1): in dev the
     // accounts host runs separately (appsettings.Development.json `Accounts:BaseUrl`);
@@ -112,20 +122,6 @@ public partial class StorefrontCatalog : IDisposable
     // design D1) — the catalog only receives the created order upward via EventCallback.
     private bool showCheckoutForm = false;
 
-    private string? productsLoadError;
-
-    // Store not-found state (openspec storefront-public-read-hardening, task 4.1,
-    // design D4): a 404 from the products or categories call means the subdomain
-    // does not resolve to an active store (uniform API contract), so the page swaps
-    // the catalog area for the same "Tienda no encontrada" EmptyState that
-    // StoreDetail.razor renders, instead of an empty grid that reads as a store
-    // without products. Trigger is the result path: QueryCacheService surfaces an
-    // exhausted fetch as QueryResult{IsError, StatusCode} (the HTTP status of the
-    // last attempt). Sticky for the visit: the store-resolution outcome cannot
-    // legitimately flip back, and only 404 maps here — transient failures keep
-    // today's behavior.
-    private bool storeNotFound;
-
     // Subdomain currently loaded (task-issue-7): the two storefront routes
     // (`/storefront/{subdomain}` and `/marketplace/stores/{subdomain}`) reuse the same
     // component instance across same-template SPA navigations, so OnParametersSetAsync
@@ -136,11 +132,23 @@ public partial class StorefrontCatalog : IDisposable
     // marker already current and stays out of the way.
     private string loadedSubdomain = string.Empty;
 
+    // Test seam (bug-debouncedsearch-bunit-test-is-flaky-under-load): forwarded from
+    // the data plane, where the debounce machinery lives since the data-plane split.
+    internal Task? SearchDebounceTaskForTests => DataPlane.SearchDebounceTaskForTests;
+
     protected override void OnInitialized()
     {
-        NavigationManager.LocationChanged += HandleLocationChanged;
+        DataPlane = new StorefrontCatalogDataPlane(
+            StoreService,
+            StorefrontService,
+            NavigationManager,
+            Logger,
+            TimeProvider,
+            () => Subdomain,
+            StateHasChanged,
+            InvokeAsync,
+            store => OnStoreLoaded.InvokeAsync(store));
         CustomerSession.OnChange += OnCustomerSessionChanged;
-        ToastService.OnChange += HandleToastChanged;
     }
 
     protected override async Task OnInitializedAsync()
@@ -153,14 +161,10 @@ public partial class StorefrontCatalog : IDisposable
         // this same cycle instead of starting a spurious second load.
         loadedSubdomain = Subdomain;
 
-        // URL page sync (pagination task 3.1): read the ?page= query param before the
-        // first load so deep links land on the right page; out-of-range values are
-        // clamped after the load reveals the real totalPages.
-        var requestedPage = ReadPageFromUri();
-        if (requestedPage != 1)
-        {
-            currentPage = requestedPage;
-        }
+        // URL page sync (pagination task 3.1): ?page is read before the first load so
+        // deep links land on the right page (clamped after the load reveals the real
+        // totalPages).
+        DataPlane.SeedPageFromUrl();
 
         CartState.SetSubdomain(Subdomain);
 
@@ -176,18 +180,18 @@ public partial class StorefrontCatalog : IDisposable
         // self-catches), but a future member might.
         try
         {
-            await Task.WhenAll(CartState.InitializeAsync(), LoadCategories(), LoadStore());
+            await Task.WhenAll(CartState.InitializeAsync(), DataPlane.LoadReferenceData());
         }
         catch (OperationCanceledException)
         {
             // Disposal during init is expected and must not be logged as an error.
         }
 
-        // Store-before-products ordering (design D1): LoadProducts stays strictly
+        // Store-before-products ordering (design D1): the products load stays strictly
         // after the WhenAll — the first render needs branding resolved for currency
-        // formatting, and the announcement composed inside LoadProducts reads the
+        // formatting, and the announcement composed inside the load reads the
         // categories state the WhenAll produces.
-        await LoadProducts();
+        await DataPlane.LoadProducts();
 
         accountsBaseUrl = Configuration.GetValue<string?>("Accounts:BaseUrl");
         await CustomerSession.InitializeAsync();
@@ -197,129 +201,33 @@ public partial class StorefrontCatalog : IDisposable
         // every storefront boot drops envelope entries older than the retention
         // window, so tokens of abandoned pending-payment orders don't persist
         // forever. Failures are non-fatal — the page must still load.
-        await SweepStaleOrderTokensAsync();
-    }
-
-    // Boot-time sweep of stale order tokens. The storage.js module is imported
-    // dynamically — this predates the instance-scoped LocalStorage refactor (task
-    // de-static-localstorage-module-cache-for-test-isolation) and stays on its own
-    // import because LocalStorage does not wrap sweepStaleOrderTokens; unlike the
-    // old static cache, this per-call import leaks nothing between tests. A null
-    // module in Loose-mode test doubles means the sweep is a no-op. Unparsable
-    // (legacy plain or corrupt) entries are left for the consumption path — see
-    // OrderTokenStorage.
-    private async Task SweepStaleOrderTokensAsync()
-    {
-        try
-        {
-            var module = await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/storage.js");
-            if (module is null)
-            {
-                return;
-            }
-
-            // sweepStaleOrderTokens returns the removed keys (string[]) — an
-            // InvokeAsync<int> here threw an unmapped JsonException on every
-            // storefront load (bug-storefront-crash-on-weight-entry-and-checkout).
-            await module.InvokeAsync<string[]>(
-                "sweepStaleOrderTokens",
-                TimeSpan.FromDays(OrderTokenStorage.RetentionDays).TotalMilliseconds);
-        }
-        catch (JSException ex)
-        {
-            Logger.LogWarning(ex, "Order token sweep failed");
-        }
-        catch (JSDisconnectedException)
-        {
-            // Circuit/tab gone — nothing left to sweep.
-        }
-        catch (ObjectDisposedException)
-        {
-            // Disposed during the sweep — expected teardown race, not an error.
-        }
-    }
-
-    // The store only feeds branding and is immutable for the visit, so it is
-    // fetched exactly once per visit — from OnInitializedAsync, before the first
-    // LoadProducts (which handles URL-sync page clamping that can re-invoke it
-    // recursively). One of the three concurrent initial fetches (design D1).
-    // Request-id guard (task-issue-7): a subdomain-change reload starts a newer
-    // fetch; a slow response for the previous subdomain must never clobber the new
-    // store's branding (same staleness policy as the products request id).
-    private int storeRequestId;
-
-    private async Task LoadStore()
-    {
-        var requestId = ++storeRequestId;
-        try
-        {
-            var storeResult = await StoreService.GetPublicStoreAsync(Subdomain, disposeCts.Token);
-            if (requestId != storeRequestId)
-            {
-                return;
-            }
-            if (storeResult.Data != null)
-            {
-                store = storeResult.Data;
-
-                // The orchestrator keeps its own copy for the order-confirmation
-                // view; raising it here preserves the pre-extraction timing where
-                // the shared field was populated by this same background load
-                // (including on payment-return deep links, while the catalog view
-                // is not rendered).
-                await OnStoreLoaded.InvokeAsync(store);
-            }
-        }
-        catch (OperationCanceledException)
-        {
-            // Cancellation during disposal is expected and must not be logged as an error.
-        }
-        catch (Exception ex)
-        {
-            // A store-load failure is logged and leaves the page without branding
-            // (CurrencySymbol falls back to "$") while the catalog still loads —
-            // tolerated degradation, same as the categories load.
-            Logger.LogError(ex, "Error loading store for storefront {Subdomain}", Subdomain);
-        }
+        await OrderTokenStorage.SweepStaleOrderTokensAsync(JSRuntime, Logger);
     }
 
     // Fresh-visit reload for a changed subdomain (task-issue-7): mirrors
-    // OnInitializedAsync's shape — cart re-initialization, store + categories in
-    // parallel, then products — preceded by a synchronous reset of every piece of
-    // per-store state, so nothing from the previous storefront can survive into the
-    // new one (storeNotFound included: a navigation from a not-found store to a valid
-    // one must render the catalog again).
+    // OnInitializedAsync's shape — a synchronous reset of every piece of per-store
+    // state (view state here, catalog data state in the data plane's
+    // ResetForFreshVisit), then cart re-initialization, store + categories in
+    // parallel, then products. Nothing from the previous storefront can survive
+    // into the new one (storeNotFound included: a navigation from a not-found store
+    // to a valid one must render the catalog again).
     //
     // Cancellation/staleness reuses the existing patterns: a pending debounced search
     // is cancelled so it cannot fire a stale load for the previous subdomain, and
-    // LoadProducts/LocateStore/LoadCategories discard superseded responses via their
-    // request-id guards (products additionally cancels its in-flight CTS at entry —
-    // WASM fetches are not abortable, so the sequence guard is the real protection).
-    // Supersession checks after each await make an interleaved second reload (rapid
-    // A→B→C navigation) abandon this one instead of racing its state writes.
+    // the loads discard superseded responses via their request-id guards
+    // (products additionally cancels its in-flight CTS at entry — WASM fetches are
+    // not abortable, so the sequence guard is the real protection). Supersession
+    // checks after each await make an interleaved second reload (rapid A→B→C
+    // navigation) abandon this one instead of racing its state writes.
     private async Task ReloadForSubdomainAsync()
     {
         var targetSubdomain = Subdomain;
 
-        searchDebounce.CancelPendingLoad();
-
-        // Per-store reset — a changed subdomain is a new store visit. Read the page
-        // from the new URL like a deep link (same semantics as the initial load).
-        // (The order-confirmation/return fields are the orchestrator's and are
-        // reset by the page's own subdomain-change handling.)
-        store = null;
-        products = new();
-        categories = new();
-        isLoadingProducts = true;
-        storeNotFound = false;
-        productsLoadError = null;
-        productListAnnouncement = string.Empty;
-        searchTerm = "";
-        selectedCategoryId = null;
-        currentPage = ReadPageFromUri();
-        totalPages = 1;
+        // Per-store view-plane reset; the data plane resets its catalog state in the
+        // same position the combined reset used to run (before the cart re-bind).
         weightModalProduct = null;
         showCheckoutForm = false;
+        DataPlane.ResetForFreshVisit();
 
         // Cart display state: SetSubdomain + InitializeAsync is the documented
         // re-initialization contract — the state reloads the new tenant's storage key
@@ -331,21 +239,7 @@ public partial class StorefrontCatalog : IDisposable
             return;
         }
 
-        try
-        {
-            await Task.WhenAll(LoadCategories(), LoadStore());
-        }
-        catch (OperationCanceledException)
-        {
-            // Disposal during the reload is expected and must not be logged as an error.
-        }
-
-        if (targetSubdomain != Subdomain)
-        {
-            return;
-        }
-
-        await LoadProducts();
+        await DataPlane.ReloadCatalogForSubdomain(targetSubdomain);
 
         if (targetSubdomain == Subdomain)
         {
@@ -447,227 +341,11 @@ public partial class StorefrontCatalog : IDisposable
         CloseWeightModal();
     }
 
-    private async Task LoadProducts()
-    {
-        // Cancel any in-flight load and start a fresh linked CTS for this request.
-        productsCts?.Cancel();
-        productsCts?.Dispose();
-        productsCts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
-        var requestId = ++productsRequestId;
-
-        try
-        {
-            isLoadingProducts = true;
-            productsLoadError = null;
-            var productResponse = await StorefrontService.GetStorefrontProductsAsync(Subdomain, searchTerm, currentPage, pageSize, selectedCategoryId, productsCts.Token);
-            if (requestId != productsRequestId)
-            {
-                // A newer load superseded this one (rapid page/search/category change);
-                // discard the stale response instead of clobbering the UI.
-                return;
-            }
-            // Store not-found via the result path (primary trigger): the query cache
-            // never re-throws past its retry loop — a failed fetch arrives as
-            // IsError with the last attempt's HTTP status. Only a 404 (uniform store
-            // contract) maps to the not-found state; any other failure keeps
-            // today's degraded rendering.
-            if (productResponse.IsError && productResponse.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
-            {
-                storeNotFound = true;
-            }
-            if (productResponse.Data != null)
-            {
-                // Deep links beyond the last page (task 3.1): once the real total is
-                // known, clamp and reload the clamped page. The recursive call
-                // supersedes this request id, so the outer finally won't clear the
-                // loading flag early and no further clamping can loop.
-                if (currentPage > productResponse.Data.TotalPages && productResponse.Data.TotalPages >= 1)
-                {
-                    currentPage = productResponse.Data.TotalPages;
-                    SyncPageToUrl();
-                    await LoadProducts();
-                    return;
-                }
-
-                products = productResponse.Data.Items.ToList();
-                totalPages = productResponse.Data.TotalPages;
-            }
-            // Wording selection (search/category/all/defensive fallback) and
-            // pluralization live in the pure helper (task-issue-10), unit-tested
-            // without bUnit; the load only feeds it the current state.
-            productListAnnouncement = ProductListAnnouncement.BuildProductListAnnouncement(
-                products.Count, searchTerm, selectedCategoryId, categories);
-        }
-        catch (OperationCanceledException)
-        {
-            // Cancelled by a newer load or by disposal: not an error, leave the UI as-is.
-            return;
-        }
-        catch (Exception ex)
-        {
-            // The UI already shows a generic message; log the detail so it reaches diagnostics.
-            Logger.LogError(ex, "Error loading products for storefront {Subdomain}", Subdomain);
-            productsLoadError = "No se pudieron cargar los productos. Intenta de nuevo más tarde.";
-        }
-        finally
-        {
-            if (requestId == productsRequestId)
-            {
-                isLoadingProducts = false;
-                // LocationChanged (back/forward) is a plain .NET event: no automatic
-                // re-render like UI event handlers, so refresh the grid explicitly.
-                // Disposal cancels the in-flight load while it is still the current
-                // request; re-rendering a disposed component throws, so guard it.
-                try
-                {
-                    StateHasChanged();
-                }
-                catch (ObjectDisposedException)
-                {
-                }
-            }
-        }
-    }
-
-    // Category chips (task 4.1): categories load once at startup; a failure leaves the
-    // list empty (no chips) while the page keeps working — same tolerated-degradation
-    // pattern as the payment-preference fetch above. Chips are toggle buttons whose
-    // aria-pressed and classes both derive from selectedCategoryId (design D4).
-    // Request-id guard (task-issue-7): same supersession policy as LoadStore — a
-    // response (or a 404 flipping storeNotFound) from the previous subdomain must
-    // never land after the reload for the new one has started.
-    private int categoriesRequestId;
-
-    private async Task LoadCategories()
-    {
-        var requestId = ++categoriesRequestId;
-        try
-        {
-            var categoriesResult = await StorefrontService.GetStorefrontCategoriesAsync(Subdomain);
-            if (requestId != categoriesRequestId)
-            {
-                return;
-            }
-            // Same uniform store contract as the products load, via the result path:
-            // a categories 404 (IsError + StatusCode) also means the store does not
-            // resolve, so the not-found flag flips here too (the spec triggers on
-            // either request). Any other failure keeps the tolerated-degradation
-            // path below — valid store keeps all products without chips (design D4).
-            if (categoriesResult.IsError && categoriesResult.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
-            {
-                storeNotFound = true;
-            }
-            if (categoriesResult.Data != null)
-            {
-                categories = categoriesResult.Data;
-            }
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Error loading categories for storefront {Subdomain}", Subdomain);
-        }
-    }
-
-    private Task SelectCategory(Guid categoryId)
-    {
-        selectedCategoryId = categoryId;
-        currentPage = 1;
-        SyncPageToUrl();
-        return LoadProducts();
-    }
-
-    private Task ClearCategoryFilter()
-    {
-        selectedCategoryId = null;
-        currentPage = 1;
-        SyncPageToUrl();
-        return LoadProducts();
-    }
-
-    // Filter-chip styles: both rendered states come from these constants so the
-    // visual style and aria-pressed can never disagree (design D4).
-    private const string activeChipClass = "rounded-full border border-primary bg-primary px-5 py-2.5 text-[0.9375rem] font-medium text-on-primary shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md";
-    private const string idleChipClass = "rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2.5 text-[0.9375rem] font-medium text-on-surface-variant shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md hover:bg-surface-container-low";
-
-    private void HandleSearchInput(ChangeEventArgs e)
-    {
-        searchTerm = e.Value?.ToString() ?? "";
-        currentPage = 1;
-        // The debounced load still comes from the search debounce (task-issue-56);
-        // sync the URL now so the address bar never shows a stale ?page=N once the
-        // search settles.
-        SyncPageToUrl();
-        ScheduleDebouncedSearchLoad();
-    }
-
-    // Request cancellation + staleness (pagination tasks 2.1/2.2): each LoadProducts
-    // gets its own CTS linked to the dispose CTS; a new load cancels the previous one.
-    // Because WASM fetches are not abortable, the sequence guard in LoadProducts is
-    // what actually keeps stale results out of the UI (design decisions 4 and 5).
-    // Declared before the search scheduler, whose pending delays link to it.
-    private readonly CancellationTokenSource disposeCts = new();
-
-    // Search debounce (task-issue-56): the shared scheduler replaces the per-file
-    // timer/CTS plumbing (task-replace-remaining-systemtimerstimer-debounces);
-    // each pending delay is linked to disposeCts, so disposal mid-debounce cancels
-    // it and no fetch (or post-dispose state write) can happen afterwards. Built
-    // in the constructor because field initializers cannot reference this.disposeCts.
-    private readonly SearchDebounceScheduler searchDebounce;
-
-    // Test seam (bug-debouncedsearch-bunit-test-is-flaky-under-load): awaiting the
-    // pending task deterministically drives the asynchronous Task.Delay continuation
-    // and the subsequent InvokeAsync(LoadProducts) to quiescence — no wall-clock
-    // polling, which raced the thread pool under full-suite parallel load.
-    internal Task? SearchDebounceTaskForTests => searchDebounce.PendingLoad;
-
-    private void ScheduleDebouncedSearchLoad() => searchDebounce.Schedule(TimeProvider);
-
-    public StorefrontCatalog()
-    {
-        searchDebounce = SearchDebounceScheduler.LinkedTo(disposeCts, () => InvokeAsync(LoadProducts));
-    }
-
     // CartItem carries no category; look it up from the currently loaded product page
     // when possible, otherwise null falls back to name-only matching in ProductEmoji.
     // Passed into StorefrontCartAside as its CategoryLookup parameter (design D4).
     private string? GetCartLineCategory(Shared.Cart.CartItem item) =>
-        products.FirstOrDefault(p => p.Id == item.ProductId)?.CategoryName;
-
-    // Toast host state (task 3.1): the toast's Sequence remounts Toast.razor on
-    // rapid successive adds so the entrance animation restarts (design D5).
-    // Dismissal is owned by ToastService's auto-dismiss timer (design D2); the
-    // component's close button routes back through the service via
-    // HandleToastClose, which only dismisses when the closing instance is still
-    // the current one — a manual close can overlap the ~300ms exit animation with
-    // a new Show, and the stale OnClose must not kill the new toast.
-    private long toastSequence;
-
-    private void HandleToastChanged()
-    {
-        if (ToastService.Current is { } toast)
-        {
-            toastSequence = toast.Sequence;
-        }
-
-        // The toast element itself is the single live-channel announcer (OpenSpec
-        // update-toast-a11y-and-cleanup); the cart live region in StorefrontCartAside
-        // announces cart state only and never mirrors this text.
-        _ = InvokeAsync(StateHasChanged);
-    }
-
-    private void HandleToastClose()
-    {
-        // Staleness policy lives in the service: only dismiss if this instance is
-        // still the current toast (a new Show may have replaced it mid-animation).
-        if (ToastService.Current is { } toast && ToastService.IsCurrent(toast))
-        {
-            ToastService.Dismiss();
-        }
-    }
-
-    // Product-list live region (task 4.2): filled after each LoadProducts so filter
-    // changes are announced politely without moving focus.
-    private string productListAnnouncement = string.Empty;
+        DataPlane.Products.FirstOrDefault(p => p.Id == item.ProductId)?.CategoryName;
 
     // Checkout reveal is catalog state: the aside raises OnCheckout ("Finalizar
     // Compra") and the catalog flips the flag (design D1/D4).
@@ -676,99 +354,14 @@ public partial class StorefrontCatalog : IDisposable
         showCheckoutForm = true;
     }
 
+    // Filter-chip styles: both rendered states come from these constants so the
+    // visual style and aria-pressed can never disagree (design D4).
+    private const string activeChipClass = "rounded-full border border-primary bg-primary px-5 py-2.5 text-[0.9375rem] font-medium text-on-primary shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md";
+    private const string idleChipClass = "rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2.5 text-[0.9375rem] font-medium text-on-surface-variant shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md hover:bg-surface-container-low";
+
     private void HandleCheckoutCancelled()
     {
         showCheckoutForm = false;
-    }
-
-    private string searchTerm = "";
-    private Guid? selectedCategoryId;
-    private List<StorefrontCategoryDto> categories = new();
-    private int currentPage = 1;
-    private int pageSize = 24;
-    private int totalPages = 1;
-
-    // Request cancellation + staleness (pagination tasks 2.1/2.2): each LoadProducts
-    // gets its own CTS linked to the dispose CTS; a new load cancels the previous one.
-    // Because WASM fetches are not abortable, the sequence guard below is what actually
-    // keeps stale results out of the UI (design decisions 4 and 5).
-    private int productsRequestId;
-    private CancellationTokenSource? productsCts;
-
-    // URL sync (pagination tasks 3.1/3.2): `page` is the only query param the component
-    // owns (search/category are component state per design D3). HandleLocationChanged
-    // skips when the parsed page equals the current one — that covers our own
-    // replace-navigation from SyncPageToUrl, so back/forward are the only events that
-    // trigger a reload from here.
-    private void HandleLocationChanged(object? sender, LocationChangedEventArgs e)
-    {
-        var page = ReadPageFromUri();
-        if (page == currentPage)
-        {
-            return;
-        }
-
-        currentPage = page;
-        _ = InvokeAsync(LoadProducts);
-    }
-
-    private int ReadPageFromUri()
-    {
-        var query = new Uri(NavigationManager.Uri).Query;
-        foreach (var pair in query.TrimStart('?').Split('&', StringSplitOptions.RemoveEmptyEntries))
-        {
-            var separator = pair.IndexOf('=');
-            if (separator <= 0 || pair[..separator] != "page")
-            {
-                continue;
-            }
-
-            // Anything non-numeric, zero, or negative falls back to page 1.
-            return int.TryParse(pair[(separator + 1)..], out var page) && page >= 1 ? page : 1;
-        }
-
-        return 1;
-    }
-
-    private void SyncPageToUrl(bool replace = true)
-    {
-        var uri = new Uri(NavigationManager.Uri);
-        var query = System.Web.HttpUtility.ParseQueryString(uri.Query);
-        if (currentPage <= 1)
-        {
-            query.Remove("page");
-        }
-        else
-        {
-            query["page"] = currentPage.ToString();
-        }
-
-        var newQuery = query.ToString();
-        var target = uri.GetLeftPart(UriPartial.Path)
-            + (string.IsNullOrEmpty(newQuery) ? string.Empty : "?" + newQuery)
-            + uri.Fragment;
-        // User-driven page changes push a history entry so the browser back button
-        // restores the previous page; programmatic syncs (search/category reset,
-        // out-of-range clamp) replace to avoid polluting history.
-        NavigationManager.NavigateTo(target, forceLoad: false, replace: replace);
-    }
-
-    // Single entry point for pagination controls: one URL update (history push) +
-    // one LoadProducts — the LocationChanged handler sees the same page and stays
-    // out of the way, so the load never happens twice.
-    private async Task ChangePage(int page)
-    {
-        // Upper clamp mirrors StoreSearch.ChangePageAsync: don't rely solely on the
-        // disabled state of the Next button (totalPages may have changed since render).
-        var clamped = Math.Clamp(page, 1, Math.Max(1, totalPages));
-        if (clamped == currentPage)
-        {
-            return;
-        }
-
-        currentPage = clamped;
-        SyncPageToUrl(replace: false);
-        await LoadProducts();
     }
 
     // Checkout created an order (StorefrontCheckout child): forward upward — the
@@ -794,14 +387,10 @@ public partial class StorefrontCatalog : IDisposable
 
     public void Dispose()
     {
-        NavigationManager.LocationChanged -= HandleLocationChanged;
+        // The data plane unsubscribes LocationChanged and tears down the debounce
+        // and the request CTSs; order relative to the view-plane unsubscription
+        // below is not observable (independent event sources).
+        DataPlane?.Dispose();
         CustomerSession.OnChange -= OnCustomerSessionChanged;
-        ToastService.OnChange -= HandleToastChanged;
-        // Cancel any pending debounced search load before tearing down disposeCts —
-        // the linked delay must observe cancellation, never a disposed source.
-        searchDebounce.Dispose();
-        disposeCts.Cancel();
-        disposeCts.Dispose();
-        productsCts?.Dispose();
     }
 }
