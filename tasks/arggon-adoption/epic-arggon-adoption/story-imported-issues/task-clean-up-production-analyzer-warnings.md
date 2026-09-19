@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-clean-up-production-analyzer-warnings
 title: "Limpiar 11 warnings de analizadores en src/ (CS0618 x9, SYSLIB0014, CS8601) + mismatch nullability ctor EcommerceOrder"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [api, cleanup]
 created: "2026-09-19"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T17:37:40.771Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-clean-up-production-analyzer-warnings
 ---
 
