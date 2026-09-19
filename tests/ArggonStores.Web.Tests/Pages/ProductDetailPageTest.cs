@@ -104,7 +104,8 @@ public class ProductDetailPageTest : BunitContext
         cut.Find("button[data-testid='product-detail-add']").Click();
         _cartState.Verify(c => c.AddItem(product, 0.5m), Times.Once);
 
-        // One button step adds another 0.5 kg (ButtonStep contract, same as storefront).
+        // One button step adds another 0.5 kg (ButtonStep contract: 0.5 on the
+        // product-detail page by product decision — storefront surfaces use 0.1).
         cut.Find("button[aria-label='Increment']").Click();
         cut.Find("button[data-testid='product-detail-add']").Click();
         _cartState.Verify(c => c.AddItem(product, 1m), Times.Once);
