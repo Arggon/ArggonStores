@@ -1,12 +1,14 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-432
 title: "issue #432: Storefront: evaluar normalizar la URL en catálogos vacíos (remover ?page cuando TotalPages == 0)"
+assignee: Arggon
 parent: story-imported-issues
 labels: [storefront]
 created: "2026-09-18"
-updated: "2026-09-18"
+updated: "2026-09-19"
+claimed_at: "2026-09-19T02:00:45.149Z"
 issue: 432
 ---
 # issue #432: Storefront: evaluar normalizar la URL en catálogos vacíos (remover ?page cuando TotalPages == 0)
