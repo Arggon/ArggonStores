@@ -1,6 +1,6 @@
 ---
 type: bug
-status: in_progress
+status: done
 id: bug-webtests-parallel-stall-under-load
 title: "Web.Tests: corrida paralela completa se cuelga (testhost idle) bajo contencion de CPU"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [tests, reliability]
 created: "2026-09-18"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T16:19:28.895Z"
 worktree_path: /home/arggon/Projects/ArggonStores-bug-webtests-parallel-stall-under-load
 ---
 
