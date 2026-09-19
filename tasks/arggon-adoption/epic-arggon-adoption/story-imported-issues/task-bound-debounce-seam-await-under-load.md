@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-bound-debounce-seam-await-under-load
 title: Bound del await del seam de debounce (WaitAsync timeout) — fix de raiz del stall bajo carga
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [tests, reliability]
 created: "2026-09-19"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T19:32:19.776Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-bound-debounce-seam-await-under-load
 ---
 
