@@ -1,13 +1,17 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-issue-430
 title: "issue #430: E2E: automatizar smoke de back/forward (popstate) de la paginación del storefront"
+assignee: Arggon
+branch: feat/task-issue-430
 parent: story-imported-issues
 labels: [tests, e2e, storefront]
 created: "2026-09-18"
-updated: "2026-09-18"
+updated: "2026-09-19"
+claimed_at: "2026-09-19T02:01:16.315Z"
 issue: 430
+worktree_path: /home/arggon/Projects/ArggonStores-task-issue-430
 ---
 
 # issue #430: E2E: automatizar smoke de back/forward (popstate) de la paginación del storefront
