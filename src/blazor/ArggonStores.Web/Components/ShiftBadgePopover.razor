@@ -1,8 +1,9 @@
-@implements IDisposable
+@implements IAsyncDisposable
 @using ArggonStores.Shared.CashShift
 @using ArggonStores.Web.Services.Abstractions
 @inject ICheckoutFacade CheckoutFacade
 @inject IShiftActionService ShiftActionService
+@inject IKeyboardShortcutService KeyboardShortcutService
 @inject ILogger<ShiftBadgePopover> Logger
 
 <div class="relative">
@@ -28,8 +29,8 @@
 
     @if (isPopoverOpen)
     {
-        <div class="fixed inset-0 z-40" @onclick="ClosePopover" @onkeydown="HandlePopoverKeyDown"></div>
-        <div class="absolute right-0 top-full mt-2 w-56 bg-surface-container-lowest rounded-xl shadow-elevated z-50 py-1 animate-spring-enter" role="menu" @onkeydown="HandlePopoverKeyDown">
+        <div class="fixed inset-0 z-40" @onclick="ClosePopover"></div>
+        <div class="absolute right-0 top-full mt-2 w-56 bg-surface-container-lowest rounded-xl shadow-elevated z-50 py-1 animate-spring-enter" role="menu">
             @if (currentShift == null)
             {
                 <div class="px-4 py-3">
@@ -85,6 +86,21 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Escape-close goes through the keyboard shortcut registry (spec
+        // keybinding-registry-059) instead of an inline @onkeydown: the popover
+        // closes no matter where focus rests (the old inline handler only fired
+        // when focus sat inside the menu), and priority 100 matches the other
+        // open surfaces so the topmost one wins.
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ =>
+            {
+                ClosePopover();
+                InvokeAsync(StateHasChanged);
+                return Task.CompletedTask;
+            },
+            priority: 100,
+            canExecute: () => isPopoverOpen);
         await LoadShiftState();
     }
 
@@ -143,16 +159,12 @@
         ShiftActionService.RequestCloseShift();
     }
 
-    private void HandlePopoverKeyDown(KeyboardEventArgs e)
-    {
-        if (e.Key == "Escape")
-        {
-            ClosePopover();
-        }
-    }
+    private IAsyncDisposable? _escapeHandle;
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
         ShiftActionService.ShiftChanged -= OnShiftChanged;
+        if (_escapeHandle != null)
+            await _escapeHandle.DisposeAsync();
     }
 }

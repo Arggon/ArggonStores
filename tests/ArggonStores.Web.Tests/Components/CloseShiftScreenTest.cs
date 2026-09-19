@@ -15,7 +15,13 @@ public class CloseShiftScreenTest : BunitContext
 
     private readonly Mock<IQueryCacheService> _cache = new();
     private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
+    private readonly Mock<IKeyboardShortcutService> _shortcuts = new();
     private readonly Guid _storeId = Guid.NewGuid();
+
+    private KeyBinding? _registeredBinding;
+    private int _registeredPriority;
+    private Func<KeyboardEventArgs, Task>? _registeredHandler;
+    private Func<bool>? _canExecute;
 
     public CloseShiftScreenTest()
     {
@@ -25,6 +31,23 @@ public class CloseShiftScreenTest : BunitContext
         authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
         Services.AddSingleton(authState.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
+
+        _shortcuts
+            .Setup(s => s.RegisterAsync(
+                It.IsAny<KeyBinding>(),
+                It.IsAny<Func<KeyboardEventArgs, Task>>(),
+                It.IsAny<int>(),
+                It.IsAny<Func<bool>>()))
+            .Callback<KeyBinding, Func<KeyboardEventArgs, Task>, int, Func<bool>>(
+                (binding, handler, priority, canExecute) =>
+                {
+                    _registeredBinding = binding;
+                    _registeredHandler = handler;
+                    _registeredPriority = priority;
+                    _canExecute = canExecute;
+                })
+            .ReturnsAsync(Mock.Of<IAsyncDisposable>());
+        Services.AddSingleton(_shortcuts.Object);
 
         _dateTimeZoneService
             .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -109,5 +132,30 @@ public class CloseShiftScreenTest : BunitContext
         var cut = await RenderAndShowAsync();
 
         cut.WaitForAssertion(() => Assert.Contains(expected, cut.Markup));
+    }
+
+    [Fact]
+    public void Registers_EscapeHandler_AtPriority100()
+    {
+        Render<CloseShiftScreen>();
+
+        Assert.Equal("Escape", _registeredBinding!.Key);
+        Assert.Equal(100, _registeredPriority);
+        // Hidden screen must not steal Escape from other surfaces.
+        Assert.False(_canExecute!());
+    }
+
+    [Fact]
+    public async Task Escape_ClosesVisibleScreen()
+    {
+        var cut = await RenderAndShowAsync();
+        cut.WaitForAssertion(() => Assert.Contains("Cierre de Turno", cut.Markup));
+        Assert.True(_canExecute!());
+
+        await cut.InvokeAsync(
+            () => _registeredHandler!(new KeyboardEventArgs { Key = "Escape" }));
+
+        Assert.DoesNotContain("Cierre de Turno", cut.Markup);
+        Assert.False(_canExecute());
     }
 }

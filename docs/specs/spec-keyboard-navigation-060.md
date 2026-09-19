@@ -101,6 +101,16 @@ The Escape key SHALL close any open modal or clear the search field. All Escape 
 - **THEN** the visible modal closes via its own `RegisterAsync()` Escape handler (priority 100)
 - **AND** closing cancels only that modal, leaving the checkout usable
 
+#### Scenario: Shift badge popover closes via the registry
+- **WHEN** the shift badge popover is open in `PosLayout` and user presses Esc
+- **THEN** the popover closes via its own `RegisterAsync()` Escape handler (priority 100)
+- **AND** the popover has no inline `@onkeydown` handler for Escape (it closes no matter where focus rests)
+
+#### Scenario: Close-shift screen closes via the registry
+- **WHEN** the close-shift screen is visible and user presses Esc
+- **THEN** the screen closes via its own `RegisterAsync()` Escape handler (priority 100)
+- **AND** Enter-to-confirm remains a local, input-context handler
+
 #### Scenario: Escape clears search
 - **WHEN** user is typing in search and presses Esc
 - **THEN** the search term SHALL be cleared and results hidden

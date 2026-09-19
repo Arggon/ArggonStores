@@ -75,6 +75,18 @@ The `[JSInvokable]` entry points the JS listener calls (`OnEscape`, `OnArrowUp`,
 - **WHEN** `OnDelete` fires and no `Delete` handler is registered (or none can execute)
 - **THEN** the legacy `Delete` event fires as before
 
+> **Deliberately not in the registry:** input-context keys stay as local
+> `@onkeydown` handlers — Enter-to-confirm (shift modals, inventory modals),
+> QuantityStepper arrow increment/decrement, and the POS product search's
+> arrow/Enter/Escape result navigation (one cohesive input-local handler whose
+> Escape branch must fire only while focus is in the search box, something a
+> global binding cannot express). Surfaces outside the listener's lifecycle
+> also stay off-registry: `keyboard.js` starts only under `PosLayout`, so
+> `ModalSheet` (document-level Escape via `modalDialog.js`), the inventory
+> modals and storefront/marketplace pages cannot reach registry dispatch —
+> extending the listener lifecycle beyond `PosLayout` is a tracked follow-up,
+> not part of this capability.
+
 ### Requirement: Dispatch observes and isolates handler faults
 `CommandRegistry.DispatchAsync` SHALL await the winning handler and observe its faults. A handler that throws SHALL be logged at warning level (exception attached, structured template) without propagating, and the keypress SHALL remain consumed: dispatch SHALL NOT cascade to lower-priority handlers and the legacy per-key event SHALL NOT fire for that keypress. A `CanExecute` predicate that throws SHALL be treated as "not executable" (logged at warning level) and dispatch SHALL continue with the next candidate. Logging stays at the dispatch boundary (warning) because user-initiated handlers already record their own recoverable failures at error level.
 
