@@ -40,9 +40,11 @@
 
     private string GetClasses()
     {
-        // `cursor-pointer` restores the hand cursor Tailwind v4 preflight removed
-        // from <button> (issue #22); `disabled:cursor-not-allowed` below keeps the
-        // higher-specificity variant so disabled/loading buttons stay not-allowed.
+        // `cursor-pointer` restores the hand cursor: the default arrow on
+        // <button> is the browser UA stylesheet, not Tailwind preflight
+        // (4.3.3 sets no cursor rule for button; issue #22);
+        // `disabled:cursor-not-allowed` below keeps the higher-specificity
+        // variant so disabled/loading buttons stay not-allowed.
         var baseStyles = "relative overflow-hidden inline-flex items-center justify-center font-medium rounded-xl btn-spring min-h-[44px] min-w-[44px] cursor-pointer";
         
         var sizeStyles = Size switch
