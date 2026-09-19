@@ -8,6 +8,11 @@
       "headers": {
         "Cache-Control": "public, max-age=31536000, immutable"
       }
+    },
+    {
+      "route": "/account/login",
+      "redirect": "/login",
+      "statusCode": 301
     }
   ],
   "navigationFallback": {

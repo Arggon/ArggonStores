@@ -191,7 +191,6 @@ public class OnChangeSubscriberIsolationTest
         new HttpClient(),
         Mock.Of<ITokenManager>(),
         broadcast ?? Mock.Of<IBroadcastChannelService>(),
-        Mock.Of<NavigationManager>(),
         Mock.Of<IQueryCacheService>(),
         NullLogger<AuthState>.Instance);
 

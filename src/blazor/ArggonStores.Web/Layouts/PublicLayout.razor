@@ -4,6 +4,7 @@
 @inject NavigationManager Navigation
 @inject IFeatureFlags FeatureFlags
 @inject ICustomerSessionState CustomerSession
+@inject IAuthState AuthState
 
 <div class="flex flex-col min-h-screen bg-surface">
     <header @ref="_headerRef"
@@ -23,7 +24,16 @@
             }
             @if (!_isLoginPage)
             {
-                @if (CustomerSession.IsAuthenticated)
+                @if (AuthState.IsAuthenticated)
+                {
+                    @* R3 (spec unified-login-marketplace-header-140): an active POS session
+                       replaces the sign-in link — exactly one identity affordance. Staff
+                       precedence over the customer menu is deliberate: the staff member's
+                       primary destination is the POS; the customer menu stays reachable at
+                       its own routes. *@
+                    <a href="/" data-testid="header-enter-pos" class="text-sm text-white border border-primary/40 hover:border-primary bg-primary/10 hover:bg-primary/20 rounded-xl px-4 py-2 transition-all">Entrar al POS</a>
+                }
+                else if (CustomerSession.IsAuthenticated)
                 {
                     <span data-testid="header-customer-name" class="text-sm text-white/80 px-3 py-2 truncate max-w-[16rem]">@CustomerDisplayName</span>
                     <a href="/@AppRoutes.AccountProfile" class="text-sm text-white/80 hover:text-white border border-white/20 hover:border-white/40 rounded-xl px-4 py-2 transition-all">Mi perfil</a>
@@ -62,7 +72,11 @@
                     <div class="my-2 border-t border-white/8"></div>
                     @if (!_isLoginPage)
                     {
-                        @if (CustomerSession.IsAuthenticated)
+                        @if (AuthState.IsAuthenticated)
+                        {
+                            <a href="/" data-testid="drawer-enter-pos" @onclick="CloseMenu" class="text-white border border-primary/40 rounded-xl px-4 py-3.5 text-base text-center hover:border-primary transition-all">Entrar al POS</a>
+                        }
+                        else if (CustomerSession.IsAuthenticated)
                         {
                             <span data-testid="drawer-customer-name" class="text-white/80 px-4 py-3 text-sm truncate">@CustomerDisplayName</span>
                             <a href="/@AppRoutes.AccountProfile" @onclick="CloseMenu" class="text-white/70 hover:text-white hover:bg-chrome-dark-hover rounded-xl px-4 py-3.5 text-base transition-colors">Mi perfil</a>
@@ -111,7 +125,11 @@
                                 <li><a href="/marketplace/stores" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Tiendas</a></li>
                             }
                         }
-                        @if (CustomerSession.IsAuthenticated)
+                        @if (AuthState.IsAuthenticated)
+                        {
+                            <li><a href="/" data-testid="footer-enter-pos" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Entrar al POS</a></li>
+                        }
+                        else if (CustomerSession.IsAuthenticated)
                         {
                             <li><a href="/@AppRoutes.AccountProfile" class="text-sm text-on-dark-muted hover:text-white/80 transition-colors">Mi perfil</a></li>
                         }
@@ -168,6 +186,28 @@
         // header flips to the authenticated identity without a manual reload (same
         // pattern as CustomerAuthGate / bug-issue-59).
         CustomerSession.OnChange += OnSessionChanged;
+        // R3 (spec unified-login-marketplace-header-140): the header must also reflect
+        // the staff (POS) session. AuthState is a singleton, so the state restored here
+        // is shared with the POS layouts; InitializeAsync is side-effect free for
+        // guests (spec-state-containers-do-not-navigate: it never redirects on a stale
+        // token — the POS layouts' own guards handle that), which makes it safe to
+        // bootstrap from public pages.
+        AuthState.OnChange += OnSessionChanged;
+    }
+
+    protected override async Task OnInitializedAsync()
+    {
+        // One-shot (guarded) restores of BOTH session containers. Pages that manage
+        // their own sessions (CustomerAuthGate, StorefrontCatalog, the POS layouts)
+        // call the same InitializeAsync first — the guards make this a no-op there —
+        // but header-only public pages (e.g. /marketplace) have no other bootstrapper:
+        // without these restores the header would keep showing the guest state after a
+        // hard reload even with a valid session on file (review gap on PR #479: the
+        // customer side never restored outside gate/catalog pages).
+        // Both are side-effect free for guests (spec-state-containers-do-not-navigate:
+        // neither container redirects on a stale token — the guards own navigation).
+        await CustomerSession.InitializeAsync();
+        await AuthState.InitializeAsync();
     }
 
     private void OnSessionChanged() => _ = InvokeAsync(StateHasChanged);
@@ -232,6 +272,7 @@
     {
         Navigation.LocationChanged -= OnLocationChanged;
         CustomerSession.OnChange -= OnSessionChanged;
+        AuthState.OnChange -= OnSessionChanged;
         if (_jsModule is not null)
         {
             try

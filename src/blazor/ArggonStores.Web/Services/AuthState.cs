@@ -15,7 +15,6 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     private readonly HttpClient _httpClient;
     private readonly ITokenManager _tokenManager;
     private readonly IBroadcastChannelService _broadcastChannel;
-    private readonly NavigationManager _navigation;
     private readonly IQueryCacheService _queryCache;
     private readonly ILogger<AuthState> _logger;
     private Timer? _refreshTimer;
@@ -30,13 +29,12 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     public event Action? OnChange;
     public event Action? OnRefreshNeeded;
 
-    public AuthState(LocalStorage storage, HttpClient httpClient, ITokenManager tokenManager, IBroadcastChannelService broadcastChannel, NavigationManager navigation, IQueryCacheService queryCache, ILogger<AuthState> logger)
+    public AuthState(LocalStorage storage, HttpClient httpClient, ITokenManager tokenManager, IBroadcastChannelService broadcastChannel, IQueryCacheService queryCache, ILogger<AuthState> logger)
     {
         _storage = storage;
         _httpClient = httpClient;
         _tokenManager = tokenManager;
         _broadcastChannel = broadcastChannel;
-        _navigation = navigation;
         _queryCache = queryCache;
         _logger = logger;
     }
@@ -104,8 +102,12 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                     }
                     else
                     {
+                        // task-unified-login-and-marketplace-header: state containers must not
+                        // navigate. A stale token is cleared and the state notified; the POS
+                        // layouts' own !IsAuthenticated guards route the user to /login, and
+                        // public pages (PublicLayout bootstraps this container too) must stay
+                        // where they are instead of being yanked to /login.
                         await ClearRefreshTokenAsync();
-                        _navigation.NavigateTo(AppRoutes.Login);
                         return;
                     }
                 }
@@ -114,7 +116,6 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                     _initialized = false;
                     _logger.LogWarning(ex, "Token refresh failed during initialization");
                     await ClearRefreshTokenAsync();
-                    _navigation.NavigateTo(AppRoutes.Login);
                     return;
                 }
             }
