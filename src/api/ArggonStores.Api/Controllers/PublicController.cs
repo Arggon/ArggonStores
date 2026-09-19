@@ -19,12 +19,18 @@ namespace ArggonStores.Api.Controllers;
 public class PublicController : ControllerBase
 {
     private readonly IStoreService _storeService;
+    private readonly IStoreSettingsService _storeSettingsService;
     private readonly PosSettings _posSettings;
     private readonly ILogger<PublicController> _logger;
 
-    public PublicController(IStoreService storeService, IOptions<PosSettings> posSettings, ILogger<PublicController> logger)
+    public PublicController(
+        IStoreService storeService,
+        IStoreSettingsService storeSettingsService,
+        IOptions<PosSettings> posSettings,
+        ILogger<PublicController> logger)
     {
         _storeService = storeService;
+        _storeSettingsService = storeSettingsService;
         _posSettings = posSettings.Value;
         _logger = logger;
     }
@@ -40,7 +46,11 @@ public class PublicController : ControllerBase
         if (store is null)
             return NotFound();
 
-        var publicStore = PublicStoreMapper.ToPublicStoreDto(store, _posSettings);
+        // Read-only settings lookup (no ensure-write on a public path): the
+        // capability flags default to enabled when the store has no row.
+        var settings = await _storeSettingsService.GetAsync(store.Id, HttpContext.RequestAborted);
+
+        var publicStore = PublicStoreMapper.ToPublicStoreDto(store, _posSettings, settings);
 
         return Ok(publicStore);
     }

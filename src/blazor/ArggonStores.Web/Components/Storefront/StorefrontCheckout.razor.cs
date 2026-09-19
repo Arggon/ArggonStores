@@ -30,6 +30,12 @@ public sealed record StorefrontCheckoutOrderCreated(
 /// only — the component never writes to its own parameters and no CascadingValue
 /// is used. The page owns the confirmation / payment-return state and keeps
 /// HandlePayNow, since it operates on the confirmation screen's order.
+/// Store commerce capabilities (spec store-commerce-capabilities-140): the
+/// component resolves the store's public payload itself (via the cached
+/// marketplace client) — delivery disabled removes the Delivery option and
+/// MercadoPago disabled skips the payment-preference call. Flags fail open
+/// (default enabled) when the payload cannot be resolved; the API keeps the
+/// final say server-side.
 /// </summary>
 public partial class StorefrontCheckout : ComponentBase
 {
@@ -38,6 +44,9 @@ public partial class StorefrontCheckout : ComponentBase
 
     [Inject]
     private IStorefrontService StorefrontService { get; set; } = default!;
+
+    [Inject]
+    private IMarketplaceClientService MarketplaceClient { get; set; } = default!;
 
     [Inject]
     private ILogger<StorefrontCheckout> Logger { get; set; } = default!;
@@ -110,6 +119,15 @@ public partial class StorefrontCheckout : ComponentBase
     private CheckoutFormModel model = new();
     private string? errorMessage;
 
+    // Store commerce capabilities (spec store-commerce-capabilities-140): resolved
+    // from the public store payload for the checkout's Subdomain. Both default to
+    // true so a failed lookup keeps today's behavior (fail open at the UI — the
+    // API still rejects a Delivery order or a payment preference when the store
+    // has the capability off).
+    private bool deliveryEnabled = true;
+    private bool mercadoPagoEnabled = true;
+    private string capabilitiesSubdomain = string.Empty;
+
     // The form (and its first input) mounts only when revealed, so the initial
     // render defers the reveal choreography (scroll-into-view + focus) to
     // OnAfterRenderAsync via the pending-focus flag.
@@ -119,9 +137,58 @@ public partial class StorefrontCheckout : ComponentBase
 
     private Task HandleCancel() => OnCancel.InvokeAsync();
 
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadStoreCapabilitiesAsync();
+    }
+
     protected override void OnInitialized() => ApplyPrefill();
 
     protected override void OnParametersSet() => ApplyPrefill();
+
+    protected override async Task OnParametersSetAsync()
+    {
+        // Same-template SPA navigation to another store: re-resolve that store's
+        // capabilities (the page-level subdomain-change reset does not reach this
+        // child).
+        if (!string.Equals(Subdomain, capabilitiesSubdomain, StringComparison.Ordinal))
+        {
+            await LoadStoreCapabilitiesAsync();
+        }
+    }
+
+    private async Task LoadStoreCapabilitiesAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Subdomain))
+        {
+            return;
+        }
+
+        capabilitiesSubdomain = Subdomain;
+        try
+        {
+            var result = await MarketplaceClient.GetPublicStoreAsync(Subdomain);
+            var store = result.Data;
+            if (store is not null)
+            {
+                deliveryEnabled = store.DeliveryEnabled;
+                mercadoPagoEnabled = store.MercadoPagoEnabled;
+                // A checkout that mounted while the store still looked delivery-enabled
+                // snaps its (still untouched) fulfillment default to Pickup.
+                if (!deliveryEnabled && model.FulfillmentMethod == "Delivery")
+                {
+                    model.FulfillmentMethod = "Pickup";
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(
+                ex,
+                "Could not resolve store capabilities for storefront {Subdomain}; checkout keeps all options",
+                Subdomain);
+        }
+    }
 
     /// <summary>
     /// Pre-fills the checkout form from the parent-supplied customer profile data.
@@ -224,17 +291,24 @@ public partial class StorefrontCheckout : ComponentBase
 
             var order = await StorefrontService.CreateOrderAsync(model.ToRequest(CartState.CurrentCartId.Value), Subdomain);
 
+            // Store commerce capabilities (spec store-commerce-capabilities-140):
+            // with MercadoPago disabled for this store no payment preference is
+            // requested — the order stands and the confirmation offers the
+            // pay-on-coordination path instead of "Pagar Ahora".
             string? initPoint = null;
             string? preferenceError = null;
-            try
+            if (mercadoPagoEnabled)
             {
-                var prefResponse = await StorefrontService.CreatePaymentPreferenceAsync(order.Id, order.OrderToken);
-                initPoint = prefResponse.InitPoint;
-            }
-            catch (Exception ex)
-            {
-                preferenceError = "La orden se creó pero hubo un error al generar el enlace de pago. Contacta al vendedor.";
-                Logger.LogWarning(ex, "Error creating payment preference for order {OrderId}", order.Id);
+                try
+                {
+                    var prefResponse = await StorefrontService.CreatePaymentPreferenceAsync(order.Id, order.OrderToken);
+                    initPoint = prefResponse.InitPoint;
+                }
+                catch (Exception ex)
+                {
+                    preferenceError = "La orden se creó pero hubo un error al generar el enlace de pago. Contacta al vendedor.";
+                    Logger.LogWarning(ex, "Error creating payment preference for order {OrderId}", order.Id);
+                }
             }
 
             // bug-issue-58: order creation already removed the server cart; clearing
