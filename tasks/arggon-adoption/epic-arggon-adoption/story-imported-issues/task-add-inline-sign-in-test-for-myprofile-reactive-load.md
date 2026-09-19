@@ -27,9 +27,12 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-add-inline-sign-in-test-f
 
 ## Acceptance
 
-- [ ] 
+- [x] `Profile_InlineSignIn_AfterPageInitialized_LoadsProfileDataExactlyOnce` en `tests/ArggonStores.Web.Tests/Pages/AccountPagesTest.cs`: página montada como guest (cero fetches), sign-in inline (mock replica el `ApplySignIn` real: adopta sesión + levanta `OnChange`) → prefill (nombre/teléfono) y fila de dirección renderizadas, `GetAddressesAsync` `Times.Once`, y sigue `Times.Once` tras un `OnChange` posterior (guard `hasLoadedProfileData`). Filtro `AccountPagesTest` 28/28 y suite `ArggonStores.Web.Tests` completa verdes.
 
 ## Notes
 
 ### 2026-09-17 @Arggon
 Origen: review de PR #213 (task-apply-reactive-session-restoration-pattern-to-myprofile). El fix arregla ademas el camino de sign-in INLINE (perfil ya inicializado + sesion establecida por el gate: prefill/direcciones nunca cargaban antes). Los 4 tests nuevos cubren late-restoration y SPA; agregar el caso especifico inline sign-in -> carga unica de datos.
+
+### 2026-09-19 @Arggon
+Agregado Profile_InlineSignIn_AfterPageInitialized_LoadsProfileDataExactlyOnce en tests/ArggonStores.Web.Tests/Pages/AccountPagesTest.cs: pagina montada como guest (cero fetches), sign-in inline donde el mock replica el ApplySignIn real (adopta sesion + levanta OnChange) → prefill nombre/telefono y fila de direccion renderizadas, GetAddressesAsync Times.Once, y sigue Times.Once tras un OnChange posterior (guard hasLoadedProfileData → carga unica). Filtro AccountPagesTest 28/28, suite Web.Tests completa 1385/1385. PR a continuacion.
