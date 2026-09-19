@@ -920,10 +920,10 @@ public class StorefrontPageTest : BunitContext
         // and await the component's debounce task itself: RunDebouncedSearchLoadAsync
         // only completes after InvokeAsync(LoadProducts) has run, and LoadProducts
         // records the fetch invocation synchronously before its first await.
+        // AwaitSeam bounds the await so CPU starvation fails the test instead of
+        // hanging the whole runner (task-bound-debounce-seam-await-under-load).
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
-        var debounceTask = Catalog(cut).SearchDebounceTaskForTests;
-        Assert.NotNull(debounceTask);
-        await debounceTask;
+        await Catalog(cut).SearchDebounceTaskForTests.AwaitSeam();
 
         Assert.Equal(1, CountProductCalls("man"));
     }
@@ -954,9 +954,7 @@ public class StorefrontPageTest : BunitContext
         // Task.Yield. RunDebouncedSearchLoadAsync swallows the expected
         // OperationCanceledException, so this completes normally whether the delay
         // was cancelled or (regression) allowed to run.
-        var debounceTask = Catalog(cut).SearchDebounceTaskForTests;
-        Assert.NotNull(debounceTask);
-        await debounceTask;
+        var debounceTask = await Catalog(cut).SearchDebounceTaskForTests.AwaitSeam();
 
         Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountProductCalls("manzanas"));
@@ -983,18 +981,14 @@ public class StorefrontPageTest : BunitContext
 
         cut.Find("[data-testid='storefront-search']").Input("man");
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
-        var debounceTask = Catalog(cut).SearchDebounceTaskForTests;
-        Assert.NotNull(debounceTask);
-        await debounceTask;
+        await Catalog(cut).SearchDebounceTaskForTests.AwaitSeam();
         cut.WaitForAssertion(() => Assert.Equal(
             "Mostrando resultados para 'man' (1).", liveRegion()));
 
         // Clearing the search restores the unfiltered wording.
         cut.Find("[data-testid='storefront-search']").Input("");
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
-        debounceTask = Catalog(cut).SearchDebounceTaskForTests;
-        Assert.NotNull(debounceTask);
-        await debounceTask;
+        await Catalog(cut).SearchDebounceTaskForTests.AwaitSeam();
         cut.WaitForAssertion(() => Assert.Equal(
             "Mostrando todos los productos (1).", liveRegion()));
     }

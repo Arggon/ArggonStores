@@ -38,6 +38,10 @@ public sealed class SearchDebounceScheduler : IDisposable
     // subsequent load to quiescence — no wall-clock polling, which raced the thread
     // pool under full-suite parallel load. Same convention as the other
     // InternalsVisibleTo test exposures in Services/.
+    // Production never awaits this task (Schedule is fire-and-forget), so there is
+    // no production await to bound with WaitAsync: the starvation-hang bound
+    // (task-bound-debounce-seam-await-under-load) lives only at the test seam,
+    // via the DebounceSeamAwait.AwaitSeam helper.
     internal Task? PendingLoad => _pendingLoad;
 
     /// <summary>Cancels any pending delay and starts a new one for this keystroke.
