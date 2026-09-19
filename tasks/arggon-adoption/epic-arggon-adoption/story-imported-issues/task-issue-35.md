@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-35
 title: "issue #35: Tests: polish StorefrontTestFixtures API (options enum, constants, conventions)"
 assignee: Arggon
@@ -8,8 +8,7 @@ branch: feat/task-issue-35
 parent: story-imported-issues
 labels: []
 created: "2026-09-16"
-updated: "2026-09-18"
-claimed_at: "2026-09-18T23:12:09.040Z"
+updated: "2026-09-19"
 issue: 35
 worktree_path: /home/arggon/Projects/ArggonStores-task-issue-35
 ---
