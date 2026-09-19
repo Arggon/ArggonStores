@@ -45,3 +45,6 @@ Implementado en tests/ArggonStores.E2E.Tests/StorefrontPaginationHistoryTests.cs
 3. DeepLink_OutOfRange_ClampedInAddressBar — ?page=999 reescribe la barra a ?page=3 una sola vez (1 request page=999 + 1 request page=3, sin loop), grid última página < 24 cards.
 
 Evidencia de corridas: (a) dotnet test --filter StorefrontPaginationHistoryTests → 3/3 passed; (b) repetición → 3/3 passed; (c) suite E2E completa dotnet test tests/ArggonStores.E2E.Tests → 11/11 passed (8 pre-existing + 3 nuevos). dotnet build raíz: 0 errores. Stack levantado por E2EAppHostFixture y bajado limpio (sin contenedores/procesos residuales). Nota de diseño: los traversals back/forward son cache hits del query cache WASM (StaleTime 2 min), así que "una sola carga" se pina contando requests HTTP exactos (1 por página en la primera visita, 0 duplicados en traversals) + restauración del set exacto del grid; el contador nunca queda acoplado a la existencia del cache.
+
+### 2026-09-19 @Arggon
+PR abierto: Arggon/ArggonStores#454 (test(e2e): automate storefront pagination back/forward popstate smoke, base dev, head feat/task-issue-430).
