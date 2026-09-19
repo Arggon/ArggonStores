@@ -29,6 +29,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-repoint-productdetail-but
 
 ## Acceptance
 
-- [ ] 
+- [x] El comment del test describe el contrato real de ButtonStep (0.5 en product-detail por decisión de producto; 0.1 en storefront), sin afirmar paridad; sin cambios de asserts; `dotnet build` verde.
 
 ## Notes
