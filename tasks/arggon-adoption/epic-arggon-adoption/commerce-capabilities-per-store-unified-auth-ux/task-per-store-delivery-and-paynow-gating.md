@@ -13,7 +13,6 @@ claimed_at: "2026-09-19T20:03:36.071Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-per-store-delivery-and-paynow-gating
 ---
 
-
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/commerce-capabilities-per-store-unified-auth-ux/task-per-store-delivery-and-paynow-gating.md
   Leaves live only under a story. id is the filename stem: task-per-store-delivery-and-paynow-gating.
@@ -70,3 +69,6 @@ tocado — el checkout se auto-abastece de capacidades sin nuevos parámetros.
 - `dotnet ef` requiere `ConnectionStrings__DefaultConnection` (env var) aunque sea
   dummy; `dotnet run` de API/Blazor necesita `--no-launch-profile` para respetar
   `ASPNETCORE_URLS`.
+
+### 2026-09-19 @Arggon
+Smoke Playwright completado (stack propio: Postgres :55432, API :5005, Blazor :8085 - 5000/8080 ocupados por stack ajeno; WASM wwwroot/appsettings.Development.json apuntado temporalmente a :5005 y restaurado). Resultados: (1) SEED delivery-on/MP-off: checkout muestra select Entrega + campos de envio; orden Pickup confirmada -> confirmacion SIN Pagar Ahora, copy de coordinacion de pago y SIN preference call. (2) ADMIN UI: panel muestra Ventas con delivery con switch junto a Mercado Pago; toggle off + Guardar -> GET settings deliveryEnabled:false y payload publico delivery:false. (3) DELIVERY OFF: checkout sin select de Entrega ni campos de envio; orden creada como Pickup (DB: FulfillmentMethod=0, StoreSettings.DeliveryEnabled=f); API rechaza POST de orden Delivery con HTTP 400 sin crear orden. (4) MP ON via credenciales manuales del panel: payload publico mp:true; nueva orden -> confirmacion muestra Pagar Ahora (gateway falla con token dummy: banner esperado, comportamiento preexistente). (5) Estado final restaurado (delivery on, mp off). Gates: build 0 errores; Web 1419/1419; Api.Tests 1104/1104; spec validate ok. Nota: el endpoint publico tiene output-cache de 60s (cache-buster con query param al re-verificar).
