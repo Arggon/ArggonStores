@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-track-and-gitignore-the-lscache-language-cache
 title: Track and gitignore the lscache language cache
+assignee: Arggon
+branch: feat/task-track-and-gitignore-the-lscache-language-cache
 parent: story-arggon-adoption
 labels: [cleanup]
 created: "2026-09-17"
-updated: "2026-09-17"
+updated: "2026-09-19"
+claimed_at: "2026-09-19T16:19:42.211Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-track-and-gitignore-the-lscache-language-cache
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-track-and-gitignore-the-lscache-language-cache.md
