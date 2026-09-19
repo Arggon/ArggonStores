@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-per-store-delivery-and-paynow-gating
 title: Per-store delivery toggle (admin panel) + storefront gating of pay-now when MercadoPago is disabled (reqs 1+2)
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: commerce-capabilities-per-store-unified-auth-ux
 labels: [ecommerce, api, blazor]
 created: "2026-09-19"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T20:03:36.071Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-per-store-delivery-and-paynow-gating
 ---
 
