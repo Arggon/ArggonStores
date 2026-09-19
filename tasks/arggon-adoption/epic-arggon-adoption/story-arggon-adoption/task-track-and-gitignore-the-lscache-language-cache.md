@@ -27,7 +27,10 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-track-and-gitignore-the-l
 
 ## Acceptance
 
-- [ ] 
+- [x] `*.lscache` está en `.gitignore` (sección `# .NET`, línea 8; patrón preexistente desde 2cdd499c) y `git check-ignore -v` lo confirma
+- [x] Los 5 `*.csproj.lscache` trackeados fueron untrackeados con `git rm --cached` (Api, Application, Domain, Infrastructure, Web) — no solo el de Blazor del reporte original
+- [x] Los archivos siguen en disco; `git ls-files` ya no lista ningún `*.lscache`
+- [x] Sin cambios de código — build/test no requeridos (cambio solo en el índice de git)
 
 ## Notes
 
