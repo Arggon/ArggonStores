@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-migrate-order-token-sweep-di
 title: "Migrar StorefrontOrderTokenSweepTest a RegisterStorefrontServices (regresión del patrón DI de #405)"
+assignee: Arggon
+branch: feat/task-migrate-order-token-sweep-di
 parent: story-imported-issues
 labels: [tests]
 created: "2026-09-19"
 updated: "2026-09-19"
+claimed_at: "2026-09-19T01:55:58.415Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-migrate-order-token-sweep-di
 ---
 
 
