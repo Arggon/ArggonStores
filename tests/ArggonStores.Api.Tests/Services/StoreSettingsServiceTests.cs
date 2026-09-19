@@ -464,4 +464,120 @@ public class StoreSettingsServiceTests
         Assert.Null(existing.Timezone);
         Assert.Null(result.Value.Timezone);
     }
+
+    // ── Delivery capability toggle (spec store-commerce-capabilities-140) ──
+
+    [Fact]
+    public async Task GetAsync_WhenMissing_ReturnsNull_AndDoesNotWrite()
+    {
+        var service = CreateService(out var repository, out var unitOfWork, out _);
+        var storeId = Guid.NewGuid();
+
+        repository
+            .Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((StoreSettings?)null);
+
+        var dto = await service.GetAsync(storeId);
+
+        Assert.Null(dto);
+        repository.Verify(r => r.AddAsync(It.IsAny<StoreSettings>(), It.IsAny<CancellationToken>()), Times.Never);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task GetAsync_WhenExists_ReturnsReadOnlyDto()
+    {
+        var service = CreateService(out var repository, out var unitOfWork, out _);
+        var storeId = Guid.NewGuid();
+        var existing = new StoreSettings(Guid.NewGuid(), storeId);
+        existing.UpdateDeliveryEnabled(false);
+
+        repository
+            .Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var dto = await service.GetAsync(storeId);
+
+        Assert.NotNull(dto);
+        Assert.Equal(storeId, dto.StoreId);
+        Assert.False(dto.DeliveryEnabled);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task NewSettings_DefaultToDeliveryEnabled()
+    {
+        var settings = new StoreSettings(Guid.NewGuid(), Guid.NewGuid());
+
+        Assert.True(settings.DeliveryEnabled);
+    }
+
+    [Fact]
+    public async Task Update_DeliveryDisabled_PersistsValue()
+    {
+        var service = CreateService(out var repository, out var unitOfWork, out _);
+        var storeId = Guid.NewGuid();
+        var existing = new StoreSettings(Guid.NewGuid(), storeId);
+
+        repository
+            .Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            DeliveryEnabled = false
+        });
+
+        Assert.False(result.IsError);
+        Assert.False(existing.DeliveryEnabled);
+        Assert.False(result.Value.DeliveryEnabled);
+        unitOfWork.Verify(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
+    public async Task Update_DeliveryReEnabled_PersistsValue()
+    {
+        var service = CreateService(out var repository, out _, out _);
+        var storeId = Guid.NewGuid();
+        var existing = new StoreSettings(Guid.NewGuid(), storeId);
+        existing.UpdateDeliveryEnabled(false);
+
+        repository
+            .Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = true,
+            DeliveryEnabled = true
+        });
+
+        Assert.False(result.IsError);
+        Assert.True(existing.DeliveryEnabled);
+        Assert.True(result.Value.DeliveryEnabled);
+    }
+
+    [Fact]
+    public async Task Update_WithoutDeliveryField_KeepsStoredValue()
+    {
+        var service = CreateService(out var repository, out _, out _);
+        var storeId = Guid.NewGuid();
+        var existing = new StoreSettings(Guid.NewGuid(), storeId);
+        existing.UpdateDeliveryEnabled(false);
+
+        repository
+            .Setup(r => r.GetByStoreIdAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(existing);
+
+        var result = await service.UpdateAsync(storeId, new UpdateStoreSettingsRequest
+        {
+            RequireIndependentApprover = false,
+            Timezone = "America/Argentina/Buenos_Aires"
+        });
+
+        Assert.False(result.IsError);
+        Assert.False(existing.DeliveryEnabled);
+        Assert.False(result.Value.DeliveryEnabled);
+    }
 }

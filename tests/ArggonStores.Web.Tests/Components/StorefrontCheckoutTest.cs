@@ -1,5 +1,7 @@
 using ArggonStores.Shared.Auth;
+using ArggonStores.Shared.Store;
 using ArggonStores.Web.Components.Storefront;
+using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
@@ -11,11 +13,15 @@ namespace ArggonStores.Web.Tests.Components;
 /// StorefrontCheckout child component in isolation (OpenSpec
 /// refactor-storefront-checkout-extraction, tasks 2.1/2.3): inline validation and the
 /// order-created EventCallback, without rendering the whole storefront page.
+/// Store commerce capabilities (spec store-commerce-capabilities-140): the
+/// component resolves the store's public payload itself and gates the delivery
+/// option and the payment-preference call on it.
 /// </summary>
 public class StorefrontCheckoutTest : BunitContext
 {
     private readonly Mock<IStorefrontService> _storefrontService = new();
     private readonly Mock<IStorefrontCartState> _cartState = new();
+    private readonly Mock<IMarketplaceClientService> _marketplaceClient = new();
 
     public StorefrontCheckoutTest()
     {
@@ -36,11 +42,30 @@ public class StorefrontCheckoutTest : BunitContext
             .Setup(s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaymentPreferenceResponse { InitPoint = "https://pay.test/init" });
 
+        // Default: the store payload reports both capabilities enabled (mirrors
+        // the pre-toggle behavior the bulk of these tests pin).
+        SetupStoreCapabilities(deliveryEnabled: true, mercadoPagoEnabled: true);
+
         Services.AddSingleton(_storefrontService.Object);
         Services.AddSingleton(_cartState.Object);
+        Services.AddSingleton(_marketplaceClient.Object);
         // AddressSelector (rendered when IsAuthenticated) injects these itself.
         Services.AddSingleton(Mock.Of<IAddressService>());
         Services.AddSingleton(Mock.Of<ICustomerSessionState>());
+    }
+
+    private void SetupStoreCapabilities(bool deliveryEnabled, bool mercadoPagoEnabled)
+    {
+        _marketplaceClient
+            .Setup(c => c.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResult<PublicStoreDto>.FromCache(new PublicStoreDto
+            {
+                Id = Guid.NewGuid(),
+                Name = "Mi Tienda",
+                Subdomain = "mi-tienda",
+                DeliveryEnabled = deliveryEnabled,
+                MercadoPagoEnabled = mercadoPagoEnabled
+            }, isStale: false));
     }
 
     private IRenderedComponent<StorefrontCheckout> RenderCheckout(
@@ -219,5 +244,97 @@ public class StorefrontCheckoutTest : BunitContext
         cut.FindAll("button").First(b => b.TextContent.Trim() == "Cancelar").Click();
 
         Assert.True(cancelled);
+    }
+
+    // ── Store commerce capabilities (spec store-commerce-capabilities-140) ──
+
+    [Fact]
+    public void DeliveryDisabled_HidesFulfillmentSelect_AndShowsNoShippingFields()
+    {
+        SetupStoreCapabilities(deliveryEnabled: false, mercadoPagoEnabled: true);
+
+        var cut = RenderCheckout(prefillName: "Ana", prefillEmail: "ana@test.com");
+
+        Assert.Empty(cut.FindAll("[data-testid='checkout-fulfillment']"));
+        Assert.Empty(cut.FindAll("[data-testid='checkout-shipping-line1']"));
+    }
+
+    [Fact]
+    public void DeliveryDisabled_SubmitsPickupOrder()
+    {
+        SetupStoreCapabilities(deliveryEnabled: false, mercadoPagoEnabled: true);
+        StorefrontCheckoutOrderCreated? raised = null;
+        var cut = Render<StorefrontCheckout>(p =>
+        {
+            p.Add(c => c.Subdomain, "mi-tienda");
+            p.Add(c => c.PrefillName, "Ana");
+            p.Add(c => c.PrefillEmail, "ana@test.com");
+            p.Add(c => c.OnOrderCreated, e => { raised = e; return Task.CompletedTask; });
+        });
+
+        cut.Find("[data-testid='checkout-confirm']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(raised));
+        _storefrontService.Verify(
+            s => s.CreateOrderAsync(
+                It.Is<CreateOrderRequest>(r => r.FulfillmentMethod == "Pickup"),
+                It.IsAny<string?>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public void DeliveryEnabled_KeepsFulfillmentSelect()
+    {
+        SetupStoreCapabilities(deliveryEnabled: true, mercadoPagoEnabled: true);
+
+        var cut = RenderCheckout();
+
+        Assert.NotNull(cut.Find("[data-testid='checkout-fulfillment']"));
+    }
+
+    [Fact]
+    public void MercadoPagoDisabled_SkipsPreference_AndRaisesOrderCreatedWithoutInitPoint()
+    {
+        SetupStoreCapabilities(deliveryEnabled: true, mercadoPagoEnabled: false);
+        StorefrontCheckoutOrderCreated? raised = null;
+        var cut = Render<StorefrontCheckout>(p =>
+        {
+            p.Add(c => c.Subdomain, "mi-tienda");
+            p.Add(c => c.PrefillName, "Ana");
+            p.Add(c => c.PrefillEmail, "ana@test.com");
+            p.Add(c => c.OnOrderCreated, e => { raised = e; return Task.CompletedTask; });
+        });
+
+        cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
+        cut.Find("[data-testid='checkout-confirm']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(raised));
+        Assert.Null(raised!.InitPoint);
+        // No preference failure banner either: skipping is the designed path.
+        Assert.Null(raised.PreferenceError);
+        _storefrontService.Verify(
+            s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _cartState.Verify(c => c.ClearCartAfterOrder(), Times.Once);
+    }
+
+    [Fact]
+    public void CapabilitiesLookupFailure_FailsOpen_KeepsDeliveryAndPayNow()
+    {
+        _marketplaceClient
+            .Setup(c => c.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("public store down"));
+
+        var cut = RenderCheckout(prefillName: "Ana", prefillEmail: "ana@test.com");
+
+        // Fail open at the UI: the checkout renders as before and the API keeps
+        // the server-side final say.
+        Assert.NotNull(cut.Find("[data-testid='checkout-fulfillment']"));
+        cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
+        cut.Find("[data-testid='checkout-confirm']").Click();
+        cut.WaitForAssertion(() =>
+            _storefrontService.Verify(
+                s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+                Times.Once));
     }
 }
