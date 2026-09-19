@@ -464,6 +464,67 @@ public class AccountPagesTest : BunitContext
     }
 
     [Fact]
+    public void Profile_InlineSignIn_AfterPageInitialized_LoadsProfileDataExactlyOnce()
+    {
+        // task-add-inline-sign-in-test-for-myprofile-reactive-load: the inline
+        // sign-in path fixed by the same reactive pattern. The page initializes as a
+        // guest (OnInitializedAsync returns early); the gate then establishes the
+        // session through ApplySignIn, which notifies subscribers — the page's
+        // OnChange handler must run the prefill + addresses load exactly once.
+        // Without the OnChange subscription the gate reveals the content but the
+        // data never loads (prefill empty, "Cargando direcciones..." forever).
+        SetupGuest();
+
+        _addressService
+            .Setup(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<CustomerAddressDto> { SampleAddress(AddressId) }.AsReadOnly());
+
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-auth-gate']")));
+
+        // Guests never hit the API: no load ran while the gate was showing.
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Never);
+
+        var auth = new CustomerAuthResponse
+        {
+            AccessToken = "new-access-token",
+            Customer = new CustomerDto
+            {
+                Id = Guid.NewGuid(),
+                Email = "jane@test.com",
+                FullName = "Jane Doe",
+                Phone = "+51 999 888 777"
+            }
+        };
+        _accountClient
+            .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(auth)
+            .Callback(() =>
+            {
+                // The real CustomerSessionState.ApplySignIn flips the session and
+                // raises OnChange (NotifyStateChanged); the mock replicates both.
+                SetupAuthenticated();
+                _customerSession.Raise(s => s.OnChange += null);
+            });
+
+        cut.Find("[data-testid='account-login-email']").Input("jane@test.com");
+        cut.Find("[data-testid='account-login-password']").Input("Passw0rd1!");
+        cut.Find("[data-testid='account-login-submit']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-profile-page']")));
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find($"[data-testid='address-row-{AddressId}']")));
+        Assert.Equal("Jane Doe", cut.Find("[data-testid='profile-name']").GetAttribute("value"));
+        Assert.Equal("+51 999 888 777", cut.Find("[data-testid='profile-phone']").GetAttribute("value"));
+        Assert.DoesNotContain("Cargando direcciones", cut.Markup);
+
+        // Single load: later session notifications (e.g. the gate re-render after
+        // ApplySignIn) must not re-fetch — the hasLoadedProfileData guard holds.
+        _customerSession.Raise(s => s.OnChange += null);
+        cut.Render();
+        _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Once);
+    }
+
+    [Fact]
     public void Profile_AddressFetchFails_ShowsErrorState_NotStuckLoading()
     {
         SetupAuthenticated();
