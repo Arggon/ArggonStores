@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-blazor-wasm-has-no-opentelemetry-observability-065
 title: Blazor WASM has no OpenTelemetry (observability-065)
 assignee: Arggon
@@ -8,7 +8,6 @@ parent: story-arggon-adoption
 labels: [infrastructure]
 created: "2026-09-16"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T16:23:04.670Z"
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-blazor-wasm-has-no-opentelemetry-observability-065.md
