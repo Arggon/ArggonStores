@@ -86,7 +86,7 @@ public class OrdersPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
 
-        cut.Find("tbody tr").Click();
+        cut.Find("[data-testid^='order-card-']").Click();
 
         Assert.Contains("Detalles del Pedido", cut.Markup);
         Assert.Contains(FormattedBuenosAires, cut.Markup);

@@ -9,7 +9,7 @@
 
 <PageTitle>Pedidos - ArggonStores Manager</PageTitle>
 
-<div class="p-6 animate-fade-in">
+<div class="lg:p-6 animate-fade-in">
     <div class="flex justify-between items-center mb-6">
         <div>
             <h1 class="text-[1.75rem] font-extrabold tracking-tight font-headline text-on-surface">Pedidos</h1>
@@ -74,60 +74,67 @@
                 </div>
             </Card>
         </div>
-        <div class="bg-surface-container-lowest rounded-2xl shadow-md overflow-hidden">
-            <table class="w-full">
-                <thead class="bg-surface-container-low">
-                    <tr>
-                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cliente</th>
-                        <th class="text-left px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
-                        <th class="text-right px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
-                        <th class="text-right px-4 py-3 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    @foreach (var order in orders)
-                    {
-                        <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer" @onclick="() => ShowOrderDetails(order)">
-                            <td class="px-4 py-4 text-sm text-on-surface">
-                                <div>@order.CustomerName</div>
-                                <div class="text-xs text-on-surface-variant">@order.OrderToken</div>
-                            </td>
-                            <td class="px-4 py-4 text-sm">
-                                <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @GetStatusClass(order.Status)">
-                                    @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
-                                </span>
-                            </td>
-                            <td class="px-4 py-4 text-sm text-right font-medium text-on-surface">@FormatMoney(order.Total)</td>
-                            <td class="px-4 py-4 text-sm text-right" @onclick:stopPropagation="true">
-                                <div class="flex justify-end gap-2">
-                                    @if (order.Status == "PendingPayment")
-                                    {
-                                        <button @onclick='() => UpdateStatus(order.Id, "Paid")' class="px-3 py-1 bg-primary/10 text-primary rounded-md text-xs font-medium hover:bg-primary/20 transition-colors">Marcar como Pagado</button>
-                                    }
-                                    else if (order.Status == "Paid")
-                                    {
-                                        <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")' class="px-3 py-1 bg-primary-fixed-dim text-primary rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">Completar</button>
-                                    }
-                                    
-                                    @if (order.Status != "Cancelled")
-                                    {
-                                        <button @onclick='() => UpdateStatus(order.Id, "Cancelled")' class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Cancelar</button>
-                                    }
-                                </div>
-                            </td>
-                        </tr>
-                    }
-                </tbody>
-            </table>
-            
-            @if (totalPages > 1)
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            @foreach (var order in orders)
             {
-                <PagerNav CurrentPage="currentPage" TotalPages="totalPages"
-                          IsBusy="isLoadingOrders" PageChanged="ChangePage" Justify="between"
-                          Class="px-4 py-3 border-t border-outline-variant/10 bg-surface-container/30"
-                          data-testid="orders-pagination" />
+                <div data-testid="@($"order-card-{order.Id}")" class="cursor-pointer"
+                     @onclick="() => ShowOrderDetails(order)">
+                <Card Hover="true" Class="p-4">
+                    <div class="flex justify-between items-start mb-3">
+                        <div class="min-w-0 flex-1">
+                            <p class="text-sm font-semibold text-on-surface truncate" title="@order.CustomerName">@order.CustomerName</p>
+                            <p class="text-xs text-on-surface-variant font-mono mt-0.5">#@order.OrderToken</p>
+                        </div>
+                        <p class="text-lg font-bold text-on-surface shrink-0 ml-3">@FormatMoney(order.Total)</p>
+                    </div>
+
+                    <div class="flex items-center gap-2 mb-3">
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass(order.Status)">
+                            @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
+                        </span>
+                        <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
+                            @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
+                        </span>
+                    </div>
+
+                    <p class="text-xs text-on-surface-variant mb-3">@FormatCreatedAt(order.CreatedAt)</p>
+
+                    <div class="flex gap-2 pt-3 border-t border-outline-variant/10" @onclick:stopPropagation="true">
+                        @if (order.Status == "PendingPayment")
+                        {
+                            <button @onclick='() => UpdateStatus(order.Id, "Paid")'
+                                    class="flex-1 px-3 py-1.5 bg-primary/10 text-primary rounded-md text-xs font-medium hover:bg-primary/20 transition-colors">
+                                Marcar como Pagado
+                            </button>
+                        }
+                        else if (order.Status == "Paid")
+                        {
+                            <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")'
+                                    class="flex-1 px-3 py-1.5 bg-primary-fixed-dim text-primary rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
+                                Completar
+                            </button>
+                        }
+                        @if (order.Status != "Cancelled")
+                        {
+                            <button @onclick='() => UpdateStatus(order.Id, "Cancelled")'
+                                    class="px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
+                                Cancelar
+                            </button>
+                        }
+                    </div>
+                </Card>
+                </div>
             }
         </div>
+
+        @if (totalPages > 1)
+        {
+            <div class="mt-6">
+                <PagerNav CurrentPage="currentPage" TotalPages="totalPages"
+                          IsBusy="isLoadingOrders" PageChanged="ChangePage" Justify="center"
+                          data-testid="orders-pagination" />
+            </div>
+        }
     }
     else
     {
