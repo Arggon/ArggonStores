@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-implement-scroll-into-view-for-checkout-form-reveal-042
 title: Implement scroll-into-view for checkout form reveal (042)
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [ux]
 created: "2026-09-16"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T16:33:30.831Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-implement-scroll-into-view-for-checkout-form-reveal-042
 ---
 <!--
