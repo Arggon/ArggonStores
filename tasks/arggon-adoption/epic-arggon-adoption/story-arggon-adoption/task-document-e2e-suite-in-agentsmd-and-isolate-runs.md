@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-document-e2e-suite-in-agentsmd-and-isolate-runs
 title: Document E2E suite in AGENTS.md and isolate runs
+assignee: Arggon
+branch: feat/task-document-e2e-suite-in-agentsmd-and-isolate-runs
 parent: story-arggon-adoption
 labels: [tests, documentation]
 created: "2026-09-17"
-updated: "2026-09-17"
+updated: "2026-09-19"
+claimed_at: "2026-09-19T17:12:52.699Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-document-e2e-suite-in-agentsmd-and-isolate-runs
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-document-e2e-suite-in-agentsmd-and-isolate-runs.md
