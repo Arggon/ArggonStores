@@ -130,7 +130,7 @@ Session containers SHALL NOT perform navigation as a side effect of initializati
 #### Scenario: Failed staff refresh during bootstrap
 - **GIVEN** a stale staff refresh token in localStorage
 - **WHEN** any page bootstraps the staff session container and the refresh exchange fails
-- **THEN** the container clears the stale tokens and notifies subscribers without navigating; the POS layouts' own guards still route unauthenticated users to `/login`
+- **THEN** the container clears the stale tokens without navigating; the POS layouts' own guards still route unauthenticated users to `/login`
 
 ### Requirement: Verification checklist
 
