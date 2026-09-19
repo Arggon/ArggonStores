@@ -46,13 +46,13 @@ Azure Container Apps + Azure Database for PostgreSQL Flexible Server
 
 ```text
 ArggonStores-am/
-  ArggonStores.slnx  # ROOT SOURCE OF TRUTH for what builds/tests (not README's older paths)
+  ArggonStores.slnx  # ROOT SOURCE OF TRUTH for what builds/tests
   aspire/            # ArggonStores.AppHost (orchestrator) + ArggonStores.ServiceDefaults
   src/api/           # Clean Architecture: Domain / Application / Infrastructure / Api
   src/blazor/ArggonStores.Web/  # Blazor WASM: POS + e-commerce (Pages, Components, Services)
   src/shared/ArggonStores.Shared/  # canonical DTOs shared by API and Blazor
   tests/             # ArggonStores.Api.Tests (xUnit + WebApplicationFactory + Testcontainers),
-                     # ArggonStores.Web.Tests (bUnit + Moq)
+                     # ArggonStores.Web.Tests (bUnit + Moq), ArggonStores.E2E.Tests
   docs/              # specs/ (capability specs), convention/engineering/deploy, runbooks, ADRs
   tasks/             # in-tree work tracking (arggon) — initiatives/epics/stories/tasks/bugs
   scripts/ postman/  # helper scripts, API collection
@@ -60,8 +60,8 @@ ArggonStores-am/
 ```
 
 Do **not** put DTOs in Blazor `Models/` — extend `ArggonStores.Shared`.
-Per-module `AGENTS.md` files under `src/` and `tests/` are stale on layout
-details; this file and `AGENTS.md` (root) win.
+Per-module `AGENTS.md` guides under `src/` and `tests/` zoom into their
+module; on any conflict with this file or `AGENTS.md` (root), the root docs win.
 
 ## Boundaries and layering rules
 

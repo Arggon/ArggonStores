@@ -101,7 +101,7 @@ built-in default (`bug` label → bug item, every other label → task).
 
 ## Validation
 
-`arggon validate` checks the tree (run in pre-commit and CI — see [`AGENTS.md`](../AGENTS.md)).
+`arggon validate` checks the tree — run it before every commit (see [`AGENTS.md`](../AGENTS.md); CI gates build/tests/format and does not run `arggon validate`).
 
 ---
 
