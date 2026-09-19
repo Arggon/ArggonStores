@@ -27,7 +27,9 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-fix-stale-05-step-comment
 
 ## Acceptance
 
-- [ ] 
+- [x] El comentario de `ButtonStep` en `QuantityStepper.razor` ya no afirma pasos 0.5-only para el storefront: documenta los valores reales por superficie — 0.1 en storefront cart lines / storefront weight modal / POS weight-entry modal (unificación storefront: PR #364) y 0.5 en la página marketplace product-detail (comportamiento vigente, cubierto por un test activo; decisión de producto registrada en e3dc92fc).
+- [x] Call sites y default verificados antes de escribir: `Step` default = `CartItem.MinWeightQuantity` = 0.01 kg; `ButtonStep` 0.1m en WeightEntryModal.razor:22, StorefrontWeightModal.razor:41, StorefrontCartLines.razor:29; 0.5m en Marketplace/ProductDetail.razor:167. Sin cambios de comportamiento (diff docs-only).
+- [x] `dotnet build` verde (0 errores) y 54 tests Web en verde (QuantityStepper/ProductDetail/WeightEntry/StorefrontWeight).
 
 ## Notes
 
