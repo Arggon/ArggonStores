@@ -35,3 +35,6 @@ Nota del coordinator (decision registrada, relay de PR #198 / task-issue-24): el
 
 ### 2026-09-18 @Arggon
 Cierre en GH: el issue #395 (Telemetry: browser tracing never worked — decide) fue cerrado el 2026-09-18 referenciando la decisión registrada acá (browser tracing removido permanentemente; si se retoma OTLP será via ADR único).
+
+### 2026-09-19 @Arggon
+DECISION (coordinator, 2026-09-19): CERRAR SIN IMPLEMENTAR — la decisión ya estaba registrada en el body (2026-09-17): browser tracing (OTel) REMOVIDO permanentemente del frontend (los scripts nunca funcionaron — 404s); si el producto alguna vez requiere observabilidad de browser, se hará via un ÚNICO ADR de OTLP que reuna target, transporte y presupuesto — no como resurrección incremental de los scripts. El issue GH asociado (#395) ya fue cerrado el 2026-09-18 con esta decisión. Este ítem queda done como registro del standing decision; no hay trabajo que ejecutar.
