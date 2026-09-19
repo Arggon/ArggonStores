@@ -37,3 +37,18 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-clean-up-nullable-and-obs
 
 ### 2026-09-17 @Arggon
 Origen: hallazgo de PR #130. Warnings preexistentes CS8618/CS0618 (y similares) en OrderServiceTests, CustomerAccountServiceUnitTests, SaleServiceReceiptNumberUnitTests, StoreMercadoPagoResolverTests y otros de Api.Tests. Limpieza para que build -warnaslevel limpio sea viable; tocar solo tests, sin cambios de comportamiento.
+
+### 2026-09-19 @Arggon
+Limpieza completa: Api.Tests pasa de 29 warnings únicos a 0, sin cambios de comportamiento (solo tests tocados).
+
+Inventario (dotnet build tests/ArggonStores.Api.Tests):
+- ANTES: 40 únicos en total — 29 en tests/ (11x CS8625, 11x CS8602, 5x CS8604, 2x CS0618) + 11 en src/ (9x CS0618, 1x CS8601, 1x SYSLIB0014).
+- DESPUÉS: 0 desde tests/; persisten los 11 de src/ (fuera de alcance de este ítem).
+
+Idioms por clase: CS8625 = null! en el parámetro orderToken de EcommerceOrder (la propiedad es string? pero el ctor declara string; null! preserva el valor runtime null, idiom ya establecido en la suite, 69 usos previos). CS8602 = null! en la primera desreferencia por flujo (result!.Created de CreateSaleResult?, roundTrip!/deserialized! de JsonSerializer.Deserialize, Metadata![...] por Error.Metadata Dictionary<string,object>? de ErrorOr 2.1.1, list![0], Failures! de ValidateOptionsResult). CS0618 = #pragma warning disable/restore CS0618 acotado con justificación (rollback fallback, design D6), mismo idiom ya presente en StoreMercadoPagoResolverTests para las 2 semillas globales de webhook-secret.
+
+Nota: no había warnings CS8618/CS0169/CS0649/CS0067 en el inventario actual (CustomerAccountServiceUnitTests ya está limpia).
+
+Verificación: build del proyecto de tests con --no-dependencies -p:TreatWarningsAsErrors=true compila 0 warnings/0 errores (warnings-como-errores viable para Api.Tests). Filtros dirigidos de las 11 clases tocadas: 144/144 passed. Suite completa Api.Tests una vez al final: 1088/1088 passed, 0 failed.
+
+Hallazgo para seguimiento (NO tocado, fuera de alcance): los 11 warnings restantes son de producción — SalesController.cs 4x CS0618 (PosSettings.MercadoPago), Program.cs 3x CS0618 + 1x SYSLIB0014 (ServicePointManager), MercadoPagoGateway.cs 1x CS0618, StoreMercadoPagoResolver.cs 1x CS0618, StoreInventoryService.cs 1x CS8601. Además el ctor de EcommerceOrder declara 'string orderToken' mientras la propiedad es 'string?' — si se corrige a 'string?' en Domain, los null! de tests podrían relajarse. Sugerencia: arggon create para limpieza de warnings en src/.
