@@ -9,7 +9,7 @@ public class KeyboardShortcutService : IKeyboardShortcutService
 {
     private readonly IJSRuntime _js;
     private readonly ILogger<KeyboardShortcutService> _logger;
-    private readonly CommandRegistry _registry = new();
+    private readonly CommandRegistry _registry;
     private int _commandCounter;
     private IJSObjectReference? _module;
     private bool _isListening;
@@ -25,6 +25,7 @@ public class KeyboardShortcutService : IKeyboardShortcutService
     {
         _js = js;
         _logger = logger;
+        _registry = new CommandRegistry(logger);
     }
 
     public async Task<IAsyncDisposable> RegisterAsync(

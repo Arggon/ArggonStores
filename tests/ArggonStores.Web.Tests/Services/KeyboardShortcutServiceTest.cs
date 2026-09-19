@@ -158,6 +158,57 @@ public class KeyboardShortcutServiceTest
     }
 
     [Fact]
+    public async Task OnEscape_RegisteredHandlerThrows_DoesNotEscapeAndLogsWarning()
+    {
+        var handle = await _service.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ => throw new InvalidOperationException("handler exploded"));
+
+        var exception = await Record.ExceptionAsync(() => _service.OnEscape());
+
+        Assert.Null(exception);
+        _logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => state.ToString()!.Contains("handler failed")),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+        await handle.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task OnEscape_RegisteredHandlerThrows_LegacyEscapeEventDoesNotFire()
+    {
+        var handle = await _service.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ => throw new InvalidOperationException("handler exploded"));
+        var legacyFired = false;
+        _service.Escape += (_, _) => legacyFired = true;
+
+        await _service.OnEscape();
+
+        Assert.False(legacyFired);
+        await handle.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task RegisterAsync_DisposingHandleTwice_UnregistersOnce()
+    {
+        var calls = 0;
+        var handle = await _service.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ => { calls++; return Task.CompletedTask; });
+
+        await handle.DisposeAsync();
+        await handle.DisposeAsync();
+        await _service.OnEscape();
+
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
     public async Task DisposeAsync_WhenListening_StopsAndDisposesModule()
     {
         await _service.StartListeningAsync();
