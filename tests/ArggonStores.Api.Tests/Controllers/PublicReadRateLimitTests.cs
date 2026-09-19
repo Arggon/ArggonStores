@@ -11,7 +11,7 @@ namespace ArggonStores.Tests.Controllers;
 
 /// <summary>
 /// Integration tests for the shared anonymous public read policy
-/// (spec storefront-public-read-hardening): one generous sliding-window
+/// (spec-rate-limiting-087): one generous sliding-window
 /// budget per client IP across the storefront/public/marketplace reads,
 /// independent of the write policies.
 /// </summary>
