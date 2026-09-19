@@ -1,4 +1,3 @@
-using System.Net;
 using System.Collections.Concurrent;
 using ArggonStores.Application.Auth;
 using ArggonStores.Application.Cart;
@@ -40,8 +39,11 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi;
 using OpenTelemetry.Trace;
-ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls13;
 QuestPDF.Settings.License = LicenseType.Community;
+// SYSLIB0014: the ServicePointManager.SecurityProtocol line that used to live here was
+// removed, not replaced — on .NET 10 ServicePointManager no longer affects SslStream or
+// HttpClient (the only HTTP paths this API uses; there is no HttpWebRequest/WebClient
+// usage anywhere), so the setting was dead. TLS 1.2/1.3 come from the OS defaults.
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -243,10 +245,15 @@ builder.Services.AddSingleton(sp =>
             ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__AccessToken");
         var envPublicKey = Environment.GetEnvironmentVariable("MERCADOPAGO_PUBLIC_KEY")
             ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__PublicKey");
+        // CS0618 deliberate: the deprecated global block is only fed when the rollback
+        // fallback switch (design D6) is explicitly enabled; the pragma is scoped to this
+        // rollback path and goes away with it.
+#pragma warning disable CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
         if (!string.IsNullOrWhiteSpace(envAccessToken))
             posSettings.MercadoPago.AccessToken = envAccessToken;
         if (!string.IsNullOrWhiteSpace(envPublicKey))
             posSettings.MercadoPago.PublicKey = envPublicKey;
+#pragma warning restore CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
     }
 
     // The webhook secret is application-level (the signature MercadoPago attaches to
@@ -254,8 +261,12 @@ builder.Services.AddSingleton(sp =>
     // per-store mode it is the fallback for stores that have no per-store secret.
     var envWebhookSecret = Environment.GetEnvironmentVariable("MERCADOPAGO_WEBHOOK_SECRET")
         ?? Environment.GetEnvironmentVariable("PosSettings__MercadoPago__WebhookSecret");
+    // CS0618 deliberate: same global block, read/written only as the webhook-secret
+    // fallback for stores without a per-store secret (design D6).
+#pragma warning disable CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
     if (!string.IsNullOrWhiteSpace(envWebhookSecret))
         posSettings.MercadoPago.WebhookSecret = envWebhookSecret;
+#pragma warning restore CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
 
     var envApiBaseUrl = Environment.GetEnvironmentVariable("ARGGONSTORES_API_BASE_URL")
         ?? Environment.GetEnvironmentVariable("PosSettings__ApiBaseUrl");

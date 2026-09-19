@@ -36,7 +36,13 @@ public class MercadoPagoGateway : IMercadoPagoGateway
         _logger = logger;
     }
 
+    // CS0618 deliberate: the deprecated global block is the legacy public-key source kept
+    // for the rollback path (design D6). Preference/card-payment runtime already resolves
+    // per-store credentials via IStoreMercadoPagoResolver; rewiring this getter to the
+    // per-store public key would change behavior and is out of scope here.
+#pragma warning disable CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
     public string GetPublicKey() => _posSettings.MercadoPago.PublicKey ?? string.Empty;
+#pragma warning restore CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
 
     public async Task<MercadoPagoPreferenceResult> CreatePreferenceAsync(
         Guid storeId,

@@ -237,7 +237,9 @@ public class SalesController : ControllerBase
     {
         // The global PosSettings.MercadoPago block only gates payments behind the rollback
         // fallback flag (design D6); in per-store mode availability is resolved per store.
+#pragma warning disable CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
         if (_posSettings.MercadoPago.FallbackEnabled && !_posSettings.MercadoPago.Enabled)
+#pragma warning restore CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
         }
@@ -352,7 +354,9 @@ public class SalesController : ControllerBase
     {
         // Global PosSettings.MercadoPago block is honored only behind the rollback fallback
         // flag (design D6); in per-store mode availability is resolved per store.
+#pragma warning disable CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
         if (_posSettings.MercadoPago.FallbackEnabled && !_posSettings.MercadoPago.Enabled)
+#pragma warning restore CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
         {
             return StatusCode(StatusCodes.Status503ServiceUnavailable, "MercadoPago is disabled.");
         }

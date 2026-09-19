@@ -48,7 +48,11 @@ public sealed class StoreMercadoPagoResolver : IStoreMercadoPagoResolver
             // Webhooks → Configurar notificaciones, same for every seller of the
             // marketplace), so a store's own value wins when present and otherwise the
             // global platform secret is used to validate notification signatures.
+            // CS0618 deliberate: the global block is read only as the webhook-secret
+            // fallback (design D6), not as payment credentials.
+#pragma warning disable CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
             var webhookSecret = _posSettings.MercadoPago.WebhookSecret ?? string.Empty;
+#pragma warning restore CS0618 // PosSettings.MercadoPago is kept only for the rollback fallback (design D6)
             if (!string.IsNullOrWhiteSpace(settings.MercadoPagoWebhookSecretEncrypted))
             {
                 webhookSecret = await _protector.DecryptAsync(settings.MercadoPagoWebhookSecretEncrypted, cancellationToken);
