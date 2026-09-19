@@ -28,3 +28,6 @@ updated: "2026-09-19"
 - [ ] 
 
 ## Notes
+
+### 2026-09-19 @Arggon
+Requisitos originales del producto (2026-09-19): (R3) 'cuando se esta logeado en una tienda y luego moverme dentro de /marketplace no deberia aparecer la opcion de iniciar sesion sino la de entrar al pos.' (R4) 'el inicio de sesion debe estar unificado para clientes, administrador, vendedor o cualquier rol. Actualmente hay dos login separados uno en /login y otro en /account/login.'

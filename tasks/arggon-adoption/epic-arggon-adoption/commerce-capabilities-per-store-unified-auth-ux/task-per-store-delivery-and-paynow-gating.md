@@ -62,6 +62,9 @@ tocado — el checkout se auto-abastece de capacidades sin nuevos parámetros.
 
 ## Notes
 
+### 2026-09-19 @Arggon
+Requisitos originales del producto (2026-09-19): (R1) 'Necesitamos agregar una opcion para que cada tienda desde su panel de administracion puedan activar o desactivar las ventas con delivery. Similar a como ya se hace con las ventas por mercadopago.' (R2) 'si el pago por mercadopago esta deshabilitado en una tienda, las ventas por del ecommerce/storefront no deberia mostrar la opcion de pagar ahora.'
+
 - Stack de smoke propio quedó levantado para re-verificación del coordinator:
   Postgres `arggon-smoke-pg` (:55432), API :5005, Blazor :8085 (subdomain
   `principal`, login admin/admin123). Puertos 5000/8080 ocupados por un stack
@@ -72,3 +75,6 @@ tocado — el checkout se auto-abastece de capacidades sin nuevos parámetros.
 
 ### 2026-09-19 @Arggon
 Smoke Playwright completado (stack propio: Postgres :55432, API :5005, Blazor :8085 - 5000/8080 ocupados por stack ajeno; WASM wwwroot/appsettings.Development.json apuntado temporalmente a :5005 y restaurado). Resultados: (1) SEED delivery-on/MP-off: checkout muestra select Entrega + campos de envio; orden Pickup confirmada -> confirmacion SIN Pagar Ahora, copy de coordinacion de pago y SIN preference call. (2) ADMIN UI: panel muestra Ventas con delivery con switch junto a Mercado Pago; toggle off + Guardar -> GET settings deliveryEnabled:false y payload publico delivery:false. (3) DELIVERY OFF: checkout sin select de Entrega ni campos de envio; orden creada como Pickup (DB: FulfillmentMethod=0, StoreSettings.DeliveryEnabled=f); API rechaza POST de orden Delivery con HTTP 400 sin crear orden. (4) MP ON via credenciales manuales del panel: payload publico mp:true; nueva orden -> confirmacion muestra Pagar Ahora (gateway falla con token dummy: banner esperado, comportamiento preexistente). (5) Estado final restaurado (delivery on, mp off). Gates: build 0 errores; Web 1419/1419; Api.Tests 1104/1104; spec validate ok. Nota: el endpoint publico tiene output-cache de 60s (cache-buster con query param al re-verificar).
+
+### 2026-09-19 @Arggon
+Review verdict (coordinator): APPROVED con verificación independiente completa. PR #478 — patrón MP replicado fielmente (StoreSettings 1:1 + migración default true no destructiva); fail-open en payload público vs fail-closed en API (distinción correcta); GetAsync read-only para paths públicos (GetOrEnsure escribe — buen catch); mapper con el mismo criterio del resolver. VERIFICACIÓN PROPIA (browser + API): R2 end-to-end — confirmación de orden SIN 'Pagar Ahora' con MP off; R1 — switch 'Ventas con delivery' en panel, toggle off persistido (payload público), checkout resultante sin opción de entrega NI campos de envío (re-check determinístico limpio), pickup forzado; API delivery-off rechaza órdenes Delivery (integración del agente); estado restaurado. Suites 1419/1419 + 1104/1104. Mergeado en dev. Requisitos R1+R2 del producto cumplidos.

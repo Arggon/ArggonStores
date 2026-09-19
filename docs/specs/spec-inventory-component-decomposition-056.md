@@ -90,14 +90,37 @@ After extraction, `Inventory.razor` MUST contain only the page header, stats car
 > orchestrator selects the view through the component's `CatalogActive` gate — the
 > catalog component stays mounted so a payment-return deep link still boots the
 > catalog exactly once in the background and "Crear Otro Pedido" re-reveals it
-> with retained state. Line-budget scenarios remain partially exceeded and stay
-> recorded per ADR-0001 rule 3: the storefront orchestrator (Storefront.razor +
-> .razor.cs, 344 lines combined vs the 150-line scenario) carries the
-> payment-return, orphan-orderId, order-token envelope and init_point
-> host-validation contracts that merged after this spec's estimate; and
-> `Inventory.razor.cs` (475 lines vs the 300-line budget) is, by this spec's own
-> definition, only orchestration (modals, loads, refresh coordination) — further
-> reduction would need a data-plane extraction this spec does not name.
+> with retained state.
+>
+> **Update (task-split-storefront-catalog-data-plane):** the catalog data plane is
+> now a dedicated class, `StorefrontCatalogDataPlane`
+> (`Components/Storefront/`): store/categories/products loading, `?page` URL sync,
+> search/debounce, category filters and the request-staleness guards, leaving
+> `StorefrontCatalog.razor.cs` as the view plane (807 → 395 lines). The data plane
+> is a component-owned helper (the `SearchDebounceScheduler` pattern), not a
+> DI-registered state container: the catalog component instance is the unit of
+> per-visit state and the data plane's lifetime must cascade with the component's
+> disposal (pinned by the debounce/disposal tests). The toast host moved to the
+> `StorefrontToastHost` child and the boot order-token sweep to
+> `OrderTokenStorage` (the class owning the envelope contract). The same
+> data-plane pattern was applied to the inventory page (`InventoryDataPlane`,
+> `Components/Inventory/`): 475 → 315 lines. Line-budget scenarios remain
+> exceeded and stay recorded per ADR-0001 rule 3:
+> - Storefront orchestrator (Storefront.razor + .razor.cs, 344 lines combined vs
+>   the 150-line scenario): unchanged by the data-plane split — the page never
+>   held catalog data-plane code. Its body is the payment-return, orphan-orderId,
+>   order-token envelope and init_point host-validation contracts that merged
+>   after this spec's estimate and which this spec's orchestrator definition
+>   assigns to the page; cutting it under budget means extracting a
+>   payment-flow state class (a re-architecture deliberately not done here).
+> - StorefrontCatalog.razor.cs (395 vs the ~300 goal of the split task): the
+>   residual is the view plane — injected services, parameters/events, the
+>   weight-entry/cart-add flow, customer-session→cart rebinding and the checkout
+>   reveal — whose extraction into further classes/components would be forced.
+> - Inventory.razor.cs (315 vs the 300-line budget): the remaining body is modal
+>   open/close orchestration, toast state and boot glue — orchestration by this
+>   spec's own definition; further reduction would mean splitting one-line modal
+>   handlers into micro-components (forced).
 
 ### Requirement: PendingOrdersSidebar uses code-behind pattern
 `PendingOrdersSidebar.razor` MUST be split into `.razor` markup and `.razor.cs` code-behind, following the same partial class pattern used by `Inventory.razor.cs` and `Storefront.razor.cs`.
