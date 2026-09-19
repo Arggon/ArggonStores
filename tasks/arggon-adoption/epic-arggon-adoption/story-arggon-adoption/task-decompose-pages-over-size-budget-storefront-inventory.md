@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-decompose-pages-over-size-budget-storefront-inventory
 title: "Decompose pages over size budget (Storefront, Inventory)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [architectural-debt]
 created: "2026-09-16"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T18:03:02.743Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-decompose-pages-over-size-budget-storefront-inventory
 ---
 
