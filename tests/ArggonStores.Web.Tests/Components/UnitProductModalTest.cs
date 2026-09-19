@@ -107,7 +107,13 @@ public class UnitProductModalTest : BunitContext
     {
         var cut = RenderModal();
 
-        Assert.DoesNotContain("onfocus=", cut.Markup);
+        // The CSP-forbidden literal inline handler (onfocus="this.select()") must
+        // never come back: the production CSP (script-src 'self') would block it.
+        // Blazor's own event wiring renders as "blazor:onfocus=<handler id>" (the
+        // select-on-focus interop, spec pos-stock-validation-081) — no inline
+        // script, and never a literal " onfocus=" attribute.
+        Assert.DoesNotContain(" onfocus=", cut.Markup);
+        Assert.DoesNotContain("this.select()", cut.Markup);
     }
 
     [Fact]
@@ -124,6 +130,20 @@ public class UnitProductModalTest : BunitContext
         Assert.Equal("./js/inputSelect.js", import.Arguments[0]);
         Assert.Contains(JSInterop.Invocations, i =>
             i.Identifier == "selectText");
+    }
+
+    // Select-on-focus beyond the open flow (spec pos-stock-validation-081): when
+    // the input regains focus — a click or a tab, e.g. after tapping the stepper
+    // buttons — its value is re-selected, so typing replaces it. The modal opts
+    // the shared stepper in via SelectOnFocus.
+    [Fact]
+    public void Input_OnFocus_InvokesSelectInterop()
+    {
+        var cut = RenderModal();
+
+        Input(cut).Focus();
+
+        Assert.Contains(JSInterop.Invocations, i => i.Identifier == "selectText");
     }
 
     [Fact]

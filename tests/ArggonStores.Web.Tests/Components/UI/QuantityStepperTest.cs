@@ -20,7 +20,8 @@ public class QuantityStepperTest : BunitContext
         string? unit = null,
         string? unitType = null,
         Action<decimal>? onValueChanged = null,
-        Action? onEnter = null)
+        Action? onEnter = null,
+        bool selectOnFocus = false)
     {
         return Render<QuantityStepper>(p =>
         {
@@ -31,6 +32,7 @@ public class QuantityStepperTest : BunitContext
             p.Add(c => c.Unit, unit);
             p.Add(c => c.UnitType, unitType);
             p.Add(c => c.InputId, "quantity-stepper-input");
+            p.Add(c => c.SelectOnFocus, selectOnFocus);
             p.Add(c => c.ValueChanged, EventCallback.Factory.Create<decimal>(this, d => onValueChanged?.Invoke(d)));
             p.Add(c => c.OnEnter, EventCallback.Factory.Create(this, () => onEnter?.Invoke()));
         });
@@ -161,6 +163,32 @@ public class QuantityStepperTest : BunitContext
         Assert.Null(raised);
         // Display reverts to the current value.
         Assert.Contains("value=\"1.0\"", cut.Markup);
+    }
+
+    // Select-on-focus (spec pos-stock-validation-081): with SelectOnFocus the input's
+    // focus event drives the CSP-safe inputSelect.js interop so typing replaces the
+    // value; without it (the default — weight modals do not promise the behavior)
+    // the stepper performs no interop on focus.
+    [Fact]
+    public void Focus_WithSelectOnFocus_InvokesSelectInterop()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        var cut = RenderStepper(value: 5m, selectOnFocus: true);
+
+        Input(cut).Focus();
+
+        Assert.Contains(JSInterop.Invocations, i => i.Identifier == "selectText");
+    }
+
+    [Fact]
+    public void Focus_ByDefault_DoesNotInvokeSelectInterop()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        var cut = RenderStepper(value: 5m);
+
+        Input(cut).Focus();
+
+        Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "selectText");
     }
 
     [Fact]

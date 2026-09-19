@@ -14,8 +14,11 @@
         @* Shared stepper primitive (same as WeightEntryModal / StorefrontWeightModal /
            ProductDetail): Step = CartItem.UnitQuantityStep (whole units), typed values
            commit on change/blur/Enter (snapped onto the whole-unit grid and clamped at
-           the available stock). OnEnter raises this modal's confirm so Enter still adds
-           to the cart; confirm/cancel and the Escape shortcut stay owned by the modal.
+           the available stock). SelectOnFocus re-selects the value whenever the input
+           regains focus (click/tab), so typing replaces it — spec
+           pos-stock-validation-081, select-on-focus. OnEnter raises this modal's
+           confirm so Enter still adds to the cart; confirm/cancel and the Escape
+           shortcut stay owned by the modal.
            Keep this comment OUTSIDE the component tag: a Razor comment inside an
            attribute list compiles into a literal DOM attribute and crashes the
            renderer in the browser (bug-storefront-crash-on-weight-entry-and-checkout). *@
@@ -26,6 +29,7 @@
                          Min="1m"
                          Max="@stepperMax"
                          InputId="unit-product-quantity"
+                         SelectOnFocus="true"
                          OnEnter="HandleAdd" />
     </StepperBody>
 </PosAddItemModalLayout>
