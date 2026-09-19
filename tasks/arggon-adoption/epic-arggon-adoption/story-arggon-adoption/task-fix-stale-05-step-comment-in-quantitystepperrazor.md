@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-fix-stale-05-step-comment-in-quantitystepperrazor
 title: Fix stale 0.5-step comment in QuantityStepper.razor
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: []
 created: "2026-09-16"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T16:19:34.538Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-fix-stale-05-step-comment-in-quantitystepperrazor
 ---
 <!--
