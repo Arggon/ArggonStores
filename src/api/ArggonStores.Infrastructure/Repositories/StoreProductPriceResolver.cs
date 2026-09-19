@@ -258,10 +258,6 @@ public class StoreProductPriceResolver : IStoreProductPriceResolver
         await TryRemoveAsync($"cache:price:{productId}:{storeId?.ToString() ?? "default"}", "30 seconds TTL", cancellationToken);
     }
 
-    public async Task InvalidateAllPriceCachesAsync()
-    {
-    }
-
     private static string BuildPricesCacheKey(List<Guid> ids, Guid? storeId, string version)
     {
         var sorted = ids.OrderBy(id => id).ToList();
