@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-pin-or-upgrade-global-dotnet-ef-tool-version
 title: Pin or upgrade global dotnet-ef tool version
+assignee: Arggon
+branch: feat/task-pin-or-upgrade-global-dotnet-ef-tool-version
 parent: story-arggon-adoption
 labels: [infrastructure]
 created: "2026-09-17"
-updated: "2026-09-17"
+updated: "2026-09-19"
+claimed_at: "2026-09-19T16:19:39.770Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-pin-or-upgrade-global-dotnet-ef-tool-version
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-pin-or-upgrade-global-dotnet-ef-tool-version.md
