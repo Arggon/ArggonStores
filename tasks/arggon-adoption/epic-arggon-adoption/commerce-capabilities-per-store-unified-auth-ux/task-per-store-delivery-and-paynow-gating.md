@@ -28,3 +28,6 @@ updated: "2026-09-19"
 - [ ] 
 
 ## Notes
+
+### 2026-09-19 @Arggon
+Requisitos originales del producto (2026-09-19): (R1) 'Necesitamos agregar una opcion para que cada tienda desde su panel de administracion puedan activar o desactivar las ventas con delivery. Similar a como ya se hace con las ventas por mercadopago.' (R2) 'si el pago por mercadopago esta deshabilitado en una tienda, las ventas por del ecommerce/storefront no deberia mostrar la opcion de pagar ahora.'
