@@ -40,16 +40,14 @@ public static class PublicStoreMapper
             CurrencySymbol = posSettings.CurrencySymbol.Trim(),
             CurrencyCode = posSettings.CurrencyCode.Trim(),
             // Commerce capability flags (spec store-commerce-capabilities-140).
-            // When the store has no settings row the DTO defaults keep both on.
-            // MercadoPago mirrors the resolver's own criterion: the per-store
-            // switch ON plus a usable access token (the global rollback fallback
-            // is not duplicated here — a store that never opted in to per-store
-            // credentials reports disabled and the storefront hides pay-now,
-            // while the payment-preference endpoint keeps the final say).
+            // When the store has no settings row both capabilities stay enabled —
+            // a missing row is operationally identical to "never toggled", and a
+            // MercadoPago-less store rides the platform rollback fallback exactly
+            // as today. With a row, MercadoPago mirrors the resolver's own
+            // criterion: the per-store switch ON plus a usable access token.
             DeliveryEnabled = storeSettings?.DeliveryEnabled ?? true,
-            MercadoPagoEnabled = storeSettings is not null
-                && storeSettings.MercadoPagoEnabled == true
-                && storeSettings.MercadoPagoConfigured
+            MercadoPagoEnabled = storeSettings is null
+                || (storeSettings.MercadoPagoEnabled == true && storeSettings.MercadoPagoConfigured)
         };
     }
 }
