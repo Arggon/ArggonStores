@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-sweep-stale-generated-module-agentsmd-guides
 title: Sweep stale generated module AGENTS.md guides
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [documentation]
 created: "2026-09-17"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T16:33:23.457Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-sweep-stale-generated-module-agentsmd-guides
 ---
 <!--
