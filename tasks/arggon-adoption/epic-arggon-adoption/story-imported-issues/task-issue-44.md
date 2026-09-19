@@ -8,9 +8,8 @@ branch: feat/task-issue-44
 parent: story-imported-issues
 labels: [refactor]
 created: "2026-09-16"
-updated: "2026-09-18"
+updated: "2026-09-19"
 issue: 44
-worktree_path: /home/arggon/Projects/ArggonStores-task-issue-44
 ---
 ### Problema
 `StorefrontCartState` mantiene campos paralelos de intent pendiente: `_pendingMutationKind` (CartMutationKind), `_pendingAddQuantityDelta`, `_pendingAddProductId`, `_pendingUpdateProductId` — cada uno con su propio comentario y sitio de reset (vía `finally`). Es correcto y está bien documentado, pero con cada nuevo tipo de mutación el patrón parallel-arrays crece y es propenso a olvidar un reset o un caso en el switch de merge.

@@ -8,9 +8,8 @@ branch: feat/task-issue-73
 parent: story-imported-issues
 labels: [blazor, refactor]
 created: "2026-09-16"
-updated: "2026-09-18"
+updated: "2026-09-19"
 issue: 73
-worktree_path: /home/arggon/Projects/ArggonStores-task-issue-73
 ---
 ### Problema
 Tras #274 conviven dos idiom para cards con hover-lift:

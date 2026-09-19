@@ -10,7 +10,6 @@ labels: [tests, e2e, storefront]
 created: "2026-09-18"
 updated: "2026-09-19"
 issue: 430
-worktree_path: /home/arggon/Projects/ArggonStores-task-issue-430
 ---
 
 # issue #430: E2E: automatizar smoke de back/forward (popstate) de la paginación del storefront

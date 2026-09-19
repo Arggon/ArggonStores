@@ -10,7 +10,6 @@ labels: []
 created: "2026-09-16"
 updated: "2026-09-19"
 issue: 35
-worktree_path: /home/arggon/Projects/ArggonStores-task-issue-35
 ---
 Follow-up of #289 (PR #378). Non-blocking review notes on `tests/ArggonStores.Web.Tests/Common/StorefrontTestFixtures.cs`:
 

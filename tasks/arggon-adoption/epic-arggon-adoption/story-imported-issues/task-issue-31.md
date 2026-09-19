@@ -8,9 +8,8 @@ branch: feat/task-issue-31
 parent: story-imported-issues
 labels: [enhancement]
 created: "2026-09-16"
-updated: "2026-09-18"
+updated: "2026-09-19"
 issue: 31
-worktree_path: /home/arggon/Projects/ArggonStores-task-issue-31
 ---
 ## Contexto
 Follow-up del dead-code review de #291 (PR #381): en `CartLiveRegionAnnouncer.ComputeLiveMessages`, el fallthrough `_` del pattern-match usaba un gate de igualdad profunda (`ErrorsEqual`, comparación de conteo + contenido por clave) para detectar claves removidas de forma indirecta. La semántica real del gate era: "con count sin cambios, anunciar solo si el set de errores cambió (claves nuevas, reemplazadas o removidas); silencio si es idéntico". Se reemplaza por detección explícita: `hasNewOrChangedErrors` (diff forward, ya existente) + `hasRemovedErrors` (claves de `previousErrors` ausentes en `newErrors`), eliminando el helper `ErrorsEqual`.

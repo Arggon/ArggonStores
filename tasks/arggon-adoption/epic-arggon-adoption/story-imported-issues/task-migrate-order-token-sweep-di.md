@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [tests]
 created: "2026-09-19"
 updated: "2026-09-19"
-worktree_path: /home/arggon/Projects/ArggonStores-task-migrate-order-token-sweep-di
 ---
 
 

@@ -8,9 +8,8 @@ branch: feat/task-issue-53
 parent: story-imported-issues
 labels: [enhancement, blazor]
 created: "2026-09-16"
-updated: "2026-09-18"
+updated: "2026-09-19"
 issue: 53
-worktree_path: /home/arggon/Projects/ArggonStores-task-issue-53
 ---
 ### Contexto
 En #280 se eliminaron los 6 dead links (`href="#"`) del footer de `PublicLayout.razor` en vez de crear páginas stub: "Centro de ayuda", "Contacto", "Privacidad" (x2), "Términos" (x2). Las secciones "Soporte" y "Legal" del footer quedaron removidas a la espera de contenido real.

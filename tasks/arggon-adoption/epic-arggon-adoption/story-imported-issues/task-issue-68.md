@@ -8,9 +8,8 @@ branch: feat/task-issue-68
 parent: story-imported-issues
 labels: []
 created: "2026-09-16"
-updated: "2026-09-18"
+updated: "2026-09-19"
 issue: 68
-worktree_path: /home/arggon/Projects/ArggonStores-task-issue-68
 ---
 Found during #275.
 

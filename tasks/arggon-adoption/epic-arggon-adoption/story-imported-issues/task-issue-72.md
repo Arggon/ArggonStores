@@ -10,7 +10,6 @@ labels: [blazor, priority-low, refactor]
 created: "2026-09-16"
 updated: "2026-09-19"
 issue: 72
-worktree_path: /home/arggon/Projects/ArggonStores-task-issue-72
 ---
 ### Problema
 Dos hallazgos del code review de #274:
