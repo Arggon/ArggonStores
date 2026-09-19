@@ -208,7 +208,7 @@ public class OrderReceiptCollisionPostgreSqlTests : IClassFixture<PostgreSqlData
         var orderId = Guid.NewGuid();
 
         var order = new EcommerceOrder(
-            orderId, StoreId, Guid.Empty, null, "Jane Doe", "jane@example.com", null,
+            orderId, StoreId, Guid.Empty, null!, "Jane Doe", "jane@example.com", null,
             FulfillmentMethod.Pickup, null, null, null, null, null, null,
             3.99m, 0m, 3.99m, now, EcommerceOrderStatus.PendingPayment, PaymentStatus.Pending, null, now)
         {

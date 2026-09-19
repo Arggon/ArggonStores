@@ -145,7 +145,7 @@ public class SaleServiceReceiptNumberUnitTests
             },
             cashierId: Guid.NewGuid());
 
-        Assert.True(result.Created);
+        Assert.True(result!.Created);
         Assert.NotNull(result.Sale.ReceiptNumber);
         Assert.Matches(@"^T001-\d{8}-0001$", result.Sale.ReceiptNumber);
 
@@ -276,7 +276,7 @@ public class SaleServiceReceiptNumberUnitTests
             },
             cashierId: Guid.NewGuid());
 
-        Assert.True(result.Created);
+        Assert.True(result!.Created);
         Assert.Equal(1.75m, result.Sale.Items.Single().Quantity);
     }
 
@@ -409,8 +409,8 @@ public class SaleServiceReceiptNumberUnitTests
         var firstResult = await service.CreateSaleAsync(StoreId, NewRequest(), cashierId: Guid.NewGuid());
         var secondResult = await service.CreateSaleAsync(StoreId, NewRequest(), cashierId: Guid.NewGuid());
 
-        Assert.Matches(@"^T001-\d{8}-0001$", firstResult.Sale.ReceiptNumber);
-        Assert.Matches(@"^T001-\d{8}-0002$", secondResult.Sale.ReceiptNumber);
+        Assert.Matches(@"^T001-\d{8}-0001$", firstResult!.Sale.ReceiptNumber);
+        Assert.Matches(@"^T001-\d{8}-0002$", secondResult!.Sale.ReceiptNumber);
 
         var localFirstDate = TimeZoneInfo.ConvertTimeFromUtc(firstSale!.CreatedAt, timeZone!).ToString("yyyyMMdd");
         var localSecondDate = TimeZoneInfo.ConvertTimeFromUtc(secondSale!.CreatedAt, timeZone!).ToString("yyyyMMdd");
@@ -623,7 +623,7 @@ public class SaleServiceReceiptNumberUnitTests
 
         var result = await service.CreateSaleAsync(StoreId, NewSaleRequest(), cashierId: Guid.NewGuid());
 
-        Assert.True(result.Created);
+        Assert.True(result!.Created);
         Assert.Matches(@"^T001-\d{8}-0001$", result.Sale.ReceiptNumber);
         inspectorMock.Verify(i => i.IsUniqueViolation(collision), Times.AtLeastOnce);
         unitOfWork.Verify(u => u.ClearChangeTracker(), Times.Once);

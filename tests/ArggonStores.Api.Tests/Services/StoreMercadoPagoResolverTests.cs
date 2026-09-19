@@ -206,10 +206,12 @@ public class StoreMercadoPagoResolverTests
         var storeA = NewSettings(StoreA, enabled: true, "ENC_TOKEN_A", "APP_USR-PUBLIC_KEY_A", null);
         var posSettings = new PosSettings
         {
+#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
             MercadoPago = new PosSettings.MercadoPagoSettings
             {
                 WebhookSecret = "GLOBAL_APP_SECRET"
             }
+#pragma warning restore CS0618 // Type or member is obsolete
         };
         var (resolver, _, _) = CreateResolver(new[] { storeA }, posSettings);
 
@@ -226,10 +228,12 @@ public class StoreMercadoPagoResolverTests
         var storeA = NewSettings(StoreA, enabled: true, "ENC_TOKEN_A", "APP_USR-PUBLIC_KEY_A", "ENC_SECRET_A");
         var posSettings = new PosSettings
         {
+#pragma warning disable CS0618 // Type or member is obsolete (rollback fallback, design D6)
             MercadoPago = new PosSettings.MercadoPagoSettings
             {
                 WebhookSecret = "GLOBAL_APP_SECRET"
             }
+#pragma warning restore CS0618 // Type or member is obsolete
         };
         var (resolver, _, _) = CreateResolver(new[] { storeA }, posSettings);
 

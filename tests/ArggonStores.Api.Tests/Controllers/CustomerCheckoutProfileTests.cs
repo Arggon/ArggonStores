@@ -150,7 +150,7 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         listResponse.EnsureSuccessStatusCode();
         var list = await listResponse.Content.ReadFromJsonAsync<List<CustomerAddressDto>>(JsonOptions);
         Assert.Single(list!);
-        Assert.Equal(created.Id, list[0].Id);
+        Assert.Equal(created.Id, list![0].Id);
 
         // delete
         var delete = new HttpRequestMessage(HttpMethod.Delete, $"/api/account/addresses/{created.Id}");
@@ -237,9 +237,9 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         await using (var context = _fixture.CreateContext())
         {
             await SeedStoresAsync(context);
-            var claimed = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null, "Guest Snapshot", email, null,
+            var claimed = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Guest Snapshot", email, null,
                 FulfillmentMethod.Delivery, "Line1", null, "City", "State", null, null, 1m, 0.1m, 1.1m, now);
-            var stranger = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null, "Stranger", "stranger@test.com", null,
+            var stranger = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Stranger", "stranger@test.com", null,
                 FulfillmentMethod.Pickup, null, null, null, null, null, null, 3m, 0.3m, 3.3m, now);
             await context.EcommerceOrders.AddRangeAsync(claimed, stranger);
             await context.SaveChangesAsync();
@@ -253,7 +253,7 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
                 .Where(c => c.Email == email)
                 .Select(c => c.Id)
                 .SingleAsync();
-            var otherStoreOrder = new EcommerceOrder(Guid.NewGuid(), OtherStoreId, Guid.NewGuid(), null, "Guest Snapshot 2", email, null,
+            var otherStoreOrder = new EcommerceOrder(Guid.NewGuid(), OtherStoreId, Guid.NewGuid(), null!, "Guest Snapshot 2", email, null,
                 FulfillmentMethod.Pickup, null, null, null, null, null, null, 2m, 0.2m, 2.2m, now.AddMinutes(-1));
             otherStoreOrder.SetCustomer(customerId);
             await context.EcommerceOrders.AddAsync(otherStoreOrder);
@@ -295,7 +295,7 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
             await context.Customers.AddAsync(customer);
             for (var i = 0; i < 3; i++)
             {
-                var order = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null, "Paging Customer", email, null,
+                var order = new EcommerceOrder(Guid.NewGuid(), StoreId, Guid.NewGuid(), null!, "Paging Customer", email, null,
                     FulfillmentMethod.Pickup, null, null, null, null, null, null, 1m, 0.1m, 1.1m, now.AddMinutes(-i));
                 order.SetCustomer(customer.Id);
                 await context.EcommerceOrders.AddAsync(order);

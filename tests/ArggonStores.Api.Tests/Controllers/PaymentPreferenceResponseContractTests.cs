@@ -67,7 +67,7 @@ public class PaymentPreferenceResponseContractTests
         var json = JsonSerializer.Serialize(response, ApiOptions);
         var roundTrip = JsonSerializer.Deserialize<PaymentPreferenceResponse>(json, ApiOptions);
 
-        Assert.Equal(response.InitPoint, roundTrip.InitPoint);
+        Assert.Equal(response.InitPoint, roundTrip!.InitPoint);
         Assert.Equal(response.PreferenceId, roundTrip.PreferenceId);
         Assert.Equal(response.PublicKey, roundTrip.PublicKey);
         Assert.DoesNotContain("init_point", json); // snake_case must not leak into the payload
@@ -88,7 +88,7 @@ public class PaymentPreferenceResponseContractTests
         };
         var deserialized = JsonSerializer.Deserialize<PaymentPreferenceResponse>(json, lenientClientOptions);
 
-        Assert.Equal(response.InitPoint, deserialized.InitPoint);
+        Assert.Equal(response.InitPoint, deserialized!.InitPoint);
     }
 
     [Fact]
