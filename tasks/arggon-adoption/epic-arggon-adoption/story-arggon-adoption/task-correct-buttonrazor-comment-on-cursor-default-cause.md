@@ -27,7 +27,10 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-correct-buttonrazor-comme
 
 ## Acceptance
 
-- [ ] 
+- [x] Button.razor comment attributes the `<button>` default arrow cursor to the browser UA stylesheet, not the Tailwind preflight; issue #22 reference kept
+- [x] Claim verified against tailwindcss 4.3.3: `preflight.css` has no cursor rule for `button`; in the generated `wwwroot/css/app.css` the only button cursor rules are the project's own `@layer base` `button:not(:disabled){cursor:pointer}` (from Styles/app.css) and the `.cursor-pointer` utility
+- [x] No behavior change: `cursor-pointer` / `disabled:cursor-not-allowed` classes untouched; `dotnet build` green (0 errors)
+- [x] `arggon validate` green; correction recorded on the item via `arggon comment`; PR open to dev
 
 ## Notes
 
