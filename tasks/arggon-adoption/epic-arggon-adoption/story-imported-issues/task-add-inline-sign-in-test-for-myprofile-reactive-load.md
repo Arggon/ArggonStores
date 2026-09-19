@@ -36,3 +36,6 @@ Origen: review de PR #213 (task-apply-reactive-session-restoration-pattern-to-my
 
 ### 2026-09-19 @Arggon
 Agregado Profile_InlineSignIn_AfterPageInitialized_LoadsProfileDataExactlyOnce en tests/ArggonStores.Web.Tests/Pages/AccountPagesTest.cs: pagina montada como guest (cero fetches), sign-in inline donde el mock replica el ApplySignIn real (adopta sesion + levanta OnChange) → prefill nombre/telefono y fila de direccion renderizadas, GetAddressesAsync Times.Once, y sigue Times.Once tras un OnChange posterior (guard hasLoadedProfileData → carga unica). Filtro AccountPagesTest 28/28, suite Web.Tests completa 1385/1385. PR a continuacion.
+
+### 2026-09-19 @Arggon
+Review verdict (coordinator): APPROVED. PR #471 — el test pina el camino inline real (LoginAsync que replica ApplySignIn con OnChange — hallazgo correcto: el test inline preexistente solo flibeaba IsAuthenticated y por eso nunca cubria la carga de datos); guest=0 fetches, sign-in→prefill+direcciones, Times.Once sostenido tras OnChange posterior (guard hasLoadedProfileData). Filtro 28/28 + suite 1385/1385. Mergeado en dev.
