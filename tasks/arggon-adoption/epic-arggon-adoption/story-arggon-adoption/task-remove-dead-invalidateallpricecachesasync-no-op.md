@@ -45,3 +45,6 @@ Evidencia del no-op (grep previo, repo-wide): `InvalidateAllPriceCachesAsync` ap
 Eliminado: el metodo de la implementacion (4 lineas). Sin members huerfanos: cuerpo vacio, sin usings propios; doc comments y helpers (TryGetStringAsync/TrySetAsync/TryRemoveAsync) quedan usados por los metodos vivos.
 
 Verificacion: dotnet build raiz verde (0 errores; 72 warnings preexistentes de Web.Tests, ajenos). dotnet test tests/ArggonStores.Web.Tests: 1384/1384 passed. Api.Tests no corridos: el grep mostro que ningun test referenciaba el metodo (IntegrationTestFactory/CacheFailureDegradationTests etc. mockean IStoreProductPriceResolver, que nunca tuvo ese miembro en esta branch). arggon validate ok:true antes del commit; pre-commit dotnet format limpio. Acceptance [x] real en el md del item.
+
+### 2026-09-19 @Arggon
+Review verdict (coordinator): APPROVED. PR #458 — grep pre-remoción documentado (solo la implementación, la interfaz ya no lo declaraba — desvío del comment original correctamente señalado); método de 4 líneas eliminado sin huérfanos; build + suite Web 1384/1384; Api.Tests justificadamente no necesarios (mockean la interfaz que nunca tuvo el miembro). Mergeado en dev.
