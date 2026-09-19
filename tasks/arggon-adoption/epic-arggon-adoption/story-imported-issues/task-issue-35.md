@@ -38,3 +38,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 
 ### 2026-09-19 @Arggon
 Completado por el coordinator tras muerte del agente por usage limit (2 commits previos del agente + WIP terminado aqui). Hallazgo del review: el WIP pasaba CartStateMockOptions.None esperando el hook onLineRemoved — el setup de RemoveItem solo se instala con RemoveItemSemantics; corregido (3 tests del SyncErrorTest fallaban por eso). Diseño final: [Flags] enum None/UpdateQuantitySemantics/RemoveItemSemantics/Default + hook post-removal pre-OnChange. Suite 1384/1384 + format limpio. Acceptance completada en el md.
+
+### 2026-09-19 @Arggon
+Review verdict (coordinator): APPROVED. PR #452 — diseno [Flags] + hook onLineRemoved correcto (post-removal, pre-OnChange); bug del WIP corregido en review (None vs RemoveItemSemantics: 3 tests fallaban); consumers migrados sin duplicacion; items 6 y 7 del md completos; suite 1384/1384 + format limpio. Agente original murio por usage limit a mitad del item 5; trabajo rescatado y terminado por el coordinator (commits incrementales del agente preservados). Mergeado en dev. Issue GH #380 cerrado.
