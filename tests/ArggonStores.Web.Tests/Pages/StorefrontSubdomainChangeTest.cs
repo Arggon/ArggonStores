@@ -45,12 +45,12 @@ public class StorefrontSubdomainChangeTest : BunitContext
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(StoreA, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
-                new List<StorefrontCategoryDto> { StorefrontTestFixtures.MakeCategory("Frutas") },
+                new List<StorefrontCategoryDto> { StorefrontTestFixtures.MakeCategory(name: "Frutas") },
                 false, false, null, false));
         _storefrontService
             .Setup(s => s.GetStorefrontCategoriesAsync(StoreB, It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<StorefrontCategoryDto>>(
-                new List<StorefrontCategoryDto> { StorefrontTestFixtures.MakeCategory("Verduras") },
+                new List<StorefrontCategoryDto> { StorefrontTestFixtures.MakeCategory(name: "Verduras") },
                 false, false, null, false));
         _storefrontService
             .Setup(s => s.GetStorefrontProductsAsync(StoreA, It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()))

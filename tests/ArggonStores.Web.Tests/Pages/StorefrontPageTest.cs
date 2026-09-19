@@ -240,8 +240,8 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void CategoryChips_RenderOnePerApiCategory_PlusTodas()
     {
-        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
-        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        var frutas = StorefrontTestFixtures.MakeCategory(name: "Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory(name: "Lácteos");
         SetupCategories(frutas, lacteos);
         _storefrontService.SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
@@ -259,8 +259,8 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void CategoryChipClick_RequestsProductsWithCategoryId_AndMarksOnlyThatChipPressed()
     {
-        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
-        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        var frutas = StorefrontTestFixtures.MakeCategory(name: "Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory(name: "Lácteos");
         SetupCategories(frutas, lacteos);
         _storefrontService.SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
@@ -291,8 +291,8 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void TodasChipClick_RequestsProductsWithNullCategoryId_AndIsOnlyPressedChip()
     {
-        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
-        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        var frutas = StorefrontTestFixtures.MakeCategory(name: "Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory(name: "Lácteos");
         SetupCategories(frutas, lacteos);
         _storefrontService.SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
@@ -324,8 +324,8 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void CategorySwitch_SameProductCount_AnnouncementsDifferByName()
     {
-        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
-        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        var frutas = StorefrontTestFixtures.MakeCategory(name: "Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory(name: "Lácteos");
         SetupCategories(frutas, lacteos);
         // Both categories resolve to the same single product, so only the category
         // name can differ between the two announcements.
@@ -604,7 +604,7 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void StoreFetchedExactlyOnce_AcrossSearchCategoryAndPageChanges()
     {
-        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var frutas = StorefrontTestFixtures.MakeCategory(name: "Frutas");
         SetupCategories(frutas);
         // Enough pages for the Next button to be enabled.
         _storefrontService.SetupProducts(totalPages: 10, StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
@@ -751,8 +751,8 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void StaleCategoryResponse_Discarded_GridAndAnnouncementShowNewestCategory()
     {
-        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
-        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        var frutas = StorefrontTestFixtures.MakeCategory(name: "Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory(name: "Lácteos");
         var staleGate = new TaskCompletionSource();
         SetupCategories(frutas, lacteos);
         _storefrontService.SetupProducts(StorefrontProductRequest.InCategory(null), StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
@@ -795,8 +795,8 @@ public class StorefrontPageTest : BunitContext
     [Fact]
     public void StaleResponse_Discarded_WhenFilterCleared_GridAndAnnouncementShowAllProducts()
     {
-        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
-        var lacteos = StorefrontTestFixtures.MakeCategory("Lácteos");
+        var frutas = StorefrontTestFixtures.MakeCategory(name: "Frutas");
+        var lacteos = StorefrontTestFixtures.MakeCategory(name: "Lácteos");
         var staleGate = new TaskCompletionSource();
         SetupCategories(frutas, lacteos);
         _storefrontService.SetupProducts(StorefrontProductRequest.InCategory(null),

@@ -137,7 +137,7 @@ public class StorefrontNotFoundStateTest : BunitContext
     [Fact]
     public void ValidStore_RendersChipsAndGrid_AsToday()
     {
-        var frutas = StorefrontTestFixtures.MakeCategory("Frutas");
+        var frutas = StorefrontTestFixtures.MakeCategory(name: "Frutas");
         SetupCategories(frutas);
         SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
 
