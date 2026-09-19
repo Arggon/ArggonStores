@@ -23,11 +23,14 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-pin-or-upgrade-global-dot
 
 ## Context
 
-<!-- Why this task exists. -->
+Review de PR #214: la herramienta `dotnet ef` efectiva dentro del repo (10.0.8, definida por el manifest `.config/dotnet-tools.json` que existía desde PR #45 y que tapa al tool global dentro del árbol) era más vieja que el runtime EF Core de los proyectos (10.0.11 en `Directory.Packages.props`) → warning en cada invocación. Docs (AGENTS.md, `docs/playbooks/dotnet.md`) afirmaban erróneamente que no había manifest.
 
 ## Acceptance
 
-- [ ] 
+- [x] `dotnet-ef` alineado a la línea EF Core del repo (10.0.11): manifest `.config/dotnet-tools.json` 10.0.8 → 10.0.11 + `dotnet tool restore` verificado; tool global de la máquina ya estaba en 10.0.11
+- [x] `dotnet ef migrations list --project src/api/ArggonStores.Infrastructure --no-connect` corre sin warning (evidencia antes/después en comment; no aplica migraciones ni toca la BD)
+- [x] AGENTS.md documenta el pin del manifest (10.0.11), `dotnet tool restore` por clone y la regla de alinear con `Directory.Packages.props`; corregido el statement falso "no hay manifest"
+- [x] `docs/playbooks/dotnet.md` corregido en la misma dirección
 
 ## Notes
 
