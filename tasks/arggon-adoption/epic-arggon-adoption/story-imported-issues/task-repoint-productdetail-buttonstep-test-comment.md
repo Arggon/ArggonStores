@@ -32,3 +32,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-repoint-productdetail-but
 - [x] El comment del test describe el contrato real de ButtonStep (0.5 en product-detail por decisión de producto; 0.1 en storefront), sin afirmar paridad; sin cambios de asserts; `dotnet build` verde.
 
 ## Notes
+
+### 2026-09-19 @Arggon
+Corregido el comment del test (tests/ArggonStores.Web.Tests/Pages/ProductDetailPageTest.cs, ~:107): decía '(ButtonStep contract, same as storefront)' pero product-detail usa ButtonStep 0.5 y las superficies de storefront 0.1 (decisión de producto e3dc92fc, documentada por superficie en QuantityStepper desde PR #460). Ahora el comment describe el contrato real (0.5 en product-detail, 0.1 en storefront) sin afirmar paridad. Comment-only, cero cambios de asserts; dotnet build verde. PR abierto hacia dev.
