@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-document-e2e-suite-in-agentsmd-and-isolate-runs
 title: Document E2E suite in AGENTS.md and isolate runs
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-arggon-adoption
 labels: [tests, documentation]
 created: "2026-09-17"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T17:12:52.699Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-document-e2e-suite-in-agentsmd-and-isolate-runs
 ---
 <!--
