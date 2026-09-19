@@ -36,3 +36,6 @@ Grep audit of `tests/ArggonStores.Api.Tests` rate-limit XML doc comments found t
 
 ### 2026-09-19 @Arggon
 Grep audit + fix done. Two stale spec references repointed to spec-rate-limiting-087 (docs-only): (1) StorefrontPaymentPreferenceRateLimitTests.cs 'spec storefront-order-rate-limiting' -> spec-rate-limiting-087 (spec 087 header confirms it absorbed storefront-order-rate-limiting-122); (2) PublicReadRateLimitTests.cs 'spec storefront-public-read-hardening' -> spec-rate-limiting-087 (archived openspec change; anonymous public-read requirement now lives in 087). Other rate-limit doc refs (task-issue-9/38/39, task-decide-rate-limiting-for-mercadopago-webhook-endpoint) point to in-tree tracker items that still exist — left untouched. Zero behavior change; dotnet build green (0 errors); Api test suite not run (doc-comment-only). Acceptance ticked in body.
+
+### 2026-09-19 @Arggon
+Review verdict (coordinator): APPROVED. PR #462 — auditoria completa del grep (2 referencias stale a specs absorbidas por spec-rate-limiting-087; referencias a items del tracker y matches fuera de Api.Tests rate-limit correctamente dejados); docs-only 2 lineas, build verde, Api.Tests justificadamente omitidos. Mergeado en dev.
