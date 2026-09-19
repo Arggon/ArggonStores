@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-audit-typing-of-public-stores-consumers
 title: Audit typing of public stores consumers
+assignee: Arggon
+branch: feat/task-audit-typing-of-public-stores-consumers
 parent: story-imported-issues
 labels: [blazor]
 created: "2026-09-17"
-updated: "2026-09-17"
+updated: "2026-09-19"
+claimed_at: "2026-09-19T16:25:23.431Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-audit-typing-of-public-stores-consumers
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-imported-issues/task-audit-typing-of-public-stores-consumers.md
