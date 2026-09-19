@@ -38,6 +38,7 @@ public class StorefrontController : ControllerBase
     private readonly IOrderService _orderService;
     private readonly IPaymentService _paymentService;
     private readonly IStoreService _storeService;
+    private readonly IStoreSettingsService _storeSettingsService;
     private readonly IStoreMercadoPagoResolver _mercadoPagoResolver;
     private readonly ILogger<StorefrontController> _logger;
 
@@ -47,6 +48,7 @@ public class StorefrontController : ControllerBase
         IOrderService orderService,
         IPaymentService paymentService,
         IStoreService storeService,
+        IStoreSettingsService storeSettingsService,
         IStoreMercadoPagoResolver mercadoPagoResolver,
         ILogger<StorefrontController> logger)
     {
@@ -55,6 +57,7 @@ public class StorefrontController : ControllerBase
         _orderService = orderService;
         _paymentService = paymentService;
         _storeService = storeService;
+        _storeSettingsService = storeSettingsService;
         _mercadoPagoResolver = mercadoPagoResolver;
         _logger = logger;
     }
@@ -261,6 +264,22 @@ public class StorefrontController : ControllerBase
             if (error is not null)
             {
                 return error;
+            }
+
+            // Delivery capability gating (spec store-commerce-capabilities-140):
+            // the storefront hides the option, but the API keeps the final say —
+            // a Delivery order for a delivery-disabled store is rejected. A store
+            // with no settings row keeps delivery (default true).
+            if (string.Equals(request.FulfillmentMethod, FulfillmentMethod.Delivery.ToString(), StringComparison.OrdinalIgnoreCase))
+            {
+                var settings = await _storeSettingsService.GetAsync(storeId!.Value, HttpContext.RequestAborted);
+                if (settings is { DeliveryEnabled: false })
+                {
+                    _logger.LogInformation(
+                        "Rejected Delivery order for delivery-disabled store {StoreId}",
+                        storeId);
+                    return BadRequest(AnonymousOrderError);
+                }
             }
 
             var order = await _orderService.CreateOrderAsync(
