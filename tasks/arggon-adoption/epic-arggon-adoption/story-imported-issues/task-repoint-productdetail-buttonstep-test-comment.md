@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-repoint-productdetail-buttonstep-test-comment
 title: "ProductDetailPageTest: comment afirma paridad ButtonStep 'same as storefront' que no existe (0.5 vs 0.1)"
 assignee: Arggon
@@ -9,7 +9,6 @@ parent: story-imported-issues
 labels: [tests, documentation]
 created: "2026-09-19"
 updated: "2026-09-19"
-claimed_at: "2026-09-19T17:37:43.292Z"
 worktree_path: /home/arggon/Projects/ArggonStores-task-repoint-productdetail-buttonstep-test-comment
 ---
 
