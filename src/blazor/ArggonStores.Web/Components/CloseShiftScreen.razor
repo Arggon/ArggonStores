@@ -1,11 +1,14 @@
 @using ArggonStores.Shared.CashShift
 @using ArggonStores.Web.Services
+@using ArggonStores.Web.Services.Abstractions
 @using ArggonStores.Web.Components.UI
+@implements IAsyncDisposable
 @inject ICashShiftService CashShiftService
 @inject NavigationManager Navigation
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
 @inject IShiftActionService ShiftActionService
+@inject IKeyboardShortcutService KeyboardShortcutService
 
 @if (successMessage != null)
 {
@@ -159,6 +162,20 @@
 
     protected override async Task OnInitializedAsync()
     {
+        // Escape-close goes through the keyboard shortcut registry (spec
+        // keybinding-registry-059) instead of an inline @onkeydown: the screen
+        // closes no matter where focus rests, and priority 100 matches the
+        // other open surfaces. Enter-to-confirm stays a local handler — it is
+        // input-context behavior, not a global shortcut.
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ =>
+            {
+                Close();
+                return Task.CompletedTask;
+            },
+            priority: 100,
+            canExecute: () => isVisible);
         await ResolveDisplayZoneAsync();
     }
 
@@ -227,14 +244,19 @@
 
     private void HandleKeyDown(KeyboardEventArgs e)
     {
-        if (e.Key == "Escape")
-        {
-            Close();
-        }
-        else if (e.Key == "Enter" && !isLoading && currentShift != null)
+        // Escape is owned by the keyboard shortcut registry; Enter confirms.
+        if (e.Key == "Enter" && !isLoading && currentShift != null)
         {
             _ = Submit();
         }
+    }
+
+    private IAsyncDisposable? _escapeHandle;
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_escapeHandle != null)
+            await _escapeHandle.DisposeAsync();
     }
 
     private async Task RetryLoad()

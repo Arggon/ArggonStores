@@ -114,6 +114,61 @@ public class KeyboardShortcutServiceTest
     }
 
     [Fact]
+    public async Task OnArrowUp_RegisteredHandlerExecutes_LegacyEventDoesNotFire()
+    {
+        KeyboardEventArgs? received = null;
+        var handle = await _service.RegisterAsync(
+            new KeyBinding("ArrowUp"),
+            args => { received = args; return Task.CompletedTask; });
+        var legacyFired = false;
+        _service.ArrowUp += (_, _) => legacyFired = true;
+
+        await _service.OnArrowUp();
+
+        Assert.NotNull(received);
+        Assert.Equal("ArrowUp", received.Key);
+        Assert.False(legacyFired);
+        await handle.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task OnDelete_RegisteredHandlerExecutes_LegacyEventDoesNotFire()
+    {
+        var called = false;
+        var handle = await _service.RegisterAsync(
+            new KeyBinding("Delete"),
+            _ => { called = true; return Task.CompletedTask; });
+        var legacyFired = false;
+        _service.Delete += (_, _) => legacyFired = true;
+
+        await _service.OnDelete();
+
+        Assert.True(called);
+        Assert.False(legacyFired);
+        await handle.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task OnCtrlNumber_RegisteredCtrlShiftBindingExecutes()
+    {
+        KeyboardEventArgs? received = null;
+        var handle = await _service.RegisterAsync(
+            new KeyBinding("3", KeyModifiers.Ctrl | KeyModifiers.Shift),
+            args => { received = args; return Task.CompletedTask; });
+        var legacyFired = false;
+        _service.CtrlNumber += (_, _) => legacyFired = true;
+
+        await _service.OnCtrlNumber(3);
+
+        Assert.NotNull(received);
+        Assert.Equal("3", received.Key);
+        Assert.True(received.CtrlKey);
+        Assert.True(received.ShiftKey);
+        Assert.False(legacyFired);
+        await handle.DisposeAsync();
+    }
+
+    [Fact]
     public void OnArrowUp_FiresArrowUpEvent()
     {
         var fired = false;
@@ -155,6 +210,57 @@ public class KeyboardShortcutServiceTest
         _service.OnEscape();
 
         Assert.True(fired);
+    }
+
+    [Fact]
+    public async Task OnEscape_RegisteredHandlerThrows_DoesNotEscapeAndLogsWarning()
+    {
+        var handle = await _service.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ => throw new InvalidOperationException("handler exploded"));
+
+        var exception = await Record.ExceptionAsync(() => _service.OnEscape());
+
+        Assert.Null(exception);
+        _logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => state.ToString()!.Contains("handler failed")),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+        await handle.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task OnEscape_RegisteredHandlerThrows_LegacyEscapeEventDoesNotFire()
+    {
+        var handle = await _service.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ => throw new InvalidOperationException("handler exploded"));
+        var legacyFired = false;
+        _service.Escape += (_, _) => legacyFired = true;
+
+        await _service.OnEscape();
+
+        Assert.False(legacyFired);
+        await handle.DisposeAsync();
+    }
+
+    [Fact]
+    public async Task RegisterAsync_DisposingHandleTwice_UnregistersOnce()
+    {
+        var calls = 0;
+        var handle = await _service.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ => { calls++; return Task.CompletedTask; });
+
+        await handle.DisposeAsync();
+        await handle.DisposeAsync();
+        await _service.OnEscape();
+
+        Assert.Equal(0, calls);
     }
 
     [Fact]
