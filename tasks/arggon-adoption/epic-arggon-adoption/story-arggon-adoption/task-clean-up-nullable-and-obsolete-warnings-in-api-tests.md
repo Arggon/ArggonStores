@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-clean-up-nullable-and-obsolete-warnings-in-api-tests
 title: Clean up nullable and obsolete warnings in Api tests
+assignee: Arggon
+branch: feat/task-clean-up-nullable-and-obsolete-warnings-in-api-tests
 parent: story-arggon-adoption
 labels: [tests, cleanup]
 created: "2026-09-17"
-updated: "2026-09-17"
+updated: "2026-09-19"
+claimed_at: "2026-09-19T17:03:28.379Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-clean-up-nullable-and-obsolete-warnings-in-api-tests
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-clean-up-nullable-and-obsolete-warnings-in-api-tests.md
