@@ -1009,6 +1009,11 @@ namespace ArggonStores.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<bool>("DeliveryEnabled")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("boolean")
+                        .HasDefaultValue(true);
+
                     b.Property<string>("MercadoPagoAccessTokenEncrypted")
                         .HasMaxLength(2000)
                         .HasColumnType("character varying(2000)");

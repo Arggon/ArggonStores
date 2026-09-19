@@ -18,6 +18,10 @@ public class StoreSettings
     public Guid Id { get; private set; }
     public Guid StoreId { get; private set; }
     public bool RequireIndependentApprover { get; private set; } = true;
+    // Commerce capability toggle (spec store-commerce-capabilities-140): delivery
+    // works for every store by default — the switch only turns it off, so existing
+    // and new rows keep today's behavior (column default true).
+    public bool DeliveryEnabled { get; private set; } = true;
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
     public uint Version { get; private set; }
@@ -39,6 +43,12 @@ public class StoreSettings
     public void UpdateRequireIndependentApprover(bool value)
     {
         RequireIndependentApprover = value;
+        UpdatedAt = DateTime.UtcNow;
+    }
+
+    public void UpdateDeliveryEnabled(bool value)
+    {
+        DeliveryEnabled = value;
         UpdatedAt = DateTime.UtcNow;
     }
 

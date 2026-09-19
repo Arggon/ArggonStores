@@ -13,7 +13,10 @@ namespace ArggonStores.Application.Stores;
 /// </summary>
 public static class PublicStoreMapper
 {
-    public static PublicStoreDto ToPublicStoreDto(StoreDto store, PosSettings posSettings)
+    public static PublicStoreDto ToPublicStoreDto(
+        StoreDto store,
+        PosSettings posSettings,
+        StoreSettingsDto? storeSettings = null)
     {
         ArgumentNullException.ThrowIfNull(store);
         ArgumentNullException.ThrowIfNull(posSettings);
@@ -35,7 +38,18 @@ public static class PublicStoreMapper
             // after trim, so normalization at the payload boundary keeps the public
             // values clean regardless of surrounding whitespace in configuration.
             CurrencySymbol = posSettings.CurrencySymbol.Trim(),
-            CurrencyCode = posSettings.CurrencyCode.Trim()
+            CurrencyCode = posSettings.CurrencyCode.Trim(),
+            // Commerce capability flags (spec store-commerce-capabilities-140).
+            // When the store has no settings row the DTO defaults keep both on.
+            // MercadoPago mirrors the resolver's own criterion: the per-store
+            // switch ON plus a usable access token (the global rollback fallback
+            // is not duplicated here — a store that never opted in to per-store
+            // credentials reports disabled and the storefront hides pay-now,
+            // while the payment-preference endpoint keeps the final say).
+            DeliveryEnabled = storeSettings?.DeliveryEnabled ?? true,
+            MercadoPagoEnabled = storeSettings is not null
+                && storeSettings.MercadoPagoEnabled == true
+                && storeSettings.MercadoPagoConfigured
         };
     }
 }

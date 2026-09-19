@@ -46,6 +46,13 @@ public record PublicStoreDto
     public string Subdomain { get; init; } = string.Empty;
     public string CurrencySymbol { get; init; } = string.Empty;
     public string CurrencyCode { get; init; } = string.Empty;
+
+    // Commerce capability flags (spec store-commerce-capabilities-140). Defaults
+    // are TRUE on purpose: an older cached payload or an older WASM client that
+    // never sees these fields keeps today's behavior (fail open at the UI), while
+    // the API itself keeps failing closed server-side.
+    public bool DeliveryEnabled { get; init; } = true;
+    public bool MercadoPagoEnabled { get; init; } = true;
 }
 
 public record CreateStoreDto
