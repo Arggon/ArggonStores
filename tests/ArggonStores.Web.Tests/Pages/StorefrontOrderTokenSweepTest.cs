@@ -6,6 +6,7 @@ using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using ArggonStores.Web.Tests.Common;
 using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Pages;
@@ -25,10 +26,6 @@ public class StorefrontOrderTokenSweepTest : BunitContext
 
     public StorefrontOrderTokenSweepTest()
     {
-        Services.AddSingleton(TimeProvider.System);
-
-        JSInterop.Mode = JSRuntimeMode.Loose;
-
         _marketplaceService = new Mock<IMarketplaceClientService>();
         _marketplaceService
             .Setup(s => s.GetPublicStoreAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
@@ -62,13 +59,8 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         _cartState.Setup(c => c.GetTaxTotal()).Returns(0m);
         _cartState.Setup(c => c.GetTotal()).Returns(0m);
 
-        Services.AddSingleton(_marketplaceService.Object);
-        Services.AddSingleton(_storefrontService.Object);
-        Services.AddSingleton(_cartState.Object);
-        Services.AddSingleton<ICustomerSessionState>(Mock.Of<ICustomerSessionState>());
-        Services.AddSingleton<IAddressService>(Mock.Of<IAddressService>());
-        Services.AddSingleton(Mock.Of<IToastService>());
-        Services.AddSingleton<IConfiguration>(new ConfigurationBuilder().Build());
+        this.RegisterStorefrontServices(
+            _marketplaceService.Object, _storefrontService.Object, _cartState.Object);
     }
 
     private IRenderedComponent<Storefront> RenderStorefront()
