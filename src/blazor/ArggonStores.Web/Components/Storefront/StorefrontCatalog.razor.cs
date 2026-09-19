@@ -301,10 +301,7 @@ public partial class StorefrontCatalog : IDisposable
     {
         var targetSubdomain = Subdomain;
 
-        searchDebounceCts?.Cancel();
-        searchDebounceCts?.Dispose();
-        searchDebounceCts = null;
-        searchDebounceTask = null;
+        searchDebounce.CancelPendingLoad();
 
         // Per-store reset — a changed subdomain is a new store visit. Read the page
         // from the new URL like a deep link (same semantics as the initial load).
@@ -603,45 +600,31 @@ public partial class StorefrontCatalog : IDisposable
         ScheduleDebouncedSearchLoad();
     }
 
-    // Search debounce (task-issue-56, replacing the System.Timers.Timer): each
-    // keystroke cancels the previous pending delay and starts a new one, so the
-    // load fires only after the full quiet period. The delay runs through the
-    // injected TimeProvider (Task.Delay(TimeSpan, TimeProvider, CancellationToken))
-    // so tests drive it deterministically with a FakeTimeProvider instead of
-    // waiting out a real 500 ms timer. Each pending delay is linked to disposeCts,
-    // so disposal mid-debounce cancels it and no fetch (or post-dispose state
-    // write) can happen afterwards.
-    private static readonly TimeSpan SearchDebounce = TimeSpan.FromMilliseconds(500);
-    private CancellationTokenSource? searchDebounceCts;
-    private Task? searchDebounceTask;
+    // Request cancellation + staleness (pagination tasks 2.1/2.2): each LoadProducts
+    // gets its own CTS linked to the dispose CTS; a new load cancels the previous one.
+    // Because WASM fetches are not abortable, the sequence guard in LoadProducts is
+    // what actually keeps stale results out of the UI (design decisions 4 and 5).
+    // Declared before the search scheduler, whose pending delays link to it.
+    private readonly CancellationTokenSource disposeCts = new();
 
-    // Test seam (bug-debouncedsearch-bunit-test-is-flaky-under-load): awaiting this
-    // task deterministically drives the asynchronous Task.Delay continuation and the
-    // subsequent InvokeAsync(LoadProducts) to quiescence — no wall-clock polling,
-    // which raced the thread pool under full-suite parallel load. Same convention as
-    // the other InternalsVisibleTo test exposures in Services/.
-    internal Task? SearchDebounceTaskForTests => searchDebounceTask;
+    // Search debounce (task-issue-56): the shared scheduler replaces the per-file
+    // timer/CTS plumbing (task-replace-remaining-systemtimerstimer-debounces);
+    // each pending delay is linked to disposeCts, so disposal mid-debounce cancels
+    // it and no fetch (or post-dispose state write) can happen afterwards. Built
+    // in the constructor because field initializers cannot reference this.disposeCts.
+    private readonly SearchDebounceScheduler searchDebounce;
 
-    private void ScheduleDebouncedSearchLoad()
+    // Test seam (bug-debouncedsearch-bunit-test-is-flaky-under-load): awaiting the
+    // pending task deterministically drives the asynchronous Task.Delay continuation
+    // and the subsequent InvokeAsync(LoadProducts) to quiescence — no wall-clock
+    // polling, which raced the thread pool under full-suite parallel load.
+    internal Task? SearchDebounceTaskForTests => searchDebounce.PendingLoad;
+
+    private void ScheduleDebouncedSearchLoad() => searchDebounce.Schedule(TimeProvider);
+
+    public StorefrontCatalog()
     {
-        searchDebounceCts?.Cancel();
-        searchDebounceCts?.Dispose();
-        var cts = CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token);
-        searchDebounceCts = cts;
-        searchDebounceTask = RunDebouncedSearchLoadAsync(cts);
-    }
-
-    private async Task RunDebouncedSearchLoadAsync(CancellationTokenSource cts)
-    {
-        try
-        {
-            await Task.Delay(SearchDebounce, TimeProvider ?? TimeProvider.System, cts.Token);
-            await InvokeAsync(LoadProducts);
-        }
-        catch (OperationCanceledException)
-        {
-            // Superseded by a newer keystroke or by disposal — expected, no fetch.
-        }
+        searchDebounce = SearchDebounceScheduler.LinkedTo(disposeCts, () => InvokeAsync(LoadProducts));
     }
 
     // CartItem carries no category; look it up from the currently loaded product page
@@ -711,7 +694,6 @@ public partial class StorefrontCatalog : IDisposable
     // keeps stale results out of the UI (design decisions 4 and 5).
     private int productsRequestId;
     private CancellationTokenSource? productsCts;
-    private readonly CancellationTokenSource disposeCts = new();
 
     // URL sync (pagination tasks 3.1/3.2): `page` is the only query param the component
     // owns (search/category are component state per design D3). HandleLocationChanged
@@ -817,8 +799,7 @@ public partial class StorefrontCatalog : IDisposable
         ToastService.OnChange -= HandleToastChanged;
         // Cancel any pending debounced search load before tearing down disposeCts —
         // the linked delay must observe cancellation, never a disposed source.
-        searchDebounceCts?.Cancel();
-        searchDebounceCts?.Dispose();
+        searchDebounce.Dispose();
         disposeCts.Cancel();
         disposeCts.Dispose();
         productsCts?.Dispose();
