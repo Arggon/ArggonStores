@@ -28,3 +28,6 @@ updated: "2026-09-19"
 - [ ] 
 
 ## Notes
+
+### 2026-09-19 @Arggon
+Detectado en smoke del PR #456 (pre-existente, fuera de su diff): a 768px con sidebar visible, el grid md:grid-cols-4 de metricas de /inventory/orders clipea textos (Pendier..., Ingreso $47...). Screenshot: /tmp/smoke-456/05-orders-tablet-768.png (efimero). Aceptacion: metricas legibles en el rango md-1024px.
