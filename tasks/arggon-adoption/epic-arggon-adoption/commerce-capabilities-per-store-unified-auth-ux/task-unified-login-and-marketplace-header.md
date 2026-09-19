@@ -31,3 +31,6 @@ updated: "2026-09-19"
 
 ### 2026-09-19 @Arggon
 Requisitos originales del producto (2026-09-19): (R3) 'cuando se esta logeado en una tienda y luego moverme dentro de /marketplace no deberia aparecer la opcion de iniciar sesion sino la de entrar al pos.' (R4) 'el inicio de sesion debe estar unificado para clientes, administrador, vendedor o cualquier rol. Actualmente hay dos login separados uno en /login y otro en /account/login.'
+
+### 2026-09-19 @Arggon
+Review verdict (coordinator): APPROVED tras rework. PR #479 — decision de backends separados con analisis de colision y presupuesto de rate-limit ejemplares; heuristica @ con fallback correcto (la correccion no depende de la heuristica); 301 dual + redirect cliente; open-redirect guard. GAP del primer review corregido: PublicLayout ahora bootstrapea AMBOS contenedores (restore one-shot idempotente), cubriendo hard-reload de paginas publicas sin gate — re-verificado por mi con el repro exacto (registro → FULL nav a /marketplace → menu de cuenta, sin link de login; anonimo intacto). Hallazgo del refresh en particion Login documentado como follow-up API-side en la spec. Suite 1430/1430 + 2 tests nuevos del flip. Requisitos R3+R4 del producto cumplidos. Mergeado en dev.
