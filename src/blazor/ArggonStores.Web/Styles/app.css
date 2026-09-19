@@ -129,6 +129,10 @@ input[type="number"] {
   --shadow-card-hover: 0px 24px 60px color-mix(in srgb, var(--color-primary) 12%, transparent);
   --shadow-hero: 0px 24px 60px color-mix(in srgb, var(--color-primary) 16%, transparent);
   --shadow-modal: 0px 30px 60px color-mix(in srgb, var(--color-primary) 15%, transparent);
+  /* Dark-surface elevation — two layers (primary-tinted ambient + neutral dark occlusion);
+     the tinted scale alone is invisible on chrome-dark, this restores the login card depth
+     lost when the pre-#323 two-layer shadow was collapsed to shadow-md */
+  --shadow-dark: 0px 8px 32px color-mix(in srgb, var(--color-primary) 8%, transparent), 0px 2px 8px rgba(0, 0, 0, 0.2);
   /* Button glow — preserves the original 0.3-alpha inline glows (Storefront, Login, NotFound) */
   --shadow-glow: 0 8px 24px color-mix(in srgb, var(--color-primary) 30%, transparent);
   /* Hero/ambient brand-blue radial gradients (tint derived from --color-primary; geometry from original razor gradients) */
