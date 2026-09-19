@@ -1,6 +1,10 @@
 namespace ArggonStores.Web.Components.UI;
 
+using ArggonStores.Web.Helpers;
+
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
+using Microsoft.JSInterop;
 
 // Partial class code-behind for QuantityStepper.razor
 public partial class QuantityStepper
@@ -35,20 +39,57 @@ public partial class QuantityStepper
     public Dictionary<string, object>? AdditionalAttributes { get; set; }
 
     /// <summary>
+    /// Selects the input's entire current value whenever it receives focus — via a
+    /// click, a tab, or the parent's programmatic focus-on-open — so typing replaces
+    /// the value instead of appending to it.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// Opt-in because the select-on-focus contract is owned per surface
+    /// (spec pos-stock-validation-081 pins it for the POS unit-product modal's
+    /// quantity input; the weight modals do not promise it). The selection runs
+    /// through the CSP-safe <c>inputSelect.js</c> module
+    /// (<c>InputSelectInterop.SelectTextAsync</c>) — the legacy inline
+    /// <c>onfocus="this.select()"</c> handler is blocked by the production CSP.
+    /// When the parent also selects on open (<c>FocusAndSelectAsync</c>), the
+    /// focus event fires this handler as well: selecting an already-selected value
+    /// is a no-op, and the module import is browser-cached, so the duplicate
+    /// <c>selectText</c> call is harmless.
+    /// </para>
+    /// </remarks>
+    [Parameter]
+    public bool SelectOnFocus { get; set; }
+
+    /// <summary>
     /// The rendered number input's element reference, populated during render.
     /// </summary>
     /// <remarks>
     /// <para>
-    /// Lets parents implement focus-on-open flows without the stepper owning the
-    /// interop: the POS modals focus the input and select its text on open
-    /// (<c>InputSelectInterop.FocusAndSelectAsync</c>, spec pos-stock-validation-081),
-    /// so typing replaces the default quantity instead of appending to it. Read the
-    /// reference only after render (e.g. in the parent's
-    /// <c>OnAfterRenderAsync</c>); it is <see cref="ElementReference.Empty"/> before
-    /// the first render.
+    /// Lets parents implement focus-on-open flows (the POS modals focus the input
+    /// and select its text on open via <c>InputSelectInterop.FocusAndSelectAsync</c>,
+    /// spec pos-stock-validation-081, so typing replaces the default quantity
+    /// instead of appending to it). Read the reference only after render (e.g. in
+    /// the parent's <c>OnAfterRenderAsync</c>); it is
+    /// <see cref="ElementReference.Empty"/> before the first render.
     /// </para>
     /// </remarks>
     public ElementReference InputElement => _inputElement;
 
+    [Inject]
+    private IJSRuntime JsRuntime { get; set; } = default!;
+
     private ElementReference _inputElement;
+
+    // Wired unconditionally on the input (Razor cannot attach a handler
+    // conditionally); when SelectOnFocus is off this early-returns so the stepper
+    // performs no interop.
+    private async Task HandleFocus(FocusEventArgs e)
+    {
+        if (!SelectOnFocus)
+        {
+            return;
+        }
+
+        await JsRuntime.SelectTextAsync(_inputElement);
+    }
 }
