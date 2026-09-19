@@ -27,8 +27,35 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-split-storefront-catalog-
 
 <!-- Why this task exists. -->
 
+Tras el decompose del Storefront (PR #475), `StorefrontCatalog.razor.cs` quedo en 807 lineas concentrando el data-plane del catalogo (carga de productos/categorias/store, paginacion con URL-sync, busqueda/debounce, filtros, guards de staleness) junto con la logica de vista. Los presupuestos de spec-inventory-component-decomposition-056 siguen excedidos en las paginas (Storefront 344/150, Inventory 475/300).
+
 ## Acceptance
 
-- [ ] 
+- [x] Data-plane del catalogo extraido a clase dedicada `Components/Storefront/StorefrontCatalogDataPlane.cs` (nueva, 497 lineas): carga store/categorias/productos, `?page` URL-sync (ReadPageFromUri/SyncPageToUrl/LocationChanged), busqueda/debounce (`SearchDebounceScheduler` + seam `SearchDebounceTaskForTests`), filtros de categoria, guards de staleness (request-ids + CTSs + disposeCts) y reload por cambio de subdominio (`ResetForFreshVisit` + `ReloadCatalogForSubdomain`). `StorefrontCatalog.razor.cs`: 807 → 396 lineas (plano de vista).
+- [x] Patron fiel al repo: helper owned por el componente (patron `SearchDebounceScheduler`), NO servicio DI — el lifetime debe cascadar con el Dispose del componente (pinned por `DebouncedSearch_DisposedMidDebounce_NoFetchAfterDispose`); el parametro `Subdomain` vivo se observa via closure para que las checks de supersesion vean updates a mitad de carga igual que antes. Decision y razonamiento documentados en el class doc del data-plane.
+- [x] Extracciones accesorias fieles: toast host → child `StorefrontToastHost` (marca y semantica @key identicas, `data-testid='toast-host'` preservado); sweep de order tokens → `OrderTokenStorage.SweepStaleOrderTokensAsync` (la clase que ya poseia el contrato del envelope).
+- [x] Inventory 475 → 315 (meta 300): `Components/Inventory/InventoryDataPlane.cs` (nueva, 286) con carga products+merge de store-inventory, categorias, busqueda/debounce, paginacion, guards, mutaciones in-place de stock/precio (`UpdateProduct`); la pagina queda con orquestacion de modals, toast y glue de boot. Seam y Dispose del pagina delegan al data-plane (`InventoryPageTest` intacto).
+- [x] Presupuesto Storefront 344/150: evaluado y documentado como residual por ADR-0001 regla 3 — el split del data-plane no mueve lineas de la pagina (nunca tuvo data-plane del catalogo); su cuerpo es el bloque payment-return/orphan-orderId/order-token/init_point-validation que la propia spec asigna al orquestador; recortarlo implica extraer una clase de flujo de pago (re-arquitectura no hecha aca). Residuales actualizados en la nota de la spec 056 (Storefront 344/150, Catalog 396/~300 vista, Inventory 315/300).
+- [x] SIN cambios de comportamiento observable: cero cambios en `tests/` (los tests son el contrato) — suite Web completa verde 2 corridas: 1410/1410 y 1410/1410; storefront 318/318, inventory 53/53; `arggon validate` ok.
+- [x] Smoke Playwright (stack propio desde este worktree, anonimo en storefront; admin seed para inventory; stack bajado al terminar): desktop — catalogo renderiza (Tienda Principal, 24 cards, 12 chips), busqueda "milk" → 6 resultados, paginacion Next → URL `?page=2` + pager "pagina 2 de 3", back del browser → pagina 1 sin `?page` (LocationChanged), Agregar → toast "Producto agregado al carrito" (StorefrontToastHost) + linea en carrito, "Finalizar Compra" → formulario checkout revelado (Total $3.55); mobile 360px — catalogo + busqueda "yogurt" → 3 resultados + toast; inventory desktop y mobile — KPI "Total de Productos 52", grilla 20 filas, pager "pagina 1 de 3", busqueda "milk" → 6 filas + KPI 6.
+- [x] Nota residual en `docs/specs/spec-inventory-component-decomposition-056.md` (mismo mecanismo ADR-0001 regla 3 ya usado por el item anterior) + commits conventional incrementales (refactor(web) x2, docs(specs)).
 
 ## Notes
+
+### 2026-09-19 @Arggon
+Implementado en feat/task-split-storefront-catalog-data-plane (worktree exclusivo).
+
+MAPA DEL SPLIT (lineas antes → despues):
+- StorefrontCatalog.razor.cs: 807 → 396 (plano de vista: injects/params/eventos, flujo add-to-cart + weight modal, session→cart, checkout reveal, boot orchestration).
+- StorefrontCatalogDataPlane.cs: NUEVA 497 (plano de datos: LoadStore/LoadCategories/LoadProducts con request-id guards verbatim, URL-sync, debounce, filtros, ResetForFreshVisit/ReloadCatalogForSubdomain).
+- StorefrontToastHost.razor(+.cs): NUEVO 15+55 (host del toast, markup identico).
+- OrderTokenStorage.cs: 64 → 115 (+SweepStaleOrderTokensAsync movido del catalogo, misma semantica de catches/logging).
+- StorefrontCatalog.razor: 176 → 165 (solo re-referencias a DataPlane.* + host child).
+- Inventory.razor.cs: 475 → 315; InventoryDataPlane.cs NUEVA 286; Inventory.razor 150 (re-referencias).
+- Storefront.razor(+.cs): 344 combinadas, SIN cambios (residual documentado).
+
+BOUNDARIES: los planos naturales del catalogo segun el item son carga/datos + URL-sync + guards (→ data-plane) vs interaccion/estado de UI (→ queda en el componente). El data-plane recibe colaboradores por ctor (servicios, TimeProvider, subdomain via Func<string> para observar el parametro vivo, StateHasChanged/InvokeAsync delegados, storeLoaded→OnStoreLoaded) — mismo estilo SearchDebounceScheduler; no es servicio DI a proposito: el unit de estado por-visita es la instancia del componente y el Dispose debe cascadar (test de dispose-mid-debounce). ShowToast de Inventory pasa como delegado porque el catch de LoadProducts levanta toast (comportamiento preservado).
+
+DESVIOS/NOTAS: (1) el objetivo "bajo o cerca de 300" para el code-behind del catalogo quedo en 396: el residual es plano de vista intransferible (weight/cart-add flow necesita CartState+ToastService del componente; session-glue idem) — forzarlo significaria micro-componentes sin sentido; documentado en la spec. (2) El smoke inicial compartia la sesion "default" de playwright-cli con un agente hermano (puerto 8085) — detectado por un DOM ajeno; se repitio todo en sesiones con nombre (`-s=split-catalog-*`) aisladas; los gates previos (render/busqueda) ya habian corrido contra mi build en 8090 y se re-verificaron. (3) El stack propio corrijo fuera del AppHost (puertos 5000/8080 ocupados por el stack del hermano): Postgres propio en 5434 (contenedor efimero, eliminado), API :5010 (con Antiforgery__CookieSecurePolicy=None como inyecta el AppHost en dev), Blazor devserver :8090 (ApiBaseUrl temporal en wwwroot/appsettings.Development.json, REVERTIDO — arbol limpio).
+
+PR a continuation; no se toco nada fuera de alcance (src/blazor Web + docs/specs/056 + md del item; tests/ intacto).
