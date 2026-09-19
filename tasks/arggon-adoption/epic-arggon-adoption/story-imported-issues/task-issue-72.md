@@ -1,6 +1,6 @@
 ---
 type: task
-status: in_progress
+status: done
 id: task-issue-72
 title: "issue #72: Token shadow-hero definido pero sin uso; Login perdió la capa de sombra oscura en fondo oscuro"
 assignee: Arggon
@@ -8,8 +8,7 @@ branch: feat/task-issue-72
 parent: story-imported-issues
 labels: [blazor, priority-low, refactor]
 created: "2026-09-16"
-updated: "2026-09-18"
-claimed_at: "2026-09-18T23:12:11.776Z"
+updated: "2026-09-19"
 issue: 72
 worktree_path: /home/arggon/Projects/ArggonStores-task-issue-72
 ---
