@@ -40,3 +40,21 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-decompose-pages-over-size
 
 ### 2026-09-16 @Arggon
 Origen: ola W09 (task-refactor-specs-w09-inventory-dashboard, PR #97). Presupuesto de descomposición (`spec-inventory-component-decomposition-056`, cap 300 líneas) violado: `Storefront.razor.cs` 719 líneas (+186 razor), `Inventory.razor.cs` 413; no existe el componente `StorefrontCatalog` que la spec describe. Extraer subcomponentes/catálogo según la spec.
+
+### 2026-09-19 @Arggon
+Extraction complete on feat/task-decompose-pages-over-size-budget-storefront-inventory (PR follows). Line inventory before -> after (wc -l):
+
+- Pages/Storefront.razor: 189 -> 34
+- Pages/Storefront.razor.cs: 1009 -> 310
+- Pages/Storefront combined: 1198 -> 344 (spec-056 scenario: <150; residual documented, see below)
+- NEW Components/Storefront/StorefrontCatalog.razor: 176
+- NEW Components/Storefront/StorefrontCatalog.razor.cs: 807 (spec-named component; the catalog plane moved verbatim)
+- NEW Helpers/SearchDebounceScheduler.cs: 82 (dedupes the 500 ms keystroke debounce that existed verbatim in Storefront and Inventory)
+- Pages/Inventory.razor: 150 -> 150 (markup already <200)
+- Pages/Inventory.razor.cs: 494 -> 475 (spec-056 scenario: <300; residual documented, see below)
+
+Boundary decisions vs spec: (1) StorefrontCatalog stays MOUNTED on the page and its view is gated by a CatalogActive parameter instead of an if/else, because the observable contract requires the catalog boot to run exactly once in the background on payment-return deep links (StorefrontPaymentReturnTest pins GetStorefrontProductsAsync Times.Once with ?page=2) and "Crear Otro Pedido" must re-reveal the catalog instantly with retained state. (2) Subdomain-change reload (task-issue-7) split along the same boundary: the catalog reloads its plane via its own OnParametersSetAsync guard; the page resets the order-flow state. (3) The payment-return / orphan-orderId / order-token-envelope / init_point host-validation cluster stays on the orchestrator; HandleOrderCreated stays on the page (StorefrontOrderTokenSweepTest reflects it). (4) Inventory modals per spec-056 were already extracted in earlier work; the only spec-faithful reduction left for Inventory.razor.cs was the debounce dedupe - the file now contains only orchestration per the spec's own definition, so reaching <300 would need an unnamed data-plane extraction; recommend a follow-up item instead of forcing one here.
+
+Gates: tests/ArggonStores.Web.Tests 1410/1410 green (three runs; one transient StorefrontCartStateTest stall under load, healed in isolation - known bug-webtests-parallel-stall-under-load). E2E Playwright from this worktree: full tests/ArggonStores.E2E.Tests 15/15, including a temporary smoke matrix (run twice, file removed from the PR): storefront catalog + search round-trip + cart drawer, pagination history (back/forward, deep-link clamp), checkout reveal + form accessibility on desktop; inventory grid + "Total de Productos" KPI on desktop and 390x844 mobile; storefront cart round-trip on mobile. Smoke reproduction for review: dotnet test tests/ArggonStores.E2E.Tests --filter Category=E2E.
+
+Also verified pre-existing spec-056 items already green on this branch: CashShift DTOs consolidated in Shared, Models dead code removed, PendingOrdersSidebar partial split. spec-056 "Update" note and the task acceptance checklist record all of this.
