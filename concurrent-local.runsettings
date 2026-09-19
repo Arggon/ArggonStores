@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Runsettings for CONCURRENT local test runs (several `dotnet test` at once on the
+  same machine, e.g. multiple agent worktrees). Opt-in only: pass this file with
+  the settings flag of `dotnet test`.
+
+  Why it exists (bug-webtests-parallel-stall-under-load): when the machine is
+  heavily oversubscribed (load average several times the core count), the full
+  Web.Tests suite can (a) stall, i.e. a test's asynchronous wait never resumes and
+  the testhost sits idle forever, or (b) fail transiently on wall-clock-based waits
+  (bUnit WaitFor / TestWait) that cannot beat the CPU starvation. Both heal in
+  isolation; they are load artifacts, not logic bugs.
+
+  What this file changes: it makes a stall BOUNDED and diagnosable instead of
+  infinite. After 5 minutes of test-run inactivity the blame collector aborts the
+  run and writes a hang dump (+ test sequence XML) under TestResults/; the 10-minute
+  whole-session timeout is a backstop. A healthy full run takes 4-15s even under
+  heavy load, so these bounds never fire on a working run.
+
+  What it deliberately does NOT change: MaxParallelThreads is NOT set. The stall
+  was captured with only ONE test in flight (hang dump + dotnet-stack evidence:
+  all xUnit runner threads blocked on the assembly-completion wait handle, thread
+  pool idle), i.e. it is machine-level CPU starvation, not xUnit scheduler
+  parallelism — bounding threads would not prevent it and would slow every run
+  (this includes CI, which uses the default coverlet.runsettings).
+-->
+<RunSettings>
+  <RunConfiguration>
+    <!-- Hard backstop for the whole session, milliseconds (default: none). -->
+    <TestSessionTimeout>600000</TestSessionTimeout>
+  </RunConfiguration>
+  <DataCollectionRunSettings>
+    <DataCollectors>
+      <DataCollector friendlyName="blame" enabled="True">
+        <Configuration>
+          <!-- Minutes of test-run INACTIVITY before abort + hang dump. -->
+          <HangDumpEnabled>true</HangDumpEnabled>
+          <HangDumpTimeout>5</HangDumpTimeout>
+          <HangDumpType>Mini</HangDumpType>
+        </Configuration>
+      </DataCollector>
+    </DataCollectors>
+  </DataCollectionRunSettings>
+</RunSettings>
