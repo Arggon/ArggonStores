@@ -29,11 +29,13 @@ public class MarketplaceClientService : IMarketplaceClientService
         RetryCount = 2,
     };
 
-    public Task<QueryResult<List<PublicStoreDto>>> GetPublicStoresAsync(CancellationToken ct = default)
+    // GET /api/public/stores projects List<StoreSummaryDto> (PublicController.GetAll);
+    // deserialize summaries — PublicStoreDto is the shape of the by-subdomain endpoint only.
+    public Task<QueryResult<List<StoreSummaryDto>>> GetPublicStoresAsync(CancellationToken ct = default)
     {
         var key = QueryKeys.PublicStores();
         return _cache.GetOrFetchAsync(key,
-            () => _apiClient.PublicGetAsync<List<PublicStoreDto>>("/api/public/stores", ct),
+            () => _apiClient.PublicGetAsync<List<StoreSummaryDto>>("/api/public/stores", ct),
             PublicOptions,
             ct);
     }

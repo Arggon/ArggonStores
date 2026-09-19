@@ -207,7 +207,7 @@
     private string activeTab = "stores";
     private bool isLoading = true;
     private string? storesLoadError;
-    private List<PublicStoreDto> stores = new();
+    private List<StoreSummaryDto> stores = new();
     private List<SearchResult> productResults = new();
     private bool isSearchingProducts;
     private string? productSearchError;
@@ -217,7 +217,7 @@
     private int totalPages = 1;
     private int totalCount = 0;
 
-    private List<PublicStoreDto> FilteredStores =>
+    private List<StoreSummaryDto> FilteredStores =>
         string.IsNullOrWhiteSpace(search)
             ? stores
             : stores.Where(s => s.Name.Contains(search, StringComparison.OrdinalIgnoreCase) || (s.Address?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
@@ -245,7 +245,7 @@
         {
             isLoading = true;
             storesLoadError = null;
-            stores = (await StoreService.GetPublicStoresAsync()).Data ?? new List<PublicStoreDto>();
+            stores = (await StoreService.GetPublicStoresAsync()).Data ?? new List<StoreSummaryDto>();
             if (!string.IsNullOrWhiteSpace(search))
             {
                 await ExecuteProductSearch(search);
