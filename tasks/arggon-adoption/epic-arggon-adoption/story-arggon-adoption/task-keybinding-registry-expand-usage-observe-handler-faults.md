@@ -37,3 +37,14 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-keybinding-registry-expan
 
 ### 2026-09-16 @Arggon
 Origen: ola W09 (PR #97). `spec-keybinding-registry-059`: solo Escape pasa por el registry; `DispatchAsync` ejecuta handlers fire-and-forget (excepciones de handler no observadas). Evaluar migrar los demás atajos al registry y envolver el dispatch con logging/aislamiento. Relacionado: `spec-keyboard-navigation-060` (prioridades, checkout 100).
+
+### 2026-09-19 @Arggon
+Implementado en feat/task-keybinding-registry-expand-usage-observe-handler-faults (PR a dev).
+
+(b) Aislamiento de faults: CommandRegistry.DispatchAsync ahora espera al handler ganador dentro de un boundary — excepción de handler se loguea en warning y la tecla queda consumida (sin cascada a handlers de menor prioridad, sin fallback al evento legacy en la misma pulsación); canExecute que lanza se trata como no ejecutable y se evalúa el siguiente candidato. Spec 059: requerimiento nuevo 'Dispatch observes and isolates handler faults'.
+
+(a) Migrados al registry (ganancia real de consistencia): (1) ArrowUp/ArrowDown/Delete/Ctrl+Shift+1..9 — los [JSInvokable] del servicio despachan un KeyboardEventArgs sintético por el registry y los eventos legacy quedan solo como fallback de pulsaciones no consumidas; PosLayout registra handlers Task-returning y se eliminaron sus async void (la clase de crash-risk que motivaba los try/catch desaparece). (2) ShiftBadgePopover y CloseShiftScreen — Escape inline migrado a RegisterAsync prioridad 100 con canExecute de visibilidad; el popover antes solo cerraba con Escape si el foco estaba dentro del menú. keyboard.js intacto.
+
+Fuera del registry (documentado en spec 059): Enter-para-confirmar (shift modals, inventory modals) y flechas del QuantityStepper por ser contexto local del input; ProductSearch porque sus flechas/Enter/Escape son un solo handler input-local cuyo Escape debe dispararse solo con foco en el buscador; ModalSheet (document-level Escape vía modalDialog.js), inventory modals y storefront/marketplace porque keyboard.js solo corre bajo PosLayout — extender el ciclo de vida del listener es candidato a follow-up (no lo fileé por alcance).
+
+Tests: CommandRegistryTest nuevo (5), KeyboardShortcutServiceTest +7, ShiftBadgePopoverTest nuevo (3), CloseShiftScreenTest +2. Suite Web completa: 1400/1400 verde (1 flake de timing preexistente en StorefrontCartStateTest.UndoRemoveAsync en la primera corrida, verde al re-run). arggon validate ok.
