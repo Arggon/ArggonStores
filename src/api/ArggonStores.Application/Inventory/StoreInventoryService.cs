@@ -51,7 +51,10 @@ public class StoreInventoryService : IStoreInventoryService
         return inventories.Select(i => new InventoryDto
         {
             ProductId = i.ProductId,
-            ProductName = productNames.GetValueOrDefault(i.ProductId),
+            // CS8601: GetValueOrDefault yields null when the row's product is missing;
+            // the DTO contract is non-nullable, so fall back to empty (same idiom as
+            // GetInventoryItemAsync below).
+            ProductName = productNames.GetValueOrDefault(i.ProductId) ?? string.Empty,
             Stock = i.Stock,
             MinStock = i.MinStock,
             UpdatedAt = i.UpdatedAt

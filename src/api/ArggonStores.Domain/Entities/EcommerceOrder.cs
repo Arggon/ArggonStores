@@ -20,7 +20,9 @@ public class EcommerceOrder
         Guid id,
         Guid storeId,
         Guid sourceCartId,
-        string orderToken,
+        // Nullable to match the OrderToken property: guest orders are claimed later, so
+        // the ctor legitimately accepts a null token.
+        string? orderToken,
         string customerName,
         string customerEmail,
         string? customerPhone,
