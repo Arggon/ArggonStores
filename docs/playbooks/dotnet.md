@@ -26,8 +26,11 @@ inline; re-verify via `arggon playbook status` (stale after 90 days).
   versions**. Key pins at research time: EF Core `10.0.11`,
   `Npgsql.EntityFrameworkCore.PostgreSQL` `10.0.1`, Aspire `13.5.0`.
 - Install: <https://dotnet.microsoft.com/en-us/download/dotnet/10.0>
-  (accessed 2026-09-16). `dotnet ef` is a **globally installed tool** here —
-  the repo has no `dotnet-tools.json` manifest.
+  (accessed 2026-09-16). `dotnet-ef` is pinned in `.config/dotnet-tools.json`
+  (`10.0.11`; install via `dotnet tool restore`) — keep it aligned with the
+  EF Core line in `Directory.Packages.props`, bumping both together. Inside
+  the repo the manifest tool shadows any global install; a global install
+  only serves runs outside the repo tree.
 
 ## Conventions
 
