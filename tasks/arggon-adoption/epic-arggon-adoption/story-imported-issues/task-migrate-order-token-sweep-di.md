@@ -39,3 +39,6 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-migrate-order-token-sweep
 
 ### 2026-09-19 @Arggon
 Follow-up del residual de #405 detectado en auditoria: este test (nuevo en el merge de migracion) reintroducia el registro DI inline que task-issue-19 habia centralizado. Migrado a RegisterStorefrontServices (1 llamada reemplaza 8 AddSingleton + JSInterop.Mode + TimeProvider). Suite 1384/1384 + format limpio. Implementado por el coordinator.
+
+### 2026-09-19 @Arggon
+Review verdict (coordinator): APPROVED. PR #453 — migracion mecanica al helper (1 llamada reemplaza el bloque inline); suite 1384/1384; format verificado post-commit. Mergeado en dev. Con esto cierra el residual de #405: los tests de Storefront usan todos RegisterStorefrontServices (la duplicacion restante es de tests POS, fuera del alcance original del issue '~10 clases de Storefront').
