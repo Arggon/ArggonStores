@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-decompose-pages-over-size-budget-storefront-inventory
 title: "Decompose pages over size budget (Storefront, Inventory)"
+assignee: Arggon
+branch: feat/task-decompose-pages-over-size-budget-storefront-inventory
 parent: story-arggon-adoption
 labels: [architectural-debt]
 created: "2026-09-16"
-updated: "2026-09-16"
+updated: "2026-09-19"
+claimed_at: "2026-09-19T18:03:02.743Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-decompose-pages-over-size-budget-storefront-inventory
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-decompose-pages-over-size-budget-storefront-inventory.md
