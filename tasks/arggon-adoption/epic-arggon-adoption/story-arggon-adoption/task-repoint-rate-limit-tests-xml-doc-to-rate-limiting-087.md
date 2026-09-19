@@ -23,10 +23,16 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-repoint-rate-limit-tests-
 
 ## Context
 
-<!-- Why this task exists. -->
+Grep audit of `tests/ArggonStores.Api.Tests` rate-limit XML doc comments found two suites still naming specs/changes that no longer exist since the 2026-09-16 consolidation into `spec-rate-limiting-087` (which absorbed `storefront-order-rate-limiting-122` and the archived `storefront-public-read-hardening` openspec change).
 
 ## Acceptance
 
-- [ ] 
+- [x] `StorefrontPaymentPreferenceRateLimitTests.cs` doc comment repointed from `spec storefront-order-rate-limiting` to `spec-rate-limiting-087`
+- [x] `PublicReadRateLimitTests.cs` doc comment repointed from `spec storefront-public-read-hardening` to `spec-rate-limiting-087`
+- [x] No behavior change (doc comments only); `dotnet build` green (0 errors). API test suite not run — nothing behavioral changed.
+- [x] `task-issue-*` / `task-decide-*` doc references audited and left as-is: they point to in-tree tracker items that still exist (`story-imported-issues/`), not stale specs.
 
 ## Notes
+
+### 2026-09-19 @Arggon
+Grep audit + fix done. Two stale spec references repointed to spec-rate-limiting-087 (docs-only): (1) StorefrontPaymentPreferenceRateLimitTests.cs 'spec storefront-order-rate-limiting' -> spec-rate-limiting-087 (spec 087 header confirms it absorbed storefront-order-rate-limiting-122); (2) PublicReadRateLimitTests.cs 'spec storefront-public-read-hardening' -> spec-rate-limiting-087 (archived openspec change; anonymous public-read requirement now lives in 087). Other rate-limit doc refs (task-issue-9/38/39, task-decide-rate-limiting-for-mercadopago-webhook-endpoint) point to in-tree tracker items that still exist — left untouched. Zero behavior change; dotnet build green (0 errors); Api test suite not run (doc-comment-only). Acceptance ticked in body.
