@@ -25,9 +25,15 @@ worktree_path: /home/arggon/Projects/ArggonStores-task-implement-scroll-into-vie
 
 <!-- Why this task exists. -->
 
+`spec-customer-checkout-042` requires the revealed checkout form to scroll into view (smooth by default, instant under `prefers-reduced-motion`, never obscured by sticky elements); the code only did `FocusAsync` on the name field. The spec's implementation-status note recorded the gap.
+
 ## Acceptance
 
-- [ ] 
+- [x] Revealing the checkout form scrolls the form container into view via `window.scrollReveal.intoView` JS interop, in the same `PendingFocus` trigger as the existing focus (`StorefrontCheckout.RevealAsync`)
+- [x] Smooth behavior by default; instant fallback when `prefers-reduced-motion: reduce` (`matchMedia` check in `wwwroot/js/scrollReveal.js`)
+- [x] Sticky public header (64px, z-40) does not obscure the form: container carries `scroll-mt-24` (96px scroll-margin-top), honored natively by `scrollIntoView`
+- [x] bUnit coverage: interop invocation with identifier + form container `ElementReference` at component level and through the full page reveal flow
+- [x] Spec implementation-status note updated (gap closed); full Web test suite green
 
 ## Notes
 

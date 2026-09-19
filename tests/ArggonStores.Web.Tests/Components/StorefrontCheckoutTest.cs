@@ -1,6 +1,7 @@
 using ArggonStores.Shared.Auth;
 using ArggonStores.Web.Components.Storefront;
 using ArggonStores.Web.Services.Abstractions;
+using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
 
@@ -58,6 +59,21 @@ public class StorefrontCheckoutTest : BunitContext
         RenderCheckout();
 
         JSInterop.VerifyFocusAsyncInvoke();
+    }
+
+    [Fact]
+    public void Reveal_InvokesScrollIntoViewInterop_WithFormContainerReference()
+    {
+        // spec-customer-checkout-042: the reveal must scroll the form into view,
+        // not only focus it. bUnit can observe the interop invocation (identifier
+        // + the form container element reference); the smooth vs
+        // prefers-reduced-motion behavior choice lives in the JS helper's
+        // matchMedia check and is covered by the visual smoke, not here.
+        RenderCheckout();
+
+        var scroll = JSInterop.VerifyInvoke("window.scrollReveal.intoView");
+        Assert.Single(scroll.Arguments);
+        Assert.IsType<ElementReference>(scroll.Arguments[0]);
     }
 
     [Fact]
