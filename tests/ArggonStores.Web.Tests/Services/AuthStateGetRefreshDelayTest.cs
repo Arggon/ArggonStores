@@ -57,7 +57,6 @@ public class AuthStateGetRefreshDelayTest
             new HttpClient(),
             Mock.Of<ITokenManager>(),
             Mock.Of<IBroadcastChannelService>(),
-            Mock.Of<NavigationManager>(),
             Mock.Of<IQueryCacheService>(),
             NullLogger<AuthState>.Instance);
         ((IAuthStateTokenMutator)auth).SetTokens(accessToken, null);

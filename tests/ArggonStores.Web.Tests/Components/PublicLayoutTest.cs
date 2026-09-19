@@ -9,14 +9,26 @@ namespace ArggonStores.Web.Tests.Components;
 public class PublicLayoutTest : BunitContext
 {
     private readonly Mock<ICustomerSessionState> _customerSession = new();
+    private readonly Mock<IAuthState> _authState = new();
 
     public PublicLayoutTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
-        // Default: guest with a completed (no-op) initialization.
+        // Default: guest with a completed (no-op) initialization — both session
+        // containers start anonymous so the header renders "Iniciar Sesión".
         _customerSession.Setup(s => s.InitializeAsync()).Returns(Task.CompletedTask);
         Services.AddSingleton(_customerSession.Object);
+
+        // PublicLayout bootstraps the staff container too (spec
+        // unified-login-marketplace-header-140); guests must stay guests after it.
+        _authState.Setup(s => s.InitializeAsync()).Returns(Task.CompletedTask);
+        Services.AddSingleton(_authState.Object);
+    }
+
+    private void SetupStaffAuthenticated()
+    {
+        _authState.SetupGet(s => s.IsAuthenticated).Returns(true);
     }
 
     private static Mock<IFeatureFlags> FlagMock(bool enabled)
@@ -255,5 +267,95 @@ public class PublicLayoutTest : BunitContext
 
         Assert.NotEmpty(cut.FindAll("footer [class~=\"sm:grid-cols-2\"]"));
         Assert.NotEmpty(cut.FindAll("footer [class~=\"lg:grid-cols-4\"]"));
+    }
+
+    // ── R3 (spec unified-login-marketplace-header-140): contextual header ──
+
+    [Fact]
+    public void StaffSession_ShowsEnterPos_HidesLoginLinkAndCustomerMenu()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+        SetupStaffAuthenticated();
+
+        var cut = Render<PublicLayout>();
+
+        var enterPos = cut.Find("[data-testid=\"header-enter-pos\"]");
+        Assert.Equal("/", enterPos.GetAttribute("href"));
+        Assert.Empty(cut.FindAll("a[href=\"/login\"]"));
+        Assert.Empty(cut.FindAll("[data-testid=\"header-customer-name\"]"));
+        Assert.Empty(cut.FindAll("[data-testid=\"header-sign-out\"]"));
+
+        // Footer parity: "Entrar al POS" replaces the login link there too.
+        Assert.NotEmpty(cut.FindAll("[data-testid=\"footer-enter-pos\"]"));
+        Assert.Empty(cut.FindAll("footer a[href=\"/login\"]"));
+    }
+
+    [Fact]
+    public void StaffSession_MobileDrawer_ShowsEnterPos_HidesLoginLink()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+        SetupStaffAuthenticated();
+
+        var cut = Render<PublicLayout>();
+        cut.Find("button[aria-label=\"Abrir menú\"]").Click();
+
+        var drawer = ".fixed.inset-0.z-50";
+        Assert.NotEmpty(cut.FindAll("[data-testid=\"drawer-enter-pos\"]"));
+        Assert.Empty(cut.FindAll($"{drawer} a[href=\"/login\"]"));
+        Assert.Empty(cut.FindAll("[data-testid=\"drawer-customer-name\"]"));
+        Assert.Empty(cut.FindAll("[data-testid=\"drawer-sign-out\"]"));
+    }
+
+    [Fact]
+    public void StaffSession_TakesPrecedenceOverCustomerSession()
+    {
+        // Exactly one identity affordance: with both sessions established the staff
+        // destination wins and the customer menu is not shown (the customer routes
+        // remain reachable at their own URLs).
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+        SetupStaffAuthenticated();
+        SetupAuthenticated();
+
+        var cut = Render<PublicLayout>();
+
+        Assert.NotEmpty(cut.FindAll("[data-testid=\"header-enter-pos\"]"));
+        Assert.Empty(cut.FindAll("[data-testid=\"header-customer-name\"]"));
+        Assert.Empty(cut.FindAll("a[href=\"/login\"]"));
+    }
+
+    [Fact]
+    public void LateStaffSessionRestoration_FlipsHeaderWithoutReload()
+    {
+        // Same reactive contract as the customer session: a staff session that
+        // establishes (or restores) after the header rendered flips it via OnChange.
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+        Assert.NotEmpty(cut.FindAll("a[href=\"/login\"]"));
+        Assert.Empty(cut.FindAll("[data-testid=\"header-enter-pos\"]"));
+
+        SetupStaffAuthenticated();
+        _authState.Raise(s => s.OnChange += null);
+
+        Assert.NotEmpty(cut.FindAll("[data-testid=\"header-enter-pos\"]"));
+        Assert.Empty(cut.FindAll("a[href=\"/login\"]"));
+    }
+
+    [Fact]
+    public void CustomerSignOut_WithOnlyCustomerSession_ReturnsToLoginLink()
+    {
+        // Guard the precedence chain from the customer side: losing the customer
+        // session with no staff session must reveal the anonymous affordance.
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+        SetupAuthenticated();
+
+        var cut = Render<PublicLayout>();
+
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(false);
+        _customerSession.SetupGet(s => s.Customer).Returns((CustomerDto?)null);
+        _customerSession.Raise(s => s.OnChange += null);
+
+        Assert.NotEmpty(cut.FindAll("a[href=\"/login\"]"));
+        Assert.Empty(cut.FindAll("[data-testid=\"header-enter-pos\"]"));
     }
 }
