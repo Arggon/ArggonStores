@@ -47,3 +47,6 @@ Hallazgos:
 Verificación: git status muestra las 5 remociones staged/commiteadas; los archivos siguen en disco; git check-ignore -v confirma .gitignore:8:*.lscache; git ls-files ya no lista ningún *.lscache.
 
 Build/test no requeridos: cambio solo en el índice de git, cero líneas de código. Acceptance tiqueada con criterios reales.
+
+### 2026-09-19 @Arggon
+Review verdict (coordinator): APPROVED. PR #457 — hallazgo correcto: el patrón *.lscache ya existía en .gitignore; el bug real era que git no aplica ignore a archivos ya trackeados → untracking de los 5 .csproj.lscache (4 más además del reportado); check-ignore verificado; sin cambios de código. Mergeado en dev.
