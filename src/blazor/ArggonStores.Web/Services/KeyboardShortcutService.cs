@@ -70,17 +70,42 @@ public class KeyboardShortcutService : IKeyboardShortcutService
         }
     }
 
+    // keyboard.js forwards these keys after its own editable-field/preventDefault
+    // filtering, so the .NET side only needs to arbitrate them through the
+    // registry (spec keybinding-registry-059): the highest-priority executable
+    // handler runs; when nothing is registered (or none can execute) the legacy
+    // per-key event fires for existing subscribers.
     [JSInvokable]
-    public void OnCtrlNumber(int num) => CtrlNumber?.Invoke(this, num);
+    public async Task OnCtrlNumber(int num)
+    {
+        // Synthetic args: keyboard.js resolves the digit from e.code because
+        // Shift modifies e.key, so the binding key here is the digit string,
+        // not the shifted character.
+        var args = new KeyboardEventArgs { Key = num.ToString(), CtrlKey = true, ShiftKey = true };
+        if (!await _registry.DispatchAsync(args))
+            CtrlNumber?.Invoke(this, num);
+    }
 
     [JSInvokable]
-    public void OnArrowUp() => ArrowUp?.Invoke(this, EventArgs.Empty);
+    public async Task OnArrowUp()
+    {
+        if (!await _registry.DispatchAsync(new KeyboardEventArgs { Key = "ArrowUp" }))
+            ArrowUp?.Invoke(this, EventArgs.Empty);
+    }
 
     [JSInvokable]
-    public void OnArrowDown() => ArrowDown?.Invoke(this, EventArgs.Empty);
+    public async Task OnArrowDown()
+    {
+        if (!await _registry.DispatchAsync(new KeyboardEventArgs { Key = "ArrowDown" }))
+            ArrowDown?.Invoke(this, EventArgs.Empty);
+    }
 
     [JSInvokable]
-    public void OnDelete() => Delete?.Invoke(this, EventArgs.Empty);
+    public async Task OnDelete()
+    {
+        if (!await _registry.DispatchAsync(new KeyboardEventArgs { Key = "Delete" }))
+            Delete?.Invoke(this, EventArgs.Empty);
+    }
 
     [JSInvokable]
     public async Task OnEscape()

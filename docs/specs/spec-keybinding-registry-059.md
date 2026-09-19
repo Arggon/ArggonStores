@@ -9,11 +9,11 @@ created: 2026-09-16
 
 ## Purpose
 
-POS components each used to own global key listeners, producing conflicting `@onkeydown` handlers and races over Escape. This capability defines one centralized keyboard shortcut registry (`KeyboardShortcutService` + `CommandRegistry`) where components register prioritized keybindings with an optional can-execute predicate, receive a disposable handle for cleanup, and are dispatched in a deterministic order. Invariant: the registry is the single arbiter of Escape; legacy per-key .NET events remain only as a fallback for keys not yet migrated. Component-side lifecycle duties (dispose handles, no inline Escape-only `@onkeydown`) are owned by `keyboard-navigation-060`; keyboard focus/click behavior inside `keyboard.js` is specified here.
+POS components each used to own global key listeners, producing conflicting `@onkeydown` handlers and races over Escape. This capability defines one centralized keyboard shortcut registry (`KeyboardShortcutService` + `CommandRegistry`) where components register prioritized keybindings with an optional can-execute predicate, receive a disposable handle for cleanup, and are dispatched in a deterministic order. Invariant: the registry is the single arbiter of every POS-global key `keyboard.js` forwards (Escape, arrows, Delete, Ctrl+Shift+digits); legacy per-key .NET events remain only as the fallback for a keypress no registry handler consumes. Component-side lifecycle duties (dispose handles, no inline Escape-only `@onkeydown`) are owned by `keyboard-navigation-060`; keyboard focus/click behavior inside `keyboard.js` is specified here.
 
 ## Synopsis
 
-`IKeyboardShortcutService.RegisterAsync(binding, handler, priority, canExecute)` SHALL store the binding in the `CommandRegistry` and return an `IAsyncDisposable` whose disposal removes exactly that binding (double disposal is a no-op). Escape SHALL be the key routed through the registry: handlers are evaluated highest-priority first and, within equal priority, in registration order (FIFO), and the first handler whose `CanExecute()` returns true is executed; if none can execute, the legacy `Escape` event fires, and for keys without registry bindings the service SHALL fall back to its legacy events (arrows, delete, Ctrl+number). Dispatch SHALL observe handler faults: a `CanExecute` predicate that throws is treated as not executable and dispatch continues with the next candidate; a handler that throws is logged at warning level and the keypress still counts as consumed — lower-priority handlers and the legacy per-key event never fire for that same keypress. `keyboard.js` SHALL attach its listener in the non-capture phase so Blazor `@onkeydown` handlers still fire, and SHALL NOT block Escape in editable inputs. Failures to start or stop the JS listener SHALL be logged at warning level without throwing.
+`IKeyboardShortcutService.RegisterAsync(binding, handler, priority, canExecute)` SHALL store the binding in the `CommandRegistry` and return an `IAsyncDisposable` whose disposal removes exactly that binding (double disposal is a no-op). Every key `keyboard.js` forwards to the service (`OnEscape`, `OnArrowUp`, `OnArrowDown`, `OnDelete`, `OnCtrlNumber`) SHALL be dispatched through the `CommandRegistry` using a synthetic `KeyboardEventArgs`: handlers are evaluated highest-priority first and, within equal priority, in registration order (FIFO), and the first handler whose `CanExecute()` returns true is executed. `Delete` and `Backspace` both map to the `Delete` binding. `OnCtrlNumber` synthesizes the digit string as the key with Ctrl+Shift modifiers (keyboard.js resolves the digit from `e.code` because Shift modifies `e.key`). When no handler is registered, or none can execute, the corresponding legacy per-key event (`Escape`, `ArrowUp`, `ArrowDown`, `Delete`, `CtrlNumber`) SHALL fire for existing subscribers. Dispatch SHALL observe handler faults: a `CanExecute` predicate that throws is treated as not executable and dispatch continues with the next candidate; a handler that throws is logged at warning level and the keypress still counts as consumed — lower-priority handlers and the legacy per-key event never fire for that same keypress. `keyboard.js` SHALL attach its listener in the non-capture phase so Blazor `@onkeydown` handlers still fire, and SHALL NOT block Escape in editable inputs. Failures to start or stop the JS listener SHALL be logged at warning level without throwing.
 
 ## Acceptance criteria
 
@@ -60,6 +60,21 @@ When a key event bound in the registry arrives, the service SHALL evaluate regis
 - **WHEN** an Escape event arrives and no handler's `CanExecute()` returns true
 - **THEN** the registry consumes nothing and the legacy `Escape` event fires for existing subscribers
 
+### Requirement: All forwarded keys route through the registry
+The `[JSInvokable]` entry points the JS listener calls (`OnEscape`, `OnArrowUp`, `OnArrowDown`, `OnDelete`, `OnCtrlNumber`) SHALL dispatch a synthetic `KeyboardEventArgs` through the registry before falling back to the corresponding legacy event. `Delete` and `Backspace` map to the same `Delete` binding; `OnCtrlNumber(n)` synthesizes key = digit string with Ctrl+Shift modifiers.
+
+#### Scenario: Arrow key runs the registered handler
+- **WHEN** `OnArrowUp` fires and a handler is registered for the `ArrowUp` binding
+- **THEN** that handler executes and the legacy `ArrowUp` event does not fire
+
+#### Scenario: Ctrl+Shift+digit reaches its registered binding
+- **WHEN** `OnCtrlNumber(3)` fires and a handler is registered for `Ctrl+Shift+3`
+- **THEN** that handler executes with synthetic args (key "3", Ctrl+Shift modifiers)
+
+#### Scenario: Unconsumed key still fires the legacy event
+- **WHEN** `OnDelete` fires and no `Delete` handler is registered (or none can execute)
+- **THEN** the legacy `Delete` event fires as before
+
 ### Requirement: Dispatch observes and isolates handler faults
 `CommandRegistry.DispatchAsync` SHALL await the winning handler and observe its faults. A handler that throws SHALL be logged at warning level (exception attached, structured template) without propagating, and the keypress SHALL remain consumed: dispatch SHALL NOT cascade to lower-priority handlers and the legacy per-key event SHALL NOT fire for that keypress. A `CanExecute` predicate that throws SHALL be treated as "not executable" (logged at warning level) and dispatch SHALL continue with the next candidate. Logging stays at the dispatch boundary (warning) because user-initiated handlers already record their own recoverable failures at error level.
 
@@ -75,11 +90,6 @@ When a key event bound in the registry arrives, the service SHALL evaluate regis
 - **WHEN** a handler's `CanExecute()` throws
 - **THEN** the exception is logged at warning level and the next candidate handler is evaluated
 
-> **Known gap (recorded per ADR-0001, rule 3):** only Escape is dispatched through
-> the registry today — arrows, Delete, and Ctrl+number go straight to legacy .NET
-> events (`OnArrowUp`, `OnDelete`, `OnCtrlNumber`).
-> Candidate follow-up: route the remaining keys through the registry.
-
 ### Requirement: Legacy events coexist with the registry
 The `RegisterAsync` API SHALL coexist with the legacy per-key events (`Escape`, `ArrowUp`, `ArrowDown`, `Delete`, `CtrlNumber`) without breaking existing subscribers.
 
@@ -88,7 +98,7 @@ The `RegisterAsync` API SHALL coexist with the legacy per-key events (`Escape`, 
 - **THEN** legacy `Escape` subscribers are not notified for that event
 
 #### Scenario: Legacy-only keys keep working
-- **WHEN** Ctrl+number, arrow, or delete keys are pressed
+- **WHEN** Ctrl+number, arrow, or delete keys are pressed and no registry handler consumes them
 - **THEN** the corresponding legacy event fires as before
 
 ### Requirement: Keyboard JS listener is non-capture and Escape-friendly
@@ -108,5 +118,6 @@ The `RegisterAsync` API SHALL coexist with the legacy per-key events (`Escape`, 
 - [ ] Multiple handlers per key combination resolve by priority then FIFO — scenarios below stay green
 - [ ] Dispatch executes the first executable handler — scenarios below stay green
 - [ ] Dispatch observes and isolates handler faults — scenarios below stay green
+- [ ] All forwarded keys route through the registry — scenarios below stay green
 - [ ] Legacy events coexist with the registry — scenarios below stay green
 - [ ] Keyboard JS listener is non-capture and Escape-friendly — scenarios below stay green
