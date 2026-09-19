@@ -1,12 +1,16 @@
 ---
 type: task
-status: todo
+status: in_progress
 id: task-remove-dead-invalidateallpricecachesasync-no-op
 title: Remove dead InvalidateAllPriceCachesAsync no-op
+assignee: Arggon
+branch: feat/task-remove-dead-invalidateallpricecachesasync-no-op
 parent: story-arggon-adoption
 labels: [api, cleanup]
 created: "2026-09-17"
-updated: "2026-09-17"
+updated: "2026-09-19"
+claimed_at: "2026-09-19T16:19:37.266Z"
+worktree_path: /home/arggon/Projects/ArggonStores-task-remove-dead-invalidateallpricecachesasync-no-op
 ---
 <!--
   Placement (v0): tasks/arggon-adoption/epic-arggon-adoption/story-arggon-adoption/task-remove-dead-invalidateallpricecachesasync-no-op.md
