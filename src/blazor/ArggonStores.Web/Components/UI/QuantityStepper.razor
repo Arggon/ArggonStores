@@ -48,9 +48,12 @@
     [Parameter] public decimal Step { get; set; } = CartItem.MinWeightQuantity;
     /// <summary>
     /// Increment applied by the +/- buttons; the input's `step` attribute keeps using
-    /// <see cref="Step"/>. Defaults to <see cref="Step"/>. Callers pass a coarser
-    /// ButtonStep (0.1 or 0.5) as a typing convenience while the typed-input snap grid
-    /// stays the canonical 0.01 kg, which a single Step cannot express.
+    /// <see cref="Step"/>. Defaults to <see cref="Step"/>. Weight-line callers pass a
+    /// coarser ButtonStep as a typing convenience — 0.1 on the storefront cart lines,
+    /// the storefront weight modal and the POS weight-entry modal (the storefront
+    /// buttons were unified to 0.1 by PR #364) and 0.5 on the marketplace
+    /// product-detail page — while the typed-input snap grid stays the canonical
+    /// 0.01 kg, which a single Step cannot express.
     /// </summary>
     [Parameter] public decimal? ButtonStep { get; set; }
     [Parameter] public decimal Min { get; set; } = 0m;
