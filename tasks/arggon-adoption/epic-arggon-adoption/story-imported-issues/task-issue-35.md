@@ -35,3 +35,6 @@ _Migrado desde Arggon/ArggonStores#undefined (fork de migración a ArggonManager
 - [x] Ítem 6: `MakeCategory` alineada al orden `(Guid? id, string name)` de MakeProduct/MakeItem.
 - [x] Ítem 7: `using Moq; using Bunit;` explícitos en el fixture; `GetTotal()` como `GetSubTotal()+GetTaxTotal()`; magic strings `"Unit"`/`"Weight"` a constants.
 - [x] Gates: suite Web completa 1384/1384 + `dotnet format --verify-no-changes` exit 0.
+
+### 2026-09-19 @Arggon
+Completado por el coordinator tras muerte del agente por usage limit (2 commits previos del agente + WIP terminado aqui). Hallazgo del review: el WIP pasaba CartStateMockOptions.None esperando el hook onLineRemoved — el setup de RemoveItem solo se instala con RemoveItemSemantics; corregido (3 tests del SyncErrorTest fallaban por eso). Diseño final: [Flags] enum None/UpdateQuantitySemantics/RemoveItemSemantics/Default + hook post-removal pre-OnChange. Suite 1384/1384 + format limpio. Acceptance completada en el md.
