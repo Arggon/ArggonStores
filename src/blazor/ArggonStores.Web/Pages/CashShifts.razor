@@ -27,7 +27,13 @@
         </div>
     </div>
 
-    @if (shifts == null)
+    @if (loadError != null)
+    {
+        <div data-testid="cash-shifts-load-error">
+            <EmptyState Icon="error" Title="Error de carga" Description="@loadError" />
+        </div>
+    }
+    else if (shifts == null)
     {
         <div class="flex justify-center items-center py-12">
             <LoadingSpinner />
@@ -204,6 +210,7 @@
 
 @code {
     private PaginatedResponse<CashShiftSummary>? shifts;
+    private string? loadError;
     private TimeZoneInfo? displayZone;
     private DateTime? fromDate;
     private DateTime? toDate;
@@ -246,14 +253,21 @@
         try
         {
             isBusy = true;
+            loadError = null;
             var result = await CashShiftService.GetShiftsAsync(currentPage, 20, null, fromDate, toDate);
-            if (!result.IsError && result.Data != null)
+            if (result.IsError || result.Data == null)
             {
-                shifts = result.Data;
+                // Never keep the previous page's rows on screen as if they were the
+                // filtered result: surface the failure (bug-cash-shifts-date-filter-500s).
+                loadError = "No se pudieron cargar los turnos. Intenta de nuevo más tarde.";
+                return;
             }
+
+            shifts = result.Data;
         }
         catch (Exception ex)
         {
+            loadError = "No se pudieron cargar los turnos. Intenta de nuevo más tarde.";
             Logger.LogWarning(ex, "Error loading cash shifts page {Page}", currentPage);
         }
         finally

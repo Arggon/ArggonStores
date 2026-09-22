@@ -365,6 +365,65 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         Assert.DoesNotContain(result.Items, item => item.Id == OpenShiftAId);
     }
 
+    // Regression (bug-cash-shifts-date-filter-500s): the manager page binds
+    // <input type="date"> values as Unspecified-Kind DateTime and serializes them
+    // with ":O" (no designator); Npgsql rejects Unspecified against the timestamptz
+    // OpenedAt column and the endpoint returned 500. Every client-sent shape must
+    // filter the intended range instead.
+    [Theory]
+    [InlineData("2026-01-05", "2026-01-10")]
+    [InlineData("2026-01-05T00:00:00.0000000", "2026-01-10T00:00:00.0000000")]
+    [InlineData("2026-01-05T00:00:00Z", "2026-01-10T00:00:00Z")]
+    public async Task GetShifts_WithClientDateShapes_Returns200AndFiltersRange(string from, string to)
+    {
+        await ResetAndSeedAsync();
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var response = await _client.GetAsync(
+            $"/api/cash/shifts?page=1&pageSize=20&from={Uri.EscapeDataString(from)}&to={Uri.EscapeDataString(to)}");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummary>>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(3, result!.TotalCount);
+        Assert.Contains(result.Items, item => item.Id == OpenShiftAId);      // 2026-01-05 10:00 UTC
+        Assert.Contains(result.Items, item => item.Id == ClosedShiftA1Id);   // 2026-01-08 10:00 UTC
+        Assert.Contains(result.Items, item => item.Id == HistoryShiftA1Id);  // 2026-01-10 10:00 UTC: whole `to` day is included
+        Assert.DoesNotContain(result.Items, item => item.Id == ShiftB1Id);   // other store
+    }
+
+    [Fact]
+    public async Task GetShifts_WithSingleDateOnlyDay_IncludesShiftsOpenedLaterThatDay()
+    {
+        await ResetAndSeedAsync();
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var response = await _client.GetAsync("/api/cash/shifts?page=1&pageSize=20&from=2026-01-10&to=2026-01-10");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummary>>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(1, result!.TotalCount);
+        Assert.Equal(HistoryShiftA1Id, Assert.Single(result.Items).Id);
+    }
+
+    [Fact]
+    public async Task GetShifts_WithFromDateOnly_ExcludesEarlierDays()
+    {
+        await ResetAndSeedAsync();
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var response = await _client.GetAsync("/api/cash/shifts?page=1&pageSize=20&from=2026-01-06&to=2026-01-10");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var result = await response.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummary>>(JsonOptions);
+        Assert.NotNull(result);
+        Assert.Equal(2, result!.TotalCount);
+        Assert.Contains(result.Items, item => item.Id == ClosedShiftA1Id);
+        Assert.Contains(result.Items, item => item.Id == HistoryShiftA1Id);
+        Assert.DoesNotContain(result.Items, item => item.Id == OpenShiftAId);
+    }
+
     private async Task ResetAndSeedAsync()
     {
         await _fixture.ResetDatabaseAsync();
