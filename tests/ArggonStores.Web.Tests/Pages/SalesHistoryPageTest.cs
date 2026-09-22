@@ -372,6 +372,197 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Contains("line-through", total.ClassName);                             // strikethrough total
     }
 
+    // ---- Sale detail modal + reprint: products come from the detail endpoint ----
+    // bug-sales-history-detail-modal-missing-items: the paginated list payload
+    // omits Items (bounded payload), so the modal's product table and the thermal
+    // reprint must resolve the items-included sale through GET /api/sales/{id}.
+    // The list rows below therefore carry EMPTY Items on purpose.
+
+    private static SaleResponse MakeListRowSale(Guid id) => new()
+    {
+        Id = id,
+        ReceiptNumber = "REC-001",
+        CashierName = "cajero",
+        Status = "Completed",
+        Total = 130m,
+        CreatedAt = SaleCreatedAtUtc,
+        Items = new List<SaleItemResponse>(),
+    };
+
+    private static SaleResponse MakeDetailSale(Guid id) => new()
+    {
+        Id = id,
+        ReceiptNumber = "REC-001",
+        CashierName = "cajero",
+        Status = "Completed",
+        SubTotal = 130m,
+        TaxTotal = 0m,
+        Total = 130m,
+        CreatedAt = SaleCreatedAtUtc,
+        Items = new List<SaleItemResponse>
+        {
+            new() { ProductName = "Manzana", Quantity = 2m, UnitPrice = 15m, LineTotal = 30m },
+            new() { ProductName = "Queso", Quantity = 0.5m, UnitPrice = 200m, LineTotal = 100m },
+        },
+    };
+
+    private void SetupListRowWithoutItems(Guid saleId)
+    {
+        _saleService
+            .Setup(s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(new PaginatedResponse<SaleResponse>
+            {
+                Items = new List<SaleResponse> { MakeListRowSale(saleId) },
+                Page = 1,
+                PageSize = 10,
+                TotalCount = 1,
+            }));
+    }
+
+    private void SetupDetailSale(Guid saleId)
+    {
+        _saleService
+            .Setup(s => s.GetSaleAsync(saleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(MakeDetailSale(saleId)));
+    }
+
+    private static IElement DesktopListRow(IRenderedComponent<SalesHistory> cut) =>
+        cut.Find("table tbody tr");
+
+    [Fact]
+    public void DetailModal_ListRowWithoutItems_RendersProductsQuantitiesAndLineTotalsFromDetail()
+    {
+        var saleId = Guid.NewGuid();
+        SetupListRowWithoutItems(saleId);
+        SetupDetailSale(saleId);
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+
+        DesktopListRow(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("[data-testid='sale-detail-item']").Count));
+
+        // The clicked list row carried no items, so the modal must have fetched
+        // the items-included sale from the detail endpoint.
+        _saleService.Verify(s => s.GetSaleAsync(saleId, It.IsAny<CancellationToken>()), Times.Once);
+
+        var quantities = cut.FindAll("[data-testid='sale-detail-item-quantity']")
+            .Select(e => e.TextContent.Trim()).ToList();
+        Assert.Equal(new[] { "2", "0.5" }, quantities);
+
+        var totals = cut.FindAll("[data-testid='sale-detail-item-total']")
+            .Select(e => e.TextContent.Trim()).ToList();
+        Assert.Equal(new[] { "$30.00", "$100.00" }, totals);
+
+        var products = cut.FindAll("[data-testid='sale-detail-item-product']")
+            .Select(e => e.TextContent).ToList();
+        Assert.Contains("Manzana", products[0]);
+        Assert.Contains("$15.00 c/u", products[0]);
+        Assert.Contains("Queso", products[1]);
+        Assert.Contains("$200.00 c/u", products[1]);
+    }
+
+    [Fact]
+    public void DetailModal_WhileDetailLoads_ShowsLoadingRowThenProducts()
+    {
+        var saleId = Guid.NewGuid();
+        SetupListRowWithoutItems(saleId);
+        var gate = new TaskCompletionSource<QueryResult<SaleResponse>>();
+        _saleService
+            .Setup(s => s.GetSaleAsync(saleId, It.IsAny<CancellationToken>()))
+            .Returns(gate.Task);
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+
+        DesktopListRow(cut).Click();
+
+        // Detail request in flight: the product table announces loading instead
+        // of rendering an empty table.
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='sale-detail-loading']")));
+        Assert.Empty(cut.FindAll("[data-testid='sale-detail-item']"));
+
+        gate.SetResult(QueryResultFixtures.Success(MakeDetailSale(saleId)));
+
+        cut.WaitForAssertion(() => Assert.Equal(2, cut.FindAll("[data-testid='sale-detail-item']").Count));
+        Assert.Empty(cut.FindAll("[data-testid='sale-detail-loading']"));
+    }
+
+    [Fact]
+    public void DetailModal_DetailFetchFails_ShowsVisibleErrorNotEmptyProductTable()
+    {
+        var saleId = Guid.NewGuid();
+        SetupListRowWithoutItems(saleId);
+        _saleService
+            .Setup(s => s.GetSaleAsync(saleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Failure<SaleResponse>("boom"));
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+
+        DesktopListRow(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='sale-detail-error']")));
+
+        // The modal stays open on the list row and never claims products.
+        Assert.Contains("Detalle de Venta", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='sale-detail-item']"));
+        Assert.Contains("No se pudieron cargar los productos",
+            cut.Find("[data-testid='sale-detail-error']").TextContent);
+    }
+
+    [Fact]
+    public void Reprint_ListRowWithoutItems_HandsItemsIncludedSaleToReceiptAndThermalPrint()
+    {
+        var saleId = Guid.NewGuid();
+        SetupListRowWithoutItems(saleId);
+        SetupDetailSale(saleId);
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+
+        cut.FindAll("[data-testid='sale-reprint-button']")[0].Click();
+
+        // Thermal printing builds its product lines from Sale.Items, so the
+        // Receipt must receive the items-included sale, not the list row.
+        cut.WaitForAssertion(() =>
+        {
+            var receipt = cut.FindComponents<Receipt>().Single();
+            Assert.Equal(2, receipt.Instance.Sale!.Items.Count);
+        });
+
+        cut.WaitForAssertion(() =>
+            Assert.False(cut.Find("[data-testid='receipt-thermal-print']").IsDisabled()));
+        cut.Find("[data-testid='receipt-thermal-print']").Click();
+
+        _receiptPrintService.Verify(p => p.PrintThermalAsync(
+            It.Is<SaleResponse>(s => s.Id == saleId && s.Items.Count == 2),
+            It.IsAny<StoreDto>()), Times.Once);
+    }
+
+    [Fact]
+    public void Reprint_DetailFetchFails_ShowsErrorAndDoesNotOpenReceipt()
+    {
+        var saleId = Guid.NewGuid();
+        SetupListRowWithoutItems(saleId);
+        _saleService
+            .Setup(s => s.GetSaleAsync(saleId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Failure<SaleResponse>("boom"));
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+
+        cut.FindAll("[data-testid='sale-reprint-button']")[0].Click();
+
+        // A receipt that would print without products must not open; the failure
+        // is surfaced on the page instead.
+        cut.WaitForAssertion(() =>
+            Assert.NotEmpty(cut.FindAll("[data-testid='sales-history-reprint-error']")));
+        Assert.Empty(cut.FindComponents<Receipt>());
+    }
+
     // Number of GetSalesAsync invocations carrying an exact search term.
     private int CountSalesCalls(string searchTerm) =>
         _saleService.Invocations.Count(i =>
