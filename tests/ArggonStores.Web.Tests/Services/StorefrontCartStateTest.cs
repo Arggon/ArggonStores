@@ -2966,10 +2966,11 @@ public class StorefrontCartStateTest : IDisposable
         // sync gate: the whole reconcile window must produce zero notifications, so no
         // spurious post-undo refresh is observed even though a sync is about to run.
         var notifications = 0;
-        _cart.OnChange += () => notifications++;
+        Action onCartChange = () => notifications++;
+        _cart.OnChange += onCartChange;
         lookupGate.SetResult();
         await _syncStarted.Task;
-        _cart.OnChange -= () => notifications++;
+        _cart.OnChange -= onCartChange;
 
         Assert.Equal(0, notifications);
         _syncGate!.SetResult();
