@@ -1,4 +1,3 @@
-using System.Net.Http.Json;
 using System.Text.Json;
 using Microsoft.Playwright;
 
@@ -41,6 +40,24 @@ public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : Pla
     }
 
     [Fact]
+    public async Task HardLoad_ManagerPage_AfterSignInViaApi_StaysAuthenticated()
+    {
+        await ConfigureApiBaseUrlAsync();
+        await SignInViaApiAsync();
+
+        // The POS boot rotated the API-login refresh token and the app persisted the
+        // replacement; the hard load must reuse that stored token. Replaying the consumed
+        // API-login token makes /api/auth/refresh answer 401, the app clear the session and
+        // the manager layout bounce to /login — the regression this test pins.
+        await HardLoadAuthenticatedPageAsync(OrdersPath);
+
+        Assert.True(
+            Page.Url.Contains(OrdersPath, StringComparison.Ordinal),
+            $"Expected the hard load to stay on {OrdersPath}, but the app landed on {Page.Url}.");
+        await AssertFocusedHeadingAsync("Pedidos");
+    }
+
+    [Fact]
     public async Task ClientSideNavigation_ManagerPage_FocusesHeadingWithoutVisibleRing()
     {
         await ConfigureApiBaseUrlAsync();
@@ -73,46 +90,14 @@ public sealed class ManagerNavigationFocusTests(E2EAppHostFixture fixture) : Pla
         await AssertFocusedHeadingAsync("Panel de Inventario");
     }
 
-    // Hard-loading a route needs a live session in localStorage BEFORE the first
-    // document runs, and the session must not be pre-refreshed: the base helper plants
-    // the API-login refresh token on every document via an init script, while the app's
-    // first refresh rotates (single-uses) that token server-side — a later hard load
-    // then replays the consumed token, the API answers 401 and the app falls back to
-    // /login. Signing in through the API and planting the token once, right before the
-    // only document load, is exactly what a real signed-in browser has and avoids that
-    // replay. The token is seeded before the document scripts so AuthState restores the
-    // session during startup (same mechanism as PlaywrightPageTestBase.SignInViaApiAsync).
+    // Hard-loading a route needs a live session in localStorage BEFORE the document runs.
+    // HardLoadAuthenticatedPageAsync seeds it through the API once, and its guarded init
+    // script keeps every later document on the rotated token the app persisted instead of
+    // replaying the consumed API-login token (see PlaywrightPageTestBase).
     private async Task HardLoadManagerPageAsync(string path)
     {
         await ConfigureApiBaseUrlAsync();
-        var refreshToken = await LoginViaApiAsync();
-        await Context.AddInitScriptAsync(
-            $"localStorage.setItem('pos_refresh_token', {JsonSerializer.Serialize(refreshToken)});");
-
-        await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + path);
-        await WaitForBlazorInteractiveAsync();
-    }
-
-    // POST /api/auth/login with the seeded admin credentials. Loopback is a trusted
-    // proxy in the test environment, so a per-call X-Forwarded-For keeps each login in
-    // its own rate-limit bucket (same workaround as PlaywrightPageTestBase).
-    private async Task<string> LoginViaApiAsync()
-    {
-        using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
-        {
-            Content = JsonContent.Create(new { username = "admin", password = "admin123" }),
-        };
-        request.Headers.Add("X-Forwarded-For", $"10.0.0.{Random.Shared.Next(2, 255)}");
-
-        using var response = await Fixture.ApiClient.SendAsync(request);
-        Assert.True(
-            response.IsSuccessStatusCode,
-            $"API login failed with {(int)response.StatusCode} ({response.StatusCode}).");
-
-        using var payload = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        var refreshToken = payload.RootElement.GetProperty("refreshToken").GetString();
-        Assert.False(string.IsNullOrEmpty(refreshToken), "API login response did not include a refresh token.");
-        return refreshToken!;
+        await HardLoadAuthenticatedPageAsync(path);
     }
 
     private async Task AssertFocusedHeadingAsync(string expectedHeading)

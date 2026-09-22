@@ -25,6 +25,7 @@ public abstract class PlaywrightPageTestBase : PageTest
     }
 
     private readonly E2EAppHostFixture _fixture;
+    private bool _sessionSeeded;
 
     protected PlaywrightPageTestBase(E2EAppHostFixture fixture) => _fixture = fixture;
 
@@ -88,10 +89,7 @@ public abstract class PlaywrightPageTestBase : PageTest
     // single key is all that must be present — the access token is kept in-memory.
     protected async Task SignInViaApiAsync()
     {
-        var login = await LoginViaApiAsync();
-        await EnsureOpenShiftViaApiAsync(login.AccessToken);
-        await Context.AddInitScriptAsync(
-            $"localStorage.setItem('pos_refresh_token', {JsonSerializer.Serialize(login.RefreshToken)});");
+        await SeedSessionViaApiAsync();
 
         await Page.GotoAsync(PosBaseUrl);
         await WaitForBlazorInteractiveAsync();
@@ -100,6 +98,47 @@ public abstract class PlaywrightPageTestBase : PageTest
             State = WaitForSelectorState.Visible,
             Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds,
         });
+    }
+
+    // Hard-loads (full document load) an authenticated route by its app-root-relative path,
+    // e.g. "/inventory/orders". Unlike SignInViaApiAsync this performs a single document load
+    // of the requested route, so routes that never render the POS shell (manager pages reached
+    // directly by URL) are not forced through the POS cart wait. The session seed is shared
+    // with SignInViaApiAsync, so a test may sign in and then hard-load without logging in again.
+    // Requires ConfigureApiBaseUrlAsync() first, like the sign-in helper.
+    protected async Task HardLoadAuthenticatedPageAsync(string path)
+    {
+        await SeedSessionViaApiAsync();
+
+        await Page.GotoAsync(PosBaseUrl.TrimEnd('/') + path);
+        await WaitForBlazorInteractiveAsync();
+    }
+
+    // One API login + open shift + refresh-token seed per browser context. The seed script is
+    // guarded because the app single-uses (rotates) the refresh token on every successful
+    // refresh and persists the replacement to localStorage (AuthState.InitializeAsync ->
+    // PersistRefreshTokenAsync): re-planting the API-login token on every document load would
+    // replay a token the server already consumed, the refresh would answer 401 and the app
+    // would clear the session and fall back to /login. Seeding only while the key is absent
+    // gives the first document the login token and leaves every later document — including a
+    // hard load after SignInViaApiAsync — on the app's own rotated token.
+    private async Task SeedSessionViaApiAsync()
+    {
+        if (_sessionSeeded)
+        {
+            return;
+        }
+
+        var login = await LoginViaApiAsync();
+        await EnsureOpenShiftViaApiAsync(login.AccessToken);
+        await Context.AddInitScriptAsync(
+            $$"""
+            if (!localStorage.getItem('pos_refresh_token')) {
+                localStorage.setItem('pos_refresh_token', {{JsonSerializer.Serialize(login.RefreshToken)}});
+            }
+            """);
+
+        _sessionSeeded = true;
     }
 
     // Checkout renders the POS cart only while a cash shift is open: with no open shift the
