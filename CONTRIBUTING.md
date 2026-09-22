@@ -6,8 +6,8 @@ Blazor WASM frontend. This document is the canonical reference for
 contributors: it covers the repository layout, the commands you need day to
 day, and the conventions every contribution must follow.
 
-Work is tracked **in-tree** under `tasks/` as Markdown work items managed by
-[`arggon`](https://github.com/Arggon/ArggonManager) (see `docs/tracking.md`).
+Work is tracked **in-tree** under `ArggonManager/` as Markdown work items managed by
+[`arggon`](https://github.com/Arggon/ArggonManager) (see `ArggonManager/docs/tracking.md`).
 GitHub is used for **PRs only**: the open issues were imported into the
 tracker (each item carries its `issue:` number), and agents never open GitHub
 issues.
@@ -27,9 +27,10 @@ it is the source of truth for what builds and tests:
   frontend. Do not duplicate DTOs in frontend `Models/` folders.
 - `tests/` — `ArggonStores.Api.Tests` (xUnit + WebApplicationFactory +
   Testcontainers PostgreSQL) and `ArggonStores.Web.Tests` (bUnit + Moq).
-- `docs/` — capability specs (`docs/specs/`), engineering standards, deploy
-  guide, runbooks, and ADRs. `DESIGN.md` holds the design tokens.
-- `tasks/` — work tracking (initiatives → epics → stories → tasks/bugs).
+- `ArggonManager/` — the in-tree tracker: work items (initiatives → epics →
+  stories → tasks/bugs) and product docs (`ArggonManager/docs/`: capability
+  specs, engineering standards, deploy guide, runbooks, and ADRs).
+  `DESIGN.md` holds the design tokens.
 
 ## Getting Started
 
@@ -96,11 +97,11 @@ npm run watch:css        # watch mode for development
    `task-issue-<N>` / `bug-issue-<N>` items; closing an imported item as
    `done` closes its GitHub issue automatically.
 2. **Claim the item** — `arggon update <id> --status in_progress --assignee
-   <your-login>`, then `arggon branch <id>` for the working branch. Branch
+<your-login>`, then `arggon branch <id>` for the working branch. Branch
    names may alternatively follow `{devName}/issue-<N>-<slug>`; either way
    the item id and issue number must be identifiable. No issue, no branch.
 3. **Small, atomic changes** — each PR implements one work item. Specs and
-   standards live in `docs/specs/` and `docs/engineering.md`; write specs in
+   standards live in `ArggonManager/docs/specs/` and `ArggonManager/docs/engineering.md`; write specs in
    product behavior language (Given/When/Then), in English.
 4. **Open the PR early** as a draft, referencing the work item id, and work
    through `.github/PULL_REQUEST_TEMPLATE.md`.
@@ -162,4 +163,4 @@ For bugs, include clear steps to reproduce, the expected behavior, the
 actual behavior, and your environment (OS, browser, deployment
 environment). For features, describe the problem you are trying to solve,
 the proposed solution, and alternatives considered. Non-trivial features
-start with a spec: `arggon spec new <slug>` (see `docs/engineering.md`).
+start with a spec: `arggon spec new <slug>` (see `ArggonManager/docs/engineering.md`).

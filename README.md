@@ -4,14 +4,12 @@ Grocery POS + e-commerce monorepo: .NET 10 API (Clean Architecture + Aspire), Bl
 
 ## Prerequisites
 
-
 | Herramienta            | Versión | Instalación                                                                                |
 | ---------------------- | ------- | ------------------------------------------------------------------------------------------ |
 | **.NET SDK**           | 10.0+   | [dotnet.microsoft.com](https://dotnet.microsoft.com/en-us/download/dotnet/10.0)            |
 | **Docker Desktop**     | Última  | [docker.com](https://www.docker.com/products/docker-desktop/) — habilitar integración WSL2 |
 | **Aspire CLI**         | 13.4.6  | `dotnet tool install -g aspire.cli --version 13.5.0`                                       |
 | **Node.js** (opcional) | 22+     | Solo si modificás Tailwind CSS                                                             |
-
 
 > **Importante:** Docker Desktop debe estar **abierto y funcionando** antes de ejecutar cualquier comando Aspire. Si ves contenedores como `unhealthy`, probablemente Docker no está corriendo.
 
@@ -40,8 +38,6 @@ Unblock-File .\install.ps1
 # 4. Run it
 .\install.ps1
 ```
-
-
 
 ---
 
@@ -133,7 +129,6 @@ En la primera ejecución, la API corre migraciones de EF Core y siembra datos de
 
 ## Lo que se inicia
 
-
 | Recurso          | Descripción                       | Puerto (aprox.)          |
 | ---------------- | --------------------------------- | ------------------------ |
 | Aspire Dashboard | UI de orquestación, logs, trazas  | `http://localhost:16000` |
@@ -141,7 +136,6 @@ En la primera ejecución, la API corre migraciones de EF Core y siembra datos de
 | .NET API         | Backend Clean Architecture        | dinámico (vía Aspire)    |
 | Blazor WASM      | POS + e-commerce frontend         | dinámico (vía Aspire)    |
 | pgAdmin          | Gestor visual de PostgreSQL       | dinámico (vía Aspire)    |
-
 
 ---
 
@@ -168,7 +162,6 @@ cd ..\..\..
 
 ### Tarjetas de prueba (sandbox)
 
-
 | Marca             | Número                | CVV    | Vencimiento |
 | ----------------- | --------------------- | ------ | ----------- |
 | Mastercard        | `5031 7557 3453 0604` | `123`  | `11/30`     |
@@ -177,11 +170,9 @@ cd ..\..\..
 | Mastercard Débito | `5287 3383 1025 3304` | `123`  | `11/30`     |
 | Visa Débito       | `4002 7686 9439 5619` | `123`  | `11/30`     |
 
-
 ### Cómo probar resultados de pago
 
 En el campo **"Nombre del titular"** de la tarjeta, ingresar el código según el resultado deseado:
-
 
 | Titular | Resultado                             | Documento (DNI) |
 | ------- | ------------------------------------- | --------------- |
@@ -193,7 +184,6 @@ En el campo **"Nombre del titular"** de la tarjeta, ingresar el código según e
 | `SECU`  | Rechazado (código seguridad inválido) | —               |
 | `EXPI`  | Rechazado (vencimiento inválido)      | —               |
 | `FORM`  | Rechazado (error de formulario)       | —               |
-
 
 ---
 
@@ -258,8 +248,7 @@ ArggonStores-am/
 │   └── shared/
 │       └── ArggonStores.Shared/  # DTOs canónicos compartidos API ↔ Blazor
 ├── tests/                      # Api.Tests (xUnit + Testcontainers), Web.Tests (bUnit)
-├── docs/                       # specs (docs/specs/), estándares, deploy, runbooks
-└── tasks/                      # tracking de trabajo (arggon)
+└── ArggonManager/              # tracking de trabajo (arggon) + docs (specs, estándares, deploy, runbooks)
 ```
 
 ---
@@ -302,17 +291,17 @@ Si querés ejecutar desde WSL (no recomendado para este proyecto):
 # Workflow
 
 El trabajo se gestiona **en el repo** con [ArggonManager](https://github.com/Arggon/ArggonManager):
-los work items viven en `tasks/` y GitHub es solo para PRs.
+los work items viven en `ArggonManager/` y GitHub es solo para PRs.
 
 1. elegí trabajo con `arggon next --json` (o `arggon list --status todo --json`)
 2. reclamalo: `arggon update <id> --status in_progress --assignee <tu-usuario>` y `arggon branch <id>`
 3. los issues de GitHub están importados en el tracker (`task-issue-<N>` / `bug-issue-<N>`);
    marcar un item importado como `done` cierra su issue automáticamente
-4. specs del producto: `docs/specs/` (lenguaje de comportamiento, Given/When/Then, en inglés);
+4. specs del producto: `ArggonManager/docs/specs/` (lenguaje de comportamiento, Given/When/Then, en inglés);
    una nueva capacidad empieza con `arggon spec new <slug>`
 5. commits atómicos siguiendo conventional commits, y un PR por work item (hacia `dev`)
 6. `arggon validate` en verde antes de cada commit
 
-Guías: [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`docs/tracking.md`](docs/tracking.md) ·
-[`docs/engineering.md`](docs/engineering.md) · [`docs/convention.md`](docs/convention.md) ·
+Guías: [`CONTRIBUTING.md`](CONTRIBUTING.md) · [`ArggonManager/docs/tracking.md`](ArggonManager/docs/tracking.md) ·
+[`ArggonManager/docs/engineering.md`](ArggonManager/docs/engineering.md) · [`ArggonManager/docs/convention.md`](ArggonManager/docs/convention.md) ·
 [`ARCHITECTURE.md`](ARCHITECTURE.md)
