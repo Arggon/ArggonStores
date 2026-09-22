@@ -86,7 +86,7 @@ public class OrdersPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
 
-        cut.Find("tbody tr").Click();
+        cut.Find("[data-testid^='order-card-']").Click();
 
         Assert.Contains("Detalles del Pedido", cut.Markup);
         Assert.Contains(FormattedBuenosAires, cut.Markup);
@@ -154,7 +154,7 @@ public class OrdersPageTest : BunitContext
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
 
-        var nav = cut.Find("nav[data-testid='orders-pagination']");
+        var nav = cut.Find("nav[data-testid='orders-pagination-desktop']");
         Assert.Equal("paginación", nav.GetAttribute("aria-label"));
         Assert.Contains("Mostrando página 1 de 3", nav.TextContent);
     }
@@ -167,7 +167,8 @@ public class OrdersPageTest : BunitContext
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
 
-        Assert.Empty(cut.FindAll("nav[data-testid='orders-pagination']"));
+        Assert.Empty(cut.FindAll("nav[data-testid='orders-pagination-desktop']"));
+        Assert.Empty(cut.FindAll("nav[data-testid='orders-pagination-mobile']"));
     }
 
     [Fact]
@@ -179,11 +180,11 @@ public class OrdersPageTest : BunitContext
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
 
-        cut.Find("nav[data-testid='orders-pagination'] button:last-child").Click();
+        cut.Find("nav[data-testid='orders-pagination-desktop'] button:last-child").Click();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Página 2", cut.Markup));
 
         VerifyOrdersCalledWithPage(2, Times.Once());
-        Assert.Contains("Mostrando página 2 de 3", cut.Find("nav[data-testid='orders-pagination']").TextContent);
+        Assert.Contains("Mostrando página 2 de 3", cut.Find("nav[data-testid='orders-pagination-desktop']").TextContent);
     }
 
     [Fact]
@@ -194,7 +195,7 @@ public class OrdersPageTest : BunitContext
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
 
-        var buttons = cut.FindAll("nav[data-testid='orders-pagination'] button").ToList();
+        var buttons = cut.FindAll("nav[data-testid='orders-pagination-desktop'] button").ToList();
         Assert.True(buttons[0].IsDisabled());    // Anterior on page 1
         Assert.False(buttons[^1].IsDisabled());  // Siguiente enabled
     }
@@ -209,14 +210,14 @@ public class OrdersPageTest : BunitContext
         var cut = Render<Orders>();
         cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
 
-        var siguiente = cut.Find("nav[data-testid='orders-pagination'] button:last-child");
+        var siguiente = cut.Find("nav[data-testid='orders-pagination-desktop'] button:last-child");
         siguiente.Click();
 
         // Request in flight: nav announces busy, both controls disabled. The
         // host owns request gating, so the (visually disabled, still wired)
         // button accepts a second click that must NOT fire a second request.
         cut.Render();
-        var nav = cut.Find("nav[data-testid='orders-pagination']");
+        var nav = cut.Find("nav[data-testid='orders-pagination-desktop']");
         Assert.Equal("true", nav.GetAttribute("aria-busy"));
         foreach (var button in nav.QuerySelectorAll("button"))
         {
@@ -230,6 +231,6 @@ public class OrdersPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Página 2", cut.Markup));
 
         cut.Render();
-        Assert.Equal("false", cut.Find("nav[data-testid='orders-pagination']").GetAttribute("aria-busy"));
+        Assert.Equal("false", cut.Find("nav[data-testid='orders-pagination-desktop']").GetAttribute("aria-busy"));
     }
 }
