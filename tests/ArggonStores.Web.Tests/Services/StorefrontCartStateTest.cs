@@ -2922,7 +2922,8 @@ public class StorefrontCartStateTest : IDisposable
 
         ArmSyncGate();
         var notifications = 0;
-        _cart.OnChange += () => notifications++;
+        Action onCartChange = () => notifications++;
+        _cart.OnChange += onCartChange;
 
         var removeTask = _cart.RemoveItem(productId);
 
@@ -2934,7 +2935,7 @@ public class StorefrontCartStateTest : IDisposable
 
         _syncGate!.SetResult();
         await removeTask;
-        _cart.OnChange -= () => notifications++;
+        _cart.OnChange -= onCartChange;
     }
 
     // The post-restore re-price reconciles only real changes: an unchanged product must
