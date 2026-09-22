@@ -24,8 +24,28 @@ public abstract class PlaywrightPageTestBase : PageTest
         }
     }
 
+    // The whole suite shares one API and every browser request leaves from the loopback
+    // address, so without a per-test partition all browser calls to the Login-policy
+    // endpoints (/api/auth/login|refresh|logout, /api/account/login|refresh|logout;
+    // 10 attempts / 15 min in Development) draw from ONE fixed window: the anonymous
+    // storefront tests spend it before the manager block signs in, whose logins then
+    // answer 429 Retry-After: 900 (bug-e2e-suite-exhausts-login-rate-limit-budget).
+    // Each test therefore claims its own partition: the API's ForwardedHeaders
+    // configuration trusts loopback as a proxy in Development/Testing, so the
+    // X-Forwarded-For address below (applied by the context route to every /api/**
+    // request the browser makes, and by LoginViaApiAsync to the fixture's own API
+    // logins) resolves this test to a private 10.0.0.x bucket. The 15-minute window
+    // outlives the suite, so the address must be unique per test — re-randomizing it
+    // per request would just move the exhaustion around.
+    private static int _nextPartitionOctet;
+
     private readonly E2EAppHostFixture _fixture;
     private bool _sessionSeeded;
+
+    // This test's Login rate-limit partition (assigned in InitializeAsync). 10.0.0.0/8
+    // never routes anywhere here: it only exists for the trusted loopback proxy to
+    // resolve to, and the suite has far fewer tests than the 254 addresses available.
+    private string _rateLimitPartitionIp = string.Empty;
 
     protected PlaywrightPageTestBase(E2EAppHostFixture fixture) => _fixture = fixture;
 
@@ -33,9 +53,32 @@ public abstract class PlaywrightPageTestBase : PageTest
 
     protected string PosBaseUrl => _fixture.PosBaseUrl;
 
+    private static string NextRateLimitPartitionIp()
+    {
+        var octet = ((Interlocked.Increment(ref _nextPartitionOctet) - 1) % 254) + 1;
+        return $"10.0.0.{octet}";
+    }
+
     public override async Task InitializeAsync()
     {
         await base.InitializeAsync().ConfigureAwait(false);
+
+        _rateLimitPartitionIp = NextRateLimitPartitionIp();
+
+        // Routing does not intercept WebSockets; the /hubs/orders negotiate + upgrade
+        // are not behind the Login policy, so the SignalR connection needs nothing
+        // here (and could not be routed anyway).
+        await Context.RouteAsync("**/api/**", route =>
+        {
+            // Headers replaces the request's header set, so the originals are carried
+            // over explicitly.
+            var headers = new Dictionary<string, string>(route.Request.Headers)
+            {
+                ["X-Forwarded-For"] = _rateLimitPartitionIp,
+            };
+            return route.ContinueAsync(new() { Headers = headers });
+        });
+
         await Context.Tracing.StartAsync(new()
         {
             Screenshots = true,
@@ -176,20 +219,21 @@ public abstract class PlaywrightPageTestBase : PageTest
         }
     }
 
-    // POST /api/auth/login with the seeded admin credentials. The login endpoint is rate limited
-    // (10 attempts / 15 min per client IP); in the test/dev environment loopback is a trusted
-    // proxy, so each test sends its own 10.0.0.x X-Forwarded-For header to get its own bucket.
-    // The 429 Retry-After fallback keeps the flow reliable even if the buckets ever share an IP.
+    // POST /api/auth/login with the seeded admin credentials. The login endpoint is
+    // rate limited (Login policy: 10 attempts / 15 min per client IP); the request
+    // sends this test's private X-Forwarded-For partition — the same one the browser
+    // route uses, so the fixture's API logins and the browser share this test's bucket
+    // and no other test's. The 429 Retry-After fallback keeps the flow reliable even
+    // if a partition is ever shared.
     private async Task<LoginResponseDto> LoginViaApiAsync()
     {
-        var forwardedFor = $"10.0.0.{Random.Shared.Next(2, 255)}";
         for (var attempt = 0; ; attempt++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
             {
                 Content = JsonContent.Create(new { username = "admin", password = "admin123" }),
             };
-            request.Headers.Add("X-Forwarded-For", forwardedFor);
+            request.Headers.Add("X-Forwarded-For", _rateLimitPartitionIp);
 
             using var response = await Fixture.ApiClient.SendAsync(request);
             if (response.IsSuccessStatusCode)
