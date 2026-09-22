@@ -19,6 +19,26 @@ x-generated:
     arggonVersion: "0.3.0"
     generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
+  .agents/skills/arggon-cli/references/json-contract.md:
+    template: "skills/arggon-cli/references/json-contract.md"
+    checksum: "sha256:3d425a011c25f15eff791cec9e067b97c54f2ff832f1f9f6c65f03eb293df090"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .agents/skills/arggon-cli/references/methodology.md:
+    template: "skills/arggon-cli/references/methodology.md"
+    checksum: "sha256:095b9da348b3e9af221b36a551eb1d4104013b43326b6b4329b8ae6265230714"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .agents/skills/arggon-cli/references/orchestration.md:
+    template: "skills/arggon-cli/references/orchestration.md"
+    checksum: "sha256:cd6efb09d3f93c946dc3a80ddd39a272acafc29b4f82f2635a18041a3c0a8c3e"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .agents/skills/arggon-cli/references/pitfalls.md:
+    template: "skills/arggon-cli/references/pitfalls.md"
+    checksum: "sha256:aa88ccb0aed4521d8c2cf026653d1b4d076dd781704fcf6b431d794e17dcc287"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
   .agents/skills/arggon-upgrade/SKILL.md:
     template: "skills/arggon-upgrade/SKILL.md"
     checksum: "sha256:b08d09ab479141d8a062420bab074372fe334bbc4b3ea59295eebb06859e0a20"
@@ -31,12 +51,97 @@ x-generated:
     arggonVersion: "0.3.0"
     generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
+  .github/workflows/arggon.yml:
+    template: "docs/github/workflows/arggon.yml"
+    checksum: "sha256:587d4f4d949576b91d5bf6961eb2b6fb71a3cdd028289303625b4a654c3a2bf7"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
   .mcp.json:
     template: "docs/mcp-json"
     checksum: "sha256:b4fe8fb96c71ea9ee3e7462b5b7a3b2e6c4d46ee044f63969bd0471d3727c33d"
     arggonVersion: "0.3.0"
     generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
+  .opencode/agents/arggon-coordinator.md:
+    template: "docs/opencode/agents/arggon-coordinator.md"
+    checksum: "sha256:23800923a76fb428c4ad454946e30e63c723357136b11f0d00e4cef7a06bb05c"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/agents/arggon-reviewer.md:
+    template: "docs/opencode/agents/arggon-reviewer.md"
+    checksum: "sha256:538145e0a65011b77b16b16461e9e1d686eac2aece32e54e36ea7d6bd445dd56"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/agents/arggon-worker.md:
+    template: "docs/opencode/agents/arggon-worker.md"
+    checksum: "sha256:73523870e4bffe204416fb1fff226ff6454c52af8575bbb7cd6c19c54f4f5816"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/commands/arggon-adopt.md:
+    template: "docs/opencode/commands/arggon-adopt.md"
+    checksum: "sha256:b720d3fd9cc52364c5dc1e973f8cba100b055b153fc6287e97f4c33cae568ec6"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/commands/arggon-adr.md:
+    template: "docs/opencode/commands/arggon-adr.md"
+    checksum: "sha256:171428e273f720991837e1af3a6bba76db5e7e3ef79b78e6e5e5a888e6190b25"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/commands/arggon-done.md:
+    template: "docs/opencode/commands/arggon-done.md"
+    checksum: "sha256:f37bafdb56a9b8c4f29fd3457ad45f4b06f0c3a51541ab86d9eea26fc928ae7b"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/commands/arggon-explore.md:
+    template: "docs/opencode/commands/arggon-explore.md"
+    checksum: "sha256:2c6faa1cef161f7d68b09bfd70127965d19c75be0111a6d4e23e7145842b7529"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/commands/arggon-handoff.md:
+    template: "docs/opencode/commands/arggon-handoff.md"
+    checksum: "sha256:86833feb254944b1e27724500c7534dc0f200c85d8ca1ae407bb2ab98d337944"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/commands/arggon-next.md:
+    template: "docs/opencode/commands/arggon-next.md"
+    checksum: "sha256:273b7d4ad446986cc8c5b4f7f03601d064c5afb4eaeaf54db63138e491552dec"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/commands/arggon-playbook.md:
+    template: "docs/opencode/commands/arggon-playbook.md"
+    checksum: "sha256:e811b2a33a2223250670f5d88c9e685896103be1569601cd105728a22a4b0aec"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/commands/arggon-review.md:
+    template: "docs/opencode/commands/arggon-review.md"
+    checksum: "sha256:b2a5c835a8a9f879a0e0e690650efd5cdf9883640f399c12e40a711425b8e036"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/commands/arggon-spec.md:
+    template: "docs/opencode/commands/arggon-spec.md"
+    checksum: "sha256:3b2baae7ce3a28a70f090a81b3b0046d9838dbe7a117aa251337ee603c21c4fd"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/commands/arggon-start.md:
+    template: "docs/opencode/commands/arggon-start.md"
+    checksum: "sha256:27b4f181586d17cb07aace3e2ca19794ca8fe02cfcf65524ce7e13178ad33aac"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/commands/arggon-status.md:
+    template: "docs/opencode/commands/arggon-status.md"
+    checksum: "sha256:d893951a9dd8a58f05b73711a5bbad573eade6b7715af78f60147c337e459d51"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/plugins/arggon/index.ts:
+    template: "opencode/plugins/arggon/index.bundle.ts"
+    checksum: "sha256:69d2064dc9237570321b992fcf9637fec2d83d6af83ccc5658a3627cc6155aba"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
+  .opencode/plugins/arggon/tui.tsx:
+    template: "opencode/plugins/arggon/tui.tsx"
+    checksum: "sha256:271a6ff022d459e63c81df64e650b56d67566f574b8f7d24b8d83b4a119b610c"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
   AGENTS.md:
     template: "docs/AGENTS.md"
     checksum: "sha256:6eed135a96c8bfd1b59b6ee7c89396efb5bdf4abd9d85b5dffb6d7862410eab1"
@@ -103,3 +208,8 @@ x-generated:
     arggonVersion: "0.3.0"
     generatedAt: "2026-09-17T17:56:38.542Z"
     acknowledged: true
+  opencode.jsonc:
+    template: "docs/opencode.jsonc"
+    checksum: "sha256:a4250361ac7b3b683d5ee0028cedc954de30ffe7b611a47bbd58d52597085cd3"
+    arggonVersion: "0.4.0"
+    generatedAt: "2026-09-22T18:20:02.186Z"
