@@ -33,7 +33,14 @@ else
             </div>
             <h2 class="text-lg font-semibold font-headline text-on-surface">@Product.Name</h2>
             <p class="text-sm text-on-surface-variant">@(Product.Description ?? "Disponible")</p>
-            <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            @* sm:flex-wrap: from lg up the catalog grid sits beside the 25rem cart aside,
+               so a 2/3-column card's content box is ~176px — narrower than price + gap
+               + Agregar. Without wrap the row (min-width:auto items) cannot shrink, the
+               button escapes the card and Card's overflow-hidden clips it
+               (bug-storefront-product-card-button-overflow-at-xl). Wrapping keeps the
+               price + button inline wherever they fit (md 2-column cards) and drops the
+               button onto its own line where they don't. *@
+            <div class="mt-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
                 <span class="text-xl font-bold font-headline text-primary">@FormatMoney(Product.Price, CurrencySymbol)/@GetUnitLabel(Product.UnitType)</span>
                 @if (Product.InStock)
                 {
