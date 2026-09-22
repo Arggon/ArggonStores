@@ -37,6 +37,16 @@
         </div>
     </div>
 
+    @if (reprintError != null)
+    {
+        <div class="mb-6 flex items-start justify-between gap-3 rounded-xl border border-error/30 bg-error-container/40 px-4 py-3 text-sm text-error" role="alert" data-testid="sales-history-reprint-error">
+            <span>@reprintError</span>
+            <button type="button" class="text-error/80 hover:text-error transition-colors" aria-label="Cerrar" @onclick="DismissReprintError">
+                <span class="material-symbols-outlined text-[18px]">close</span>
+            </button>
+        </div>
+    }
+
     @if (stats != null)
     {
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6 mb-6">
@@ -159,7 +169,7 @@
                                 <div class="grid gap-1 justify-end">
                                     @if (sale.Status != "Voided")
                                     {
-                                        <button @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
+                                        <button data-testid="sale-reprint-button" @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
                                             <span class="material-symbols-outlined text-sm align-middle">print</span>
                                         </button>
                                         <button @onclick="() => VoidSale(sale.Id)" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
@@ -203,7 +213,7 @@
                     @if (sale.Status != "Voided")
                     {
                         <div class="flex items-center gap-2 mt-2 pt-2 border-t border-outline-variant/20" @onclick:stopPropagation="true">
-                            <button @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
+                            <button data-testid="sale-reprint-button" @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
                                 <span class="material-symbols-outlined text-sm align-middle">print</span>
                             </button>
                             <button @onclick="() => VoidSale(sale.Id)" class="px-3 py-1 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">Anular</button>
@@ -261,17 +271,35 @@
                         </tr>
                     </thead>
                     <tbody>
-                        @if (selectedSale.Items != null)
+                        @if (detailLoading)
+                        {
+                            <tr data-testid="sale-detail-loading">
+                                <td colspan="3" class="text-sm text-on-surface-variant py-2 text-center">Cargando productos...</td>
+                            </tr>
+                        }
+                        else if (detailError != null)
+                        {
+                            <tr data-testid="sale-detail-error">
+                                <td colspan="3" class="text-sm text-error py-2 text-center">@detailError</td>
+                            </tr>
+                        }
+                        else if (selectedSale.Items is null || selectedSale.Items.Count == 0)
+                        {
+                            <tr data-testid="sale-detail-empty">
+                                <td colspan="3" class="text-sm text-on-surface-variant py-2 text-center">Esta venta no tiene productos registrados.</td>
+                            </tr>
+                        }
+                        else
                         {
                             @foreach (var item in selectedSale.Items)
                             {
-                                <tr>
-                                    <td class="text-sm text-on-surface py-1 align-top">@Formatting.FormatQuantityValue(item.Quantity)</td>
-                                    <td class="text-sm text-on-surface py-1">
+                                <tr data-testid="sale-detail-item">
+                                    <td class="text-sm text-on-surface py-1 align-top" data-testid="sale-detail-item-quantity">@Formatting.FormatQuantityValue(item.Quantity)</td>
+                                    <td class="text-sm text-on-surface py-1" data-testid="sale-detail-item-product">
                                         <div>@item.ProductName</div>
                                         <div class="text-xs text-on-surface-variant">@FormatMoney(item.UnitPrice) c/u</div>
                                     </td>
-                                    <td class="text-sm text-right text-on-surface py-1 align-top">@FormatMoney(item.Quantity * item.UnitPrice)</td>
+                                    <td class="text-sm text-right text-on-surface py-1 align-top" data-testid="sale-detail-item-total">@FormatMoney(item.LineTotal)</td>
                                 </tr>
                             }
                         }
@@ -333,6 +361,9 @@
     private bool isLoadingSales;
     private SaleResponse? selectedSale;
     private SaleResponse? reprintSale;
+    private bool detailLoading;
+    private string? detailError;
+    private string? reprintError;
     private TimeZoneInfo? displayZone;
 
     // Search debounce (task-replace-remaining-systemtimerstimer-debounces, replacing
@@ -462,6 +493,11 @@
                 if (selectedSale != null && selectedSale.Id == id)
                 {
                     selectedSale = (await SaleService.GetSaleAsync(id)).Data;
+                    // The void refresh replaces the modal's sale wholesale, so
+                    // any in-flight/failed detail state from opening it no
+                    // longer applies.
+                    detailLoading = false;
+                    detailError = null;
                 }
             }
             catch (Exception ex)
@@ -471,19 +507,86 @@
         }
     }
 
-    private void ShowSaleDetails(SaleResponse sale)
+    private async Task ShowSaleDetails(SaleResponse sale)
     {
+        // Open immediately with the list row (receipt number, totals, cashier)
+        // so the modal feels instant, then replace it with the items-included
+        // sale from GET /api/sales/{id}. The paginated list payload deliberately
+        // omits Items (bounded payload), so the product table must never be
+        // rendered from the row that was clicked.
         selectedSale = sale;
+        detailLoading = true;
+        detailError = null;
+
+        var full = await LoadSaleWithItemsAsync(sale);
+
+        // The user may have closed the modal or opened another sale while the
+        // detail request was in flight: a stale response must not overwrite it.
+        if (selectedSale?.Id != sale.Id)
+        {
+            return;
+        }
+
+        detailLoading = false;
+        if (full is null)
+        {
+            // Keep the list row visible (header and totals still render) and
+            // surface the failure inside the product table — never a silently
+            // empty product list.
+            detailError = "No se pudieron cargar los productos de esta venta.";
+        }
+        else
+        {
+            selectedSale = full;
+        }
+    }
+
+    // The paginated list payload omits Items (bounded payload), so every surface
+    // that renders product lines — the detail modal and the thermal reprint —
+    // resolves the full sale through the detail endpoint (GetSaleAsync).
+    // Returns null when the detail fetch fails; callers own the failure UI.
+    private async Task<SaleResponse?> LoadSaleWithItemsAsync(SaleResponse listRow)
+    {
+        try
+        {
+            var result = await SaleService.GetSaleAsync(listRow.Id);
+            return result?.Data;
+        }
+        catch (Exception ex)
+        {
+            Logger.LogWarning(ex, "Error loading sale detail {SaleId}", listRow.Id);
+            return null;
+        }
     }
 
     private void CloseSaleDetails()
     {
         selectedSale = null;
+        detailLoading = false;
+        detailError = null;
     }
 
-    private void ReprintReceipt(SaleResponse sale)
+    private async Task ReprintReceipt(SaleResponse sale)
     {
-        reprintSale = sale;
+        // Thermal printing builds its product lines from Sale.Items, and the
+        // same Receipt instance also serves the server-generated preview PDF,
+        // so the receipt must receive the items-included sale. Resolve it before
+        // opening; on failure surface the error instead of opening a receipt
+        // whose thermal button would print a products-less sale.
+        reprintError = null;
+        var full = await LoadSaleWithItemsAsync(sale);
+        if (full is null)
+        {
+            reprintError = "No se pudieron cargar los productos de la venta; el recibo no se abrió. Intenta de nuevo.";
+            return;
+        }
+
+        reprintSale = full;
+    }
+
+    private void DismissReprintError()
+    {
+        reprintError = null;
     }
 
     private void CloseReceiptPreview()

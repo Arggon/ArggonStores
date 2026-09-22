@@ -46,7 +46,7 @@
             }
 
             <div class="mt-4 flex flex-col gap-3">
-                <button type="button" class="w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high gap-2" @onclick="PrintThermalAsync" disabled="@pdfLoading">
+                <button type="button" data-testid="receipt-thermal-print" class="w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high gap-2" @onclick="PrintThermalAsync" disabled="@pdfLoading">
                     <span class="material-symbols-outlined text-lg">print</span>
                     Imprimir Recibo Térmico
                 </button>
