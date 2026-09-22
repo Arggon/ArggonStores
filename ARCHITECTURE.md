@@ -1,4 +1,5 @@
 <!-- arggon:generated template="ARCHITECTURE.md" -->
+
 # ArggonStores-am — Architecture
 
 ## Problem
@@ -40,7 +41,7 @@ stock is only deducted for paid orders.
 `ArggonStores.AppHost` (Aspire) orchestrates everything. Local dev runs
 PostgreSQL + pgAdmin as containers; `aspire publish`/`deploy` provisions
 Azure Container Apps + Azure Database for PostgreSQL Flexible Server
-(Entra ID auth) — see `docs/deploy.md` and `docs/azure-deploy.md`.
+(Entra ID auth) — see `ArggonManager/docs/deploy.md` and `ArggonManager/docs/azure-deploy.md`.
 
 ## Code map
 
@@ -53,8 +54,8 @@ ArggonStores-am/
   src/shared/ArggonStores.Shared/  # canonical DTOs shared by API and Blazor
   tests/             # ArggonStores.Api.Tests (xUnit + WebApplicationFactory + Testcontainers),
                      # ArggonStores.Web.Tests (bUnit + Moq), ArggonStores.E2E.Tests
-  docs/              # specs/ (capability specs), convention/engineering/deploy, runbooks, ADRs
-  tasks/             # in-tree work tracking (arggon) — initiatives/epics/stories/tasks/bugs
+  ArggonManager/     # in-tree work tracking (arggon) + docs/ (specs, convention/engineering/deploy,
+                     # runbooks, ADRs)
   scripts/ postman/  # helper scripts, API collection
   .githooks/         # pre-commit formatting hook (git config core.hooksPath .githooks)
 ```
@@ -91,7 +92,7 @@ module; on any conflict with this file or `AGENTS.md` (root), the root docs win.
 - Health endpoints `/health`, `/health/live`, `/health/ready` stay
   orchestration-grade (`api-health-checks`).
 
-Behavioral detail for every invariant lives in `docs/specs/`
+Behavioral detail for every invariant lives in `ArggonManager/docs/specs/`
 (spec-\<capability\>-NNN.md, migrated from `openspec/specs/`).
 
 ---
