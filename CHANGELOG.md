@@ -18,6 +18,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
   (`arggon migrate --layout`); path references swept across docs, templates and
   contributor guides. Bundled skills refreshed from ArggonManager 0.4.0
   (umbrella + references).
+- Vendored OpenCode V2 plugin committed (`.opencode/plugins/arggon/`, ~339 KB):
+  clones and worktrees load it without a local `arggon init`; that command
+  still refreshes it after ArggonManager CLI upgrades.
 
 ### Added
 
