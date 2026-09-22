@@ -13,6 +13,19 @@
   }
 }
 
+/* FocusOnNavigate (App.razor) focuses the page <h1> after every navigation: the
+   framework's focusBySelector sets tabindex="-1" and calls focus({preventScroll:true}).
+   Chromium treats that programmatic focus as :focus-visible, so the user-agent outline
+   painted a ring over the heading right after navigating
+   (bug-manager-focus-ring-visible-sobre-h1-al-navegar). The focus must stay — assistive
+   tech announces the heading it lands on — only the visual ring is dropped. Scoped to
+   headings that received the programmatic tabindex, i.e. never keyboard-reachable. */
+@layer base {
+  h1[tabindex="-1"]:focus {
+    outline: none;
+  }
+}
+
 /* Self-hosted fonts (woff2 in wwwroot/fonts/); replaced Google Fonts CDN links removed from index.html */
 @font-face {
   font-family: 'Material Symbols Outlined';
