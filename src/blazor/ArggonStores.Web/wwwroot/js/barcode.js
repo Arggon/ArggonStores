@@ -96,23 +96,21 @@ function handleKeyDown(e) {
   lastKeyTime = now;
 
   if (e.key === 'Enter') {
-    if (isEditable) {
-      // D4: only swallow Enter when a valid scan is buffered; otherwise let
-      // it act normally inside the field.
-      if (buffer.length >= MIN_LENGTH) {
-        e.preventDefault();
-        tryDispatch(buffer, now);
-        revertLeakedChars(e);
-      }
-      buffer = '';
-      leakedChars = 0;
-      return;
-    }
-    e.preventDefault();
+    // Rule (bug-app-enter-key-activation-blocked): Enter belongs to the browser
+    // unless a valid scanner burst is buffered. The keydown default action is
+    // what activates a focused button/link, so swallowing Enter without a scan
+    // breaks keyboard activation in the POS and Manager layouts; a burst's
+    // Enter still commits the scan and deliberately does NOT activate the
+    // focused control. Outside a burst, Enter keeps its normal behavior inside
+    // and outside editable elements alike (D4: only swallow a valid scan).
     if (buffer.length >= MIN_LENGTH) {
+      e.preventDefault();
       tryDispatch(buffer, now);
+      if (isEditable) revertLeakedChars(e);
     }
     buffer = '';
+    leakedChars = 0;
+    return;
   } else if (e.key.length === 1) {
     if (isEditable) {
       // D4: once the running burst shows scanner cadence (>= 2 rapid chars
