@@ -1,3 +1,4 @@
+@implements IDisposable
 <div id="pos-product-search-root" class="relative w-full">
     <div class="glass-search w-full">
         <div class="relative">
@@ -85,6 +86,9 @@
     [Inject]
     private ILogger<ProductSearch> Logger { get; set; } = default!;
 
+    [Inject]
+    private IBarcodeScanService BarcodeScanService { get; set; } = default!;
+
     private string searchTerm = string.Empty;
     private bool isLoading;
     private List<ProductDto> products = new();
@@ -97,6 +101,11 @@
     private string? _selectedCategoryId;
     private int _searchVersion;
     private Timer? _debounceTimer;
+    protected override void OnInitialized()
+    {
+        BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _categoriesLoading = true;
@@ -113,6 +122,31 @@
             _categoriesLoading = false;
         }
         _ = _categoriesLoading;
+    }
+
+    private void OnBarcodeScanned(object? sender, string barcode)
+    {
+        // A scan can land while this input has focus: barcode.js classifies the
+        // burst and reverts the leaked characters in the DOM, but the bound term
+        // and the results fetched for that prefix would stay stale and keep the
+        // dropdown covering the cart. The scan already added the product, so the
+        // search surface resets — exactly like after selecting a result.
+        ResetSearch();
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    private void ResetSearch()
+    {
+        // Cancel the debounce so the leaked prefix can never issue a query, and
+        // invalidate any in-flight response for it, so the dropdown cannot
+        // reappear after the scan.
+        _debounceTimer?.Dispose();
+        _debounceTimer = null;
+        _searchVersion++;
+        searchTerm = string.Empty;
+        products.Clear();
+        isLoading = false;
+        _selectedResultIndex = -1;
     }
 
     private async Task OnSearchChanged(ChangeEventArgs e)
@@ -211,6 +245,13 @@
         {
             await OnProductSelect.InvokeAsync(product);
         }
+    }
+
+    public void Dispose()
+    {
+        _debounceTimer?.Dispose();
+        _debounceTimer = null;
+        BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
     }
 
 }

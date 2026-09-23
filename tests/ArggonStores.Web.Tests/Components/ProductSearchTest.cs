@@ -9,11 +9,13 @@ public class ProductSearchTest : BunitContext
 {
     private readonly Mock<IProductService> _productService;
     private readonly Mock<ICategoryService> _categoryService;
+    private readonly Mock<IBarcodeScanService> _barcodeScanService;
 
     public ProductSearchTest()
     {
         _productService = new Mock<IProductService>();
         _categoryService = new Mock<ICategoryService>();
+        _barcodeScanService = new Mock<IBarcodeScanService>();
 
         _categoryService
             .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
@@ -21,6 +23,7 @@ public class ProductSearchTest : BunitContext
 
         Services.AddSingleton(_productService.Object);
         Services.AddSingleton(_categoryService.Object);
+        Services.AddSingleton(_barcodeScanService.Object);
     }
 
     [Fact]
@@ -307,6 +310,77 @@ public class ProductSearchTest : BunitContext
         cut.WaitForAssertion(
             () => Assert.Contains("No se encontraron productos", cut.Markup),
             timeout: TimeSpan.FromMilliseconds(2000));
+    }
+
+    // bug-pos-scan-stale-search-dropdown: the scanner's first two keystrokes
+    // reach the focused search input before barcode.js classifies the burst. The
+    // module reverts the DOM value, but Blazor's bound term — and the results
+    // fetched for that leaked prefix — stayed stale, so the dropdown kept
+    // covering the cart and swallowing clicks. An accepted scan resets the
+    // search surface; nothing stale may remain.
+    [Fact]
+    public async Task ScanWhileSearchFocused_ClearsLeakedTermAndResultsDropdown()
+    {
+        var products = new PaginatedResponse<ProductDto>
+        {
+            Items = new List<ProductDto> { MakeProduct(name: "Baguette") }.AsReadOnly()
+        };
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        // The leaked burst characters produced results for "60".
+        input.Input("60");
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "6001234567895");
+
+        cut.WaitForAssertion(
+            () => Assert.Empty(cut.FindAll("[data-testid^='product-result-']")),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+        Assert.DoesNotContain("Buscando", cut.Markup);
+        Assert.True(
+            string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
+            "the leaked scan prefix must not remain in the search input");
+    }
+
+    // The scan must also cancel the pending debounce: otherwise the leaked prefix
+    // issues its query after the scan and re-opens the dropdown over the cart.
+    [Fact]
+    public async Task ScanWhileSearchFocused_CancelsDebouncedSearchForLeakedPrefix()
+    {
+        var searches = 0;
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() =>
+            {
+                searches++;
+                return new QueryResult<PaginatedResponse<ProductDto>>(
+                    new PaginatedResponse<ProductDto>
+                    {
+                        Items = new List<ProductDto> { MakeProduct() }.AsReadOnly()
+                    },
+                    false, false, null, false);
+            });
+
+        var cut = Render<ProductSearch>();
+        cut.Find("#pos-product-search").Input("60");
+
+        _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "6001234567895");
+
+        // Past the 300 ms debounce window: the leaked prefix never issued a query.
+        await Task.Delay(500);
+
+        Assert.Equal(0, searches);
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+        Assert.DoesNotContain("Buscando", cut.Markup);
     }
 
     [Fact]
