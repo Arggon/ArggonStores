@@ -34,7 +34,7 @@
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" aria-label="Disminuir cantidad" @onclick="() => Decrement(index)">
                                         <span class="text-lg font-bold">−</span>
                                     </button>
-                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@CartItem.QuantityGridFor(item.UnitType)" min="0" max="@GetInputMax(item)" />
+                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0 @(HasInvalidQuantity(item) ? "ring-1 ring-error" : "")" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@FormatQuantityValue(CartItem.QuantityGridFor(item.UnitType))" min="0" max="@GetInputMax(item)" aria-invalid="@(HasInvalidQuantity(item) ? "true" : null)" aria-describedby="@(HasInvalidQuantity(item) ? $"cart-qty-error-{index}" : null)" />
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" aria-label="Aumentar cantidad" @onclick="() => Increment(index)" disabled="@IsAtCap(item)">
                                         <span class="text-lg font-bold">+</span>
                                     </button>
@@ -65,7 +65,7 @@
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" aria-label="Disminuir cantidad" @onclick="() => Decrement(index)">
                                         <span class="text-lg font-bold">−</span>
                                     </button>
-                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@CartItem.QuantityGridFor(item.UnitType)" min="0" max="@GetInputMax(item)" />
+                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0 @(HasInvalidQuantity(item) ? "ring-1 ring-error" : "")" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@FormatQuantityValue(CartItem.QuantityGridFor(item.UnitType))" min="0" max="@GetInputMax(item)" aria-invalid="@(HasInvalidQuantity(item) ? "true" : null)" aria-describedby="@(HasInvalidQuantity(item) ? $"cart-qty-error-{index}" : null)" />
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" aria-label="Aumentar cantidad" @onclick="() => Increment(index)" disabled="@IsAtCap(item)">
                                         <span class="text-lg font-bold">+</span>
                                     </button>
@@ -76,6 +76,12 @@
                                 </button>
                             </div>
                         </div>
+                        @if (HasInvalidQuantity(item))
+                        {
+                            <p id="cart-qty-error-@index" data-testid="cart-qty-error" role="alert" class="mt-1 text-xs font-bold text-error">
+                                Cantidad inválida: usa el punto decimal (ej. 2.5)
+                            </p>
+                        }
                     </li>
                 }
             </ul>
@@ -92,15 +98,53 @@
 @code {
     protected override void OnInitialized()
     {
-        CartState.OnChange += StateHasChanged;
+        CartState.OnChange += HandleCartChanged;
     }
 
     public void Dispose()
     {
-        CartState.OnChange -= StateHasChanged;
+        CartState.OnChange -= HandleCartChanged;
     }
 
-    private string GetDisplayValue(CartItem item) => item.UnitType == "Weight" ? (item.Weight?.ToString() ?? "0") : item.Quantity.ToString();
+    private void HandleCartChanged()
+    {
+        // Drop the rejection marker once its line is gone (removed, cleared, or
+        // replaced): a product re-added later must start with a clean input.
+        if (_invalidQuantityProductId is { } invalidId &&
+            !CartState.Items.Any(i => i.ProductId == invalidId))
+        {
+            _invalidQuantityProductId = null;
+        }
+
+        StateHasChanged();
+    }
+
+    // Canonical, culture-independent display of a committed quantity. The input is a
+    // number input, so its DOM value must use "." as the decimal separator whatever
+    // the browser locale; rendering item.Weight.ToString() under es-AR produced
+    // "1,5", which the browser's number-input sanitization drops to empty
+    // (bug-cart-quantity-culture-parse). Formatting.FormatQuantityInput is the
+    // shared invariant formatter used by the other quantity inputs (e.g. the
+    // inventory stock modal).
+    private string GetDisplayValue(CartItem item) =>
+        FormatQuantityInput(item.UnitType == "Weight" ? item.Weight ?? 0m : item.Quantity, item.UnitType);
+
+    // Product id of the line whose typed quantity was rejected as ambiguous or
+    // non-numeric. Keyed by product (not index) so a removal elsewhere in the cart
+    // cannot move the marker onto a different line.
+    private Guid? _invalidQuantityProductId;
+
+    private bool HasInvalidQuantity(CartItem item) => _invalidQuantityProductId == item.ProductId;
+
+    // A committed value for the line (typed or via the steppers) replaces the rejected
+    // input text on the next render, so the error must not outlive it.
+    private void ClearInvalidQuantity(CartItem item)
+    {
+        if (_invalidQuantityProductId == item.ProductId)
+        {
+            _invalidQuantityProductId = null;
+        }
+    }
 
     private bool IsAtCap(CartItem item)
     {
@@ -108,7 +152,11 @@
         return item.Quantity >= CartState.GetStockCap(item);
     }
 
-    private decimal? GetInputMax(CartItem item) => CartState.GetStockCap(item);
+    // Number-input bound attributes share the canonical DOM contract with the value:
+    // Blazor renders a boxed decimal attribute with the current culture, so under
+    // es-AR `step`/`max` would serialize as "0,01"/"89,6" — invalid floating-point
+    // numbers the browser ignores. Render them as invariant strings.
+    private string GetInputMax(CartItem item) => FormatQuantityValue(CartState.GetStockCap(item));
 
     // User-action handlers awaiting the gated mutations (OpenSpec 227 sweep, task 6.1):
     // EventCallback awaits the returned Task, so concurrent clicks serialize on the cart
@@ -116,6 +164,7 @@
     private async Task Increment(int index)
     {
         var item = CartState.Items[index];
+        ClearInvalidQuantity(item);
         if (item.UnitType == "Weight")
         {
             if ((item.Weight ?? 0m) < CartState.GetStockCap(item))
@@ -132,6 +181,7 @@
     private async Task Decrement(int index)
     {
         var item = CartState.Items[index];
+        ClearInvalidQuantity(item);
         if (item.UnitType == "Weight")
         {
             var newWeight = Math.Max(0.1m, (item.Weight ?? 0) - 0.1m);
@@ -149,12 +199,37 @@
 
     private async Task UpdateQuantity(int index, ChangeEventArgs e)
     {
-        if (decimal.TryParse(e.Value?.ToString(), out var val))
+        if (index < 0 || index >= CartState.Items.Count)
         {
-            if (val <= 0)
-                await CartState.RemoveItem(index);
-            else
-                await CartState.UpdateQuantity(index, val);
+            // The line was removed between render and the change event: nothing to commit.
+            return;
         }
+
+        var item = CartState.Items[index];
+        var text = e.Value?.ToString();
+
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            // Cleared field: nothing to commit, keep the last committed value (the
+            // same no-op contract as the shared QuantityStepper).
+            ClearInvalidQuantity(item);
+            return;
+        }
+
+        if (!TryParseQuantityInput(text, out var val))
+        {
+            // Ambiguous or non-numeric text (e.g. the comma-grouped "1,5", which the
+            // invariant parser must not read as 15): reject visibly instead of
+            // committing a guess — no cart mutation, inline error on the line.
+            _invalidQuantityProductId = item.ProductId;
+            return;
+        }
+
+        ClearInvalidQuantity(item);
+
+        if (val <= 0)
+            await CartState.RemoveItem(index);
+        else
+            await CartState.UpdateQuantity(index, val);
     }
 }

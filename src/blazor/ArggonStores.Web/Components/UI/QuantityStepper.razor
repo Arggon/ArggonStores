@@ -24,8 +24,8 @@
                @onfocus="HandleFocus"
                @onkeydown="HandleKeyDown"
                placeholder="0"
-               min="@Min"
-               max="@Max"
+               min="@FormatQuantityValue(Min)"
+               max="@FormatQuantityValue(Max)"
                step="any" />
         @if (!string.IsNullOrEmpty(Unit))
         {
@@ -205,9 +205,12 @@
     {
         _isEditing = false;
 
-        // HTML number inputs always emit "." as the decimal separator regardless
-        // of the browser locale, so parse with InvariantCulture.
-        if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsed))
+        // The input is a number input: the DOM value is always a canonical
+        // floating-point number with "." as the decimal separator, whatever the
+        // browser locale (the browser localizes only the displayed text). Parsing is
+        // therefore invariant, and Formatting.TryParseQuantityInput rejects thousands
+        // separators — an ambiguous "1,5" must not silently commit as 15.
+        if (!TryParseQuantityInput(text, out var parsed))
         {
             // Invalid/empty input: revert display, do not raise ValueChanged.
             _displayText = Format(_value);

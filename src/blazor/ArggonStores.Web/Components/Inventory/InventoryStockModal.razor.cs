@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Components;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.Logging;
@@ -60,7 +59,7 @@ public partial class InventoryStockModal : ComponentBase
         isSavingStock = true;
         try
         {
-            if (!decimal.TryParse(modalStockInput, NumberStyles.Number, CultureInfo.InvariantCulture, out var parsedStock))
+            if (!Formatting.TryParseQuantityInput(modalStockInput, out var parsedStock))
             {
                 modalStockInput = Formatting.FormatQuantityInput(Product.Stock, Product.UnitType);
                 return;

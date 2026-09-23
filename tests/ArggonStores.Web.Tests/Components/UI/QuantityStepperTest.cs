@@ -219,6 +219,22 @@ public class QuantityStepperTest : BunitContext
     }
 
     [Fact]
+    public void CommaGroupedText_IsRejected_NeverParsedAsThousands()
+    {
+        decimal? raised = null;
+        var cut = RenderStepper(value: 2m, onValueChanged: d => raised = d);
+
+        // "1,5" is not a valid floating-point number in the DOM grammar (the comma is
+        // not a decimal separator there); an invariant parse with NumberStyles.Number
+        // would read it as 15. Reject and revert instead of committing a guess.
+        Input(cut).Input("1,5");
+        Input(cut).Blur();
+
+        Assert.Null(raised);
+        Assert.Contains("value=\"2.0\"", cut.Markup);
+    }
+
+    [Fact]
     public void UnitLabel_IsRendered()
     {
         var cut = RenderStepper(unit: "kg");
