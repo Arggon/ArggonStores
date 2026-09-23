@@ -175,6 +175,8 @@ public class StorefrontOrderTokenSweepTest : BunitContext
 
     // A corrupt envelope is neither a token nor a legacy entry: the status lookup
     // is skipped (and no removeItem happens — the sweep owns stale-entry removal).
+    // Without a resolvable token the return shows the neutral not-found state
+    // (bug-storefront-payment-return-fake-success).
     [Fact]
     public void PaymentReturnWithCorruptEnvelope_SkipsStatusLookup()
     {
@@ -184,7 +186,7 @@ public class StorefrontOrderTokenSweepTest : BunitContext
         Nav_NavigateTo($"/?orderId={orderId}&paymentStatus=approved");
         var cut = RenderStorefront();
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
         _storefrontService.Verify(
             s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
         Assert.DoesNotContain(JSInterop.Invocations, i => i.Identifier == "localStorage.removeItem");

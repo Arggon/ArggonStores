@@ -41,7 +41,7 @@
             }
         </p>
 
-        <div class="mt-8 grid gap-4 rounded-3xl bg-surface p-6 md:grid-cols-2">
+        <div data-testid="order-confirmation-summary" class="mt-8 grid gap-4 rounded-3xl bg-surface p-6 md:grid-cols-2">
             <div>
                 <p class="text-xs uppercase tracking-[0.2em] text-on-surface-variant">Pedido</p>
                 <p class="mt-1 text-sm font-semibold">@(OrderConfirmation?.Id.ToString().Substring(0, Math.Min(8, OrderConfirmation.Id.ToString().Length)) ?? "")</p>
