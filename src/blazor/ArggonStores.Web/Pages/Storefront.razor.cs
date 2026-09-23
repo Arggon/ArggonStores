@@ -51,6 +51,9 @@ public partial class Storefront
     private PublicStoreDto? store;
 
     private bool isRedirecting = false;
+    // True while the payment-return state owns the view: either the resolved
+    // confirmation (orderConfirmation set) or — when nothing resolved — the neutral
+    // not-found guidance (bug-storefront-payment-return-fake-success).
     private bool returningFromPayment = false;
 
     private EcommerceOrderDto? orderConfirmation;
@@ -166,6 +169,16 @@ public partial class Storefront
                         {
                             await JSRuntime.InvokeVoidAsync("localStorage.removeItem", tokenKey);
                         }
+                    }
+                    else
+                    {
+                        // Unresolvable return (bug-storefront-payment-return-fake-success):
+                        // the saved token did not resolve an order. The page shows the
+                        // neutral not-found view instead of fabricating a confirmation from
+                        // the query-string status.
+                        Logger.LogWarning(
+                            "Payment return for order {OrderId} did not resolve an order for the saved token",
+                            orderId);
                     }
                 }
             }

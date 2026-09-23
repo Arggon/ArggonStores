@@ -1,6 +1,7 @@
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using ArggonStores.Web.Tests.Common;
 using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
@@ -71,27 +72,43 @@ public class StorefrontPaymentReturnTest : BunitContext
         return Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
     }
 
-    // Task 4.1: an exact `?orderId=...&paymentStatus=...` return enters the
-    // payment-return state — the confirmation section renders in its
-    // "returning from payment" mode.
+    // Task 4.1, revised by bug-storefront-payment-return-fake-success: an exact
+    // `?orderId=...&paymentStatus=...` return enters the payment-return state and
+    // cleans the URL, but when the order cannot be resolved (non-GUID id here, no
+    // saved token) the page must NOT claim the order was paid nor render the
+    // (empty) confirmation card — it guides the shopper to the storefront/orders.
     [Fact]
-    public void PaymentReturnQuery_EntersPaymentReturnState_AndRendersConfirmation()
+    public void PaymentReturnQuery_WithUnresolvableOrder_ShowsNotFoundGuidance()
     {
-        NavigateTo("/?orderId=abc-123&paymentStatus=approved");
+        NavigateTo("/?orderId=not-a-guid&paymentStatus=success");
 
         var cut = RenderStorefront();
 
-        // The page swaps the catalog grid for the confirmation section while a
-        // payment return is in memory (paymentReturnOrderId set), rendered in the
-        // returning-from-payment mode rather than the "order created" mode.
-        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
-        Assert.Contains("Tu pedido está en espera de pago.", cut.Markup);
+        // The page swaps the catalog grid for the neutral not-found state — no
+        // payment outcome is asserted from the query-string status.
+        cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
+        Assert.DoesNotContain("Orden Pagada", cut.Markup);
         Assert.DoesNotContain("Pedido Creado", cut.Markup);
         Assert.DoesNotContain("Manzanas", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
 
-        // No saved token in localStorage → the order fetch is skipped but the
-        // return state must not crash the page.
+        // Guidance links back to this storefront and to the shopper's orders.
+        Assert.Equal(
+            "/marketplace/stores/mi-tienda",
+            cut.Find("[data-testid='order-not-found-storefront-link']").GetAttribute("href"));
+        Assert.Equal(
+            "/account/orders",
+            cut.Find("[data-testid='order-not-found-orders-link']").GetAttribute("href"));
+
+        // No saved token in localStorage → the order fetch is skipped.
         _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        // The return params are still stripped from the URL.
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("orderId", Nav.Uri);
+            Assert.DoesNotContain("paymentStatus", Nav.Uri);
+        });
     }
 
     // Task 4.2 (spec-storefront-payment-return-123, "Lookalike parameter key does
@@ -128,7 +145,7 @@ public class StorefrontPaymentReturnTest : BunitContext
 
         var cut = RenderStorefront();
 
-        cut.WaitForAssertion(() => Assert.Contains("Estado del Pedido", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
 
         cut.WaitForAssertion(() =>
         {
@@ -326,5 +343,132 @@ public class StorefrontPaymentReturnTest : BunitContext
             Assert.Single(invocations);
             Assert.Equal(tokenKey, Assert.IsType<string>(invocations[0].Arguments[0]));
         });
+    }
+
+    // ── Unresolvable return paths (bug-storefront-payment-return-fake-success) ──
+
+    // A well-formed but unknown orderId with no saved `order_token_{id}` is
+    // unresolvable too: the lookup is skipped, the URL is cleaned, and the page
+    // shows the neutral guidance — never a paid confirmation.
+    [Fact]
+    public void PaymentReturn_UnknownGuidWithoutSavedToken_ShowsNotFoundGuidance()
+    {
+        var orderId = Guid.NewGuid();
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=success");
+
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
+        Assert.DoesNotContain("Orden Pagada", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
+
+        _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("orderId", Nav.Uri);
+            Assert.DoesNotContain("paymentStatus", Nav.Uri);
+        });
+    }
+
+    // A saved token that resolves no order (expired, revoked...) logs a warning
+    // and falls back to the guidance: the query-string `success` must never
+    // become a paid confirmation for an order the app could not load.
+    [Fact]
+    public void PaymentReturn_SavedTokenResolvesNoOrder_ShowsGuidanceAndLogsWarning()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(null, false, false, null, false));
+        var logger = new Mock<ILogger<Storefront>>();
+        Services.AddSingleton<ILogger<Storefront>>(logger.Object);
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=success");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
+        Assert.DoesNotContain("Orden Pagada", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
+
+        _storefrontService.Verify(
+            s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()), Times.Once);
+        logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => true),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+    }
+
+    // A failed order-status lookup (exception) keeps the current spec-123
+    // no-error rule: the shopper sees the neutral guidance, the failure is only
+    // logged as a warning, and even a `failed` query status must not fabricate a
+    // failed confirmation for an order the app could not load.
+    [Fact]
+    public void PaymentReturn_OrderStatusLookupThrows_ShowsGuidanceAndLogsWarning()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("lookup failed"));
+        var logger = new Mock<ILogger<Storefront>>();
+        Services.AddSingleton<ILogger<Storefront>>(logger.Object);
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=failed");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("No encontramos este pedido", cut.Markup));
+        Assert.DoesNotContain("Pago Fallido", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='order-confirmation-summary']"));
+
+        logger.Verify(
+            l => l.Log(
+                LogLevel.Warning,
+                It.IsAny<EventId>(),
+                It.Is<It.IsAnyType>((state, type) => true),
+                It.IsAny<Exception?>(),
+                It.IsAny<Func<It.IsAnyType, Exception?, string>>()),
+            Times.Once);
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("orderId", Nav.Uri));
+    }
+
+    // Regression guard for the "real returns keep their behavior" side: a saved
+    // token that resolves the order still renders the confirmation with the
+    // order's authoritative (paid) status and its details.
+    [Fact]
+    public void PaymentReturn_ResolvedOrder_StillShowsPaidConfirmation()
+    {
+        var orderId = Guid.NewGuid();
+        var tokenKey = $"order_token_{orderId}";
+        JSInterop.Setup<string>("localStorage.getItem", tokenKey).SetResult("tok-123");
+        _storefrontService
+            .Setup(s => s.GetOrderStatusAsync("tok-123", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<EcommerceOrderDto>(
+                new EcommerceOrderDto
+                {
+                    Id = orderId,
+                    OrderToken = "tok-123",
+                    Status = "Paid",
+                    PaymentStatus = "Paid",
+                    Total = 150m,
+                },
+                false, false, null, false));
+
+        NavigateTo($"/?orderId={orderId}&paymentStatus=success");
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Orden Pagada. ¡Gracias!", cut.Markup));
+        Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
+        Assert.Single(cut.FindAll("[data-testid='order-confirmation-summary']"));
+        Assert.Contains(orderId.ToString()[..8], cut.Markup);
     }
 }

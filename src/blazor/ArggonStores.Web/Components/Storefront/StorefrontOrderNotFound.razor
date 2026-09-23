@@ -1,0 +1,33 @@
+@namespace ArggonStores.Web.Components.Storefront
+
+@* Neutral state for a payment return the page could not resolve
+   (bug-storefront-payment-return-fake-success): the return params were processed
+   and stripped, but no order came back (invalid/unknown orderId, no saved token,
+   or a failed/empty status lookup). Without an authoritative order the page must
+   not claim a payment outcome nor render an empty confirmation card, so it guides
+   the shopper back to the storefront or their orders — no error styling
+   (spec-storefront-payment-return-123, "Unresolvable payment return"). *@
+<div id="page-storefront" class="min-h-screen bg-surface px-6 md:px-8 py-10 text-on-surface">
+    <div class="mx-auto max-w-3xl rounded-[2rem] border border-outline-variant/30 bg-surface-container-lowest p-8 shadow-xl">
+        <EmptyState Icon="receipt_long"
+                   Title="No encontramos este pedido"
+                   Description="No pudimos verificar la información de este pedido. Si ya realizaste el pago, revisa tus pedidos.">
+            <div class="flex flex-col gap-4 sm:flex-row">
+                <a data-testid="order-not-found-storefront-link"
+                   href="/marketplace/stores/@Subdomain"
+                   class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5">
+                    Volver a la tienda
+                </a>
+                <a data-testid="order-not-found-orders-link"
+                   href="/account/orders"
+                   class="inline-flex items-center justify-center rounded-full border border-outline-variant/40 bg-surface px-6 py-3 text-sm font-semibold transition-colors hover:bg-surface-container-low">
+                    Ver Mis Pedidos
+                </a>
+            </div>
+        </EmptyState>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Subdomain { get; set; } = string.Empty;
+}
