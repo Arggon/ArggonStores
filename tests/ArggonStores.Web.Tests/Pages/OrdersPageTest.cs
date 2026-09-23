@@ -79,6 +79,84 @@ public class OrdersPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
     }
 
+    // ---- Desktop table layout (bug-orders-desktop-table-overflows) ---------
+    // The table must fit its wrapper without horizontal scrolling at desktop
+    // widths, so it is fixed-layout: Cliente/Pedido truncate (full value in
+    // `title`) and Pago/Fecha collapse below xl while Acciones stays visible.
+
+    private void SetupSingleOrder(EcommerceOrderDto order) =>
+        _orderService
+            .Setup(s => s.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<EcommerceOrderDto>>(
+                new PaginatedResponse<EcommerceOrderDto>
+                {
+                    Items = new List<EcommerceOrderDto> { order },
+                    Page = 1,
+                    PageSize = 10,
+                    TotalCount = 1,
+                }, false, false, null, false));
+
+    [Fact]
+    public void DesktopTable_IsFixedLayout_AndTruncatesClienteAndPedido()
+    {
+        var order = new EcommerceOrderDto
+        {
+            Id = Guid.NewGuid(),
+            CustomerName = "Cliente con un nombre larguísimo que no cabe",
+            OrderToken = "0123456789abcdef0123456789abcdef",
+            Status = "PendingPayment",
+            PaymentStatus = "Pending",
+            Total = 12.34m,
+            CreatedAt = OrderCreatedAtUtc,
+        };
+        SetupSingleOrder(order);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains(order.CustomerName, cut.Markup));
+
+        var table = cut.Find("table[data-testid='orders-table-desktop']");
+        Assert.Contains("table-fixed", table.GetAttribute("class"));
+
+        var cliente = cut.Find($"[data-testid='order-cliente-desktop-{order.Id}']");
+        var clienteText = cliente.QuerySelector("div.truncate");
+        Assert.NotNull(clienteText);
+        Assert.Contains(order.CustomerName, clienteText!.TextContent);
+        Assert.Equal(order.CustomerName, clienteText.GetAttribute("title"));
+
+        var pedido = cut.Find($"[data-testid='order-pedido-desktop-{order.Id}']");
+        var pedidoText = pedido.QuerySelector("div.truncate");
+        Assert.NotNull(pedidoText);
+        Assert.Contains($"#{order.OrderToken}", pedidoText!.TextContent);
+        Assert.Equal($"#{order.OrderToken}", pedidoText.GetAttribute("title"));
+    }
+
+    [Fact]
+    public void DesktopTable_CollapsesPagoAndFechaBelowXl_AndKeepsAccionesButtonsNowrap()
+    {
+        SetupOrdersPage(1, totalPages: 1);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
+
+        foreach (var id in new[] { "orders-th-pago-desktop", "orders-th-fecha-desktop" })
+        {
+            var header = cut.Find($"[data-testid='{id}']");
+            Assert.Contains("hidden", header.GetAttribute("class"));
+            Assert.Contains("xl:table-cell", header.GetAttribute("class"));
+        }
+
+        var accionesHeader = cut.Find("[data-testid='orders-th-acciones-desktop']");
+        Assert.DoesNotContain("hidden", accionesHeader.GetAttribute("class"));
+
+        var actionButtons = cut.FindAll("table[data-testid='orders-table-desktop'] tbody td:last-child button");
+        Assert.NotEmpty(actionButtons);
+        foreach (var button in actionButtons)
+        {
+            Assert.Contains("whitespace-nowrap", button.GetAttribute("class"));
+        }
+    }
+
     [Fact]
     public void DetailModal_RendersConvertedFormattedCreatedAt_NotRawUtc()
     {
