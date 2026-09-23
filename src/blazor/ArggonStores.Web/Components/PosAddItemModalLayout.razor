@@ -1,7 +1,14 @@
 @if (Show && Product != null)
 {
     <div id="@ModalId" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
-        <div class="relative bg-surface-container-lowest w-full max-w-2xl rounded-xl shadow-modal border border-outline-variant/10 flex flex-col md:flex-row animate-modal-in max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain">
+        @* The product-card presentation cannot be the ModalSheet sheet/centered tree
+           (two-column desktop image layout, mobile compact header, its own close
+           buttons, no standard header) — compose the semantics half instead:
+           role=dialog/aria-modal, Esc, focus trap and scroll lock via ModalDialog. *@
+        <ModalDialog Open="true"
+                     LabelledBy="@titleId"
+                     Class="relative bg-surface-container-lowest w-full max-w-2xl rounded-xl shadow-modal border border-outline-variant/10 flex flex-col md:flex-row animate-modal-in max-h-[90vh] max-h-[90dvh] overflow-y-auto overscroll-contain"
+                     OnClose="OnCancel">
             @* Mobile compact header *@
             <div class="md:hidden flex flex-col items-start gap-4 p-4">
                 <div class="relative shrink-0 mx-auto">
@@ -15,7 +22,7 @@
                     <span class="text-primary font-headline text-[10px] font-bold uppercase tracking-widest">
                         @(Product.Category?.Name ?? "")
                     </span>
-                    <h1 class="font-headline text-lg font-extrabold text-on-surface leading-tight line-clamp-2 mb-1">
+                    <h1 id="@titleId" class="font-headline text-lg font-extrabold text-on-surface leading-tight line-clamp-2 mb-1">
                         @Product.Name
                     </h1>
                     @if (!string.IsNullOrEmpty(Product.Barcode))
@@ -134,7 +141,7 @@
                     </div>
                 </div>
             </div>
-        </div>
+        </ModalDialog>
     </div>
 }
 
@@ -154,4 +161,8 @@
     [Parameter] public EventCallback OnCancel { get; set; }
     [Parameter] public EventCallback OnConfirm { get; set; }
     [Parameter] public RenderFragment? StepperBody { get; set; }
+
+    // Names the dialog: the product name heading is the title of this surface
+    // (the desktop copy renders the same text, so one id is enough).
+    private readonly string titleId = $"pos-add-item-title-{Guid.NewGuid():N}";
 }

@@ -98,4 +98,25 @@ public class IndexHtmlScriptTagsTest
             "invalid in a classic script (SyntaxError on every page, thermal receipt " +
             "printing broken — bug-receipt-print-classic-script-exports)");
     }
+
+    [Fact]
+    public void ModalDialogScript_LoadsAtStartupAsEsModule()
+    {
+        // The dialog focus history (returning focus to the trigger on close) only
+        // works while modalDialog.js is evaluated with the app shell: a dialog
+        // whose hosted form auto-focuses a field must not lose the trigger
+        // (bug-hand-rolled-dialogs-missing-semantics).
+        var webRoot = LoadWebRoot();
+        var indexHtml = File.ReadAllText(Path.Combine(webRoot, "index.html"));
+
+        var tag = ScriptTagRegex.Matches(indexHtml)
+            .FirstOrDefault(m => m.Groups[1].Value == "js/modalDialog.js");
+
+        Assert.True(
+            tag is not null,
+            "index.html must statically list js/modalDialog.js (dialog focus history from startup)");
+        Assert.True(
+            ModuleTypeRegex.IsMatch(tag!.Value),
+            "js/modalDialog.js must be loaded with type=\"module\" (its exports are invalid in a classic script)");
+    }
 }
