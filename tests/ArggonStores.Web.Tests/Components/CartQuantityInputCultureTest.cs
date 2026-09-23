@@ -2,6 +2,8 @@ using System.Globalization;
 
 using Microsoft.Extensions.DependencyInjection;
 
+using ArggonStores.Web.Tests.Common;
+
 using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
@@ -37,23 +39,7 @@ public class CartQuantityInputCultureTest : BunitContext
     }
 
     private static void WithCulture(string cultureName, Action body)
-    {
-        var originalCulture = CultureInfo.CurrentCulture;
-        var originalDefaultCulture = CultureInfo.DefaultThreadCurrentCulture;
-        try
-        {
-            var culture = (CultureInfo)CultureInfo.GetCultureInfo(cultureName).Clone();
-            CultureInfo.CurrentCulture = culture;
-            CultureInfo.DefaultThreadCurrentCulture = culture;
-
-            body();
-        }
-        finally
-        {
-            CultureInfo.CurrentCulture = originalCulture;
-            CultureInfo.DefaultThreadCurrentCulture = originalDefaultCulture;
-        }
-    }
+        => TestCultureScope.Run(cultureName, body);
 
     // --- Parsing the canonical DOM value: "." commits the intended quantity, never a
     // 10x/100x multiplier, under a comma-decimal locale. ---

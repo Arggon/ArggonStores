@@ -43,10 +43,11 @@
         <div>
             <label class="block text-base font-medium text-on-surface/70 mb-2">Nuevo Saldo de Cierre</label>
             <input type="number"
-                   @bind="newClosingBalance"
-                   @bind:event="oninput"
+                   value="@newClosingBalanceInput"
+                   @oninput="HandleNewClosingBalanceInput"
                    min="0"
                    step="0.01"
+                   aria-invalid="@(validationError != null ? "true" : null)"
                    class="w-full px-5 py-4 bg-surface-container-high border border-transparent rounded-xl text-xl text-on-surface focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
                    placeholder="0.00" />
             @if (validationError != null)
@@ -93,6 +94,7 @@
     private bool isVisible;
     private bool isLoading;
     private decimal newClosingBalance;
+    private string newClosingBalanceInput = "";
     private string? note;
     private string? validationError;
     private string? successMessage;
@@ -114,11 +116,27 @@
 
         isVisible = true;
         newClosingBalance = Shift.ClosingBalance ?? 0;
+        // Canonical DOM text: a boxed decimal binding would render a fraction as "10,5"
+        // under a comma-decimal locale, which the browser sanitizes to an empty value.
+        newClosingBalanceInput = Formatting.FormatNumberInput(newClosingBalance);
         note = null;
         validationError = null;
         successMessage = null;
         errorMessage = null;
         StateHasChanged();
+    }
+
+    private void HandleNewClosingBalanceInput(ChangeEventArgs e)
+    {
+        newClosingBalanceInput = e.Value?.ToString() ?? "";
+        validationError = null;
+
+        // Invariant parse of the number input's DOM value: a culture-sensitive parse reads
+        // "10.5" as 105 under a comma-decimal locale (bug-decimal-culture-bind-trap-money-inputs).
+        if (Formatting.TryParseNumberInput(newClosingBalanceInput, out var parsed))
+        {
+            newClosingBalance = parsed;
+        }
     }
 
     public void Close()
@@ -132,12 +150,13 @@
     {
         if (Shift == null || isLoading) return;
 
-        if (newClosingBalance < 0)
+        if (!Formatting.TryParseNumberInput(newClosingBalanceInput, out var parsed) || parsed < 0)
         {
-            validationError = "El saldo debe ser mayor o igual a 0";
+            validationError = "El saldo debe ser un número mayor o igual a 0 (usá el punto decimal, ej. 10.5)";
             return;
         }
 
+        newClosingBalance = parsed;
         isLoading = true;
         StateHasChanged();
 

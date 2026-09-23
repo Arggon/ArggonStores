@@ -21,7 +21,8 @@ public partial class InventoryPriceModal : ComponentBase
     [Parameter] public EventCallback OnClose { get; set; }
     [Parameter] public EventCallback<decimal> OnPriceSaved { get; set; }
 
-    private decimal modalPriceValue;
+    private string priceInput = "";
+    private string? priceError;
     private bool isSavingPrice = false;
     private ElementReference priceModalInputRef;
     private readonly PendingFocus focusPriceInput = new();
@@ -30,7 +31,10 @@ public partial class InventoryPriceModal : ComponentBase
     {
         if (IsOpen && Product != null)
         {
-            modalPriceValue = Product.Price;
+            // Canonical DOM text: a boxed decimal binding would render "15,5" under a
+            // comma-decimal locale, which the browser sanitizes to an empty value.
+            priceInput = Formatting.FormatNumberInput(Product.Price);
+            priceError = null;
             focusPriceInput.Request();
         }
     }
@@ -38,6 +42,12 @@ public partial class InventoryPriceModal : ComponentBase
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
         await focusPriceInput.RunAsync(() => JsRuntime.FocusAndSelectAsync(priceModalInputRef));
+    }
+
+    private void HandlePriceInput(ChangeEventArgs e)
+    {
+        priceInput = e.Value?.ToString() ?? "";
+        priceError = null;
     }
 
     private async Task HandlePriceModalKeyDown(KeyboardEventArgs e)
@@ -56,14 +66,26 @@ public partial class InventoryPriceModal : ComponentBase
     {
         if (Product == null) return;
 
+        if (!Formatting.TryParseNumberInput(priceInput, out var price))
+        {
+            priceError = "Ingresá un precio válido (usá el punto decimal, ej. 10.5)";
+            return;
+        }
+
+        if (price < 0)
+        {
+            priceError = "El precio no puede ser negativo";
+            return;
+        }
+
         isSavingPrice = true;
         try
         {
             var currentPrice = Product.Price;
-            if (modalPriceValue != currentPrice)
+            if (price != currentPrice)
             {
-                await StoreService.UpdateStoreProductPriceAsync(Guid.Parse(AuthState.StoreId!), Product.Id, new UpdateStoreProductPriceRequest { Price = modalPriceValue });
-                await OnPriceSaved.InvokeAsync(modalPriceValue);
+                await StoreService.UpdateStoreProductPriceAsync(Guid.Parse(AuthState.StoreId!), Product.Id, new UpdateStoreProductPriceRequest { Price = price });
+                await OnPriceSaved.InvokeAsync(price);
             }
             await HandleClose();
         }

@@ -104,12 +104,17 @@
                     <label class="block text-base font-medium text-on-surface/70 mb-3">Efectivo Declarado</label>
                     <input type="number"
                            @ref="declaredBalanceInputRef"
-                           @bind="declaredBalance"
-                           @bind:event="oninput"
+                           value="@declaredBalanceInput"
+                           @oninput="HandleDeclaredBalanceInput"
                            min="0"
                            step="0.01"
+                           aria-invalid="@(declaredBalanceError != null ? "true" : null)"
                            class="w-full px-4 py-3 md:px-5 md:py-4 bg-surface-container-high border border-transparent rounded-xl text-on-surface text-2xl md:text-3xl font-bold focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
                            placeholder="0.00" />
+                    @if (declaredBalanceError != null)
+                    {
+                        <p data-testid="declared-balance-error" role="alert" class="mt-2 text-sm text-error">@declaredBalanceError</p>
+                    }
 
                     @if (declaredBalance > 0)
                     {
@@ -155,6 +160,8 @@
     private CashShiftResponse? currentShift;
     private TimeZoneInfo? displayZone;
     private decimal declaredBalance;
+    private string declaredBalanceInput = "";
+    private string? declaredBalanceError;
     private string? successMessage;
     private string? errorMessage;
     private ElementReference declaredBalanceInputRef;
@@ -206,6 +213,10 @@
     {
         isVisible = true;
         declaredBalance = 0;
+        // Canonical DOM text: a boxed decimal binding would render a fraction as "10,5"
+        // under a comma-decimal locale, which the browser sanitizes to an empty value.
+        declaredBalanceInput = Formatting.FormatNumberInput(0m);
+        declaredBalanceError = null;
         isLoading = true;
         successMessage = null;
         errorMessage = null;
@@ -270,10 +281,28 @@
         StateHasChanged();
     }
 
+    private void HandleDeclaredBalanceInput(ChangeEventArgs e)
+    {
+        declaredBalanceInput = e.Value?.ToString() ?? "";
+        declaredBalanceError = null;
+
+        // Invariant parse of the number input's DOM value: a culture-sensitive parse reads
+        // "10.5" as 105 under a comma-decimal locale (bug-decimal-culture-bind-trap-money-inputs).
+        if (Formatting.TryParseNumberInput(declaredBalanceInput, out var parsed))
+        {
+            declaredBalance = parsed;
+        }
+    }
+
     private async Task Submit()
     {
-        if (declaredBalance < 0) return;
+        if (!Formatting.TryParseNumberInput(declaredBalanceInput, out var parsed) || parsed < 0)
+        {
+            declaredBalanceError = "Ingresá un monto válido (usá el punto decimal, ej. 10.5)";
+            return;
+        }
 
+        declaredBalance = parsed;
         isLoading = true;
         StateHasChanged();
 
