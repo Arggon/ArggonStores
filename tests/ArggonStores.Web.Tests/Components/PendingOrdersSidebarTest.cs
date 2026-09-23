@@ -14,7 +14,13 @@ public class PendingOrdersSidebarTest : BunitContext
 
     private readonly Mock<IPendingOrdersPoller> _poller = new();
     private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
+    private readonly Mock<IKeyboardShortcutService> _shortcuts = new();
     private readonly Guid _storeId = Guid.NewGuid();
+
+    private KeyBinding? _escapeBinding;
+    private int _escapePriority;
+    private Func<bool>? _escapeCanExecute;
+    private Func<KeyboardEventArgs, Task>? _escapeHandler;
 
     public PendingOrdersSidebarTest()
     {
@@ -28,6 +34,25 @@ public class PendingOrdersSidebarTest : BunitContext
         Services.AddSingleton(new Mock<ISaleService>().Object);
         Services.AddSingleton(_poller.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
+
+        // The sidebar and the nested Receipt resolve the keyboard service.
+        _shortcuts
+            .Setup(s => s.RegisterAsync(
+                It.IsAny<KeyBinding>(),
+                It.IsAny<Func<KeyboardEventArgs, Task>>(),
+                It.IsAny<int>(),
+                It.IsAny<Func<bool>>()))
+            .Callback<KeyBinding, Func<KeyboardEventArgs, Task>, int, Func<bool>>(
+                (binding, handler, priority, canExecute) =>
+                {
+                    if (binding.Key != "Escape") return;
+                    _escapeBinding = binding;
+                    _escapeHandler = handler;
+                    _escapePriority = priority;
+                    _escapeCanExecute = canExecute;
+                })
+            .ReturnsAsync(Mock.Of<IAsyncDisposable>());
+        Services.AddSingleton(_shortcuts.Object);
 
         _dateTimeZoneService
             .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -185,15 +210,6 @@ public class PendingOrdersSidebarTest : BunitContext
         Services.AddSingleton(new Mock<IReceiptPrintService>().Object);
         Services.AddSingleton(new Mock<IStoreCrudService>().Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);
-        var shortcuts = new Mock<IKeyboardShortcutService>();
-        shortcuts
-            .Setup(s => s.RegisterAsync(
-                It.IsAny<KeyBinding>(),
-                It.IsAny<Func<KeyboardEventArgs, Task>>(),
-                It.IsAny<int>(),
-                It.IsAny<Func<bool>>()))
-            .ReturnsAsync(Mock.Of<IAsyncDisposable>());
-        Services.AddSingleton(shortcuts.Object);
 
         var saleService = new Mock<ISaleService>();
         saleService
@@ -209,6 +225,40 @@ public class PendingOrdersSidebarTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Recibo", cut.Markup));
         Assert.DoesNotContain("No se pudo cargar el recibo", cut.Markup);
         Assert.DoesNotContain("No se encontró el recibo", cut.Markup);
+    }
+
+    // bug-manager-keyboard-listeners-missing: the hand-rolled order-detail
+    // overlay registered no Escape binding at all, so Escape was dead even on
+    // POS routes where the listener runs.
+    [Fact]
+    public void OrderDetail_EscapeBinding_RegisteredAtPriority100_OnlyWhileOpen()
+    {
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
+
+        Assert.Equal("Escape", _escapeBinding!.Key);
+        Assert.Equal(100, _escapePriority);
+        Assert.False(_escapeCanExecute!());
+
+        OpenDetail(cut);
+
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        Assert.True(_escapeCanExecute!());
+    }
+
+    [Fact]
+    public async Task OrderDetail_Escape_ClosesModal()
+    {
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
+
+        OpenDetail(cut);
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+
+        await _escapeHandler!(new KeyboardEventArgs { Key = "Escape" });
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        Assert.False(_escapeCanExecute!());
     }
 
     // task-issue-60: the old binary ternary labeled Authorized/Failed/Refunded/
@@ -245,4 +295,8 @@ public class PendingOrdersSidebarTest : BunitContext
             .Single(b => b.TextContent.Trim() == text);
         button.Click();
     }
+
+    // The order row is the full-width button that opens the detail overlay.
+    private static void OpenDetail(IRenderedComponent<PendingOrdersSidebar> cut)
+        => cut.Find("button.w-full").Click();
 }

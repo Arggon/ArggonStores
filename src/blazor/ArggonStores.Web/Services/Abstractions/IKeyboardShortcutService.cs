@@ -29,8 +29,17 @@ public interface IKeyboardShortcutService : IAsyncDisposable
         int priority = 0,
         Func<bool>? canExecute = null);
 
-    /// <summary>Starts listening for keyboard events via JS interop.</summary>
-    Task StartListeningAsync();
-    /// <summary>Stops listening for keyboard events and cleans up JS interop subscriptions.</summary>
-    Task StopListeningAsync();
+    /// <summary>
+    /// Starts listening for keyboard events via JS interop in the given
+    /// <paramref name="scope"/>. Idempotent for the active scope; requesting a
+    /// different scope re-configures the running listener (last caller wins).
+    /// </summary>
+    Task StartListeningAsync(KeyboardScope scope = KeyboardScope.Pos);
+    /// <summary>
+    /// Stops listening for keyboard events and cleans up JS interop
+    /// subscriptions. A stop only applies to the scope that currently owns the
+    /// listener: a layout disposing after another layout already re-scoped the
+    /// listener must not kill it.
+    /// </summary>
+    Task StopListeningAsync(KeyboardScope scope = KeyboardScope.Pos);
 }

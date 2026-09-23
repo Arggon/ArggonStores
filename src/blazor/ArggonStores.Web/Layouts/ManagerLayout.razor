@@ -5,6 +5,7 @@
 @inject IBarcodeScanService BarcodeScanService
 @inject IStoreCrudService StoreService
 @inject IFeatureFlags FeatureFlags
+@inject IKeyboardShortcutService KeyboardShortcutService
 @inject ILogger<ManagerLayout> Logger
 
 <div id="layout-manager" class="flex flex-col h-screen bg-surface overflow-hidden">
@@ -116,6 +117,7 @@
     private bool mobileSidebarOpen = false;
     private string? _storeSubdomain;
     private bool _storeLoadFailed;
+    private IAsyncDisposable? _escapeHandle;
 
     private class NavItem
     {
@@ -160,6 +162,22 @@ private static bool IsGroupDivider(int index) => index == 4;
 
     protected override async Task OnInitializedAsync()
     {
+        // Same Escape binding as PosLayout: the mobile sidebar closes no matter
+        // where focus rests (spec keyboard-navigation-060).
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ =>
+            {
+                if (mobileSidebarOpen)
+                {
+                    mobileSidebarOpen = false;
+                    InvokeAsync(StateHasChanged);
+                }
+                return Task.CompletedTask;
+            },
+            priority: 10,
+            canExecute: () => mobileSidebarOpen);
+
         AuthState.OnChange += StateHasChanged;
         await AuthState.InitializeAsync();
         if (!AuthState.IsAuthenticated)
@@ -175,6 +193,18 @@ private static bool IsGroupDivider(int index) => index == 4;
         await LoadStoreSubdomainAsync();
 
         await BarcodeScanService.StartListeningAsync();
+    }
+
+    // Manager routes run the keyboard listener in the Escape-only scope
+    // (spec keyboard-navigation-060): manager dialogs and the receipt register
+    // their Escape handlers via the registry, while Ctrl+P/L/K and the POS
+    // arrow/Delete navigation must keep their native browser behavior here.
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            await KeyboardShortcutService.StartListeningAsync(KeyboardScope.EscapeOnly);
+        }
     }
 
     // Non-critical load: the subdomain only feeds the optional "Ver Ecommerce"
@@ -199,8 +229,11 @@ private static bool IsGroupDivider(int index) => index == 4;
 
     public async ValueTask DisposeAsync()
     {
+        if (_escapeHandle != null)
+            await _escapeHandle.DisposeAsync();
         AuthState.OnChange -= StateHasChanged;
         await BarcodeScanService.StopListeningAsync();
+        await KeyboardShortcutService.StopListeningAsync(KeyboardScope.EscapeOnly);
     }
 
     private bool IsActive(string to)

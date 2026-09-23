@@ -9,6 +9,7 @@ public class KeyboardShortcutServiceTest
     private readonly Mock<ILogger<KeyboardShortcutService>> _logger;
     private readonly Mock<IJSObjectReference> _module;
     private readonly KeyboardShortcutService _service;
+    private readonly List<object?[]> _startListeningArgs = new();
 
     public KeyboardShortcutServiceTest()
     {
@@ -19,6 +20,15 @@ public class KeyboardShortcutServiceTest
         var defaultResult = new ValueTask<IJSVoidResult>();
         _module
             .Setup(m => m.InvokeAsync<IJSVoidResult>(It.IsAny<string>(), It.IsAny<object?[]?>()))
+            .Returns(defaultResult);
+        // Records the startListening arguments (the listener scope travels as
+        // the second argument) for the scope tests below.
+        _module
+            .Setup(m => m.InvokeAsync<IJSVoidResult>("startListening", It.IsAny<object?[]?>()))
+            .Callback<string, object?[]?>((_, args) =>
+            {
+                if (args is not null) _startListeningArgs.Add(args);
+            })
             .Returns(defaultResult);
 
         _jsRuntime
@@ -53,6 +63,84 @@ public class KeyboardShortcutServiceTest
         _module.Verify(
             m => m.InvokeAsync<IJSVoidResult>(It.IsAny<string>(), It.IsAny<object?[]?>()),
             Times.Never);
+    }
+
+    [Fact]
+    public async Task StartListeningAsync_PosScope_SendsPosScopeName()
+    {
+        await _service.StartListeningAsync();
+
+        var args = Assert.Single(_startListeningArgs);
+        Assert.Equal("pos", args[1]);
+    }
+
+    [Fact]
+    public async Task StartListeningAsync_EscapeOnlyScope_SendsEscapeScopeName()
+    {
+        await _service.StartListeningAsync(KeyboardScope.EscapeOnly);
+
+        var args = Assert.Single(_startListeningArgs);
+        Assert.Equal("escape", args[1]);
+    }
+
+    [Fact]
+    public async Task StartListeningAsync_SameScopeTwice_DoesNotReconfigure()
+    {
+        await _service.StartListeningAsync(KeyboardScope.EscapeOnly);
+        _startListeningArgs.Clear();
+
+        await _service.StartListeningAsync(KeyboardScope.EscapeOnly);
+
+        Assert.Empty(_startListeningArgs);
+    }
+
+    // POS -> manager transition where the incoming layout's start runs before
+    // the outgoing layout's dispose: the listener must be re-scoped (not left
+    // running the POS scope, and never two listeners).
+    [Fact]
+    public async Task StartListeningAsync_DifferentScope_ReconfiguresListener()
+    {
+        await _service.StartListeningAsync(KeyboardScope.Pos);
+        _startListeningArgs.Clear();
+
+        await _service.StartListeningAsync(KeyboardScope.EscapeOnly);
+
+        var args = Assert.Single(_startListeningArgs);
+        Assert.Equal("escape", args[1]);
+    }
+
+    [Fact]
+    public async Task StartListeningAsync_AfterStop_StartsAgain()
+    {
+        await _service.StartListeningAsync(KeyboardScope.EscapeOnly);
+        await _service.StopListeningAsync(KeyboardScope.EscapeOnly);
+        _startListeningArgs.Clear();
+
+        await _service.StartListeningAsync(KeyboardScope.EscapeOnly);
+
+        Assert.Single(_startListeningArgs);
+    }
+
+    // The outgoing layout's dispose must not tear down the listener the
+    // incoming layout just re-scoped (manager -> POS interleave).
+    [Fact]
+    public async Task StopListeningAsync_ScopeNoLongerOwner_DoesNotStop()
+    {
+        await _service.StartListeningAsync(KeyboardScope.Pos);
+        await _service.StartListeningAsync(KeyboardScope.EscapeOnly);
+        _module.Invocations.Clear();
+
+        await _service.StopListeningAsync(KeyboardScope.Pos);
+
+        _module.Verify(
+            m => m.InvokeAsync<IJSVoidResult>("stopListening", It.IsAny<object?[]?>()),
+            Times.Never);
+
+        await _service.StopListeningAsync(KeyboardScope.EscapeOnly);
+
+        _module.Verify(
+            m => m.InvokeAsync<IJSVoidResult>("stopListening", It.IsAny<object?[]?>()),
+            Times.Once);
     }
 
     [Fact]

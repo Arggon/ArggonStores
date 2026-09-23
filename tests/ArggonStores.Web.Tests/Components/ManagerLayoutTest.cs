@@ -10,6 +10,39 @@ public class ManagerLayoutTest : BunitContext
     private const string Subdomain = "mi-tienda";
     private readonly Guid _storeId = Guid.NewGuid();
 
+    private KeyBinding? _escapeBinding;
+    private int _escapePriority;
+    private Func<bool>? _escapeCanExecute;
+    private Func<KeyboardEventArgs, Task>? _escapeHandler;
+
+    private Mock<IKeyboardShortcutService> KeyboardMock()
+    {
+        var keyboard = new Mock<IKeyboardShortcutService>();
+        keyboard
+            .Setup(k => k.StartListeningAsync(It.IsAny<KeyboardScope>()))
+            .Returns(Task.CompletedTask);
+        keyboard
+            .Setup(k => k.StopListeningAsync(It.IsAny<KeyboardScope>()))
+            .Returns(Task.CompletedTask);
+        keyboard
+            .Setup(k => k.RegisterAsync(
+                It.IsAny<KeyBinding>(),
+                It.IsAny<Func<KeyboardEventArgs, Task>>(),
+                It.IsAny<int>(),
+                It.IsAny<Func<bool>>()))
+            .Callback<KeyBinding, Func<KeyboardEventArgs, Task>, int, Func<bool>>(
+                (binding, handler, priority, canExecute) =>
+                {
+                    if (binding.Key != "Escape") return;
+                    _escapeBinding = binding;
+                    _escapeHandler = handler;
+                    _escapePriority = priority;
+                    _escapeCanExecute = canExecute;
+                })
+            .ReturnsAsync(Mock.Of<IAsyncDisposable>());
+        return keyboard;
+    }
+
     private Mock<IAuthState> AuthMock()
     {
         var auth = new Mock<IAuthState>();
@@ -55,6 +88,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(StoreMock(Subdomain).Object);
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
+        Services.AddSingleton(KeyboardMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -69,6 +103,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(StoreMock(Subdomain).Object);
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: false).Object);
+        Services.AddSingleton(KeyboardMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -84,6 +119,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(StoreMock(null).Object);
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
+        Services.AddSingleton(KeyboardMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -111,6 +147,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(ThrowingStoreMock().Object);
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
+        Services.AddSingleton(KeyboardMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -137,6 +174,7 @@ public class ManagerLayoutTest : BunitContext
         Services.AddSingleton(store.Object);
         Services.AddSingleton(BarcodeMock().Object);
         Services.AddSingleton(FlagMock(enabled: true).Object);
+        Services.AddSingleton(KeyboardMock().Object);
 
         var cut = Render<ManagerLayout>();
 
@@ -150,5 +188,66 @@ public class ManagerLayoutTest : BunitContext
         var link = Assert.Single(cut.FindAll($"a[href=\"/marketplace/stores/{Subdomain}\"]"));
         Assert.Contains("Ver Ecommerce", link.TextContent);
         store.Verify(s => s.GetStoreAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()), Times.Exactly(2));
+    }
+
+    // bug-manager-keyboard-listeners-missing: manager pages need the keyboard
+    // listener to reach registry Escape bindings (dialogs, receipt), but only in
+    // the Escape-only scope — Ctrl+P/L/K and arrow/Delete must stay with the
+    // browser on manager routes.
+    private void RegisterServices(Mock<IKeyboardShortcutService> keyboard)
+    {
+        Services.AddSingleton(AuthMock().Object);
+        Services.AddSingleton(StoreMock(Subdomain).Object);
+        Services.AddSingleton(BarcodeMock().Object);
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+        Services.AddSingleton(keyboard.Object);
+    }
+
+    [Fact]
+    public void FirstRender_StartsKeyboardListener_InEscapeOnlyScope()
+    {
+        var keyboard = KeyboardMock();
+        RegisterServices(keyboard);
+
+        Render<ManagerLayout>();
+
+        keyboard.Verify(k => k.StartListeningAsync(KeyboardScope.EscapeOnly), Times.Once);
+        keyboard.Verify(k => k.StartListeningAsync(KeyboardScope.Pos), Times.Never);
+    }
+
+    [Fact]
+    public async Task Dispose_StopsKeyboardListener_InEscapeOnlyScope()
+    {
+        var keyboard = KeyboardMock();
+        RegisterServices(keyboard);
+
+        var cut = Render<ManagerLayout>();
+        await cut.Instance.DisposeAsync();
+
+        keyboard.Verify(k => k.StopListeningAsync(KeyboardScope.EscapeOnly), Times.Once);
+    }
+
+    // Same binding as PosLayout: the mobile sidebar closes on Escape no matter
+    // where focus rests.
+    [Fact]
+    public async Task MobileSidebar_EscapeBinding_ClosesSidebar()
+    {
+        var keyboard = KeyboardMock();
+        RegisterServices(keyboard);
+
+        var cut = Render<ManagerLayout>();
+
+        Assert.Equal("Escape", _escapeBinding!.Key);
+        Assert.Equal(10, _escapePriority);
+        Assert.False(_escapeCanExecute!());
+
+        cut.Find("header button.md\\:hidden").Click();
+        Assert.True(_escapeCanExecute!());
+        Assert.Contains("translate-x-0", cut.Find("aside").ClassName);
+
+        await cut.InvokeAsync(() => _escapeHandler!(new KeyboardEventArgs { Key = "Escape" }));
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains("-translate-x-full", cut.Find("aside").ClassName));
     }
 }

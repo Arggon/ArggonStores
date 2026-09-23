@@ -11,6 +11,8 @@ public partial class PendingOrdersSidebar
     [Inject]
     private ILogger<PendingOrdersSidebar> Logger { get; set; } = default!;
 
+    private IAsyncDisposable? _escapeHandle;
+
     private IReadOnlyList<EcommerceOrderDto> orders = [];
     private bool isLoading = true;
     private bool loadError = false;
@@ -38,6 +40,20 @@ public partial class PendingOrdersSidebar
 
     protected override async Task OnInitializedAsync()
     {
+        // The hand-rolled order-detail overlay owns its Escape binding: priority
+        // 100, only while it is open (spec keyboard-navigation-060). The receipt
+        // modal is covered by Receipt.razor's own binding.
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ =>
+            {
+                CloseDetail();
+                InvokeAsync(StateHasChanged);
+                return Task.CompletedTask;
+            },
+            priority: 100,
+            canExecute: () => showDetailModal);
+
         await ResolveDisplayZoneAsync();
 
         loadError = !await Poller.RefreshAsync();
@@ -155,8 +171,11 @@ public partial class PendingOrdersSidebar
         return DateTimeZone.Format(dateTime, DateTimeFormats.TimeOnly, displayZone);
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        if (_escapeHandle is not null)
+            await _escapeHandle.DisposeAsync();
+
         Poller.OrdersChanged -= OnOrdersChanged;
         Poller.Stop();
     }

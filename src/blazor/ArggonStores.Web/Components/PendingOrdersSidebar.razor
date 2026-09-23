@@ -3,8 +3,9 @@
 @inject IPendingOrdersPoller Poller
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
+@inject IKeyboardShortcutService KeyboardShortcutService
 @using ArggonStores.Web.Helpers
-@implements IDisposable
+@implements IAsyncDisposable
 
 <div id="pos-pending-orders-sidebar" class="flex flex-col h-full">
     <div class="p-4 border-b border-white/10">

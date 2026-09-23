@@ -1,11 +1,12 @@
 @page "/inventory/sales-history"
 @layout Layouts.ManagerLayout
-@implements IDisposable
+@implements IAsyncDisposable
 @inject ISaleService SaleService
 @inject IAuthState AuthState
 @inject IJSRuntime JS
 @inject IReceiptPrintService ReceiptPrintService
 @inject IDateTimeZoneService DateTimeZone
+@inject IKeyboardShortcutService KeyboardShortcutService
 @using Microsoft.Extensions.Logging
 @inject ILogger<SalesHistory> Logger
 @* Nullable inject (same convention as Storefront.razor.cs): production DI
@@ -409,8 +410,24 @@
         }
     }
 
+    private IAsyncDisposable? _escapeHandle;
+
     protected override async Task OnInitializedAsync()
     {
+        // The sale-detail overlay is hand-rolled (no ModalSheet), so it owns its
+        // Escape binding: priority 100, only while the modal is open (spec
+        // keyboard-navigation-060).
+        _escapeHandle = await KeyboardShortcutService.RegisterAsync(
+            new KeyBinding("Escape"),
+            _ =>
+            {
+                CloseSaleDetails();
+                InvokeAsync(StateHasChanged);
+                return Task.CompletedTask;
+            },
+            priority: 100,
+            canExecute: () => selectedSale != null);
+
         await ResolveDisplayZoneAsync();
         await LoadData();
     }
@@ -613,8 +630,11 @@
         }
     }
 
-    public void Dispose()
+    public async ValueTask DisposeAsync()
     {
+        if (_escapeHandle is not null)
+            await _escapeHandle.DisposeAsync();
+
         // Cancel any pending debounced search load before tearing down disposeCts —
         // the linked delay must observe cancellation, never a disposed source.
         searchDebounceCts?.Cancel();

@@ -19,7 +19,13 @@ public class SalesHistoryPageTest : BunitContext
     private readonly Mock<ISaleService> _saleService = new();
     private readonly Mock<IReceiptPrintService> _receiptPrintService = new();
     private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
+    private readonly Mock<IKeyboardShortcutService> _shortcuts = new();
     private readonly Guid _storeId = Guid.NewGuid();
+
+    private KeyBinding? _escapeBinding;
+    private int _escapePriority;
+    private Func<bool>? _escapeCanExecute;
+    private Func<KeyboardEventArgs, Task>? _escapeHandler;
 
     public SalesHistoryPageTest()
     {
@@ -39,7 +45,23 @@ public class SalesHistoryPageTest : BunitContext
         // (same registrations as ReceiptComponentTest).
         Services.AddSingleton(new Mock<IStoreCrudService>().Object);
         Services.AddSingleton(new Mock<IApiClient>().Object);
-        Services.AddSingleton(Mock.Of<IKeyboardShortcutService>());
+        _shortcuts
+            .Setup(s => s.RegisterAsync(
+                It.IsAny<KeyBinding>(),
+                It.IsAny<Func<KeyboardEventArgs, Task>>(),
+                It.IsAny<int>(),
+                It.IsAny<Func<bool>>()))
+            .Callback<KeyBinding, Func<KeyboardEventArgs, Task>, int, Func<bool>>(
+                (binding, handler, priority, canExecute) =>
+                {
+                    if (binding.Key != "Escape") return;
+                    _escapeBinding = binding;
+                    _escapeHandler = handler;
+                    _escapePriority = priority;
+                    _escapeCanExecute = canExecute;
+                })
+            .ReturnsAsync(Mock.Of<IAsyncDisposable>());
+        Services.AddSingleton(_shortcuts.Object);
 
         _dateTimeZoneService
             .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -227,8 +249,8 @@ public class SalesHistoryPageTest : BunitContext
         cut.Find("input[placeholder='Buscar por recibo o cajero...']").Input("rec");
         // Dispose before the quiet period completes; the pending delay must cancel.
         // Disposed directly on the component (cut.Dispose tears down the renderer)
-        // so the page's IDisposable.Dispose is what runs here.
-        cut.Instance.Dispose();
+        // so the page's IAsyncDisposable.DisposeAsync is what runs here.
+        await cut.Instance.DisposeAsync();
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
 
         // Harden against the async-continuation race (same rationale as the rapid
@@ -511,6 +533,48 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='sale-detail-item']"));
         Assert.Contains("No se pudieron cargar los productos",
             cut.Find("[data-testid='sale-detail-error']").TextContent);
+    }
+
+    // bug-manager-keyboard-listeners-missing: the hand-rolled sale-detail
+    // overlay must register its own Escape binding (priority 100, only while
+    // open) — manager routes had no keyboard listener at all before.
+    [Fact]
+    public void SaleDetail_EscapeBinding_RegisteredAtPriority100_OnlyWhileOpen()
+    {
+        var saleId = Guid.NewGuid();
+        SetupListRowWithoutItems(saleId);
+        SetupDetailSale(saleId);
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+
+        Assert.Equal("Escape", _escapeBinding!.Key);
+        Assert.Equal(100, _escapePriority);
+        Assert.False(_escapeCanExecute!());
+
+        DesktopListRow(cut).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Detalle de Venta", cut.Markup));
+        Assert.True(_escapeCanExecute!());
+    }
+
+    [Fact]
+    public async Task SaleDetail_Escape_ClosesModal()
+    {
+        var saleId = Guid.NewGuid();
+        SetupListRowWithoutItems(saleId);
+        SetupDetailSale(saleId);
+
+        var cut = Render<SalesHistory>();
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+
+        DesktopListRow(cut).Click();
+        cut.WaitForAssertion(() => Assert.Contains("Detalle de Venta", cut.Markup));
+
+        await _escapeHandler!(new KeyboardEventArgs { Key = "Escape" });
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle de Venta", cut.Markup));
+        Assert.False(_escapeCanExecute!());
     }
 
     [Fact]
