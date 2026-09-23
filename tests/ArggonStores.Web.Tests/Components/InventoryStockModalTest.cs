@@ -84,4 +84,26 @@ public class InventoryStockModalTest : BunitContext
         _inventoryService.Verify(s => s.UpdateInventoryAsync(storeId, productId, It.IsAny<UpdateInventoryDto>()), Times.Once);
         Assert.True(saved);
     }
+
+    [Fact]
+    public void SaveStockFromModal_CommaGroupedInput_IsRejected_NotParsedAsThousands()
+    {
+        var productId = Guid.NewGuid();
+        var product = MakeProduct(stock: 10m) with { Id = productId };
+
+        var cut = Render<InventoryStockModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, product));
+
+        // "1,5" is not a canonical number-input value; an invariant parse with
+        // NumberStyles.Number would read it as 15 and save 15 units of stock.
+        cut.Find("input[type='number']").Input("1,5");
+        cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
+
+        _inventoryService.Verify(
+            s => s.UpdateInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<UpdateInventoryDto>()),
+            Times.Never);
+        // Rejected input reverts to the current stock.
+        Assert.Equal("10", cut.Find("input[type='number']").GetAttribute("value"));
+    }
 }
