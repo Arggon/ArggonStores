@@ -1,7 +1,14 @@
 @if (Show)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4 animate-fade-in">
-        <div class="w-full max-w-lg p-8 glass-modal rounded-3xl shadow-modal animate-modal-in">
+        @* glass-modal presentation, no standard header and a deliberately
+           non-dismissable backdrop (a payment in progress) — compose the
+           semantics half instead of the ModalSheet sheet/centered tree. *@
+        <ModalDialog Open="true"
+                     LabelledBy="@titleId"
+                     Class="w-full max-w-lg p-8 glass-modal rounded-3xl shadow-modal animate-modal-in"
+                     OnClose="OnCancelInternal">
+            <h2 id="@titleId" class="sr-only">@dialogTitle</h2>
 
             @if (Step == CheckoutModalStep.Method)
             {
@@ -83,7 +90,7 @@
                     Cancelar
                 </button>
             }
-        </div>
+        </ModalDialog>
     </div>
 }
 
@@ -155,6 +162,13 @@
     private readonly PendingFocus focusCashInput = new();
     private bool wasShowing;
     private PaymentSubmissionFailure? _appliedSubmissionFailure;
+
+    // The dialog is named by a step-specific sr-only heading (the surface has no
+    // visible title — the amount is the visual anchor).
+    private readonly string titleId = $"checkout-payment-title-{Guid.NewGuid():N}";
+    private string dialogTitle => Step == CheckoutModalStep.Cash
+        ? "Pago en efectivo"
+        : "Seleccionar método de pago";
 
     private CheckoutModalStep Step { get; set; } = CheckoutModalStep.Method;
     private string cashInput = "";

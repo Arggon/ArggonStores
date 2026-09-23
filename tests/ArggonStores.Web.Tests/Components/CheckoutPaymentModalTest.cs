@@ -32,6 +32,39 @@ public class CheckoutPaymentModalTest : BunitContext
     }
 
     [Fact]
+    public void Shown_RendersNamedDialog_WithStepSpecificTitle()
+    {
+        var cut = Render<CheckoutPaymentModal>(p => p
+            .Add(c => c.Show, true)
+            .Add(c => c.Total, 100m));
+
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Seleccionar método de pago", cut.Find($"#{labelledBy}").TextContent.Trim());
+
+        // The accessible name follows the cash step (same heading id).
+        cut.FindAll("button").First(b => b.TextContent.Contains("Efectivo")).Click();
+
+        Assert.Equal("Pago en efectivo", cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Escape_ClosesDialog()
+    {
+        var cancelled = false;
+        var cut = Render<CheckoutPaymentModal>(p => p
+            .Add(c => c.Show, true)
+            .Add(c => c.Total, 100m)
+            .Add(c => c.OnCancel, () => cancelled = true));
+
+        cut.Find("[role='dialog']").KeyDown("Escape");
+
+        Assert.True(cancelled);
+    }
+
+    [Fact]
     public void DisabledStore_OffersOnlyCash_AndDoesNotMountSdk()
     {
         var cut = Render<CheckoutPaymentModal>(p => p

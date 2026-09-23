@@ -69,6 +69,51 @@ public class ProductFormModalTest : BunitContext
     private Bunit.IRenderedComponent<ProductFormModal>? Cut;
 
     [Fact]
+    public void Shown_RendersDialogSemantics_WithModeSpecificTitle()
+    {
+        var product = MakeProduct();
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product)
+            .Add(c => c.StoreId, Guid.Parse(StoreId)));
+
+        var dialog = Cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Editar Producto", Cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Escape_ClosesDialog()
+    {
+        var closed = false;
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add)
+            .Add(c => c.OnClose, EventCallback.Factory.Create(this, () => closed = true)));
+
+        Cut.Find("[role='dialog']").KeyDown("Escape");
+
+        Assert.True(closed);
+    }
+
+    [Fact]
+    public void BackdropClick_ClosesDialog()
+    {
+        var closed = false;
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add)
+            .Add(c => c.OnClose, EventCallback.Factory.Create(this, () => closed = true)));
+
+        Cut.Find("[data-testid='product-form-backdrop']").Click();
+
+        Assert.True(closed);
+    }
+
+    [Fact]
     public void EditMode_RendersStockInput_PrefilledWithCurrentStock()
     {
         var product = MakeProduct(stock: 85m);

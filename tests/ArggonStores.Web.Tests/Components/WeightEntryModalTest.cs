@@ -122,6 +122,29 @@ public class WeightEntryModalTest : BunitContext
     }
 
     [Fact]
+    public void Shown_RendersDialogSemantics_WithProductNameAsTitle()
+    {
+        var cut = RenderModal();
+
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Manzanas", cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Escape_ClosesDialog()
+    {
+        var cancelled = false;
+        var cut = RenderModal(onCancel: () => cancelled = true);
+
+        cut.Find("[role='dialog']").KeyDown("Escape");
+
+        Assert.True(cancelled);
+    }
+
+    [Fact]
     public void ModalMarkup_DoesNotLeakRazorCommentsAsAttributes()
     {
         // Regression (bug-storefront-crash-on-weight-entry-and-checkout): a Razor

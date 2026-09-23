@@ -7,7 +7,8 @@ namespace ArggonStores.Web.Tests.Components;
 /// emulate a viewport, so both arms of each responsive class pair are asserted.
 /// Dialog semantics follow the ARIA APG dialog pattern (task-issue-80):
 /// role=dialog, aria-modal, aria-labelledby, Esc to close, focus trap and
-/// background scroll lock delegated to js/modalDialog.js.
+/// background scroll lock delegated to js/modalDialog.js through the
+/// UI/ModalDialog.razor primitive (its own suite: ModalDialogTest).
 /// </summary>
 public class ModalSheetTest : BunitContext
 {
@@ -43,30 +44,6 @@ public class ModalSheetTest : BunitContext
     }
 
     [Fact]
-    public async Task OnEscape_FromDocumentListener_InvokesOnClose()
-    {
-        // Regression (bug-storefront-crash-on-weight-entry-and-checkout): the
-        // document-level Escape listener in modalDialog.js calls back into
-        // OnEscape, so Esc closes the dialog even when focus rests on the body
-        // (observed on ShiftReportModal, where only the Cerrar button worked).
-        var cut = RenderSheet(p => p.Add(x => x.Show, true));
-
-        await cut.Instance.OnEscape();
-
-        Assert.Equal(1, _closeCount);
-    }
-
-    [Fact]
-    public async Task OnEscape_WhenHidden_DoesNotInvokeOnClose()
-    {
-        var cut = RenderSheet(p => p.Add(x => x.Show, false));
-
-        await cut.Instance.OnEscape();
-
-        Assert.Equal(0, _closeCount);
-    }
-
-    [Fact]
     public void Shown_RendersDialogSemantics()
     {
         var cut = RenderSheet(p => p.Add(x => x.Show, true));
@@ -78,6 +55,10 @@ public class ModalSheetTest : BunitContext
         Assert.Contains("Abrir Turno de Caja", cut.Markup);
         Assert.Contains("body", cut.Markup);
     }
+
+    // The document-level Escape callback (modalDialog.js -> [JSInvokable] OnEscape)
+    // is owned by UI/ModalDialog.razor now; its regression coverage lives in
+    // ModalDialogTest. This suite keeps the in-panel Escape path below.
 
     [Fact]
     public void Shown_RendersSheetAndCenteredDialogResponsiveClasses()

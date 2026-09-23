@@ -125,8 +125,10 @@ public class UnitProductModalTest : BunitContext
         // was invoked against the stepper's rendered quantity input (same contract
         // as the inventory modals fixed in PR #157). The modal focuses the input
         // exposed by the QuantityStepper primitive (InputElement), so typing
-        // replaces the default value instead of appending to it.
-        var import = JSInterop.Invocations["import"].Single();
+        // replaces the default value instead of appending to it. Filter by module
+        // path: the dialog primitive imports modalDialog.js on the same render.
+        var import = JSInterop.Invocations["import"].Single(i =>
+            (string?)i.Arguments[0] == "./js/inputSelect.js");
         Assert.Equal("./js/inputSelect.js", import.Arguments[0]);
         Assert.Contains(JSInterop.Invocations, i =>
             i.Identifier == "selectText");
@@ -144,6 +146,29 @@ public class UnitProductModalTest : BunitContext
         Input(cut).Focus();
 
         Assert.Contains(JSInterop.Invocations, i => i.Identifier == "selectText");
+    }
+
+    [Fact]
+    public void Shown_RendersDialogSemantics_WithProductNameAsTitle()
+    {
+        var cut = RenderModal();
+
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Gaseosa 600ml", cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Escape_ClosesDialog()
+    {
+        var cancelled = false;
+        var cut = RenderModal(onCancel: () => cancelled = true);
+
+        cut.Find("[role='dialog']").KeyDown("Escape");
+
+        Assert.True(cancelled);
     }
 
     [Fact]

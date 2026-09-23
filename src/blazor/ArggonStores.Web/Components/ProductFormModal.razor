@@ -9,10 +9,18 @@
 
 @if (IsOpen)
 {
-    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in" @onclick="HandleBackdropClick">
-        <div class="relative z-10 bg-surface-container-lowest w-full max-w-lg rounded-xl shadow-lg animate-modal-in overflow-y-auto max-h-[90vh]" @onclick:stopPropagation="true">
+    <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in"
+         data-testid="product-form-backdrop"
+         @onclick="HandleBackdropClick">
+        @* Standard form dialog, but with its own header/paddings and a nested
+           description sub-modal — compose the semantics half (ModalDialog) and
+           keep the existing presentation instead of the ModalSheet tree. *@
+        <ModalDialog Open="true"
+                     LabelledBy="@titleId"
+                     Class="relative z-10 bg-surface-container-lowest w-full max-w-lg rounded-xl shadow-lg animate-modal-in overflow-y-auto max-h-[90vh]"
+                     OnClose="HandleClose">
             <div class="flex items-center justify-between px-6 py-4 border-b border-outline-variant/20">
-                <h2 class="text-lg font-bold text-on-surface font-headline">
+                <h2 id="@titleId" class="text-lg font-bold text-on-surface font-headline">
                     @(Mode == FormMode.Add ? "Agregar Producto" : "Editar Producto")
                 </h2>
                 <button type="button" @onclick="HandleClose" class="p-1.5 rounded-md hover:bg-surface-container text-on-surface-variant hover:text-on-surface transition-colors">
@@ -48,7 +56,7 @@
 
                 <div>
                     <span class="block text-sm font-medium text-on-surface-variant mb-1">Descripción</span>
-                    <button type="button" id="pfm-description" @onclick="OpenDescriptionSubModal"
+                    <button type="button" id="pfm-description" @ref="descriptionButtonRef" @onclick="OpenDescriptionSubModal"
                             class="w-full flex items-center justify-between px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-left text-on-surface hover:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/30 transition-colors">
                         <span class="truncate @(string.IsNullOrWhiteSpace(Form.Description) ? "text-on-surface-variant/60" : "")">
                             @(string.IsNullOrWhiteSpace(Form.Description) ? "Descripción opcional" : Form.Description)
@@ -159,7 +167,7 @@
                     </button>
                 </div>
             </form>
-        </div>
+        </ModalDialog>
     </div>
 }
 
@@ -188,6 +196,10 @@
     private bool showDescriptionSubModal;
     private decimal originalStock;
     private IAsyncDisposable? _shortcutHandle;
+
+    // Names the dialog: the header heading is the title of this surface.
+    private readonly string titleId = $"product-form-title-{Guid.NewGuid():N}";
+    private ElementReference descriptionButtonRef;
 
     private bool ShowStockInput => Mode == FormMode.Edit && StoreId.HasValue;
 
@@ -324,7 +336,7 @@
     {
         if (showDescriptionSubModal)
         {
-            showDescriptionSubModal = false;
+            await CloseDescriptionSubModal();
             return;
         }
         if (OnClose.HasDelegate)
@@ -342,15 +354,19 @@
         showDescriptionSubModal = true;
     }
 
-    private void CloseDescriptionSubModal()
+    private async Task CloseDescriptionSubModal()
     {
         showDescriptionSubModal = false;
+        // The description sub-modal is not itself a managed dialog, so removing it
+        // would drop focus on the body — outside this dialog's Tab trap. Return it
+        // to the field that opened the sub-modal instead.
+        await descriptionButtonRef.FocusAsync();
     }
 
-    private void ApplyDescription(string value)
+    private async Task ApplyDescription(string value)
     {
         Form.Description = string.IsNullOrWhiteSpace(value) ? string.Empty : value.Trim();
-        showDescriptionSubModal = false;
+        await CloseDescriptionSubModal();
     }
 
     private static decimal NormalizeStock(decimal value, string unitType)

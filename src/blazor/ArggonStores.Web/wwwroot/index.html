@@ -40,8 +40,14 @@
     <script src="js/scrollHeader.js"></script>
     <script src="js/scrollReveal.js"></script>
     <script src="js/mercadopago.js"></script>
+    <!-- ESM modules: loaded here so their top-level consumers work, and so
+         modalDialog.js can track the page's focus history from startup (a dialog
+         whose hosted form auto-focuses a field must still return focus to the
+         trigger when it closes). C# reuses the same module instance via
+         import("./js/modalDialog.js"). -->
     <script src="js/receipt-print.js" type="module"></script>
     <script src="js/date-time.js" type="module"></script>
+    <script src="js/modalDialog.js" type="module"></script>
 </body>
 
 </html>
