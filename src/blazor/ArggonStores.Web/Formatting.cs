@@ -54,6 +54,81 @@ public static class Formatting
         => TryParseNumberInput(text, out value);
 
     /// <summary>
+    /// Parses a typed cash amount from a text money input, whose separator the cashier's keyboard
+    /// may write as either "." or ",": "10.5" and "10,5" both mean 10.5 under any browser or
+    /// cashier locale.
+    /// </summary>
+    /// <remarks>
+    /// <para>
+    /// The checkout cash step keeps a text input whose grammar the POS itself owns, because a
+    /// number input cannot carry this contract: Chromium silently discards a comma typed into
+    /// <c>type="number"</c>, so "10,5" becomes the DOM value "105" — the same 10x over-tender the
+    /// cash field must prevent (bug-checkout-payment-text-money-culture), and unlike the number-input
+    /// call sites there is no DOM canonicalization to lean on.
+    /// </para>
+    /// <para>
+    /// Accepted (locale-neutral): digits with at most one "." or "," — the separator is always the
+    /// decimal point — and at most two fraction digits, matching the cents precision the domain
+    /// rounds money to (<c>Money.Round</c>, <c>numeric(18,2)</c>). A trailing separator is a
+    /// transient typing state: "10." and "10," mean 10. Rejected so the caller can show a visible
+    /// error and block the sale: empty text, letters, signs, exponents, inner whitespace, more than
+    /// two fraction digits, and any thousands-grouped or mixed form ("1.234,56", "1,200.50",
+    /// "1.500", "1.2.3") — grouping is never interpreted, and the ambiguous three-digit tail is
+    /// refused instead of being guessed as 1500 or 1.5.
+    /// </para>
+    /// </remarks>
+    public static bool TryParseMoneyInput(string? text, out decimal value)
+    {
+        value = 0;
+        if (string.IsNullOrWhiteSpace(text))
+        {
+            return false;
+        }
+
+        var trimmed = text.Trim();
+        var separatorSeen = false;
+        var fractionDigits = 0;
+        var digitCount = 0;
+        foreach (var c in trimmed)
+        {
+            if (char.IsAsciiDigit(c))
+            {
+                digitCount++;
+                if (separatorSeen)
+                {
+                    fractionDigits++;
+                }
+            }
+            else if (c is '.' or ',')
+            {
+                // A second "." or "," is a grouped or mixed form, never a decimal.
+                if (separatorSeen)
+                {
+                    return false;
+                }
+
+                separatorSeen = true;
+            }
+            else
+            {
+                return false;
+            }
+        }
+
+        if (digitCount == 0 || fractionDigits > 2)
+        {
+            return false;
+        }
+
+        var parseText = separatorSeen ? trimmed.TrimEnd('.', ',') : trimmed;
+        return decimal.TryParse(
+            parseText.Replace(',', '.'),
+            NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture,
+            out value);
+    }
+
+    /// <summary>
     /// Formats a decimal for the <c>value</c> attribute of an HTML number input (and any boxed
     /// decimal attribute such as <c>step</c>/<c>min</c>/<c>max</c>): invariant, no thousands
     /// separators, trailing zeros trimmed.
