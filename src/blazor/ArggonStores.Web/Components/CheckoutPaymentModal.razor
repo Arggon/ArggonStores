@@ -42,7 +42,10 @@
             {
                 @if (!string.IsNullOrEmpty(errorMsg))
                 {
-                    <Toast Message="@errorMsg" Type="ToastType.Error" OnClose="() => errorMsg = null" />
+                    @* Duration 0: a rejected sale must stay identifiable until the
+                       cashier dismisses it or retries, never auto-vanish after 3s
+                       (bug-pos-scan-out-of-stock-silent-add). *@
+                    <Toast Message="@errorMsg" Type="ToastType.Error" Duration="0" OnClose="() => errorMsg = null" />
                 }
 
                 <div class="text-center mb-6">
@@ -102,6 +105,14 @@
     [Parameter]
     public bool CardPaymentEnabled { get; set; }
 
+    /// <summary>
+    /// Failure reported by the page after a rejected submission. A new instance
+    /// marks a new failure, so the message is shown again even when the reason is
+    /// identical to the previous one (bug-pos-scan-out-of-stock-silent-add).
+    /// </summary>
+    [Parameter]
+    public PaymentSubmissionFailure? SubmissionFailure { get; set; }
+
     [Parameter]
     public EventCallback<(decimal CashTendered, string PaymentMethod)> OnComplete { get; set; }
 
@@ -129,6 +140,7 @@
     private Input? cashInputRef;
     private readonly PendingFocus focusCashInput = new();
     private bool wasShowing;
+    private PaymentSubmissionFailure? _appliedSubmissionFailure;
 
     private CheckoutModalStep Step { get; set; } = CheckoutModalStep.Method;
     private string cashInput = "";
@@ -146,6 +158,20 @@
             cashInput = "";
             errorMsg = null;
             isSubmitting = false;
+            // Baseline the failure seen so far: the next rejected submission
+            // carries a new instance and is shown from the cash step.
+            _appliedSubmissionFailure = SubmissionFailure;
+        }
+        else if (!ReferenceEquals(SubmissionFailure, _appliedSubmissionFailure))
+        {
+            _appliedSubmissionFailure = SubmissionFailure;
+            if (SubmissionFailure is not null)
+            {
+                errorMsg = SubmissionFailure.Message;
+                // The rejection can only come from the cash confirmation step;
+                // keep the cashier there with the reason visible.
+                Step = CheckoutModalStep.Cash;
+            }
         }
         wasShowing = Show;
     }
@@ -228,4 +254,7 @@
         if (_shortcutHandle != null)
             await _shortcutHandle.DisposeAsync();
     }
+
+    /// <summary>Failure reported by the page after a rejected cash submission.</summary>
+    public record PaymentSubmissionFailure(string Message);
 }

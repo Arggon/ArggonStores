@@ -247,6 +247,63 @@ public class CartStateTest
         Assert.Equal(8m, _cartState.Items[0].Stock);
     }
 
+    // bug-pos-scan-out-of-stock-silent-add: the cart-level available-stock gate
+    // the scanner (and other direct-add paths) consult before adding. It mirrors
+    // the entry modals' rule (pos-stock-validation-081): store stock minus what
+    // the cart already reserves, whole units floored, never negative.
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(0.5, false)]
+    [InlineData(0, false)]
+    public void HasAvailableStock_UnitProduct_ReflectsWholeUnitsAvailable(decimal stock, bool expected)
+    {
+        Assert.Equal(expected, _cartState.HasAvailableStock(MakeProduct(stock: stock)));
+    }
+
+    [Fact]
+    public async Task HasAvailableStock_UnitProduct_AllStockAlreadyInCart_IsFalse()
+    {
+        var product = MakeProduct(stock: 2m);
+        await _cartState.AddItem(product, null, 2);
+
+        Assert.False(_cartState.HasAvailableStock(product));
+    }
+
+    [Fact]
+    public async Task HasAvailableStock_UnitProduct_StockPartiallyInCart_IsTrue()
+    {
+        var product = MakeProduct(stock: 2m);
+        await _cartState.AddItem(product, null, 1);
+
+        Assert.True(_cartState.HasAvailableStock(product));
+    }
+
+    [Theory]
+    [InlineData(2, true)]
+    [InlineData(0, false)]
+    public void HasAvailableStock_WeightProduct_ReflectsPositiveRemainder(decimal stock, bool expected)
+    {
+        Assert.Equal(expected, _cartState.HasAvailableStock(MakeProduct(unitType: "Weight", price: 5m, stock: stock)));
+    }
+
+    [Fact]
+    public async Task HasAvailableStock_WeightProduct_AllStockReservedInCart_IsFalse()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 5m, stock: 2m);
+        await _cartState.AddItem(product, weight: 2m);
+
+        Assert.False(_cartState.HasAvailableStock(product));
+    }
+
+    [Fact]
+    public async Task HasAvailableStock_WeightProduct_RemainderReservedInCart_IsTrue()
+    {
+        var product = MakeProduct(unitType: "Weight", price: 5m, stock: 2m);
+        await _cartState.AddItem(product, weight: 1.5m);
+
+        Assert.True(_cartState.HasAvailableStock(product));
+    }
+
     [Fact]
     public async Task UpdateQuantity_WeightItem_ClampsToStock()
     {

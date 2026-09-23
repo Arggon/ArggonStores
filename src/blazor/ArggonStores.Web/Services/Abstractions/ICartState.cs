@@ -22,6 +22,15 @@ public interface ICartState
     Task InitializeAsync();
     /// <summary>Adds a product to the cart with optional weight and quantity.</summary>
     Task AddItem(ProductDto product, decimal? weight = null, int quantity = 1);
+    /// <summary>
+    /// Whether the product still has sellable stock for the cart: the product's
+    /// store stock minus what the cart already reserves for it, never negative.
+    /// Unit products are gated to whole units (floored stock and reservation);
+    /// weight products to a positive remaining weight. Direct-add paths (e.g.
+    /// the scanner) use this to apply the same gate as the search/entry-modal
+    /// flow — see <c>pos-stock-validation-081</c>.
+    /// </summary>
+    bool HasAvailableStock(ProductDto product);
     /// <summary>Moves selection to the next item in the cart.</summary>
     Task SelectNext();
     /// <summary>Moves selection to the previous item in the cart.</summary>

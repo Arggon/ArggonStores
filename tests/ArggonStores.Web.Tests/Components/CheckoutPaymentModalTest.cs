@@ -71,4 +71,49 @@ public class CheckoutPaymentModalTest : BunitContext
 
         Assert.True(selected);
     }
+
+    // bug-pos-scan-out-of-stock-silent-add: a rejected submission is reported by
+    // the page through SubmissionFailure and must be shown in the modal itself
+    // (not only as a page-level toast), so the cashier sees which line failed.
+    [Fact]
+    public void CashStep_SubmissionFailure_ShowsMessageInModal()
+    {
+        var cut = Render<CheckoutPaymentModal>(p => p
+            .Add(c => c.Show, true)
+            .Add(c => c.Total, 100m));
+
+        cut.FindAll("button").First(b => b.TextContent.Contains("Efectivo")).Click();
+
+        cut.Render(p => p.Add(c => c.SubmissionFailure,
+            new CheckoutPaymentModal.PaymentSubmissionFailure(
+                "Error en venta: Insufficient stock for product Apple Juice 1L.")));
+
+        Assert.Contains("Insufficient stock for product Apple Juice 1L.", cut.Markup);
+    }
+
+    // A later failed attempt with the very same reason must be shown again: the
+    // page sends a new PaymentSubmissionFailure instance per rejection.
+    [Fact]
+    public void CashStep_RepeatedFailure_IsShownAgain()
+    {
+        var cut = Render<CheckoutPaymentModal>(p => p
+            .Add(c => c.Show, true)
+            .Add(c => c.Total, 100m));
+
+        cut.FindAll("button").First(b => b.TextContent.Contains("Efectivo")).Click();
+
+        cut.Render(p => p.Add(c => c.SubmissionFailure,
+            new CheckoutPaymentModal.PaymentSubmissionFailure("Error en venta: boom")));
+        Assert.Contains("boom", cut.Markup);
+
+        // Dismiss the toast, then report the identical reason from a new attempt.
+        cut.Find("button[aria-label='Close']").Click();
+        cut.WaitForAssertion(
+            () => Assert.DoesNotContain("boom", cut.Markup),
+            TimeSpan.FromSeconds(5));
+
+        cut.Render(p => p.Add(c => c.SubmissionFailure,
+            new CheckoutPaymentModal.PaymentSubmissionFailure("Error en venta: boom")));
+        Assert.Contains("boom", cut.Markup);
+    }
 }

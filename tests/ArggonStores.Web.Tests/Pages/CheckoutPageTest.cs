@@ -37,6 +37,9 @@ public class CheckoutPageTest : BunitContext
         _cartState.Setup(x => x.GetSubTotal()).Returns(0m);
         _cartState.Setup(x => x.GetTaxTotal()).Returns(0m);
         _cartState.Setup(x => x.GetTotal()).Returns(0m);
+        // Direct-add paths (scanner) consult the cart-level available-stock gate;
+        // in stock by default so the out-of-stock cases opt in explicitly.
+        _cartState.Setup(x => x.HasAvailableStock(It.IsAny<ProductDto>())).Returns(true);
         Services.AddSingleton(_cartState.Object);
 
         var checkoutFacade = new Mock<ICheckoutFacade>();
@@ -324,13 +327,32 @@ public class CheckoutPageTest : BunitContext
 
     // Documented deviation: a failed cash sale must NOT clear the cart — the
     // facade preserves it so the cashier can retry without re-scanning items.
+    // bug-pos-scan-out-of-stock-silent-add: the rejection now keeps the payment
+    // modal open and shows the server's reason (which names the offending
+    // product/line) inside the modal, instead of closing behind a generic toast.
     [Fact]
-    public async Task CompleteSale_Failure_RetainsCart()
+    public async Task CompleteSale_Failure_KeepsPaymentModalOpen_AndShowsReason()
     {
+        _cartState.SetupGet(x => x.Items).Returns(new List<CartItem>
+        {
+            new()
+            {
+                ProductId = Guid.NewGuid(),
+                ProductName = "Apple Juice 1L",
+                UnitType = CartItem.UnitTypeUnit,
+                Quantity = 1,
+                UnitPrice = 2m,
+                Stock = 0m
+            }
+        }.AsReadOnly());
         var facade = new Mock<ICheckoutFacade>();
         facade
             .Setup(f => f.CompleteCashSaleAsync(It.IsAny<decimal>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new CheckoutSaleResult { Success = false, ErrorMessage = "boom" });
+            .ReturnsAsync(new CheckoutSaleResult
+            {
+                Success = false,
+                ErrorMessage = "Insufficient stock for product Apple Juice 1L."
+            });
         facade
             .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<CashShiftResponse>(
@@ -341,13 +363,90 @@ public class CheckoutPageTest : BunitContext
         var cut = Render<Checkout>();
         cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
 
-        var modal = cut.FindComponent<CheckoutPaymentModal>();
-        await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnComplete.InvokeAsync((0m, "efectivo")));
+        // Open the payment modal on the cash step, as the real flow does.
+        cut.Find("#pos-pay-now").Click();
+        cut.WaitForAssertion(() => Assert.True(cut.FindComponent<CheckoutPaymentModal>().Instance.Show));
+        cut.FindComponent<CheckoutPaymentModal>().FindAll("button")
+            .First(b => b.TextContent.Contains("Efectivo")).Click();
 
-        facade.Verify(f => f.CompleteCashSaleAsync(0m, "efectivo", It.IsAny<CancellationToken>()), Times.Once);
+        var modal = cut.FindComponent<CheckoutPaymentModal>();
+        await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnComplete.InvokeAsync((10m, "Cash")));
+
+        facade.Verify(f => f.CompleteCashSaleAsync(10m, "Cash", It.IsAny<CancellationToken>()), Times.Once);
         _cartState.Verify(x => x.ClearCart(), Times.Never);
-        cut.WaitForAssertion(() => Assert.Contains("Error en venta: boom", cut.Markup));
+        cut.WaitForAssertion(() => Assert.Contains("Insufficient stock for product Apple Juice 1L.", cut.Markup));
+        // The modal stays open with the reason visible so the cashier can cancel
+        // and fix the offending cart line.
+        Assert.True(cut.FindComponent<CheckoutPaymentModal>().Instance.Show);
         Assert.DoesNotContain("Venta #", cut.Markup);
+    }
+
+    // bug-pos-scan-out-of-stock-silent-add: the scanner used to add an
+    // out-of-stock product silently and the cashier only learned at checkout
+    // (API 400). The scan path now applies the same available-stock gate as the
+    // search path and shows the same visible notice.
+    [Fact]
+    public void Scan_OutOfStockUnitProduct_ShowsStockNotice_AndDoesNotAdd()
+    {
+        var product = UnitProduct() with { Stock = 0 };
+        var productService = new Mock<IProductService>();
+        productService
+            .Setup(p => p.GetProductByBarcodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<ProductDto>(product, false, false, null, false));
+        Services.AddSingleton(productService.Object);
+        _cartState.Setup(x => x.HasAvailableStock(product)).Returns(false);
+
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+
+        _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "5001234567891");
+
+        cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
+        _cartState.Verify(x => x.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
+    }
+
+    // A scanned out-of-stock weight product must be refused before the
+    // weight-entry modal opens, exactly like the search path blocks the row.
+    [Fact]
+    public void Scan_OutOfStockWeightProduct_ShowsStockNotice_AndDoesNotOpenWeightModal()
+    {
+        var product = WeightProduct() with { Stock = 0 };
+        var productService = new Mock<IProductService>();
+        productService
+            .Setup(p => p.GetProductByBarcodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<ProductDto>(product, false, false, null, false));
+        Services.AddSingleton(productService.Object);
+        _cartState.Setup(x => x.HasAvailableStock(product)).Returns(false);
+
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+
+        _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "5001234567891");
+
+        cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
+        Assert.False(cut.FindComponent<WeightEntryModal>().Instance.Show);
+    }
+
+    // The in-stock scan path still consults the gate and adds normally.
+    [Fact]
+    public void Scan_InStockUnitProduct_AddsToCart()
+    {
+        var product = UnitProduct();
+        var productService = new Mock<IProductService>();
+        productService
+            .Setup(p => p.GetProductByBarcodeAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<ProductDto>(product, false, false, null, false));
+        Services.AddSingleton(productService.Object);
+
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+
+        _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "6001234567895");
+
+        cut.WaitForAssertion(() => _cartState.Verify(
+            x => x.AddItem(product, null, 1),
+            Times.Once));
+        Assert.DoesNotContain("Producto sin stock", cut.Markup);
     }
 
     // task-pos-surface-silent-failures-to-cashier: a scan arriving while a

@@ -303,6 +303,20 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     public decimal GetTotal() => RoundMoney(SaturatingMath.Add(GetSubTotal(), GetTaxTotal()));
 
+    /// <summary>
+    /// Sellable-stock gate shared by direct cart adds (scanner, quick-add): the same
+    /// available-stock rule the entry modals apply (UnitProductModal.hasStock /
+    /// WeightEntryModal.inStock, spec pos-stock-validation-081), computed from the
+    /// product's store stock minus what the cart already reserves for it via
+    /// <see cref="CartQuantityMath"/> and never negative. Unit products are gated to
+    /// whole units (floored stock and reservation); weight products to a positive
+    /// remaining weight.
+    /// </summary>
+    public bool HasAvailableStock(ProductDto product)
+        => product.UnitType == CartItem.UnitTypeWeight
+            ? Math.Max(0m, product.Stock - CartQuantityMath.ReservedWeightFor(MutableItems, product.Id, CartItem.UnitTypeWeight)) > 0
+            : Math.Max(0m, Math.Floor(product.Stock) - Math.Floor(CartQuantityMath.ReservedQuantityFor(MutableItems, product.Id, CartItem.UnitTypeUnit))) >= 1;
+
     // Crafted-localStorage guard (bug-issue-48 class): Stock/Quantity/Weight hydrate
     // from localStorage unvalidated. Clamp the decimal into int range before the
     // floor/cast (same precedent as UnitProductModal), floor negatives at 0, and bound

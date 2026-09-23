@@ -68,6 +68,10 @@ public partial class Checkout
     private CashMovementModal? cashMovementModal;
     private CheckoutCardPayment? cardPayment;
 
+    // A new instance per rejected submission so the payment modal re-shows even
+    // an identical message on a later attempt (bug-pos-scan-out-of-stock-silent-add).
+    private CheckoutPaymentModal.PaymentSubmissionFailure? paymentFailure;
+
     private SaleResponse? receiptPreviewSale;
     private byte[]? receiptPreviewPdf;
 
@@ -124,6 +128,9 @@ public partial class Checkout
     private async Task ShowPaymentOptions()
     {
         if (CartState.Items.Count == 0) return;
+        // A fresh payment attempt starts clean: drop the previous failure so the
+        // modal opens without a stale error message.
+        paymentFailure = null;
         // Card-availability gate lives in the card payment component
         // (IPaymentPreferenceService); a failure disables the card option.
         if (cardPayment is not null)
@@ -176,19 +183,24 @@ public partial class Checkout
         {
             completedSale = result.Sale;
             ShowStatus($"Venta #{result.ReceiptNumber} completada");
+            showPaymentModal = false;
         }
         else
         {
             // Documented deviation: on failure the cart is intentionally NOT
-            // cleared (the facade preserves it) so the cashier can retry.
-            ShowStatus($"Error en venta: {result.ErrorMessage ?? "Error desconocido"}", isError: true);
+            // cleared (the facade preserves it) so the cashier can retry. The
+            // modal stays open and shows the server's reason — which names the
+            // offending product/line — instead of closing behind a generic
+            // "Bad Request" toast the cashier cannot act on
+            // (bug-pos-scan-out-of-stock-silent-add).
+            paymentFailure = new CheckoutPaymentModal.PaymentSubmissionFailure(
+                $"Error en venta: {result.ErrorMessage ?? "Error desconocido"}");
         }
         if (result.CurrentShift is not null)
         {
             currentShift = result.CurrentShift;
             ShiftActionService.NotifyShiftChanged();
         }
-        showPaymentModal = false;
     }
 
     private async Task ShowReceiptPreviewAsync()
@@ -325,6 +337,20 @@ public partial class Checkout
             if (result?.Data != null)
             {
                 var product = result.Data;
+                // Scanner adds bypass the search/entry-modal flow, so apply the
+                // same available-stock gate here: an out-of-stock product must be
+                // refused with the search path's visible notice instead of being
+                // added silently and rejected only at checkout
+                // (bug-pos-scan-out-of-stock-silent-add). Weight products are gated
+                // before the modal opens, exactly like the search path blocks an
+                // out-of-stock row before opening it.
+                if (!CartState.HasAvailableStock(product))
+                {
+                    ShowStatus("Producto sin stock", isError: true);
+                    await InvokeAsync(StateHasChanged);
+                    return;
+                }
+
                 if (product.UnitType == "Weight")
                 {
                     selectedProduct = product;

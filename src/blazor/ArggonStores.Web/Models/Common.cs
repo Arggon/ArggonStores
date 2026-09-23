@@ -84,10 +84,15 @@ public class ApiException : Exception
         }
         catch
         {
-            // Deliberate fallback swallow: the body is not valid JSON, so return the
-            // caller-supplied fallback message. The raw body is still surfaced to the
-            // user elsewhere; this path only picks a display string.
-            return fallback ?? "An error occurred";
+            // Plain-text error bodies (e.g. the POS sale endpoint's "Insufficient
+            // stock for product X.") carry the actionable message; the HTTP reason
+            // phrase ("Bad Request") does not. Bound and trim the raw body so a
+            // stray HTML error page cannot flood the UI.
+            var text = responseBody.Trim();
+            if (text.Length == 0)
+                return fallback ?? "An error occurred";
+
+            return text.Length <= 300 ? text : text[..300] + "...";
         }
     }
 }

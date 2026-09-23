@@ -275,6 +275,26 @@ public class ApiClientTest
     }
 
     [Fact]
+    public async Task ApiException_PlainTextBody_SetsMessageFromBodyNotReasonPhrase()
+    {
+        // The POS sale endpoint returns the domain message as a plain-text body
+        // (`BadRequest(ex.Message)`), so the client must surface it instead of the
+        // HTTP reason phrase ("Bad Request") — otherwise the cashier only sees a
+        // generic error (bug-pos-scan-out-of-stock-silent-add).
+        const string body = "Insufficient stock for product Apple Juice 1L.";
+        _handler.AddResponse(new HttpResponseMessage(HttpStatusCode.BadRequest)
+        {
+            Content = new StringContent(body, System.Text.Encoding.UTF8, "text/plain")
+        });
+
+        var ex = await Assert.ThrowsAsync<ApiException>(() => _apiClient.GetAsync<object>("/test"));
+
+        Assert.Equal(400, ex.StatusCode);
+        Assert.Equal(body, ex.Message);
+        Assert.Equal(body, ex.ResponseBody);
+    }
+
+    [Fact]
     public async Task ApiException_TryGetProblemDetails_ReturnsParsed()
     {
         var problemDetails = "{\"type\":\"https://errors.example.com/validation\",\"title\":\"Validation Error\",\"status\":422,\"detail\":\"The Name field is required.\",\"errors\":{\"Name\":[\"The Name field is required.\"]}}";

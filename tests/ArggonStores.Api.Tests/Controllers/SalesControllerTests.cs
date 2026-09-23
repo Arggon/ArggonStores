@@ -584,6 +584,14 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
             Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
             var body = await response.Content.ReadAsStringAsync();
             Assert.Contains("Insufficient stock", body, StringComparison.OrdinalIgnoreCase);
+            // bug-pos-scan-out-of-stock-silent-add: the client maps the error body
+            // onto the payment modal, so the rejection must name the offending
+            // product instead of the generic "Insufficient stock.".
+            var insufficientName = await beforeContext.Products
+                .Where(p => p.Id == insufficientProductId)
+                .Select(p => p.Name)
+                .SingleAsync();
+            Assert.Contains($"Insufficient stock for product {insufficientName}.", body);
 
             var afterContext = beforeScope.ServiceProvider.GetRequiredService<PosDbContext>();
             afterContext.ChangeTracker.Clear();
