@@ -74,18 +74,23 @@
                 </div>
             </Card>
         </div>
-        @* Desktop: table view *@
+        @* Desktop: table view. `table-fixed` + explicit widths make the wrapper
+           fit its container at every desktop width (bug-orders-desktop-table-overflows):
+           Cliente/Pedido truncate (title carries the full value) and the two
+           lowest-value columns (Pago, Fecha) collapse below xl, so the Acciones
+           buttons never require horizontal scrolling. The mobile card list below
+           is unchanged. *@
         <div class="hidden lg:block bg-surface-container-lowest rounded-2xl shadow-md overflow-auto">
-            <table class="w-full">
+            <table class="w-full table-fixed" data-testid="orders-table-desktop">
                 <thead class="bg-surface-container-low">
                     <tr>
-                        <th class="p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cliente</th>
-                        <th class="p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Pedido</th>
-                        <th class="p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
-                        <th class="p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Pago</th>
-                        <th class="p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
-                        <th class="p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Fecha</th>
-                        <th class="p-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Acciones</th>
+                        <th class="px-3 py-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Cliente</th>
+                        <th class="px-3 py-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Pedido</th>
+                        <th class="w-[7rem] px-3 py-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Estado</th>
+                        <th class="hidden xl:table-cell w-[7.5rem] px-3 py-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-pago-desktop">Pago</th>
+                        <th class="w-[6rem] px-3 py-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold">Total</th>
+                        <th class="hidden xl:table-cell w-[9.5rem] px-3 py-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-fecha-desktop">Fecha</th>
+                        <th class="w-[16rem] px-3 py-4 text-on-surface-variant uppercase tracking-wider text-xs font-semibold" data-testid="orders-th-acciones-desktop">Acciones</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -93,40 +98,44 @@
                     {
                         <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer"
                             @onclick="() => ShowOrderDetails(order)">
-                            <td class="p-4 text-sm font-medium text-on-surface">@order.CustomerName</td>
-                            <td class="p-4 text-sm text-on-surface-variant font-mono">#@order.OrderToken</td>
-                            <td class="p-4 text-sm">
+                            <td class="px-3 py-4 text-sm font-medium text-on-surface" data-testid="@($"order-cliente-desktop-{order.Id}")">
+                                <div class="truncate" title="@order.CustomerName">@order.CustomerName</div>
+                            </td>
+                            <td class="px-3 py-4 text-sm text-on-surface-variant font-mono" data-testid="@($"order-pedido-desktop-{order.Id}")">
+                                <div class="truncate" title="#@order.OrderToken">#@order.OrderToken</div>
+                            </td>
+                            <td class="px-3 py-4 text-sm">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @GetStatusClass(order.Status)">
                                     @OrderStatusDisplay.GetOrderStatusLabel(order.Status)
                                 </span>
                             </td>
-                            <td class="p-4 text-sm">
+                            <td class="hidden xl:table-cell px-3 py-4 text-sm">
                                 <span class="inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium @OrderStatusDisplay.GetPaymentStatusBadgeClass(order.PaymentStatus)">
                                     @OrderStatusDisplay.GetPaymentStatusLabel(order.PaymentStatus)
                                 </span>
                             </td>
-                            <td class="p-4 text-sm font-medium text-on-surface">@FormatMoney(order.Total)</td>
-                            <td class="p-4 text-sm text-on-surface-variant">@FormatCreatedAt(order.CreatedAt)</td>
-                            <td class="p-4 text-sm" @onclick:stopPropagation="true">
+                            <td class="px-3 py-4 text-sm font-medium text-on-surface">@FormatMoney(order.Total)</td>
+                            <td class="hidden xl:table-cell px-3 py-4 text-sm text-on-surface-variant">@FormatCreatedAt(order.CreatedAt)</td>
+                            <td class="px-3 py-4 text-sm" @onclick:stopPropagation="true">
                                 <div class="flex gap-2">
                                     @if (order.Status == "PendingPayment")
                                     {
                                         <button @onclick='() => UpdateStatus(order.Id, "Paid")'
-                                                class="px-3 py-1.5 bg-primary/10 text-primary rounded-md text-xs font-medium hover:bg-primary/20 transition-colors">
+                                                class="whitespace-nowrap px-3 py-1.5 bg-primary/10 text-primary rounded-md text-xs font-medium hover:bg-primary/20 transition-colors">
                                             Marcar como Pagado
                                         </button>
                                     }
                                     else if (order.Status == "Paid")
                                     {
                                         <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")'
-                                                class="px-3 py-1.5 bg-primary-fixed-dim text-primary rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
+                                                class="whitespace-nowrap px-3 py-1.5 bg-primary-fixed-dim text-primary rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
                                             Completar
                                         </button>
                                     }
                                     @if (order.Status != "Cancelled")
                                     {
                                         <button @onclick='() => UpdateStatus(order.Id, "Cancelled")'
-                                                class="px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
+                                                class="whitespace-nowrap px-3 py-1.5 bg-error-container text-error rounded-md text-xs font-medium hover:bg-error/20 transition-colors">
                                             Cancelar
                                         </button>
                                     }
