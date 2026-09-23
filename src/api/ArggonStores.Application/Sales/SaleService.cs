@@ -143,7 +143,10 @@ public class SaleService : ISaleService
 
             if (availableStock < requestItem.Quantity)
             {
-                throw new InsufficientStockException("Insufficient stock.");
+                // Name the product so the POS can show which line the stock
+                // rejection refers to instead of a generic message
+                // (bug-pos-scan-out-of-stock-silent-add).
+                throw new InsufficientStockException($"Insufficient stock for product {product.Name}.");
             }
 
             var unitPrice = resolvedPrices.GetValueOrDefault(product.Id);

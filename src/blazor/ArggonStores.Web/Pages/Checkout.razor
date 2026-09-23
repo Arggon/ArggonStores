@@ -59,7 +59,7 @@ else
 <WeightEntryModal Show="showWeightModal" Product="selectedProduct" OnConfirm="ConfirmWeight" OnCancel="() => showWeightModal = false" />
 <UnitProductModal Show="showUnitModal" Product="selectedProduct" OnConfirm="ConfirmUnit" OnCancel="() => showUnitModal = false" />
 
-<CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" CardPaymentEnabled="cardPaymentEnabled" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnSelectCard="SelectCard" />
+<CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" CardPaymentEnabled="cardPaymentEnabled" SubmissionFailure="paymentFailure" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnSelectCard="SelectCard" />
 
 <CheckoutCardPayment @ref="cardPayment"
                      Show="showCardPayment"
