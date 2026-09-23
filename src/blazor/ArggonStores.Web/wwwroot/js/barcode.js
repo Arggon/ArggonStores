@@ -145,7 +145,17 @@ function revertLeakedChars(e) {
     (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') &&
     typeof target.value === 'string'
   ) {
-    target.value = target.value.slice(0, Math.max(0, target.value.length - leakedChars));
+    const before = target.value;
+    target.value = before.slice(0, Math.max(0, before.length - leakedChars));
+    // The revert changes the field outside the framework's event pipeline: a
+    // .NET-bound model (the POS search term and its results dropdown) would keep
+    // the leaked prefix and render stale results over the cart. Re-dispatch the
+    // input event so the owning component re-reads the reverted value; this also
+    // covers bursts the duplicate-suppression window discards, which never reach
+    // .NET at all.
+    if (target.value !== before) {
+      target.dispatchEvent(new Event('input', { bubbles: true }));
+    }
   }
   leakedChars = 0;
 }
