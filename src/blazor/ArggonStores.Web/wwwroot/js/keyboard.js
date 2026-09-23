@@ -1,14 +1,24 @@
-// Keyboard shortcuts for Blazor WASM POS.
+// Keyboard shortcuts for Blazor WASM POS and manager surfaces.
 // Handles navigation and quick actions via keyboard.
 // Physical barcode scanners are handled in barcode.js — this module
 // only deals with explicit keyboard shortcuts (Ctrl, Arrow, Delete, Escape).
 // Uses non-capture phase so Blazor @onkeydown fires first.
+//
+// Scope: 'pos' claims every forwarded key; 'escape' claims only Escape so
+// manager pages keep the native Ctrl+P/L/K and arrow/Delete behavior.
+// One listener at a time: startListening replaces any previous one.
 
 let dotNetRef = null;
 let keydownHandler = null;
+let scope = 'pos';
 
-export function startListening(dotNetObjectRef) {
+export function startListening(dotNetObjectRef, listenerScope) {
+  if (keydownHandler) {
+    window.removeEventListener('keydown', keydownHandler, { capture: false });
+    keydownHandler = null;
+  }
   dotNetRef = dotNetObjectRef;
+  scope = listenerScope === 'escape' ? 'escape' : 'pos';
   if (dotNetRef) {
     keydownHandler = (e) => handleKeyDown(e);
     window.addEventListener('keydown', keydownHandler, { capture: false });
@@ -39,8 +49,8 @@ function handleKeyDown(e) {
     e.target.tagName === 'TEXTAREA' ||
     e.target.isContentEditable;
 
-  // Ctrl/Meta shortcuts
-  if (e.ctrlKey || e.metaKey) {
+  // Ctrl/Meta shortcuts (POS scope only)
+  if (scope === 'pos' && (e.ctrlKey || e.metaKey)) {
     const key = e.key.toLowerCase();
 
     // Ctrl+Shift+1..9 for frequent products (Ctrl+number conflicts with browser tabs)
@@ -80,6 +90,10 @@ function handleKeyDown(e) {
     if (dotNetRef) dotNetRef.invokeMethodAsync('OnEscape').catch(() => {});
     return;
   }
+
+  // Escape is the only key the escape scope claims: POS navigation and Ctrl
+  // shortcuts stay with the browser on manager pages.
+  if (scope !== 'pos') return;
 
   // Navigation keys (non-editable only — barcode.js handles non-editable keydown for buffering)
   if (isEditable) return;
