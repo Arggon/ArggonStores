@@ -39,6 +39,9 @@ public class StorefrontCheckoutTest : BunitContext
             .Setup(s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<string?>()))
             .ReturnsAsync(new EcommerceOrderDto { Id = Guid.NewGuid(), OrderToken = "tok", PaymentStatus = "pending" });
         _storefrontService
+            .Setup(s => s.CreateOrderAsCustomerAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<string>(), It.IsAny<string?>()))
+            .ReturnsAsync(new EcommerceOrderDto { Id = Guid.NewGuid(), OrderToken = "tok", PaymentStatus = "pending" });
+        _storefrontService
             .Setup(s => s.CreatePaymentPreferenceAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new PaymentPreferenceResponse { InitPoint = "https://pay.test/init" });
 
@@ -69,13 +72,15 @@ public class StorefrontCheckoutTest : BunitContext
     }
 
     private IRenderedComponent<StorefrontCheckout> RenderCheckout(
-        string? prefillName = null, string? prefillEmail = null, bool isAuthenticated = false) =>
+        string? prefillName = null, string? prefillEmail = null, bool isAuthenticated = false,
+        string? customerAccessToken = null) =>
         Render<StorefrontCheckout>(p =>
         {
             p.Add(c => c.Subdomain, "mi-tienda");
             p.Add(c => c.PrefillName, prefillName);
             p.Add(c => c.PrefillEmail, prefillEmail);
             p.Add(c => c.IsAuthenticated, isAuthenticated);
+            p.Add(c => c.CustomerAccessToken, customerAccessToken);
         });
 
     [Fact]
@@ -193,6 +198,60 @@ public class StorefrontCheckoutTest : BunitContext
                     r.StateOrProvince == "Pichincha"),
                 "mi-tienda"),
             Times.Once);
+    }
+
+    [Fact]
+    public void SignedIn_WithCustomerToken_CreatesOrderAsCustomer_WithBearerToken()
+    {
+        StorefrontCheckoutOrderCreated? raised = null;
+        var cut = Render<StorefrontCheckout>(p =>
+        {
+            p.Add(c => c.Subdomain, "mi-tienda");
+            p.Add(c => c.PrefillName, "Ana");
+            p.Add(c => c.PrefillEmail, "ana@test.com");
+            p.Add(c => c.IsAuthenticated, true);
+            p.Add(c => c.CustomerAccessToken, "customer-token");
+            p.Add(c => c.OnOrderCreated, e => { raised = e; return Task.CompletedTask; });
+        });
+
+        cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
+        cut.Find("[data-testid='checkout-confirm']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(raised));
+        // bug-storefront-signed-in-orders-saved-as-guest: the signed-in checkout must send
+        // the customer bearer so the API stamps CustomerId (account order history).
+        _storefrontService.Verify(
+            s => s.CreateOrderAsCustomerAsync(
+                It.Is<CreateOrderRequest>(r => r.FulfillmentMethod == "Pickup"),
+                "customer-token", "mi-tienda", It.IsAny<CancellationToken>()),
+            Times.Once);
+        _storefrontService.Verify(
+            s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public void Guest_WithoutCustomerToken_CreatesAnonymousOrder()
+    {
+        StorefrontCheckoutOrderCreated? raised = null;
+        var cut = Render<StorefrontCheckout>(p =>
+        {
+            p.Add(c => c.Subdomain, "mi-tienda");
+            p.Add(c => c.PrefillName, "Ana");
+            p.Add(c => c.PrefillEmail, "ana@test.com");
+            p.Add(c => c.OnOrderCreated, e => { raised = e; return Task.CompletedTask; });
+        });
+
+        cut.Find("[data-testid='checkout-fulfillment']").Change("Pickup");
+        cut.Find("[data-testid='checkout-confirm']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(raised));
+        _storefrontService.Verify(
+            s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), "mi-tienda", It.IsAny<CancellationToken>()),
+            Times.Once);
+        _storefrontService.Verify(
+            s => s.CreateOrderAsCustomerAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<string>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 
     [Fact]

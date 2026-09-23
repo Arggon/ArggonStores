@@ -27,8 +27,15 @@ public interface IStorefrontService
     Task<PublicCartDto> CreateOrUpdateCartAsCustomerAsync(CreateOrUpdateCartRequest request, string accessToken, string? subdomain = null, CancellationToken ct = default);
     /// <summary>Deletes a storefront cart by its ID.</summary>
     Task DeleteCartAsync(Guid cartId, string? subdomain = null, CancellationToken ct = default);
-    /// <summary>Converts a cart into an order. Uses <c>subdomain</c> to scope the store.</summary>
+    /// <summary>Converts a cart into an order (guest checkout, no bearer). Uses <c>subdomain</c> to scope the store.</summary>
     Task<EcommerceOrderDto> CreateOrderAsync(CreateOrderRequest request, string? subdomain = null, CancellationToken ct = default);
+    /// <summary>
+    /// Same order creation but carrying the customer's bearer token, so the API stamps the
+    /// order with the customer id (openspec add-customer-checkout-profile, design D3). Without
+    /// it the order is persisted as a guest order (CustomerId null) and never shows up in the
+    /// account order history (bug-storefront-signed-in-orders-saved-as-guest).
+    /// </summary>
+    Task<EcommerceOrderDto> CreateOrderAsCustomerAsync(CreateOrderRequest request, string accessToken, string? subdomain = null, CancellationToken ct = default);
     /// <summary>Gets a storefront order by its ID.</summary>
     Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(Guid id, CancellationToken ct = default);
     /// <summary>Gets the status of an order using its access token (no auth required).</summary>
