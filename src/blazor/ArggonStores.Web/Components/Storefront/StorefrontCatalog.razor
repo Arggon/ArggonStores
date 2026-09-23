@@ -142,6 +142,7 @@
                                             PrefillEmail="@CustomerSession.Customer?.Email"
                                             PrefillPhone="@CustomerSession.Customer?.Phone"
                                             IsAuthenticated="@CustomerSession.IsAuthenticated"
+                                            CustomerAccessToken="@CustomerSession.AccessToken"
                                             OnCancel="HandleCheckoutCancelled"
                                             OnOrderCreated="ForwardOrderCreated" />
                     </CheckoutForm>

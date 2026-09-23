@@ -73,6 +73,16 @@ public partial class StorefrontCheckout : ComponentBase
     [Parameter]
     public bool IsAuthenticated { get; set; }
 
+    /// <summary>
+    /// Customer bearer token for the customer-linked order, or null/empty for a guest.
+    /// Passed explicitly from the catalog like the other customer-context parameters
+    /// (design D1); order creation carries it exactly like the cart upsert already does,
+    /// so the API stamps the order with the customer id
+    /// (bug-storefront-signed-in-orders-saved-as-guest).
+    /// </summary>
+    [Parameter]
+    public string? CustomerAccessToken { get; set; }
+
     /// <summary>Raised when the shopper cancels the checkout; the page hides the form.</summary>
     [Parameter]
     public EventCallback OnCancel { get; set; }
@@ -289,7 +299,10 @@ public partial class StorefrontCheckout : ComponentBase
                 return;
             }
 
-            var order = await StorefrontService.CreateOrderAsync(model.ToRequest(CartState.CurrentCartId.Value), Subdomain);
+            var orderRequest = model.ToRequest(CartState.CurrentCartId.Value);
+            var order = string.IsNullOrEmpty(CustomerAccessToken)
+                ? await StorefrontService.CreateOrderAsync(orderRequest, Subdomain)
+                : await StorefrontService.CreateOrderAsCustomerAsync(orderRequest, CustomerAccessToken, Subdomain);
 
             // Store commerce capabilities (spec store-commerce-capabilities-140):
             // with MercadoPago disabled for this store no payment preference is

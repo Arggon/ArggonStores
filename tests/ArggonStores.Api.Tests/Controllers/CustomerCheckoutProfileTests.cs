@@ -364,6 +364,57 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Equal("Saved Line 1", order.ShippingAddressLine1);
     }
 
+    /// <summary>
+    /// bug-storefront-signed-in-orders-saved-as-guest: a checkout submitted with the customer
+    /// bearer must persist CustomerId and show up in the account order history. The client-side
+    /// omission (the storefront POST went out without the bearer) is what left the history empty.
+    /// </summary>
+    [Fact]
+    public async Task Checkout_WithCustomerToken_AppearsInAccountOrders()
+    {
+        var auth = await RegisterAsync($"checkout_orders_{Guid.NewGuid():N}@test.com");
+        await using (var context = _fixture.CreateContext())
+        {
+            await SeedCheckoutCatalogAsync(context);
+        }
+
+        var cartId = await CreateCartAsync();
+
+        var orderRequest = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/orders?subdomain={StoreSubdomain}")
+        {
+            Content = JsonContent.Create(new CreateOrderRequest
+            {
+                CartId = cartId,
+                CustomerName = "Signed-in Shopper",
+                CustomerEmail = "signed-in@test.com",
+                FulfillmentMethod = "Pickup"
+            })
+        };
+        orderRequest.Headers.Authorization = new("Bearer", auth.AccessToken);
+        var response = await _client.SendAsync(orderRequest);
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = await response.Content.ReadFromJsonAsync<AnonymousOrderResponseDto>(JsonOptions);
+        Assert.NotNull(created);
+
+        // The persisted order is linked to the session customer...
+        await using (var verification = _fixture.CreateContext())
+        {
+            var order = await verification.EcommerceOrders.AsNoTracking()
+                .SingleAsync(o => o.Id == created!.Id);
+            Assert.Equal(auth.Customer.Id, order.CustomerId);
+        }
+
+        // ...and therefore listed in the account order history — the user-visible symptom
+        // was "Todavía no tienes pedidos." on /account/orders after a signed-in checkout.
+        var ordersResponse = await SendAuthorizedAsync(HttpMethod.Get, "/api/account/orders", auth.AccessToken);
+        Assert.Equal(HttpStatusCode.OK, ordersResponse.StatusCode);
+        var page = await ordersResponse.Content.ReadFromJsonAsync<PaginatedResponse<CustomerOrderDto>>(JsonOptions);
+        Assert.NotNull(page);
+        var row = Assert.Single(page.Items, o => o.Id == created!.Id);
+        Assert.Equal(StoreSubdomain, row.StoreSubdomain);
+        Assert.Equal(1, page.TotalCount);
+    }
+
     [Fact]
     public async Task GuestCheckout_LeavesCustomerIdNull()
     {

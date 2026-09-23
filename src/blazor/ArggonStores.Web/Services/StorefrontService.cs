@@ -123,6 +123,14 @@ public class StorefrontService : IStorefrontService
         return _apiClient.PublicPostAsync<EcommerceOrderDto>("/api/storefront/orders" + query, request, ct);
     }
 
+    public Task<EcommerceOrderDto> CreateOrderAsCustomerAsync(CreateOrderRequest request, string accessToken, string? subdomain = null, CancellationToken ct = default)
+    {
+        _cache.InvalidateByPrefix("storefront:orders");
+        var query = !string.IsNullOrEmpty(subdomain) ? $"?subdomain={Uri.EscapeDataString(subdomain)}" : "";
+        var headers = new Dictionary<string, string> { ["Authorization"] = $"Bearer {accessToken}" };
+        return _apiClient.PublicPostWithHeadersAsync<EcommerceOrderDto>("/api/storefront/orders" + query, request, headers, ct);
+    }
+
     public Task<QueryResult<EcommerceOrderDto>> GetOrderAsync(Guid id, CancellationToken ct = default)
     {
         var key = QueryKeys.StorefrontOrder(id);
