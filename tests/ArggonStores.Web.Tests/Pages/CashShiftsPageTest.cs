@@ -272,4 +272,86 @@ public class CashShiftsPageTest : BunitContext
         var doneNav = cut.Find("nav[data-testid='cash-shifts-pagination-mobile']");
         Assert.Equal("false", doneNav.GetAttribute("aria-busy"));
     }
+
+    // ---- Load failure and filter changes (bug-cash-shifts-date-filter-500s) ----
+
+    private static QueryResult<PaginatedResponse<CashShiftSummary>> SuccessResult(string cashierName) =>
+        new(new PaginatedResponse<CashShiftSummary>
+        {
+            Items = new List<CashShiftSummary>
+            {
+                new()
+                {
+                    Id = Guid.NewGuid(),
+                    CashierName = cashierName,
+                    Status = "Closed",
+                    OpenedAt = OpenedAtUtc,
+                    ClosedAt = ClosedAtUtc,
+                },
+            },
+            Page = 1,
+            PageSize = 20,
+            TotalCount = 1,
+        }, false, false, null, false);
+
+    private static QueryResult<PaginatedResponse<CashShiftSummary>> ErrorResult() =>
+        new(default, false, true, "boom", false);
+
+    private void SetupShiftsSequence(
+        QueryResult<PaginatedResponse<CashShiftSummary>> first,
+        QueryResult<PaginatedResponse<CashShiftSummary>> second) =>
+        _cache
+            .SetupSequence(c => c.GetOrFetchAsync(
+                It.Is<string>(k => k.StartsWith("cash:shifts:1:20:", StringComparison.Ordinal)),
+                It.IsAny<Func<Task<PaginatedResponse<CashShiftSummary>>>>(),
+                It.IsAny<QueryOptions?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(first)
+            .ReturnsAsync(second);
+
+    [Fact]
+    public void LoadFailure_SurfacesErrorState_InsteadOfAnEmptyList()
+    {
+        _cache
+            .Setup(c => c.GetOrFetchAsync(
+                It.Is<string>(k => k.StartsWith("cash:shifts:", StringComparison.Ordinal)),
+                It.IsAny<Func<Task<PaginatedResponse<CashShiftSummary>>>>(),
+                It.IsAny<QueryOptions?>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(ErrorResult());
+
+        var cut = Render<CashShifts>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='cash-shifts-load-error']")));
+        Assert.Empty(cut.FindAll("table"));
+        Assert.Empty(cut.FindAll("nav[data-testid^='cash-shifts-pagination']"));
+    }
+
+    [Fact]
+    public void FilterChange_Success_RendersTheFilteredRows()
+    {
+        SetupShiftsSequence(SuccessResult("Turno Inicial"), SuccessResult("Turno Filtrado"));
+
+        var cut = Render<CashShifts>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Inicial", cut.Markup));
+
+        cut.Find("input[type='date']").Change("2026-08-02");
+
+        cut.WaitForAssertion(() => Assert.Contains("Turno Filtrado", cut.Markup));
+        Assert.DoesNotContain("Turno Inicial", cut.Markup);
+    }
+
+    [Fact]
+    public void FilterChange_Failure_ReplacesTheStaleRowsWithAnError()
+    {
+        SetupShiftsSequence(SuccessResult("Turno Inicial"), ErrorResult());
+
+        var cut = Render<CashShifts>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Inicial", cut.Markup));
+
+        cut.Find("input[type='date']").Change("2026-08-02");
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='cash-shifts-load-error']")));
+        Assert.DoesNotContain("Turno Inicial", cut.Markup);
+    }
 }
