@@ -55,7 +55,7 @@
 
                 <div class="mb-4">
                     <p class="text-sm font-label uppercase tracking-widest text-on-surface-variant mb-2">Efectivo Recibido</p>
-                    <Input @ref="cashInputRef" Value="@cashInput" ValueChanged="OnCashInputChanged" OnKeyDown="OnCashInputKeyDown" Type="text" Prefix="$" AdditionalAttributes="CashInputAttributes" />
+                    <Input @ref="cashInputRef" Value="@cashInput" ValueChanged="OnCashInputChanged" OnKeyDown="OnCashInputKeyDown" Type="text" Prefix="$" Error="@cashInputError" AdditionalAttributes="CashInputAttributes" />
                 </div>
 
                 <div class="mb-6">
@@ -128,11 +128,25 @@
     // `onkeydown` used to be splatted here; Input now blocks on* splat
     // attributes (issue #18, same denylist as #299) and exposes the declared
     // OnKeyDown parameter instead.
-    private Dictionary<string, object> CashInputAttributes => new()
+    private Dictionary<string, object> CashInputAttributes
     {
-        ["inputmode"] = "decimal",
-        ["placeholder"] = "0.00"
-    };
+        get
+        {
+            var attributes = new Dictionary<string, object>
+            {
+                ["inputmode"] = "decimal",
+                ["placeholder"] = "0.00",
+                ["data-testid"] = "checkout-cash-input"
+            };
+
+            if (cashInputInvalid)
+            {
+                attributes["aria-invalid"] = "true";
+            }
+
+            return attributes;
+        }
+    }
 
     private IAsyncDisposable? _shortcutHandle;
     private string? errorMsg;
@@ -145,9 +159,21 @@
     private CheckoutModalStep Step { get; set; } = CheckoutModalStep.Method;
     private string cashInput = "";
 
-    private decimal CashTendered => decimal.TryParse(cashInput, out var val) ? val : 0;
+    /// <summary>
+    /// The cash step owns its amount grammar instead of parsing with the current culture:
+    /// the text input takes "." or "," as the decimal separator ("10.5" and "10,5" are both
+    /// 10.5 under es-AR/es-MX), and never multiplies a typed amount by ten
+    /// (bug-checkout-payment-text-money-culture).
+    /// </summary>
+    private decimal CashTendered => Formatting.TryParseMoneyInput(cashInput, out var val) ? val : 0;
+
+    // Non-empty text that does not fit the grammar is flagged inline and blocks the sale;
+    // an untouched (empty) field stays neutral: 0 received, "Insuficiente", confirm disabled.
+    private bool cashInputInvalid => !string.IsNullOrWhiteSpace(cashInput) && !Formatting.TryParseMoneyInput(cashInput, out _);
+    private string? cashInputError => cashInputInvalid ? "Ingresá un monto válido (ej. 10,5 o 10.5)" : null;
+
     private decimal Change => CashTendered - Total;
-    private bool canComplete => CashTendered >= Total;
+    private bool canComplete => !cashInputInvalid && CashTendered >= Total;
 
     protected override void OnParametersSet()
     {
