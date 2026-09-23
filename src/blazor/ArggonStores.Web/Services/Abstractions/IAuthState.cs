@@ -37,6 +37,19 @@ public interface IAuthState : IDisposable, IAsyncDisposable
     void CancelRefresh();
     /// <summary>Persists the refresh token to localStorage.</summary>
     Task PersistRefreshTokenAsync(string refreshToken);
+    /// <summary>
+    /// Reads the persisted refresh token (key <c>pos_refresh_token</c>) — the cross-tab
+    /// single source of truth for renewal. Another tab may have rotated it since this
+    /// tab last touched its in-memory copy, so renewal paths must read this value
+    /// instead of the possibly stale <see cref="RefreshToken"/> property.
+    /// </summary>
+    /// <returns>
+    /// The persisted token, or <c>null</c> when none is stored (e.g. a logout in
+    /// another tab cleared it — an emptied store is authoritative and must not be
+    /// overridden by the in-memory copy). Falls back to the in-memory value only when
+    /// storage itself is unavailable (JS interop failure).
+    /// </returns>
+    Task<string?> GetPersistedRefreshTokenAsync();
     /// <summary>Returns the calculated delay before the access token expires.</summary>
     TimeSpan GetRefreshDelay();
 }

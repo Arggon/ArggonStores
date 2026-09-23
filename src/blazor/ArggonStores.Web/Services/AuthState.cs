@@ -11,6 +11,12 @@ namespace ArggonStores.Web.Services;
 
 public class AuthState : IAuthState, IAuthStateTokenMutator
 {
+    /// <summary>
+    /// localStorage key of the persisted refresh token — the cross-tab single source
+    /// of truth for renewal (the access token stays memory-only).
+    /// </summary>
+    internal const string RefreshTokenStorageKey = "pos_refresh_token";
+
     private readonly LocalStorage _storage;
     private readonly HttpClient _httpClient;
     private readonly ITokenManager _tokenManager;
@@ -74,7 +80,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
             };
             _broadcastChannel.OnMessage += _onBroadcastMessage;
 
-            var refreshToken = await _storage.GetItemAsStringAsync("pos_refresh_token");
+            var refreshToken = await GetPersistedRefreshTokenAsync();
             if (!string.IsNullOrEmpty(refreshToken))
             {
                 try
@@ -92,10 +98,14 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                         var refreshResponse = await response.Content.ReadFromJsonAsync<RefreshResponse>(ClientJsonSerializerOptions.Default);
                         if (refreshResponse != null)
                         {
+                            // Persist the rotated head before exposing it in memory: the
+                            // persisted value is the cross-tab source of truth, and a
+                            // memory-ahead-of-storage window could make another tab replay
+                            // the already-rotated token.
+                            await PersistRefreshTokenAsync(refreshResponse.RefreshToken);
                             _tokenManager.UpdateTokens(refreshResponse.AccessToken, refreshResponse.RefreshToken);
                             User = refreshResponse.User;
                             StoreId = User.StoreId?.ToString();
-                            await PersistRefreshTokenAsync(refreshResponse.RefreshToken);
                             ScheduleRefresh(GetRefreshDelay());
                             NotifyStateChanged();
                         }
@@ -131,11 +141,13 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     {
         _queryCache.ClearAll();
 
+        // Persist the head before exposing it in memory (see InitializeAsync):
+        // storage must never lag the in-memory copy.
+        await PersistRefreshTokenAsync(response.RefreshToken);
         _tokenManager.UpdateTokens(response.AccessToken, response.RefreshToken);
         User = response.User;
         StoreId = response.User.StoreId?.ToString();
 
-        await PersistRefreshTokenAsync(response.RefreshToken);
         ScheduleRefresh(GetRefreshDelay());
 
         NotifyStateChanged();
@@ -147,7 +159,10 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     {
         try
         {
-            var refreshToken = RefreshToken;
+            // Read the persisted head: another tab may have rotated it since this
+            // tab's in-memory copy was set, and revoking a stale token would leave
+            // the actual session alive server-side.
+            var refreshToken = await GetPersistedRefreshTokenAsync();
             if (!string.IsNullOrEmpty(refreshToken))
             {
                 var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout")
@@ -203,12 +218,31 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
 
     public async Task PersistRefreshTokenAsync(string refreshToken)
     {
-        await _storage.SetItemAsync("pos_refresh_token", refreshToken);
+        await _storage.SetItemAsync(RefreshTokenStorageKey, refreshToken);
+    }
+
+    /// <inheritdoc cref="IAuthState.GetPersistedRefreshTokenAsync" />
+    public async Task<string?> GetPersistedRefreshTokenAsync()
+    {
+        try
+        {
+            var stored = await _storage.GetItemAsStringAsync(RefreshTokenStorageKey);
+            // An existing-but-empty store is authoritative: another tab's logout
+            // cleared it, so the in-memory copy must not resurrect the session.
+            return string.IsNullOrEmpty(stored) ? null : stored;
+        }
+        catch (Exception ex)
+        {
+            // Storage unavailable (JS interop failure): fall back to the in-memory
+            // copy so a transient storage error cannot strand a valid session.
+            _logger.LogWarning(ex, "Could not read the persisted refresh token; using the in-memory value");
+            return RefreshToken;
+        }
     }
 
     private async Task ClearRefreshTokenAsync()
     {
-        await _storage.RemoveItemAsync("pos_refresh_token");
+        await _storage.RemoveItemAsync(RefreshTokenStorageKey);
     }
 
     private async Task MigrateFromOldFormatAsync()

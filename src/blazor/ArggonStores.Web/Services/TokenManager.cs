@@ -19,6 +19,16 @@ namespace ArggonStores.Web.Services;
 /// the root <see cref="IServiceProvider"/> (not a child scope): Blazor WASM
 /// resolves services from the root provider, so a child scope would produce
 /// a different <see cref="IAuthState"/> instance than the one the UI uses.
+/// <para>
+/// The persisted refresh token (<c>pos_refresh_token</c>) is the cross-tab
+/// single source of truth: every refresh call re-reads it before posting, so a
+/// rotation performed by another tab is adopted instead of replayed from a
+/// stale in-memory copy (a replay would trip the server's reuse detection and
+/// revoke the whole token family, logging out every tab and device). Access
+/// tokens stay per-tab and memory-only, so a tab whose head was rotated by a
+/// sibling still performs its own refresh — with the current head — to obtain
+/// its own access token.
+/// </para>
 /// </remarks>
 public class TokenManager : ITokenManager
 {
@@ -37,22 +47,35 @@ public class TokenManager : ITokenManager
 
     public async Task<bool> RefreshAsync(CancellationToken ct = default)
     {
-        var observedRefreshToken = ReadRefreshToken();
+        var authState = ResolveAuthState();
+
+        var observedRefreshToken = await authState.GetPersistedRefreshTokenAsync();
         if (string.IsNullOrEmpty(observedRefreshToken))
             return false;
 
         await _refreshLock.WaitAsync(ct);
         try
         {
-            // Post-lock re-validation: if the tokens were rotated while this
-            // caller waited on the lock, another actor already refreshed and
-            // no additional HTTP call is needed.
-            var currentRefreshToken = ReadRefreshToken();
-            if (!string.Equals(currentRefreshToken, observedRefreshToken, StringComparison.Ordinal))
-                return !string.IsNullOrEmpty(currentRefreshToken);
-
+            // Post-lock re-validation against the persisted head: a different value
+            // means another actor — a queued caller in this tab or a refresh in
+            // another tab — rotated it while this caller waited.
+            var currentRefreshToken = await authState.GetPersistedRefreshTokenAsync();
             if (string.IsNullOrEmpty(currentRefreshToken))
                 return false;
+
+            if (!string.Equals(currentRefreshToken, observedRefreshToken, StringComparison.Ordinal))
+            {
+                // Same-tab rotation: the in-memory pair was updated together with
+                // storage, so this caller already holds the fresh access token and
+                // must not POST again.
+                if (string.Equals(authState.RefreshToken, currentRefreshToken, StringComparison.Ordinal))
+                    return !string.IsNullOrEmpty(authState.AccessToken);
+
+                // Another tab rotated the persisted head: fall through and refresh
+                // with it. Access tokens are per-tab and never broadcast, so this
+                // tab still needs its own; presenting the stale token instead would
+                // trip server-side reuse detection and revoke the whole family.
+            }
 
             var generationAtStart = Volatile.Read(ref _generation);
 
@@ -73,7 +96,7 @@ public class TokenManager : ITokenManager
             if (Volatile.Read(ref _generation) != generationAtStart)
                 return false;
 
-            await ApplyResultAsync(result);
+            await ApplyResultAsync(authState, result);
             return true;
         }
         finally
@@ -107,15 +130,15 @@ public class TokenManager : ITokenManager
         }
     }
 
-    private async Task ApplyResultAsync(RefreshResponse result)
+    private async Task ApplyResultAsync(IAuthState authState, RefreshResponse result)
     {
-        var authState = ResolveAuthState();
-        ResolveMutator().SetTokens(result.AccessToken, result.RefreshToken);
+        // Persist the rotated head before exposing it in memory: storage is the
+        // cross-tab source of truth, and a memory-ahead-of-storage window could
+        // make another tab replay the already-rotated token (reuse detection).
         await authState.PersistRefreshTokenAsync(result.RefreshToken);
+        ResolveMutator().SetTokens(result.AccessToken, result.RefreshToken);
         authState.ScheduleRefresh(authState.GetRefreshDelay());
     }
-
-    private string? ReadRefreshToken() => ResolveAuthState().RefreshToken;
 
     private IAuthState ResolveAuthState() =>
         _serviceProvider.GetRequiredService<IAuthState>();
