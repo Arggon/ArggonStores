@@ -9,6 +9,7 @@ namespace ArggonStores.Api.RateLimiting;
 internal static class RateLimitPolicies
 {
     public const string Login = "LoginPolicy";
+    public const string SessionRefresh = "SessionRefreshPolicy";
     public const string Register = "RegisterPolicy";
     public const string PaymentPreference = "PaymentPreferencePolicy";
     public const string Cart = "CartPolicy";

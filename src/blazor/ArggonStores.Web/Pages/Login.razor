@@ -232,6 +232,16 @@
             Navigation.NavigateTo(ResolvePostSignInTarget());
             return true;
         }
+        catch (CustomerCsrfUnavailableException ex)
+        {
+            // The antiforgery bootstrap failed (e.g. its budget answered 429), so the
+            // login request never reached the endpoint. Surface the retry hint and stop:
+            // the staff fallback has nothing to verify here, and reporting "invalid
+            // credentials" would be a lie (bug-storefront-session-budgets-lockout).
+            Logger.LogWarning(ex, "Customer login could not be verified for identifier {Identifier}", identifier);
+            error = ex.Message;
+            return false;
+        }
         catch (CustomerApiException ex) when (ex.Message.StartsWith(RateLimitMessagePrefix, StringComparison.Ordinal))
         {
             // Same per-IP partition as the staff endpoint: stop, no second spend.

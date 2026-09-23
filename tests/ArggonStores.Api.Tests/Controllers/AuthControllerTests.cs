@@ -346,33 +346,45 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
     }
 
     [Fact]
-    public async Task Login_RateLimit_NotAppliedToOtherEndpoints()
+    public async Task Login_RateLimit_SharedWithLogout_ButNotWithSessionRefresh()
     {
-        // task-issue-9: /api/auth/refresh and /api/auth/logout now share the
-        // LoginPolicy per-IP budget (same partition as /api/auth/login), so
-        // after exhausting it the requests are limited too.
+        // bug-storefront-session-budgets-lockout: the session bootstrap
+        // (/api/auth/refresh) moved to its own SessionRefreshPolicy so POS hard loads
+        // cannot drain the credential window; logout is a credential action and keeps
+        // sharing the LoginPolicy per-IP partition.
         using var scope = _factory.Services.CreateScope();
         var config = scope.ServiceProvider.GetRequiredService<IConfiguration>();
         var permitLimit = config.GetValue<int>("RateLimiting:Login:PermitLimit");
 
         for (int i = 0; i < permitLimit + 5; i++)
         {
-            var response = await PostAsLoginPolicyTestAsync("/api/auth/refresh", new RefreshRequest
+            var response = await PostAsLoginPolicyTestAsync("/api/auth/login", new LoginRequest
             {
-                RefreshToken = ""
+                Username = "nonexistent",
+                Password = "wrong"
             }, "203.0.113.102");
 
-            if (i < permitLimit)
-            {
-                // 400 (BadRequest) because the refresh token is empty
-                Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
-            }
-            else
+            if (i >= permitLimit)
             {
                 Assert.Equal(HttpStatusCode.TooManyRequests, response.StatusCode);
                 Assert.True(response.Headers.Contains("Retry-After"));
             }
         }
+
+        // The session bootstrap is not on the LoginPolicy partition: an empty refresh
+        // token is a validation failure (400), never a 429.
+        var refresh = await PostAsLoginPolicyTestAsync("/api/auth/refresh", new RefreshRequest
+        {
+            RefreshToken = ""
+        }, "203.0.113.102");
+        Assert.Equal(HttpStatusCode.BadRequest, refresh.StatusCode);
+
+        // Logout still shares the LoginPolicy partition.
+        var logout = await PostAsLoginPolicyTestAsync("/api/auth/logout", new LogoutRequest
+        {
+            RefreshToken = ""
+        }, "203.0.113.102");
+        Assert.Equal(HttpStatusCode.TooManyRequests, logout.StatusCode);
     }
 
     [Fact]

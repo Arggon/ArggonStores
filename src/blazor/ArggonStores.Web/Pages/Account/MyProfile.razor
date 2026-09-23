@@ -393,6 +393,12 @@
             ClearAddressForm();
             await LoadAddressesAsync();
         }
+        catch (CustomerApiException ex)
+        {
+            // Server-provided message (e.g. the antiforgery/rate-limit retry hint) —
+            // "no se pudo guardar" alone hides why (bug-storefront-session-budgets-lockout).
+            addressError = ex.Message;
+        }
         catch (Exception)
         {
             addressError = "No se pudo guardar la dirección.";
@@ -414,6 +420,10 @@
             await AddressService.DeleteAsync(address.Id);
             await LoadAddressesAsync();
         }
+        catch (CustomerApiException ex)
+        {
+            addressError = ex.Message;
+        }
         catch (Exception)
         {
             addressError = "No se pudo eliminar la dirección.";
@@ -428,6 +438,10 @@
             // The two-phase default switch is server-side; re-listing reflects it.
             await AddressService.SetDefaultAsync(address.Id);
             await LoadAddressesAsync();
+        }
+        catch (CustomerApiException ex)
+        {
+            addressError = ex.Message;
         }
         catch (Exception)
         {

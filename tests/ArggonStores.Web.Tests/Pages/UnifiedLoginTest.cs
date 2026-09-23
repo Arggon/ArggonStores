@@ -235,6 +235,44 @@ public class UnifiedLoginTest : BunitContext
     }
 
     [Fact]
+    public void CustomerCsrfUnavailable_ShowsRetryHint_DoesNotAttemptStaffBackend()
+    {
+        // bug-storefront-session-budgets-lockout: when the antiforgery bootstrap fails the
+        // login never reached the endpoint — showing "invalid credentials" (or spending a
+        // staff attempt) would be wrong.
+        _accountClient
+            .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerCsrfUnavailableException("No pudimos verificar tu sesión. Vuelve a intentarlo en unos segundos."))
+            .Callback(() => _attemptOrder.Add("customer"));
+
+        var cut = SubmitLoginForm("jane@test.com");
+
+        cut.WaitForAssertion(() => Assert.Contains("No pudimos verificar tu sesión", cut.Markup));
+        Assert.Equal(["customer"], _attemptOrder);
+        Assert.DoesNotContain("Usuario, email o contraseña inválidos", cut.Markup);
+        _apiClient.Verify(c => c.PostAsync<LoginResponse>(It.IsAny<string>(), It.IsAny<object>()), Times.Never);
+    }
+
+    [Fact]
+    public void StaffFirstIdentifier_CustomerCsrfUnavailable_KeepsRetryHint_NotGenericMessage()
+    {
+        // Staff-first ordering (identifier without '@'): the staff attempt legitimately
+        // 401s, then the customer attempt cannot be verified. The final message must be
+        // the retry hint, not the combined "invalid credentials" lie.
+        SetupStaffInvalidCredentials();
+        _accountClient
+            .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerCsrfUnavailableException("Demasiados intentos. Intente nuevamente en 60 segundos"))
+            .Callback(() => _attemptOrder.Add("customer"));
+
+        var cut = SubmitLoginForm("admin2");
+
+        cut.WaitForAssertion(() => Assert.Contains("Demasiados intentos. Intente nuevamente en 60 segundos", cut.Markup));
+        Assert.Equal(["staff", "customer"], _attemptOrder);
+        Assert.DoesNotContain("Usuario, email o contraseña inválidos", cut.Markup);
+    }
+
+    [Fact]
     public void AlreadySignedInCustomer_ShowsSignedInPanel_InsteadOfForm()
     {
         _customerSession.SetupGet(s => s.IsAuthenticated).Returns(true);
