@@ -205,7 +205,8 @@ public class OnChangeSubscriberIsolationTest
         return new CustomerSessionState(
             httpClient,
             new JsonSerializerOptions(JsonSerializerDefaults.Web),
-            NullLogger<CustomerSessionState>.Instance);
+            NullLogger<CustomerSessionState>.Instance,
+            new FakeSessionHint(hasHint: false));
     }
 
     /// <summary>

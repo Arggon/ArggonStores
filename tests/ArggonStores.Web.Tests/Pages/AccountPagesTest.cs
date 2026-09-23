@@ -136,6 +136,42 @@ public class AccountPagesTest : BunitContext
     }
 
     [Fact]
+    public void Profile_RestoreFailed_ShowsExplicitNoticeWithRetry_InsteadOfSilentGuestGate()
+    {
+        // bug-storefront-session-budgets-lockout manifestation 3: a hard load whose
+        // bootstrap could not run (budget exhausted) must say so and offer the retry.
+        _customerSession.SetupGet(s => s.IsAuthenticated).Returns(false);
+        _customerSession.SetupGet(s => s.RestoreStatus).Returns(CustomerSessionRestoreStatus.Failed);
+        _customerSession.SetupGet(s => s.RestoreError).Returns("Demasiados intentos. Intente nuevamente en 60 segundos");
+        _customerSession
+            .Setup(s => s.RetryRestoreAsync())
+            .Callback(SetupAuthenticated)
+            .Returns(Task.CompletedTask);
+
+        var cut = Render<MyProfile>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-restore-failed']")));
+        Assert.Contains("Demasiados intentos. Intente nuevamente en 60 segundos", cut.Markup);
+        // The sign-in panel stays available as the alternative path.
+        Assert.NotNull(cut.Find("[data-testid='account-auth-gate']"));
+
+        cut.Find("[data-testid='account-restore-retry']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-profile-page']")));
+        _customerSession.Verify(s => s.RetryRestoreAsync(), Times.Once);
+    }
+
+    [Fact]
+    public void Profile_GuestWithoutFailure_ShowsNoRestoreNotice()
+    {
+        SetupGuest();
+        var cut = Render<MyProfile>();
+
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-auth-gate']")));
+        Assert.Empty(cut.FindAll("[data-testid='account-restore-failed']"));
+    }
+
+    [Fact]
     public void Orders_Guest_ShowsInlineSignInPanel()
     {
         SetupGuest();
@@ -722,6 +758,56 @@ public class AccountPagesTest : BunitContext
         _addressService.Verify(s => s.CreateAsync(It.IsAny<CustomerAddressRequest>(), It.IsAny<CancellationToken>()), Times.Once);
         // list refreshed after the action
         _addressService.Verify(s => s.GetAddressesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Profile_AddressSave_CsrfUnavailable_ShowsRetryHint_NotGenericMessage()
+    {
+        // bug-storefront-session-budgets-lockout: when the antiforgery budget is gone the
+        // save never reaches the endpoint; the page must say why (retry hint), not the
+        // generic "no se pudo guardar".
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-addresses']")));
+
+        _addressService
+            .Setup(s => s.CreateAsync(It.IsAny<CustomerAddressRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerCsrfUnavailableException("Demasiados intentos. Intente nuevamente en 60 segundos"));
+
+        cut.Find("[data-testid='address-label']").Input("Oficina");
+        cut.Find("[data-testid='address-line1']").Input("Av Peru 456");
+        cut.Find("[data-testid='address-city']").Input("Lima");
+        cut.Find("[data-testid='address-state']").Input("Lima");
+        cut.Find("[data-testid='address-submit']").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "Demasiados intentos. Intente nuevamente en 60 segundos",
+            cut.Find("[data-testid='address-error']").TextContent.Trim()));
+        Assert.DoesNotContain("No se pudo guardar la dirección", cut.Markup);
+        await Task.CompletedTask;
+    }
+
+    [Fact]
+    public async Task Profile_AddressSave_UnexpectedFailure_KeepsGenericMessage()
+    {
+        SetupAuthenticated();
+        var cut = Render<MyProfile>();
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='account-addresses']")));
+
+        _addressService
+            .Setup(s => s.CreateAsync(It.IsAny<CustomerAddressRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new InvalidOperationException("boom"));
+
+        cut.Find("[data-testid='address-label']").Input("Oficina");
+        cut.Find("[data-testid='address-line1']").Input("Av Peru 456");
+        cut.Find("[data-testid='address-city']").Input("Lima");
+        cut.Find("[data-testid='address-state']").Input("Lima");
+        cut.Find("[data-testid='address-submit']").Click();
+
+        cut.WaitForAssertion(() => Assert.Equal(
+            "No se pudo guardar la dirección.",
+            cut.Find("[data-testid='address-error']").TextContent.Trim()));
         await Task.CompletedTask;
     }
 

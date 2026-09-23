@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using ArggonStores.Shared.Account;
 using ArggonStores.Web.Services;
+using ArggonStores.Web.Tests.Common;
 
 namespace ArggonStores.Web.Tests.Services;
 
@@ -15,37 +16,6 @@ namespace ArggonStores.Web.Tests.Services;
 public class CustomerSilentRefreshTests
 {
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
-
-    /// <summary>Stand-in <see cref="ICustomerSessionState"/> whose token flips when the silent refresh runs.</summary>
-    private sealed class FakeSession : ICustomerSessionState
-    {
-        public bool IsAuthenticated { get; private set; }
-        public CustomerDto? Customer { get; private set; } = new() { Id = Guid.NewGuid(), Email = "jane@test.com", FullName = "Jane" };
-        public string? AccessToken { get; set; }
-        public int RefreshCalls { get; private set; }
-        public bool SignedOut { get; private set; }
-        public bool RefreshSucceeds { get; set; } = true;
-#pragma warning disable CS0067
-        public event Action? OnChange;
-#pragma warning restore CS0067
-
-        public FakeSession(string? initialToken) { AccessToken = initialToken; IsAuthenticated = initialToken is not null; }
-
-        public Task InitializeAsync() => Task.CompletedTask;
-        public Task<string?> GetAntiforgeryTokenAsync(CancellationToken ct = default) => Task.FromResult<string?>(null);
-        public void ApplySignIn(string accessToken, CustomerDto customer) { AccessToken = accessToken; Customer = customer; IsAuthenticated = true; }
-        public void UpdateCustomer(CustomerDto customer) { Customer = customer; }
-
-        public Task<bool> TrySilentRefreshAsync(CancellationToken ct = default)
-        {
-            RefreshCalls++;
-            if (!RefreshSucceeds) { SignOut(); return Task.FromResult(false); }
-            AccessToken = "fresh-token";
-            return Task.FromResult(true);
-        }
-
-        public void SignOut() { AccessToken = null; Customer = null; IsAuthenticated = false; SignedOut = true; }
-    }
 
     private sealed class StubHandler : HttpMessageHandler
     {
@@ -67,11 +37,11 @@ public class CustomerSilentRefreshTests
         }
     }
 
-    private static (AddressService Service, StubHandler Handler, FakeSession Session) CreateAddressService(string? initialToken)
+    private static (AddressService Service, StubHandler Handler, FakeCustomerSession Session) CreateAddressService(string? initialToken)
     {
         var handler = new StubHandler();
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://api.test/") };
-        var session = new FakeSession(initialToken);
+        var session = new FakeCustomerSession(initialToken);
         var service = new AddressService(httpClient, session, JsonOptions, Mock.Of<Microsoft.Extensions.Logging.ILogger<AddressService>>());
         return (service, handler, session);
     }
@@ -81,7 +51,9 @@ public class CustomerSilentRefreshTests
         var handler = new StubHandler();
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://api.test/") };
         var logger = Mock.Of<Microsoft.Extensions.Logging.ILogger<CustomerSessionState>>();
-        return (new CustomerSessionState(httpClient, JsonOptions, logger), handler);
+        // These tests exercise the mid-session refresh path (ApplySignIn), not the
+        // bootstrap, so the hint is present but irrelevant.
+        return (new CustomerSessionState(httpClient, JsonOptions, logger, new FakeSessionHint(hasHint: true)), handler);
     }
 
     private static HttpResponseMessage Json(HttpStatusCode status, object payload) => new(status)

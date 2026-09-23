@@ -44,8 +44,12 @@ public class AuthController : ControllerBase
         return Ok(result);
     }
 
+    // Billed against SessionRefreshPolicy, not the Login credential budget: POS hard
+    // loads exchange their stored refresh token here, so sharing the login window let
+    // ordinary navigation lock the staff out of signing in
+    // (bug-storefront-session-budgets-lockout).
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimitPolicies.Login)]
+    [EnableRateLimiting(RateLimitPolicies.SessionRefresh)]
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] RefreshRequest request)
     {

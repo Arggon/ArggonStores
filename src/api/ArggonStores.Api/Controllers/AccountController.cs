@@ -100,8 +100,14 @@ public class AccountController : ControllerBase
     /// cookie; a body value is accepted as fallback for non-cookie clients. Rotates the
     /// token (reuse detection revokes the family) and re-issues the cookie.
     /// </summary>
+    /// <remarks>
+    /// Billed against <see cref="RateLimitPolicies.SessionRefresh"/>, not the Login
+    /// credential budget: this endpoint fires on every storefront hard load, so sharing
+    /// the login window let ordinary browsing lock a shopper out of signing in
+    /// (bug-storefront-session-budgets-lockout).
+    /// </remarks>
     [AllowAnonymous]
-    [EnableRateLimiting(RateLimitPolicies.Login)]
+    [EnableRateLimiting(RateLimitPolicies.SessionRefresh)]
     [ValidateCustomerAntiforgery]
     [HttpPost("refresh")]
     public async Task<IActionResult> Refresh([FromBody] CustomerRefreshRequest? request)
@@ -429,10 +435,30 @@ public class AccountController : ControllerBase
     private void SetSessionCookie(string rawRefreshToken)
     {
         Response.Cookies.Append(_cookieOptions.CookieName, rawRefreshToken, BuildCookieOptions(forDelete: false));
+        // Session hint: written and cleared with the session cookie, same domain and
+        // lifetime, so the two cannot disagree. It carries no credential and exists so
+        // the WASM client can skip the refresh exchange for guests.
+        Response.Cookies.Append(AccountCookies.SessionHint, "1", BuildSessionHintCookieOptions(forDelete: false));
     }
 
     private void DeleteSessionCookie()
     {
         Response.Cookies.Delete(_cookieOptions.CookieName, BuildCookieOptions(forDelete: true));
+        Response.Cookies.Delete(AccountCookies.SessionHint, BuildSessionHintCookieOptions(forDelete: true));
+    }
+
+    /// <summary>
+    /// Options for the non-secret session hint cookie: it mirrors the session cookie's
+    /// domain/secure/samesite/lifetime but is NOT HttpOnly (the WASM client reads it via
+    /// <c>document.cookie</c>) and is scoped to <c>/</c> — a path-scoped cookie is
+    /// invisible to scripts on pages outside that path, and the storefront pages live
+    /// outside <c>/api/account</c>.
+    /// </summary>
+    private CookieOptions BuildSessionHintCookieOptions(bool forDelete)
+    {
+        var options = BuildCookieOptions(forDelete);
+        options.Path = "/";
+        options.HttpOnly = false;
+        return options;
     }
 }

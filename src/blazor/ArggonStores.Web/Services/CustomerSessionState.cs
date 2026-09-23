@@ -14,23 +14,40 @@ namespace ArggonStores.Web.Services;
 /// <see cref="HttpClient"/> default of same-origin would silently drop the session and
 /// antiforgery cookies on cross-subdomain storefronts. The access token is held in
 /// memory only; a page reload simply re-runs the refresh exchange.
+///
+/// Bootstrap contract (bug-storefront-session-budgets-lockout): the exchange is skipped
+/// entirely when the non-secret session hint cookie is absent (a guest), and a bootstrap
+/// that could not complete for a transient reason (antiforgery/refresh budget exhausted,
+/// API unreachable) is reported through <see cref="RestoreStatus"/> so the UI can show an
+/// explicit retry path instead of silently rendering the guest gate.
 /// </summary>
 public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 // This class IS the session itself; it overrides the base token resolvers so the
 // shared SendAsync attaches its own AccessToken and antiforgery token.
 {
+    /// <summary>
+    /// Message shown when the bootstrap could not complete and a retry may succeed
+    /// (no server-provided reason was available).
+    /// </summary>
+    public const string DefaultRestoreErrorMessage =
+        "No pudimos restaurar tu sesión. Revisa tu conexión e inténtalo de nuevo.";
+
     public CustomerSessionState(
         HttpClient httpClient,
         JsonSerializerOptions jsonOptions,
-        ILogger<CustomerSessionState> logger)
+        ILogger<CustomerSessionState> logger,
+        ISessionHint sessionHint)
         : base(httpClient, jsonOptions, logger)
     {
+        _sessionHint = sessionHint;
     }
+
+    private readonly ISessionHint _sessionHint;
 
     protected override string? GetBearerToken() => AccessToken;
 
     protected override async Task<string?> ResolveCsrfTokenAsync(CancellationToken ct)
-        => (await FetchAntiforgeryTokenAsync(IsAuthenticated))?.Token;
+        => await ResolveRequiredCsrfTokenAsync(IsAuthenticated, ct);
 
     public bool IsAuthenticated { get; private set; }
 
@@ -38,28 +55,103 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 
     public string? AccessToken { get; private set; }
 
+    public CustomerSessionRestoreStatus RestoreStatus { get; private set; } = CustomerSessionRestoreStatus.NotAttempted;
+
+    public string? RestoreError { get; private set; }
+
     public event Action? OnChange;
 
     private bool _initialized;
+
+    // Serializes retries of a failed bootstrap; the initial bootstrap is guarded by
+    // _initialized instead.
+    private readonly SemaphoreSlim _restoreLock = new(1, 1);
 
     public async Task InitializeAsync()
     {
         if (_initialized) return;
         _initialized = true;
 
+        await RestoreSessionAsync();
+    }
+
+    public async Task RetryRestoreAsync()
+    {
+        // Only a transient failure is retryable: a guest has nothing to restore and an
+        // authenticated session is already live.
+        if (RestoreStatus != CustomerSessionRestoreStatus.Failed)
+            return;
+
+        await _restoreLock.WaitAsync();
+        try
+        {
+            // Re-check under the lock: a concurrent retry may have completed.
+            if (RestoreStatus != CustomerSessionRestoreStatus.Failed)
+                return;
+
+            await RestoreSessionAsync();
+        }
+        finally
+        {
+            _restoreLock.Release();
+        }
+    }
+
+    /// <summary>
+    /// Runs the bootstrap exchange once. Sets <see cref="RestoreStatus"/> to
+    /// <see cref="CustomerSessionRestoreStatus.Authenticated"/>, <c>Guest</c> (no hint,
+    /// or the refresh was rejected) or <c>Failed</c> (transient: rate limit, server or
+    /// network failure — a retry may succeed).
+    /// </summary>
+    private async Task RestoreSessionAsync()
+    {
+        // Guest fast path: the refresh cookie is HttpOnly, so the API writes a
+        // non-secret hint cookie next to it. Without the hint there is no session to
+        // restore, and the exchange is skipped — no rate-limit permits spent on a
+        // guaranteed 401, no console noise (bug-storefront-session-budgets-lockout).
+        if (!await _sessionHint.HasSessionHintAsync())
+        {
+            SetRestoreOutcome(CustomerSessionRestoreStatus.Guest, error: null);
+            return;
+        }
+
         try
         {
             var csrf = await FetchAntiforgeryTokenAsync(authenticated: false);
-            if (csrf?.Token is null)
-                return; // Guest: no antiforgery pair, nothing to refresh with.
+            if (csrf.Token is null)
+            {
+                // Transient: the antiforgery budget is exhausted, the API is
+                // unreachable, or the token response was unusable. Keep the hint and
+                // report a retryable failure instead of silently becoming a guest.
+                Logger.LogWarning("Customer session restore paused: {Reason}", csrf.FailureMessage ?? "no antiforgery token");
+                SetRestoreOutcome(CustomerSessionRestoreStatus.Failed, csrf.FailureMessage ?? DefaultRestoreErrorMessage);
+                return;
+            }
 
             var response = await SendAsync(HttpMethod.Post, "api/account/refresh", JsonContent.Create(new object(), options: JsonOptions), csrfToken: csrf.Token);
-            if (response.StatusCode != HttpStatusCode.OK)
-                return; // 401 or other rejection → guest experience (task 2.1).
+            if (response.StatusCode == HttpStatusCode.Unauthorized)
+            {
+                // Expired/revoked/reused cookie: the API already cleared the session and
+                // hint cookies, so this is a genuine guest, not a transient failure.
+                SetRestoreOutcome(CustomerSessionRestoreStatus.Guest, error: null);
+                return;
+            }
+
+            if (!response.IsSuccessStatusCode)
+            {
+                Logger.LogWarning("Customer session refresh answered {StatusCode}", response.StatusCode);
+                SetRestoreOutcome(
+                    CustomerSessionRestoreStatus.Failed,
+                    await ReadServerErrorMessageAsync(response, ct: default) ?? DefaultRestoreErrorMessage);
+                return;
+            }
 
             var refresh = await ReadAsync<CustomerRefreshResponse>(response);
             if (refresh?.AccessToken is null or "")
+            {
+                SetRestoreOutcome(CustomerSessionRestoreStatus.Failed, DefaultRestoreErrorMessage);
                 return;
+            }
 
             AccessToken = refresh.AccessToken;
             Customer = refresh.Customer;
@@ -77,22 +169,46 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
             }
 
             IsAuthenticated = true;
-            NotifyStateChanged();
+            SetRestoreOutcome(CustomerSessionRestoreStatus.Authenticated, error: null);
         }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "Customer session bootstrap failed; continuing as guest.");
+            Logger.LogWarning(ex, "Customer session bootstrap failed; offering a retry instead of the guest gate.");
+            SetRestoreOutcome(CustomerSessionRestoreStatus.Failed, DefaultRestoreErrorMessage);
         }
     }
 
+    private void SetRestoreOutcome(CustomerSessionRestoreStatus status, string? error)
+    {
+        RestoreStatus = status;
+        RestoreError = error;
+        NotifyStateChanged();
+    }
+
+    /// <summary>
+    /// Resolves the antiforgery token for a mutation; throws
+    /// <see cref="CustomerCsrfUnavailableException"/> with the most specific available
+    /// reason when it cannot be obtained, so callers never send a mutation that the API
+    /// will reject as CSRF-less (which used to surface as "invalid credentials").
+    /// </summary>
+    private async Task<string> ResolveRequiredCsrfTokenAsync(bool authenticated, CancellationToken ct)
+    {
+        var csrf = await FetchAntiforgeryTokenAsync(authenticated, ct);
+        if (csrf.Token is null)
+            throw new CustomerCsrfUnavailableException(csrf.FailureMessage ?? CustomerHttpService.CsrfUnavailableMessage);
+        return csrf.Token;
+    }
+
     public async Task<string?> GetAntiforgeryTokenAsync(CancellationToken ct = default)
-        => (await FetchAntiforgeryTokenAsync(IsAuthenticated))?.Token;
+        => await ResolveRequiredCsrfTokenAsync(IsAuthenticated, ct);
 
     public void ApplySignIn(string accessToken, CustomerDto customer)
     {
         AccessToken = accessToken;
         Customer = customer;
         IsAuthenticated = true;
+        RestoreStatus = CustomerSessionRestoreStatus.Authenticated;
+        RestoreError = null;
         NotifyStateChanged();
     }
 
@@ -129,8 +245,8 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
             if (!string.Equals(AccessToken, observedToken, StringComparison.Ordinal))
                 return true;
 
-            var csrf = await FetchAntiforgeryTokenAsync(authenticated: true);
-            if (csrf?.Token is null)
+            var csrf = await FetchAntiforgeryTokenAsync(authenticated: true, ct);
+            if (csrf.Token is null)
             {
                 SignOut();
                 return false;
@@ -158,6 +274,8 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 
             AccessToken = refresh.AccessToken;
             Customer = refresh.Customer;
+            RestoreStatus = CustomerSessionRestoreStatus.Authenticated;
+            RestoreError = null;
             NotifyStateChanged();
             return true;
         }
@@ -179,12 +297,17 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 
     public void SignOut()
     {
-        if (!IsAuthenticated && AccessToken is null && Customer is null)
+        var alreadyGuest = !IsAuthenticated && AccessToken is null && Customer is null;
+        // A failed bootstrap leaves the container in limbo (no token held, no session):
+        // signing out must still land in the guest state and clear the retry notice.
+        if (alreadyGuest && RestoreStatus != CustomerSessionRestoreStatus.Failed)
             return; // Already guest — no spurious notifications.
 
         AccessToken = null;
         Customer = null;
         IsAuthenticated = false;
+        RestoreStatus = CustomerSessionRestoreStatus.Guest;
+        RestoreError = null;
         NotifyStateChanged();
     }
 
@@ -201,15 +324,32 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
     // subscriber must not break co-subscribers or propagate to the mutator.
     private void NotifyStateChanged() => GuardedOnChange.Invoke(OnChange, Logger, nameof(CustomerSessionState));
 
-    private async Task<AntiforgeryTokenResponse?> FetchAntiforgeryTokenAsync(bool authenticated)
+    /// <summary>
+    /// Fetches the cookie+request antiforgery pair. Returns the failure reason instead
+    /// of throwing so the bootstrap can classify it as a retryable pause; callers apply
+    /// their own default message when the server provided none.
+    /// </summary>
+    private async Task<AntiforgeryFetch> FetchAntiforgeryTokenAsync(bool authenticated, CancellationToken ct = default)
     {
         // csrfToken: "" tells the shared SendAsync not to resolve a token — this call IS
         // the token fetch (avoids recursion).
-        var response = await SendAsync(HttpMethod.Get, "api/account/antiforgery/token", content: null, accessToken: authenticated ? AccessToken : null, csrfToken: "");
+        var response = await SendAsync(HttpMethod.Get, "api/account/antiforgery/token", content: null, ct: ct, accessToken: authenticated ? AccessToken : null, csrfToken: "");
         if (!response.IsSuccessStatusCode)
-            return null;
-        return await ReadAsync<AntiforgeryTokenResponse>(response);
+        {
+            Logger.LogWarning("Antiforgery bootstrap answered {StatusCode}", response.StatusCode);
+            return new AntiforgeryFetch(
+                Token: null,
+                FailureMessage: await ReadServerErrorMessageAsync(response, ct));
+        }
+
+        var token = (await ReadAsync<AntiforgeryTokenResponse>(response, ct))?.Token;
+        return string.IsNullOrEmpty(token)
+            ? new AntiforgeryFetch(null, FailureMessage: null)
+            : new AntiforgeryFetch(token, FailureMessage: null);
     }
+
+    /// <summary>Antiforgery token plus the reason when it could not be obtained.</summary>
+    private readonly record struct AntiforgeryFetch(string? Token, string? FailureMessage);
 
     private async Task<CustomerDto?> GetMeAsync()
     {

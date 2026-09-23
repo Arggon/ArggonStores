@@ -6,6 +6,7 @@ using System.Text;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
+using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
@@ -312,6 +313,76 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
     }
 
     [Fact]
+    public async Task Login_SetsScriptReadableSessionHint_AlongsideTheHttpOnlySessionCookie()
+    {
+        // bug-storefront-session-budgets-lockout: the WASM client cannot read the
+        // HttpOnly session cookie, so the API writes a non-secret hint next to it; the
+        // bootstrap skips the refresh exchange for guests based on that hint.
+        var email = $"hint_{Guid.NewGuid():N}@test.com";
+        await RegisterAsync(email);
+
+        var response = await SendLoginAsync(email);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var hint = ExtractSetCookieHeader(response, AccountCookies.SessionHint);
+        Assert.NotNull(hint);
+        Assert.StartsWith($"{AccountCookies.SessionHint}=1", hint);
+        var lower = hint.ToLowerInvariant();
+        Assert.DoesNotContain("httponly", lower); // the client must be able to read it
+        Assert.Contains("path=/", lower);         // document.cookie sees it on app pages
+        Assert.Contains("samesite=lax", lower);
+        Assert.Contains("secure", lower);
+        Assert.Contains("max-age=", lower);       // same lifetime as the session cookie
+
+        // The session cookie itself stays HttpOnly: the hint is a marker, never the credential.
+        var session = ExtractSetCookieHeader(response, CookieName);
+        Assert.NotNull(session);
+        Assert.Contains("httponly", session!.ToLowerInvariant());
+    }
+
+    [Fact]
+    public async Task Refresh_RotatesToken_AndKeepsTheSessionHint()
+    {
+        using var factory = CreateAccountFactory(secureCookie: false);
+        var client = factory.CreateClient();
+
+        var email = $"hintrefresh_{Guid.NewGuid():N}@test.com";
+        var registerResponse = await SendRegisterAsync(email, client);
+        Assert.Equal(HttpStatusCode.OK, registerResponse.StatusCode);
+
+        using var refresh = new HttpRequestMessage(HttpMethod.Post, "/api/account/refresh")
+        {
+            Content = JsonContent.Create(new CustomerRefreshRequest())
+        };
+        refresh.Headers.Add(AntiforgeryHeader, await GetAntiforgeryTokenAsync(client));
+        var refreshResponse = await client.SendAsync(refresh);
+
+        Assert.Equal(HttpStatusCode.OK, refreshResponse.StatusCode);
+        Assert.NotNull(ExtractSetCookieHeader(refreshResponse, CookieName));
+        Assert.NotNull(ExtractSetCookieHeader(refreshResponse, AccountCookies.SessionHint));
+    }
+
+    [Fact]
+    public async Task Refresh_WithInvalidToken_ClearsTheSessionHint()
+    {
+        using var factory = CreateAccountFactory(secureCookie: false);
+        var client = factory.CreateClient();
+
+        using var refresh = new HttpRequestMessage(HttpMethod.Post, "/api/account/refresh")
+        {
+            Content = JsonContent.Create(new CustomerRefreshRequest { RefreshToken = "not-a-valid-token" })
+        };
+        refresh.Headers.Add(AntiforgeryHeader, await GetAntiforgeryTokenAsync(client));
+        var response = await client.SendAsync(refresh);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+        var hint = ExtractSetCookieHeader(response, AccountCookies.SessionHint);
+        Assert.NotNull(hint);
+        Assert.Contains("expires=", hint, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/", hint.ToLowerInvariant());
+    }
+
+    [Fact]
     public async Task Refresh_RotatesToken_WithCookieTransport()
     {
         // Cookie transport requires the cookie to be replayed; Secure cookies are not sent
@@ -436,6 +507,14 @@ public class AccountControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Ac
         Assert.Contains("expires=", deletedCookie, StringComparison.OrdinalIgnoreCase);
         // deletion must target the same Path the cookie was set with (cookie hardening L1)
         Assert.Contains("path=/api/account", deletedCookie.ToLowerInvariant());
+
+        // the session hint is cleared with the session cookie, so the next hard load
+        // skips the refresh exchange instead of retrying a revoked session.
+        var deletedHint = ExtractSetCookieHeader(logoutResponse, AccountCookies.SessionHint);
+        Assert.NotNull(deletedHint);
+        Assert.StartsWith($"{AccountCookies.SessionHint}=", deletedHint);
+        Assert.Contains("expires=", deletedHint, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("path=/", deletedHint.ToLowerInvariant());
 
         // the refresh family was revoked → presenting the old token afterwards is 401
         var refreshClient = factory.CreateClient();

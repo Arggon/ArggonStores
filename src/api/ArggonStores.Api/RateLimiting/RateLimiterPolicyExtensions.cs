@@ -30,6 +30,19 @@ public static class RateLimiterPolicyExtensions
             options.AddPolicy(RateLimitPolicies.Login, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "Login", 5, 15));
 
+            // Session bootstrap: every storefront/POS hard load exchanges its refresh
+            // cookie at /api/account/refresh or /api/auth/refresh, so these endpoints
+            // must NOT draw from the Login credential budget — 10 page loads used to
+            // exhaust the 10/15 min login window and lock the shopper out of signing
+            // in (bug-storefront-session-budgets-lockout). The refresh token is a
+            // 256-bit random value, so brute force is infeasible and the limiter's job
+            // is bounding rotation writes (DB + JWT signing) instead. Deliberately
+            // generous 60/60s sliding per IP: a shopper reloading fast, or several
+            // shoppers behind one NAT, stay far below it, while a refresh loop is
+            // still capped at 1 request/second.
+            options.AddPolicy(RateLimitPolicies.SessionRefresh, context =>
+                CreateSlidingWindowPartition(context, ResolveConfig(context), "SessionRefresh", 60, 60));
+
             options.AddPolicy(RateLimitPolicies.Register, context =>
                 CreateFixedWindowPartition(context, ResolveConfig(context), "Register", 10, 15));
 
@@ -58,11 +71,15 @@ public static class RateLimiterPolicyExtensions
 
             // Antiforgery token issuance (task-issue-9): every call stores a new
             // antiforgery cookie, so an unthrottled loop inflates cookies on the
-            // client and burns server crypto. Tight per-IP budget; the WASM client
-            // fetches one token per session restore / mutation batch, well under it.
-            // Sliding window avoids the fixed-window 2x burst at window edges.
+            // client and burns server crypto. The original 10/60s budget assumed one
+            // token per "session restore / mutation batch", but a real hard load
+            // fetches one for the session bootstrap and one per mutation, so ~3 page
+            // loads exhausted it and every later mutation went without CSRF
+            // (bug-storefront-session-budgets-lockout). Raised to a 60/60s sliding
+            // per-IP budget: one token per page load stays far below it, while a
+            // cookie-inflation loop is still capped at 1 request/second.
             options.AddPolicy(RateLimitPolicies.Antiforgery, context =>
-                CreateSlidingWindowPartition(context, ResolveConfig(context), "Antiforgery", 10, 60));
+                CreateSlidingWindowPartition(context, ResolveConfig(context), "Antiforgery", 60, 60));
 
             // Anonymous public reads (storefront catalog, public stores, marketplace
             // search): one shared, deliberately generous per-IP budget. The sliding

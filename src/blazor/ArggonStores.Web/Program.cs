@@ -66,6 +66,9 @@ builder.Services.AddSingleton<IBroadcastChannelService, BroadcastChannelService>
 // directly from the root (DirectScopedResolvedFromRootException). WASM runs a
 // single app-wide scope, so the singleton lifetime is equivalent.
 builder.Services.AddSingleton<LocalStorage>();
+// Singleton: the session hint is a read-only cookie probe consumed by the (scoped)
+// customer session; one JS module import per app lifetime, like LocalStorage.
+builder.Services.AddSingleton<ISessionHint, SessionHint>();
 builder.Services.AddSingleton<IAuthState, AuthState>();
 builder.Services.AddScoped<IApiClient, ApiClient>();
 builder.Services.AddMemoryCache();

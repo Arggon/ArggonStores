@@ -16,6 +16,16 @@ namespace ArggonStores.Web.Services;
 public class CustomerApiException(string message) : Exception(message);
 
 /// <summary>
+/// Raised when the antiforgery token required for a customer mutation could not be
+/// obtained (the antiforgery budget answered 429, the API is unreachable, or the token
+/// response was empty). The mutation never reached the endpoint, so this is NOT an
+/// invalid-credentials failure: callers must surface the retry hint instead of
+/// "invalid credentials", and must not fall back to another sign-in backend
+/// (bug-storefront-session-budgets-lockout).
+/// </summary>
+public sealed class CustomerCsrfUnavailableException(string message) : CustomerApiException(message);
+
+/// <summary>
 /// Shared HTTP plumbing for the customer (shopper) clients — <see cref="CustomerSessionState"/>,
 /// <see cref="AddressService"/> and <see cref="CustomerAccountClient"/> (openspec
 /// add-customer-checkout-profile, review F4). Every request includes browser credentials
@@ -115,12 +125,37 @@ public abstract class CustomerHttpService(
         if (!string.IsNullOrEmpty(token))
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token);
 
-        var csrf = csrfToken ?? await ResolveCsrfTokenAsync(ct);
+        // The API validates antiforgery on mutations only (ValidateCustomerAntiforgery);
+        // resolving a token for reads burned the antiforgery budget on every GET
+        // (bug-storefront-session-budgets-lockout). An empty csrfToken ("") still means
+        // "no header" — the sentinel the antiforgery bootstrap itself passes.
+        var csrf = csrfToken;
+        if (RequiresAntiforgery(method))
+        {
+            csrf ??= await ResolveCsrfTokenAsync(ct);
+            if (string.IsNullOrEmpty(csrf))
+                throw new CustomerCsrfUnavailableException(CsrfUnavailableMessage);
+        }
+
         if (!string.IsNullOrEmpty(csrf))
             request.Headers.Add(AccountHeaderNames.Antiforgery, csrf);
 
         return await HttpClient.SendAsync(request, ct);
     }
+
+    /// <summary>
+    /// Mutating methods carry the antiforgery header; safe methods (GET/HEAD/OPTIONS) are
+    /// never validated for it, so they must not spend a token.
+    /// </summary>
+    private static bool RequiresAntiforgery(HttpMethod method) =>
+        method == HttpMethod.Post || method == HttpMethod.Put || method == HttpMethod.Patch || method == HttpMethod.Delete;
+
+    /// <summary>
+    /// Fallback when the antiforgery token could not be resolved and the caller has no
+    /// more specific reason (e.g. the server's 429 message).
+    /// </summary>
+    internal const string CsrfUnavailableMessage =
+        "No pudimos verificar tu sesión. Vuelve a intentarlo en unos segundos.";
 
     /// <summary>
     /// The refresh and antiforgery-bootstrap endpoints are excluded from 401
