@@ -25,11 +25,13 @@ public abstract class PlaywrightPageTestBase : PageTest
     }
 
     // The whole suite shares one API and every browser request leaves from the loopback
-    // address, so without a per-test partition all browser calls to the Login-policy
-    // endpoints (/api/auth/login|refresh|logout, /api/account/login|refresh|logout;
-    // 10 attempts / 15 min in Development) draw from ONE fixed window: the anonymous
-    // storefront tests spend it before the manager block signs in, whose logins then
-    // answer 429 Retry-After: 900 (bug-e2e-suite-exhausts-login-rate-limit-budget).
+    // address, so without a per-test partition the browser calls to the Login policy
+    // (/api/auth/login|logout, /api/account/login|logout; 10 attempts / 15 min in
+    // Development) draw from ONE fixed window: the anonymous storefront tests spend it
+    // before the manager block signs in, whose logins then answer 429 Retry-After: 900
+    // (bug-e2e-suite-exhausts-login-rate-limit-budget). Refresh traffic now bills the
+    // SessionRefreshPolicy instead (bug-storefront-session-budgets-lockout), but the
+    // partition below still isolates both budgets.
     // Each test therefore claims its own partition: the API's ForwardedHeaders
     // configuration trusts loopback as a proxy in Development/Testing, so the
     // X-Forwarded-For address below (applied by the context route to every /api/**
