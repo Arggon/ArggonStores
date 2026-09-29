@@ -9,6 +9,8 @@ namespace ArggonStores.Web.Tests.Components;
 /// canonical ("." decimal separator, no thousands separators) whatever the browser locale.
 /// Committing "10.5" must create/update with 10.5 (never 105), ambiguous text must be
 /// rejected visibly, and the rendered value attributes must be invariant.
+/// The tax field collects a percentage (21 = 21%) and converts it to the stored
+/// fraction on submit (bug-product-form-tax-rate-percent-trap).
 /// </summary>
 /// <remarks>
 /// Mutates the process-global culture, so it joins the non-parallel
@@ -77,12 +79,39 @@ public class ProductFormModalCultureTest : BunitContext
             cut.Find("#pfm-name").Input("Manzanas");
             cut.Find("#pfm-category").Change(_categoryId.ToString());
             cut.Find("#pfm-price").Input("10.5");
-            cut.Find("#pfm-tax-rate").Input("0.5");
+            // The tax input is a percentage: "10.5" means 10.5%, stored as 0.105
+            // (the decimal(18,2) column rounds to 0.11 at persistence — pre-existing
+            // precision of the schema, not of this conversion).
+            cut.Find("#pfm-tax-rate").Input("10.5");
             Submit(cut);
 
             Assert.NotNull(captured);
             Assert.Equal(10.5m, captured!.Price);
-            Assert.Equal(0.5m, captured.TaxRate);
+            Assert.Equal(0.105m, captured.TaxRate);
+        });
+    }
+
+    [Theory]
+    [InlineData("es-AR")]
+    [InlineData("es-MX")]
+    public void TaxPercent_OutOfRange_IsRejectedVisibly(string cultureName)
+    {
+        TestCultureScope.Run(cultureName, () =>
+        {
+            var cut = RenderAddForm();
+            cut.Find("#pfm-name").Input("Manzanas");
+            cut.Find("#pfm-category").Change(_categoryId.ToString());
+            cut.Find("#pfm-price").Input("5");
+            // Chromium deletes a comma typed into a number input, so a cashier's
+            // "10,5" reaches the DOM as "105" (105%): the percent bound rejects it
+            // instead of persisting a 1.05 fraction.
+            cut.Find("#pfm-tax-rate").Input("105");
+            Submit(cut);
+
+            _productService.Verify(
+                s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()),
+                Times.Never);
+            Assert.NotNull(cut.Find("[data-testid='pfm-tax-rate-error']"));
         });
     }
 

@@ -194,6 +194,8 @@ public class ProductService : IProductService
         if (request.Price <= 0)
             throw new DomainValidationException("Price must be greater than zero.");
 
+        ValidateTaxRate(request.TaxRate);
+
         var categoryExists = await _categoryRepository.ExistsAsync(request.CategoryId, cancellationToken);
         if (!categoryExists)
             throw new DomainValidationException("Category not found.");
@@ -264,6 +266,8 @@ public class ProductService : IProductService
 
         if (request.Price <= 0)
             throw new DomainValidationException("Price must be greater than zero.");
+
+        ValidateTaxRate(request.TaxRate);
 
         product.Update(
             request.Barcode,
@@ -421,5 +425,19 @@ public class ProductService : IProductService
             ChangedAt = h.ChangedAt,
             ChangedByUserName = null
         }).ToList();
+    }
+
+    /// <summary>
+    /// Rejects tax rates outside the canonical fraction range (0.21 = 21%) so no
+    /// client can persist an out-of-range rate (bug-product-form-tax-rate-percent-trap;
+    /// the bound lives once in <see cref="TaxRateSemantics"/>).
+    /// </summary>
+    private static void ValidateTaxRate(decimal taxRate)
+    {
+        if (!TaxRateSemantics.IsValidFraction(taxRate))
+        {
+            throw new DomainValidationException(
+                $"Tax rate must be a fraction between {TaxRateSemantics.MinFraction} and {TaxRateSemantics.MaxFraction} (0.21 = 21%).");
+        }
     }
 }

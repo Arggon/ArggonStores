@@ -293,10 +293,16 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
         return rounded;
     }
 
+    // Out-of-range rates are legacy data (bug-product-form-tax-rate-percent-trap):
+    // the tax rows still compute from the stored value, so flag them instead of
+    // letting a 1000% rate render as if it were a legitimate tax line.
+    private bool HasInvalidTaxRates
+        => CartState.Items.Any(i => !TaxRateSemantics.IsValidFraction(i.TaxRate));
+
     // "0.13" → "13": rate labels use the integer percent (rates are stored as
     // fractions); "0.105"-style rates keep their decimals via the invariant "0.###".
     private static string FormatRate(decimal rate)
-        => (rate * 100m).ToString("0.###", CultureInfo.InvariantCulture);
+        => TaxRateSemantics.PercentFromFraction(rate).ToString("0.###", CultureInfo.InvariantCulture);
 
     private void HandleCheckout() => OnCheckout.InvokeAsync();
 

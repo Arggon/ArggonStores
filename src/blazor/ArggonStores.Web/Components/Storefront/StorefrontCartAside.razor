@@ -149,6 +149,15 @@
                 <span>Total</span>
                 <span>@FormatMoney(CartState.GetTotal(), CurrencySymbol)</span>
             </div>
+            @if (HasInvalidTaxRates)
+            {
+                @* Legacy out-of-range rate (bug-product-form-tax-rate-percent-trap): the
+                   amount below is computed from the stored value, so flag it instead of
+                   letting a 1000% rate look like a legitimate tax line. *@
+                <p data-testid="cart-invalid-tax-rate-warning" class="text-error text-xs">
+                    Algunos productos tienen una tasa de impuesto inválida; el IVA mostrado puede ser incorrecto.
+                </p>
+            }
         </div>
 
         @if (ShowCheckoutForm)

@@ -71,8 +71,8 @@ public class InventoryPageTest : BunitContext
 
     // Adapter: the shared fixture covers construction; this test's locals pin
     // CategoryId to the instance field and IsActive = true (task-issue-36).
-    private ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, decimal stock = 50, string? barcode = "123456")
-        => CatalogTestFixtures.MakeProduct(id, name, price, stock, barcode: barcode, isActive: true, categoryId: _categoryId);
+    private ProductDto MakeProduct(Guid? id = null, string name = "Test Product", decimal price = 10m, decimal stock = 50, string? barcode = "123456", decimal? taxRate = null)
+        => CatalogTestFixtures.MakeProduct(id, name, price, stock, barcode: barcode, isActive: true, categoryId: _categoryId, taxRate: taxRate);
 
     private void SetupProducts(params ProductDto[] products)
     {
@@ -169,6 +169,35 @@ public class InventoryPageTest : BunitContext
         Assert.Contains("$2.50", cut.Markup);
         Assert.Equal(2, cut.FindAll("tbody tr").Count);
         Assert.Contains("Total de Productos", cut.Markup);
+    }
+
+    [Fact]
+    public void ProductWithOutOfRangeTaxRate_ShowsWarningBadge()
+    {
+        SetupProducts(
+            MakeProduct(name: "Manzanas", taxRate: 10m),
+            MakeProduct(name: "Plátanos", taxRate: 0.21m));
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        // The legacy fraction 10 renders as a 1000% warning chip so the manager can
+        // open the product and correct it (bug-product-form-tax-rate-percent-trap).
+        var warning = cut.Find("[data-testid='inventory-tax-rate-warning']");
+        Assert.Contains("1000%", warning.TextContent);
+        Assert.Single(cut.FindAll("[data-testid='inventory-tax-rate-warning']"));
+    }
+
+    [Fact]
+    public void ValidTaxRates_ShowNoWarningBadge()
+    {
+        SetupProducts(MakeProduct(name: "Manzanas", taxRate: 0.21m), MakeProduct(name: "Plátanos", taxRate: 0m));
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='inventory-tax-rate-warning']"));
     }
 
     [Fact]
