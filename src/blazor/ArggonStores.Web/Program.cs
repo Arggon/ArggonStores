@@ -70,6 +70,10 @@ builder.Services.AddSingleton<LocalStorage>();
 // customer session; one JS module import per app lifetime, like LocalStorage.
 builder.Services.AddSingleton<ISessionHint, SessionHint>();
 builder.Services.AddSingleton<IAuthState, AuthState>();
+// Singleton: app-lifetime bridge from AuthState's proactive renewal signals
+// (75%-lifetime refresh timer, cross-tab "logged-in" relay) to the single-flight
+// TokenManager — the subscription that keeps OnRefreshNeeded from being dead code.
+builder.Services.AddSingleton<ProactiveTokenRefresher>();
 builder.Services.AddScoped<IApiClient, ApiClient>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<IFeatureFlags, FeatureFlags>();
@@ -125,6 +129,11 @@ builder.Services.AddScoped<IPendingOrdersPoller>(sp =>
         sp.GetRequiredService<ILogger<PendingOrdersHubAdapter>>()));
 
 var host = builder.Build();
+
+// Resolve the proactive-renewal bridge before the boot restore can schedule its
+// first timer: the refresher subscribes to IAuthState.OnRefreshNeeded in its
+// constructor and must be alive for the app's whole lifetime.
+host.Services.GetRequiredService<ProactiveTokenRefresher>();
 
 var authState = host.Services.GetRequiredService<IAuthState>();
 await authState.InitializeAsync();

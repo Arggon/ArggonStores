@@ -72,10 +72,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                 }
                 else if (type == "logged-in")
                 {
-                    if (!IsAuthenticated && !string.IsNullOrEmpty(RefreshToken))
-                    {
-                        NotifyRefreshNeeded();
-                    }
+                    _ = HandleRemoteLoginAsync();
                 }
             };
             _broadcastChannel.OnMessage += _onBroadcastMessage;
@@ -252,6 +249,25 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         {
             await _storage.RemoveItemAsync("pos_token");
             await _storage.RemoveItemAsync("pos_user");
+        }
+    }
+
+    /// <summary>
+    /// Another tab signed in and persisted its refresh head: a tab that holds no
+    /// access token renews its own session from that persisted head (the cross-tab
+    /// single source of truth — access tokens are per-tab and are never broadcast).
+    /// An already-authenticated tab keeps its own access token and does nothing.
+    /// The persisted read falls back to the in-memory copy only when storage is
+    /// unavailable, and an emptied store stays authoritative.
+    /// </summary>
+    private async Task HandleRemoteLoginAsync()
+    {
+        if (IsAuthenticated) return;
+
+        var persistedRefreshToken = await GetPersistedRefreshTokenAsync();
+        if (!string.IsNullOrEmpty(persistedRefreshToken))
+        {
+            NotifyRefreshNeeded();
         }
     }
 
