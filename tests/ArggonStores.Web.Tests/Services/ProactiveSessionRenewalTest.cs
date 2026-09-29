@@ -82,8 +82,9 @@ public class ProactiveSessionRenewalTest : IDisposable
     public async Task TimerFire_RefreshesSessionWithoutAny401()
     {
         // Authenticated tab, 75% through the access token's lifetime (delay 0 in the
-        // test) and another tab's rotation already persisted as the renewal head.
-        ((IAuthStateTokenMutator)_authState).SetTokens("access-1", "head-1");
+        // test). The in-memory copy is stale because another tab rotated the
+        // persisted head — the renewal must POST the persisted head.
+        ((IAuthStateTokenMutator)_authState).SetTokens("access-1", "stale-head");
         SeedPersistedRefreshToken("head-1");
 
         _authState.ScheduleRefresh(TimeSpan.Zero);
@@ -152,6 +153,41 @@ public class ProactiveSessionRenewalTest : IDisposable
         Assert.Equal("own-access", _authState.AccessToken);
     }
 
+    [Fact]
+    public async Task BootRestore_ConcurrentCrossTabLogin_PostsThePersistedHeadOnce()
+    {
+        // A persisted head exists at boot; the boot restore's renewal POST is held
+        // in flight while another tab broadcasts "logged-in". The relay's refresh
+        // must queue on the token manager's single-flight lock and adopt the boot
+        // rotation via post-lock re-validation — NOT replay the same unrotated head
+        // (a concurrent replay trips server-side reuse detection and revokes the
+        // whole token family).
+        SeedPersistedRefreshToken("boot-head");
+        _refreshHandler.GateFirstRequest();
+
+        var boot = _authState.InitializeAsync();
+        await _refreshHandler.WaitForRequestEnteredAsync();
+
+        // The broadcast handler runs synchronously up to the refresh lock: by the
+        // time Raise returns, the relay has queued behind the boot restore holding
+        // the pre-rotation persisted head.
+        _broadcastChannel.Raise(b => b.OnMessage += null, "logged-in");
+        _refreshHandler.ReleaseRequest();
+
+        await boot;
+        await WaitUntil.WaitUntilAsync(() => _authState.IsAuthenticated, description: "boot restore completes authenticated");
+
+        // Exactly ONE POST happened: the relay adopted the rotation instead of
+        // replaying the persisted head the boot restore was already presenting.
+        var request = Assert.Single(_refreshHandler.Requests);
+        Assert.Equal("/api/auth/refresh", request.RequestUri?.PathAndQuery);
+        Assert.Contains("boot-head", _refreshHandler.RequestBodies[0]);
+        Assert.Equal("new-access", _authState.AccessToken);
+        Assert.Equal("new-refresh", _authState.RefreshToken);
+        Assert.Equal("new-refresh", _localStorage.Storage[AuthState.RefreshTokenStorageKey]);
+        Assert.Equal("admin", _authState.User?.Username);
+    }
+
     public void Dispose()
     {
         _refresher.Dispose();
@@ -166,17 +202,36 @@ public class ProactiveSessionRenewalTest : IDisposable
 
     /// <summary>
     /// Refresh endpoint fake: records the refresh POSTs (and their bodies) and answers
-    /// 200 with a fresh token pair. Only the raw TokenManager HttpClient is wired to it.
+    /// 200 with a fresh token pair. The first response can be gated behind a signal
+    /// (GatedHttpMessageHandler pattern) so tests can interleave a cross-tab signal
+    /// while a POST is in flight. Only the raw TokenManager HttpClient is wired to it.
     /// </summary>
     private sealed class RecordingRefreshHandler : HttpMessageHandler
     {
+        private readonly TaskCompletionSource _requestEntered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        private bool _gateArmed;
+        private int _requestsSeen;
+
         public List<HttpRequestMessage> Requests { get; } = new();
         public List<string?> RequestBodies { get; } = new();
+
+        /// <summary>Holds the FIRST refresh response until <see cref="ReleaseRequest"/>.</summary>
+        public void GateFirstRequest() => _gateArmed = true;
+
+        public Task WaitForRequestEnteredAsync() => _requestEntered.Task;
+
+        public void ReleaseRequest() => _release.TrySetResult();
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Requests.Add(request);
             RequestBodies.Add(request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken));
+            if (_gateArmed && Interlocked.Increment(ref _requestsSeen) == 1)
+            {
+                _requestEntered.TrySetResult();
+                await _release.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            }
             return new HttpResponseMessage(HttpStatusCode.OK)
             {
                 Content = new StringContent(RefreshResponseJson, Encoding.UTF8, "application/json")

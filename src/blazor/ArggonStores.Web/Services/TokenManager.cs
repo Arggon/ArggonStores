@@ -46,12 +46,21 @@ public class TokenManager : ITokenManager
     }
 
     public async Task<bool> RefreshAsync(CancellationToken ct = default)
+        => await RefreshForRestoreAsync(ct) is not null;
+
+    /// <summary>
+    /// The one lock every renewal POST funnels through — boot restore, proactive
+    /// timer/relay, reactive 401 — so two callers can never POST the same
+    /// unrotated head concurrently; that replay is what trips server-side reuse
+    /// detection and revokes the family.
+    /// </summary>
+    public async Task<RefreshResponse?> RefreshForRestoreAsync(CancellationToken ct = default)
     {
         var authState = ResolveAuthState();
 
         var observedRefreshToken = await authState.GetPersistedRefreshTokenAsync();
         if (string.IsNullOrEmpty(observedRefreshToken))
-            return false;
+            return null;
 
         await _refreshLock.WaitAsync(ct);
         try
@@ -61,7 +70,7 @@ public class TokenManager : ITokenManager
             // another tab — rotated it while this caller waited.
             var currentRefreshToken = await authState.GetPersistedRefreshTokenAsync();
             if (string.IsNullOrEmpty(currentRefreshToken))
-                return false;
+                return null;
 
             if (!string.Equals(currentRefreshToken, observedRefreshToken, StringComparison.Ordinal))
             {
@@ -69,7 +78,20 @@ public class TokenManager : ITokenManager
                 // storage, so this caller already holds the fresh access token and
                 // must not POST again.
                 if (string.Equals(authState.RefreshToken, currentRefreshToken, StringComparison.Ordinal))
-                    return !string.IsNullOrEmpty(authState.AccessToken);
+                {
+                    // Same-tab rotation while this caller waited: the in-memory pair is
+                    // already fresh, so hand back the live tokens instead of POSTing
+                    // again. User can only be whatever this tab already holds — a boot
+                    // caller in this rare race restores with it (or an empty user) and
+                    // the head stays valid; clearing it would kill the other tab's
+                    // rotation.
+                    return new RefreshResponse
+                    {
+                        AccessToken = authState.AccessToken ?? string.Empty,
+                        RefreshToken = currentRefreshToken,
+                        User = authState.User ?? new UserDto()
+                    };
+                }
 
                 // Another tab rotated the persisted head: fall through and refresh
                 // with it. Access tokens are per-tab and never broadcast, so this
@@ -85,19 +107,19 @@ public class TokenManager : ITokenManager
             };
             using var response = await _httpClient.SendAsync(request, ct);
             if (!response.IsSuccessStatusCode)
-                return false;
+                return null;
 
             var result = await response.Content.ReadFromJsonAsync<RefreshResponse>(_jsonOptions, ct);
             if (result is null)
-                return false;
+                return null;
 
             // Logout raced the in-flight refresh: discard the result and
             // never resurrect a cleared session.
             if (Volatile.Read(ref _generation) != generationAtStart)
-                return false;
+                return null;
 
             await ApplyResultAsync(authState, result);
-            return true;
+            return result;
         }
         finally
         {
