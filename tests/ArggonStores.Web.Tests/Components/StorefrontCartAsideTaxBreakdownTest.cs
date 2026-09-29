@@ -119,4 +119,30 @@ public class StorefrontCartAsideTaxBreakdownTest : BunitContext
                      decimal.Parse(rows[1].TextContent.Split('$')[1]);
         Assert.Equal(0.03m, rowSum);
     }
+
+    // Legacy out-of-range rate (stored fraction 10 = 1000%): the tax line stays
+    // computed from the stored value (price × rate), and the summary flags the
+    // invalid rate instead of silently presenting $500.00 on a $50.00 line as a
+    // legitimate tax (bug-product-form-tax-rate-percent-trap).
+    [Fact]
+    public void OutOfRangeRate_FlagsTheTaxLine_WithTheStoredFractionAmount()
+    {
+        SetItems(MakeItem(name: "Producto", price: 50m, taxRate: 10m, quantity: 1m, unitType: "Unit"));
+
+        var cut = RenderAside();
+
+        Assert.NotNull(cut.Find("[data-testid='cart-invalid-tax-rate-warning']"));
+        Assert.Contains("$500.00", cut.Find("aside").TextContent);
+    }
+
+    [Fact]
+    public void ValidRates_DoNotShowTheInvalidTaxRateWarning()
+    {
+        SetItems(MakeItem(name: "Manzanas", price: 50m, taxRate: 0.21m, quantity: 1m, unitType: "Unit"));
+
+        var cut = RenderAside();
+
+        Assert.Empty(cut.FindAll("[data-testid='cart-invalid-tax-rate-warning']"));
+        Assert.Contains("$10.50", cut.Find("aside").TextContent);
+    }
 }

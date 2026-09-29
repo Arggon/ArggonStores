@@ -15,6 +15,7 @@ public class ProductFormModalTest : BunitContext
 {
     private const string StoreId = "11111111-1111-1111-1111-111111111111";
 
+    private readonly Guid _categoryId = Guid.NewGuid();
     private readonly Mock<IProductService> _productService;
     private readonly Mock<ICategoryService> _categoryService;
     private readonly Mock<IStoreProductClientService> _storeProductService;
@@ -37,7 +38,7 @@ public class ProductFormModalTest : BunitContext
         _categoryService
             .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<List<CategoryListDto>>(
-                new List<CategoryListDto> { new() { Id = Guid.NewGuid(), Name = "Frutas" } },
+                new List<CategoryListDto> { new() { Id = _categoryId, Name = "Frutas" } },
                 false, false, null, false));
         _keyboardShortcutService
             .Setup(s => s.RegisterAsync(
@@ -57,8 +58,8 @@ public class ProductFormModalTest : BunitContext
 
     // Legacy local pinned name/price/stock and a fresh CategoryId per call — the
     // named args keep the built ProductDto byte-identical (task-issue-36).
-    private static ProductDto MakeProduct(decimal stock = 85m, string unitType = "Unit")
-        => CatalogTestFixtures.MakeProduct(name: "Manzanas", price: 5m, stock: stock, unitType: unitType, categoryId: Guid.NewGuid());
+    private ProductDto MakeProduct(decimal stock = 85m, string unitType = "Unit", decimal? taxRate = null)
+        => CatalogTestFixtures.MakeProduct(name: "Manzanas", price: 5m, stock: stock, unitType: unitType, taxRate: taxRate, categoryId: Guid.NewGuid());
 
     private void Submit()
     {
@@ -233,5 +234,108 @@ public class ProductFormModalTest : BunitContext
         Cut.FindAll("button").First(b => b.TextContent.Trim() == "Guardar").Click();
 
         Assert.Contains("Nueva descripción", Cut.Find("#pfm-description").TextContent);
+    }
+
+    // ── Tax rate unit (bug-product-form-tax-rate-percent-trap) ────────────────
+    // The input collects a percentage (21 = 21%); the API stores/returns the
+    // fraction (0.21). Stored values outside [0,1] are legacy data and must be
+    // surfaced and correctable, never silently written back.
+
+    [Fact]
+    public void EditMode_RendersTaxInputAsPercentOfStoredFraction()
+    {
+        var product = MakeProduct(taxRate: 0.21m);
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product)
+            .Add(c => c.StoreId, Guid.Parse(StoreId)));
+
+        Assert.Equal("21", Cut.Find("#pfm-tax-rate").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void AddMode_DefaultsTaxInputToZeroPercent()
+    {
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Assert.Equal("0", Cut.Find("#pfm-tax-rate").GetAttribute("value"));
+    }
+
+    [Fact]
+    public void AddMode_TaxPercent_SubmitsStoredFraction()
+    {
+        CreateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CreateProductRequest, CancellationToken>((request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto());
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Cut.Find("#pfm-name").Input("Manzanas");
+        Cut.Find("#pfm-category").Change(_categoryId.ToString());
+        Cut.Find("#pfm-price").Input("5");
+        Cut.Find("#pfm-tax-rate").Input("21");
+        Submit();
+
+        Assert.NotNull(captured);
+        Assert.Equal(0.21m, captured!.TaxRate);
+    }
+
+    [Fact]
+    public void AddMode_TaxPercentAboveRange_IsRejectedVisibly()
+    {
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Cut.Find("#pfm-name").Input("Manzanas");
+        Cut.Find("#pfm-category").Change(_categoryId.ToString());
+        Cut.Find("#pfm-price").Input("5");
+        Cut.Find("#pfm-tax-rate").Input("101");
+        Submit();
+
+        _productService.Verify(
+            s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.NotNull(Cut.Find("[data-testid='pfm-tax-rate-error']"));
+    }
+
+    [Fact]
+    public void EditMode_StoredRateOutOfRange_ShowsWarningAndBlocksSaveUntilCorrected()
+    {
+        var product = MakeProduct(taxRate: 10m);
+        _productService
+            .Setup(s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new ProductDetailDto { Id = product.Id });
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Edit)
+            .Add(c => c.EditingProduct, product)
+            .Add(c => c.StoreId, Guid.Parse(StoreId)));
+
+        // Stored fraction 10 renders as 1000% and is flagged before any submit.
+        Assert.Equal("1000", Cut.Find("#pfm-tax-rate").GetAttribute("value"));
+        Assert.NotNull(Cut.Find("[data-testid='pfm-tax-rate-warning']"));
+
+        Submit();
+
+        _productService.Verify(
+            s => s.UpdateProductAsync(product.Id, It.IsAny<UpdateProductRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.NotNull(Cut.Find("[data-testid='pfm-tax-rate-error']"));
+
+        Cut.Find("#pfm-tax-rate").Input("21");
+        Submit();
+
+        _productService.Verify(
+            s => s.UpdateProductAsync(product.Id, It.Is<UpdateProductRequest>(r => r.TaxRate == 0.21m), It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 }

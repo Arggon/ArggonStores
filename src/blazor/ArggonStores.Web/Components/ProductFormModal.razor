@@ -89,13 +89,20 @@
                         }
                     </div>
                     <div>
-                        <label for="pfm-tax-rate" class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de Impuesto</label>
-                        <input id="pfm-tax-rate" type="number" min="0" step="0.01" value="@Form.TaxRateText" @oninput="e => Form.TaxRateText = e.Value?.ToString() ?? string.Empty"
+                        <label for="pfm-tax-rate" class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de Impuesto (%)</label>
+                        <input id="pfm-tax-rate" type="number" min="0" max="100" step="0.01" value="@Form.TaxRatePercentText" @oninput="e => Form.TaxRatePercentText = e.Value?.ToString() ?? string.Empty"
                                class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.TaxRate)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
-                               placeholder="0.00" />
+                               placeholder="21" />
+                        <p class="text-xs text-on-surface-variant/70 mt-1">Porcentaje (ej. 21 = 21%)</p>
+                        @if (HasOutOfRangeStoredTaxRate)
+                        {
+                            <p data-testid="pfm-tax-rate-warning" class="text-error text-xs mt-1">
+                                La tasa guardada (@StoredTaxRatePercentText%) está fuera del rango válido (0%–100%). Corregila para poder guardar.
+                            </p>
+                        }
                         @if (HasError(nameof(Form.TaxRate)))
                         {
-                            <p class="text-error text-sm mt-1">@GetError(nameof(Form.TaxRate))</p>
+                            <p data-testid="pfm-tax-rate-error" class="text-error text-sm mt-1">@GetError(nameof(Form.TaxRate))</p>
                         }
                     </div>
                 </div>
@@ -228,7 +235,7 @@
                     Price = EditingProduct.Price,
                     PriceText = Formatting.FormatNumberInput(EditingProduct.Price),
                     TaxRate = EditingProduct.TaxRate,
-                    TaxRateText = Formatting.FormatNumberInput(EditingProduct.TaxRate),
+                    TaxRatePercentText = Formatting.FormatNumberInput(TaxRateSemantics.PercentFromFraction(EditingProduct.TaxRate)),
                     UnitType = EditingProduct.UnitType,
                     CategoryId = EditingProduct.CategoryId.ToString(),
                     Stock = EditingProduct.Stock,
@@ -245,7 +252,7 @@
                     // Canonical DOM text: boxed decimal bindings render "10,5" under a
                     // comma-decimal locale, which the browser sanitizes to an empty value.
                     PriceText = Formatting.FormatNumberInput(0m),
-                    TaxRateText = Formatting.FormatNumberInput(0m)
+                    TaxRatePercentText = Formatting.FormatNumberInput(0m)
                 };
             }
             Errors.Clear();
@@ -392,10 +399,15 @@
         else
             Form.Price = price;
 
-        if (!Formatting.TryParseNumberInput(Form.TaxRateText, out var taxRate))
+        // The input collects a percentage (21 = 21%); the API stores the fraction
+        // (0.21). The range check rejects the comma-sanitized "10,5" → 105 browser
+        // text as well as any other out-of-range entry (bug-product-form-tax-rate-percent-trap).
+        if (!Formatting.TryParseNumberInput(Form.TaxRatePercentText, out var taxPercent))
             Errors[nameof(Form.TaxRate)] = "Ingresá una tasa válida";
+        else if (!TaxRateSemantics.IsValidPercent(taxPercent))
+            Errors[nameof(Form.TaxRate)] = "La tasa debe estar entre 0% y 100%";
         else
-            Form.TaxRate = taxRate;
+            Form.TaxRate = TaxRateSemantics.FractionFromPercent(taxPercent);
 
         if (ShowStockInput)
         {
@@ -413,6 +425,15 @@
     private bool HasError(string field) => Errors.ContainsKey(field);
     private string GetError(string field) => Errors.TryGetValue(field, out var msg) ? msg : string.Empty;
 
+    // Legacy rows can hold a fraction outside [0,1] (created before the API bound
+    // existed). Keep the value visible and block saving until it is corrected
+    // instead of silently writing it back (bug-product-form-tax-rate-percent-trap).
+    private bool HasOutOfRangeStoredTaxRate
+        => Mode == FormMode.Edit && EditingProduct is not null && !TaxRateSemantics.IsValidFraction(EditingProduct.TaxRate);
+
+    private string StoredTaxRatePercentText
+        => Formatting.FormatNumberInput(TaxRateSemantics.PercentFromFraction(EditingProduct?.TaxRate ?? 0m));
+
     public async ValueTask DisposeAsync()
     {
         if (_shortcutHandle != null)
@@ -428,9 +449,14 @@
         /// <summary>Raw text of the price number input; parsed invariantly on submit.</summary>
         public string PriceText { get; set; } = string.Empty;
         public string UnitType { get; set; } = "Unit";
+        /// <summary>Stored tax-rate fraction (0.21 = 21%) sent to the API.</summary>
         public decimal TaxRate { get; set; }
-        /// <summary>Raw text of the tax-rate number input; parsed invariantly on submit.</summary>
-        public string TaxRateText { get; set; } = string.Empty;
+        /// <summary>
+        /// Raw text of the tax-rate number input, collected as a percentage
+        /// (21 = 21%); parsed invariantly on submit and converted to
+        /// <see cref="TaxRate"/>.
+        /// </summary>
+        public string TaxRatePercentText { get; set; } = string.Empty;
         public string CategoryId { get; set; } = string.Empty;
         public decimal Stock { get; set; }
         /// <summary>Raw text of the stock number input; parsed invariantly on submit.</summary>

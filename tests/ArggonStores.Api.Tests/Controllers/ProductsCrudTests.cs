@@ -175,6 +175,50 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.Contains("Price", content, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task CreateProduct_WithOutOfRangeTaxRate_Returns400BadRequest()
+    {
+        // The reported trap: a manager types "10" meaning 10% while the API stores a
+        // fraction, so 10 means 1000%. The API now rejects any rate outside [0,1].
+        var request = new CreateProductRequest
+        {
+            Barcode = "TAX-RATE-BARCODE",
+            Name = "Tax Trap Product",
+            Price = 50m,
+            UnitType = "Unit",
+            TaxRate = 10m,
+            CategoryId = _seededCategoryId
+        };
+
+        var response = await _managerClient.PostAsJsonAsync("/api/products", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public async Task UpdateProduct_WithTaxRateAboveOne_Returns400BadRequest()
+    {
+        var request = new UpdateProductRequest
+        {
+            Barcode = KnownBarcode,
+            Name = "Updated Product Name",
+            Price = 9.99m,
+            UnitType = "Unit",
+            TaxRate = 1.01m,
+            CategoryId = _seededCategoryId
+        };
+
+        var response = await _managerClient.PutAsJsonAsync($"/api/products/{_seededProduct1Id}", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
+    }
+
     // ── GET /api/products/{id} ────────────────────────────────────────────────
 
     [Fact]
