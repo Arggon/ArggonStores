@@ -4,7 +4,6 @@ using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
 using System.Net.Http.Json;
-using ArggonStores.Web.Serialization;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
@@ -72,10 +71,7 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                 }
                 else if (type == "logged-in")
                 {
-                    if (!IsAuthenticated && !string.IsNullOrEmpty(RefreshToken))
-                    {
-                        NotifyRefreshNeeded();
-                    }
+                    _ = HandleRemoteLoginAsync();
                 }
             };
             _broadcastChannel.OnMessage += _onBroadcastMessage;
@@ -85,30 +81,18 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
             {
                 try
                 {
-                    var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/refresh")
+                    // The boot restore is a proactive renewal like any other: it goes
+                    // through the token manager's single-flight lock, so a cross-tab
+                    // relay firing during boot adopts the rotation instead of
+                    // replaying the same persisted head (a concurrent replay of the
+                    // unrotated head trips server-side reuse detection and revokes
+                    // the whole token family).
+                    var refreshResponse = await _tokenManager.RefreshForRestoreAsync();
+                    if (refreshResponse is not null)
                     {
-                        Content = JsonContent.Create(new { refreshToken })
-                    };
-                    var response = await _httpClient.SendAsync(request);
-                    if (response.IsSuccessStatusCode)
-                    {
-                        // Shared client options (camelCase naming policy) bind the API's
-                        // camelCase refresh payload identically to the former ad-hoc
-                        // case-insensitive-only options; see Serialization/ClientJsonSerializerOptions.cs.
-                        var refreshResponse = await response.Content.ReadFromJsonAsync<RefreshResponse>(ClientJsonSerializerOptions.Default);
-                        if (refreshResponse != null)
-                        {
-                            // Persist the rotated head before exposing it in memory: the
-                            // persisted value is the cross-tab source of truth, and a
-                            // memory-ahead-of-storage window could make another tab replay
-                            // the already-rotated token.
-                            await PersistRefreshTokenAsync(refreshResponse.RefreshToken);
-                            _tokenManager.UpdateTokens(refreshResponse.AccessToken, refreshResponse.RefreshToken);
-                            User = refreshResponse.User;
-                            StoreId = User.StoreId?.ToString();
-                            ScheduleRefresh(GetRefreshDelay());
-                            NotifyStateChanged();
-                        }
+                        User = refreshResponse.User;
+                        StoreId = User?.StoreId?.ToString();
+                        NotifyStateChanged();
                     }
                     else
                     {
@@ -252,6 +236,25 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         {
             await _storage.RemoveItemAsync("pos_token");
             await _storage.RemoveItemAsync("pos_user");
+        }
+    }
+
+    /// <summary>
+    /// Another tab signed in and persisted its refresh head: a tab that holds no
+    /// access token renews its own session from that persisted head (the cross-tab
+    /// single source of truth — access tokens are per-tab and are never broadcast).
+    /// An already-authenticated tab keeps its own access token and does nothing.
+    /// The persisted read falls back to the in-memory copy only when storage is
+    /// unavailable, and an emptied store stays authoritative.
+    /// </summary>
+    private async Task HandleRemoteLoginAsync()
+    {
+        if (IsAuthenticated) return;
+
+        var persistedRefreshToken = await GetPersistedRefreshTokenAsync();
+        if (!string.IsNullOrEmpty(persistedRefreshToken))
+        {
+            NotifyRefreshNeeded();
         }
     }
 

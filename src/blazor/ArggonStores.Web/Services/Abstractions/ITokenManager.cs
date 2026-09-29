@@ -1,3 +1,5 @@
+using ArggonStores.Shared.Auth;
+
 namespace ArggonStores.Web.Services.Abstractions;
 
 /// <summary>
@@ -19,6 +21,17 @@ public interface ITokenManager
     /// </summary>
     /// <returns><c>true</c> when the caller holds a valid access token afterwards.</returns>
     Task<bool> RefreshAsync(CancellationToken ct = default);
+
+    /// <summary>
+    /// The boot restore's renewal entry: the exact single-flight sequence as
+    /// <see cref="RefreshAsync"/> (persisted head re-read before and after the
+    /// lock, rotation adopted instead of replayed, logout generation discarded),
+    /// returning the deserialized refresh payload so the boot path can hydrate
+    /// its user. Null means no renewable state: nothing persisted, the POST was
+    /// rejected, or a logout raced the refresh — the boot caller then clears the
+    /// persisted head, exactly as it does today on a failed restore.
+    /// </summary>
+    Task<RefreshResponse?> RefreshForRestoreAsync(CancellationToken ct = default);
 
     /// <summary>Atomically updates the stored access and refresh token pair.</summary>
     void UpdateTokens(string? accessToken, string? refreshToken);

@@ -87,18 +87,24 @@ public class OnChangeSubscriberIsolationTest
     public async Task AuthState_OnRefreshNeeded_ThrowingHandler_DoesNotPreventCoSubscribersOrBreakInvoker()
     {
         var broadcast = new Mock<IBroadcastChannelService>();
-        var auth = CreateAuthState(broadcast.Object);
-        // Silent-refresh relay precondition: not authenticated, but a refresh token exists
-        // (the internal token mutator seam exists exactly for this).
-        ((IAuthStateTokenMutator)auth).SetTokens(accessToken: null, refreshToken: "pending-refresh");
+        var localStorage = new FakeLocalStorageModule();
+        var jsRuntime = new Mock<IJSInProcessRuntime>(MockBehavior.Strict);
+        jsRuntime
+            .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
+            .ReturnsAsync(localStorage.Object);
+        var auth = CreateAuthState(broadcast.Object, jsRuntime.Object);
+
+        // InitializeAsync attaches the broadcast handler; with nothing stored the
+        // storage read misses and no HTTP refresh runs.
+        await auth.InitializeAsync();
+
+        // Silent-refresh relay precondition: not authenticated, but another tab
+        // persisted a refresh head (the cross-tab single source of truth).
+        _ = localStorage.HandleSetItem(new object?[] { AuthState.RefreshTokenStorageKey, "pending-refresh" });
 
         var notified = 0;
         auth.OnRefreshNeeded += () => throw new InvalidOperationException("refresh subscriber boom");
         auth.OnRefreshNeeded += () => notified++;
-
-        // InitializeAsync attaches the broadcast handler; with no stored refresh token
-        // the storage read misses and no HTTP refresh runs.
-        await auth.InitializeAsync();
 
         // Another tab broadcasts "logged-in": the relay fires OnRefreshNeeded. The
         // throwing handler must be isolated and the co-subscriber still notified.
@@ -186,8 +192,8 @@ public class OnChangeSubscriberIsolationTest
 
     // --- construction helpers ---
 
-    private static AuthState CreateAuthState(IBroadcastChannelService? broadcast = null) => new(
-        new LocalStorage(new FakeJsRuntime()),
+    private static AuthState CreateAuthState(IBroadcastChannelService? broadcast = null, IJSRuntime? jsRuntime = null) => new(
+        new LocalStorage(jsRuntime ?? new FakeJsRuntime()),
         new HttpClient(),
         Mock.Of<ITokenManager>(),
         broadcast ?? Mock.Of<IBroadcastChannelService>(),

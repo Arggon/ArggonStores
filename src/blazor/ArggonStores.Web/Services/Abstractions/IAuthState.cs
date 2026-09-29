@@ -22,7 +22,12 @@ public interface IAuthState : IDisposable, IAsyncDisposable
 
     /// <summary>Fires when the auth state changes (login/logout/token refresh).</summary>
     event Action? OnChange;
-    /// <summary>Fires when the access token is about to expire and needs refreshing.</summary>
+    /// <summary>
+    /// Fires when the session needs proactive renewal: the 75%-lifetime refresh
+    /// timer, or a cross-tab <c>logged-in</c> signal received while no access
+    /// token is held. The application's renewal bridge subscribes and performs
+    /// the refresh through the token manager.
+    /// </summary>
     event Action? OnRefreshNeeded;
 
     /// <summary>Loads persisted auth state from localStorage on app startup.</summary>
