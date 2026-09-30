@@ -71,6 +71,10 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
     // (role="alert"), removals/quantity updates politely (role="status").
     private string liveStatusMessage = string.Empty;
     private string liveAlertMessage = string.Empty;
+    // The line the alert channel currently announces. An empty alert message means
+    // "nothing new to announce", not "say nothing anymore": the announcement stays
+    // until that specific error is resolved (see HandleCartStateChanged).
+    private Guid? liveAlertProductId;
     private int lastSeenItemCount;
     private Dictionary<Guid, CartLineError> lastSeenLineErrors = new();
 
@@ -102,12 +106,35 @@ public partial class StorefrontCartAside : ComponentBase, IDisposable
 
         // Task 4.1: pure diff helper — errors are compared by identity AND content,
         // and an unchanged count with unchanged errors announces nothing new.
-        var (statusMessage, alertMessage) = CartLiveRegionAnnouncer.ComputeLiveMessages(
+        var (statusMessage, alertMessage, alertProductId) = CartLiveRegionAnnouncer.ComputeLiveMessages(
             lastSeenItemCount,
             lastSeenLineErrors,
             CartState.Items.Count,
             errors);
-        liveAlertMessage = alertMessage;
+
+        // Both channels are sticky, and for the same reason: OnChange fires several
+        // times per user action (the optimistic mutation, SetSyncing(true), the sync's
+        // SetSyncing(false) and the post-response settle), but only the first of
+        // those transitions carries the new error — the rest announce nothing. Writing
+        // the alert unconditionally therefore blanked the rejection the component had
+        // just published, usually within the same render batch, so it was never
+        // observed at all (bug-cart-stock-rejection-not-announced).
+        if (alertMessage.Length > 0)
+        {
+            liveAlertMessage = alertMessage;
+            liveAlertProductId = alertProductId;
+        }
+        else if (liveAlertProductId is { } announcedProductId && !errors.ContainsKey(announcedProductId))
+        {
+            // The announced error is resolved (adjust, remove or a re-synced line):
+            // blank the span so a repeat of the SAME message is a live-region change
+            // again and assistive technology announces it a second time. A live region
+            // only speaks when its content changes, so keeping a resolved message
+            // would leave the next occurrence silent.
+            liveAlertMessage = string.Empty;
+            liveAlertProductId = null;
+        }
+
         // Empty status means "no new announcement": leave the prior polite message.
         if (statusMessage.Length > 0)
             liveStatusMessage = statusMessage;
