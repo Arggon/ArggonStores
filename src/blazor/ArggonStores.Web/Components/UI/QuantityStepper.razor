@@ -5,6 +5,17 @@
 @using Microsoft.Extensions.Logging
 
 <div class="@GetDivClasses()" @attributes="GetSplatAttributes()">
+    @* The layout contract that keeps the stepper inside its own box
+       (bug-storefront-cart-stepper-overlaps-line-price). A flex item's automatic
+       minimum size is its min-content only while min-width is `auto`, so:
+         - this cell needs min-w-0, or it refuses to shrink below the input plus
+           the unit label;
+         - the input needs an explicit min-width to become shrinkable at all, and
+           min-w-11 (44px) is that floor: it yields width first, and it is why the
+           stepper's minimum is the two 44px touch targets instead of the 241px its
+           content wanted — which is what used to exceed the max-w-[240px] below and
+           spill the + over whatever followed the stepper. Do not "simplify" it to
+           min-w-0: that would let the quantity collapse to zero width. *@
     <button type="button"
             @onclick="Decrement"
             disabled="@(_value <= Min)"
@@ -12,10 +23,10 @@
             class="cursor-pointer w-12 h-12 min-w-[44px] min-h-[44px] rounded-lg flex items-center justify-center text-on-surface hover:bg-surface-container-highest transition-all active:scale-90 disabled:opacity-50 disabled:cursor-not-allowed">
         <span class="material-symbols-outlined">remove</span>
     </button>
-    <div class="flex-1 flex items-center justify-center gap-1">
+    <div class="flex-1 flex min-w-0 items-center justify-center gap-1">
         <input id="@InputId"
                @ref="_inputElement"
-               class="w-24 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0 input-spring"
+               class="w-24 min-w-11 bg-transparent border-none text-right font-headline text-2xl font-bold focus:ring-0 text-on-surface p-0 input-spring"
                type="number"
                value="@_displayText"
                @oninput="HandleInput"

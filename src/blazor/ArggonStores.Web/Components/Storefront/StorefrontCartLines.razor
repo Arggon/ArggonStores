@@ -14,9 +14,16 @@
     @foreach (var item in Lines)
     {
         <div @key="item.ProductId" data-testid="cart-line-@item.ProductId" class="flex flex-col gap-2">
-            <div class="flex items-center gap-3">
+            @* The row wraps: the stepper column keeps a 240px basis — the stepper's own
+               max-w — below sm, so on a narrow aside the price and the remove control
+               drop to a second line instead of the stepper spilling out of its column
+               (bug-storefront-cart-stepper-overlaps-line-price). From sm up the basis
+               goes to 0, which is the established single-line row. *@
+            <div class="flex flex-wrap items-center gap-3">
                 <span class="text-2xl">@ProductEmoji.GetEmoji(item.ProductName, GetCartLineCategory(item))</span>
-                <div class="flex-1 min-w-0">
+                @* grow (not flex-1) so the explicit basis is not fought by the flex
+                   shorthand; at sm+ this is exactly `flex-1`: grow 1, shrink 1, basis 0. *@
+                <div class="grow min-w-0 basis-[240px] sm:basis-0">
                     <p class="text-[0.9375rem] font-medium truncate">@item.ProductName</p>
                     @* Typed entry snaps to the canonical 0.01 kg weight grid (up to 2
                        decimals); +/- buttons keep a 0.1 convenience step. Keep this
@@ -33,7 +40,7 @@
                                      UnitType="@item.UnitType"
                                      InputId="@($"cart-qty-{item.ProductId}")" />
                 </div>
-                <span class="font-semibold font-headline text-on-surface">@FormatMoney(item.UnitPrice * item.Quantity * (1 + item.TaxRate), CurrencySymbol)</span>
+                <span class="shrink-0 whitespace-nowrap font-semibold font-headline text-on-surface">@FormatMoney(item.UnitPrice * item.Quantity * (1 + item.TaxRate), CurrencySymbol)</span>
                 <button type="button"
                         @onclick="@(e => OnRemoveLine.InvokeAsync(item))"
                         aria-label="@($"Eliminar {item.ProductName}")"
