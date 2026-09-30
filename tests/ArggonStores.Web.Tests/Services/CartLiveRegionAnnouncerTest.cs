@@ -22,10 +22,13 @@ public class CartLiveRegionAnnouncerTest
         var previous = new Dictionary<Guid, CartLineError> { [ProductId] = InsufficientStock(serverQuantity: 1m) };
         var replaced = new Dictionary<Guid, CartLineError> { [ProductId] = InsufficientStock(serverQuantity: 2m) };
 
-        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(1, previous, 1, replaced);
+        var (status, alert, alertProductId) = CartLiveRegionAnnouncer.ComputeLiveMessages(1, previous, 1, replaced);
 
         Assert.Equal(InsufficientStock().DisplayMessage, alert);
-        Assert.Equal(CartLiveRegionAnnouncer.QuantityUpdatedMessage, status);
+        Assert.Equal(ProductId, alertProductId);
+        // A rejection is the assertive channel's event: the polite channel must not
+        // state the opposite of what the server just refused.
+        Assert.Equal(string.Empty, status);
     }
 
     [Fact]
@@ -34,16 +37,17 @@ public class CartLiveRegionAnnouncerTest
         var previous = new Dictionary<Guid, CartLineError> { [ProductId] = InsufficientStock() };
         var same = new Dictionary<Guid, CartLineError> { [ProductId] = InsufficientStock() };
 
-        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(1, previous, 1, same);
+        var (status, alert, alertProductId) = CartLiveRegionAnnouncer.ComputeLiveMessages(1, previous, 1, same);
 
         Assert.Equal(string.Empty, alert);
+        Assert.Null(alertProductId);
         Assert.Equal(string.Empty, status);
     }
 
     [Fact]
     public void CountUnchangedQuantityEdit_ProducesNoQuantityUpdateAnnouncement()
     {
-        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(
+        var (status, alert, _) = CartLiveRegionAnnouncer.ComputeLiveMessages(
             2, new Dictionary<Guid, CartLineError>(), 2, new Dictionary<Guid, CartLineError>());
 
         Assert.Equal(string.Empty, status);
@@ -55,28 +59,46 @@ public class CartLiveRegionAnnouncerTest
     {
         var previous = new Dictionary<Guid, CartLineError> { [ProductId] = InsufficientStock() };
 
-        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(
+        var (status, alert, alertProductId) = CartLiveRegionAnnouncer.ComputeLiveMessages(
             1, previous, 1, new Dictionary<Guid, CartLineError>());
 
         Assert.Equal(CartLiveRegionAnnouncer.QuantityUpdatedMessage, status);
         Assert.Equal(string.Empty, alert);
+        // No error to keep on screen: the caller must clear its announced line.
+        Assert.Null(alertProductId);
     }
 
     [Fact]
     public void NewError_IsAnnouncedAssertively()
     {
-        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(
+        var (status, alert, alertProductId) = CartLiveRegionAnnouncer.ComputeLiveMessages(
             1, new Dictionary<Guid, CartLineError>(), 1,
             new Dictionary<Guid, CartLineError> { [ProductId] = InsufficientStock(serverQuantity: 2m) });
 
         Assert.Equal(InsufficientStock().DisplayMessage, alert);
-        Assert.Equal(CartLiveRegionAnnouncer.QuantityUpdatedMessage, status);
+        Assert.Equal(ProductId, alertProductId);
+        Assert.Equal(string.Empty, status);
+    }
+
+    // A rejection landing in the same transition as a cart-size change: both
+    // channels are used, and neither contradicts the other — the count message is
+    // about the cart size, the alert about the refused line.
+    [Fact]
+    public void CountIncreaseWithNewError_AnnouncesBothChannels()
+    {
+        var (status, alert, alertProductId) = CartLiveRegionAnnouncer.ComputeLiveMessages(
+            0, new Dictionary<Guid, CartLineError>(), 1,
+            new Dictionary<Guid, CartLineError> { [ProductId] = InsufficientStock() });
+
+        Assert.Equal(InsufficientStock().DisplayMessage, alert);
+        Assert.Equal(ProductId, alertProductId);
+        Assert.Equal("Carrito: 1 artículo.", status);
     }
 
     [Fact]
     public void ItemAdded_AnnouncesNewCartCount_NotToastText()
     {
-        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(
+        var (status, alert, _) = CartLiveRegionAnnouncer.ComputeLiveMessages(
             1, new Dictionary<Guid, CartLineError>(), 2, new Dictionary<Guid, CartLineError>());
 
         Assert.Equal("Carrito: 2 artículos.", status);
@@ -87,7 +109,7 @@ public class CartLiveRegionAnnouncerTest
     [Fact]
     public void FirstItemAdded_UsesSingularCountAnnouncement()
     {
-        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(
+        var (status, alert, _) = CartLiveRegionAnnouncer.ComputeLiveMessages(
             0, new Dictionary<Guid, CartLineError>(), 1, new Dictionary<Guid, CartLineError>());
 
         Assert.Equal("Carrito: 1 artículo.", status);
@@ -97,7 +119,7 @@ public class CartLiveRegionAnnouncerTest
     [Fact]
     public void ItemRemoved_ProducesRemovedAnnouncement()
     {
-        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(
+        var (status, alert, _) = CartLiveRegionAnnouncer.ComputeLiveMessages(
             1, new Dictionary<Guid, CartLineError>(), 0, new Dictionary<Guid, CartLineError>());
 
         Assert.Equal(CartLiveRegionAnnouncer.RemovedMessage, status);
@@ -109,7 +131,7 @@ public class CartLiveRegionAnnouncerTest
     {
         var previous = new Dictionary<Guid, CartLineError> { [ProductId] = InsufficientStock() };
 
-        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(
+        var (status, alert, _) = CartLiveRegionAnnouncer.ComputeLiveMessages(
             1, previous, 1, new Dictionary<Guid, CartLineError>());
 
         Assert.Equal(string.Empty, alert);
@@ -127,7 +149,7 @@ public class CartLiveRegionAnnouncerTest
         };
         var remaining = new Dictionary<Guid, CartLineError> { [otherId] = InsufficientStock() };
 
-        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(2, previous, 2, remaining);
+        var (status, alert, _) = CartLiveRegionAnnouncer.ComputeLiveMessages(2, previous, 2, remaining);
 
         Assert.Equal(string.Empty, alert);
         Assert.Equal(CartLiveRegionAnnouncer.QuantityUpdatedMessage, status);
@@ -140,9 +162,10 @@ public class CartLiveRegionAnnouncerTest
         var previous = new Dictionary<Guid, CartLineError> { [ProductId] = InsufficientStock() };
         var replaced = new Dictionary<Guid, CartLineError> { [otherId] = InsufficientStock() };
 
-        var (status, alert) = CartLiveRegionAnnouncer.ComputeLiveMessages(1, previous, 1, replaced);
+        var (status, alert, alertProductId) = CartLiveRegionAnnouncer.ComputeLiveMessages(1, previous, 1, replaced);
 
         Assert.Equal(InsufficientStock().DisplayMessage, alert);
-        Assert.Equal(CartLiveRegionAnnouncer.QuantityUpdatedMessage, status);
+        Assert.Equal(otherId, alertProductId);
+        Assert.Equal(string.Empty, status);
     }
 }
