@@ -113,8 +113,11 @@ npm run watch:css        # watch mode for development
    runs on every PR that touches the Blazor web project, but this repository is
    private on a plan without branch protection/rulesets, so GitHub does not
    block the merge on it (PR #514 and #515 shipped a stale bundle that way).
-   Merge with `scripts/merge-pr.sh <pr>`, which refuses failing, pending or
-   missing checks — see the merge runbook
+   Merge with `scripts/merge-pr.sh <pr>`, which refuses a failing, cancelled or
+   pending check, refuses to guess when the checks cannot be read at all, and —
+   for a PR that changes `src/blazor/ArggonStores.Web/**` — refuses to proceed
+   unless the `css-bundle` gate actually ran (the workflow is path-filtered, so
+   on any other PR its absence is legitimate). See the merge runbook
    (`ArggonManager/docs/runbooks/merge-pr.md`).
 
 ## Commit Conventions

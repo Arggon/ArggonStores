@@ -11,9 +11,11 @@
 # drift gate red (merge commit 80623f4c) and PR #515 did the same (456d53b1);
 # the stale Tailwind bundle reached `dev` both times. This script is the gate
 # that replaces the missing server-side one: it refuses to merge while any
-# check on the PR head is failing, cancelled or still pending, and it merges
-# with `--match-head-commit` so the head cannot move between the check run and
-# the merge.
+# check on the PR head is failing, cancelled or still pending, it refuses a
+# Blazor-web change whose css-bundle run never happened, and it fails CLOSED
+# (exit 3) when the check rollup cannot be read at all — an API blip must
+# never be read as "no checks". It merges with `--match-head-commit` so the
+# head cannot move between the check run and the merge.
 #
 # It is a rule made mechanical, not a guarantee: a reviewer who runs plain
 # `gh pr merge` (or the web Merge button) bypasses it. See
@@ -101,10 +103,37 @@ gh auth status >/dev/null 2>&1 || fail_env "gh is not authenticated (gh auth log
 pr_json="$(gh pr view "$pr" --json number,title,url,state,isDraft,baseRefName,headRefName,headRefOid,files ${repo:+--repo "$repo"})" \
   || fail_env "cannot read PR '$pr'"
 
-# `gh pr checks` exits non-zero when there is nothing to show (no check ever
-# ran) and when a check failed; the JSON is the source of truth here.
-checks_json="$(gh pr checks "$pr" --json name,bucket,state,workflow,link ${repo:+--repo "$repo"} 2>/dev/null || echo '[]')"
-echo "$checks_json" | jq -e 'type == "array"' >/dev/null 2>&1 || fail_env "unexpected 'gh pr checks' output"
+# `gh pr checks` normalizes each check to a bucket (pass/fail/pending/skipping/
+# cancel) and that JSON is the source of truth for the verdicts.
+#
+# Reading it fails CLOSED. `gh pr checks` exits 1 for three different things —
+# "no checks reported on the '<branch>' branch" (legitimate: nothing ever ran),
+# and real read failures (HTTP 401/5xx, network) — so the message on stderr is
+# what tells them apart. Anything else exits 3 (environment error) instead of
+# degrading to "no checks": a transient API blip must never be read as an all-clear
+# (that is how #514 and #515 shipped a stale bundle).
+checks_stdout="$(mktemp)"
+checks_stderr="$(mktemp)"
+# shellcheck disable=SC2064  # expand paths now, not at trap time
+trap 'rm -f "$checks_stdout" "$checks_stderr"' EXIT
+
+checks_exit=0
+gh pr checks "$pr" --json name,bucket,state,workflow,link ${repo:+--repo "$repo"} \
+  >"$checks_stdout" 2>"$checks_stderr" || checks_exit=$?
+checks_json="$(cat "$checks_stdout")"
+
+if [ "$checks_exit" -ne 0 ]; then
+  if grep -q 'no checks reported' "$checks_stderr"; then
+    # No workflow has ever run for this branch: an empty rollup, not an error.
+    checks_json='[]'
+  else
+    fail_env "could not read the check rollup of PR '${pr}' (gh pr checks exited ${checks_exit}) —
+refusing to merge on an unknown state; re-run once the API answers.
+$(sed 's/^/  /' "$checks_stderr")"
+  fi
+fi
+echo "$checks_json" | jq -e 'type == "array"' >/dev/null 2>&1 || fail_env "could not parse the check rollup of PR '${pr}' (gh pr checks exited ${checks_exit}) —
+refusing to merge on an unknown state: $(printf '%.120s' "$checks_json")"
 
 number="$(echo "$pr_json" | jq -r '.number')"
 title="$(echo "$pr_json" | jq -r '.title')"
@@ -137,7 +166,12 @@ fi
 # Check table, then the verdict per bucket.
 echo
 if [ "$(echo "$checks_json" | jq 'length')" -eq 0 ]; then
-  echo "checks: none reported for this PR"
+  # Accepted risk, stated out loud: no workflow covers this branch at all, so the
+  # merge is unverified. The alternative — treating "no checks" as a red check —
+  # would deadlock PRs that touch nothing gated; the runbook records the trade-off.
+  echo "checks: NONE reported for this PR — merging with no CI verification."
+  echo "  No workflow covers this branch (ArggonManager/docs/runbooks/merge-pr.md,"
+  echo "  'Known limits'). Verified by hand that the diff needs no gate."
 else
   echo "checks:"
   echo "$checks_json" | jq -r '.[] | "  \(.bucket | ascii_upcase)  \(.name)  (\(.workflow // "?"))  \(.link // "")"'
