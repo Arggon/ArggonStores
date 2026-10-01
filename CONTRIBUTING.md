@@ -109,6 +109,16 @@ npm run watch:css        # watch mode for development
    (build, tests, `dotnet format --verify-no-changes`) gates `master`:
    changes reach it through release PRs (`dev` → `master`), so a red CI run
    blocks the release, not the feature branch.
+6. **Never merge a red check** — the Tailwind bundle drift gate (`css-bundle`)
+   runs on every PR that touches the Blazor web project, but this repository is
+   private on a plan without branch protection/rulesets, so GitHub does not
+   block the merge on it (PR #514 and #515 shipped a stale bundle that way).
+   Merge with `scripts/merge-pr.sh <pr>`, which refuses a failing, cancelled or
+   pending check, refuses to guess when the checks cannot be read at all, and —
+   for a PR that changes `src/blazor/ArggonStores.Web/**` — refuses to proceed
+   unless the `css-bundle` gate actually ran (the workflow is path-filtered, so
+   on any other PR its absence is legitimate). See the merge runbook
+   (`ArggonManager/docs/runbooks/merge-pr.md`).
 
 ## Commit Conventions
 
