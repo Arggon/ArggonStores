@@ -993,6 +993,100 @@ public class StorefrontPageTest : BunitContext
             "Mostrando todos los productos (1).", liveRegion()));
     }
 
+    // bug-storefront-zero-result-search-no-message: a search with no matches must
+    // render the shared EmptyState (search_off + explicit copy) with a
+    // clear-search affordance — the grid area used to go completely blank, with
+    // only the sr-only live region announcing "(0)". The affordance must clear
+    // the query and restore the default catalog. Debounce driven through the
+    // FakeTimeProvider seam (task-issue-56) for determinism.
+    [Fact]
+    public async Task ZeroResultSearch_RendersEmptyState_ClearAffordanceRestoresDefaultCatalog()
+    {
+        var fakeTime = new FakeTimeProvider();
+        Services.AddSingleton<TimeProvider>(fakeTime);
+        // The unfiltered catalog has products; the "zzzqqq" search returns an empty page.
+        _storefrontService.SetupProducts(StorefrontProductRequest.ForSearch(string.Empty), StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.ForSearch("zzzqqq"));
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find("[data-testid='storefront-search']").Input("zzzqqq");
+        fakeTime.Advance(TimeSpan.FromMilliseconds(500));
+        await Catalog(cut).SearchDebounceTaskForTests.AwaitSeam();
+
+        // Explicit empty state instead of a blank grid; the copy names the term
+        // and uses the same search_off presentation as /marketplace/stores.
+        cut.WaitForAssertion(() => Assert.Contains("No se encontraron productos", cut.Markup));
+        Assert.Contains("No hay resultados para 'zzzqqq'", cut.Markup);
+        Assert.Contains("search_off", cut.Markup);
+        Assert.DoesNotContain("Manzanas", cut.Markup);
+
+        // The affordance clears the query and restores the default catalog: the
+        // input empties, the unfiltered grid returns, and the announcement and
+        // empty state both fall back to the unfiltered copy.
+        var clear = cut.Find("[data-testid='storefront-clear-search']");
+        Assert.Equal("Limpiar búsqueda", clear.TextContent.Trim());
+        clear.Click();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.Equal("", cut.Find("[data-testid='storefront-search']").GetAttribute("value"));
+        Assert.Equal(
+            "Mostrando todos los productos (1).",
+            cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
+        Assert.DoesNotContain("No se encontraron productos", cut.Markup);
+        // Initial boot + the clear action: exactly one unfiltered refetch beyond
+        // the first load (no debounce replay for the cleared term).
+        Assert.Equal(2, CountProductCalls(string.Empty));
+    }
+
+    // Same empty state for a category filter with no matches; with no search term
+    // active the affordance labels the all-products action, and clearing also
+    // resets the pressed chip back to "Todas" (ClearSearch clears both filters).
+    [Fact]
+    public void ZeroResultCategory_RendersEmptyState_AllProductsAffordanceRestoresCatalog()
+    {
+        var frutas = StorefrontTestFixtures.MakeCategory(name: "Frutas");
+        SetupCategories(frutas);
+        _storefrontService.SetupProducts(StorefrontProductRequest.InCategory(null), StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+        _storefrontService.SetupProducts(StorefrontProductRequest.InCategory(frutas.Id)); // zero matches
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.Find($"button[data-testid='category-chip-{frutas.Id}']").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("No se encontraron productos", cut.Markup));
+        Assert.Equal(
+            "Ver todos los productos",
+            cut.Find("[data-testid='storefront-clear-search']").TextContent.Trim());
+
+        cut.Find("[data-testid='storefront-clear-search']").Click();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.Equal("true", cut.Find("button[data-testid='category-chip-all']").GetAttribute("aria-pressed"));
+        Assert.Equal(
+            "Mostrando todos los productos (1).",
+            cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
+        Assert.DoesNotContain("No se encontraron productos", cut.Markup);
+    }
+
+    // A store with genuinely zero products (no filters active) gets the explicit
+    // empty copy with NO clear affordance — there is no filter to clear — while
+    // the zero-count announcement stays intact.
+    [Fact]
+    public void EmptyStore_NoFilters_RendersEmptyStateWithoutClearAffordance()
+    {
+        _storefrontService.SetupProducts();
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() => Assert.Contains("No hay productos disponibles", cut.Markup));
+
+        Assert.Contains("Esta tienda aún no tiene productos publicados.", cut.Markup);
+        Assert.DoesNotContain("storefront-clear-search", cut.Markup);
+        Assert.Equal(
+            "Mostrando todos los productos (0).",
+            cut.Find("[data-testid='product-list-live-region']").TextContent.Trim());
+    }
+
     // Number of GetStorefrontProductsAsync invocations carrying an exact search
     // term. The argument is resolved by parameter NAME instead of a positional
     // Arguments[1] read, so a reordering of the GetStorefrontProductsAsync
