@@ -4,6 +4,7 @@ using ArggonStores.Shared;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Services;
@@ -22,7 +23,10 @@ public class TokenManagerTest
         services.AddSingleton<IAuthState>(authState);
         provider = services.BuildServiceProvider();
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        return new TokenManager(httpClient, provider, JsonOptions);
+        // Inline (degraded) cross-tab lock: these tests pin the single-tab
+        // single-flight semantics, which must hold identically when the
+        // cross-tab mutex is unavailable.
+        return new TokenManager(httpClient, provider, JsonOptions, new FakeCrossTabLock());
     }
 
     private static HttpResponseMessage RefreshSuccessJson(string accessToken, string refreshToken) =>

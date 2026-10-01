@@ -63,7 +63,8 @@ public class ProactiveSessionRenewalTest : IDisposable
         services.AddSingleton<ITokenManager>(sp => new TokenManager(
             new HttpClient(_refreshHandler) { BaseAddress = new Uri("http://localhost/") },
             sp,
-            JsonOptions));
+            JsonOptions,
+            new FakeCrossTabLock()));
         services.AddSingleton<IAuthState>(sp => new AuthState(
             storage,
             sp.GetRequiredService<ITokenManager>(),

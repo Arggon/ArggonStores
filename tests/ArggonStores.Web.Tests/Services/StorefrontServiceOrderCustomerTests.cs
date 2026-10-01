@@ -4,6 +4,7 @@ using System.Text.Json;
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -117,7 +118,7 @@ public class StorefrontServiceOrderCustomerTests
         // the wire can only come from the customer token under test.
         var authState = Mock.Of<IAuthState>();
         var provider = new ServiceCollection().AddSingleton(authState).BuildServiceProvider();
-        var tokenManager = new TokenManager(http, provider, JsonOptions);
+        var tokenManager = new TokenManager(http, provider, JsonOptions, new FakeCrossTabLock());
         var apiClient = new ApiClient(http, JsonOptions, authState, new TestNavigationManager(), tokenManager);
         return CreateService(apiClient);
     }

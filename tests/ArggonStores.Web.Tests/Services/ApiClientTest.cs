@@ -2,6 +2,7 @@ using System.Net;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using ArggonStores.Shared;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Services;
@@ -33,7 +34,7 @@ public class ApiClientTest
         _navigation = new TestNavigationManager();
         // Real TokenManager over the same mock handler: refresh requests hit
         // /api/auth/refresh, ApiClient requests hit everything else.
-        var tokenManager = new TokenManager(_httpClient, _serviceProvider, _jsonOptions);
+        var tokenManager = new TokenManager(_httpClient, _serviceProvider, _jsonOptions, new FakeCrossTabLock());
         _apiClient = new ApiClient(_httpClient, _jsonOptions, _authState, _navigation, tokenManager);
         _testUser = new UserDto { Id = Guid.NewGuid(), Username = "test", FullName = "Test User", Role = "Admin" };
     }
@@ -561,7 +562,7 @@ public class ApiClientTest
         _authState.AccessToken = "expired-token";
         _authState.RefreshToken = "valid-refresh-token";
 
-        var tokenManager = new TokenManager(localHandlerHttpClient, _serviceProvider, _jsonOptions);
+        var tokenManager = new TokenManager(localHandlerHttpClient, _serviceProvider, _jsonOptions, new FakeCrossTabLock());
         var client = new ApiClient(localHandlerHttpClient, _jsonOptions, _authState, _navigation, tokenManager);
 
         var results = await Task.WhenAll(Enumerable.Range(0, 5)
