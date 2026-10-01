@@ -405,11 +405,14 @@ public class CheckoutPageTest : BunitContext
         Assert.Single(cut.FindAll("div[role=alert]"), n => n.TextContent.Contains("Producto sin stock"));
     }
 
-    // The entry modals cap the draft at the available stock, so a refusal here means
-    // the reservation changed between render and commit. It must surface the one
-    // existing notice rather than throwing into the page's error boundary.
+    // PosAddItemModal caps its draft at the available stock (canAdd), so a refusal
+    // from ConfirmAdd means the reservation changed between the modal's last render
+    // and the commit. Both of the modal's modes go through the single ConfirmAdd
+    // handler since #517, so both are covered: the refusal must surface the one
+    // existing notice exactly once and keep the modal open rather than throwing
+    // into the page's error boundary.
     [Fact]
-    public async Task ConfirmUnit_CartRefusesOutOfStock_ShowsStockNotice_AndKeepsModalOpen()
+    public async Task ConfirmAdd_UnitMode_CartRefusesOutOfStock_ShowsStockNoticeOnce_AndKeepsModalOpen()
     {
         var product = UnitProduct();
         var cut = Render<Checkout>();
@@ -423,10 +426,11 @@ public class CheckoutPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
         Assert.Single(cut.FindAll("div[role=alert]"), n => n.TextContent.Contains("Producto sin stock"));
+        Assert.True(cut.FindComponent<PosAddItemModal>().Instance.Show);
     }
 
     [Fact]
-    public async Task ConfirmWeight_CartRefusesOutOfStock_ShowsStockNotice_AndKeepsModalOpen()
+    public async Task ConfirmAdd_WeightMode_CartRefusesOutOfStock_ShowsStockNoticeOnce_AndKeepsModalOpen()
     {
         var product = WeightProduct();
         var cut = Render<Checkout>();
@@ -439,7 +443,8 @@ public class CheckoutPageTest : BunitContext
         await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnConfirm.InvokeAsync(1.5m));
 
         cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
-        Assert.True(cut.FindComponent<WeightEntryModal>().Instance.Show);
+        Assert.Single(cut.FindAll("div[role=alert]"), n => n.TextContent.Contains("Producto sin stock"));
+        Assert.True(cut.FindComponent<PosAddItemModal>().Instance.Show);
     }
 
     // bug-pos-scan-out-of-stock-silent-add: the scanner used to add an
