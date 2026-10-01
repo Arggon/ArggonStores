@@ -359,6 +359,50 @@ public partial class StorefrontCatalog : IDisposable
     private const string activeChipClass = "rounded-full border border-primary bg-primary px-5 py-2.5 text-[0.9375rem] font-medium text-on-primary shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md";
     private const string idleChipClass = "rounded-full border border-outline-variant bg-surface-container-lowest px-5 py-2.5 text-[0.9375rem] font-medium text-on-surface-variant shadow-sm transition-all duration-300 hover:-translate-y-0.5 hover:shadow-md hover:bg-surface-container-low";
 
+    // ---- Zero-result empty state (bug-storefront-zero-result-search-no-message) ----
+
+    // Longest search term shown verbatim in the empty-state copy; the QA repro
+    // includes a 300-character query and the description must stay readable.
+    private const int MaxShownSearchTermLength = 60;
+
+    // The clear affordance only makes sense when a filter caused the emptiness —
+    // a store with genuinely zero products has nothing to clear.
+    private bool HasActiveCatalogFilter =>
+        !string.IsNullOrWhiteSpace(DataPlane.SearchTerm) || DataPlane.SelectedCategoryId is not null;
+
+    // Search-first wording (same precedence as ProductListAnnouncement,
+    // task-issue-54): an active search reads as "no results", an unfiltered empty
+    // store as "no products".
+    private string ZeroResultTitle =>
+        HasActiveCatalogFilter ? "No se encontraron productos" : "No hay productos disponibles";
+
+    private string ZeroResultDescription
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(DataPlane.SearchTerm))
+            {
+                var term = DataPlane.SearchTerm.Trim();
+                if (term.Length > MaxShownSearchTermLength)
+                {
+                    term = term[..MaxShownSearchTermLength] + "…";
+                }
+
+                return $"No hay resultados para '{term}'. Intenta con otro término de búsqueda.";
+            }
+
+            return DataPlane.SelectedCategoryId is not null
+                ? "Esta categoría no tiene productos. Explora el catálogo completo."
+                : "Esta tienda aún no tiene productos publicados.";
+        }
+    }
+
+    // The label names the filter being cleared, so a category-only zero result
+    // does not offer a "clear search" action; both labels restore the default
+    // catalog through DataPlane.ClearSearch.
+    private string ClearSearchLabel =>
+        string.IsNullOrWhiteSpace(DataPlane.SearchTerm) ? "Ver todos los productos" : "Limpiar búsqueda";
+
     private void HandleCheckoutCancelled()
     {
         showCheckoutForm = false;
