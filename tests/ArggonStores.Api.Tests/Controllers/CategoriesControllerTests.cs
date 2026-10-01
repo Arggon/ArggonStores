@@ -6,6 +6,7 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using ArggonStores.Shared;
+using ArggonStores.Shared.Inventory;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Tests.Common;
 using Microsoft.IdentityModel.Tokens;
@@ -134,6 +135,7 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
 
         var content = await response.Content.ReadAsStringAsync();
         Assert.Contains("products", content, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(CategoryErrorCodes.HasProducts, await ReadErrorCodeAsync(response));
     }
 
     [Fact]
@@ -145,6 +147,180 @@ public class CategoriesControllerTests : IClassFixture<PostgreSqlDatabaseFixture
 
         var content = await response.Content.ReadAsStringAsync();
         Assert.Contains("subcategor", content, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(CategoryErrorCodes.HasSubcategories, await ReadErrorCodeAsync(response));
+    }
+
+    // ── Sibling-name uniqueness (spec category-manager) ───────────────────────
+
+    [Fact]
+    public async Task PostCategory_DuplicateSiblingName_Returns409_WithStableCode()
+    {
+        var before = await ListCategoryNamesAsync();
+        var request = new CreateCategoryRequest { Name = "Food" };
+
+        var response = await _managerClient.PostAsJsonAsync("/api/categories", request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(response));
+        // Refused write: the seeded catalog is untouched (no half-created duplicate).
+        Assert.Equal(before, await ListCategoryNamesAsync());
+    }
+
+    [Theory]
+    [InlineData("food")]
+    [InlineData("FOOD")]
+    [InlineData("Food ")]
+    [InlineData("  Food  ")]
+    public async Task PostCategory_SiblingNameIgnoringCaseAndSurroundingWhitespace_Returns409(string duplicateName)
+    {
+        var request = new CreateCategoryRequest { Name = duplicateName };
+
+        var response = await _managerClient.PostAsJsonAsync("/api/categories", request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task PostCategory_AccentedSiblingName_IgnoringCase_Returns409()
+    {
+        var created = await _managerClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "Lácteos" });
+        Assert.Equal(HttpStatusCode.Created, created.StatusCode);
+
+        var duplicate = await _managerClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "lácteos" });
+
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(duplicate));
+    }
+
+    [Fact]
+    public async Task PostCategory_SameNameUnderDifferentParent_IsAllowed()
+    {
+        // Sibling-scoped uniqueness: "Dairy" already exists under Food, and a category of
+        // the same name under another parent is a different node, not a duplicate.
+        var request = new CreateCategoryRequest { Name = "Dairy", ParentCategoryId = _emptyRootId };
+
+        var response = await _managerClient.PostAsJsonAsync("/api/categories", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = JsonSerializer.Deserialize<CategoryListDto>(
+            await response.Content.ReadAsStringAsync(), JsonOptions);
+        Assert.NotNull(created);
+        Assert.Equal("Dairy", created.Name);
+        Assert.Equal(_emptyRootId, created.ParentCategoryId);
+    }
+
+    [Fact]
+    public async Task PostCategory_SameNameUnderSameParent_Returns409_AndKeepsBothSiblingsApart()
+    {
+        var first = await _managerClient.PostAsJsonAsync(
+            "/api/categories", new CreateCategoryRequest { Name = "Seasonal", ParentCategoryId = _rootCategoryId });
+        Assert.Equal(HttpStatusCode.Created, first.StatusCode);
+
+        var duplicate = await _managerClient.PostAsJsonAsync(
+            "/api/categories", new CreateCategoryRequest { Name = "Seasonal", ParentCategoryId = _rootCategoryId });
+
+        Assert.Equal(HttpStatusCode.Conflict, duplicate.StatusCode);
+        Assert.Equal(1, (await ListCategoryNamesAsync()).Count(n => n == "Seasonal"));
+    }
+
+    [Fact]
+    public async Task PostCategory_SurroundingWhitespace_IsTrimmedBeforeStoring()
+    {
+        var request = new CreateCategoryRequest { Name = "  Frozen  " };
+
+        var response = await _managerClient.PostAsJsonAsync("/api/categories", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var created = JsonSerializer.Deserialize<CategoryListDto>(
+            await response.Content.ReadAsStringAsync(), JsonOptions);
+        Assert.NotNull(created);
+        Assert.Equal("Frozen", created.Name);
+    }
+
+    [Fact]
+    public async Task PostCategory_BlankName_Returns400_WithStableCode()
+    {
+        var response = await _managerClient.PostAsJsonAsync("/api/categories", new CreateCategoryRequest { Name = "   " });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(CategoryErrorCodes.NameRequired, await ReadErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task PostCategory_UnknownParent_Returns400_WithStableCode()
+    {
+        var request = new CreateCategoryRequest { Name = "Orphan", ParentCategoryId = Guid.NewGuid() };
+
+        var response = await _managerClient.PostAsJsonAsync("/api/categories", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(CategoryErrorCodes.ParentNotFound, await ReadErrorCodeAsync(response));
+    }
+
+    [Fact]
+    public async Task PutCategory_RenameToExistingSiblingName_Returns409_WithStableCode()
+    {
+        var request = new UpdateCategoryRequest { Name = "Food" };
+
+        var response = await _managerClient.PutAsJsonAsync($"/api/categories/{_emptyRootId}", request);
+
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(CategoryErrorCodes.DuplicateName, await ReadErrorCodeAsync(response));
+        Assert.Contains("EmptyRoot", await ListCategoryNamesAsync());
+    }
+
+    [Fact]
+    public async Task PutCategory_KeepingItsOwnName_Returns200()
+    {
+        var request = new UpdateCategoryRequest { Name = "EmptyRoot" };
+
+        var response = await _managerClient.PutAsJsonAsync($"/api/categories/{_emptyRootId}", request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task PutCategory_MoveUnderDifferentParentKeepingItsName_Returns200()
+    {
+        // "Dairy" moves under EmptyRoot: the sibling check excludes the category being
+        // updated, so keeping its name while changing parents is not a duplicate.
+        var request = new UpdateCategoryRequest { Name = "Dairy", ParentCategoryId = _emptyRootId };
+
+        var response = await _managerClient.PutAsJsonAsync($"/api/categories/{_subCategoryId}", request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var updated = JsonSerializer.Deserialize<CategoryListDto>(
+            await response.Content.ReadAsStringAsync(), JsonOptions);
+        Assert.NotNull(updated);
+        Assert.Equal(_emptyRootId, updated.ParentCategoryId);
+    }
+
+    [Fact]
+    public async Task PutCategory_BlankName_Returns400_WithStableCode()
+    {
+        var response = await _managerClient.PutAsJsonAsync(
+            $"/api/categories/{_emptyRootId}", new UpdateCategoryRequest { Name = " " });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.Equal(CategoryErrorCodes.NameRequired, await ReadErrorCodeAsync(response));
+    }
+
+    private async Task<string?> ReadErrorCodeAsync(HttpResponseMessage response)
+    {
+        using var document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
+        return document.RootElement.TryGetProperty(CategoryErrorCodes.CodeKey, out var code)
+            ? code.GetString()
+            : null;
+    }
+
+    private async Task<List<string>> ListCategoryNamesAsync()
+    {
+        var response = await _managerClient.GetAsync("/api/categories");
+        response.EnsureSuccessStatusCode();
+        var result = JsonSerializer.Deserialize<List<CategoryListDto>>(
+            await response.Content.ReadAsStringAsync(), JsonOptions);
+        return result!.Select(c => c.Name).ToList();
     }
 
     private static string GenerateTestToken(string role = "Cashier", Guid? storeId = null, string? fullName = null)
