@@ -20,6 +20,11 @@ public class PosQuickAddService : IPosQuickAddService
     private List<ProductDto>? _topSellingProducts;
     private Task<List<ProductDto>?>? _topSellingFetch;
 
+    // Subscriber faults are isolated (spec state-container-error-isolation-105): a
+    // throwing listener must not propagate into the shortcut dispatch, which the
+    // layout relies on to never throw into the renderer.
+    public event Action? OutOfStockRefused;
+
     public PosQuickAddService(IProductService productService, ICartState cartState, ILogger<PosQuickAddService> logger)
     {
         _productService = productService;
@@ -38,22 +43,43 @@ public class PosQuickAddService : IPosQuickAddService
         if (zeroBased >= products.Count) return;
 
         var product = products[zeroBased];
+        CartAddOutcome outcome;
         try
         {
-            if (product.UnitType == WeightUnitType)
-            {
-                await _cartState.AddItem(product, 1m);
-            }
-            else
-            {
-                await _cartState.AddItem(product, null, 1);
-            }
+            // The hotkey is the direct add that bypasses the search flow and the
+            // entry modals, so it carries no local stock check of its own: the cart's
+            // own gate refuses the out-of-stock add (bug-pos-quick-add-bypasses-
+            // stock-gate) and the typed outcome is what turns that refusal into the
+            // visible notice instead of a silent no-op.
+            outcome = product.UnitType == WeightUnitType
+                ? await _cartState.AddItem(product, 1m)
+                : await _cartState.AddItem(product, null, 1);
         }
         catch (Exception ex)
         {
             _logger.LogWarning(ex,
                 "Failed to add top-selling product {ProductId} at quick-add index {Index}",
                 product.Id, index);
+            return;
+        }
+
+        if (outcome == CartAddOutcome.OutOfStock)
+        {
+            LoggerSafe(() => OutOfStockRefused?.Invoke());
+        }
+    }
+
+    // A throwing listener must not escape into the keyboard-shortcut dispatch, whose
+    // contract (spec pos-quick-add-078) is that no failure reaches the renderer.
+    private void LoggerSafe(Action action)
+    {
+        try
+        {
+            action();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "A quick-add out-of-stock listener threw");
         }
     }
 

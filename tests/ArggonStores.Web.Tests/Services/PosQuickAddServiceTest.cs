@@ -111,6 +111,75 @@ public class PosQuickAddServiceTest
         _cartState.Verify(c => c.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
     }
 
+    // Regression (bug-pos-quick-add-bypasses-stock-gate): the hotkeys carry no local
+    // stock check, so the cart's own gate is what refuses an out-of-stock add — and
+    // the refusal must reach the POS page as a notice instead of vanishing, which is
+    // what made the add silent before.
+    [Fact]
+    public async Task AddByIndexAsync_CartRefusesOutOfStock_RaisesOutOfStockRefused()
+    {
+        var product = MakeProduct();
+        SetupTopSelling(product);
+        var raised = 0;
+        _service.OutOfStockRefused += () => raised++;
+        _cartState
+            .Setup(c => c.AddItem(product, null, 1))
+            .ReturnsAsync(CartAddOutcome.OutOfStock);
+
+        await _service.AddByIndexAsync(1);
+
+        Assert.Equal(1, raised);
+    }
+
+    [Fact]
+    public async Task AddByIndexAsync_AcceptedAdd_RaisesNoOutOfStockRefused()
+    {
+        var product = MakeProduct();
+        SetupTopSelling(product);
+        var raised = 0;
+        _service.OutOfStockRefused += () => raised++;
+        _cartState
+            .Setup(c => c.AddItem(product, null, 1))
+            .ReturnsAsync(CartAddOutcome.Added);
+
+        await _service.AddByIndexAsync(1);
+
+        Assert.Equal(0, raised);
+    }
+
+    // An index the shortcut cannot map, and a fetch that never produced a product,
+    // are not refusals: no notice for an action that never reached the cart.
+    [Theory]
+    [InlineData(0)]
+    [InlineData(10)]
+    public async Task AddByIndexAsync_IndexOutsideRange_RaisesNoOutOfStockRefused(int index)
+    {
+        SetupTopSelling(MakeProduct());
+        var raised = 0;
+        _service.OutOfStockRefused += () => raised++;
+
+        await _service.AddByIndexAsync(index);
+
+        Assert.Equal(0, raised);
+    }
+
+    // A throwing listener must not escape into the keyboard-shortcut dispatch: the
+    // spec invariant (pos-quick-add-078) is that no failure reaches the renderer.
+    [Fact]
+    public async Task AddByIndexAsync_ThrowingListener_DoesNotEscape()
+    {
+        var product = MakeProduct();
+        SetupTopSelling(product);
+        _service.OutOfStockRefused += () => throw new InvalidOperationException("listener fault");
+        _cartState
+            .Setup(c => c.AddItem(product, null, 1))
+            .ReturnsAsync(CartAddOutcome.OutOfStock);
+
+        var exception = await Record.ExceptionAsync(() => _service.AddByIndexAsync(1));
+
+        Assert.Null(exception);
+    }
+
     [Fact]
     public async Task AddByIndexAsync_TwoConsecutiveAdds_FetchesTopSellingOnlyOnce()
     {
