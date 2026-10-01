@@ -134,6 +134,35 @@ public class PagerNavTests : BunitContext
         Assert.True(siguiente.IsDisabled());
     }
 
+    // ---- Narrow-container layout contract (bug-manager-lists-overflow-at-360) ----
+
+    [Fact]
+    public void NarrowViewportContract_ButtonsCarryAriaLabels_RowCanWrap_CounterStaysOneLine()
+    {
+        // Below sm the Anterior/Siguiente labels collapse to chevron-only pills
+        // (manager mobile card-list footers overflowed their hosts by 11-19px at
+        // 360px), so the accessible name must come from the aria-label — it stays
+        // "Anterior"/"Siguiente" with the visible text hidden. The row may wrap
+        // instead of overflowing, and the counter never breaks mid-text.
+        var cut = RenderPager(currentPage: 2, totalPages: 3);
+
+        var (anterior, siguiente) = PagerButtons(cut);
+        Assert.Equal("Anterior", anterior.GetAttribute("aria-label"));
+        Assert.Equal("Siguiente", siguiente.GetAttribute("aria-label"));
+
+        var labelSpans = cut.FindAll("nav button span.hidden");
+        Assert.Equal(2, labelSpans.Count());
+        Assert.All(labelSpans, span => Assert.Contains("sm:inline", span.GetAttribute("class")));
+
+        var navClass = cut.Find("nav").GetAttribute("class");
+        Assert.NotNull(navClass);
+        Assert.Contains("flex-wrap", navClass);
+        Assert.Contains("max-sm:gap-x-2", navClass);
+
+        var counterClass = cut.Find("nav [aria-current='page']").GetAttribute("class");
+        Assert.Contains("whitespace-nowrap", counterClass);
+    }
+
     // ---- Cursor affordance (issue #22) ----
 
     [Fact]
