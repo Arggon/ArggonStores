@@ -111,9 +111,10 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
         // Single owner of the available-stock gate (spec pos-stock-validation-081,
         // bug-pos-quick-add-bypasses-stock-gate): every POS add path funnels here, so
         // no call site can add past stock by relying on its own local check. The
-        // pre-existing call-site gates (search rows, the scanner) stay — they must
-        // refuse BEFORE opening a modal — so this is the backstop they fall onto, not
-        // a replacement, and no path produces two messages.
+        // pre-existing call-site gates (search rows, the scanner, PosAddItemModal's
+        // canAdd) stay — they must refuse BEFORE opening a modal or committing a
+        // draft — so this is the backstop they fall onto, not a replacement, and no
+        // path produces two messages.
         //
         // Refuse (never clamp, never throw) so the caller can render the single
         // existing "Producto sin stock" notice and the page error boundary never sees
@@ -327,13 +328,13 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     /// <summary>
     /// Sellable-stock gate applied by <see cref="AddItem"/> itself and consulted
-    /// directly by the paths that must refuse before touching the cart (the scanner
-    /// and the POS quick-add hotkey). It is the same available-stock rule the entry
-    /// modals apply (UnitProductModal.hasStock / WeightEntryModal.inStock, spec
-    /// pos-stock-validation-081), computed from the product's store stock minus what
-    /// the cart already reserves for it via <see cref="CartQuantityMath"/> and never
-    /// negative. Unit products are gated to whole units (floored stock and
-    /// reservation); weight products to a positive remaining weight.
+    /// directly by the paths that must refuse before touching the cart: the scanner,
+    /// and the add-item modal, which applies the same rule itself through
+    /// <c>PosAddItemModal.inStock</c>/<c>canAdd</c>. Computed from the product's store
+    /// stock minus what the cart already reserves for it via
+    /// <see cref="CartQuantityMath"/> and never negative. Unit products are gated to
+    /// whole units (floored stock and reservation); weight products to a positive
+    /// remaining weight. Spec pos-stock-validation-081 owns this rule for every add path.
     /// </summary>
     public bool HasAvailableStock(ProductDto product)
         => product.UnitType == CartItem.UnitTypeWeight
@@ -342,7 +343,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     // Crafted-localStorage guard (bug-issue-48 class): Stock/Quantity/Weight hydrate
     // from localStorage unvalidated. Clamp the decimal into int range before the
-    // floor/cast (same precedent as UnitProductModal), floor negatives at 0, and bound
+    // floor/cast (same precedent as PosAddItemModal's unit mode), floor negatives at 0, and bound
     // the unit cap to int.MaxValue so callers' (int) casts cannot overflow.
     public decimal GetStockCap(CartItem item) =>
         item.UnitType == "Weight"

@@ -18,16 +18,17 @@ public static class CartQuantityMath
     /// <summary>
     /// Sum of in-cart reserved amount for one product restricted to the given unit
     /// type, counting each line as <c>Weight ?? Quantity</c>. Matches the
-    /// UnitProductModal in-cart quantity semantics (weight lines excluded by the
-    /// unit-type filter; unit lines carry no Weight so Quantity is used).
+    /// PosAddItemModal unit-mode in-cart quantity semantics (weight lines excluded
+    /// by the unit-type filter; unit lines carry no Weight so Quantity is used).
     /// </summary>
     public static decimal ReservedQuantityFor(IEnumerable<CartItem> items, Guid productId, string unitType)
         => SumFor(items, productId, unitType, i => i.Weight ?? i.Quantity);
 
     /// <summary>
     /// Sum of in-cart reserved weight for one product restricted to weight lines,
-    /// counting each line as <c>Weight ?? 0</c>. Matches the WeightEntryModal
-    /// in-cart weight semantics (lines with a null Weight contribute nothing).
+    /// counting each line as <c>Weight ?? 0</c>. Matches the PosAddItemModal
+    /// weight-mode in-cart weight semantics (lines with a null Weight contribute
+    /// nothing).
     /// </summary>
     public static decimal ReservedWeightFor(IEnumerable<CartItem> items, Guid productId, string unitType)
         => SumFor(items, productId, unitType, i => i.Weight ?? 0m);

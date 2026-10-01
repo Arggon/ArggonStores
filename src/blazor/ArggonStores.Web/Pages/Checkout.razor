@@ -39,7 +39,7 @@ else
         }
 
         <section class="lg:col-span-8 flex flex-col gap-2 lg:gap-6 overflow-hidden bg-surface rounded-3xl lg:p-6 shadow-card">
-            <ProductSearch OnProductSelect="HandleUnitProduct" OnWeightRequired="HandleWeightProduct" />
+            <ProductSearch OnProductSelect="HandleAddItem" OnWeightRequired="HandleAddItem" />
             <div class="flex-1 min-h-0 overflow-y-auto">
                 <Cart />
             </div>
@@ -56,8 +56,10 @@ else
     }
 }
 
-<WeightEntryModal Show="showWeightModal" Product="selectedProduct" OnConfirm="ConfirmWeight" OnCancel="() => showWeightModal = false" />
-<UnitProductModal Show="showUnitModal" Product="selectedProduct" OnConfirm="ConfirmUnit" OnCancel="() => showUnitModal = false" />
+@* One modal for both product unit types: it derives weight-vs-unit from the
+   product itself (PosAddItemModal), so search selection, weight entry and the
+   barcode path all share this single entry point. *@
+<PosAddItemModal Show="showAddModal" Product="selectedProduct" OnConfirm="ConfirmAdd" OnCancel="() => showAddModal = false" />
 
 <CheckoutPaymentModal Show="showPaymentModal" Total="CartState.GetTotal()" CardPaymentEnabled="cardPaymentEnabled" SubmissionFailure="paymentFailure" OnComplete="CompleteSale" OnCancel="() => showPaymentModal = false" OnSelectCard="SelectCard" />
 

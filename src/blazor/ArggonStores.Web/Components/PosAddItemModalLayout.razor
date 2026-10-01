@@ -1,5 +1,12 @@
 @if (Show && Product != null)
 {
+    @* Capture the product into a local: ModalDialog invokes this tree's child
+       content during its own render, which can land after new parameters arrive —
+       Checkout clears Product when a confirm closes the modal — and reading the
+       live field there throws NullReferenceException in the browser (the real
+       close-after-confirm flow; bUnit's synchronous renders and mocked OnChange
+       never interleave, so only a browser smoke reproduces it). *@
+    var product = Product;
     <div id="@ModalId" class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20 animate-fade-in">
         @* The product-card presentation cannot be the ModalSheet sheet/centered tree
            (two-column desktop image layout, mobile compact header, its own close
@@ -14,21 +21,21 @@
                 <div class="relative shrink-0 mx-auto">
                     <div class="w-64 h-32 rounded-lg flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
                         <span class="text-3xl font-black text-primary/20 uppercase">
-                            @(string.IsNullOrEmpty(Product.Name) ? "?" : Product.Name.Substring(0, 1))
+                            @(string.IsNullOrEmpty(product.Name) ? "?" : product.Name.Substring(0, 1))
                         </span>
                     </div>
                 </div>
                 <div class="min-w-0 flex-1">
                     <span class="text-primary font-headline text-[10px] font-bold uppercase tracking-widest">
-                        @(Product.Category?.Name ?? "")
+                        @(product.Category?.Name ?? "")
                     </span>
                     <h1 id="@titleId" class="font-headline text-lg font-extrabold text-on-surface leading-tight line-clamp-2 mb-1">
-                        @Product.Name
+                        @product.Name
                     </h1>
-                    @if (!string.IsNullOrEmpty(Product.Barcode))
+                    @if (!string.IsNullOrEmpty(product.Barcode))
                     {
                         <span class="text-on-surface-variant text-[11px] font-mono bg-surface-container px-1.5 py-0.5 rounded inline-block mb-2">
-                            SKU: @Product.Barcode
+                            SKU: @product.Barcode
                         </span>
                     }
                     <div class="flex items-baseline gap-1">
@@ -47,7 +54,7 @@
             <div class="hidden md:block relative md:w-1/2 aspect-square shrink-0 bg-surface-container">
                 <div class="w-full h-full flex items-center justify-center bg-gradient-to-br from-primary-fixed to-surface-container">
                     <span class="text-9xl font-black text-primary/20 uppercase">
-                        @(string.IsNullOrEmpty(Product.Name) ? "?" : Product.Name.Substring(0, 1))
+                        @(string.IsNullOrEmpty(product.Name) ? "?" : product.Name.Substring(0, 1))
                     </span>
                 </div>
                 <div class="absolute top-4 left-4">
@@ -77,15 +84,15 @@
                     @* Desktop identity *@
                     <div class="hidden md:block">
                         <span class="text-primary font-headline text-xs font-bold uppercase tracking-widest">
-                            @(Product.Category?.Name ?? "")
+                            @(product.Category?.Name ?? "")
                         </span>
                         <h1 class="font-headline text-3xl font-extrabold text-on-surface leading-tight mb-1">
-                            @Product.Name
+                            @product.Name
                         </h1>
-                        @if (!string.IsNullOrEmpty(Product.Barcode))
+                        @if (!string.IsNullOrEmpty(product.Barcode))
                         {
                             <span class="text-on-surface-variant text-sm font-mono bg-surface-container px-2 py-0.5 rounded inline-block mb-6">
-                                SKU: @Product.Barcode
+                                SKU: @product.Barcode
                             </span>
                         }
                         <div class="flex items-baseline gap-1 mb-8">

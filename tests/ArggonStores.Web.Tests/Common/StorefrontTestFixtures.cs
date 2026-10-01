@@ -85,7 +85,7 @@ public static class StorefrontTestFixtures
 
     /// <summary>
     /// POS cart-line builder (consolidated from CartTest, CheckoutPanelTest,
-    /// CartItemsGridTest, CheckoutFacadeTest and UnitProductModalTest,
+    /// CartItemsGridTest, CheckoutFacadeTest and PosAddItemModalTest,
     /// task-issue-36): mirrors the legacy local builders exactly — weight lines
     /// take quantity 1 with a <c>Weight</c> value (defaulting to 1 kg), compute
     /// <c>LineTotal</c> from the effective quantity, default IVA 21% and stock 100.

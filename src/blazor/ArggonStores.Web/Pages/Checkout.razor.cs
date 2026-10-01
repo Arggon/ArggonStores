@@ -59,8 +59,7 @@ public partial class Checkout
         statusType = ToastType.Info;
     }
 
-    private bool showWeightModal;
-    private bool showUnitModal;
+    private bool showAddModal;
     private bool showPaymentModal;
     private bool showCardPayment;
     private bool isLoadingShift;
@@ -82,29 +81,35 @@ public partial class Checkout
 
     private bool cardPaymentEnabled;
 
-    private void HandleUnitProduct(ProductDto product)
+    // ProductSearch routes weight products through OnWeightRequired and unit
+    // products through OnProductSelect, but both open the same modal: it derives
+    // weight-vs-unit from the product (PosAddItemModal), so one handler and one
+    // show flag cover the search path, the barcode path and the confirm flow.
+    private void HandleAddItem(ProductDto product)
     {
         selectedProduct = product;
-        showUnitModal = true;
+        showAddModal = true;
     }
 
-    private void HandleWeightProduct(ProductDto product)
-    {
-        selectedProduct = product;
-        showWeightModal = true;
-    }
-
-    private async Task ConfirmWeight(decimal weight)
+    private async Task ConfirmAdd(decimal quantity)
     {
         if (selectedProduct != null)
         {
+            // The modal hands over kilograms in weight mode and an exact whole
+            // number of units in unit mode (the stepper snaps to the unit grid).
+            var isWeightProduct = selectedProduct.UnitType == "Weight";
             try
             {
-                // The modal already caps the draft at the available stock, so a refusal
-                // here means the reservation changed between render and commit (e.g. a
-                // quick-add in between). The cart owns that gate and reports it
-                // instead of throwing; surface it with the one existing notice.
-                var outcome = await CartState.AddItem(selectedProduct, weight);
+                // PosAddItemModal already refuses an over-stock draft itself (canAdd),
+                // so a refusal here means the available stock changed between the
+                // modal's last render and this commit — a quick-add of the same product
+                // in between, or a sale in a sibling tab. The cart owns that rule and
+                // reports it as a typed outcome instead of throwing, so the cashier gets
+                // the one existing notice rather than a silent no-op.
+                var outcome = await CartState.AddItem(
+                    selectedProduct,
+                    isWeightProduct ? quantity : null,
+                    isWeightProduct ? 1 : (int)quantity);
                 if (outcome == CartAddOutcome.OutOfStock)
                 {
                     ShowOutOfStockStatus();
@@ -116,36 +121,13 @@ public partial class Checkout
                 await DispatchExceptionAsync(ex);
                 return;
             }
+            showAddModal = false;
         }
-        showWeightModal = false;
         selectedProduct = null;
     }
 
-    private async Task ConfirmUnit(int quantity)
-    {
-        if (selectedProduct != null)
-        {
-            try
-            {
-                var outcome = await CartState.AddItem(selectedProduct, null, quantity);
-                if (outcome == CartAddOutcome.OutOfStock)
-                {
-                    ShowOutOfStockStatus();
-                    return;
-                }
-            }
-            catch (Exception ex)
-            {
-                await DispatchExceptionAsync(ex);
-                return;
-            }
-        }
-        showUnitModal = false;
-        selectedProduct = null;
-    }
-
-    // One copy, one tone for the whole POS refusal (search rows, scanner, entry
-    // modals, quick-add hotkey) — the notice established by
+    // One copy, one tone for the whole POS refusal (search rows, scanner, the
+    // add-item modal, the quick-add hotkeys) — the notice established by
     // bug-pos-scan-out-of-stock-silent-add. Never a modal: the cashier keeps selling.
     private void ShowOutOfStockStatus() => ShowStatus("Producto sin stock", isError: true);
 
@@ -392,7 +374,7 @@ public partial class Checkout
                 if (product.UnitType == "Weight")
                 {
                     selectedProduct = product;
-                    showWeightModal = true;
+                    showAddModal = true;
                     await InvokeAsync(StateHasChanged);
                 }
                 else
