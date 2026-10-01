@@ -268,6 +268,47 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
     }
 
     [Fact]
+    public async Task Logout_WithStaleRotatedToken_Returns200AndSuccessorHeadRemainsUsable()
+    {
+        // Row-scoped logout contract (spec-refresh-tokens-089, "revoke the matching
+        // row"): logout with a stale (already rotated) head revokes exactly that row
+        // and leaves the live successor head alive — no family wipe on logout. This
+        // is why the client must resolve the CURRENT head under its refresh lock at
+        // logout (bug-logout-revokes-a-stale-persisted-refresh-head); changing this
+        // behavior requires a deliberate spec update.
+        var loginResponse = await _client.PostAsJsonAsync("/api/auth/login", new LoginRequest
+        {
+            Username = TestUsername,
+            Password = TestPassword
+        });
+        Assert.Equal(HttpStatusCode.OK, loginResponse.StatusCode);
+
+        var login = await loginResponse.Content.ReadFromJsonAsync<LoginResponse>();
+        Assert.NotNull(login);
+        var staleToken = login.RefreshToken;
+
+        var firstRefresh = await _client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest
+        {
+            RefreshToken = staleToken
+        });
+        Assert.Equal(HttpStatusCode.OK, firstRefresh.StatusCode);
+        var rotated = await firstRefresh.Content.ReadFromJsonAsync<RefreshResponse>();
+        Assert.NotNull(rotated);
+
+        var logoutResponse = await _client.PostAsJsonAsync("/api/auth/logout", new LogoutRequest
+        {
+            RefreshToken = staleToken
+        });
+        Assert.Equal(HttpStatusCode.OK, logoutResponse.StatusCode);
+
+        var successorRefresh = await _client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest
+        {
+            RefreshToken = rotated.RefreshToken
+        });
+        Assert.Equal(HttpStatusCode.OK, successorRefresh.StatusCode);
+    }
+
+    [Fact]
     public async Task Refresh_WithoutToken_Returns400WithModelStateError()
     {
         var response = await _client.PostAsJsonAsync("/api/auth/refresh", new RefreshRequest

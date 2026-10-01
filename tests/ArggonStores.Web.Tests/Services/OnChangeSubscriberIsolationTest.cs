@@ -194,7 +194,6 @@ public class OnChangeSubscriberIsolationTest
 
     private static AuthState CreateAuthState(IBroadcastChannelService? broadcast = null, IJSRuntime? jsRuntime = null) => new(
         new LocalStorage(jsRuntime ?? new FakeJsRuntime()),
-        new HttpClient(),
         Mock.Of<ITokenManager>(),
         broadcast ?? Mock.Of<IBroadcastChannelService>(),
         Mock.Of<IQueryCacheService>(),

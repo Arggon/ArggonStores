@@ -3,16 +3,20 @@ using System.Text.Json;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Web.Services.Abstractions;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace ArggonStores.Web.Services;
 
 /// <summary>
 /// Application-wide token lifecycle manager. Owns refresh single-flight
 /// (SemaphoreSlim(1,1) with post-lock re-validation), a session generation
-/// counter that invalidates in-flight refresh results on logout, and the
-/// atomic token mutation entry point. Uses a raw (unauthenticated)
-/// HttpClient for <c>/api/auth/refresh</c> — never <see cref="IApiClient"/>
-/// — to avoid a circular dependency.
+/// counter that invalidates in-flight refresh results on logout, the atomic
+/// token mutation entry point, and the lock-held server revoke of the current
+/// refresh head on logout (<see cref="RevokeCurrentHeadAsync"/>). Uses a raw
+/// (unauthenticated) HttpClient for <c>/api/auth/refresh</c> and
+/// <c>/api/auth/logout</c> — never <see cref="IApiClient"/> — to avoid a
+/// circular dependency.
 /// </summary>
 /// <remarks>
 /// Registered as a singleton. Collaborators are resolved per operation from
@@ -133,6 +137,59 @@ public class TokenManager : ITokenManager
     }
 
     /// <summary>
+    /// Revokes the current persisted refresh head server-side
+    /// (<c>/api/auth/logout</c>) and invalidates the session generation, both
+    /// inside one critical section of the refresh lock. bug-logout-revokes-a-stale-persisted-refresh-head:
+    /// the logout endpoint is row-scoped (it revokes only the presented token),
+    /// so a head read outside the lock can be stale the moment it is sent — an
+    /// in-flight rotation makes the revoke a server-side no-op and the live head
+    /// survives logout. Holding the lock across read + POST closes that race:
+    /// any refresh either fully applied first (this revoke then presents the
+    /// rotated head) or runs after (re-reads the cleared store and never POSTs).
+    /// The generation invalidation rides the same critical section, replacing the
+    /// separate <see cref="InvalidateSessionAsync"/> step on the logout paths.
+    /// </summary>
+    public async Task RevokeCurrentHeadAsync()
+    {
+        await _refreshLock.WaitAsync();
+        try
+        {
+            var authState = ResolveAuthState();
+            var currentHead = await authState.GetPersistedRefreshTokenAsync();
+
+            if (!string.IsNullOrEmpty(currentHead))
+            {
+                try
+                {
+                    using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout")
+                    {
+                        Content = JsonContent.Create(new { refreshToken = currentHead })
+                    };
+                    using var response = await _httpClient.SendAsync(request);
+                    if (!response.IsSuccessStatusCode)
+                    {
+                        ResolveLogger().LogWarning(
+                            "Logout revoke of the current refresh head returned {StatusCode}; continuing local logout",
+                            response.StatusCode);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    // Best-effort by contract: logout must always complete locally
+                    // even when the server call fails.
+                    ResolveLogger().LogWarning(ex, "Server-side revoke of the current refresh head failed; continuing local logout");
+                }
+            }
+
+            Interlocked.Increment(ref _generation);
+        }
+        finally
+        {
+            _refreshLock.Release();
+        }
+    }
+
+    /// <summary>
     /// Invalidates the session generation while holding the refresh lock, so
     /// an in-flight refresh cannot apply tokens after (or race with) the
     /// invalidation: either the refresh finishes applying first and the
@@ -164,6 +221,10 @@ public class TokenManager : ITokenManager
 
     private IAuthState ResolveAuthState() =>
         _serviceProvider.GetRequiredService<IAuthState>();
+
+    private ILogger ResolveLogger() =>
+        _serviceProvider.GetService<ILogger<TokenManager>>()
+        ?? NullLogger<TokenManager>.Instance;
 
     private IAuthStateTokenMutator ResolveMutator() =>
         ResolveAuthState() as IAuthStateTokenMutator

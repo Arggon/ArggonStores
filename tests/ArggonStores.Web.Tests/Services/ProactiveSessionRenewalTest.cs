@@ -66,7 +66,6 @@ public class ProactiveSessionRenewalTest : IDisposable
             JsonOptions));
         services.AddSingleton<IAuthState>(sp => new AuthState(
             storage,
-            new HttpClient { BaseAddress = new Uri("http://localhost/") },
             sp.GetRequiredService<ITokenManager>(),
             _broadcastChannel.Object,
             Mock.Of<IQueryCacheService>(),
