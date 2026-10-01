@@ -2,6 +2,7 @@ using Microsoft.JSInterop.Infrastructure;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Time.Testing;
 using ArggonStores.Shared.Products;
+using ArggonStores.Web.Services.Abstractions;
 using System.Reflection;
 using System.Text.Json;
 using ArggonStores.Web.Tests;
@@ -1062,10 +1063,15 @@ public class CartStateTest
         Assert.Equal(int.MaxValue, _cartState.GetStockCap(_cartState.Items[0]));
     }
 
-    // A crafted near-MaxValue stored Quantity must saturate the merge add instead of
-    // throwing, and the merged line stays bounded by the int-range stock cap.
+    // A crafted near-MaxValue stored Quantity used to reach the merge's saturating add
+    // and be normalized to int.MaxValue by it. Since AddItem became the stock gate
+    // (bug-pos-quick-add-bypasses-stock-gate) a line whose reservation already equals
+    // the store stock has nothing to add, so the add is refused before the merge:
+    // the crafted value is left untouched and no exception escapes. Normalizing it is
+    // still reachable through UpdateQuantity (asserted below) and through a huge
+    // requested quantity on a line below its cap (PosCartStateStockGateTest).
     [Fact]
-    public async Task AddItem_ExistingUnitProduct_CraftedQuantityNearMaxValue_SaturatesWithoutThrowing()
+    public async Task AddItem_ExistingUnitProduct_CraftedQuantityNearMaxValue_RefusedWithoutThrowing()
     {
         var product = MakeProduct(stock: decimal.MaxValue);
         SetItems(new List<CartItem>
@@ -1073,13 +1079,14 @@ public class CartStateTest
             new() { ProductId = product.Id, ProductName = "A", UnitType = "Unit", UnitPrice = 10m, Quantity = decimal.MaxValue, Stock = decimal.MaxValue }
         });
 
-        await _cartState.AddItem(product);
+        var outcome = await _cartState.AddItem(product);
 
-        Assert.Equal(int.MaxValue, _cartState.Items[0].Quantity);
+        Assert.Equal(CartAddOutcome.OutOfStock, outcome);
+        Assert.Equal(decimal.MaxValue, _cartState.Items[0].Quantity);
     }
 
     [Fact]
-    public async Task AddItem_ExistingWeightProduct_CraftedWeightNearMaxValue_SaturatesWithoutThrowing()
+    public async Task AddItem_ExistingWeightProduct_CraftedWeightNearMaxValue_RefusedWithoutThrowing()
     {
         var product = MakeProduct(unitType: "Weight", price: 5m, stock: decimal.MaxValue);
         SetItems(new List<CartItem>
@@ -1087,8 +1094,9 @@ public class CartStateTest
             new() { ProductId = product.Id, ProductName = "A", UnitType = "Weight", UnitPrice = 5m, Quantity = 1, Weight = decimal.MaxValue, Stock = decimal.MaxValue }
         });
 
-        await _cartState.AddItem(product, weight: 1m);
+        var outcome = await _cartState.AddItem(product, weight: 1m);
 
+        Assert.Equal(CartAddOutcome.OutOfStock, outcome);
         Assert.Equal(decimal.MaxValue, _cartState.Items[0].Weight);
     }
 

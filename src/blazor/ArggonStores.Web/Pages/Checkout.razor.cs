@@ -32,6 +32,11 @@ public partial class Checkout
     [Inject]
     private IShiftActionService ShiftActionService { get; set; } = default!;
 
+    // Only to subscribe to the quick-add hotkeys' out-of-stock refusal (they are
+    // bound in the POS layout, which has no toast surface).
+    [Inject]
+    private IPosQuickAddService QuickAddService { get; set; } = default!;
+
     private string? statusMessage;
     private bool statusIsError;
 
@@ -95,7 +100,16 @@ public partial class Checkout
         {
             try
             {
-                await CartState.AddItem(selectedProduct, weight);
+                // The modal already caps the draft at the available stock, so a refusal
+                // here means the reservation changed between render and commit (e.g. a
+                // quick-add in between). The cart owns that gate and reports it
+                // instead of throwing; surface it with the one existing notice.
+                var outcome = await CartState.AddItem(selectedProduct, weight);
+                if (outcome == CartAddOutcome.OutOfStock)
+                {
+                    ShowOutOfStockStatus();
+                    return;
+                }
             }
             catch (Exception ex)
             {
@@ -113,7 +127,12 @@ public partial class Checkout
         {
             try
             {
-                await CartState.AddItem(selectedProduct, null, quantity);
+                var outcome = await CartState.AddItem(selectedProduct, null, quantity);
+                if (outcome == CartAddOutcome.OutOfStock)
+                {
+                    ShowOutOfStockStatus();
+                    return;
+                }
             }
             catch (Exception ex)
             {
@@ -123,6 +142,20 @@ public partial class Checkout
         }
         showUnitModal = false;
         selectedProduct = null;
+    }
+
+    // One copy, one tone for the whole POS refusal (search rows, scanner, entry
+    // modals, quick-add hotkey) — the notice established by
+    // bug-pos-scan-out-of-stock-silent-add. Never a modal: the cashier keeps selling.
+    private void ShowOutOfStockStatus() => ShowStatus("Producto sin stock", isError: true);
+
+    // The quick-add hotkeys are dispatched from the POS layout's keyboard listener, so
+    // this runs outside the Blazor event pipeline: the render must be marshalled, the
+    // same shape as OnCartStateChanged and the scanner's notices.
+    private void OnQuickAddOutOfStockRefused()
+    {
+        ShowOutOfStockStatus();
+        _ = InvokeAsync(StateHasChanged);
     }
 
     private async Task ShowPaymentOptions()
@@ -249,6 +282,11 @@ public partial class Checkout
         ShiftActionService.PayInRequested += ShowPayInModal;
         ShiftActionService.PayOutRequested += ShowPayOutModal;
         ShiftActionService.CloseShiftRequested += OnCloseShiftRequested;
+        // The quick-add hotkeys live in the POS layout, which owns no toast surface;
+        // the cart refuses their out-of-stock add and the page renders the notice
+        // (bug-pos-quick-add-bypasses-stock-gate). Same decoupled shape as
+        // ShiftActionService.
+        QuickAddService.OutOfStockRefused += OnQuickAddOutOfStockRefused;
         await LoadCurrentShift();
     }
 
@@ -346,7 +384,7 @@ public partial class Checkout
                 // out-of-stock row before opening it.
                 if (!CartState.HasAvailableStock(product))
                 {
-                    ShowStatus("Producto sin stock", isError: true);
+                    ShowOutOfStockStatus();
                     await InvokeAsync(StateHasChanged);
                     return;
                 }
@@ -388,5 +426,6 @@ public partial class Checkout
         ShiftActionService.PayInRequested -= ShowPayInModal;
         ShiftActionService.PayOutRequested -= ShowPayOutModal;
         ShiftActionService.CloseShiftRequested -= OnCloseShiftRequested;
+        QuickAddService.OutOfStockRefused -= OnQuickAddOutOfStockRefused;
     }
 }

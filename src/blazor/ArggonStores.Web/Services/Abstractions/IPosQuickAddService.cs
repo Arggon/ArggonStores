@@ -6,6 +6,16 @@ namespace ArggonStores.Web.Services.Abstractions;
 /// </summary>
 public interface IPosQuickAddService
 {
+    /// <summary>
+    /// Raised when a quick-add is refused because the cart has no sellable stock
+    /// left for the product (the gate owned by <see cref="ICartState.AddItem"/>,
+    /// spec <c>pos-stock-validation-081</c>). The POS page renders it with the same
+    /// visible no-stock notice the search and scanner paths show — the service shows
+    /// no UI itself, matching the decoupled-layout communication of
+    /// <see cref="IShiftActionService"/>.
+    /// </summary>
+    event Action? OutOfStockRefused;
+
     /// <summary>Adds the top-selling product at the given 1-based index (1-9) to the cart. No-op when out of range or unavailable.</summary>
     Task AddByIndexAsync(int index);
     /// <summary>Moves cart selection to the previous item.</summary>

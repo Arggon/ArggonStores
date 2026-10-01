@@ -23,6 +23,7 @@ public class CheckoutPageTest : BunitContext
     private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
     private readonly Mock<ICartState> _cartState = new();
     private readonly Mock<IBarcodeScanService> _barcodeScanService = new();
+    private readonly Mock<IPosQuickAddService> _quickAddService;
     private readonly Guid _storeId = Guid.NewGuid();
 
     public CheckoutPageTest()
@@ -73,6 +74,11 @@ public class CheckoutPageTest : BunitContext
 
         Services.AddSingleton(_dateTimeZoneService.Object);
         Services.AddSingleton(new Mock<IShiftActionService>().Object);
+
+        // The page subscribes to the quick-add service's out-of-stock refusal to
+        // render the existing no-stock notice (bug-pos-quick-add-bypasses-stock-gate).
+        _quickAddService = new Mock<IPosQuickAddService>();
+        Services.AddSingleton(_quickAddService.Object);
 
         _dateTimeZoneService
             .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
@@ -132,6 +138,9 @@ public class CheckoutPageTest : BunitContext
         // moved into CheckoutCardPayment; IDateTimeZoneService into
         // CheckoutShiftStatus). ILogger was added with the 241 error-surface
         // change so catch blocks log exception detail instead of showing it.
+        // IPosQuickAddService joined them with the quick-add stock gate
+        // (bug-pos-quick-add-bypasses-stock-gate): the page renders the refusal the
+        // layout-bound hotkeys raise.
         var injections = typeof(Checkout)
             .GetProperties(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
             .Where(p => p.GetCustomAttributes(typeof(InjectAttribute), true).Any())
@@ -139,9 +148,9 @@ public class CheckoutPageTest : BunitContext
             .OrderBy(n => n)
             .ToList();
 
-        Assert.Equal(7, injections.Count);
+        Assert.Equal(8, injections.Count);
         Assert.Equal(
-            new[] { nameof(IBarcodeScanService), nameof(ICartState), nameof(ICheckoutFacade), nameof(IAuthState), nameof(IProductService), "ILogger`1", nameof(IShiftActionService) }.OrderBy(n => n),
+            new[] { nameof(IBarcodeScanService), nameof(ICartState), nameof(ICheckoutFacade), nameof(IAuthState), nameof(IProductService), "ILogger`1", nameof(IPosQuickAddService), nameof(IShiftActionService) }.OrderBy(n => n),
             injections);
     }
 
@@ -222,7 +231,6 @@ public class CheckoutPageTest : BunitContext
     private IRenderedComponent<PosLayout> RenderPosLayoutWithCheckout()
     {
         Services.AddLogging();
-        Services.AddSingleton(new Mock<IPosQuickAddService>().Object);
         var layout = Render<PosLayout>(parameters => parameters.Add(
             p => p.Body,
             builder =>
@@ -379,6 +387,59 @@ public class CheckoutPageTest : BunitContext
         // and fix the offending cart line.
         Assert.True(cut.FindComponent<CheckoutPaymentModal>().Instance.Show);
         Assert.DoesNotContain("Venta #", cut.Markup);
+    }
+
+    // bug-pos-quick-add-bypasses-stock-gate: the Ctrl+Shift+digit hotkeys are bound
+    // in the POS layout, which owns no toast surface, so the page renders the refusal
+    // the quick-add service raises. Same single notice as search and scan — no modal,
+    // no second message.
+    [Fact]
+    public void QuickAdd_OutOfStockRefusal_ShowsStockNotice_ExactlyOnce()
+    {
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+
+        _quickAddService.Raise(s => s.OutOfStockRefused += null);
+
+        cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
+        Assert.Single(cut.FindAll("div[role=alert]"), n => n.TextContent.Contains("Producto sin stock"));
+    }
+
+    // The entry modals cap the draft at the available stock, so a refusal here means
+    // the reservation changed between render and commit. It must surface the one
+    // existing notice rather than throwing into the page's error boundary.
+    [Fact]
+    public async Task ConfirmUnit_CartRefusesOutOfStock_ShowsStockNotice_AndKeepsModalOpen()
+    {
+        var product = UnitProduct();
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        var modal = await OpenUnitModalAsync(cut, product);
+        _cartState
+            .Setup(x => x.AddItem(product, null, It.IsAny<int>()))
+            .ReturnsAsync(CartAddOutcome.OutOfStock);
+
+        await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnConfirm.InvokeAsync(2));
+
+        cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
+        Assert.Single(cut.FindAll("div[role=alert]"), n => n.TextContent.Contains("Producto sin stock"));
+    }
+
+    [Fact]
+    public async Task ConfirmWeight_CartRefusesOutOfStock_ShowsStockNotice_AndKeepsModalOpen()
+    {
+        var product = WeightProduct();
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        var modal = await OpenWeightModalAsync(cut, product);
+        _cartState
+            .Setup(x => x.AddItem(product, It.IsAny<decimal?>(), It.IsAny<int>()))
+            .ReturnsAsync(CartAddOutcome.OutOfStock);
+
+        await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnConfirm.InvokeAsync(1.5m));
+
+        cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
+        Assert.True(cut.FindComponent<WeightEntryModal>().Instance.Show);
     }
 
     // bug-pos-scan-out-of-stock-silent-add: the scanner used to add an

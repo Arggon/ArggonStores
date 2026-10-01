@@ -20,15 +20,24 @@ public interface ICartState
 
     /// <summary>Loads the persisted cart from localStorage on app startup.</summary>
     Task InitializeAsync();
-    /// <summary>Adds a product to the cart with optional weight and quantity.</summary>
-    Task AddItem(ProductDto product, decimal? weight = null, int quantity = 1);
+    /// <summary>
+    /// Adds a product to the cart with optional weight and quantity, reporting the
+    /// typed outcome. This method is the <b>single owner of the available-stock
+    /// gate</b> (spec <c>pos-stock-validation-081</c>): an add with no sellable
+    /// stock left for this cart is refused with
+    /// <see cref="CartAddOutcome.OutOfStock"/> and the cart is left unchanged, so no
+    /// call site can add an out-of-stock product by skipping a local check. The
+    /// refusal never throws — callers render it with their existing notice.
+    /// </summary>
+    Task<CartAddOutcome> AddItem(ProductDto product, decimal? weight = null, int quantity = 1);
     /// <summary>
     /// Whether the product still has sellable stock for the cart: the product's
     /// store stock minus what the cart already reserves for it, never negative.
     /// Unit products are gated to whole units (floored stock and reservation);
-    /// weight products to a positive remaining weight. Direct-add paths (e.g.
-    /// the scanner) use this to apply the same gate as the search/entry-modal
-    /// flow — see <c>pos-stock-validation-081</c>.
+    /// weight products to a positive remaining weight. <see cref="AddItem"/> applies
+    /// this gate itself; paths that must decide before reaching the cart (not
+    /// opening a modal — e.g. the scanner or the POS quick-add hotkey) consult it
+    /// directly so the refusal surfaces on their own surface.
     /// </summary>
     bool HasAvailableStock(ProductDto product);
     /// <summary>Moves selection to the next item in the cart.</summary>
