@@ -14,6 +14,8 @@ using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Time.Testing;
 
 namespace ArggonStores.Tests.Controllers;
 
@@ -511,6 +513,14 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
     [Fact]
     public async Task Login_RateLimit_WindowResetsAfterExpiry()
     {
+        // spec-test-suite-determinism-129 (task-pin-auth-ratelimit-test-determinism):
+        // the framework rate limiters replenish through wall-clock timers with no
+        // TimeProvider seam, so this test used to sleep past the real window and
+        // raced the replenish timer under load. The API's fixed-window limiter
+        // takes its clock from DI instead: advancing the fake clock here expires
+        // the window deterministically while the HTTP path, the WindowSeconds
+        // config and every assertion stay real.
+        var fakeTimeProvider = new FakeTimeProvider(DateTimeOffset.UtcNow);
         using var factory = new IntegrationTestFactory(_fixture.ConnectionString)
             .WithWebHostBuilder(builder =>
             {
@@ -522,6 +532,11 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
                         ["RateLimiting:Login:WindowMinutes"] = "1",
                         ["RateLimiting:Login:WindowSeconds"] = "10"
                     });
+                });
+                builder.ConfigureServices(services =>
+                {
+                    services.RemoveAll<TimeProvider>();
+                    services.AddSingleton<TimeProvider>(fakeTimeProvider);
                 });
             });
 
@@ -571,7 +586,11 @@ public class AuthControllerTests : IClassFixture<PostgreSqlDatabaseFixture<AuthC
         var limitedResponse = await client.SendAsync(limitedRequest);
         Assert.Equal(HttpStatusCode.TooManyRequests, limitedResponse.StatusCode);
 
-        await Task.Delay(TimeSpan.FromSeconds(11));
+        // The window is 10 seconds (RateLimiting:Login:WindowSeconds): advancing
+        // the injected clock past it fires the limiter's replenish timer and lets
+        // the acquire path roll the window — no wall-clock sleep involved, so the
+        // reset no longer depends on machine load.
+        fakeTimeProvider.Advance(TimeSpan.FromSeconds(10));
 
         using var afterResetRequest = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
         {
