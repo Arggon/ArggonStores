@@ -219,6 +219,37 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
     }
 
+    [Fact]
+    public async Task CreateProduct_WithBoundaryTaxRates_PersistsFraction()
+    {
+        // product-tax-rate-input-141 "Boundary percentages are accepted": the POS form
+        // converts 0% / 100% into the stored fractions 0 / 1, and both bounds are valid.
+        var boundaryRates = new[] { 0m, 1m };
+
+        foreach (var (boundaryRate, index) in boundaryRates.Select((rate, i) => (rate, i)))
+        {
+            var request = new CreateProductRequest
+            {
+                Barcode = $"TAX-BOUNDARY-{index}",
+                Name = $"Boundary Tax Rate {boundaryRate}",
+                Price = 5m,
+                UnitType = "Unit",
+                TaxRate = boundaryRate,
+                CategoryId = _seededCategoryId
+            };
+
+            var response = await _managerClient.PostAsJsonAsync("/api/products", request);
+
+            Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+            var content = await response.Content.ReadAsStringAsync();
+            var created = JsonSerializer.Deserialize<ProductDetailDto>(content, JsonOptions);
+
+            Assert.NotNull(created);
+            Assert.Equal(boundaryRate, created.TaxRate);
+        }
+    }
+
     // ── GET /api/products/{id} ────────────────────────────────────────────────
 
     [Fact]
