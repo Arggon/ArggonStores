@@ -129,6 +129,17 @@ public partial class StorefrontCheckout : ComponentBase
     private CheckoutFormModel model = new();
     private string? errorMessage;
 
+    // In-flight submission guard (bug-checkout-double-submit-guard; requirement
+    // "A single confirmation creates a single order" in spec-customer-checkout-042):
+    // one gesture creates exactly one order. The confirm control stays enabled while
+    // the submission awaits the round-trip, so a second click (or a second Enter)
+    // used to start a second submission against a cart the first order POST already
+    // removed server-side (bug-issue-58) — a 404 shown over a successful order, and
+    // the "did my order go through?" confusion. The flag is set synchronously before
+    // the first await (so the re-render that follows the event disables the button)
+    // and released on every exit through the finally below.
+    private bool isSubmitting;
+
     // Store commerce capabilities (spec store-commerce-capabilities-140): resolved
     // from the public store payload for the checkout's Subdomain. Both default to
     // true so a failed lookup keeps today's behavior (fail open at the UI — the
@@ -267,31 +278,40 @@ public partial class StorefrontCheckout : ComponentBase
 
     private async Task SubmitOrder()
     {
+        // A submission is already in flight: this second activation is a no-op. The
+        // check precedes errorMessage = null so a repeat can never wipe the outcome
+        // the in-flight submission is about to report.
+        if (isSubmitting)
+        {
+            return;
+        }
+
+        isSubmitting = true;
         errorMessage = null;
-
-        if (CartState.Items.Count == 0)
-        {
-            errorMessage = "Agrega al menos un producto antes de crear un pedido.";
-            return;
-        }
-
-        if (string.IsNullOrWhiteSpace(model.CustomerName) || string.IsNullOrWhiteSpace(model.CustomerEmail))
-        {
-            errorMessage = "El nombre y email del cliente son requeridos.";
-            return;
-        }
-
-        if (model.FulfillmentMethod == "Delivery" &&
-            (string.IsNullOrWhiteSpace(model.ShippingAddressLine1) ||
-             string.IsNullOrWhiteSpace(model.City) ||
-             string.IsNullOrWhiteSpace(model.StateOrProvince)))
-        {
-            errorMessage = "Los pedidos con delivery requieren dirección, ciudad y provincia.";
-            return;
-        }
 
         try
         {
+            if (CartState.Items.Count == 0)
+            {
+                errorMessage = "Agrega al menos un producto antes de crear un pedido.";
+                return;
+            }
+
+            if (string.IsNullOrWhiteSpace(model.CustomerName) || string.IsNullOrWhiteSpace(model.CustomerEmail))
+            {
+                errorMessage = "El nombre y email del cliente son requeridos.";
+                return;
+            }
+
+            if (model.FulfillmentMethod == "Delivery" &&
+                (string.IsNullOrWhiteSpace(model.ShippingAddressLine1) ||
+                 string.IsNullOrWhiteSpace(model.City) ||
+                 string.IsNullOrWhiteSpace(model.StateOrProvince)))
+            {
+                errorMessage = "Los pedidos con delivery requieren dirección, ciudad y provincia.";
+                return;
+            }
+
             await CartState.SyncCartWithServer();
             if (!CartState.CurrentCartId.HasValue)
             {
@@ -334,6 +354,12 @@ public partial class StorefrontCheckout : ComponentBase
         {
             errorMessage = "Error al crear la orden. Intenta de nuevo más tarde.";
             Logger.LogWarning(ex, "Error creating order for storefront {Subdomain}", Subdomain);
+        }
+        finally
+        {
+            // Released on every exit (validation, sync failure, order failure,
+            // success): the confirm control must never stay stuck disabled.
+            isSubmitting = false;
         }
     }
 }
