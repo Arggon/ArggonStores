@@ -236,6 +236,16 @@ public static class RateLimiterPolicyExtensions
 /// fields into DI so tests can isolate state and the growth/pruning policy has
 /// a real owner (task-issue-38).
 /// </summary>
+/// <remarks>
+/// The clock comes from DI (<see cref="TimeProvider.System"/> by default — see
+/// <see cref="AddAppRateLimiting"/>): the IP limiter is hosted in
+/// <see cref="TimeProviderFixedWindowRateLimiter"/> (same trade the fixed-window
+/// policies already made), and the prune gate measures elapsed time on the same
+/// clock. The token limiter stays the built-in <see cref="SlidingWindowRateLimiter"/>
+/// — no clock-aware sliding equivalent exists, and its window semantics must not
+/// change; its prune eligibility still reads the built-in's wall-clock
+/// <see cref="RateLimiter.IdleDuration"/>.
+/// </remarks>
 public sealed class StorefrontPaymentPreferenceLimiterStore
 {
     /// <summary>
@@ -246,7 +256,20 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
     /// </summary>
     internal const int PruneMinIntervalMilliseconds = 1_000;
 
+    private readonly TimeProvider _timeProvider;
+
+    // Anchor for the prune-gate clock: elapsed milliseconds since construction,
+    // the same uptime-delta semantics Environment.TickCount64 provides.
+    private readonly long _gateStartTimestamp;
+
     private long _lastPruneMilliseconds;
+
+    public StorefrontPaymentPreferenceLimiterStore(TimeProvider timeProvider)
+    {
+        ArgumentNullException.ThrowIfNull(timeProvider);
+        _timeProvider = timeProvider;
+        _gateStartTimestamp = timeProvider.GetTimestamp();
+    }
 
     // Internal for tests: prune behavior is timing-dependent and is pinned by
     // driving these maps directly (InternalsVisibleTo ArggonStores.Tests).
@@ -293,13 +316,13 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
             {
                 var ipLimiter = IpLimiters.GetOrAdd(
                     ip,
-                    static (_, o) => new FixedWindowRateLimiter(new FixedWindowRateLimiterOptions
+                    static (_, o) => new TimeProviderFixedWindowRateLimiter(new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = o.Permits,
                         Window = o.Window,
                         QueueLimit = 0
-                    }),
-                    (Permits: ipPermits, Window: ipWindow));
+                    }, o.TimeProvider),
+                    (Permits: ipPermits, Window: ipWindow, TimeProvider: _timeProvider));
 
                 if (validatedToken is null)
                 {
@@ -330,18 +353,28 @@ public sealed class StorefrontPaymentPreferenceLimiterStore
             // their window. A raced removal at worst restarts a fresh partition.
             // The sweep itself is O(n), so it is gated to at most one run per
             // interval — see <see cref="PruneIdleLimiters"/> (task-issue-39).
-            PruneIdleLimiters(ipWindow, tokenWindow, Environment.TickCount64);
+            PruneIdleLimiters(ipWindow, tokenWindow, GateMilliseconds());
 
             return limiter;
         });
     }
 
     /// <summary>
+    /// Elapsed milliseconds on the store's clock since construction — the same
+    /// monotonic uptime-delta semantics <see cref="Environment.TickCount64"/>
+    /// provides, sourced from the injected <see cref="TimeProvider"/> so tests
+    /// can drive the gate with a fake clock.
+    /// </summary>
+    private long GateMilliseconds() => (long)_timeProvider.GetElapsedTime(_gateStartTimestamp).TotalMilliseconds;
+
+    /// <summary>
     /// Removes limiter entries idle for more than twice their window, sweeping
     /// each map at most once every <see cref="PruneMinIntervalMilliseconds"/>.
-    /// <paramref name="nowMilliseconds"/> is <see cref="Environment.TickCount64"/>
-    /// in production; tests inject a controlled value. Concurrent callers may
-    /// race on the timestamp — the worst case is one extra bounded sweep.
+    /// <paramref name="nowMilliseconds"/> is elapsed time on the store's clock
+    /// (<see cref="TimeProvider.System"/> in production, so uptime deltas
+    /// equivalent to <see cref="Environment.TickCount64"/>); tests inject a
+    /// controlled value. Concurrent callers may race on the timestamp — the
+    /// worst case is one extra bounded sweep.
     /// </summary>
     internal void PruneIdleLimiters(TimeSpan ipWindow, TimeSpan tokenWindow, long nowMilliseconds)
     {

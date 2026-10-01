@@ -373,7 +373,13 @@ builder.Services.AddAuthorization(options =>
         .Build();
 });
 
-builder.Services.AddHostedService<RefreshTokenCleanupService>();
+// The clock comes from DI (TimeProvider.System via AddAppRateLimiting's
+// TryAddSingleton; a FakeTimeProvider in tests that replace the registration)
+// so the cleanup schedule can be driven deterministically.
+builder.Services.AddHostedService(sp => new RefreshTokenCleanupService(
+    sp.GetRequiredService<IServiceScopeFactory>(),
+    sp.GetRequiredService<ILogger<RefreshTokenCleanupService>>(),
+    timeProvider: sp.GetRequiredService<TimeProvider>()));
 
 var oauthRefreshSection = builder.Configuration.GetSection("OAuthTokenRefresh");
 builder.Services.AddHostedService(sp => new ArggonStores.Api.Services.MercadoPagoOAuthTokenRefreshService(
