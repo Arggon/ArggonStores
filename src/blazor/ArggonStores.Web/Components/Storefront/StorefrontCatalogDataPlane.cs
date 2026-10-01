@@ -89,6 +89,16 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
 
     public string? ProductsLoadError { get; private set; }
 
+    // Zero-result empty state gate (bug-storefront-zero-result-search-no-message):
+    // a QueryResult failure (e.g. a 500 surfaced by the query cache after its
+    // retries) carries no exception, so ProductsLoadError stays null — this flag
+    // is what keeps the degraded blank-grid rendering for failed loads, so the
+    // empty state never claims a store has no products when the request actually
+    // failed. The exception path sets ProductsLoadError instead, which gates the
+    // empty state through the markup branch order. A 404 flips StoreNotFound and
+    // replaces the whole catalog area, so the flag is irrelevant there.
+    public bool ProductsLoadFailed { get; private set; }
+
     // Store not-found state (openspec storefront-public-read-hardening, task 4.1,
     // design D4): a 404 from the products or categories call means the subdomain
     // does not resolve to an active store (uniform API contract), so the page swaps
@@ -250,6 +260,7 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
         {
             IsLoadingProducts = true;
             ProductsLoadError = null;
+            ProductsLoadFailed = false;
             var productResponse = await _storefrontService.GetStorefrontProductsAsync(_subdomain(), SearchTerm, CurrentPage, pageSize, SelectedCategoryId, productsCts.Token);
             if (requestId != productsRequestId)
             {
@@ -266,6 +277,10 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
             {
                 StoreNotFound = true;
             }
+            // Zero-result empty state gate: any non-404 result failure marks the load
+            // as failed so the empty state (which renders only on successful loads)
+            // stays off — see the property remarks above.
+            ProductsLoadFailed = productResponse.IsError;
             if (productResponse.Data != null)
             {
                 // Deep links beyond the last page (task 3.1): once the real total is
@@ -346,6 +361,7 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
         IsLoadingProducts = true;
         StoreNotFound = false;
         ProductsLoadError = null;
+        ProductsLoadFailed = false;
         ProductListAnnouncement = string.Empty;
         SearchTerm = "";
         SelectedCategoryId = null;
@@ -404,6 +420,23 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
         // search settles.
         SyncPageToUrl();
         searchDebounce.Schedule(_timeProvider);
+    }
+
+    // Zero-result empty state (bug-storefront-zero-result-search-no-message): the
+    // EmptyState affordance restores the default catalog. It clears every catalog
+    // filter in one action — search term AND category chip, because with both
+    // active, clearing only the search could still leave a zero-result category —
+    // then reloads synchronously: the click is explicit intent, so the pending
+    // debounced load is cancelled rather than awaited (it would only re-fetch the
+    // same already-unfiltered catalog when the stale term's timer fires).
+    public Task ClearSearch()
+    {
+        searchDebounce.CancelPendingLoad();
+        SearchTerm = "";
+        SelectedCategoryId = null;
+        CurrentPage = 1;
+        SyncPageToUrl();
+        return LoadProducts();
     }
 
     // ---- Pagination + URL sync ----

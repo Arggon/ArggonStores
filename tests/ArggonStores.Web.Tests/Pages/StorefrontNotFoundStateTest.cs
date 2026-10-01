@@ -163,6 +163,10 @@ public class StorefrontNotFoundStateTest : BunitContext
 
         Assert.DoesNotContain("Tienda no encontrada", cut.Markup);
         Assert.DoesNotContain("store_off", cut.Markup);
+        // Zero-result empty state gate (bug-storefront-zero-result-search-no-message):
+        // a failed load keeps the degraded blank rendering — the empty state must
+        // never claim the store has no products when the request failed.
+        Assert.DoesNotContain("No hay productos disponibles", cut.Markup);
         // The page itself is still usable: the category chips area remains.
         Assert.NotNull(cut.Find("button[data-testid='category-chip-all']"));
     }

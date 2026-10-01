@@ -102,6 +102,29 @@
                     {
                         <p class="text-sm text-error">@DataPlane.ProductsLoadError</p>
                     }
+                    else if (DataPlane.Products.Count == 0 && !DataPlane.ProductsLoadFailed)
+                    {
+                        @* Zero-result empty state (bug-storefront-zero-result-search-no-message):
+                           a catalog load that returns no products — a nonsense search term, a
+                           category with no matches, an empty store — used to leave the grid area
+                           completely blank, with only the sr-only live region announcing "(0)".
+                           Reuses the shared EmptyState primitive (the same pattern
+                           /marketplace/stores renders for zero-result searches); the
+                           clear-search affordance restores the default catalog and renders only
+                           when a filter can actually be cleared. A failed (non-exception) load
+                           keeps the degraded blank rendering — the empty state must never claim
+                           the store has no products when the request failed. *@
+                        <EmptyState Icon="search_off" Title="@ZeroResultTitle" Description="@ZeroResultDescription">
+                            @if (HasActiveCatalogFilter)
+                            {
+                                <button type="button" data-testid="storefront-clear-search"
+                                        class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                                        @onclick="DataPlane.ClearSearch">
+                                    @ClearSearchLabel
+                                </button>
+                            }
+                        </EmptyState>
+                    }
 
                     <div class="grid grid-cols-1 gap-6 md:grid-cols-2 xl:grid-cols-3">
                         @if (DataPlane.Products != null)
