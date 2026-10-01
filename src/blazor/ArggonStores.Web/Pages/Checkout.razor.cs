@@ -54,8 +54,7 @@ public partial class Checkout
         statusType = ToastType.Info;
     }
 
-    private bool showWeightModal;
-    private bool showUnitModal;
+    private bool showAddModal;
     private bool showPaymentModal;
     private bool showCardPayment;
     private bool isLoadingShift;
@@ -77,25 +76,29 @@ public partial class Checkout
 
     private bool cardPaymentEnabled;
 
-    private void HandleUnitProduct(ProductDto product)
+    // ProductSearch routes weight products through OnWeightRequired and unit
+    // products through OnProductSelect, but both open the same modal: it derives
+    // weight-vs-unit from the product (PosAddItemModal), so one handler and one
+    // show flag cover the search path, the barcode path and the confirm flow.
+    private void HandleAddItem(ProductDto product)
     {
         selectedProduct = product;
-        showUnitModal = true;
+        showAddModal = true;
     }
 
-    private void HandleWeightProduct(ProductDto product)
-    {
-        selectedProduct = product;
-        showWeightModal = true;
-    }
-
-    private async Task ConfirmWeight(decimal weight)
+    private async Task ConfirmAdd(decimal quantity)
     {
         if (selectedProduct != null)
         {
+            // The modal hands over kilograms in weight mode and an exact whole
+            // number of units in unit mode (the stepper snaps to the unit grid).
+            var isWeightProduct = selectedProduct.UnitType == "Weight";
             try
             {
-                await CartState.AddItem(selectedProduct, weight);
+                await CartState.AddItem(
+                    selectedProduct,
+                    isWeightProduct ? quantity : null,
+                    isWeightProduct ? 1 : (int)quantity);
             }
             catch (Exception ex)
             {
@@ -103,25 +106,7 @@ public partial class Checkout
                 return;
             }
         }
-        showWeightModal = false;
-        selectedProduct = null;
-    }
-
-    private async Task ConfirmUnit(int quantity)
-    {
-        if (selectedProduct != null)
-        {
-            try
-            {
-                await CartState.AddItem(selectedProduct, null, quantity);
-            }
-            catch (Exception ex)
-            {
-                await DispatchExceptionAsync(ex);
-                return;
-            }
-        }
-        showUnitModal = false;
+        showAddModal = false;
         selectedProduct = null;
     }
 
@@ -354,7 +339,7 @@ public partial class Checkout
                 if (product.UnitType == "Weight")
                 {
                     selectedProduct = product;
-                    showWeightModal = true;
+                    showAddModal = true;
                     await InvokeAsync(StateHasChanged);
                 }
                 else

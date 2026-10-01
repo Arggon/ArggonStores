@@ -175,15 +175,15 @@ public class CheckoutPageTest : BunitContext
         Stock = 10
     };
 
-    private async Task<IRenderedComponent<UnitProductModal>> OpenUnitModalAsync(IRenderedComponent<Checkout> cut, ProductDto product)
+    private async Task<IRenderedComponent<PosAddItemModal>> OpenUnitModalAsync(IRenderedComponent<Checkout> cut, ProductDto product)
     {
         var search = cut.FindComponent<ProductSearch>();
         await Renderer.Dispatcher.InvokeAsync(() => search.Instance.OnProductSelect.InvokeAsync(product));
-        return cut.FindComponent<UnitProductModal>();
+        return cut.FindComponent<PosAddItemModal>();
     }
 
     [Fact]
-    public async Task ConfirmUnit_AwaitsAddItem_AddsLineAndClosesModal()
+    public async Task ConfirmAdd_UnitProduct_AwaitsAddItem_AddsLineAndClosesModal()
     {
         var product = UnitProduct();
         var cut = Render<Checkout>();
@@ -195,7 +195,7 @@ public class CheckoutPageTest : BunitContext
         await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnConfirm.InvokeAsync(2));
 
         _cartState.Verify(x => x.AddItem(product, null, 2), Times.Once);
-        Assert.False(cut.FindComponent<UnitProductModal>().Instance.Show);
+        Assert.False(cut.FindComponent<PosAddItemModal>().Instance.Show);
     }
 
     private static ProductDto WeightProduct() => new()
@@ -207,11 +207,11 @@ public class CheckoutPageTest : BunitContext
         Stock = 5
     };
 
-    private async Task<IRenderedComponent<WeightEntryModal>> OpenWeightModalAsync(IRenderedComponent<Checkout> cut, ProductDto product)
+    private async Task<IRenderedComponent<PosAddItemModal>> OpenWeightModalAsync(IRenderedComponent<Checkout> cut, ProductDto product)
     {
         var search = cut.FindComponent<ProductSearch>();
         await Renderer.Dispatcher.InvokeAsync(() => search.Instance.OnWeightRequired.InvokeAsync(product));
-        return cut.FindComponent<WeightEntryModal>();
+        return cut.FindComponent<PosAddItemModal>();
     }
 
     // Render<Checkout>() alone does NOT apply the default layout in bUnit, so the
@@ -244,7 +244,7 @@ public class CheckoutPageTest : BunitContext
             .GetValue(boundary.Instance);
 
     [Fact]
-    public async Task ConfirmWeight_AwaitsAddItem_AddsLineAndClosesModal()
+    public async Task ConfirmAdd_WeightProduct_AwaitsAddItem_AddsLineAndClosesModal()
     {
         var product = WeightProduct();
         var cut = Render<Checkout>();
@@ -256,11 +256,11 @@ public class CheckoutPageTest : BunitContext
         await Renderer.Dispatcher.InvokeAsync(() => modal.Instance.OnConfirm.InvokeAsync(1.5m));
 
         _cartState.Verify(x => x.AddItem(product, 1.5m, 1), Times.Once);
-        Assert.False(cut.FindComponent<WeightEntryModal>().Instance.Show);
+        Assert.False(cut.FindComponent<PosAddItemModal>().Instance.Show);
     }
 
     [Fact]
-    public async Task ConfirmWeight_AddItemFault_SurfacesToVisitor()
+    public async Task ConfirmAdd_WeightProduct_AddItemFault_SurfacesToVisitor()
     {
         var failure = new InvalidOperationException("weight add failed");
         _cartState
@@ -293,7 +293,7 @@ public class CheckoutPageTest : BunitContext
     }
 
     [Fact]
-    public async Task ConfirmUnit_AddItemFault_SurfacesThroughComponentErrorPath()
+    public async Task ConfirmAdd_UnitProduct_AddItemFault_SurfacesThroughComponentErrorPath()
     {
         var failure = new InvalidOperationException("cart add failed");
         _cartState
@@ -424,7 +424,7 @@ public class CheckoutPageTest : BunitContext
         _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "5001234567891");
 
         cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
-        Assert.False(cut.FindComponent<WeightEntryModal>().Instance.Show);
+        Assert.False(cut.FindComponent<PosAddItemModal>().Instance.Show);
     }
 
     // The in-stock scan path still consults the gate and adds normally.

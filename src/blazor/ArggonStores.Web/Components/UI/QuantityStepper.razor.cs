@@ -46,8 +46,9 @@ public partial class QuantityStepper
     /// <remarks>
     /// <para>
     /// Opt-in because the select-on-focus contract is owned per surface
-    /// (spec pos-stock-validation-081 pins it for the POS unit-product modal's
-    /// quantity input; the weight modals do not promise it). The selection runs
+    /// (spec pos-stock-validation-081 pins it for the POS add-item modal's
+    /// input in both modes — unit and weight; the storefront weight modal
+    /// does not promise it). The selection runs
     /// through the CSP-safe <c>inputSelect.js</c> module
     /// (<c>InputSelectInterop.SelectTextAsync</c>) — the legacy inline
     /// <c>onfocus="this.select()"</c> handler is blocked by the production CSP.

@@ -14,7 +14,7 @@ public static class CatalogTestFixtures
     /// Consolidated ProductDto builder (was duplicated across ProductSearchTest,
     /// InventoryStockModalTest, InventoryPriceModalTest, PosQuickAddServiceTest,
     /// CartStateTest, ProductFormModalTest, InventoryPageTest and
-    /// UnitProductModalTest). Defaults follow the most common family shape; files
+    /// PosAddItemModalTest). Defaults follow the most common family shape; files
     /// whose locals pinned other defaults either pass them explicitly per call or
     /// keep a one-line adapter (InventoryPageTest: CategoryId + IsActive;
     /// CartStateTest: IVA 21% default). Unset-optional fields (<paramref name="taxRate"/>)

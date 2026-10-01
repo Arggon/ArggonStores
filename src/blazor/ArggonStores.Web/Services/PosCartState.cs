@@ -305,8 +305,8 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     /// <summary>
     /// Sellable-stock gate shared by direct cart adds (scanner, quick-add): the same
-    /// available-stock rule the entry modals apply (UnitProductModal.hasStock /
-    /// WeightEntryModal.inStock, spec pos-stock-validation-081), computed from the
+    /// available-stock rule the add-item modal applies (PosAddItemModal.inStock /
+    /// canAdd, spec pos-stock-validation-081), computed from the
     /// product's store stock minus what the cart already reserves for it via
     /// <see cref="CartQuantityMath"/> and never negative. Unit products are gated to
     /// whole units (floored stock and reservation); weight products to a positive
@@ -319,7 +319,7 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
 
     // Crafted-localStorage guard (bug-issue-48 class): Stock/Quantity/Weight hydrate
     // from localStorage unvalidated. Clamp the decimal into int range before the
-    // floor/cast (same precedent as UnitProductModal), floor negatives at 0, and bound
+    // floor/cast (same precedent as PosAddItemModal's unit mode), floor negatives at 0, and bound
     // the unit cap to int.MaxValue so callers' (int) casts cannot overflow.
     public decimal GetStockCap(CartItem item) =>
         item.UnitType == "Weight"
