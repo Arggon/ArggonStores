@@ -203,6 +203,18 @@
 
     private void HandleSearchKeyDown(KeyboardEventArgs e)
     {
+        // bug-pos-escape-zero-result-search (spec keyboard-navigation-060):
+        // Escape must clear the term and hide the results no matter the result
+        // count or loading state. ResetSearch (the same seam a barcode scan
+        // uses) also cancels the pending debounce and invalidates any in-flight
+        // response, so a zero-result or still-loading search cannot resurrect
+        // the dropdown afterwards.
+        if (e.Key == "Escape")
+        {
+            ResetSearch();
+            return;
+        }
+
         if (products.Count == 0) return;
 
         if (e.Key == "ArrowDown")
@@ -216,13 +228,6 @@
         else if (e.Key == "Enter" && _selectedResultIndex >= 0 && _selectedResultIndex < products.Count)
         {
             _ = SelectProduct(products[_selectedResultIndex]);
-            return;
-        }
-        else if (e.Key == "Escape")
-        {
-            searchTerm = "";
-            products.Clear();
-            _selectedResultIndex = -1;
         }
     }
 
