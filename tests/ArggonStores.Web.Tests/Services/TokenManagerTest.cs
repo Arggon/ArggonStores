@@ -253,6 +253,60 @@ public class TokenManagerTest
         Assert.Equal("new-refresh", authState.PersistedRefreshToken);
     }
 
+    [Fact]
+    public async Task RevokeCurrentHeadAsync_WhileRefreshInFlight_WaitsAndRevokesRotatedHead()
+    {
+        // bug-logout-revokes-a-stale-persisted-refresh-head: /api/auth/logout is
+        // row-scoped — revoking the head the in-flight refresh is rotating away
+        // would be a server-side no-op and the rotated head would survive logout.
+        // The revoke must take the refresh lock: the refresh applies first, and
+        // the logout then presents the rotated head.
+        var handler = new GatedHttpMessageHandler(RefreshSuccessJson("new-access", "new-refresh"), gateFirstRequest: true);
+        var authState = new TestAuthState { AccessToken = "access", RefreshToken = "old-refresh" };
+        var manager = CreateManager(handler, authState, out _);
+
+        var refresh = manager.RefreshAsync();
+        await handler.WaitForRequestEnteredAsync();
+
+        var logout = manager.RevokeCurrentHeadAsync();
+        Assert.False(logout.IsCompleted);
+
+        handler.ReleaseRequest();
+        await Task.WhenAll(refresh, logout);
+
+        var logoutRequest = Assert.Single(handler.Requests, r => r.RequestUri?.PathAndQuery == "/api/auth/logout");
+        var logoutBody = handler.RequestBodies[handler.Requests.IndexOf(logoutRequest)];
+        Assert.Contains("new-refresh", logoutBody);
+        Assert.DoesNotContain("old-refresh", logoutBody);
+    }
+
+    [Fact]
+    public async Task RevokeCurrentHeadAsync_NoPersistedHead_DoesNotCallLogoutEndpoint()
+    {
+        var handler = new GatedHttpMessageHandler(RefreshSuccessJson("new-access", "new-refresh"));
+        var authState = new TestAuthState();
+        var manager = CreateManager(handler, authState, out _);
+
+        await manager.RevokeCurrentHeadAsync();
+
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task RevokeCurrentHeadAsync_LogoutEndpointFails_CompletesWithoutThrowing()
+    {
+        // Best-effort by contract: a failed server revoke must never break the
+        // caller's local logout.
+        var handler = new GatedHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        var authState = new TestAuthState { RefreshToken = "current-head" };
+        var manager = CreateManager(handler, authState, out _);
+
+        await manager.RevokeCurrentHeadAsync();
+
+        Assert.Single(handler.Requests);
+        Assert.Contains("current-head", handler.RequestBodies.Single());
+    }
+
     /// <summary>
     /// Handler that records requests (and their serialized bodies) and gates the
     /// first response behind a signal so tests can inject logout/rotation while a

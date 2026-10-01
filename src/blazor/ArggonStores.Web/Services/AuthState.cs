@@ -3,7 +3,6 @@ using ArggonStores.Shared.Auth;
 using Microsoft.IdentityModel.JsonWebTokens;
 using Microsoft.Extensions.Logging;
 using Microsoft.JSInterop;
-using System.Net.Http.Json;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
@@ -17,7 +16,6 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     internal const string RefreshTokenStorageKey = "pos_refresh_token";
 
     private readonly LocalStorage _storage;
-    private readonly HttpClient _httpClient;
     private readonly ITokenManager _tokenManager;
     private readonly IBroadcastChannelService _broadcastChannel;
     private readonly IQueryCacheService _queryCache;
@@ -34,10 +32,12 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     public event Action? OnChange;
     public event Action? OnRefreshNeeded;
 
-    public AuthState(LocalStorage storage, HttpClient httpClient, ITokenManager tokenManager, IBroadcastChannelService broadcastChannel, IQueryCacheService queryCache, ILogger<AuthState> logger)
+    // AuthState makes no HTTP calls of its own: renewal and the logout revoke of the
+    // current refresh head both run through the token manager's raw (unauthenticated)
+    // HttpClient inside its single-flight lock.
+    public AuthState(LocalStorage storage, ITokenManager tokenManager, IBroadcastChannelService broadcastChannel, IQueryCacheService queryCache, ILogger<AuthState> logger)
     {
         _storage = storage;
-        _httpClient = httpClient;
         _tokenManager = tokenManager;
         _broadcastChannel = broadcastChannel;
         _queryCache = queryCache;
@@ -141,31 +141,17 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
 
     public async Task Logout()
     {
-        try
-        {
-            // Read the persisted head: another tab may have rotated it since this
-            // tab's in-memory copy was set, and revoking a stale token would leave
-            // the actual session alive server-side.
-            var refreshToken = await GetPersistedRefreshTokenAsync();
-            if (!string.IsNullOrEmpty(refreshToken))
-            {
-                var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/logout")
-                {
-                    Content = JsonContent.Create(new { refreshToken })
-                };
-                await _httpClient.SendAsync(request);
-            }
-        }
-        catch (Exception ex)
-        {
-            // Swallow deliberately: logout must always complete locally even if the
-            // server call fails; session state is cleared below regardless.
-            _logger.LogWarning(ex, "Server-side logout call failed; continuing local logout");
-        }
+        // Revoke the CURRENT persisted head through the token manager's refresh
+        // lock (bug-logout-revokes-a-stale-persisted-refresh-head): /api/auth/logout
+        // is row-scoped, so a head read outside the lock can be stale the moment it
+        // is sent — an in-flight rotation would turn the revoke into a server-side
+        // no-op and the live head would survive logout. The lock-held revoke re-reads
+        // storage after any in-flight rotation has applied and also invalidates the
+        // session generation in the same critical section.
+        await _tokenManager.RevokeCurrentHeadAsync();
 
         _queryCache.ClearAll();
 
-        await _tokenManager.InvalidateSessionAsync();
         _tokenManager.UpdateTokens(null, null);
         User = null;
         StoreId = null;
@@ -262,7 +248,12 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
     {
         _queryCache.ClearAll();
 
-        await _tokenManager.InvalidateSessionAsync();
+        // The originating tab revoked its snapshot of the head, but this tab may
+        // hold a newer one (its own refresh raced the origin's revoke) — re-resolving
+        // the current head under the refresh lock here closes that window. When the
+        // head is already revoked or the store cleared, the revoke is a cheap no-op.
+        await _tokenManager.RevokeCurrentHeadAsync();
+
         _tokenManager.UpdateTokens(null, null);
         User = null;
         StoreId = null;

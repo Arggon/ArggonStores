@@ -37,6 +37,20 @@ public interface ITokenManager
     void UpdateTokens(string? accessToken, string? refreshToken);
 
     /// <summary>
+    /// Revokes the CURRENT persisted refresh head server-side and invalidates the
+    /// session generation, inside one critical section of the refresh single-flight
+    /// lock. Reads the persisted head (<c>pos_refresh_token</c>) while holding the
+    /// same lock that serializes renewals, so an in-flight refresh can never make
+    /// the revoke stale: either the rotation completes first (the revoke then
+    /// presents the rotated head — the only head the row-scoped
+    /// <c>/api/auth/logout</c> contract will actually kill) or the logout completes
+    /// first (a later refresh re-reads the cleared store and never POSTs).
+    /// Best-effort: storage/HTTP failures are logged, never thrown, so the caller's
+    /// local logout always completes. Called on local logout and on remote-tab logout.
+    /// </summary>
+    Task RevokeCurrentHeadAsync();
+
+    /// <summary>
     /// Invalidates the current session generation so any in-flight refresh
     /// result is discarded. Acquires the refresh lock, guaranteeing the
     /// invalidation cannot interleave with an in-flight refresh. Called on
