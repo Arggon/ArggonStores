@@ -55,6 +55,11 @@ builder.Services.AddSingleton(jsonOptions);
 // calls — never goes through ApiClient (circular dependency) and carries no auth
 // handler.
 builder.Services.AddSingleton(_ => new HttpClient { BaseAddress = new Uri(apiBaseUrl) });
+// Singleton: the cross-tab Web Locks mutex TokenManager holds around renewals —
+// two tabs refreshing in the same instant must not race on the persisted head
+// (task-cross-tab-refresh-simultaneous-race). One JS module import per app
+// lifetime, like LocalStorage.
+builder.Services.AddSingleton<ICrossTabLockService, WebLocksService>();
 builder.Services.AddSingleton<ITokenManager, TokenManager>();
 // Singleton: AuthState (singleton) consumes it, and WASM has one app-wide
 // scope — the BroadcastChannel is inherently app-global.

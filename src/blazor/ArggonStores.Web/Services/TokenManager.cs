@@ -33,20 +33,45 @@ namespace ArggonStores.Web.Services;
 /// sibling still performs its own refresh — with the current head — to obtain
 /// its own access token.
 /// </para>
+/// <para>
+/// Cross-tab simultaneity (task-cross-tab-refresh-simultaneous-race): two tabs
+/// renewing in the same instant each hold only their own in-tab lock, so both
+/// could still POST the same unrotated head and the second POST would trip the
+/// server's reuse detection. The renewal therefore runs inside a cross-tab Web
+/// Locks mutex (<see cref="ICrossTabLockService"/>) wrapped AROUND the in-tab
+/// lock — cross-tab acquisition then in-tab acquisition, never the reverse, so
+/// no lock-ordering cycle exists with the logout paths (which take only the
+/// in-tab lock). When the platform mutex is unavailable the renewal degrades to
+/// the pre-mutex behavior (see <see cref="ICrossTabLockService"/>): it never
+/// fails or deadlocks because of the lock.
+/// </para>
 /// </remarks>
 public class TokenManager : ITokenManager
 {
+    /// <summary>
+    /// Name of the cross-tab renewal mutex. Web Locks are scoped per origin and
+    /// browser profile — exactly the scope that shares
+    /// <see cref="AuthState.RefreshTokenStorageKey"/> — so one name is enough.
+    /// </summary>
+    private const string CrossTabRefreshLockName = "arggonstores:auth:refresh";
+
     private readonly HttpClient _httpClient;
     private readonly IServiceProvider _serviceProvider;
     private readonly JsonSerializerOptions _jsonOptions;
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+    private readonly ICrossTabLockService _crossTabLock;
     private int _generation;
 
-    public TokenManager(HttpClient httpClient, IServiceProvider serviceProvider, JsonSerializerOptions jsonOptions)
+    public TokenManager(
+        HttpClient httpClient,
+        IServiceProvider serviceProvider,
+        JsonSerializerOptions jsonOptions,
+        ICrossTabLockService crossTabLock)
     {
         _httpClient = httpClient;
         _serviceProvider = serviceProvider;
         _jsonOptions = jsonOptions;
+        _crossTabLock = crossTabLock;
     }
 
     public async Task<bool> RefreshAsync(CancellationToken ct = default)
@@ -57,6 +82,16 @@ public class TokenManager : ITokenManager
     /// timer/relay, reactive 401 — so two callers can never POST the same
     /// unrotated head concurrently; that replay is what trips server-side reuse
     /// detection and revokes the family.
+    /// <para>
+    /// Two lock layers, always in this order: the cross-tab Web Locks mutex
+    /// first (one renewal at a time across every tab sharing the persisted
+    /// head), then the in-tab single-flight lock, then the post-lock
+    /// re-validation. The observed head is read BEFORE the cross-tab mutex on
+    /// purpose: a caller that queued behind a rotation must observe
+    /// observed != current to reach the shared-pair branch below instead of
+    /// POSTing a needless extra rotation — reading it inside the mutex would
+    /// turn every same-tab waiter into a fresh POST.
+    /// </para>
     /// </summary>
     public async Task<RefreshResponse?> RefreshForRestoreAsync(CancellationToken ct = default)
     {
@@ -66,6 +101,16 @@ public class TokenManager : ITokenManager
         if (string.IsNullOrEmpty(observedRefreshToken))
             return null;
 
+        return await _crossTabLock.ExecuteWithLockAsync(
+            CrossTabRefreshLockName,
+            () => RefreshUnderLocksAsync(authState, observedRefreshToken, ct));
+    }
+
+    private async Task<RefreshResponse?> RefreshUnderLocksAsync(
+        IAuthState authState,
+        string observedRefreshToken,
+        CancellationToken ct)
+    {
         await _refreshLock.WaitAsync(ct);
         try
         {

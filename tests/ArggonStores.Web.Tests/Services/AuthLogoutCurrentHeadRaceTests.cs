@@ -55,7 +55,11 @@ public class AuthLogoutCurrentHeadRaceTests
         var tokenManager = new TokenManager(
             new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") },
             provider,
-            JsonOptions);
+            JsonOptions,
+            // Inline (degraded) cross-tab lock: this test pins the logout-vs-refresh
+            // race on the in-tab single-flight lock, which must hold identically
+            // when the cross-tab mutex is unavailable.
+            new FakeCrossTabLock());
         authStateHolder = new AuthState(
             storage,
             tokenManager,
