@@ -534,4 +534,204 @@ public class ProductSearchTest : BunitContext
             () => Assert.DoesNotContain("Buscando", cut.Markup),
             timeout: TimeSpan.FromMilliseconds(2000));
     }
+
+    private void SetupSearchResults(params ProductDto[] items)
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(
+                new PaginatedResponse<ProductDto> { Items = items.ToList().AsReadOnly() },
+                false, false, null, false));
+    }
+
+    // ARIA APG combobox semantics (task-pos-search-combobox-semantics): the search input
+    // exposes the results dropdown as a combobox popup — expanded state, aria-controls
+    // pointing at a role="listbox", options with stable ids, and aria-activedescendant
+    // mirroring the arrow-key selection while DOM focus stays on the input. The keyboard
+    // behavior itself stays pinned by the KeyboardNavigation_* and OutOfStockResult_* tests.
+
+    [Fact]
+    public void Combobox_Collapsed_InputExposesComboboxRoleWithoutPopup()
+    {
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        Assert.Equal("combobox", input.GetAttribute("role"));
+        Assert.Equal("Buscar productos", input.GetAttribute("aria-label"));
+        Assert.Equal("list", input.GetAttribute("aria-autocomplete"));
+        Assert.Equal("listbox", input.GetAttribute("aria-haspopup"));
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+        Assert.False(input.HasAttribute("aria-controls"));
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+        Assert.Empty(cut.FindAll("[role='listbox']"));
+    }
+
+    [Fact]
+    public async Task Combobox_ExpandedWithResults_ExposesListboxAndOptions()
+    {
+        var apple = MakeProduct(name: "Apple");
+        var banana = MakeProduct(name: "Banana");
+        SetupSearchResults(apple, banana);
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("fruit");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Apple", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        Assert.Equal("true", input.GetAttribute("aria-expanded"));
+        Assert.Equal("pos-product-search-listbox", input.GetAttribute("aria-controls"));
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+
+        var listbox = cut.Find("#pos-product-search-listbox");
+        Assert.Equal("listbox", listbox.GetAttribute("role"));
+        Assert.False(listbox.HasAttribute("hidden"));
+
+        var options = cut.FindAll("[role='option']");
+        Assert.Equal(2, options.Count);
+        Assert.Equal($"pos-product-search-option-{apple.Id}", options[0].GetAttribute("id"));
+        Assert.Equal($"pos-product-search-option-{banana.Id}", options[1].GetAttribute("id"));
+        Assert.All(options, option => Assert.Equal("false", option.GetAttribute("aria-selected")));
+        Assert.All(options, option => Assert.Equal("-1", option.GetAttribute("tabindex")));
+    }
+
+    [Fact]
+    public async Task Combobox_Loading_ExpandedWithHiddenListbox()
+    {
+        var tcs = new TaskCompletionSource<QueryResult<PaginatedResponse<ProductDto>>>();
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(tcs.Task);
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Buscando", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        // While loading the popup is visible ("Buscando..."), so the combobox stays
+        // expanded and the aria-controls target (an empty, hidden listbox) exists.
+        Assert.Equal("true", input.GetAttribute("aria-expanded"));
+        Assert.Equal("pos-product-search-listbox", input.GetAttribute("aria-controls"));
+        Assert.True(cut.Find("#pos-product-search-listbox").HasAttribute("hidden"));
+        Assert.Empty(cut.FindAll("[role='option']"));
+    }
+
+    [Fact]
+    public async Task Combobox_ZeroResults_ExpandedWithHiddenEmptyListbox()
+    {
+        SetupSearchResults();
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("zzz-no-match");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("No se encontraron productos", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        Assert.Equal("true", input.GetAttribute("aria-expanded"));
+        Assert.Equal("pos-product-search-listbox", input.GetAttribute("aria-controls"));
+        var listbox = cut.Find("#pos-product-search-listbox");
+        Assert.Equal("listbox", listbox.GetAttribute("role"));
+        Assert.True(listbox.HasAttribute("hidden"));
+        Assert.Empty(cut.FindAll("[role='option']"));
+    }
+
+    [Fact]
+    public async Task Combobox_ArrowDown_MovesActiveDescendantAndSelectedOption()
+    {
+        var apple = MakeProduct(name: "Apple");
+        var banana = MakeProduct(name: "Banana");
+        SetupSearchResults(apple, banana);
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("fruit");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Apple", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+
+        Assert.Equal($"pos-product-search-option-{apple.Id}", input.GetAttribute("aria-activedescendant"));
+        Assert.Equal("true", cut.Find($"#pos-product-search-option-{apple.Id}").GetAttribute("aria-selected"));
+        Assert.Equal("false", cut.Find($"#pos-product-search-option-{banana.Id}").GetAttribute("aria-selected"));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+
+        Assert.Equal($"pos-product-search-option-{banana.Id}", input.GetAttribute("aria-activedescendant"));
+        Assert.Equal("false", cut.Find($"#pos-product-search-option-{apple.Id}").GetAttribute("aria-selected"));
+        Assert.Equal("true", cut.Find($"#pos-product-search-option-{banana.Id}").GetAttribute("aria-selected"));
+    }
+
+    [Fact]
+    public async Task Combobox_ArrowDownClampsAtLastOption_AndArrowUpPastFirstClearsActiveDescendant()
+    {
+        var apple = MakeProduct(name: "Apple");
+        var banana = MakeProduct(name: "Banana");
+        SetupSearchResults(apple, banana);
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("fruit");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Apple", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        // Existing clamping behavior: ArrowDown past the last option stays on it.
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+
+        Assert.Equal($"pos-product-search-option-{banana.Id}", input.GetAttribute("aria-activedescendant"));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
+
+        Assert.Equal($"pos-product-search-option-{apple.Id}", input.GetAttribute("aria-activedescendant"));
+
+        // Back above the first option: no active option, nothing announced as selected.
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowUp" });
+
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+        Assert.All(cut.FindAll("[role='option']"), option => Assert.Equal("false", option.GetAttribute("aria-selected")));
+    }
+
+    [Fact]
+    public async Task Combobox_Escape_CollapsesPopupAndClearsActiveDescendant()
+    {
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "ArrowDown" });
+
+        Assert.NotNull(input.GetAttribute("aria-activedescendant"));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.Equal("false", input.GetAttribute("aria-expanded"));
+        Assert.False(input.HasAttribute("aria-controls"));
+        Assert.False(input.HasAttribute("aria-activedescendant"));
+        Assert.Empty(cut.FindAll("[role='listbox']"));
+        Assert.Empty(cut.FindAll("[role='option']"));
+    }
 }
