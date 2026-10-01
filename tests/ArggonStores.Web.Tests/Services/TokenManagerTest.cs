@@ -4,6 +4,7 @@ using ArggonStores.Shared;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Services;
@@ -22,7 +23,10 @@ public class TokenManagerTest
         services.AddSingleton<IAuthState>(authState);
         provider = services.BuildServiceProvider();
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://localhost/") };
-        return new TokenManager(httpClient, provider, JsonOptions);
+        // Inline (degraded) cross-tab lock: these tests pin the single-tab
+        // single-flight semantics, which must hold identically when the
+        // cross-tab mutex is unavailable.
+        return new TokenManager(httpClient, provider, JsonOptions, new FakeCrossTabLock());
     }
 
     private static HttpResponseMessage RefreshSuccessJson(string accessToken, string refreshToken) =>
@@ -251,6 +255,60 @@ public class TokenManagerTest
         Assert.Single(handler.Requests);
         Assert.Equal("new-refresh", authState.RefreshToken);
         Assert.Equal("new-refresh", authState.PersistedRefreshToken);
+    }
+
+    [Fact]
+    public async Task RevokeCurrentHeadAsync_WhileRefreshInFlight_WaitsAndRevokesRotatedHead()
+    {
+        // bug-logout-revokes-a-stale-persisted-refresh-head: /api/auth/logout is
+        // row-scoped — revoking the head the in-flight refresh is rotating away
+        // would be a server-side no-op and the rotated head would survive logout.
+        // The revoke must take the refresh lock: the refresh applies first, and
+        // the logout then presents the rotated head.
+        var handler = new GatedHttpMessageHandler(RefreshSuccessJson("new-access", "new-refresh"), gateFirstRequest: true);
+        var authState = new TestAuthState { AccessToken = "access", RefreshToken = "old-refresh" };
+        var manager = CreateManager(handler, authState, out _);
+
+        var refresh = manager.RefreshAsync();
+        await handler.WaitForRequestEnteredAsync();
+
+        var logout = manager.RevokeCurrentHeadAsync();
+        Assert.False(logout.IsCompleted);
+
+        handler.ReleaseRequest();
+        await Task.WhenAll(refresh, logout);
+
+        var logoutRequest = Assert.Single(handler.Requests, r => r.RequestUri?.PathAndQuery == "/api/auth/logout");
+        var logoutBody = handler.RequestBodies[handler.Requests.IndexOf(logoutRequest)];
+        Assert.Contains("new-refresh", logoutBody);
+        Assert.DoesNotContain("old-refresh", logoutBody);
+    }
+
+    [Fact]
+    public async Task RevokeCurrentHeadAsync_NoPersistedHead_DoesNotCallLogoutEndpoint()
+    {
+        var handler = new GatedHttpMessageHandler(RefreshSuccessJson("new-access", "new-refresh"));
+        var authState = new TestAuthState();
+        var manager = CreateManager(handler, authState, out _);
+
+        await manager.RevokeCurrentHeadAsync();
+
+        Assert.Empty(handler.Requests);
+    }
+
+    [Fact]
+    public async Task RevokeCurrentHeadAsync_LogoutEndpointFails_CompletesWithoutThrowing()
+    {
+        // Best-effort by contract: a failed server revoke must never break the
+        // caller's local logout.
+        var handler = new GatedHttpMessageHandler(new HttpResponseMessage(HttpStatusCode.InternalServerError));
+        var authState = new TestAuthState { RefreshToken = "current-head" };
+        var manager = CreateManager(handler, authState, out _);
+
+        await manager.RevokeCurrentHeadAsync();
+
+        Assert.Single(handler.Requests);
+        Assert.Contains("current-head", handler.RequestBodies.Single());
     }
 
     /// <summary>

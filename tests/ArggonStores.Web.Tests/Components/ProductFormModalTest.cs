@@ -338,4 +338,54 @@ public class ProductFormModalTest : BunitContext
             s => s.UpdateProductAsync(product.Id, It.Is<UpdateProductRequest>(r => r.TaxRate == 0.21m), It.IsAny<CancellationToken>()),
             Times.Once);
     }
+
+    // ── Category refresh on open (bug-inventory-new-category-missing-from-product-form) ──
+    // The modal stays mounted while its page lives on, so the OnInitializedAsync
+    // category load goes stale the moment a category is created in Gestionar
+    // Categorias. Each closed→open transition must re-fetch the list so the
+    // select offers the new category without a full page reload.
+
+    [Fact]
+    public void OpenAfterCategoryCreated_ShowsNewCategoryWithoutFullReload()
+    {
+        var categories = new List<CategoryListDto> { new() { Id = _categoryId, Name = "Frutas" } };
+        _categoryService
+            .Setup(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(() => QueryResultFixtures.Success(new List<CategoryListDto>(categories)));
+
+        // Mounted closed with the page, exactly as Inventory hosts it.
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, false)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add)
+            .Add(c => c.StoreId, Guid.Parse(StoreId)));
+
+        // A category is created in Gestionar Categorias; the page refreshes only
+        // its own lists while this instance stays mounted with its stale list.
+        var created = new CategoryListDto { Id = Guid.NewGuid(), Name = "QA-mgr-cat-nueva" };
+        categories.Add(created);
+
+        // The page opens the product form — no component recreation, no reload.
+        Cut.Render(p => p.Add(c => c.IsOpen, true));
+
+        Cut.WaitForAssertion(() => Assert.Contains(
+            Cut.FindAll("#pfm-category option"),
+            o => o.TextContent.Trim() == created.Name));
+        // The open transition re-fetched, so the option came from the server.
+        _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+
+        // Closing and reopening after another creation stays fresh too.
+        Cut.Render(p => p.Add(c => c.IsOpen, false));
+        var second = new CategoryListDto { Id = Guid.NewGuid(), Name = "QA-mgr-cat-segunda" };
+        categories.Add(second);
+        Cut.Render(p => p.Add(c => c.IsOpen, true));
+
+        Cut.WaitForAssertion(() => Assert.Contains(
+            Cut.FindAll("#pfm-category option"),
+            o => o.TextContent.Trim() == second.Name));
+        _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
+
+        // While the form stays open, a parent re-render must not re-fetch again.
+        Cut.Render(p => p.Add(c => c.StoreId, Guid.Parse(StoreId)));
+        _categoryService.Verify(s => s.GetCategoriesAsync(It.IsAny<CancellationToken>()), Times.Exactly(3));
+    }
 }

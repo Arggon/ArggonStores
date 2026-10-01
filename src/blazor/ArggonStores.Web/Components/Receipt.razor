@@ -26,15 +26,15 @@
             }
             else if (!string.IsNullOrEmpty(pdfError))
             {
-                <div class="flex flex-col items-center justify-center py-12 text-center">
+                <div data-testid="receipt-pdf-error" class="flex flex-col items-center justify-center py-12 text-center">
                     <span class="material-symbols-outlined text-4xl text-error mb-2">error</span>
                     <p class="text-error text-sm mb-4">@pdfError</p>
-                    <button type="button" class="inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] px-6 bg-primary text-on-primary hover:bg-primary-container" @onclick="LoadPdfAsync">
+                    <button type="button" data-testid="receipt-pdf-retry" class="inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] px-6 bg-primary text-on-primary hover:bg-primary-container" @onclick="LoadPdfAsync">
                         Reintentar
                     </button>
                 </div>
             }
-            <div class="@(pdfUrl != null ? "" : "hidden") flex-1 min-h-0 overflow-y-auto bg-white rounded-md" @ref="_pdfContainer"></div>
+            <div data-testid="receipt-pdf-view" class="@(pdfUrl != null ? "" : "hidden") flex-1 min-h-0 overflow-y-auto bg-white rounded-md" @ref="_pdfContainer"></div>
 
             @if (Sale?.PaymentMethod is not null)
             {
@@ -45,8 +45,21 @@
                 </div>
             }
 
+            @if (printError is not null)
+            {
+                <div data-testid="receipt-print-error" role="alert" class="mt-3 flex items-center justify-between gap-3 px-4 py-3 bg-error/10 border-2 border-error rounded-lg">
+                    <span class="flex items-center gap-2 text-error text-sm min-w-0">
+                        <span class="material-symbols-outlined text-lg shrink-0">print_disabled</span>
+                        <span class="truncate" title="@printError">@printError</span>
+                    </span>
+                    <button type="button" data-testid="receipt-print-retry" class="shrink-0 inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[36px] px-4 bg-surface-container text-on-surface hover:bg-surface-container-high disabled:opacity-50" @onclick="PrintThermalAsync" disabled="@_printBusy">
+                        Reintentar
+                    </button>
+                </div>
+            }
+
             <div class="mt-4 flex flex-col gap-3">
-                <button type="button" data-testid="receipt-thermal-print" class="w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high gap-2" @onclick="PrintThermalAsync" disabled="@pdfLoading">
+                <button type="button" data-testid="receipt-thermal-print" class="w-full inline-flex items-center justify-center font-medium rounded-xl transition-all duration-200 min-h-[44px] bg-surface-container text-on-surface hover:bg-surface-container-high gap-2" @onclick="PrintThermalAsync" disabled="@(pdfLoading || _printBusy)">
                     <span class="material-symbols-outlined text-lg">print</span>
                     Imprimir Recibo Térmico
                 </button>
@@ -80,6 +93,13 @@
     private string? pdfUrl;
     private bool pdfLoading;
     private string? pdfError;
+    // Print state is deliberately separate from the PDF state above: a thermal
+    // print failure must never replace the receipt PDF view, and the print
+    // retry (receipt-print-retry) re-invokes the print interop, while the PDF
+    // retry (receipt-pdf-retry) reloads the PDF.
+    private string? printError;
+    private bool _printBusy;
+    private SaleResponse? _lastSale;
     private ElementReference _pdfContainer;
     private IJSObjectReference? _pdfModule;
     private byte[]? _pdfBytes;
@@ -99,7 +119,15 @@
     protected override async Task OnParametersSetAsync()
     {
         if (Sale != null)
+        {
+            if (!ReferenceEquals(Sale, _lastSale))
+            {
+                _lastSale = Sale;
+                printError = null;
+                _printBusy = false;
+            }
             await LoadPdfAsync();
+        }
     }
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
@@ -176,14 +204,24 @@
 
     private async Task PrintThermalAsync()
     {
-        if (Sale is null) return;
+        if (Sale is null || _printBusy) return;
+        _printBusy = true;
+        printError = null;
+        StateHasChanged();
         try
         {
             await ReceiptPrintService.PrintThermalAsync(Sale, await GetCurrentStore());
         }
         catch (Exception ex)
         {
-            pdfError = ex.Message;
+            // Print failures surface in their own banner (receipt-print-error)
+            // with a print-specific retry; the receipt PDF view stays as-is and
+            // pdfError keeps meaning "the PDF could not be loaded/rendered".
+            printError = ex.Message;
+        }
+        finally
+        {
+            _printBusy = false;
             StateHasChanged();
         }
     }

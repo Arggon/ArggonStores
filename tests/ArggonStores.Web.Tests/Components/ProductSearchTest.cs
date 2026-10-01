@@ -401,6 +401,73 @@ public class ProductSearchTest : BunitContext
         Assert.DoesNotContain("Test Product", cut.Markup);
     }
 
+    // bug-pos-escape-zero-result-search (spec keyboard-navigation-060): Escape
+    // must clear the term and hide the results even when the search returned
+    // nothing — the dropdown's "no results" state may not survive Escape.
+    [Fact]
+    public async Task KeyboardNavigation_Escape_ZeroResults_ClearsTermAndResults()
+    {
+        var empty = new PaginatedResponse<ProductDto> { Items = new List<ProductDto>().AsReadOnly() };
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(empty, false, false, null, false));
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("zzz-no-match");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("No se encontraron productos", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.DoesNotContain("No se encontraron productos", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+        Assert.True(
+            string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
+            "Escape must clear the search term on a zero-result search");
+    }
+
+    // bug-pos-escape-zero-result-search (spec keyboard-navigation-060): Escape
+    // must also clear a still-loading search, and the in-flight response may
+    // not resurrect the results dropdown afterwards.
+    [Fact]
+    public async Task KeyboardNavigation_Escape_WhileLoading_ClearsTermAndIgnoresInFlightResponse()
+    {
+        var tcs = new TaskCompletionSource<QueryResult<PaginatedResponse<ProductDto>>>();
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Returns(tcs.Task);
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("slow-term");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Buscando", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        input.KeyDown(new KeyboardEventArgs { Key = "Escape" });
+
+        Assert.DoesNotContain("Buscando", cut.Markup);
+        Assert.True(
+            string.IsNullOrEmpty(cut.Find("#pos-product-search").GetAttribute("value")),
+            "Escape must clear the search term while the search is still loading");
+
+        // The pending response lands after Escape: the results must stay hidden.
+        tcs.SetResult(new QueryResult<PaginatedResponse<ProductDto>>(
+            new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() },
+            false, false, null, false));
+        await Task.Delay(500);
+
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+        Assert.DoesNotContain("Test Product", cut.Markup);
+        Assert.DoesNotContain("Buscando", cut.Markup);
+    }
+
     [Fact]
     public async Task SelectUnitProduct_InvokesOnProductSelect()
     {

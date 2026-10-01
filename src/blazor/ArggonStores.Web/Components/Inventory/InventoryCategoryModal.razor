@@ -6,20 +6,25 @@
         <div class="glass-modal rounded-3xl p-6 w-full max-w-md max-h-[80vh] flex flex-col">
             <div class="flex items-center justify-between mb-4">
                 <h2 class="text-xl font-bold text-on-surface">Gestionar Categorías</h2>
-                <button @onclick="HandleClose" class="text-on-surface-variant hover:text-on-surface">
+                <button @onclick="HandleClose" data-testid="category-modal-close" aria-label="Cerrar" class="text-on-surface-variant hover:text-on-surface">
                     <span class="material-symbols-outlined">close</span>
                 </button>
             </div>
 
             <div class="grid gap-2 mb-4">
-                <input type="text" @bind="newCategoryName" placeholder="Nueva categoría..." class="rounded-xl bg-surface-container-low px-4 py-2 focus:outline-none focus:ring-primary focus:ring-2" />
-                <button @onclick="CreateCategory" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Agregar</button>
+                <input type="text" @bind="newCategoryName" data-testid="category-modal-name" placeholder="Nueva categoría..." class="rounded-xl bg-surface-container-low px-4 py-2 focus:outline-none focus:ring-primary focus:ring-2" />
+                <button @onclick="CreateCategory" data-testid="category-modal-add" class="px-4 py-2 bg-primary text-on-primary rounded-lg font-medium hover:bg-primary/90 transition-colors">Agregar</button>
             </div>
+
+            @if (!string.IsNullOrEmpty(categoryError))
+            {
+                <p role="alert" data-testid="category-modal-error" class="mb-3 text-sm text-error">@categoryError</p>
+            }
 
             <div class="overflow-y-auto flex-1 pr-2">
                 @foreach (var category in Categories)
                 {
-                    <div class="flex items-center justify-between py-2 border-b border-outline-variant/10 last:border-0">
+                    <div class="flex items-center justify-between py-2 border-b border-outline-variant/10 last:border-0" data-testid="@($"category-modal-row-{category.Id}")">
                         @if (editingCategoryId == category.Id)
                         {
                             <input type="text" @bind="editCategoryName" @onblur="() => SaveCategory(category)" @onkeyup="@(e => HandleCategoryKey(e, category))" class="flex-1 rounded bg-surface-container px-2 py-1 focus:outline-none border border-primary mr-2" autofocus />
@@ -30,10 +35,10 @@
                         }
 
                         <div class="flex gap-1">
-                            <button @onclick="() => StartEditCategory(category)" class="p-1 text-on-surface-variant hover:text-primary rounded hover:bg-primary/10">
+                            <button @onclick="() => StartEditCategory(category)" data-testid="category-modal-edit" aria-label="@($"Editar categoría {category.Name}")" class="p-1 text-on-surface-variant hover:text-primary rounded hover:bg-primary/10">
                                 <span class="material-symbols-outlined text-[18px]">edit</span>
                             </button>
-                            <button @onclick="() => DeleteCategory(category.Id)" class="p-1 text-on-surface-variant hover:text-error rounded hover:bg-error/10">
+                            <button @onclick="() => DeleteCategory(category.Id)" data-testid="category-modal-delete" aria-label="@($"Eliminar categoría {category.Name}")" class="p-1 text-on-surface-variant hover:text-error rounded hover:bg-error/10">
                                 <span class="material-symbols-outlined text-[18px]">delete</span>
                             </button>
                         </div>

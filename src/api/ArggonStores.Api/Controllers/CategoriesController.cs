@@ -1,4 +1,5 @@
 using ArggonStores.Application.Categories;
+using ArggonStores.Shared.Inventory;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
@@ -40,10 +41,18 @@ public class CategoriesController : ControllerBase
             var created = await _categoryService.CreateAsync(request, HttpContext.RequestAborted);
             return CreatedAtAction(nameof(GetCategoryById), new { id = created.Id }, created);
         }
+        catch (CategoryOperationException ex)
+        {
+            return Rejected(ex, "creating category");
+        }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Error creating category");
-            return BadRequest(ex.Message);
+            // Unexpected failures no longer echo the exception message: this used to
+            // answer BadRequest(ex.Message) for everything, which surfaced .NET and
+            // ADO.NET text (a null dereference, a constraint name) as if it were
+            // actionable copy. Log it and answer with the sanitized 500 shape.
+            _logger.LogError(ex, "Error creating category");
+            return StatusCode(StatusCodes.Status500InternalServerError);
         }
     }
 
@@ -75,10 +84,14 @@ public class CategoriesController : ControllerBase
 
             return Ok(updated);
         }
+        catch (CategoryOperationException ex)
+        {
+            return Rejected(ex, $"updating category {id}");
+        }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "Error updating category {CategoryId}", id);
-            return BadRequest(ex.Message);
+            _logger.LogError(ex, "Error updating category {CategoryId}", id);
+            return StatusCode(StatusCodes.Status500InternalServerError);
         }
     }
 
@@ -89,14 +102,48 @@ public class CategoriesController : ControllerBase
     [Authorize(Roles = "Manager")]
     public async Task<ActionResult> DeleteCategory(Guid id)
     {
-        var (success, error) = await _categoryService.DeleteAsync(id, HttpContext.RequestAborted);
+        try
+        {
+            if (!await _categoryService.DeleteAsync(id, HttpContext.RequestAborted))
+                return NotFound();
 
-        if (!success && error is null)
-            return NotFound();
+            return NoContent();
+        }
+        catch (CategoryOperationException ex)
+        {
+            return Rejected(ex, $"deleting category {id}");
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error deleting category {CategoryId}", id);
+            return StatusCode(StatusCodes.Status500InternalServerError);
+        }
+    }
 
-        if (!success)
-            return BadRequest(error);
+    /// <summary>
+    /// Maps an expected category rule failure to its status code from the typed error
+    /// code, never from the message text: a duplicate sibling name is a state conflict
+    /// (409, as spec result-error-handling-092 maps conflicts), every other category
+    /// rule failure is a bad request (400). The ProblemDetails `code` extension is the
+    /// stable, machine-readable identifier the Blazor manager keys its copy off.
+    /// </summary>
+    private ActionResult Rejected(CategoryOperationException ex, string operation)
+    {
+        var statusCode = ex.ErrorCode == CategoryErrorCodes.DuplicateName
+            ? StatusCodes.Status409Conflict
+            : StatusCodes.Status400BadRequest;
 
-        return NoContent();
+        var problem = new ProblemDetails
+        {
+            Title = "Bad Request",
+            Type = "about:blank",
+            Detail = ex.Message,
+            Status = statusCode
+        };
+        problem.Extensions[CategoryErrorCodes.CodeKey] = ex.ErrorCode;
+
+        _logger.LogWarning(ex, "Rejected {Operation} ({ErrorCode})", operation, ex.ErrorCode);
+
+        return statusCode == StatusCodes.Status409Conflict ? Conflict(problem) : BadRequest(problem);
     }
 }

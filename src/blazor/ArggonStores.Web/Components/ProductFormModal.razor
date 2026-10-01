@@ -204,6 +204,10 @@
     private decimal originalStock;
     private IAsyncDisposable? _shortcutHandle;
 
+    // Tracks the previous IsOpen so OnParametersSetAsync can detect each
+    // closed→open transition (the category re-fetch trigger).
+    private bool wasOpen;
+
     // Names the dialog: the header heading is the title of this surface.
     private readonly string titleId = $"product-form-title-{Guid.NewGuid():N}";
     private ElementReference descriptionButtonRef;
@@ -222,6 +226,18 @@
 
     protected override async Task OnParametersSetAsync()
     {
+        // This modal stays mounted while its page lives on, so the
+        // OnInitializedAsync category load goes stale the moment a category is
+        // created elsewhere (e.g. Gestionar Categorias on the inventory page).
+        // Re-fetch on every closed→open transition so the select reflects the
+        // server without a full page reload
+        // (bug-inventory-new-category-missing-from-product-form).
+        if (IsOpen && !wasOpen)
+        {
+            await LoadCategories();
+        }
+        wasOpen = IsOpen;
+
         if (IsOpen)
         {
             if (Mode == FormMode.Edit && EditingProduct != null)

@@ -54,7 +54,6 @@ public class AuthStateGetRefreshDelayTest
     {
         var auth = new AuthState(
             new ArggonStores.Web.Services.LocalStorage(Mock.Of<IJSRuntime>()),
-            new HttpClient(),
             Mock.Of<ITokenManager>(),
             Mock.Of<IBroadcastChannelService>(),
             Mock.Of<IQueryCacheService>(),

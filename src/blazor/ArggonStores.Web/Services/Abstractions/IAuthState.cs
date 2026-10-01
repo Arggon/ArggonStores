@@ -34,7 +34,12 @@ public interface IAuthState : IDisposable, IAsyncDisposable
     Task InitializeAsync();
     /// <summary>Sets the authenticated session from a login response and persists tokens.</summary>
     Task LoginWithResponseAsync(LoginResponse response);
-    /// <summary>Clears the auth state, removes tokens from localStorage, and fires <see cref="OnChange"/>.</summary>
+    /// <summary>
+    /// Revokes the current persisted refresh head server-side through the token
+    /// manager (lock-held, see <see cref="ITokenManager.RevokeCurrentHeadAsync"/>),
+    /// then clears the auth state, removes tokens from localStorage, and fires
+    /// <see cref="OnChange"/>.
+    /// </summary>
     Task Logout();
     /// <summary>Schedules a token refresh after the specified delay.</summary>
     void ScheduleRefresh(TimeSpan delay);

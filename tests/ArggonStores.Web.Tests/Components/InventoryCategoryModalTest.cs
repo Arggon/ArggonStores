@@ -1,3 +1,6 @@
+using System.Net;
+using System.Text.Json;
+using AngleSharp.Dom;
 using ArggonStores.Web.Components.Inventory;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -80,5 +83,176 @@ public class InventoryCategoryModalTest : BunitContext
         cut.Find("button[class*='hover:text-on-surface']").Click();
 
         Assert.True(closed);
+    }
+
+    // ── Failure surfaces (spec category-manager-142) ───────────────────────────
+    // The modal is the category manager a manager actually reaches, so a refused write
+    // must be shown: before, every catch only logged and the button looked dead.
+
+    private static ApiException CodedFailure(HttpStatusCode status, string code, string detail) =>
+        new((int)status,
+            JsonSerializer.Serialize(new Dictionary<string, object?>
+            {
+                ["type"] = "about:blank",
+                ["title"] = "Bad Request",
+                ["status"] = (int)status,
+                ["detail"] = detail,
+                ["code"] = code
+            }),
+            status.ToString());
+
+    private static string ModalError(IRenderedComponent<InventoryCategoryModal> cut) =>
+        cut.Find("[data-testid='category-modal-error']").TextContent.Trim();
+
+    [Fact]
+    public void CreateCategory_DuplicateName_ShowsActionableCopy_AndKeepsTheTypedName()
+    {
+        _categoryService
+            .Setup(s => s.CreateCategoryAsync(It.IsAny<CreateCategoryRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(CodedFailure(HttpStatusCode.Conflict, CategoryErrorCodes.DuplicateName,
+                "A category named 'Frutas' already exists under the same parent."));
+
+        bool successFired = false;
+        var cut = Render<InventoryCategoryModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Categories, MakeCategories())
+            .Add(c => c.OnSuccess, EventCallback.Factory.Create(this, () => successFired = true)));
+
+        cut.Find("[data-testid='category-modal-name']").Change("Frutas");
+        cut.Find("[data-testid='category-modal-add']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='category-modal-error']")));
+        Assert.Contains("Ya existe una categoría con ese nombre", ModalError(cut));
+        Assert.DoesNotContain("already exists", cut.Markup, StringComparison.OrdinalIgnoreCase);
+        // Recovery: the name survives so it can be corrected, and no success was faked.
+        Assert.Equal("Frutas", (cut.Find("[data-testid='category-modal-name']") as IElement)!.GetAttribute("value"));
+        Assert.False(successFired);
+    }
+
+    [Fact]
+    public void CreateCategory_UncodedRejection_ShowsGenericCopy_NotTheServerBody()
+    {
+        _categoryService
+            .Setup(s => s.CreateCategoryAsync(It.IsAny<CreateCategoryRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ApiException(400,
+                "{\"title\":\"Bad Request\",\"detail\":\"Npgsql.PostgresException: 23505\"}", "Bad Request"));
+
+        var cut = Render<InventoryCategoryModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Categories, MakeCategories()));
+
+        cut.Find("[data-testid='category-modal-name']").Change("Congelados");
+        cut.Find("[data-testid='category-modal-add']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='category-modal-error']")));
+        Assert.Equal("No se pudo guardar la categoría. Revisá los datos e intentá de nuevo.", ModalError(cut));
+        Assert.DoesNotContain("Npgsql", cut.Markup, StringComparison.Ordinal);
+        Assert.DoesNotContain("Bad Request", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void DeleteCategory_BlockedByProducts_ExplainsHowToUnblock_AndKeepsTheRow()
+    {
+        var categories = MakeCategories();
+        var target = categories[0];
+        _categoryService
+            .Setup(s => s.DeleteCategoryAsync(target.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(CodedFailure(HttpStatusCode.BadRequest, CategoryErrorCodes.HasProducts,
+                "Cannot delete category that has products"));
+
+        var cut = Render<InventoryCategoryModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Categories, categories));
+
+        cut.Find($"[data-testid='category-modal-row-{target.Id}'] [data-testid='category-modal-delete']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='category-modal-error']")));
+        Assert.Contains("productos asignados", ModalError(cut));
+        Assert.DoesNotContain("Cannot delete category", cut.Markup, StringComparison.Ordinal);
+        // The refused delete keeps the row and fires no success.
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll($"[data-testid='category-modal-row-{target.Id}']")));
+    }
+
+    [Fact]
+    public void DeleteCategory_BlockedBySubcategories_ExplainsHowToUnblock()
+    {
+        var categories = MakeCategories();
+        var target = categories[1];
+        _categoryService
+            .Setup(s => s.DeleteCategoryAsync(target.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(CodedFailure(HttpStatusCode.BadRequest, CategoryErrorCodes.HasSubcategories,
+                "Cannot delete category that has subcategories"));
+
+        var cut = Render<InventoryCategoryModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Categories, categories));
+
+        cut.Find($"[data-testid='category-modal-row-{target.Id}'] [data-testid='category-modal-delete']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='category-modal-error']")));
+        Assert.Contains("subcategorías", ModalError(cut));
+    }
+
+    [Fact]
+    public void DeleteCategory_UncodedFailure_ShowsGenericCopy_NotTheServerBody()
+    {
+        var categories = MakeCategories();
+        var target = categories[0];
+        _categoryService
+            .Setup(s => s.DeleteCategoryAsync(target.Id, It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new ApiException(500, "{\"error\":\"An error occurred\"}", "Internal Server Error"));
+
+        var cut = Render<InventoryCategoryModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Categories, categories));
+
+        cut.Find($"[data-testid='category-modal-row-{target.Id}'] [data-testid='category-modal-delete']").Click();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='category-modal-error']")));
+        Assert.Equal("No se pudo eliminar la categoría. Intentá de nuevo.", ModalError(cut));
+        Assert.DoesNotContain("An error occurred", cut.Markup, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void RenameCategory_DuplicateName_ShowsActionableCopy()
+    {
+        var categories = MakeCategories();
+        var target = categories[0];
+        _categoryService
+            .Setup(s => s.UpdateCategoryAsync(target.Id, It.IsAny<UpdateCategoryRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(CodedFailure(HttpStatusCode.Conflict, CategoryErrorCodes.DuplicateName,
+                "A category named 'Lácteos' already exists under the same parent."));
+
+        var cut = Render<InventoryCategoryModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Categories, categories));
+
+        cut.Find($"[data-testid='category-modal-row-{target.Id}'] [data-testid='category-modal-edit']").Click();
+        cut.Find("input[autofocus]").Change("Lácteos");
+        cut.Find("input[autofocus]").Blur();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='category-modal-error']")));
+        Assert.Contains("Ya existe una categoría con ese nombre", ModalError(cut));
+    }
+
+    [Fact]
+    public void SuccessfulCreate_FiresSuccess_AndShowsNoError()
+    {
+        _categoryService
+            .Setup(s => s.CreateCategoryAsync(It.IsAny<CreateCategoryRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new CategoryListDto { Id = Guid.NewGuid(), Name = "Bebidas" });
+
+        bool successFired = false;
+        var cut = Render<InventoryCategoryModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Categories, MakeCategories())
+            .Add(c => c.OnSuccess, EventCallback.Factory.Create(this, () => successFired = true)));
+
+        cut.Find("[data-testid='category-modal-name']").Change("Bebidas");
+        cut.Find("[data-testid='category-modal-add']").Click();
+
+        cut.WaitForAssertion(() => Assert.True(successFired));
+        // The error slot is only for refusals: a saved write must not leave one behind.
+        Assert.Empty(cut.FindAll("[data-testid='category-modal-error']"));
     }
 }
