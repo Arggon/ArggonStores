@@ -4,6 +4,7 @@ using ArggonStores.Infrastructure.Data;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.Extensions.DependencyInjection.Extensions;
 
 namespace ArggonStores.Api.RateLimiting;
 
@@ -22,6 +23,15 @@ public static class RateLimiterPolicyExtensions
         // hence the non-owning chained wrapper and the singleton store.
         services.AddSingleton<StorefrontPaymentPreferenceLimiterStore>();
         services.AddSingleton<IOrderTokenPartitionValidator, OrderTokenPartitionValidator>();
+
+        // The clock for the fixed-window limiters. The framework limiters read
+        // the wall clock internally and expose no TimeProvider seam, so the app
+        // hosts <see cref="TimeProviderFixedWindowRateLimiter"/> instead and takes
+        // the clock from DI: TimeProvider.System here (identical production
+        // behavior), a FakeTimeProvider in tests driving window expiry
+        // deterministically (spec-test-suite-determinism-129). TryAdd keeps any
+        // clock a host already registered.
+        services.TryAddSingleton(TimeProvider.System);
 
         services.AddRateLimiter(options =>
         {
@@ -172,15 +182,18 @@ public static class RateLimiterPolicyExtensions
         var section = config.GetSection($"RateLimiting:{sectionName}");
         var (ws, wm, pl) = ReadRateLimitConfig(section, defaultPermits, defaultWindowMinutes, defaultWindowSeconds: 0);
         var window = ws > 0 ? TimeSpan.FromSeconds(ws) : TimeSpan.FromMinutes(wm);
+        var timeProvider = context.RequestServices.GetRequiredService<TimeProvider>();
 
-        return RateLimitPartition.GetFixedWindowLimiter(
+        return RateLimitPartition.Get(
             ResolveClientIp(context),
-            _ => new FixedWindowRateLimiterOptions
-            {
-                PermitLimit = pl,
-                Window = window,
-                QueueLimit = 0
-            });
+            _ => new TimeProviderFixedWindowRateLimiter(
+                new FixedWindowRateLimiterOptions
+                {
+                    PermitLimit = pl,
+                    Window = window,
+                    QueueLimit = 0
+                },
+                timeProvider));
     }
 
     private static RateLimitPartition<string> CreateSlidingWindowPartition(
