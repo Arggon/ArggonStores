@@ -56,7 +56,7 @@
                store, so the catalog area (chips, grid, pager, cart) is replaced by the
                same shared StoreNotFoundEmptyState StoreDetail.razor renders — an
                unknown store must not read as a store that simply has no products.
-               Transient (non-404) failures keep the in-grid error message below. *@
+               Transient (non-404) failures keep the in-grid error states below. *@
             @if (DataPlane.StoreNotFound)
             {
                 <StoreNotFoundEmptyState />
@@ -102,6 +102,27 @@
                     {
                         <p class="text-sm text-error">@DataPlane.ProductsLoadError</p>
                     }
+                    else if (DataPlane.ProductsLoadFailed)
+                    {
+                        @* Recoverable load-error state (task-storefront-queryresult-blank-grid):
+                           a QueryResult failure without exception — e.g. a 500 the query cache
+                           surfaces after its retries are exhausted — used to render a degraded
+                           blank grid (no message, no affordance). The same shared EmptyState
+                           primitive as the zero-result and not-found states names the failure
+                           and offers "Reintentar", which re-runs DataPlane.LoadProducts with the
+                           current filters/page (failed results are never cached, so the retry
+                           genuinely re-fetches). The empty state below must still never claim
+                           the store has no products when the request failed — its
+                           !ProductsLoadFailed gate stays. *@
+                        <EmptyState Icon="error" Title="No se pudieron cargar los productos"
+                                    Description="Ocurrió un problema al cargar el catálogo. Revisa tu conexión e inténtalo de nuevo.">
+                            <button type="button" data-testid="storefront-retry-products"
+                                    class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                                    @onclick="DataPlane.LoadProducts">
+                                Reintentar
+                            </button>
+                        </EmptyState>
+                    }
                     else if (DataPlane.Products.Count == 0 && !DataPlane.ProductsLoadFailed)
                     {
                         @* Zero-result empty state (bug-storefront-zero-result-search-no-message):
@@ -112,8 +133,8 @@
                            /marketplace/stores renders for zero-result searches); the
                            clear-search affordance restores the default catalog and renders only
                            when a filter can actually be cleared. A failed (non-exception) load
-                           keeps the degraded blank rendering — the empty state must never claim
-                           the store has no products when the request failed. *@
+                           renders the recoverable error state above instead — the empty state
+                           must never claim the store has no products when the request failed. *@
                         <EmptyState Icon="search_off" Title="@ZeroResultTitle" Description="@ZeroResultDescription">
                             @if (HasActiveCatalogFilter)
                             {

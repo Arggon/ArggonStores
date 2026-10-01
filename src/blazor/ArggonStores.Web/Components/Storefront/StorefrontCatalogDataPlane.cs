@@ -89,14 +89,16 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
 
     public string? ProductsLoadError { get; private set; }
 
-    // Zero-result empty state gate (bug-storefront-zero-result-search-no-message):
-    // a QueryResult failure (e.g. a 500 surfaced by the query cache after its
-    // retries) carries no exception, so ProductsLoadError stays null — this flag
-    // is what keeps the degraded blank-grid rendering for failed loads, so the
-    // empty state never claims a store has no products when the request actually
-    // failed. The exception path sets ProductsLoadError instead, which gates the
-    // empty state through the markup branch order. A 404 flips StoreNotFound and
-    // replaces the whole catalog area, so the flag is irrelevant there.
+    // Failed-load gate (bug-storefront-zero-result-search-no-message, then
+    // task-storefront-queryresult-blank-grid): a QueryResult failure (e.g. a 500
+    // surfaced by the query cache after its retries) carries no exception, so
+    // ProductsLoadError stays null — this flag drives the recoverable error state
+    // (message + "Reintentar" re-running LoadProducts) instead of the old blank-grid
+    // rendering, and keeps the zero-result empty state off so it can never claim a
+    // store has no products when the request actually failed. The exception path
+    // sets ProductsLoadError instead, which gates the empty state through the markup
+    // branch order. A 404 flips StoreNotFound and replaces the whole catalog area,
+    // so the flag is irrelevant there.
     public bool ProductsLoadFailed { get; private set; }
 
     // Store not-found state (openspec storefront-public-read-hardening, task 4.1,
@@ -108,7 +110,7 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
     // exhausted fetch as QueryResult{IsError, StatusCode} (the HTTP status of the
     // last attempt). Sticky for the visit: the store-resolution outcome cannot
     // legitimately flip back, and only 404 maps here — transient failures keep
-    // today's behavior.
+    // the recoverable error state (ProductsLoadFailed) instead.
     public bool StoreNotFound { get; private set; }
 
     public List<StorefrontCategoryDto> Categories { get; private set; } = new();
@@ -271,8 +273,8 @@ public sealed class StorefrontCatalogDataPlane : IDisposable
             // Store not-found via the result path (primary trigger): the query cache
             // never re-throws past its retry loop — a failed fetch arrives as
             // IsError with the last attempt's HTTP status. Only a 404 (uniform store
-            // contract) maps to the not-found state; any other failure keeps
-            // today's degraded rendering.
+            // contract) maps to the not-found state; any other failure surfaces the
+            // recoverable error state via ProductsLoadFailed.
             if (productResponse.IsError && productResponse.StatusCode == (int)System.Net.HttpStatusCode.NotFound)
             {
                 StoreNotFound = true;

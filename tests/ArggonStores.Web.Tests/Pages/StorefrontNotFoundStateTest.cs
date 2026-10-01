@@ -13,8 +13,8 @@ namespace ArggonStores.Web.Tests.Pages;
 // the subdomain does not resolve to an active store. The page must then render the
 // same "Tienda no encontrada" EmptyState as StoreDetail.razor instead of an empty
 // product grid that reads as a store without products; a valid store keeps the
-// catalog + chips behavior, and transient (non-404) failures keep today's degraded
-// rendering. Fixture mirrors StorefrontPaginationTest.
+// catalog + chips behavior, and transient (non-404) failures render the recoverable
+// load-error state (message + retry, task-storefront-queryresult-blank-grid).
 //
 // Contract under test: QueryCacheService never re-throws past its retry loop —
 // a failed fetch surfaces as QueryResult{IsError=true, StatusCode=<last HTTP
@@ -151,24 +151,61 @@ public class StorefrontNotFoundStateTest : BunitContext
     }
 
     // Only 404 maps to the not-found state: a transient catalog failure (e.g. a 500
-    // after the client's retries) keeps today's degraded rendering exactly — empty
-    // grid with the zero-count announcement, chips intact, and no not-found state.
+    // after the client's retries) renders the recoverable error state — explicit
+    // message + "Reintentar" (task-storefront-queryresult-blank-grid) — never the
+    // not-found state and never the zero-result empty state. Chips stay, so the
+    // page remains usable.
     [Fact]
-    public void ProductsResult500_KeepsTodaysDegradedRendering_NotNotFoundState()
+    public void ProductsResult500_RendersRecoverableErrorState_NotNotFoundOrEmptyState()
     {
         SetupProductsError(500);
 
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
-        cut.WaitForAssertion(() => Assert.Contains("Mostrando todos los productos (0).", cut!.Markup));
+        cut.WaitForAssertion(() =>
+            Assert.NotNull(cut!.Find("[data-testid='storefront-retry-products']")));
 
+        // The recoverable error state: explicit copy + retry affordance.
+        Assert.Contains("No se pudieron cargar los productos", cut.Markup);
+        Assert.Contains("Reintentar", cut.Markup);
+
+        // Not the not-found state — a transient 500 is not an unknown store.
         Assert.DoesNotContain("Tienda no encontrada", cut.Markup);
         Assert.DoesNotContain("store_off", cut.Markup);
         // Zero-result empty state gate (bug-storefront-zero-result-search-no-message):
-        // a failed load keeps the degraded blank rendering — the empty state must
-        // never claim the store has no products when the request failed.
+        // a failed load must never claim the store has no products — the empty
+        // state's !ProductsLoadFailed gate stays, and the error state replaces the
+        // old degraded blank rendering.
         Assert.DoesNotContain("No hay productos disponibles", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='storefront-clear-search']"));
         // The page itself is still usable: the category chips area remains.
         Assert.NotNull(cut.Find("button[data-testid='category-chip-all']"));
+    }
+
+    // The retry affordance re-runs LoadProducts: after a failed load renders the
+    // error state, a successful re-fetch restores the grid, clears the error state,
+    // and hits the products endpoint again (task-storefront-queryresult-blank-grid).
+    [Fact]
+    public void ProductsErrorState_RetryButton_ReloadsProductsAndRestoresGrid()
+    {
+        SetupProductsError(500);
+
+        var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
+        cut.WaitForAssertion(() =>
+            Assert.NotNull(cut!.Find("[data-testid='storefront-retry-products']")));
+
+        // The next load succeeds — the failed result was never cached (the query
+        // cache only caches successes), so the retry genuinely re-fetches.
+        SetupProducts(StorefrontTestFixtures.MakeProduct(name: "Manzanas"));
+        cut.Find("[data-testid='storefront-retry-products']").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut!.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='storefront-retry-products']"));
+        Assert.DoesNotContain("No se pudieron cargar los productos", cut.Markup);
+
+        // The retry went through LoadProducts: exactly one more products request.
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
     }
 
     // Production path: only IApiClient is mocked to throw ApiException(404); the
