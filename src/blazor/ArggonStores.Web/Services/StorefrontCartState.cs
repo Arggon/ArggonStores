@@ -244,15 +244,47 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
         });
     }
 
-    public Task AddItem(StorefrontProductDto product)
+    public Task<CartAddOutcome> AddItem(StorefrontProductDto product)
         => AddItem(product, CartItem.QuantityGridFor(product.UnitType));
 
-    public async Task AddItem(StorefrontProductDto product, decimal quantity)
+    public async Task<CartAddOutcome> AddItem(StorefrontProductDto product, decimal quantity)
     {
+        // Single owner of the available-stock gate (spec storefront-cart-quantity-115,
+        // bug-storefront-cart-additem-has-no-stock-gate): every storefront add path
+        // funnels here, so no call site can put a line past the stock by relying on
+        // its own local check — the catalog card, the weight-modal confirm and the
+        // product-detail page keep their affordance pre-gates (disabled buttons,
+        // stepper maxima, CanAdd) and this container gate backstops them, the same
+        // arrangement the POS learned in #519 (one owner; call-site gates are
+        // conveniences, never the rule).
+        //
+        // Refuse (never clamp, never throw) so the caller can render the one
+        // "Producto sin stock" notice and no page error boundary ever sees the
+        // condition. The storefront contract stays deliberately no-clamp (see
+        // UpdateQuantity): a quantity that would exceed the available stock is
+        // refused whole, and adding exactly the remaining stock is allowed — the
+        // same CartQuantityMath sum the weight modal's GetWeightMax and the
+        // product-detail MaxQuantity render from, so the gate can never disagree
+        // with the UI's own ceiling. The server's upsert validation and SaleService
+        // fulfillment stay authoritative for what this client-side snapshot cannot
+        // see (concurrent sales, other tabs, other carts).
+        var outcome = CartAddOutcome.Added;
+
         await RunGatedAsync(async () =>
         {
-            if (!product.InStock || quantity <= 0)
+            if (!product.InStock || quantity <= 0 || quantity > SellableStockFor(product))
+            {
+                outcome = CartAddOutcome.OutOfStock;
+                // The refusal is the one moment fresh stock data exists inside the
+                // cart state: refresh the existing line's recorded stock snapshot —
+                // quantity, membership and line total stay untouched (the line
+                // remains editable and removable) — so its editing cap and the +/-
+                // stepper stop advertising stock the server rejects. A refused add
+                // is otherwise a pinned no-op: no persist, no sync, no undo-clear,
+                // no notification beyond that correction.
+                RefreshStockSnapshotOnRefusal(product);
                 return;
+            }
 
             var existingIndex = MutableItems.FindIndex(i => i.ProductId == product.Id);
             // The delta for the Add intent is the quantity this call adds (never the
@@ -288,6 +320,45 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
             await SyncCartWithServerCoreWithIntentResetAsync();
             NotifyStateChanged();
         });
+
+        return outcome;
+    }
+
+    // Sellable stock for the add gate: the product's store stock minus what the cart
+    // already reserves for it, floored at 0. Reserved uses the storefront sum
+    // convention (CartQuantityMath.SumQuantityFor: unit-type filter, weight carried
+    // in Quantity — storefront cart lines have no Weight column), with the
+    // crafted-line clamping that helper already owns (bug-issue-48).
+    private decimal SellableStockFor(StorefrontProductDto product)
+        => Math.Max(0m, product.AvailableStock
+            - CartQuantityMath.SumQuantityFor(MutableItems, product.Id, product.UnitType));
+
+    // Affordance correction for a refused add (POS parity, RefreshStockSnapshotOnRefusal
+    // on PosCartState): the cart line's Stock snapshot is recorded at add time and, since
+    // the gate began refusing over-stock adds, the merge path that used to refresh it can
+    // no longer reach a fully-reserved line. The refusal carries the product's CURRENT
+    // stock, so record it on the existing line: the quantity and membership stay untouched
+    // (GetCartLineMax floors at unbounded for Stock <= 0, so a line above its refreshed
+    // snapshot keeps rendering), but the stepper's max recomputes against fresh stock.
+    // Runs inside the mutation gate; persists and notifies only when the snapshot actually
+    // changed, so a refusal with nothing to correct stays a no-op (no write, no OnChange).
+    private void RefreshStockSnapshotOnRefusal(StorefrontProductDto product)
+    {
+        var index = MutableItems.FindIndex(i => i.ProductId == product.Id);
+        if (index < 0)
+        {
+            return;
+        }
+
+        var item = MutableItems[index];
+        if (item.Stock == product.AvailableStock)
+        {
+            return;
+        }
+
+        item.Stock = product.AvailableStock;
+        SchedulePersist();
+        NotifyStateChanged();
     }
 
     public async Task RemoveItem(Guid productId)

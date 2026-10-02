@@ -268,7 +268,15 @@
             return;
         }
 
-        await CartState.AddItem(product, quantity);
-        ToastService.Show("Producto agregado al carrito", ToastType.Success);
+        // CanAdd is the page's affordance pre-gate; the cart state owns the actual
+        // stock gate (spec storefront-cart-quantity-115), so a typed refusal here
+        // means the available stock shrank between render and commit — the refusal
+        // notice replaces the success one instead of confirming an add that never
+        // happened (same copy as the catalog's refusal).
+        var outcome = await CartState.AddItem(product, quantity);
+
+        ToastService.Show(
+            outcome == CartAddOutcome.Added ? "Producto agregado al carrito" : "Producto sin stock",
+            outcome == CartAddOutcome.Added ? ToastType.Success : ToastType.Error);
     }
 }

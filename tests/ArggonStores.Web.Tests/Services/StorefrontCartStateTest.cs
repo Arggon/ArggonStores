@@ -659,8 +659,12 @@ public class StorefrontCartStateTest : IDisposable
     {
         var product = MakeStorefrontProduct(inStock: false);
 
-        await _cart.AddItem(product);
+        // The gate is owned by the state container (spec storefront-cart-quantity-115,
+        // bug-storefront-cart-additem-has-no-stock-gate): the old silent no-op reports
+        // the typed refusal so callers can render it instead of guessing from the cart.
+        var outcome = await _cart.AddItem(product);
 
+        Assert.Equal(CartAddOutcome.OutOfStock, outcome);
         Assert.Empty(_cart.Items);
     }
 
