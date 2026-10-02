@@ -140,7 +140,7 @@ public class CheckoutPaymentModalTest : BunitContext
         Assert.Contains("boom", cut.Markup);
 
         // Dismiss the toast, then report the identical reason from a new attempt.
-        cut.Find("button[aria-label='Close']").Click();
+        cut.Find("button[aria-label='Cerrar']").Click();
         cut.WaitForAssertion(
             () => Assert.DoesNotContain("boom", cut.Markup),
             TimeSpan.FromSeconds(5));

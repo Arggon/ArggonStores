@@ -65,4 +65,18 @@ public class ToastTest : BunitContext
         Assert.Contains("Producto agregado al carrito.", toast.TextContent);
         Assert.Empty(cut.FindAll("div[role='alert']"));
     }
+
+    // task-untranslated-aria-names: the dismiss control's accessible name is part
+    // of the Spanish UI vocabulary ("Cerrar", like every other close button), so
+    // screen readers never announce an English word mid-Spanish. The sr-only text
+    // is pinned too — it is the visible-name fallback inside the button.
+    [Fact]
+    public void CloseButton_CarriesSpanishAccessibleName()
+    {
+        var cut = RenderToast(ToastType.Info);
+
+        var close = cut.Find("button[aria-label='Cerrar']");
+        Assert.Equal("Cerrar", close.GetAttribute("aria-label"));
+        Assert.Contains("Cerrar", close.QuerySelector(".sr-only")!.TextContent);
+    }
 }

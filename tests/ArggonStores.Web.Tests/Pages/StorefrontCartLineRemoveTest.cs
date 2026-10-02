@@ -88,7 +88,7 @@ public class StorefrontCartLineRemoveTest : BunitContext
         var item = MakeItem(quantity: 0.1m);
         var cut = RenderWithItems(item);
 
-        cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Decrement']").Click();
+        cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Disminuir cantidad']").Click();
 
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 0m), Times.Once));
