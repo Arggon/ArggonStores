@@ -133,6 +133,19 @@ public partial class PosAddItemModal
             draft = OpeningValue();
             focusStepper.Request();
             lastProductId = Product?.Id;
+
+            // An opening blocked by availability (inStock false — nothing sellable
+            // left after the cart's reservation) is an up-front refusal that never
+            // reaches AddItem, and it can stay open-and-blocked without any user
+            // action to observe. The Product param is freshly fetched stock, so
+            // converge the existing line's recorded snapshot here
+            // (task-snapshot-refresh-upfront-paths): no line or an already-fresh
+            // snapshot keeps it the pinned no-op. The whole mutation runs on the
+            // gate and cannot throw; the discard avoids blocking OnParametersSet.
+            if (Product != null && !inStock)
+            {
+                _ = CartState.RefreshStockSnapshot(Product);
+            }
         }
 
         wasShowing = Show;

@@ -39,7 +39,7 @@ else
         }
 
         <section class="flex flex-col gap-2 lg:gap-6 overflow-hidden bg-surface rounded-3xl shadow-card">
-            <ProductSearch OnProductSelect="HandleAddItem" OnWeightRequired="HandleAddItem" />
+            <ProductSearch OnProductSelect="HandleAddItem" OnWeightRequired="HandleAddItem" OnOutOfStock="HandleOutOfStockRow" />
             <div class="flex-1 min-h-0 overflow-y-auto">
                 <Cart />
             </div>

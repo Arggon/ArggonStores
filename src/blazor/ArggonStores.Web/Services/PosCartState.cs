@@ -361,7 +361,28 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
     // stock and the + stepper disables at the line's current quantity. Runs inside the
     // mutation gate; persists and notifies only when the snapshot actually changed, so a
     // refusal with nothing to correct stays the pinned no-op (no write, no OnChange).
-    private void RefreshStockSnapshotOnRefusal(ProductDto product)
+    private void RefreshStockSnapshotOnRefusal(ProductDto product) => RefreshStockSnapshotCore(product);
+
+    // Public seam for the refusal paths that never reach AddItem (task-snapshot-
+    // refresh-upfront-paths): the blocked search row, the scanner's up-front gate and
+    // the add-item modal's availability check all hold freshly fetched stock and gate
+    // on it BEFORE the cart can see the product, so #539's refusal-refresh inside
+    // AddItem never fired for a line whose snapshot had gone stale — the stale cap
+    // (enabled + stepper / input max above what the server accepts) survived every
+    // refusal. Those surfaces call this with the product they just fetched; the same
+    // core as the refused add applies it: no line for the product or an already-fresh
+    // snapshot is the pinned no-op, a real correction persists and notifies once, and
+    // the line keeps its quantity, editability and removability.
+    public Task RefreshStockSnapshot(ProductDto product)
+        => RunGatedAsync(() =>
+        {
+            RefreshStockSnapshotCore(product);
+            return Task.CompletedTask;
+        });
+
+    // Shared mutation core; must only run while holding the mutation gate (from
+    // RunGatedAsync — AddItem's refusal and the public RefreshStockSnapshot both hold it).
+    private void RefreshStockSnapshotCore(ProductDto product)
     {
         var index = MutableItems.FindIndex(i => i.ProductId == product.Id && i.UnitType == product.UnitType);
         if (index < 0)
