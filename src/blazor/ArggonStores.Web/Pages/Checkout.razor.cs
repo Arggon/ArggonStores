@@ -277,7 +277,19 @@ public partial class Checkout
         // (bug-pos-quick-add-bypasses-stock-gate). Same decoupled shape as
         // ShiftActionService.
         QuickAddService.OutOfStockRefused += OnQuickAddOutOfStockRefused;
-        await LoadCurrentShift();
+        // Boot probe is authenticated-only (bug-unauthenticated-boot-probes-emit-
+        // 401s-in-the-console): a cold unauthenticated boot lands here before
+        // PosLayout's guard redirects to /login, and the authed current-shift call
+        // could only ever answer 401 — console noise that masked real errors. With
+        // no session the probe is skipped: the closed-shift gate renders immediately
+        // and the POS UI (ProductSearch, whose boot fetches the authed categories
+        // list) never mounts, so no doomed authed call fires at all. PosLayout
+        // awaits IAuthState.InitializeAsync before rendering its body, so the flag
+        // is settled here: an authenticated boot still probes exactly as before.
+        if (AuthState.IsAuthenticated)
+        {
+            await LoadCurrentShift();
+        }
     }
 
     private void OnCartStateChanged() => InvokeAsync(StateHasChanged);

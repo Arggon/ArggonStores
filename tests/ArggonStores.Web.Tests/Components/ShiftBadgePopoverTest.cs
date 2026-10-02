@@ -18,6 +18,7 @@ namespace ArggonStores.Web.Tests.Components;
 public class ShiftBadgePopoverTest : BunitContext
 {
     private readonly Mock<IKeyboardShortcutService> _shortcuts = new();
+    private readonly Mock<ICheckoutFacade> _checkoutFacade = new();
     private KeyBinding? _registeredBinding;
     private int _registeredPriority;
     private Func<KeyboardEventArgs, Task>? _registeredHandler;
@@ -44,14 +45,20 @@ public class ShiftBadgePopoverTest : BunitContext
             .ReturnsAsync(Mock.Of<IAsyncDisposable>());
         Services.AddSingleton(_shortcuts.Object);
 
-        var checkoutFacade = new Mock<ICheckoutFacade>();
-        checkoutFacade
+        _checkoutFacade
             .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<CashShiftResponse>(null, false, true, "no shift", false));
-        Services.AddSingleton(checkoutFacade.Object);
+        Services.AddSingleton(_checkoutFacade.Object);
 
         Services.AddSingleton(new Mock<IShiftActionService>().Object);
         Services.AddSingleton(new Mock<ILogger<ShiftBadgePopover>>().Object);
+
+        // The boot probe is authenticated-only
+        // (bug-unauthenticated-boot-probes-emit-401s-in-the-console); existing tests
+        // exercise the authenticated boot, the guest boot is pinned explicitly below.
+        var authState = new Mock<IAuthState>();
+        authState.SetupGet(a => a.IsAuthenticated).Returns(true);
+        Services.AddSingleton(authState.Object);
     }
 
     private IRenderedComponent<ShiftBadgePopover> RenderPopover()
@@ -64,6 +71,36 @@ public class ShiftBadgePopoverTest : BunitContext
 
         Assert.Equal("Escape", _registeredBinding!.Key);
         Assert.Equal(100, _registeredPriority);
+    }
+
+    // bug-unauthenticated-boot-probes-emit-401s-in-the-console: on a cold
+    // unauthenticated boot the badge mounts in PosLayout's header before the
+    // layout's guard redirects to /login — the authed current-shift probe could
+    // only ever answer 401. With no session it is skipped entirely.
+    [Fact]
+    public void UnauthenticatedBoot_SkipsShiftProbe()
+    {
+        var authState = new Mock<IAuthState>();
+        authState.SetupGet(a => a.IsAuthenticated).Returns(false);
+        Services.AddSingleton(authState.Object);
+
+        RenderPopover();
+
+        _checkoutFacade.Verify(
+            f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    // The authenticated boot is unaffected: the badge still probes the current
+    // shift exactly once on mount.
+    [Fact]
+    public void AuthenticatedBoot_StillProbesCurrentShift_ExactlyOnce()
+    {
+        RenderPopover();
+
+        _checkoutFacade.Verify(
+            f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]
