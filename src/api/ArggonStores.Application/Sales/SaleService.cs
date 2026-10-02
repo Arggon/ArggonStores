@@ -127,6 +127,15 @@ public class SaleService : ISaleService
                 throw new DomainValidationException($"Quantity must have at most {CartItem.MaxWeightDecimalPlaces} decimal places for weight products.");
             }
 
+            // Option A (task-saleitem-taxrate-hardfail, product-owner decision
+            // 2026-10-02): a legacy row with an out-of-range stored rate would be
+            // sold with garbage IVA computed into the total, and spec
+            // product-tax-rate-input-141 forbids rewriting stored rows because the
+            // intended value cannot be inferred. Refuse the sale before any
+            // persistence and direct the manager to the inventory edit form,
+            // which already blocks saving until the rate is corrected.
+            EnsureSellableTaxRate(product.Name, product.TaxRate);
+
             decimal availableStock;
             if (storeId != Guid.Empty)
             {
@@ -451,6 +460,18 @@ public class SaleService : ISaleService
 
     public async Task<SaleResponse> CreateSaleFromOrderAsync(EcommerceOrder order, string? processedByUserId, CancellationToken cancellationToken = default)
     {
+        // Same fail-fast as the POS path (task-saleitem-taxrate-hardfail), applied
+        // to the tax rate each order item would stamp on its sale line: the
+        // order→sale conversion is a sale-creation entry point (manager "mark
+        // paid" and the MercadoPago payment webhook both land here), so an order
+        // snapshot carrying an out-of-range legacy rate must not become a
+        // completed sale. Throwing DomainValidationException inside the caller's
+        // transaction rolls the stock deductions and the status transition back.
+        foreach (var item in order.Items)
+        {
+            EnsureSellableTaxRate(item.ProductName, item.TaxRate);
+        }
+
         var now = DateTime.UtcNow;
 
         var orderStoreId = order.StoreId;
@@ -594,6 +615,26 @@ public class SaleService : ISaleService
         Enum.TryParse<PaymentMethod>(value, ignoreCase: true, out var parsed)
             ? parsed
             : throw new DomainValidationException($"Unsupported payment method: {value}");
+
+    /// <summary>
+    /// Hard-fails a sale line whose product carries an out-of-range stored tax
+    /// rate (Option A, task-saleitem-taxrate-hardfail; product-owner decision
+    /// 2026-10-02). A legacy row outside the 0..1 fraction would be sold with
+    /// garbage IVA computed into the total, and spec product-tax-rate-input-141
+    /// forbids rewriting stored rows because the intended value cannot be
+    /// inferred. The message directs the manager to the inventory edit form,
+    /// which already blocks saving until the rate is corrected. Shared by every
+    /// sale-creation entry point so the wording stays identical.
+    /// </summary>
+    private static void EnsureSellableTaxRate(string productName, decimal taxRate)
+    {
+        if (!TaxRateSemantics.IsValidFraction(taxRate))
+        {
+            throw new DomainValidationException(
+                $"Product {productName} has an out-of-range tax rate ({TaxRateSemantics.PercentFromFraction(taxRate):0.##}%). " +
+                "The sale was refused: a manager must correct the product's tax rate in Inventory before it can be sold (valid range 0%–100%).");
+        }
+    }
 
     private static SaleResponse MapSaleResponse(Sale sale)
     {
