@@ -172,6 +172,21 @@ public class InventoryPageTest : BunitContext
     }
 
     [Fact]
+    public void CategoryFilter_SelectHasAccessibleName()
+    {
+        // bug-missing-accessible-names-and-labels: the inventory category <select> renders
+        // without a visible caption, so its accessible name is the aria-label (same
+        // convention as the POS category filter in ProductSearch).
+        SetupProducts(MakeProduct(name: "Manzanas"));
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Equal("Filtrar por categoría", cut.Find("select").GetAttribute("aria-label"));
+    }
+
+    [Fact]
     public void ProductWithOutOfRangeTaxRate_ShowsWarningBadge()
     {
         SetupProducts(

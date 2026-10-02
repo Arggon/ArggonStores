@@ -734,4 +734,16 @@ public class ProductSearchTest : BunitContext
         Assert.Empty(cut.FindAll("[role='listbox']"));
         Assert.Empty(cut.FindAll("[role='option']"));
     }
+
+    [Fact]
+    public void CategoryFilter_SelectHasAccessibleName()
+    {
+        // bug-missing-accessible-names-and-labels: the category <select> renders without a
+        // visible caption, so its accessible name is the aria-label (sibling convention of
+        // the search input, whose name is also an aria-label).
+        var cut = Render<ProductSearch>();
+        var select = cut.Find("select");
+
+        Assert.Equal("Filtrar por categoría", select.GetAttribute("aria-label"));
+    }
 }

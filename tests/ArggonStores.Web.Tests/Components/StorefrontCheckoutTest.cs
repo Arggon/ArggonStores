@@ -352,6 +352,22 @@ public class StorefrontCheckoutTest : BunitContext
     }
 
     [Fact]
+    public void FulfillmentSelect_HasVisibleLabelAsAccessibleName()
+    {
+        // bug-missing-accessible-names-and-labels: the caption ("Entrega") and the select
+        // are wrapped in a single <label>, so the visible caption is the select's
+        // accessible name — the same pattern as the name/email/phone inputs above.
+        SetupStoreCapabilities(deliveryEnabled: true, mercadoPagoEnabled: true);
+
+        var cut = RenderCheckout();
+        var select = cut.Find("[data-testid='checkout-fulfillment']");
+
+        var label = select.Closest("label");
+        Assert.NotNull(label);
+        Assert.Equal("Entrega", label!.QuerySelector("span")?.TextContent.Trim());
+    }
+
+    [Fact]
     public void MercadoPagoDisabled_SkipsPreference_AndRaisesOrderCreatedWithoutInitPoint()
     {
         SetupStoreCapabilities(deliveryEnabled: true, mercadoPagoEnabled: false);

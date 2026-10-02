@@ -347,6 +347,23 @@ public class UnifiedLoginTest : BunitContext
     // ── Requirement: error container announcement semantics ──
 
     [Fact]
+    public void CredentialInputs_AssociatedFloatingLabels()
+    {
+        // bug-missing-accessible-names-and-labels: the floating labels are the visible
+        // accessible names of the credential inputs; for/id keeps them associated
+        // (axe label rule) without changing the floating-label design.
+        var cut = Render<Login>();
+
+        var username = cut.Find("[data-testid='login-username']");
+        var password = cut.Find("[data-testid='login-password']");
+
+        Assert.Equal("login-username", username.GetAttribute("id"));
+        Assert.Equal("login-password", password.GetAttribute("id"));
+        Assert.Equal("Usuario o Email", cut.Find("label[for='login-username']").TextContent);
+        Assert.Equal("Contraseña", cut.Find("label[for='login-password']").TextContent);
+    }
+
+    [Fact]
     public void ErrorAnnouncement_SingleAssertiveAlert_NoRedundantAriaLive()
     {
         // bug-login-live-region-role-conflict: role="alert" carries implicit assertive

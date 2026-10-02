@@ -14,7 +14,7 @@
                     class="w-full rounded-full bg-transparent border-none pl-12 p-4 lg:pl-14 text-sm md:text-base text-on-surface placeholder:text-outline focus:ring-primary focus:ring-2 focus:outline-none" autofocus />
         </div>
         <div class="lg:mt-2 flex gap-2">
-            <select class="w-full rounded-full bg-transparent border border-outline-variant/20 px-4 py-2 text-sm text-on-surface focus:ring-primary focus:ring-2 focus:outline-none"
+            <select aria-label="Filtrar por categoría" class="w-full rounded-full bg-transparent border border-outline-variant/20 px-4 py-2 text-sm text-on-surface focus:ring-primary focus:ring-2 focus:outline-none"
                     @bind="_selectedCategoryId" @bind:after="OnCategoryChanged">
                 <option value="">Todas las categorías</option>
                 @foreach (var cat in _categories)
