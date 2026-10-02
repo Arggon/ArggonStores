@@ -205,6 +205,23 @@ public class InventoryPageTest : BunitContext
     }
 
     [Fact]
+    public void OutOfRangeTaxRateChip_RendersDisplayFormattedPercent()
+    {
+        // bug-inventory-tax-chip-uses-input-formatter-as-display-text: the chip is a
+        // display label, so it renders the tax-rate display convention ("0.###" of the
+        // stored fraction's percentage) and never the number-input formatter, whose
+        // output keeps the raw stored scale ("1012.3456%").
+        SetupProducts(MakeProduct(name: "Manzanas", taxRate: 10.123456m));
+
+        var cut = Render<Inventory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        var warning = cut.Find("[data-testid='inventory-tax-rate-warning']");
+        Assert.Contains("1012.346%", warning.TextContent);
+    }
+
+    [Fact]
     public void ValidTaxRates_ShowNoWarningBadge()
     {
         SetupProducts(MakeProduct(name: "Manzanas", taxRate: 0.21m), MakeProduct(name: "Plátanos", taxRate: 0m));
