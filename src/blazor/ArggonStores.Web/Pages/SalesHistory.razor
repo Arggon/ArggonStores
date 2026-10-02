@@ -160,7 +160,15 @@
                 <tbody>
                     @foreach (var sale in filteredSales)
                     {
-                        <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer @(sale.Status == "Voided" ? "opacity-60" : "")" @onclick="() => ShowSaleDetails(sale)">
+                        @* bug-manager-mouse-only-interactive-elements: the row is the
+                           click target, so it is also the keyboard path — tabindex="0"
+                           plus Enter/Space opens the same detail modal (row keeps its
+                           table semantics; the visible focus indicator is an inset
+                           ring, which overflow-auto would otherwise clip). *@
+                        <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-primary @(sale.Status == "Voided" ? "opacity-60" : "")"
+                            tabindex="0"
+                            @onclick="() => ShowSaleDetails(sale)"
+                            @onkeydown="e => HandleRowActivateKeyDown(e, sale)">
                             <td class="p-2 lg:p-4 text-sm font-medium text-on-surface">@sale.ReceiptNumber</td>
                             <td class="p-2 lg:p-4 text-sm text-on-surface-variant">@sale.CashierName</td>
                             <td class="p-2 lg:p-4 text-sm">
@@ -177,7 +185,11 @@
                             </td>
                             <td class="p-2 lg:p-4 text-sm font-medium @(sale.Status == "Voided" ? "line-through" : "")">@FormatMoney(sale.Total)</td>
                             <td class="p-2 lg:p-4 text-sm text-on-surface-variant">@FormatCreatedAt(sale.CreatedAt)</td>
-                            <td class="p-2 lg:p-4 text-sm" @onclick:stopPropagation="true">
+                            @* stopPropagation keeps the reprint/void buttons from
+                               bubbling to the row's open-details handlers — click and
+                               keydown alike (Enter on a focused button must not also
+                               open the modal). *@
+                            <td class="p-2 lg:p-4 text-sm" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                                 <div class="grid gap-1 justify-end">
                                     @if (sale.Status != "Voided")
                                     {
@@ -205,7 +217,14 @@
         <div class="block lg:hidden flex flex-col gap-3 p-4">
             @foreach (var sale in filteredSales)
             {
-                <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 cursor-pointer @(sale.Status == "Voided" ? "opacity-60" : "")" @onclick="() => ShowSaleDetails(sale)">
+                @* bug-manager-mouse-only-interactive-elements: the card mirrors the
+                   desktop row's keyboard path — tabindex="0" + role="button" (it is
+                   not a table container, so the button role is valid here) and
+                   Enter/Space opens the same detail modal a tap opens. *@
+                <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary @(sale.Status == "Voided" ? "opacity-60" : "")"
+                     tabindex="0" role="button"
+                     @onclick="() => ShowSaleDetails(sale)"
+                     @onkeydown="e => HandleRowActivateKeyDown(e, sale)">
                     <div class="flex items-center justify-between">
                         <span class="text-sm font-medium text-on-surface">@sale.ReceiptNumber</span>
                         <span class="inline-flex items-center px-2.5 py-1 rounded-full text-xs font-medium @(sale.Status == "Voided" ? "bg-error-container text-error" : "bg-primary/10 text-primary")">
@@ -224,7 +243,10 @@
                     <span class="text-xs text-on-surface-variant">@FormatCreatedAt(sale.CreatedAt)</span>
                     @if (sale.Status != "Voided")
                     {
-                        <div class="flex items-center gap-2 mt-2 pt-2 border-t border-outline-variant/20" @onclick:stopPropagation="true">
+                        @* Same stopPropagation contract as the desktop actions cell:
+                           the reprint/void buttons must not bubble clicks OR keydowns
+                           up to the card's open-details handlers. *@
+                        <div class="flex items-center gap-2 mt-2 pt-2 border-t border-outline-variant/20" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                             <button data-testid="sale-reprint-button" @onclick="() => ReprintReceipt(sale)" class="px-3 py-1 bg-surface-container text-on-surface rounded-md text-xs font-medium hover:bg-surface-container-high transition-colors" title="Reimprimir recibo">
                                 <span class="material-symbols-outlined text-sm align-middle">print</span>
                             </button>
@@ -595,6 +617,20 @@
             {
                 Logger.LogWarning(ex, "Error voiding sale {SaleId}", id);
             }
+        }
+    }
+
+    // bug-manager-mouse-only-interactive-elements: the desktop row and the mobile
+    // card are focusable containers (tabindex="0"), not real buttons — Enter/Space
+    // must open the same detail modal a click/tap opens. Keydowns from the
+    // reprint/void buttons inside the row/card stop at the actions wrapper (which
+    // also stops click propagation), so this handler only ever sees the row/card
+    // itself.
+    private async Task HandleRowActivateKeyDown(KeyboardEventArgs e, SaleResponse sale)
+    {
+        if (KeyActivation.IsActivationKey(e))
+        {
+            await ShowSaleDetails(sale);
         }
     }
 

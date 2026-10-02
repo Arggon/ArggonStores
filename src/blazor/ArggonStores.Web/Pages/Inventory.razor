@@ -85,10 +85,22 @@
                             <span class="block lg:hidden font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</span>
                         </td>
                         <td class="hidden lg:table-cell p-2 lg:p-4 font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</td>
-                        <td class="p-2 lg:p-4 text-sm text-on-surface" @onclick="() => OpenPriceModal(product)">
+                        @* bug-manager-mouse-only-interactive-elements: the whole cell
+                           is the click target, so the cell is also the keyboard path —
+                           tabindex="0" + Enter/Space opens the same editor modal a
+                           click opens (cell keeps its table semantics; the visible
+                           focus indicator is an inset ring, which overflow-auto would
+                           otherwise clip). *@
+                        <td class="p-2 lg:p-4 text-sm text-on-surface focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-primary"
+                            tabindex="0"
+                            @onclick="() => OpenPriceModal(product)"
+                            @onkeydown="e => HandlePriceCellKeyDown(e, product)">
                             <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@FormatMoney(product.Price)</span>
                         </td>
-                        <td class="p-2 lg:p-4 text-sm font-medium @(product.Stock < 10 ? "text-error" : "text-on-surface")" @onclick="() => OpenStockModal(product)">
+                        <td class="p-2 lg:p-4 text-sm font-medium @(product.Stock < 10 ? "text-error" : "text-on-surface") focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-primary"
+                            tabindex="0"
+                            @onclick="() => OpenStockModal(product)"
+                            @onkeydown="e => HandleStockCellKeyDown(e, product)">
                             <span class="cursor-pointer hover:text-primary border-b border-transparent hover:border-primary border-dashed">@Formatting.FormatQuantity(product.Stock, product.UnitType)</span>
                         </td>
                         <td class="hidden lg:table-cell p-2 lg:p-4">
