@@ -269,18 +269,66 @@ public class StorefrontCartAddFeedbackTest : BunitContext
         });
     }
 
-    // ── Stock-gate refusal surfacing (bug-storefront-cart-additem-has-no-stock-gate) ──
-    // The cart state owns the gate and reports a typed OutOfStock outcome; the catalog
-    // renders it as the one refusal notice (an assertive error toast, spec-113's error
-    // semantics) — the optimistic success toast is replaced, never doubled.
+    // ── Stock-gate refusal surfacing (bug-storefront-cart-additem-has-no-stock-gate,
+    // task-cart-optimistic-toast-on-rejected-add) ──
+    // The catalog decides the feedback BEFORE any toast, from the same client-side
+    // inputs the state's gate reads, so a refused add shows exactly one error toast
+    // (assertive, spec-113's error semantics) and the success toast never fires at
+    // all; the gate's own typed outcome stays the authority and corrects the toast
+    // if it ever disagrees with the pre-commit read.
 
     [Fact]
-    public void UnitAdd_Refused_ShowsErrorToast_NotSuccessToast()
+    public void UnitAdd_RefusedByReservedStock_ShowsExactlyOneErrorToast_NeverSuccess()
     {
-        // The card only offers Agregar for InStock products, so the reachable refusal
-        // is the raced one: the cart's gate refuses after render (stock shrank, the
-        // whole stock got reserved in a sibling tab). The mock mirrors the state's
-        // typed refusal without mutating.
+        // The reachable refusal (the QA hunt's 4th-"Bagels" add): the product is
+        // InStock so the card offers Agregar, but the cart already reserves its
+        // whole stock. The pre-filled line lets the pre-commit check see the
+        // refusal before any toast; the mock mirrors the state's typed refusal
+        // without mutating.
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan", availableStock: 4);
+        _trackedItems.Add(new CartItem
+        {
+            ProductId = product.Id,
+            ProductName = product.Name,
+            UnitPrice = product.Price,
+            TaxRate = product.TaxRate,
+            Quantity = product.AvailableStock,
+            UnitType = product.UnitType
+        });
+        var cut = RenderWithProducts(product);
+
+        _cartState.Setup(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)))
+            .Returns(Task.FromResult(CartAddOutcome.OutOfStock));
+
+        AddProduct(cut, product);
+
+        cut.WaitForAssertion(() =>
+        {
+            // Assertive alert semantics for the refusal — and no success toast anywhere.
+            var alert = cut.Find("[data-testid='toast-host'] div[role='alert']");
+            Assert.Contains("Producto sin stock", alert.TextContent);
+            Assert.Empty(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
+
+            // The pin that outlives the flash bug: Sequence counts Show calls on the
+            // toast service, so 1 means the success toast never fired for this
+            // refused add — the old optimistic-show-then-replace flow would read 2.
+            Assert.Equal(1L, _toastService.Current!.Sequence);
+
+            // The refused add created no second line: the cart keeps its single
+            // fully-reserved line.
+            Assert.Single(cut.FindAll($"[data-testid='cart-line-{product.Id}']"));
+        });
+    }
+
+    [Fact]
+    public void UnitAdd_GateRefusesAgainstPrediction_CorrectsToastToError()
+    {
+        // The one window the pre-commit read cannot cover: an in-flight mutation
+        // re-serialized ahead of this add behind the state's mutation gate, so the
+        // gate refuses a product whose data still says addable (the mock returns
+        // the typed refusal without changing its data). The success toast the
+        // prediction raised is REPLACED by the refusal — no stale "agregado" on
+        // screen (the #548 contract, kept as the backstop).
         var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
         var cut = RenderWithProducts(product);
 
