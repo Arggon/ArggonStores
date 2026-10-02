@@ -15,6 +15,12 @@ public class ManagerLayoutTest : BunitContext
     private Func<bool>? _escapeCanExecute;
     private Func<KeyboardEventArgs, Task>? _escapeHandler;
 
+    // Shared with the logout-redirect tests (task-remote-logout-stale-shell): the
+    // flag backs the IsAuthenticated getter so a test can flip the session the way
+    // AuthState.HandleRemoteLogoutAsync does (clear, then fire OnChange).
+    private Mock<IAuthState> _auth = null!;
+    private bool _authIsAuthenticated = true;
+
     public ManagerLayoutTest()
     {
         // Loose like ModalDialogTest: the drawer tests plan ./js/modalDialog.js
@@ -53,13 +59,16 @@ public class ManagerLayoutTest : BunitContext
 
     private Mock<IAuthState> AuthMock()
     {
-        var auth = new Mock<IAuthState>();
-        auth.SetupGet(a => a.IsAuthenticated).Returns(true);
-        auth.SetupGet(a => a.IsManager).Returns(true);
-        auth.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
-        auth.SetupGet(a => a.User).Returns(new UserDto { Username = "gerente", FullName = "Gerente Test" });
-        auth.Setup(a => a.InitializeAsync()).Returns(Task.CompletedTask);
-        return auth;
+        _authIsAuthenticated = true;
+        _auth = new Mock<IAuthState>();
+        _auth.SetupGet(a => a.IsAuthenticated).Returns(() => _authIsAuthenticated);
+        _auth.SetupGet(a => a.IsManager).Returns(true);
+        _auth.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
+        _auth.SetupGet(a => a.User).Returns(() => _authIsAuthenticated
+            ? new UserDto { Username = "gerente", FullName = "Gerente Test" }
+            : null);
+        _auth.Setup(a => a.InitializeAsync()).Returns(Task.CompletedTask);
+        return _auth;
     }
 
     private static Mock<IStoreCrudService> StoreMock(string? subdomain)
@@ -385,5 +394,66 @@ public class ManagerLayoutTest : BunitContext
         await cut.Instance.DisposeAsync();
 
         module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    // task-remote-logout-stale-shell: the sibling tab logged out — its AuthState
+    // broadcast "logged-out", this tab's AuthState.HandleRemoteLogoutAsync cleared
+    // the container (IsAuthenticated false) and fired OnChange. The layout is the
+    // navigation half: it must land on login exactly like a local logout instead
+    // of re-rendering the authed shell with a dead session. The authenticated
+    // check comes first, so the cleared session routes to login — never to the
+    // !IsManager Home fallback.
+    [Fact]
+    public async Task RemoteLogout_ClearsAuthedShell_AndNavigatesReceivingTabToLoginOnce()
+    {
+        RegisterServices(KeyboardMock());
+        var cut = Render<ManagerLayout>();
+        Assert.Contains("Gerente Test", cut.Markup);
+
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        Assert.Empty(nav.History);
+
+        _authIsAuthenticated = false;
+        await cut.InvokeAsync(() => _auth.Raise(a => a.OnChange += null));
+
+        var navigation = Assert.Single(nav.History);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, navigation.Uri);
+        // No stale authed shell: the manager identity block clears with the
+        // session (the chrome itself re-renders before the redirect lands).
+        Assert.DoesNotContain("Gerente Test", cut.Markup);
+    }
+
+    // The same landing state through the local logout click: AuthState.Logout()
+    // fires OnChange (which redirects) AND the layout's Logout() redirects
+    // defensively — the guard must collapse both into exactly one navigation.
+    [Fact]
+    public async Task LocalLogout_FiresOnChangeAndDefensiveRedirect_NavigatesToLoginExactlyOnce()
+    {
+        RegisterServices(KeyboardMock());
+        var cut = Render<ManagerLayout>();
+        _auth.Setup(a => a.Logout()).Returns(Task.CompletedTask);
+
+        _authIsAuthenticated = false;
+        await cut.InvokeAsync(() => cut.Find("button[title='Cerrar Sesión']").Click());
+
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        var navigation = Assert.Single(nav.History);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, navigation.Uri);
+        _auth.Verify(a => a.Logout(), Times.Once);
+    }
+
+    // Every state change routes through the same handler (the old subscription was
+    // bare StateHasChanged): an authenticated OnChange — e.g. a proactive token
+    // refresh — must keep the shell where it is.
+    [Fact]
+    public async Task AuthStateChanged_WhileAuthenticated_DoesNotNavigate()
+    {
+        RegisterServices(KeyboardMock());
+        var cut = Render<ManagerLayout>();
+
+        await cut.InvokeAsync(() => _auth.Raise(a => a.OnChange += null));
+
+        Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
+        Assert.Contains("Gerente Test", cut.Markup);
     }
 }

@@ -53,6 +53,16 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
 
     private bool _initialized;
 
+    // One-shot latch (task-remote-logout-stale-shell): set synchronously at the
+    // entry of HandleRemoteLogoutAsync — before its first await — and consumed by
+    // the boot-restore continuation below. The broadcast subscription is live
+    // before the restore await, so a "logged-out" broadcast can land while the
+    // boot restore is still in flight; without the latch, the restore's own
+    // result (User/StoreId) would resurrect the session right after the remote
+    // logout cleared it. Consumed exactly once, so a later re-initialization
+    // (e.g. after a failed first boot) starts clean.
+    private int _remoteLogoutHandled;
+
     public async Task InitializeAsync()
     {
         if (_initialized) return;
@@ -88,6 +98,13 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
                     // unrotated head trips server-side reuse detection and revokes
                     // the whole token family).
                     var refreshResponse = await _tokenManager.RefreshForRestoreAsync();
+                    if (Interlocked.Exchange(ref _remoteLogoutHandled, 0) != 0)
+                    {
+                        // A "logged-out" broadcast raced the boot restore: the
+                        // remote-logout path already revoked the head and cleared
+                        // the session — the restore result must not resurrect it.
+                        return;
+                    }
                     if (refreshResponse is not null)
                     {
                         User = refreshResponse.User;
@@ -244,8 +261,17 @@ public class AuthState : IAuthState, IAuthStateTokenMutator
         }
     }
 
+    // task-remote-logout-stale-shell: this container stays navigation-free (see
+    // InitializeAsync) — clearing the session and firing OnChange is the whole
+    // contract. The POS/manager layouts' OnChange handlers turn the cleared state
+    // into the same login redirect a local logout performs.
     private async Task HandleRemoteLogoutAsync()
     {
+        // Flag before the first await (see the _remoteLogoutHandled latch): the
+        // boot-restore continuation still waiting on RefreshForRestoreAsync must
+        // observe the remote logout no matter how the two interleave.
+        Volatile.Write(ref _remoteLogoutHandled, 1);
+
         _queryCache.ClearAll();
 
         // The originating tab revoked its snapshot of the head, but this tab may
