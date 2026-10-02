@@ -590,6 +590,72 @@ public class InventoryPageTest : BunitContext
         Assert.Empty(cut.FindAll("tbody input[type=\"number\"]"));
     }
 
+    // ---- Keyboard path to the editor modals (bug-manager-mouse-only-interactive-elements)
+    // The price/stock cells were mouse-only (click handlers, no tabindex, no key
+    // handling). The whole cell is the click target, so the cell is the keyboard
+    // path too: tabindex="0" on the container td (table semantics kept) and
+    // Enter/Space must open the same editor modal a click opens.
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    public void PriceCell_Focusable_AndEnterSpaceActivation_OpensPriceModal(string key)
+    {
+        var product = MakeProduct(name: "Manzanas", price: 10m);
+        SetupProducts(product);
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Equal("0", cut.FindAll("tbody tr")[0].Children[2].GetAttribute("tabindex"));
+
+        // Find+dispatch on the renderer's sync context (bUnit guidance): a queued
+        // re-render (e.g. the busy-flag update trailing the load) invalidates
+        // handler ids captured before it, so the element must be found at dispatch
+        // time. Same rationale as the existing click tests, which find-then-click
+        // in one statement.
+        cut.InvokeAsync(() => cut.FindAll("tbody tr")[0].Children[2].KeyDown(key));
+
+        cut.WaitForAssertion(() => Assert.Contains("Editar Precio: Manzanas", cut.Markup));
+    }
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    public void StockCell_Focusable_AndEnterSpaceActivation_OpensStockModal(string key)
+    {
+        var product = MakeProduct(name: "Manzanas", stock: 8);
+        SetupProducts(product);
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        Assert.Equal("0", cut.FindAll("tbody tr")[0].Children[3].GetAttribute("tabindex"));
+
+        cut.InvokeAsync(() => cut.FindAll("tbody tr")[0].Children[3].KeyDown(key));
+
+        cut.WaitForAssertion(() => Assert.Contains("Editar Stock: Manzanas", cut.Markup));
+    }
+
+    [Fact]
+    public void PriceAndStockCells_NonActivationKey_DoNotOpenEditorModals()
+    {
+        SetupProducts(MakeProduct(name: "Manzanas", price: 10m, stock: 8));
+
+        var cut = Render<Inventory>();
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        cut.InvokeAsync(() =>
+        {
+            var row = cut.FindAll("tbody tr")[0];
+            row.Children[2].KeyDown("ArrowDown");
+            row.Children[3].KeyDown("ArrowDown");
+        });
+
+        Assert.DoesNotContain("Editar Precio:", cut.Markup);
+        Assert.DoesNotContain("Editar Stock:", cut.Markup);
+    }
+
     // ---- OpenSpec add-shared-pagernav-component, task 3.2: the inventory
     // table footer is the shared PagerNav (data-testid="inventory-pagination"). ----
 

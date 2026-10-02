@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Components;
+using Microsoft.AspNetCore.Components.Web;
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Components.Inventory;
 using ArggonStores.Web.Services.Abstractions;
@@ -214,6 +215,28 @@ public partial class Inventory
     {
         editingPriceProduct = product;
         showPriceModal = true;
+    }
+
+    // --- Keyboard activation (bug-manager-mouse-only-interactive-elements) ---
+    // The price/stock cells are container tds made focusable with tabindex="0"
+    // (the whole cell is the click target, so the cell is the keyboard path too);
+    // Enter/Space must open the same editor modal a click opens. No nested
+    // interactive elements live inside these cells, so no stopPropagation wrapper
+    // is needed. KeyActivation carries the full rationale.
+    private void HandlePriceCellKeyDown(KeyboardEventArgs e, ProductDto product)
+    {
+        if (KeyActivation.IsActivationKey(e))
+        {
+            OpenPriceModal(product);
+        }
+    }
+
+    private void HandleStockCellKeyDown(KeyboardEventArgs e, ProductDto product)
+    {
+        if (KeyActivation.IsActivationKey(e))
+        {
+            OpenStockModal(product);
+        }
     }
 
     private void ClosePriceModal()

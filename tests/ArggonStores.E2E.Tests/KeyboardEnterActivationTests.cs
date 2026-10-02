@@ -1,3 +1,7 @@
+using System.Net.Http.Headers;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.RegularExpressions;
 using Microsoft.Playwright;
 
 namespace ArggonStores.E2E.Tests;
@@ -113,6 +117,177 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
         await Expect(milkQuantity)
             .ToHaveValueAsync(milkQuantityBefore.ToString(), new() { Timeout = Timeout });
     }
+
+    // ---- Manager click-alike containers (bug-manager-mouse-only-interactive-elements)
+    // The sales-history rows/cards and the inventory price/stock cells were
+    // mouse-only (@onclick with no tabindex, no key handling). They are focusable
+    // containers now (tabindex="0"; the mobile card also role="button") that
+    // activate on Enter/Space like a real button. bUnit pins the DOM contract;
+    // these tests drive the real keyboard end-to-end because that is the surface
+    // the bug lived on (browser activation semantics, focus order, visible ring).
+
+    [Fact]
+    public async Task EnterOnFocusedSalesHistoryRow_OpensSaleDetailModal()
+    {
+        await ConfigureApiBaseUrlAsync();
+        await SignInViaApiAsync();
+        await EnsureAtLeastOneSaleViaApiAsync();
+
+        await HardLoadAuthenticatedPageAsync("/inventory/sales-history");
+
+        var row = Page.Locator("table tbody tr").First;
+        await Expect(row).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await row.FocusAsync();
+        await Expect(row).ToBeFocusedAsync(new() { Timeout = Timeout });
+
+        await Page.Keyboard.PressAsync("Enter");
+
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalle de Venta" }))
+            .ToBeVisibleAsync(new() { Timeout = Timeout });
+    }
+
+    [Fact]
+    public async Task EnterOnFocusedSalesHistoryMobileCard_OpensSaleDetailModal()
+    {
+        await ConfigureApiBaseUrlAsync();
+        await SignInViaApiAsync();
+        await EnsureAtLeastOneSaleViaApiAsync();
+
+        // Below the lg breakpoint the table is hidden and the card list renders;
+        // the card is the page's only explicit role="button".
+        await Page.SetViewportSizeAsync(390, 844);
+        await HardLoadAuthenticatedPageAsync("/inventory/sales-history");
+
+        var card = Page.Locator("[role='button']").First;
+        await Expect(card).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await card.FocusAsync();
+        await Expect(card).ToBeFocusedAsync(new() { Timeout = Timeout });
+
+        await Page.Keyboard.PressAsync("Enter");
+
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalle de Venta" }))
+            .ToBeVisibleAsync(new() { Timeout = Timeout });
+    }
+
+    [Fact]
+    public async Task EnterOnFocusedInventoryPriceCell_OpensPriceModal()
+    {
+        await ConfigureApiBaseUrlAsync();
+        await HardLoadAuthenticatedPageAsync("/inventory/products");
+
+        var priceCell = Page.Locator("table tbody tr").First.Locator("td").Nth(2);
+        await Expect(priceCell).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await priceCell.FocusAsync();
+        await Expect(priceCell).ToBeFocusedAsync(new() { Timeout = Timeout });
+
+        await Page.Keyboard.PressAsync("Enter");
+
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^Editar Precio") }))
+            .ToBeVisibleAsync(new() { Timeout = Timeout });
+    }
+
+    [Fact]
+    public async Task SpaceOnFocusedInventoryStockCell_OpensStockModal()
+    {
+        await ConfigureApiBaseUrlAsync();
+        await HardLoadAuthenticatedPageAsync("/inventory/products");
+
+        var stockCell = Page.Locator("table tbody tr").First.Locator("td").Nth(3);
+        await Expect(stockCell).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await stockCell.FocusAsync();
+        await Expect(stockCell).ToBeFocusedAsync(new() { Timeout = Timeout });
+
+        await Page.Keyboard.PressAsync(" ");
+
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { NameRegex = new Regex("^Editar Stock") }))
+            .ToBeVisibleAsync(new() { Timeout = Timeout });
+    }
+
+    // The seeder creates no sales (a fresh database renders the empty copy), so the
+    // row/card tests seed one through the API: the cheapest stable path to a rendered
+    // row. The Guid ExternalId keeps an accidental retry from colliding.
+    private async Task EnsureAtLeastOneSaleViaApiAsync()
+    {
+        var accessToken = await LoginForAccessTokenAsync();
+
+        using var products = new HttpRequestMessage(
+            HttpMethod.Get, "/api/products?search=7891234567890&page=1&pageSize=1");
+        products.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var productsResponse = await Fixture.ApiClient.SendAsync(products);
+        if (!productsResponse.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"GET /api/products failed with {(int)productsResponse.StatusCode}.");
+        }
+
+        var page = await productsResponse.Content.ReadFromJsonAsync<ProductsPage>(JsonWeb);
+        var product = page?.Items.FirstOrDefault()
+            ?? throw new InvalidOperationException("Seeded product 7891234567890 not found via GET /api/products.");
+
+        using var sale = new HttpRequestMessage(HttpMethod.Post, "/api/sales")
+        {
+            Headers = { Authorization = new AuthenticationHeaderValue("Bearer", accessToken) },
+            Content = JsonContent.Create(new
+            {
+                externalId = Guid.NewGuid(),
+                items = new[] { new { productId = product.Id, quantity = 1m } },
+                cashTendered = 100m,
+                paymentMethod = "Cash",
+            }, options: JsonWeb),
+        };
+        using var saleResponse = await Fixture.ApiClient.SendAsync(sale);
+        if (!saleResponse.IsSuccessStatusCode)
+        {
+            var body = await saleResponse.Content.ReadAsStringAsync();
+            throw new InvalidOperationException(
+                $"POST /api/sales failed with {(int)saleResponse.StatusCode}: {body}");
+        }
+    }
+
+    // POST /api/sales needs a Bearer token; log in via the API (same rate-limit
+    // workaround as PlaywrightPageTestBase — loopback is a trusted proxy, so a
+    // per-call X-Forwarded-For gets its own partition).
+    private async Task<string> LoginForAccessTokenAsync()
+    {
+        var forwardedFor = $"10.0.0.{Random.Shared.Next(2, 255)}";
+        for (var attempt = 0; ; attempt++)
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/auth/login")
+            {
+                Content = JsonContent.Create(new { username = "admin", password = "admin123" }),
+            };
+            request.Headers.Add("X-Forwarded-For", forwardedFor);
+
+            using var response = await Fixture.ApiClient.SendAsync(request);
+            if (response.IsSuccessStatusCode)
+            {
+                var login = await response.Content.ReadFromJsonAsync<LoginResponseDto>();
+                return login?.AccessToken
+                    ?? throw new InvalidOperationException("API login response lacked an access token.");
+            }
+
+            if (response.StatusCode == System.Net.HttpStatusCode.TooManyRequests && attempt < 5)
+            {
+                var retryAfter = response.Headers.RetryAfter?.Delta
+                    ?? (response.Headers.RetryAfter?.Date - DateTimeOffset.UtcNow)
+                    ?? TimeSpan.FromSeconds(15);
+                await Task.Delay(retryAfter);
+                continue;
+            }
+
+            var body = await response.Content.ReadAsStringAsync();
+            throw new InvalidOperationException(
+                $"API login failed with {(int)response.StatusCode} ({response.StatusCode}): {body}");
+        }
+    }
+
+    private static readonly JsonSerializerOptions JsonWeb = new(JsonSerializerDefaults.Web);
+
+    private sealed record ProductsPage(List<ProductRef> Items);
+
+    private sealed record ProductRef(Guid Id, string Name, decimal Price);
+
+    private sealed record LoginResponseDto(string AccessToken, string RefreshToken);
 
     // Types a barcode burst (rapid keystrokes flushed by Enter) until the product
     // shows up in the cart. The 500 ms settle mirrors the mouse-era barcode test: the

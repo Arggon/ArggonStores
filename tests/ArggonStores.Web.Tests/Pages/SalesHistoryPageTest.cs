@@ -470,6 +470,98 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Contains("line-through", total.ClassName);                             // strikethrough total
     }
 
+    // ---- Keyboard path to the sale detail (bug-manager-mouse-only-interactive-elements)
+    // The desktop row and the mobile card were mouse-only (click handlers, no
+    // tabindex, no key handling). Both are focusable containers now — the row keeps
+    // its table semantics (tabindex only), the card is a div and takes role="button"
+    // — and Enter/Space must open the same detail modal a click/tap opens. The
+    // reprint/void buttons stop keydown propagation at the actions wrapper, so
+    // activating them with Enter must not also open the modal.
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    public void DesktopRow_Focusable_AndEnterSpaceActivation_OpensSaleDetailModal(string key)
+    {
+        var cut = RenderWithSale();
+
+        Assert.Equal("0", DesktopListRow(cut).GetAttribute("tabindex"));
+
+        // Find+dispatch on the renderer's sync context (bUnit guidance): a queued
+        // re-render invalidates handler ids captured before it, so the element is
+        // found at dispatch time.
+        cut.InvokeAsync(() => DesktopListRow(cut).KeyDown(key));
+
+        Assert.Contains("Detalle de Venta", cut.Markup);
+    }
+
+    [Fact]
+    public void DesktopRow_NonActivationKey_DoesNotOpenSaleDetailModal()
+    {
+        var cut = RenderWithSale();
+
+        cut.InvokeAsync(() => DesktopListRow(cut).KeyDown("ArrowDown"));
+
+        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+    }
+
+    [Fact]
+    public void DesktopRow_ActionCell_KeyDown_DoesNotBubbleToRowOpenDetails()
+    {
+        var cut = RenderWithSale();
+
+        // The actions cell owns the keydown stopPropagation (it keeps Enter on the
+        // reprint/void buttons from also opening the modal), so the keydown is
+        // dispatched on the cell itself — the buttons inside have no keydown
+        // handler of their own for bUnit to dispatch on.
+        cut.InvokeAsync(() => DesktopListRow(cut).QuerySelectorAll("td").Last().KeyDown("Enter"));
+
+        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+    }
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    public void MobileCard_Focusable_AndEnterSpaceActivation_OpensSaleDetailModal(string key)
+    {
+        var cut = RenderWithSale();
+
+        var card = MobileCardList(cut).QuerySelector(".cursor-pointer")!;
+        Assert.Equal("0", card.GetAttribute("tabindex"));
+        Assert.Equal("button", card.GetAttribute("role"));
+
+        // Find+dispatch on the renderer's sync context (bUnit guidance, same
+        // rationale as the desktop-row tests).
+        cut.InvokeAsync(() => MobileCardList(cut).QuerySelector(".cursor-pointer")!.KeyDown(key));
+
+        Assert.Contains("Detalle de Venta", cut.Markup);
+    }
+
+    [Fact]
+    public void MobileCard_NonActivationKey_DoesNotOpenSaleDetailModal()
+    {
+        var cut = RenderWithSale();
+
+        cut.InvokeAsync(() => MobileCardList(cut).QuerySelector(".cursor-pointer")!.KeyDown("ArrowDown"));
+
+        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+    }
+
+    [Fact]
+    public void MobileCard_ActionRow_KeyDown_DoesNotBubbleToCardOpenDetails()
+    {
+        var cut = RenderWithSale();
+
+        // The actions row owns the keydown stopPropagation (it keeps Enter on the
+        // reprint/void buttons from also opening the modal), so the keydown is
+        // dispatched on the row itself — the buttons inside have no keydown
+        // handler of their own for bUnit to dispatch on.
+        cut.InvokeAsync(() => MobileCardList(cut).QuerySelector(".cursor-pointer")!
+            .QuerySelector(".items-center.gap-2")!.KeyDown("Enter"));
+
+        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+    }
+
     // ---- Sale detail modal + reprint: products come from the detail endpoint ----
     // bug-sales-history-detail-modal-missing-items: the paginated list payload
     // omits Items (bounded payload), so the modal's product table and the thermal
