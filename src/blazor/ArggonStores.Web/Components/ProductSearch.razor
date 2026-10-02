@@ -117,6 +117,18 @@
     [Inject]
     private IBarcodeScanService BarcodeScanService { get; set; } = default!;
 
+    [Inject]
+    private IServiceProvider Services { get; set; } = default!;
+
+    // Optional resolve (nullable [Inject] is not optional under bUnit's property
+    // injector — POS page tests render this component transitively without a clock
+    // registration): production DI registers TimeProvider.System (Program.cs), tests
+    // may substitute a FakeTimeProvider, and contexts that register nothing keep the
+    // system clock — identical to the pre-seam behavior.
+    private TimeProvider? _resolvedTimeProvider;
+    private TimeProvider TimeProvider =>
+        _resolvedTimeProvider ??= Services.GetService<TimeProvider>() ?? TimeProvider.System;
+
     private string searchTerm = string.Empty;
     private bool isLoading;
     private List<ProductDto> products = new();
@@ -128,7 +140,24 @@
     private List<CategoryListDto> _categories = new();
     private string? _selectedCategoryId;
     private int _searchVersion;
-    private Timer? _debounceTimer;
+    private int _pendingSearchVersion;
+
+    // bug-webtests-full-suite-flakes-under-load — the debounced search ran on a raw
+    // System.Threading.Timer (300 ms wall clock), the last timer-based search debounce
+    // in the product (task-replace-remaining-systemtimerstimer-debounces): under
+    // full-suite parallel load the timer could fire before the test's very next
+    // statement ran, so tests raced the machine instead of the behavior. It now uses
+    // the shared TimeProvider-driven SearchDebounceScheduler (same seam as the
+    // storefront catalog, Inventory and SalesHistory pages), keeping the 300 ms
+    // quiet period and the stale-response version guard exactly as before.
+    private SearchDebounceScheduler? searchDebounce;
+    private readonly CancellationTokenSource _disposeCts = new();
+
+    // Test seam — awaiting SearchDebounceTaskForTests (through the bounded
+    // DebounceSeamAwait.AwaitSeam helper) drives the debounce and its fetch to
+    // quiescence deterministically, with no wall-clock polling. Production never
+    // awaits it (Schedule is fire-and-forget).
+    internal Task? SearchDebounceTaskForTests => searchDebounce?.PendingLoad;
 
     // ARIA APG combobox semantics (task-pos-search-combobox-semantics): the input is a
     // combobox whose popup is the results listbox. aria-expanded tracks the popup surface,
@@ -181,8 +210,7 @@
         // Cancel the debounce so the leaked prefix can never issue a query, and
         // invalidate any in-flight response for it, so the dropdown cannot
         // reappear after the scan.
-        _debounceTimer?.Dispose();
-        _debounceTimer = null;
+        searchDebounce?.CancelPendingLoad();
         _searchVersion++;
         searchTerm = string.Empty;
         products.Clear();
@@ -190,51 +218,59 @@
         _selectedResultIndex = -1;
     }
 
-    private async Task OnSearchChanged(ChangeEventArgs e)
+    private Task OnSearchChanged(ChangeEventArgs e)
     {
         searchTerm = e.Value?.ToString() ?? "";
         _selectedResultIndex = -1;
 
-        _debounceTimer?.Dispose();
-        _debounceTimer = null;
-
         if (string.IsNullOrWhiteSpace(searchTerm))
         {
+            searchDebounce?.CancelPendingLoad();
             products.Clear();
             isLoading = false;
-            return;
+            return Task.CompletedTask;
         }
 
         isLoading = true;
-        var capturedVersion = ++_searchVersion;
-        _debounceTimer = new Timer(async _ =>
-        {
-            _debounceTimer?.Dispose();
-            _debounceTimer = null;
+        _pendingSearchVersion = ++_searchVersion;
+        searchDebounce ??= SearchDebounceScheduler.LinkedTo(
+            _disposeCts,
+            TimeSpan.FromMilliseconds(300),
+            () => InvokeAsync(RunDebouncedSearchAsync));
+        searchDebounce.Schedule(TimeProvider);
+        return Task.CompletedTask;
+    }
 
-            try
+    // Runs on the component dispatcher (the scheduler's load closure invokes it
+    // through InvokeAsync), so state writes render like any other handler. The
+    // version captured at keystroke time (_pendingSearchVersion) must still be the
+    // current one when the response lands — identical guard to the previous raw
+    // timer callback, just without the wall clock.
+    private async Task RunDebouncedSearchAsync()
+    {
+        var capturedVersion = _pendingSearchVersion;
+        try
+        {
+            var result = await ProductService.GetProductsAsync(search: searchTerm, pageSize: 10, categoryId: _selectedCategoryId);
+            if (capturedVersion != _searchVersion) return;
+            if (result.Data != null)
+                products = result.Data.Items.ToList();
+        }
+        catch (Exception ex)
+        {
+            // Log while keeping the stale-request guard behavior unchanged.
+            Logger.LogWarning(ex, "Product search failed for term {SearchTerm}", searchTerm);
+            if (capturedVersion == _searchVersion)
+                products.Clear();
+        }
+        finally
+        {
+            if (capturedVersion == _searchVersion)
             {
-                var result = await ProductService.GetProductsAsync(search: searchTerm, pageSize: 10, categoryId: _selectedCategoryId);
-                if (capturedVersion != _searchVersion) return;
-                if (result.Data != null)
-                    products = result.Data.Items.ToList();
+                isLoading = false;
+                StateHasChanged();
             }
-            catch (Exception ex)
-            {
-                // Log while keeping the stale-request guard behavior unchanged.
-                Logger.LogWarning(ex, "Product search failed for term {SearchTerm}", searchTerm);
-                if (capturedVersion == _searchVersion)
-                    products.Clear();
-            }
-            finally
-            {
-                if (capturedVersion == _searchVersion)
-                {
-                    isLoading = false;
-                    await InvokeAsync(StateHasChanged);
-                }
-            }
-        }, null, 300, Timeout.Infinite);
+        }
     }
 
     private async Task OnCategoryChanged()
@@ -298,8 +334,9 @@
 
     public void Dispose()
     {
-        _debounceTimer?.Dispose();
-        _debounceTimer = null;
+        _disposeCts.Cancel();
+        searchDebounce?.Dispose();
+        _disposeCts.Dispose();
         BarcodeScanService.BarcodeScanned -= OnBarcodeScanned;
     }
 

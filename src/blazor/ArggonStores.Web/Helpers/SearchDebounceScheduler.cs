@@ -18,11 +18,13 @@ public sealed class SearchDebounceScheduler : IDisposable
 
     private readonly Func<CancellationTokenSource> _createLinkedCts;
     private readonly Func<Task> _load;
+    private readonly TimeSpan _debounce;
     private CancellationTokenSource? _cts;
     private Task? _pendingLoad;
 
-    private SearchDebounceScheduler(Func<CancellationTokenSource> createLinkedCts, Func<Task> load)
+    private SearchDebounceScheduler(TimeSpan debounce, Func<CancellationTokenSource> createLinkedCts, Func<Task> load)
     {
+        _debounce = debounce;
         _createLinkedCts = createLinkedCts;
         _load = load;
     }
@@ -31,7 +33,15 @@ public sealed class SearchDebounceScheduler : IDisposable
     /// <paramref name="disposeCts"/>: cancelling it (component disposal) cancels any
     /// pending delay even if <see cref="Dispose"/> has not run yet.</summary>
     public static SearchDebounceScheduler LinkedTo(CancellationTokenSource disposeCts, Func<Task> load) =>
-        new(() => CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token), load);
+        LinkedTo(disposeCts, Debounce, load);
+
+    /// <summary>Same as <see cref="LinkedTo(CancellationTokenSource, Func{Task})"/> with a
+    /// caller-specific quiet period (bug-webtests-full-suite-flakes-under-load): the POS
+    /// product search debounces at 300 ms while the catalog pages use 500 ms, and the
+    /// quiet period is production behavior that must not change to share one scheduler.
+    /// The delay still runs through the injected TimeProvider either way.</summary>
+    public static SearchDebounceScheduler LinkedTo(CancellationTokenSource disposeCts, TimeSpan debounce, Func<Task> load) =>
+        new(debounce, () => CancellationTokenSource.CreateLinkedTokenSource(disposeCts.Token), load);
 
     // Test seam (bug-debouncedsearch-bunit-test-is-flaky-under-load): awaiting this
     // task deterministically drives the asynchronous Task.Delay continuation and the
@@ -70,7 +80,7 @@ public sealed class SearchDebounceScheduler : IDisposable
     {
         try
         {
-            await Task.Delay(Debounce, timeProvider, cts.Token);
+            await Task.Delay(_debounce, timeProvider, cts.Token);
             await _load();
         }
         catch (OperationCanceledException)

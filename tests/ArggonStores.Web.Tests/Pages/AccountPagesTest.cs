@@ -249,8 +249,14 @@ public class AccountPagesTest : BunitContext
         // the load starts and SUSPENDS on the in-flight request, then the gate's
         // re-render paints "Cargando pedidos...". (A synchronously-completing mock
         // would hide this interleaving — the real network never completes in-line.)
-        await Task.Delay(50);
-        Assert.Contains("Cargando pedidos", cut.Markup);
+        // bug-webtests-full-suite-flakes-under-load: this was a fixed 50ms pump and
+        // the gate's re-render kept losing that race under full-suite load. Polling
+        // the rendered MARKUP does not drive any render (only Render()/WaitFor*
+        // would mask the #110 bug this test owns), so the assertion keeps proving
+        // the page re-rendered ITSELF — just with a deadline instead of a guess.
+        await Common.WaitUntil.WaitUntilAsync(
+            () => cut.Markup.Contains("Cargando pedidos"),
+            description: "gate re-rendered into its loading state after the session restored");
 
         fetchTcs.SetResult(new PaginatedResponse<CustomerOrderDto>
         {
@@ -263,12 +269,17 @@ public class AccountPagesTest : BunitContext
 
         // Pump the dispatcher (Task.Delay never re-renders the CUT) until the component
         // renders the row on its own — no test-driven Render() masking the behavior.
+        // Poll the rendered MARKUP, not the DOM tree, exactly like the MyProfile
+        // hard-load sibling: bUnit's DOM does not reliably resync for renders that
+        // complete from a TaskCompletionSource continuation, while the markup view
+        // is always current (this FindAll-based wait was the 5s flake the load repro
+        // captured — bug-webtests-full-suite-flakes-under-load).
         await Common.WaitUntil.WaitUntilAsync(
-            () => cut.FindAll($"[data-testid='order-row-{order.Id}']").Count > 0,
+            () => cut.Markup.Contains($"order-row-{order.Id}"),
             description: "order row rendered after the fetch completed without a test-driven re-render");
 
         // The fetch succeeded — the DOM must have left the loading state on its own.
-        Assert.Empty(cut.FindAll("[data-testid='orders-loading']"));
+        Assert.DoesNotContain("orders-loading", cut.Markup);
     }
 
     [Fact]
@@ -388,8 +399,11 @@ public class AccountPagesTest : BunitContext
         // the load starts and SUSPENDS on the in-flight request, then the gate's
         // re-render paints "Cargando direcciones...". (A synchronously-completing mock
         // would hide this interleaving — the real network never completes in-line.)
-        await Task.Delay(50);
-        Assert.Contains("Cargando direcciones", cut.Markup);
+        // Same load tolerance as the MyOrders hard-load test above: deadline-based
+        // markup polling, no render-driving waits (bug-webtests-full-suite-flakes-under-load).
+        await Common.WaitUntil.WaitUntilAsync(
+            () => cut.Markup.Contains("Cargando direcciones"),
+            description: "gate re-rendered into its loading state after the session restored");
 
         addressesTcs.SetResult(new List<CustomerAddressDto> { SampleAddress(AddressId) }.AsReadOnly());
         await addressesTcs.Task;
