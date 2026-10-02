@@ -79,8 +79,12 @@ public class PosDbContext : DbContext
             entity.Property(p => p.Description)
                 .HasMaxLength(1000);
 
+            // Scale 4 (product-tax-rate-input-141 / TaxRateSemantics.MaxFractionDecimalDigits):
+            // sub-percent rates like 0.005 (0.5%) must persist exactly — decimal(18,2)
+            // silently rounded them at the column (0.105 → 0.11, 0.005 → 0.01),
+            // bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs.
             entity.Property(p => p.TaxRate)
-                .HasColumnType("decimal(18,2)");
+                .HasColumnType("decimal(18,4)");
 
             entity.Property(p => p.UnitType)
                 .HasConversion<int>();
@@ -438,8 +442,11 @@ public class PosDbContext : DbContext
             entity.Property(si => si.Quantity)
                 .HasColumnType("decimal(18,3)");
 
+            // Snapshot of product.TaxRate: same scale-4 contract so a sale line
+            // never re-rounds the rate its product stores (decimal(18,4), see the
+            // Product mapping above).
             entity.Property(si => si.TaxRate)
-                .HasColumnType("decimal(18,2)");
+                .HasColumnType("decimal(18,4)");
 
             entity.Property(si => si.LineTotal)
                 .HasColumnType("decimal(18,2)");
@@ -505,7 +512,7 @@ public class PosDbContext : DbContext
                 .HasColumnType("decimal(18,3)");
 
             entity.Property(i => i.TaxRate)
-                .HasColumnType("decimal(18,2)");
+                .HasColumnType("decimal(18,4)");
 
             entity.Property(i => i.LineSubTotal)
                 .HasColumnType("decimal(18,2)");
@@ -622,7 +629,7 @@ public class PosDbContext : DbContext
                 .HasColumnType("decimal(18,3)");
 
             entity.Property(i => i.TaxRate)
-                .HasColumnType("decimal(18,2)");
+                .HasColumnType("decimal(18,4)");
 
             entity.Property(i => i.LineSubTotal)
                 .HasColumnType("decimal(18,2)");

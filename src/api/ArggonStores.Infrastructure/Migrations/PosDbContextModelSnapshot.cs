@@ -347,7 +347,7 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnType("decimal(18,3)");
 
                     b.Property<decimal>("TaxRate")
-                        .HasColumnType("decimal(18,2)");
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<decimal>("UnitPrice")
                         .HasColumnType("decimal(18,2)");
@@ -495,7 +495,7 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnType("decimal(18,3)");
 
                     b.Property<decimal>("TaxRate")
-                        .HasColumnType("decimal(18,2)");
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<decimal>("UnitPrice")
                         .HasColumnType("decimal(18,2)");
@@ -579,7 +579,7 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnType("character varying(200)");
 
                     b.Property<decimal>("TaxRate")
-                        .HasColumnType("decimal(18,2)");
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<int>("UnitType")
                         .HasColumnType("integer");
@@ -780,7 +780,7 @@ namespace ArggonStores.Infrastructure.Migrations
                         .HasColumnType("uuid");
 
                     b.Property<decimal>("TaxRate")
-                        .HasColumnType("decimal(18,2)");
+                        .HasColumnType("decimal(18,4)");
 
                     b.Property<decimal>("UnitPrice")
                         .HasColumnType("decimal(18,2)");

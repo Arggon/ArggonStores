@@ -108,7 +108,7 @@ public class ProductDetailPageTest : BunitContext
 
         // One button step adds another 0.5 kg (ButtonStep contract: 0.5 on the
         // product-detail page by product decision — storefront surfaces use 0.1).
-        cut.Find("button[aria-label='Increment']").Click();
+        cut.Find("button[aria-label='Aumentar cantidad']").Click();
         cut.Find("button[data-testid='product-detail-add']").Click();
         _cartState.Verify(c => c.AddItem(product, 1m), Times.Once);
     }
@@ -213,7 +213,7 @@ public class ProductDetailPageTest : BunitContext
         Assert.True(cut.Find("button[data-testid='product-detail-add']").HasAttribute("disabled"));
         // The stepper stays within a valid range: the ceiling is 0, so no further
         // increment is offered (and AddItem is never reached).
-        Assert.True(cut.Find("button[aria-label='Increment']").HasAttribute("disabled"));
+        Assert.True(cut.Find("button[aria-label='Aumentar cantidad']").HasAttribute("disabled"));
         _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
     }
 
@@ -232,10 +232,10 @@ public class ProductDetailPageTest : BunitContext
 
         Assert.Empty(cut.FindAll("[data-testid='product-detail-in-cart-hint']"));
         Assert.False(cut.Find("button[data-testid='product-detail-add']").HasAttribute("disabled"));
-        Assert.False(cut.Find("button[aria-label='Increment']").HasAttribute("disabled"));
+        Assert.False(cut.Find("button[aria-label='Aumentar cantidad']").HasAttribute("disabled"));
 
         // From the seed of 1, one button step reaches 2 and the add carries it.
-        cut.Find("button[aria-label='Increment']").Click();
+        cut.Find("button[aria-label='Aumentar cantidad']").Click();
         cut.Find("button[data-testid='product-detail-add']").Click();
         _cartState.Verify(c => c.AddItem(product, 2m), Times.Once);
     }

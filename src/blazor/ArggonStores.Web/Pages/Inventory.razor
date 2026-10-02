@@ -74,12 +74,16 @@
                             {
                                 @* Legacy out-of-range rate (bug-product-form-tax-rate-percent-trap):
                                    report it here so it can be opened and corrected instead of
-                                   silently charging a 1000% tax. *@
+                                   silently charging a 1000% tax. The chip is a display label, so
+                                   it renders the display convention ("0.###" of the stored
+                                   percentage), never the number-input formatter whose raw-scale
+                                   output leaks stored scale into the row
+                                   (bug-inventory-tax-chip-uses-input-formatter-as-display-text). *@
                                 <span data-testid="inventory-tax-rate-warning"
                                       class="ml-2 inline-flex items-center gap-0.5 align-middle text-error text-xs font-medium"
-                                      title="Tasa de impuesto inválida: @Formatting.FormatNumberInput(TaxRateSemantics.PercentFromFraction(product.TaxRate))%. Editá el producto para corregirla.">
+                                      title="Tasa de impuesto inválida: @Formatting.FormatTaxRatePercent(product.TaxRate)%. Editá el producto para corregirla.">
                                     <span class="material-symbols-outlined text-[16px]">warning</span>
-                                    IVA @Formatting.FormatNumberInput(TaxRateSemantics.PercentFromFraction(product.TaxRate))%
+                                    IVA @Formatting.FormatTaxRatePercent(product.TaxRate)%
                                 </span>
                             }
                             <span class="block lg:hidden font-mono text-xs text-on-surface-variant">@(product.Barcode ?? "—")</span>

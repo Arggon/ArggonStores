@@ -125,7 +125,7 @@ public class StorefrontCartUndoTest : BunitContext
         var item = MakeItem(name: "Pan", quantity: 0.1m);
         var cut = RenderWithItems(item);
 
-        cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Decrement']").Click();
+        cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Disminuir cantidad']").Click();
 
         cut.WaitForAssertion(() =>
         {

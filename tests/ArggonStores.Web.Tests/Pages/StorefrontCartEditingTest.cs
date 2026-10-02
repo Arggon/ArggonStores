@@ -41,7 +41,7 @@ public class StorefrontCartEditingTest : BunitContext
         var item = MakeItem(quantity: 0.5m);
         var cut = RenderWithItems(item);
 
-        cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Increment']").Click();
+        cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Aumentar cantidad']").Click();
 
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 0.6m), Times.Once));
@@ -95,7 +95,7 @@ public class StorefrontCartEditingTest : BunitContext
         var item = MakeItem(quantity: 0.5m);
         var cut = RenderWithItems(item);
 
-        cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Decrement']").Click();
+        cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Disminuir cantidad']").Click();
 
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 0.4m), Times.Once));
@@ -121,7 +121,7 @@ public class StorefrontCartEditingTest : BunitContext
         var item = MakeItem(name: "Pan", quantity: 2, unitType: CartItem.UnitTypeUnit);
         var cut = RenderWithItems(item);
 
-        cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Increment']").Click();
+        cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Aumentar cantidad']").Click();
 
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 3m), Times.Once));

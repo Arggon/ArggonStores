@@ -91,7 +91,7 @@ public class StorefrontCartAsideLiveRegionTest : BunitContext
     }
 
     private static void ClickIncrement(IRenderedComponent<StorefrontCartAside> cut, Guid productId)
-        => cut.Find($"div[data-testid='cart-line-{productId}'] button[aria-label='Increment']").Click();
+        => cut.Find($"div[data-testid='cart-line-{productId}'] button[aria-label='Aumentar cantidad']").Click();
 
     private static string AlertText(IRenderedComponent<StorefrontCartAside> cut)
         => cut.Find("[data-testid='cart-live-region'] span[role='alert']").TextContent.Trim();

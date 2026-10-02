@@ -430,7 +430,11 @@ public class ProductService : IProductService
     /// <summary>
     /// Rejects tax rates outside the canonical fraction range (0.21 = 21%) so no
     /// client can persist an out-of-range rate (bug-product-form-tax-rate-percent-trap;
-    /// the bound lives once in <see cref="TaxRateSemantics"/>).
+    /// the bound lives once in <see cref="TaxRateSemantics"/>), and rates finer than
+    /// the supported stored scale (<see cref="TaxRateSemantics.MaxFractionDecimalDigits"/>)
+    /// so no client can persist a value the decimal(18,4) column would silently round
+    /// (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs; the POS form
+    /// enforces the equivalent percent-side bound at its boundary).
     /// </summary>
     private static void ValidateTaxRate(decimal taxRate)
     {
@@ -438,6 +442,12 @@ public class ProductService : IProductService
         {
             throw new DomainValidationException(
                 $"Tax rate must be a fraction between {TaxRateSemantics.MinFraction} and {TaxRateSemantics.MaxFraction} (0.21 = 21%).");
+        }
+
+        if (!TaxRateSemantics.IsAtSupportedFractionPrecision(taxRate))
+        {
+            throw new DomainValidationException(
+                $"Tax rate supports at most {TaxRateSemantics.MaxFractionDecimalDigits} decimal places (0.005 = 0.5%).");
         }
     }
 }
