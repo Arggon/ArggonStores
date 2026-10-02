@@ -209,6 +209,27 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                             if (item.Quantity <= 0 || (item.UnitPrice ?? 0) < 0)
                                 continue;
 
+                            // Crafted-magnitude clamp (bug-crafted-cart-hydration-cap): the
+                            // drop filter above bounds sign, not magnitude, so a hand-edited
+                            // quantity (the $3.78B-render class) hydrated verbatim and only
+                            // met the server at the NEXT mutation's upsert. Bound the hydrated
+                            // quantity to the server's own accepted per-line cap
+                            // (CartLimits.MaxQuantityPerLine — the exact constant the upsert
+                            // validates, shared so the two cannot drift): no restored line can
+                            // render beyond what the server would accept on quantity grounds,
+                            // and a legit cart never changes (no server-accepted line exceeds
+                            // the cap). Restore-time defense only: quantities within the cap
+                            // pass untouched — no grid snapping here (the off-grid rule stays
+                            // owned by the sync-boundary snap, spec storefront-cart-quantity-
+                            // 115), and the live no-clamp contract of AddItem/UpdateQuantity
+                            // is untouched. The LIVE stock ceiling is deliberately NOT
+                            // applied: hydration runs before the first products fetch and the
+                            // persisted Stock snapshot is itself untrusted localStorage, so
+                            // this clamp is structural; the add gate, the refusal snapshot
+                            // refresh and the server's upsert validation stay authoritative
+                            // for stock.
+                            var clampedQuantity = Math.Min(item.Quantity, CartLimits.MaxQuantityPerLine);
+
                             MutableItems.Add(new CartItem
                             {
                                 ProductId = productGuid,
@@ -217,8 +238,14 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
                                 UnitType = item.UnitType ?? CartItem.UnitTypeUnit,
                                 UnitPrice = item.UnitPrice ?? 0,
                                 TaxRate = item.TaxRate ?? 0,
-                                Quantity = item.Quantity,
-                                Stock = item.Stock ?? 0
+                                Quantity = clampedQuantity,
+                                // Same untrusted-input rule: bound the persisted stock snapshot
+                                // into int range so the editing cap rendered from it
+                                // (StorefrontCartLines' GetCartLineMax) cannot advertise a
+                                // crafted magnitude — the clamp POS applies at read time in
+                                // GetStockCap, applied at the storefront's only defensive seam
+                                // (hydration).
+                                Stock = Math.Clamp(item.Stock ?? 0, 0m, int.MaxValue)
                             });
                         }
                         NotifyStateChanged();

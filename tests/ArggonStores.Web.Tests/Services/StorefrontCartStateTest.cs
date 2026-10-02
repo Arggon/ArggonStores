@@ -242,6 +242,189 @@ public class StorefrontCartStateTest : IDisposable
         Assert.Equal(2m, _cart.Items[0].Quantity);
     }
 
+    // ── Crafted-localStorage hydration clamp (bug-crafted-cart-hydration-cap) ──────
+
+    // A hand-edited localStorage quantity beyond the server's accepted per-line bound
+    // (CartLimits.MaxQuantityPerLine) must hydrate clamped to that bound, not verbatim —
+    // the crafted line used to render absurd totals (the $3.78B render) until the next
+    // mutation's server sync corrected it.
+    [Fact]
+    public async Task InitializeAsync_CraftedUnitQuantityBeyondServerCap_ClampsToServerCap()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload(new[] { (productId, "CraftedItem", 9_999_999m, "Unit") }));
+
+        await _cart.InitializeAsync();
+
+        var line = Assert.Single(_cart.Items);
+        Assert.Equal(CartLimits.MaxQuantityPerLine, line.Quantity);
+    }
+
+    // A line at the server cap exactly is inside the accepted bound: it hydrates
+    // unchanged (the clamp's upper boundary).
+    [Fact]
+    public async Task InitializeAsync_QuantityAtServerCap_HydratesUnchanged()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload(new[] { (productId, "AtCapItem", CartLimits.MaxQuantityPerLine, "Unit") }));
+
+        await _cart.InitializeAsync();
+
+        var line = Assert.Single(_cart.Items);
+        Assert.Equal(CartLimits.MaxQuantityPerLine, line.Quantity);
+    }
+
+    // A crafted near-decimal.MaxValue quantity must neither throw nor abort the whole
+    // cart load: the clamp is a plain decimal Min, so the line survives at the cap and
+    // valid co-lines still load.
+    [Fact]
+    public async Task InitializeAsync_CraftedNearMaxValueQuantity_ClampsWithoutAbortingCartLoad()
+    {
+        var craftedId = Guid.NewGuid();
+        var validId = Guid.NewGuid();
+        var data = new
+        {
+            Items = new[]
+            {
+                new
+                {
+                    ProductId = craftedId.ToString(),
+                    ProductName = "Crafted",
+                    Barcode = "111",
+                    UnitPrice = 10m,
+                    TaxRate = 0.21m,
+                    UnitType = "Unit",
+                    Quantity = 7.9e26m
+                },
+                new
+                {
+                    ProductId = validId.ToString(),
+                    ProductName = "Valid",
+                    Barcode = "112",
+                    UnitPrice = 10m,
+                    TaxRate = 0.21m,
+                    UnitType = "Unit",
+                    Quantity = 2m
+                }
+            }
+        };
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(System.Text.Json.JsonSerializer.Serialize(data));
+
+        await _cart.InitializeAsync();
+
+        Assert.Equal(2, _cart.Items.Count);
+        Assert.Equal(CartLimits.MaxQuantityPerLine, _cart.Items.Single(i => i.ProductId == craftedId).Quantity);
+        Assert.Equal(2m, _cart.Items.Single(i => i.ProductId == validId).Quantity);
+    }
+
+    // A crafted weight quantity beyond the cap clamps to the cap too — the server
+    // applies the same per-line cap to weight lines. Quantities within the cap keep
+    // the restore-exactly-as-saved contract (the off-grid rule stays owned by the
+    // sync-boundary snap, not by hydration).
+    [Fact]
+    public async Task InitializeAsync_CraftedWeightQuantityBeyondCap_ClampsToServerCap()
+    {
+        var productId = Guid.NewGuid();
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(StoredPayload(new[] { (productId, "CraftedWeight", 99_999.995m, "Weight") }));
+
+        await _cart.InitializeAsync();
+
+        var line = Assert.Single(_cart.Items);
+        Assert.Equal(CartLimits.MaxQuantityPerLine, line.Quantity);
+        Assert.Equal(CartItem.UnitTypeWeight, line.UnitType);
+    }
+
+    // The persisted Stock snapshot is untrusted too and feeds the editing cap
+    // (StorefrontCartLines' GetCartLineMax): a crafted snapshot clamps into int range,
+    // a negative one floors at 0.
+    [Fact]
+    public async Task InitializeAsync_CraftedStockSnapshot_ClampsIntoIntRange()
+    {
+        var craftedStockId = Guid.NewGuid();
+        var negativeStockId = Guid.NewGuid();
+        var data = new
+        {
+            Items = new[]
+            {
+                new
+                {
+                    ProductId = craftedStockId.ToString(),
+                    ProductName = "HugeStock",
+                    Barcode = "111",
+                    UnitPrice = 10m,
+                    TaxRate = 0.21m,
+                    UnitType = "Unit",
+                    Quantity = 2m,
+                    Stock = 5_000_000_000m
+                },
+                new
+                {
+                    ProductId = negativeStockId.ToString(),
+                    ProductName = "NegativeStock",
+                    Barcode = "112",
+                    UnitPrice = 10m,
+                    TaxRate = 0.21m,
+                    UnitType = "Unit",
+                    Quantity = 1m,
+                    Stock = -50m
+                }
+            }
+        };
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(System.Text.Json.JsonSerializer.Serialize(data));
+
+        await _cart.InitializeAsync();
+
+        Assert.Equal(2, _cart.Items.Count);
+        Assert.Equal(int.MaxValue, _cart.Items.Single(i => i.ProductId == craftedStockId).Stock);
+        Assert.Equal(0m, _cart.Items.Single(i => i.ProductId == negativeStockId).Stock);
+    }
+
+    // Legit carts hydrate unchanged through the clamp: an on-grid quantity within the
+    // cap and a real stock snapshot pass untouched (the two existing load pins above —
+    // unit 2m, weight 0.5m — cover the quantity path; this one pins the stock
+    // passthrough too).
+    [Fact]
+    public async Task InitializeAsync_LegitLine_KeepsQuantityGridAndStock()
+    {
+        var productId = Guid.NewGuid();
+        var data = new
+        {
+            Items = new[]
+            {
+                new
+                {
+                    ProductId = productId.ToString(),
+                    ProductName = "RealItem",
+                    Barcode = "111",
+                    UnitPrice = 10m,
+                    TaxRate = 0.21m,
+                    UnitType = "Weight",
+                    Quantity = 1.5m,
+                    Stock = 40m
+                }
+            }
+        };
+        _module
+            .Setup(m => m.InvokeAsync<string?>("getItem", new object?[] { "storefront_cart_test-store" }))
+            .ReturnsAsync(System.Text.Json.JsonSerializer.Serialize(data));
+
+        await _cart.InitializeAsync();
+
+        var line = Assert.Single(_cart.Items);
+        Assert.Equal(1.5m, line.Quantity);
+        Assert.Equal(40m, line.Stock);
+    }
+
     [Fact]
     public async Task InitializeAsync_EmptyStorage_ReturnsEmptyList()
     {

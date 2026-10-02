@@ -36,8 +36,13 @@ public class CartService : ICartService
     /// weight grid (<see cref="CartItem.MaxWeightDecimalPlaces"/>). Checked in the per-line
     /// validation stage, before the stock comparison, so an over-cap line reports
     /// the cap — not stock — as the reason.
+    /// <para>
+    /// The value lives in <see cref="CartLimits"/> (ArggonStores.Shared) so the
+    /// storefront cart's hydration clamp (bug-crafted-cart-hydration-cap) enforces
+    /// the exact bound the server enforces — one source of truth, no drift.
+    /// </para>
     /// </summary>
-    public const decimal MaxQuantityPerLine = 10_000m;
+    public const decimal MaxQuantityPerLine = CartLimits.MaxQuantityPerLine;
 
     private readonly ICartRepository _cartRepository;
     private readonly IStoreInventoryRepository _storeInventoryRepository;
