@@ -155,6 +155,13 @@ public class PosDbContext : DbContext
                 .IsRequired()
                 .HasMaxLength(100);
 
+            // Sibling-name uniqueness (spec category-manager-142) also has a database
+            // backstop: the unique expression index IX_Categories_ParentCategoryId_
+            // SiblingName — (ParentCategoryId, lower("Name")), NULLS NOT DISTINCT —
+            // created by hand in the AddCategorySiblingNameUniqueIndex migration because
+            // the EF model cannot declare an expression index. CategoryService translates
+            // the index's unique violation into the friendly duplicate-name 409.
+
             // self-referencing nullable FK
             entity.HasOne(c => c.ParentCategory)
                 .WithMany(c => c.Children)
