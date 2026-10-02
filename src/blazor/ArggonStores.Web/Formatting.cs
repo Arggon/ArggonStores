@@ -149,6 +149,34 @@ public static class Formatting
     public static string FormatMoney(decimal value)
         => FormatMoney(value, null);
 
+    /// <summary>
+    /// Formats the dashboard rotation (turnover) value with the page's one
+    /// documented rounding rule (task-dashboard-hardcoded-metric-badge):
+    /// invariant culture, exactly one fraction digit ("0.0"), the same
+    /// precision its change badge renders, so a value never shows "3,5" next
+    /// to a change reading "3.25%".
+    /// </summary>
+    public static string FormatTurnoverRate(decimal value)
+        => value.ToString("0.0", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Formats the dashboard rotation change badge under the same rounding rule
+    /// as <see cref="FormatTurnoverRate"/> — invariant culture, exactly one
+    /// fraction digit — plus a sign for direction: "+" for positive changes,
+    /// "-" is carried by the format itself. The raw decimal is never
+    /// interpolated, so the badge can no longer surface the API's full
+    /// two-decimal value (the mixed "0.0 / +0.04%" reading from QA triage).
+    /// </summary>
+    /// <remarks>
+    /// Zero — including a nonzero change that rounds to zero at display
+    /// precision (e.g. +0.04) — renders unsigned ("0.0"), since the shown
+    /// number claims no direction. Callers must therefore read the trend off
+    /// the returned sign, not off the raw value, to keep any arrow in sync
+    /// with the number next to it.
+    /// </remarks>
+    public static string FormatTurnoverChange(decimal change)
+        => change.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture);
+
     // Storefront variant (design D2): renders with the store-configured symbol
     // delivered by PublicStoreDto.CurrencySymbol; falls back to "$" when the
     // symbol is missing (cached payloads, empty server config).

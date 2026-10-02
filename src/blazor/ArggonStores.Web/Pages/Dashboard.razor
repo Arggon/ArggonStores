@@ -23,7 +23,6 @@
                     <div class="w-10 h-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center">
                         <span class="material-symbols-outlined text-[20px]">category</span>
                     </div>
-                    <span class="px-2 py-1 bg-primary-fixed text-primary text-xs font-bold rounded-xl">+12%</span>
                 </div>
                 <div>
                     <p class="text-lg font-extrabold font-headline tracking-tight text-on-surface">@stats.TotalSkuCount</p>
@@ -50,18 +49,36 @@
                         <span class="material-symbols-outlined text-[20px]">sync</span>
                     </div>
                     @{
-                        var isPositive = stats.TurnoverRateChange >= 0;
-                        var changeColorClass = isPositive ? "bg-primary-fixed text-primary" : "bg-error-container text-error";
-                        var changeIcon = isPositive ? "arrow_upward" : "arrow_downward";
-                        var changeText = $"{(isPositive ? "+" : "")}{stats.TurnoverRateChange}%";
+                        // One documented rounding rule for value and change alike
+                        // (task-dashboard-hardcoded-metric-badge): invariant, one
+                        // fraction digit. Direction (arrow + color) is read off the
+                        // FORMATTED sign — a change that rounds to zero renders
+                        // unsigned and neutral, so the glyph can never contradict
+                        // the number shown.
+                        var changeText = Formatting.FormatTurnoverChange(stats.TurnoverRateChange);
+                        var changeTrend = changeText.StartsWith('+') ? "up"
+                            : changeText.StartsWith('-') ? "down"
+                            : "flat";
+                        var changeColorClass = changeTrend switch
+                        {
+                            "up" => "bg-primary-fixed text-primary",
+                            "down" => "bg-error-container text-error",
+                            _ => "bg-surface-container text-on-surface-variant",
+                        };
+                        var changeIcon = changeTrend switch
+                        {
+                            "up" => "arrow_upward",
+                            "down" => "arrow_downward",
+                            _ => "trending_flat",
+                        };
                     }
                     <span class="lg:p-2 @changeColorClass text-xs font-bold rounded-xl flex items-center">
                         <span class="material-symbols-outlined text-[12px]">@changeIcon</span>
-                        @changeText
+                        @(changeText)%
                     </span>
                 </div>
                 <div>
-                    <p class="text-lg font-extrabold font-headline tracking-tight text-on-surface">@stats.TurnoverRate.ToString("0.0")</p>
+                    <p class="text-lg font-extrabold font-headline tracking-tight text-on-surface">@Formatting.FormatTurnoverRate(stats.TurnoverRate)</p>
                     <p class="text-xs font-bold uppercase tracking-widest text-on-surface-variant mt-1">Rotación</p>
                 </div>
             </div>

@@ -260,4 +260,77 @@ public class DashboardPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Sin Stock", cut.Markup));
         Assert.DoesNotContain("Stock Bajo", cut.Markup);
     }
+
+    [Fact]
+    public void SkuCard_DoesNotRenderHardcodedGrowthBadge()
+    {
+        // task-dashboard-hardcoded-metric-badge: the stats DTO carries no SKU
+        // period-over-period change, so the card must not pretend one exists.
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
+
+        Assert.DoesNotContain("+12%", cut.Markup);
+    }
+
+    [Fact]
+    public void RotationValueAndChange_ShareOneDecimalPrecision_FromMockedStats()
+    {
+        // The QA triage reading was "Rotación 0.0 / +0.04%": value at one
+        // decimal, change at the raw API precision. Both must render at the
+        // same one-decimal rule — and a change that rounds to zero at that
+        // precision shows no direction instead of a decorated fake signal.
+        var stats = MakeStats() with { TurnoverRate = 2.34m, TurnoverRateChange = 0.04m };
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(stats));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Rotación", cut.Markup));
+
+        Assert.Contains("2.3", cut.Markup);
+        Assert.Contains("trending_flat", cut.Markup);
+        Assert.DoesNotContain("+0.04%", cut.Markup);
+        Assert.DoesNotContain("arrow_upward", cut.Markup);
+    }
+
+    [Fact]
+    public void RotationChange_Negative_RendersSignedDownward()
+    {
+        var stats = MakeStats() with { TurnoverRate = 3.5m, TurnoverRateChange = -2.34m };
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(stats));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Rotación", cut.Markup));
+
+        Assert.Contains("-2.3%", cut.Markup);
+        Assert.Contains("arrow_downward", cut.Markup);
+    }
+
+    [Fact]
+    public void RotationChange_Zero_RendersUnsignedNeutral()
+    {
+        var stats = MakeStats() with { TurnoverRateChange = 0m };
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(stats));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Rotación", cut.Markup));
+
+        // A zero change claims no direction: unsigned text, neutral badge.
+        Assert.DoesNotContain("+0.0%", cut.Markup);
+        Assert.Contains("trending_flat", cut.Markup);
+        Assert.DoesNotContain("arrow_upward", cut.Markup);
+        Assert.DoesNotContain("arrow_downward", cut.Markup);
+    }
 }
