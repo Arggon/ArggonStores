@@ -22,12 +22,26 @@ public sealed class FakeCustomerSession : ICustomerSessionState
     public CustomerSessionRestoreStatus RestoreStatus { get; private set; } = CustomerSessionRestoreStatus.Guest;
     public string? RestoreError => null;
 
-    /// <summary>The fake models only terminal refresh failures, so the pipeline keeps signing out.</summary>
-    public bool IsRefreshFailureRecoverable => false;
+    /// <summary>
+    /// True while the last refresh failure was modeled as recoverable
+    /// (<see cref="FailureIsRecoverable"/>): the session is kept
+    /// (task-mid-session-refresh-csrf-signout classification) and — pinned by the
+    /// checkout expired-token tests — an authenticated checkout must still demand an
+    /// explicit guest confirmation instead of sending the un-renewed token
+    /// (task-checkout-expired-token-guest-fallback).
+    /// </summary>
+    public bool IsRefreshFailureRecoverable { get; private set; }
 
     public int RefreshCalls { get; private set; }
     public bool SignedOut { get; private set; }
     public bool RefreshSucceeds { get; set; } = true;
+
+    /// <summary>
+    /// When true, a failed refresh keeps the session and reports the recoverable
+    /// classification instead of signing out (the mid-session recoverable shape);
+    /// the default models only terminal failures, so the pipeline keeps signing out.
+    /// </summary>
+    public bool FailureIsRecoverable { get; set; }
 
     /// <summary>Token returned by <see cref="GetAntiforgeryTokenAsync"/>; null models a failed bootstrap.</summary>
     public string? CsrfToken { get; set; }
@@ -53,6 +67,8 @@ public sealed class FakeCustomerSession : ICustomerSessionState
         AccessToken = accessToken;
         Customer = customer;
         IsAuthenticated = true;
+        // A fresh session starts clean (mirrors the real container).
+        IsRefreshFailureRecoverable = false;
     }
 
     public void UpdateCustomer(CustomerDto customer) => Customer = customer;
@@ -62,10 +78,20 @@ public sealed class FakeCustomerSession : ICustomerSessionState
         RefreshCalls++;
         if (!RefreshSucceeds)
         {
+            if (FailureIsRecoverable)
+            {
+                // Recoverable classification: the session and its refresh cookie are
+                // kept, only the notice is surfaced — never a sign-out.
+                IsRefreshFailureRecoverable = true;
+                RestoreStatus = CustomerSessionRestoreStatus.Failed;
+                return Task.FromResult(false);
+            }
+
             SignOut();
             return Task.FromResult(false);
         }
 
+        IsRefreshFailureRecoverable = false;
         AccessToken = "fresh-token";
         return Task.FromResult(true);
     }
