@@ -797,12 +797,26 @@ public class InventoryPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         // Three rapid keystrokes: each must cancel the previous pending delay.
+        // Each keystroke waits for DELIVERY (the seam reference is reassigned
+        // synchronously inside the handler) before touching the fake clock: under
+        // full-suite load bUnit can post the handler, and advancing before it runs
+        // shifts the quiet period past the test's advances (the live-dumped stall in
+        // bug-webtests-full-suite-flakes-under-load).
         var search = cut.Find("input[placeholder='Buscar por nombre o código...']");
-        search.Input("m");
+        var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => search.Input("m"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: cut.Instance.SearchDebounceTaskForTests);
         fakeTime.Advance(TimeSpan.FromMilliseconds(100));
-        search.Input("ma");
+        seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => search.Input("ma"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: seam);
         fakeTime.Advance(TimeSpan.FromMilliseconds(100));
-        search.Input("man");
+        seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => search.Input("man"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: seam);
 
         // 300 ms after the last keystroke the quiet period is not yet complete:
         // no load may have started for the final term.
@@ -821,7 +835,7 @@ public class InventoryPageTest : BunitContext
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
         // AwaitSeam bounds the await so CPU starvation fails the test instead of
         // hanging the whole runner (task-bound-debounce-seam-await-under-load).
-        await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
+        await seam.AwaitSeam();
 
         Assert.Equal(1, CountProductCalls("man"));
     }
@@ -840,7 +854,13 @@ public class InventoryPageTest : BunitContext
         var cut = Render<Inventory>();
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        cut.Find("input[placeholder='Buscar por nombre o código...']").Input("manzanas");
+        // Deliver the keystroke (seam rescheduled) before disposing, so a late
+        // posted handler cannot race the disposal's cancellation
+        // (bug-webtests-full-suite-flakes-under-load).
+        var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => cut.Find("input[placeholder='Buscar por nombre o código...']").Input("manzanas"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: cut.Instance.SearchDebounceTaskForTests);
         // Dispose before the quiet period completes; the pending delay must cancel.
         // Disposed directly on the component (cut.Dispose tears down the renderer)
         // so the page's IDisposable.Dispose is what runs here.
@@ -852,7 +872,7 @@ public class InventoryPageTest : BunitContext
         // Task.Yield. RunDebouncedSearchLoadAsync swallows the expected
         // OperationCanceledException, so this completes normally whether the delay
         // was cancelled or (regression) allowed to run.
-        var debounceTask = await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
+        var debounceTask = await seam.AwaitSeam();
 
         Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountProductCalls("manzanas"));

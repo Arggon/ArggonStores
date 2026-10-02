@@ -1,6 +1,7 @@
 using Microsoft.Extensions.DependencyInjection;
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Tests.Common;
+using Microsoft.Extensions.Time.Testing;
 using static ArggonStores.Web.Tests.Common.CatalogTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
@@ -10,6 +11,7 @@ public class ProductSearchTest : BunitContext
     private readonly Mock<IProductService> _productService;
     private readonly Mock<ICategoryService> _categoryService;
     private readonly Mock<IBarcodeScanService> _barcodeScanService;
+    private readonly FakeTimeProvider _time = new();
 
     public ProductSearchTest()
     {
@@ -24,6 +26,31 @@ public class ProductSearchTest : BunitContext
         Services.AddSingleton(_productService.Object);
         Services.AddSingleton(_categoryService.Object);
         Services.AddSingleton(_barcodeScanService.Object);
+        // bug-webtests-full-suite-flakes-under-load: the component's 300 ms search
+        // debounce used a raw wall-clock timer, so every result-expecting test raced
+        // the machine (a starved test thread could lose 300 ms between two adjacent
+        // statements). The component now debounces through the injected TimeProvider
+        // (SearchDebounceScheduler, same seam as Inventory/SalesHistory/Storefront),
+        // and tests drive the quiet period with FireDebounce() — no wall clock.
+        Services.AddSingleton<TimeProvider>(_time);
+    }
+
+    // The seam known to have been scheduled by the most recent keystroke; tracks
+    // delivery across multiple FireDebounceAsync calls within one test.
+    private Task? _knownSeam;
+
+    /// <summary>Waits for the most recent keystroke's handler to be DELIVERED (the
+    /// component's debounce seam is reassigned synchronously inside the handler —
+    /// under full-suite load bUnit can post the handler and run it after Input()
+    /// returned), then drives the fake clock past the 300 ms debounce quiet period
+    /// (bug-webtests-full-suite-flakes-under-load).</summary>
+    private async Task FireDebounceAsync(IRenderedComponent<ProductSearch> cut)
+    {
+        _knownSeam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => { },
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: _knownSeam);
+        _time.Advance(TimeSpan.FromMilliseconds(300));
     }
 
     [Fact]
@@ -68,6 +95,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -109,6 +137,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("fruit");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Apple", cut.Markup),
@@ -130,6 +159,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("cola");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("$1.99 / Unidad", cut.Markup),
@@ -151,6 +181,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("tomate");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("$3.50 / KG", cut.Markup),
@@ -173,6 +204,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -201,6 +233,7 @@ public class ProductSearchTest : BunitContext
 
         var input = cut.Find("#pos-product-search");
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -237,6 +270,7 @@ public class ProductSearchTest : BunitContext
 
         var input = cut.Find("#pos-product-search");
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -271,6 +305,7 @@ public class ProductSearchTest : BunitContext
 
         var input = cut.Find("#pos-product-search");
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -318,6 +353,7 @@ public class ProductSearchTest : BunitContext
 
         var input = cut.Find("#pos-product-search");
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -345,6 +381,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("unknown");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("No se encontraron productos", cut.Markup),
@@ -373,6 +410,7 @@ public class ProductSearchTest : BunitContext
 
         // The leaked burst characters produced results for "60".
         input.Input("60");
+        await FireDebounceAsync(cut);
         cut.WaitForAssertion(
             () => Assert.NotEmpty(cut.FindAll("[data-testid^='product-result-']")),
             timeout: TimeSpan.FromMilliseconds(2000));
@@ -414,12 +452,21 @@ public class ProductSearchTest : BunitContext
 
         _barcodeScanService.Raise(s => s.BarcodeScanned += null, null, "6001234567895");
 
-        // Past the 300 ms debounce window: the leaked prefix never issued a query.
-        await Task.Delay(500);
+        // Drive the fake clock past the 300 ms quiet period: the scan cancelled the
+        // pending debounce, so the leaked prefix never issued a query. Awaiting the
+        // seam (bounded by DebounceSeamAwait) proves the cancelled debounce reached
+        // quiescence — no wall clock (bug-webtests-full-suite-flakes-under-load; the
+        // previous fixed 500 ms wait raced a starved test thread against the old raw
+        // timer, which could fire mid-starvation and fetch for "60").
+        await FireDebounceAsync(cut);
+        await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
 
+        // The scan handler's StateHasChanged is fire-and-forget: wait for the queued
+        // render to land before asserting the surface cleared (same idiom as the
+        // ClearsLeakedTermAndResultsDropdown sibling).
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Buscando", cut.Markup));
         Assert.Equal(0, searches);
         Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
-        Assert.DoesNotContain("Buscando", cut.Markup);
     }
 
     [Fact]
@@ -455,6 +502,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("zzz-no-match");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("No se encontraron productos", cut.Markup),
@@ -484,6 +532,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("slow-term");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Buscando", cut.Markup),
@@ -497,10 +546,14 @@ public class ProductSearchTest : BunitContext
             "Escape must clear the search term while the search is still loading");
 
         // The pending response lands after Escape: the results must stay hidden.
+        // Awaiting the seam (bounded by DebounceSeamAwait) runs the in-flight
+        // continuation to quiescence — the version guard discards the response —
+        // replacing the fixed 500 ms wall-clock wait that under load only proved
+        // the continuation had not run YET (bug-webtests-full-suite-flakes-under-load).
         tcs.SetResult(new QueryResult<PaginatedResponse<ProductDto>>(
             new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() },
             false, false, null, false));
-        await Task.Delay(500);
+        await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
 
         Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
         Assert.DoesNotContain("Test Product", cut.Markup);
@@ -522,6 +575,7 @@ public class ProductSearchTest : BunitContext
 
         var input = cut.Find("#pos-product-search");
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -547,6 +601,7 @@ public class ProductSearchTest : BunitContext
 
         var input = cut.Find("#pos-product-search");
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),
@@ -568,6 +623,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.DoesNotContain("Buscando", cut.Markup),
@@ -616,6 +672,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("fruit");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Apple", cut.Markup),
@@ -649,6 +706,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Buscando", cut.Markup),
@@ -671,6 +729,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("zzz-no-match");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("No se encontraron productos", cut.Markup),
@@ -695,6 +754,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("fruit");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Apple", cut.Markup),
@@ -724,6 +784,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("fruit");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Apple", cut.Markup),
@@ -756,6 +817,7 @@ public class ProductSearchTest : BunitContext
         var input = cut.Find("#pos-product-search");
 
         input.Input("test");
+        await FireDebounceAsync(cut);
 
         cut.WaitForAssertion(
             () => Assert.Contains("Test Product", cut.Markup),

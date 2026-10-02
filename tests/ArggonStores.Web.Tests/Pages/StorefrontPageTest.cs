@@ -904,12 +904,26 @@ public class StorefrontPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
         // Three rapid keystrokes: each must cancel the previous pending delay.
+        // Each keystroke waits for DELIVERY (the seam reference is reassigned
+        // synchronously inside the handler) before touching the fake clock: under
+        // full-suite load bUnit can post the handler, and advancing before it runs
+        // shifts the quiet period past the test's advances (the live-dumped stall in
+        // bug-webtests-full-suite-flakes-under-load).
         var search = cut.Find("[data-testid='storefront-search']");
-        search.Input("m");
+        var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => search.Input("m"),
+            () => Catalog(cut).SearchDebounceTaskForTests,
+            known: Catalog(cut).SearchDebounceTaskForTests);
         fakeTime.Advance(TimeSpan.FromMilliseconds(100));
-        search.Input("ma");
+        seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => search.Input("ma"),
+            () => Catalog(cut).SearchDebounceTaskForTests,
+            known: seam);
         fakeTime.Advance(TimeSpan.FromMilliseconds(100));
-        search.Input("man");
+        seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => search.Input("man"),
+            () => Catalog(cut).SearchDebounceTaskForTests,
+            known: seam);
 
         // 300 ms after the last keystroke the quiet period is not yet complete:
         // no load may have started for the final term.
@@ -927,7 +941,7 @@ public class StorefrontPageTest : BunitContext
         // AwaitSeam bounds the await so CPU starvation fails the test instead of
         // hanging the whole runner (task-bound-debounce-seam-await-under-load).
         fakeTime.Advance(TimeSpan.FromMilliseconds(300));
-        await Catalog(cut).SearchDebounceTaskForTests.AwaitSeam();
+        await seam.AwaitSeam();
 
         Assert.Equal(1, CountProductCalls("man"));
     }
@@ -945,7 +959,13 @@ public class StorefrontPageTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        cut.Find("[data-testid='storefront-search']").Input("manzanas");
+        // Deliver the keystroke (seam rescheduled) before disposing, so a late
+        // posted handler cannot race the disposal's cancellation
+        // (bug-webtests-full-suite-flakes-under-load).
+        var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => cut.Find("[data-testid='storefront-search']").Input("manzanas"),
+            () => Catalog(cut).SearchDebounceTaskForTests,
+            known: Catalog(cut).SearchDebounceTaskForTests);
         // Dispose before the quiet period completes; the pending delay must cancel.
         // Disposed directly on the catalog component (cut.Dispose tears down the
         // renderer) so the catalog's IDisposable.Dispose is what runs here — the
@@ -958,7 +978,7 @@ public class StorefrontPageTest : BunitContext
         // Task.Yield. RunDebouncedSearchLoadAsync swallows the expected
         // OperationCanceledException, so this completes normally whether the delay
         // was cancelled or (regression) allowed to run.
-        var debounceTask = await Catalog(cut).SearchDebounceTaskForTests.AwaitSeam();
+        var debounceTask = await seam.AwaitSeam();
 
         Assert.True(debounceTask.IsCompleted);
         Assert.Equal(0, CountProductCalls("manzanas"));
@@ -983,16 +1003,24 @@ public class StorefrontPageTest : BunitContext
         // Unfiltered catalog keeps the all-products wording.
         Assert.Equal("Mostrando todos los productos (1).", liveRegion());
 
-        cut.Find("[data-testid='storefront-search']").Input("man");
+        // Each keystroke waits for delivery before advancing the fake clock
+        // (DebounceScheduleSync, bug-webtests-full-suite-flakes-under-load).
+        var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => cut.Find("[data-testid='storefront-search']").Input("man"),
+            () => Catalog(cut).SearchDebounceTaskForTests,
+            known: Catalog(cut).SearchDebounceTaskForTests);
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
-        await Catalog(cut).SearchDebounceTaskForTests.AwaitSeam();
+        await seam.AwaitSeam();
         cut.WaitForAssertion(() => Assert.Equal(
             "Mostrando resultados para 'man' (1).", liveRegion()));
 
         // Clearing the search restores the unfiltered wording.
-        cut.Find("[data-testid='storefront-search']").Input("");
+        seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => cut.Find("[data-testid='storefront-search']").Input(""),
+            () => Catalog(cut).SearchDebounceTaskForTests,
+            known: seam);
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
-        await Catalog(cut).SearchDebounceTaskForTests.AwaitSeam();
+        await seam.AwaitSeam();
         cut.WaitForAssertion(() => Assert.Equal(
             "Mostrando todos los productos (1).", liveRegion()));
     }
@@ -1015,9 +1043,12 @@ public class StorefrontPageTest : BunitContext
         var cut = Render<Storefront>(p => p.Add(s => s.Subdomain, Subdomain));
         cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
 
-        cut.Find("[data-testid='storefront-search']").Input("zzzqqq");
+        var seam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => cut.Find("[data-testid='storefront-search']").Input("zzzqqq"),
+            () => Catalog(cut).SearchDebounceTaskForTests,
+            known: Catalog(cut).SearchDebounceTaskForTests);
         fakeTime.Advance(TimeSpan.FromMilliseconds(500));
-        await Catalog(cut).SearchDebounceTaskForTests.AwaitSeam();
+        await seam.AwaitSeam();
 
         // Explicit empty state instead of a blank grid; the copy names the term
         // and uses the same search_off presentation as /marketplace/stores.
