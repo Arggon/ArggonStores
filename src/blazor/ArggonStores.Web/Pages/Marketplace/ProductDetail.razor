@@ -17,7 +17,28 @@
 
 <div class="min-h-screen bg-surface text-on-surface animate-fade-in">
     <div class="mx-auto max-w-5xl px-6 py-10 md:py-14">
-        @if (isLoading)
+        @if (MissingStore)
+        {
+            @* Store-required state (task-product-detail-without-store-context): the
+               detail's GET-by-id is store-scoped (issue #27), so without ?store= —
+               a shared link or stale bookmark — the page cannot resolve ANY product.
+               That must read as "this page needs a store", not as the generic load
+               failure: the same shared EmptyState primitive the not-found branches
+               use (Storefront catalog, StoreDetail) names the missing context and
+               offers the natural path back, the stores listing (StoreDetail's
+               "Volver a Tiendas" target). No request is fired (guard in
+               OnParametersSetAsync), so the state renders instantly. *@
+            <EmptyState Icon="store_off"
+                        Title="Tienda no especificada"
+                        Description="No se puede mostrar este producto sin la tienda a la que pertenece. Explora las tiendas disponibles para continuar.">
+                <a href="/marketplace/stores" data-testid="product-detail-back-to-stores"
+                   class="inline-flex items-center justify-center gap-2 rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5">
+                    Explorar tiendas
+                    <span class="material-symbols-outlined" style="font-size: 1rem;">arrow_forward</span>
+                </a>
+            </EmptyState>
+        }
+        else if (isLoading)
         {
             <div class="grid grid-cols-1 gap-10 md:grid-cols-2">
                 <Skeleton Width="100%" Height="320px" />
@@ -147,6 +168,13 @@
 
     private string Store => StoreQuery ?? string.Empty;
 
+    // task-product-detail-without-store-context: without ?store= (shared link,
+    // stale bookmark) the store-scoped GET-by-id (issue #27) cannot resolve any
+    // product, so the page short-circuits into the store-required EmptyState
+    // instead of firing a doomed empty-subdomain request that would surface as
+    // the generic load-failure copy.
+    private bool MissingStore => string.IsNullOrWhiteSpace(StoreQuery);
+
     // No store fetch on this page: the detail is a leaf view and PublicStoreDto is not
     // needed, so the currency symbol falls back to "$" via FormatMoney's overload.
     private string? CurrencySymbol => null;
@@ -214,6 +242,15 @@
         isLoading = true;
         notFound = false;
         loadError = null;
+
+        // Store-required short-circuit (task-product-detail-without-store-context):
+        // no ?store= → no product fetch and no cart init; the store-required state
+        // is the whole page.
+        if (MissingStore)
+        {
+            isLoading = false;
+            return;
+        }
 
         // Same-cart guarantee (task-issue-20): the cart state is scoped per store via
         // SetSubdomain + InitializeAsync exactly like Storefront.razor, so adding from

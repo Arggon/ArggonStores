@@ -12,8 +12,10 @@ namespace ArggonStores.Web.Tests.Pages;
 // store subdomain traveling as ?store= (every storefront call is subdomain-scoped,
 // issue #27). Covers: product data rendering, add-to-cart through the SAME
 // IStorefrontCartState the catalog uses, the unknown-product EmptyState path, the
-// weight/unit quantity semantics, and the already-in-cart hint
-// (task-add-already-in-cart-hint-on-product-detail-page).
+// weight/unit quantity semantics, the already-in-cart hint
+// (task-add-already-in-cart-hint-on-product-detail-page), and the store-required
+// state when the ?store= context is missing entirely
+// (task-product-detail-without-store-context).
 public class ProductDetailPageTest : BunitContext
 {
     private const string Subdomain = "mi-tienda";
@@ -139,6 +141,40 @@ public class ProductDetailPageTest : BunitContext
         await cut.WaitForAssertionAsync(() =>
             Assert.Contains("Producto no encontrado", cut.Markup));
         Assert.Contains("El producto que buscas no existe o ya no está disponible", cut.Markup);
+    }
+
+    // task-product-detail-without-store-context: the detail's GET-by-id is
+    // store-scoped (issue #27), so without ?store= (shared link, stale bookmark)
+    // the page cannot resolve any product. It must render the explicit
+    // store-required state — message + link to the stores listing — never the
+    // generic failure copy, and it must not fire the doomed empty-subdomain
+    // request (nor scope the cart to an empty subdomain).
+    [Fact]
+    public async Task NoStoreParam_RendersStoreRequiredState_NotGenericError()
+    {
+        var id = Guid.NewGuid();
+
+        Nav.NavigateTo($"/product/{id}", forceLoad: false);
+        var cut = Render<ProductDetail>(p => p.Add(c => c.Id, id));
+
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Tienda no especificada", cut.Markup));
+        Assert.Contains("No se puede mostrar este producto sin la tienda a la que pertenece", cut.Markup);
+        // The natural path back: the stores listing (same target as StoreDetail's
+        // "Volver a Tiendas").
+        Assert.Contains("href=\"/marketplace/stores\"", cut.Markup);
+        Assert.NotNull(cut.Find("[data-testid='product-detail-back-to-stores']"));
+
+        // Not the generic load failure, and no product view either.
+        Assert.DoesNotContain("No se pudo cargar el producto", cut.Markup);
+        Assert.DoesNotContain("Producto no encontrado", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='product-detail-name']"));
+
+        // Short-circuit: no fetch with an empty subdomain, no cart scoping.
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductAsync(It.IsAny<Guid>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        _cartState.Verify(c => c.SetSubdomain(It.IsAny<string>()), Times.Never);
     }
 
     [Fact]
