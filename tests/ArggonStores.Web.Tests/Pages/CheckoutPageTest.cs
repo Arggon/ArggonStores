@@ -24,13 +24,18 @@ public class CheckoutPageTest : BunitContext
     private readonly Mock<ICartState> _cartState = new();
     private readonly Mock<IBarcodeScanService> _barcodeScanService = new();
     private readonly Mock<IPosQuickAddService> _quickAddService;
+    private readonly Mock<ICheckoutFacade> _checkoutFacade = new();
     private readonly Guid _storeId = Guid.NewGuid();
 
     public CheckoutPageTest()
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
+        // Existing tests exercise the authenticated boot: the shift probe runs
+        // (bug-unauthenticated-boot-probes-emit-401s-in-the-console makes the
+        // unauthenticated boot an explicit opt-in case below).
         var authState = new Mock<IAuthState>();
+        authState.SetupGet(a => a.IsAuthenticated).Returns(true);
         authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
         Services.AddSingleton(authState.Object);
 
@@ -43,13 +48,12 @@ public class CheckoutPageTest : BunitContext
         _cartState.Setup(x => x.HasAvailableStock(It.IsAny<ProductDto>())).Returns(true);
         Services.AddSingleton(_cartState.Object);
 
-        var checkoutFacade = new Mock<ICheckoutFacade>();
-        checkoutFacade
+        _checkoutFacade
             .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(new QueryResult<CashShiftResponse>(
                 new CashShiftResponse { OpenedAt = ShiftOpenedAtUtc, Status = "Open" },
                 false, false, null, false));
-        Services.AddSingleton(checkoutFacade.Object);
+        Services.AddSingleton(_checkoutFacade.Object);
         Services.AddSingleton(new Mock<ISaleService>().Object);
         Services.AddSingleton(new Mock<IPaymentPreferenceService>().Object);
         Services.AddSingleton(new Mock<IProductService>().Object);
@@ -74,6 +78,16 @@ public class CheckoutPageTest : BunitContext
 
         Services.AddSingleton(_dateTimeZoneService.Object);
         Services.AddSingleton(new Mock<IShiftActionService>().Object);
+
+        // The authenticated fixture above mounts PosLayout's PendingOrdersSidebar in
+        // RenderPosLayoutWithCheckout; these are its remaining collaborators (the
+        // sidebar's own behavior is covered by PendingOrdersSidebarTest).
+        Services.AddSingleton(new Mock<IOrderService>().Object);
+        Services.AddSingleton(new Mock<ISaleService>().Object);
+        var pendingOrdersPoller = new Mock<IPendingOrdersPoller>();
+        pendingOrdersPoller.Setup(p => p.RefreshAsync()).ReturnsAsync(true);
+        pendingOrdersPoller.Setup(p => p.GetPending()).Returns(new List<EcommerceOrderDto>());
+        Services.AddSingleton(pendingOrdersPoller.Object);
 
         // The page subscribes to the quick-add service's out-of-stock refusal to
         // render the existing no-stock notice (bug-pos-quick-add-bypasses-stock-gate).
@@ -101,6 +115,44 @@ public class CheckoutPageTest : BunitContext
         _dateTimeZoneService.Verify(
             s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),
             Times.Exactly(2));
+    }
+
+    // bug-unauthenticated-boot-probes-emit-401s-in-the-console: a cold unauthenticated
+    // boot at "/" used to fire this page's authed current-shift probe before PosLayout's
+    // guard redirected to /login — a guaranteed 401 (plus the layout's own ShiftBadgePopover
+    // probe) logged to the console and masking real errors. With no session the probe is
+    // skipped: the closed-shift gate renders immediately and the POS UI never mounts, so
+    // ProductSearch's own authed categories fetch (mounted by the old transient loading
+    // state) never fires either.
+    [Fact]
+    public void UnauthenticatedBoot_SkipsShiftProbe_RendersClosedShiftGate_AndMountsNoPosSurface()
+    {
+        var authState = new Mock<IAuthState>();
+        authState.SetupGet(a => a.IsAuthenticated).Returns(false);
+        authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
+        Services.AddSingleton(authState.Object);
+
+        var cut = Render<Checkout>();
+
+        _checkoutFacade.Verify(
+            f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+        cut.WaitForAssertion(() => Assert.Contains("Abrí tu turno", cut.Markup));
+        Assert.Empty(cut.FindComponents<ProductSearch>());
+    }
+
+    // The authenticated boot is unaffected: the shift probe still runs exactly once,
+    // the shift status renders from its response.
+    [Fact]
+    public void AuthenticatedBoot_StillProbesCurrentShift_ExactlyOnce()
+    {
+        var cut = Render<Checkout>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+
+        _checkoutFacade.Verify(
+            f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()),
+            Times.Once);
     }
 
     [Fact]

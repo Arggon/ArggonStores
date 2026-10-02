@@ -4,6 +4,7 @@
 @inject ICheckoutFacade CheckoutFacade
 @inject IShiftActionService ShiftActionService
 @inject IKeyboardShortcutService KeyboardShortcutService
+@inject IAuthState AuthState
 @inject ILogger<ShiftBadgePopover> Logger
 
 <div class="relative">
@@ -101,7 +102,18 @@
             },
             priority: 100,
             canExecute: () => isPopoverOpen);
-        await LoadShiftState();
+        // Boot probe is authenticated-only (bug-unauthenticated-boot-probes-emit-
+        // 401s-in-the-console): on a cold unauthenticated boot this badge mounts in
+        // PosLayout's header before the layout's guard redirects to /login, and the
+        // authed current-shift call could only ever answer 401. With no session the
+        // probe is skipped — the badge renders empty until sign-in, where a fresh
+        // mount probes normally. PosLayout awaits IAuthState.InitializeAsync before
+        // rendering, so the flag is settled here; ShiftChanged reloads (post-auth
+        // shift actions) keep calling LoadShiftState directly and are unaffected.
+        if (AuthState.IsAuthenticated)
+        {
+            await LoadShiftState();
+        }
     }
 
     public async Task LoadShiftState()
