@@ -114,12 +114,15 @@ public class StorefrontPaymentReturnTest : BunitContext
     // Task 4.2 (spec-storefront-payment-return-123, "Lookalike parameter key does
     // not match"): similarly-named query keys must NOT trigger the payment-return
     // state — parsing binds the exact `orderId`/`paymentStatus` keys only, so a URL
-    // without the exact `orderId` never enters the return flow (and nothing is
-    // cleaned from the URL), no matter what other params accompany the lookalike.
+    // without the exact `orderId` never enters the return flow, no matter what
+    // other params accompany the lookalike. The lookalike key itself survives
+    // untouched; the exact lone `paymentStatus` in the third row IS stripped by the
+    // mirrored orphan rule (task-strip-orphan-paymentstatus-param) — without ever
+    // entering the return state.
     [Theory]
     [InlineData("/?foo_orderId=abc-123")]                            // spec scenario: lookalike orderId alone
     [InlineData("/?foo_orderId=abc-123&foo_paymentStatus=approved")] // both return keys lookalike
-    [InlineData("/?foo_orderId=abc-123&paymentStatus=approved")]     // lookalike orderId beside the exact paymentStatus
+    [InlineData("/?foo_orderId=abc-123&paymentStatus=approved")]     // lookalike orderId beside the exact paymentStatus (lone status stripped)
     public void SimilarlyNamedQueryParams_DoNotTriggerPaymentReturnState(string relativeUri)
     {
         NavigateTo(relativeUri);
@@ -213,6 +216,122 @@ public class StorefrontPaymentReturnTest : BunitContext
         _storefrontService.Verify(
             s => s.GetStorefrontProductsAsync(
                 Subdomain, It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // Mirrored bug-issue-66 (orphan paymentStatus): `?paymentStatus=...` WITHOUT an
+    // orderId was never a payment return — the gateway appends the pair together —
+    // whatever the value (recognized, empty, whitespace). The page must NOT enter
+    // any payment-return state (no confirmation of either flavor, no order lookup),
+    // must strip the orphan param from the URL (shareable URL), and must load
+    // products exactly once (the replace navigation is same-page → no extra reload).
+    [Theory]
+    [InlineData("?paymentStatus=success")]
+    [InlineData("?paymentStatus=")]     // empty value: no recognizable status
+    [InlineData("?paymentStatus=%20")]  // whitespace value: ditto
+    public void OrphanPaymentStatusWithoutOrderId_StripsParam_NoPaymentReturnState_SingleLoad(string query)
+    {
+        NavigateTo($"/{query}");
+
+        var cut = RenderStorefront();
+
+        // Catalog grid renders — no payment-return confirmation, no not-found guidance.
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
+        Assert.DoesNotContain("Pedido Creado", cut.Markup);
+        Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
+
+        // URL rewritten without the orphan paymentStatus.
+        cut.WaitForAssertion(() => Assert.DoesNotContain("paymentStatus", Nav.Uri));
+
+        // Exactly one products load: the cleanup replace-navigation must not
+        // trigger a second one, and no order-status lookup ever runs.
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(
+                Subdomain, It.IsAny<string?>(), 1, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Mirrored bug-issue-66: the orphan-paymentStatus strip reuses the payment-return
+    // cleanup URL shape — unrelated params (page=2) survive, and the deep-link page
+    // still loads once.
+    [Fact]
+    public void OrphanPaymentStatus_StripsParam_KeepingOtherParams_SingleLoad()
+    {
+        NavigateTo("/?paymentStatus=failed&page=2");
+
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
+        Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("paymentStatus", Nav.Uri);
+            Assert.Contains("page=2", Nav.Uri);
+        });
+
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(
+                Subdomain, It.IsAny<string?>(), 2, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // An unrecognizable paymentStatus value (empty/whitespace) behaves like an
+    // absent param: `?orderId=X&paymentStatus=` is exactly the bug-issue-66
+    // orphan-orderId URL — no payment-return state, both params stripped, and a
+    // single products load.
+    [Theory]
+    [InlineData("?orderId=abc-123&paymentStatus=")]
+    [InlineData("?orderId=abc-123&paymentStatus=%20")]
+    public void EmptyPaymentStatusWithOrderId_BehavesAsOrphanOrderId_SingleLoad(string query)
+    {
+        NavigateTo($"/{query}");
+
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
+        Assert.DoesNotContain("Pedido Creado", cut.Markup);
+        Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.DoesNotContain("orderId", Nav.Uri);
+            Assert.DoesNotContain("paymentStatus", Nav.Uri);
+        });
+
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(
+                Subdomain, It.IsAny<string?>(), 1, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    // Mirrored bug-issue-66 on the SPA path: a navigation to a status-only
+    // storefront URL after initial render must not enter the return state and must
+    // clean the URL, mirroring SpaNavigationWithReturnParams for the paired case.
+    [Fact]
+    public void SpaNavigationWithOrphanPaymentStatus_DoesNotEnterReturnState_StripsParam()
+    {
+        var cut = RenderStorefront();
+
+        cut.WaitForAssertion(() => Assert.Contains("Manzanas", cut.Markup));
+
+        NavigateTo("/?paymentStatus=success");
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("paymentStatus", Nav.Uri));
+        Assert.Contains("Manzanas", cut.Markup);
+        Assert.DoesNotContain("Estado del Pedido", cut.Markup);
+        Assert.DoesNotContain("No encontramos este pedido", cut.Markup);
+        _storefrontService.Verify(s => s.GetOrderStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never);
+
+        // The cleanup is same-page (page stays 1) → no second products load.
+        _storefrontService.Verify(
+            s => s.GetStorefrontProductsAsync(
+                Subdomain, It.IsAny<string?>(), 1, It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<CancellationToken>()),
             Times.Once);
     }
 

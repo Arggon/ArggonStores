@@ -109,8 +109,28 @@ public partial class Storefront
 
         if (OrderIdQuery is null)
         {
+            // Orphan paymentStatus (mirrored bug-issue-66): a lone paymentStatus key
+            // without an orderId was never a payment return either — the gateway
+            // appends the pair together, so a status-only URL only shows up in
+            // stale/shared/bookmarked URLs. No payment state is set (no confirmation,
+            // no not-found guidance, no order lookup): the dirty param is just
+            // stripped — whatever its value — so the URL stays clean and shareable.
+            // The replace navigation below is same-page for the products load, so
+            // the catalog's location handler skips it — no extra reload.
+            if (PaymentStatusQuery is not null)
+            {
+                StripPaymentReturnParamsFromUrl();
+            }
+
             return;
         }
+
+        // A paymentStatus without a recognizable value behaves like an absent param:
+        // `?orderId=X&paymentStatus=` is exactly the bug-issue-66 orphan-orderId URL
+        // (the gateway never sends an empty status beside an id), so it takes the
+        // same strip-without-processing path below.
+        var paymentStatus =
+            string.IsNullOrWhiteSpace(PaymentStatusQuery) ? null : PaymentStatusQuery;
 
         // Bug-issue-66 (orphan orderId): a lone ?orderId=X without paymentStatus was
         // never a payment return — the gateway appends the pair together, so an
@@ -119,7 +139,7 @@ public partial class Storefront
         // lookup): the orphan param is just stripped so the URL stays clean and
         // shareable. The replace navigation below is same-page for the products
         // load, so the catalog's location handler skips it — no extra reload.
-        if (PaymentStatusQuery is null)
+        if (paymentStatus is null)
         {
             StripPaymentReturnParamsFromUrl();
             return;
@@ -129,14 +149,14 @@ public partial class Storefront
         // been processed already never re-triggers the flow (re-renders, our own
         // replace navigation below, refreshes of the cleaned URL all pass through
         // here again).
-        if (processedReturn == (OrderIdQuery, PaymentStatusQuery))
+        if (processedReturn == (OrderIdQuery, paymentStatus))
         {
             return;
         }
 
-        processedReturn = (OrderIdQuery, PaymentStatusQuery);
+        processedReturn = (OrderIdQuery, paymentStatus);
         paymentReturnOrderId = OrderIdQuery;
-        paymentReturnStatus = PaymentStatusQuery;
+        paymentReturnStatus = paymentStatus;
         returningFromPayment = true;
 
         try
