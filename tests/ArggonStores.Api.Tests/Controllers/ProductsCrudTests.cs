@@ -196,6 +196,53 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
 
         var content = await response.Content.ReadAsStringAsync();
         Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
+
+        // product-tax-rate-input-141 "Create with a percent-typed rate is rejected":
+        // the refusal lands before any persistence, so no trace of the product remains.
+        Assert.DoesNotContain(await ListProductBarcodesAsync(), b => b == request.Barcode);
+    }
+
+    [Fact]
+    public async Task GetProductById_WithStoredFractionTaxRate_ReturnsTheFractionNeverThePercent()
+    {
+        // product-tax-rate-input-141 "Response carries the fraction": a product stored
+        // with TaxRate 0.21 reads back 0.21 (never 21) — the API never converts to the
+        // human percentage; only the POS form renders the percent value.
+        var request = new CreateProductRequest
+        {
+            Barcode = "TAX-FRACTION-READBACK",
+            Name = "Fraction Read Back",
+            Price = 5m,
+            UnitType = "Unit",
+            TaxRate = 0.21m,
+            CategoryId = _seededCategoryId
+        };
+
+        var createResponse = await _managerClient.PostAsJsonAsync("/api/products", request);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+
+        var created = JsonSerializer.Deserialize<ProductDetailDto>(
+            await createResponse.Content.ReadAsStringAsync(), JsonOptions);
+        Assert.NotNull(created);
+
+        var fetched = await _managerClient.GetAsync($"/api/products/{created.Id}");
+        Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
+
+        var stored = JsonSerializer.Deserialize<ProductDetailDto>(
+            await fetched.Content.ReadAsStringAsync(), JsonOptions);
+        Assert.NotNull(stored);
+        Assert.Equal(0.21m, stored.TaxRate);
+    }
+
+    private async Task<List<string?>> ListProductBarcodesAsync()
+    {
+        var listResponse = await _managerClient.GetAsync("/api/products");
+        Assert.Equal(HttpStatusCode.OK, listResponse.StatusCode);
+
+        var list = JsonSerializer.Deserialize<PaginatedResponse<ProductDto>>(
+            await listResponse.Content.ReadAsStringAsync(), JsonOptions);
+        Assert.NotNull(list);
+        return list.Items.Select(p => p.Barcode).ToList();
     }
 
     [Fact]
@@ -217,6 +264,17 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
 
         var content = await response.Content.ReadAsStringAsync();
         Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
+
+        // product-tax-rate-input-141 "Update above the fraction ceiling is rejected":
+        // the change is not persisted — the stored row keeps its seeded fraction.
+        var fetched = await _managerClient.GetAsync($"/api/products/{_seededProduct1Id}");
+        Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
+
+        var stored = JsonSerializer.Deserialize<ProductDetailDto>(
+            await fetched.Content.ReadAsStringAsync(), JsonOptions);
+        Assert.NotNull(stored);
+        Assert.Equal(0.10m, stored.TaxRate);
+        Assert.Equal("Test Product One", stored.Name);
     }
 
     [Fact]
@@ -309,6 +367,11 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         var content = await response.Content.ReadAsStringAsync();
         Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("decimal places", content, StringComparison.OrdinalIgnoreCase);
+
+        // product-tax-rate-input-141 "API rejects fractions beyond the stored scale":
+        // the finer-than-scale value is refused before persistence, so the product
+        // never lands in the catalog.
+        Assert.DoesNotContain(await ListProductBarcodesAsync(), b => b == request.Barcode);
     }
 
     // ── GET /api/products/{id} ────────────────────────────────────────────────

@@ -252,6 +252,11 @@ public class ProductFormModalTest : BunitContext
             .Add(c => c.StoreId, Guid.Parse(StoreId)));
 
         Assert.Equal("21", Cut.Find("#pfm-tax-rate").GetAttribute("value"));
+
+        // product-tax-rate-input-141 "Form renders the stored fraction as a
+        // percentage": the label declares the percent unit, so the manager reads
+        // the input as 21 (percent), never as the stored fraction.
+        Assert.Contains("(%)", Cut.Find("label[for='pfm-tax-rate']").TextContent, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -285,6 +290,62 @@ public class ProductFormModalTest : BunitContext
 
         Assert.NotNull(captured);
         Assert.Equal(0.21m, captured!.TaxRate);
+    }
+
+    [Theory]
+    [InlineData("0", 0)]
+    [InlineData("100", 1)]
+    public void AddMode_TaxPercentBoundaries_SubmitTheBoundFractions(string enteredPercent, decimal expectedFraction)
+    {
+        // product-tax-rate-input-141 "Boundary percentages are accepted": the input
+        // accepts 0% and 100% (inclusive) and converts them to the stored fractions
+        // 0 and 1 — both bounds submit, neither is rejected.
+        CreateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CreateProductRequest, CancellationToken>((request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto());
+
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Cut.Find("#pfm-name").Input("Manzanas");
+        Cut.Find("#pfm-category").Change(_categoryId.ToString());
+        Cut.Find("#pfm-price").Input("5");
+        Cut.Find("#pfm-tax-rate").Input(enteredPercent);
+        Submit();
+
+        _productService.Verify(
+            s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+        Assert.NotNull(captured);
+        Assert.Equal(expectedFraction, captured!.TaxRate);
+        Assert.Empty(Cut.FindAll("[data-testid='pfm-tax-rate-error']"));
+    }
+
+    [Fact]
+    public void TaxPercent_NonCanonicalCommaText_IsRejectedVisibly()
+    {
+        // product-tax-rate-input-141 "Non-numeric text is rejected visibly": "1,5" is
+        // not a canonical number-input value — an invariant NumberStyles.Number parse
+        // would read it as 15 (15%), so the committed text is rejected inline and the
+        // API is never called (same grammar the price/stock fields pin).
+        Cut = Render<ProductFormModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Mode, ProductFormModal.FormMode.Add));
+
+        Cut.Find("#pfm-name").Input("Manzanas");
+        Cut.Find("#pfm-category").Change(_categoryId.ToString());
+        Cut.Find("#pfm-price").Input("5");
+        Cut.Find("#pfm-tax-rate").Input("1,5");
+        Submit();
+
+        _productService.Verify(
+            s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        var error = Cut.Find("[data-testid='pfm-tax-rate-error']");
+        Assert.Contains("tasa", error.TextContent, StringComparison.OrdinalIgnoreCase);
     }
 
     [Fact]
