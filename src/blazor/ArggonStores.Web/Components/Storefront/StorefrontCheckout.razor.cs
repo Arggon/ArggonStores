@@ -36,6 +36,20 @@ public sealed record StorefrontCheckoutOrderCreated(
 /// MercadoPago disabled skips the payment-preference call. Flags fail open
 /// (default enabled) when the payload cannot be resolved; the API keeps the
 /// final say server-side.
+///
+/// Expired-token recovery (task-checkout-expired-token-guest-fallback): the
+/// customer-token order call is a raw-header request that does not participate in
+/// the session's reactive 401 recovery — and the API's storefront order endpoint is
+/// [AllowAnonymous], so an expired bearer never answers 401: the order is silently
+/// created as a guest (the exact bug). An authenticated checkout therefore runs a
+/// proactive silent refresh (<see cref="ICustomerSessionState.TrySilentRefreshAsync"/>)
+/// before creating the order and sends the RENEWED token. When the renewal fails,
+/// the stale bearer is never sent: the checkout shows an explicit state (session
+/// could not be renewed — the order would be placed without your account) where the
+/// shopper must explicitly confirm continuing as guest, or follow the sign-in link.
+/// The <see cref="ICustomerSessionState"/> injection is behavior (recovery), not
+/// customer-context display — that still arrives via parameters (design D1); the
+/// cart aside makes the same injection.
 /// </summary>
 public partial class StorefrontCheckout : ComponentBase
 {
@@ -53,6 +67,9 @@ public partial class StorefrontCheckout : ComponentBase
 
     [Inject]
     private IJSRuntime JSRuntime { get; set; } = default!;
+
+    [Inject]
+    private ICustomerSessionState CustomerSession { get; set; } = default!;
 
     /// <summary>Store subdomain used to scope order creation.</summary>
     [Parameter]
@@ -82,6 +99,13 @@ public partial class StorefrontCheckout : ComponentBase
     /// </summary>
     [Parameter]
     public string? CustomerAccessToken { get; set; }
+
+    /// <summary>
+    /// Accounts host base URL for the sign-in link in the session-expired state
+    /// (same parameter the cart aside carries; null/empty hides the link).
+    /// </summary>
+    [Parameter]
+    public string? AccountsBaseUrl { get; set; }
 
     /// <summary>Raised when the shopper cancels the checkout; the page hides the form.</summary>
     [Parameter]
@@ -129,6 +153,34 @@ public partial class StorefrontCheckout : ComponentBase
     private CheckoutFormModel model = new();
     private string? errorMessage;
 
+    // Expired-token explicit state (task-checkout-expired-token-guest-fallback).
+    // sessionExpired: the pre-order silent refresh failed — the order would degrade
+    // to a guest order, so the submission stops and this state asks the shopper to
+    // choose. guestConfirmed: the shopper explicitly accepted a guest order after
+    // that failure, so the next confirmation creates it WITHOUT another recovery
+    // attempt (an explicit choice, never a silent fallback). Both reset when the
+    // session becomes healthy again (OnParametersSet) and after an order is created.
+    private bool sessionExpired;
+    private bool guestConfirmed;
+
+    // The access token whose renewal failed. The explicit state must survive the
+    // catalog's OnChange re-renders while the failure still stands — in the
+    // recoverable classification the session is KEPT, so the session-checkout
+    // parameters still look healthy (same stale token) and a naive
+    // "authenticated again" reset would wipe the alert the instant it renders.
+    // The reset fires only when the session holds a DIFFERENT (renewed) token.
+    private string? expiredForToken;
+
+    /// <summary>Notice shown when the session could not be renewed at submit:
+    /// names the guest consequence and offers the explicit ways out.</summary>
+    internal const string SessionExpiredMessage =
+        "No pudimos renovar tu sesión. El pedido se crearía como invitado, sin vincularse a tu cuenta.";
+
+    /// <summary>Neutral note while the shopper's explicit guest choice is pending
+    /// confirmation, so the confirm control's action stays honest.</summary>
+    internal const string GuestConfirmedMessage =
+        "Este pedido se creará como invitado, sin vincularse a tu cuenta.";
+
     // In-flight submission guard (bug-checkout-double-submit-guard; requirement
     // "A single confirmation creates a single order" in spec-customer-checkout-042):
     // one gesture creates exactly one order. The confirm control stays enabled while
@@ -158,6 +210,28 @@ public partial class StorefrontCheckout : ComponentBase
 
     private Task HandleCancel() => OnCancel.InvokeAsync();
 
+    /// <summary>
+    /// The explicit "continue as guest" acceptance
+    /// (task-checkout-expired-token-guest-fallback): the ONLY path that turns a
+    /// failed session renewal into a guest order. Swaps the alert for the neutral
+    /// pending note so the confirm control's action stays stated and honest.
+    /// </summary>
+    private void ConfirmGuestOrder()
+    {
+        sessionExpired = false;
+        guestConfirmed = true;
+        // expiredForToken deliberately stays: with the recoverable classification the
+        // session is kept holding the SAME stale token, and clearing the marker would
+        // let the next parent re-render read that as "healthy again" and wipe the
+        // pending guest note. Only a genuinely renewed token (or a created order)
+        // clears it.
+    }
+
+    /// <summary>Sign-in link for the session-expired state; same construction the
+    /// cart aside uses. Null when the accounts host is not configured (no link).</summary>
+    internal string? LoginUrl =>
+        string.IsNullOrEmpty(AccountsBaseUrl) ? null : AccountsBaseUrl.TrimEnd('/') + "/login";
+
     protected override async Task OnInitializedAsync()
     {
         await LoadStoreCapabilitiesAsync();
@@ -165,7 +239,25 @@ public partial class StorefrontCheckout : ComponentBase
 
     protected override void OnInitialized() => ApplyPrefill();
 
-    protected override void OnParametersSet() => ApplyPrefill();
+    protected override void OnParametersSet()
+    {
+        ApplyPrefill();
+        // The session became healthy again (a later refresh/recovery succeeded or the
+        // shopper signed in): the explicit guest choice must not outlive the failure
+        // that forced it — the next confirmation goes through the authenticated path
+        // again. Comparing the session's live token against the one that failed keeps
+        // the state stable across the parent's re-renders while the renewal is still
+        // failing (the recoverable classification keeps the session AND the stale
+        // token, which must not read as "healthy again").
+        if (CustomerSession.IsAuthenticated
+            && !string.IsNullOrEmpty(CustomerSession.AccessToken)
+            && !string.Equals(CustomerSession.AccessToken, expiredForToken, StringComparison.Ordinal))
+        {
+            sessionExpired = false;
+            guestConfirmed = false;
+            expiredForToken = null;
+        }
+    }
 
     protected override async Task OnParametersSetAsync()
     {
@@ -320,9 +412,42 @@ public partial class StorefrontCheckout : ComponentBase
             }
 
             var orderRequest = model.ToRequest(CartState.CurrentCartId.Value);
-            var order = string.IsNullOrEmpty(CustomerAccessToken)
+
+            // Expired-token recovery (task-checkout-expired-token-guest-fallback):
+            // resolve the credential for THIS order. A guest goes straight to the
+            // anonymous order, unchanged. An authenticated checkout renews the session
+            // first — the raw-header order call below does not participate in the
+            // session's reactive 401 recovery, and the API's [AllowAnonymous] order
+            // endpoint answers an expired bearer with a silently guest-stamped order
+            // rather than a 401, so recovery must be proactive here. A failed renewal
+            // NEVER sends the stale bearer: the explicit sessionExpired state takes
+            // over and only the shopper's explicit guest confirmation can produce a
+            // guest order from an authenticated checkout.
+            string? orderBearerToken;
+            if (string.IsNullOrEmpty(CustomerAccessToken) || guestConfirmed)
+            {
+                orderBearerToken = null;
+            }
+            else
+            {
+                var renewed = await CustomerSession.TrySilentRefreshAsync();
+                if (renewed && !string.IsNullOrEmpty(CustomerSession.AccessToken))
+                {
+                    // The renewed token is the one that leaves the client — the
+                    // parameter snapshot can be minutes old on a long form.
+                    orderBearerToken = CustomerSession.AccessToken;
+                }
+                else
+                {
+                    sessionExpired = true;
+                    expiredForToken = CustomerAccessToken;
+                    return;
+                }
+            }
+
+            var order = string.IsNullOrEmpty(orderBearerToken)
                 ? await StorefrontService.CreateOrderAsync(orderRequest, Subdomain)
-                : await StorefrontService.CreateOrderAsCustomerAsync(orderRequest, CustomerAccessToken, Subdomain);
+                : await StorefrontService.CreateOrderAsCustomerAsync(orderRequest, orderBearerToken, Subdomain);
 
             // Store commerce capabilities (spec store-commerce-capabilities-140):
             // with MercadoPago disabled for this store no payment preference is
@@ -347,6 +472,12 @@ public partial class StorefrontCheckout : ComponentBase
             // bug-issue-58: order creation already removed the server cart; clearing
             // locally must not issue a DELETE (guaranteed 404 round-trip).
             await CartState.ClearCartAfterOrder();
+
+            // A created order consumes the pending explicit state: the confirmation
+            // replaces the form and a later order starts clean.
+            sessionExpired = false;
+            guestConfirmed = false;
+            expiredForToken = null;
 
             await OnOrderCreated.InvokeAsync(new StorefrontCheckoutOrderCreated(order, initPoint, preferenceError));
         }

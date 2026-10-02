@@ -3,6 +3,7 @@ using ArggonStores.Shared.Store;
 using ArggonStores.Web.Components.Storefront;
 using ArggonStores.Web.Services;
 using ArggonStores.Web.Services.Abstractions;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.AspNetCore.Components;
 using Microsoft.Extensions.DependencyInjection;
 using Moq;
@@ -22,6 +23,12 @@ public class StorefrontCheckoutTest : BunitContext
     private readonly Mock<IStorefrontService> _storefrontService = new();
     private readonly Mock<IStorefrontCartState> _cartState = new();
     private readonly Mock<IMarketplaceClientService> _marketplaceClient = new();
+
+    // The checkout renews the customer session before an authenticated order
+    // (task-checkout-expired-token-guest-fallback); the fake's RefreshSucceeds=true
+    // default keeps the healthy-session tests on the authenticated path, handing out
+    // "fresh-token" as the renewed credential.
+    private readonly FakeCustomerSession _customerSession = new(initialToken: "customer-token");
 
     public StorefrontCheckoutTest()
     {
@@ -52,9 +59,9 @@ public class StorefrontCheckoutTest : BunitContext
         Services.AddSingleton(_storefrontService.Object);
         Services.AddSingleton(_cartState.Object);
         Services.AddSingleton(_marketplaceClient.Object);
+        Services.AddSingleton<ICustomerSessionState>(_customerSession);
         // AddressSelector (rendered when IsAuthenticated) injects these itself.
         Services.AddSingleton(Mock.Of<IAddressService>());
-        Services.AddSingleton(Mock.Of<ICustomerSessionState>());
     }
 
     private void SetupStoreCapabilities(bool deliveryEnabled, bool mercadoPagoEnabled)
@@ -201,7 +208,7 @@ public class StorefrontCheckoutTest : BunitContext
     }
 
     [Fact]
-    public void SignedIn_WithCustomerToken_CreatesOrderAsCustomer_WithBearerToken()
+    public void SignedIn_WithCustomerToken_RenewsSession_AndCreatesOrderWithFreshToken()
     {
         StorefrontCheckoutOrderCreated? raised = null;
         var cut = Render<StorefrontCheckout>(p =>
@@ -210,7 +217,7 @@ public class StorefrontCheckoutTest : BunitContext
             p.Add(c => c.PrefillName, "Ana");
             p.Add(c => c.PrefillEmail, "ana@test.com");
             p.Add(c => c.IsAuthenticated, true);
-            p.Add(c => c.CustomerAccessToken, "customer-token");
+            p.Add(c => c.CustomerAccessToken, _customerSession.AccessToken);
             p.Add(c => c.OnOrderCreated, e => { raised = e; return Task.CompletedTask; });
         });
 
@@ -220,10 +227,14 @@ public class StorefrontCheckoutTest : BunitContext
         cut.WaitForAssertion(() => Assert.NotNull(raised));
         // bug-storefront-signed-in-orders-saved-as-guest: the signed-in checkout must send
         // the customer bearer so the API stamps CustomerId (account order history).
+        // task-checkout-expired-token-guest-fallback: the bearer is the RENEWED token,
+        // not the (possibly stale) parameter snapshot — the raw-header order call does
+        // not participate in the session's reactive 401 recovery.
+        Assert.Equal(1, _customerSession.RefreshCalls);
         _storefrontService.Verify(
             s => s.CreateOrderAsCustomerAsync(
                 It.Is<CreateOrderRequest>(r => r.FulfillmentMethod == "Pickup"),
-                "customer-token", "mi-tienda", It.IsAny<CancellationToken>()),
+                "fresh-token", "mi-tienda", It.IsAny<CancellationToken>()),
             Times.Once);
         _storefrontService.Verify(
             s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
@@ -246,6 +257,9 @@ public class StorefrontCheckoutTest : BunitContext
         cut.Find("[data-testid='checkout-confirm']").Click();
 
         cut.WaitForAssertion(() => Assert.NotNull(raised));
+        // Guest flow unchanged (task-checkout-expired-token-guest-fallback): no
+        // session renewal is attempted for a guest — the anonymous order path only.
+        Assert.Equal(0, _customerSession.RefreshCalls);
         _storefrontService.Verify(
             s => s.CreateOrderAsync(It.IsAny<CreateOrderRequest>(), "mi-tienda", It.IsAny<CancellationToken>()),
             Times.Once);
