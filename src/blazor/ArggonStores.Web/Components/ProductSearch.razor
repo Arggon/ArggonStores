@@ -3,7 +3,15 @@
     <div class="glass-search w-full">
         <div class="relative">
             <span class="material-symbols-outlined pointer-events-none absolute left-6 top-1/2 -translate-y-1/2 text-[20px] text-outline">search</span>
-             <input id="pos-product-search" type="text" placeholder="Escanea código o busca por nombre..." value="@searchTerm" @oninput="OnSearchChanged" @onkeydown="HandleSearchKeyDown" class="w-full rounded-full bg-transparent border-none pl-12 p-4 lg:pl-14 text-sm md:text-base text-on-surface placeholder:text-outline focus:ring-primary focus:ring-2 focus:outline-none" autofocus />
+             <input id="pos-product-search" type="text" placeholder="Escanea código o busca por nombre..." value="@searchTerm" @oninput="OnSearchChanged" @onkeydown="HandleSearchKeyDown"
+                    role="combobox"
+                    aria-label="Buscar productos"
+                    aria-autocomplete="list"
+                    aria-haspopup="listbox"
+                    aria-expanded="@(IsPopupOpen ? "true" : "false")"
+                    aria-controls="@(IsPopupOpen ? "pos-product-search-listbox" : null)"
+                    aria-activedescendant="@ActiveDescendantId"
+                    class="w-full rounded-full bg-transparent border-none pl-12 p-4 lg:pl-14 text-sm md:text-base text-on-surface placeholder:text-outline focus:ring-primary focus:ring-2 focus:outline-none" autofocus />
         </div>
         <div class="lg:mt-2 flex gap-2">
             <select class="w-full rounded-full bg-transparent border border-outline-variant/20 px-4 py-2 text-sm text-on-surface focus:ring-primary focus:ring-2 focus:outline-none"
@@ -20,18 +28,24 @@
     @if (!string.IsNullOrWhiteSpace(searchTerm))
     {
         <div class="absolute top-full left-0 right-0 z-50 mt-2 max-h-96 overflow-y-auto rounded-2xl bg-surface-container-lowest shadow-card animate-fade-in">
-            @if (isLoading)
-            {
-                <div class="p-4 text-center text-on-surface-variant">Buscando...</div>
-            }
-            else if (products.Count > 0)
-            {
-                <ul class="flex flex-col gap-1 p-1">
+            @* ARIA APG combobox popup (task-pos-search-combobox-semantics): the listbox must exist
+               whenever the combobox is expanded (aria-controls target), so it renders hidden while
+               loading and on zero results. The class is dropped when hidden because Tailwind's
+               `flex` (author stylesheet) would override the UA `[hidden] { display: none }`. *@
+            <ul id="pos-product-search-listbox" role="listbox" aria-label="Resultados de búsqueda"
+                class="@(products.Count > 0 && !isLoading ? "flex flex-col gap-1 p-1" : "")"
+                hidden="@(isLoading || products.Count == 0 ? "hidden" : null)">
+                @if (!isLoading)
+                {
                     @foreach (var product in products)
                     {
-                        <li>
+                        <li role="presentation">
                              <button type="button"
+                                 role="option"
+                                 id="pos-product-search-option-@product.Id"
+                                 aria-selected="@(_selectedResultIndex == products.IndexOf(product) ? "true" : "false")"
                                  aria-disabled="@(product.Stock <= 0 ? "true" : "false")"
+                                 tabindex="-1"
                                  data-testid="product-result-@product.Id"
                                  class="flex w-full items-center justify-between p-4 text-left transition-colors @(product.Stock <= 0 ? "opacity-40 cursor-not-allowed hover:bg-transparent" : "") @(_selectedResultIndex == products.IndexOf(product) ? "bg-primary/10 ring-1 ring-primary" : (product.Stock <= 0 ? "" : "hover:bg-surface-container-low"))"
                                  @onclick="() => SelectProduct(product)">
@@ -49,9 +63,13 @@
                             </button>
                         </li>
                     }
-                </ul>
+                }
+            </ul>
+            @if (isLoading)
+            {
+                <div class="p-4 text-center text-on-surface-variant">Buscando...</div>
             }
-            else
+            else if (products.Count == 0)
             {
                 <div class="p-4 text-center text-on-surface-variant">No se encontraron productos</div>
             }
@@ -101,6 +119,19 @@
     private string? _selectedCategoryId;
     private int _searchVersion;
     private Timer? _debounceTimer;
+
+    // ARIA APG combobox semantics (task-pos-search-combobox-semantics): the input is a
+    // combobox whose popup is the results listbox. aria-expanded tracks the popup surface,
+    // and aria-activedescendant mirrors the arrow-key selection while DOM focus stays on
+    // the input, so assistive tech announces the highlighted result without focus moving
+    // into the list. Keyboard behavior itself is unchanged (spec keyboard-navigation-060).
+    private bool IsPopupOpen => !string.IsNullOrWhiteSpace(searchTerm);
+
+    private string? ActiveDescendantId =>
+        IsPopupOpen && _selectedResultIndex >= 0 && _selectedResultIndex < products.Count
+            ? $"pos-product-search-option-{products[_selectedResultIndex].Id}"
+            : null;
+
     protected override void OnInitialized()
     {
         BarcodeScanService.BarcodeScanned += OnBarcodeScanned;
