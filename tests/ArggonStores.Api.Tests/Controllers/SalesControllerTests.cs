@@ -1474,6 +1474,54 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
     }
 
     [Fact]
+    public async Task GetSales_WithToDateBeforeSaleDay_ExcludesSaleCreatedAfter()
+    {
+        // Inclusive-day contract (spec-sales-history-date-range-143): Hasta is
+        // an INCLUSIVE calendar-day bound expanded server-side to
+        // CreatedAt < toDate.Date.AddDays(1); the first excluded instant is
+        // midnight after the Hasta day. Querying with Hasta = the day before
+        // the sale's day must therefore NOT surface the sale — pinned here
+        // alongside GetSales_WithDateRange_IncludesSalesCreatedThatDay.
+        var createRequest = new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 10m,
+            Items =
+            [
+                new SaleItemRequest
+                {
+                    ProductId = UnitProductId,
+                    Quantity = 1m
+                }
+            ]
+        };
+
+        var createResponse = await _client.PostAsJsonAsync("/api/sales", createRequest);
+        Assert.Equal(HttpStatusCode.Created, createResponse.StatusCode);
+        var createdSale = await createResponse.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(createdSale);
+
+        var token = await GetManagerToken();
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
+
+        var saleDate = createdSale.CreatedAt.Date;
+        var fromDate = saleDate.AddDays(-30).ToString("yyyy-MM-dd");
+        var toDate = saleDate.AddDays(-1).ToString("yyyy-MM-dd");
+
+        var response = await _client.GetAsync($"/api/sales?fromDate={fromDate}&toDate={toDate}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        var filteredReceipts = string.Join(", ",
+            result.GetProperty("items").EnumerateArray()
+                .Select(i => i.GetProperty("receiptNumber").GetString()));
+
+        Assert.DoesNotContain(createdSale.ReceiptNumber, filteredReceipts);
+
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
+    }
+
+    [Fact]
     public async Task GetSales_WithUnspecifiedKindDates_DoesNotThrow()
     {
         var token = await GetManagerToken();

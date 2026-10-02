@@ -410,8 +410,14 @@
     private List<SaleResponse> sales = new();
     private List<SaleResponse> filteredSales = new();
     private SalesStatsResponse? stats;
+    // Date-range contract (spec-sales-history-date-range-143): both bounds are
+    // sent as picked at midnight; the API treats Hasta as an INCLUSIVE
+    // calendar-day bound (CreatedAt < toDate.Date.AddDays(1)), so the client
+    // must NOT pre-add a day. The old default (Today + 1) showed tomorrow in
+    // the input and silently widened every default query to include it —
+    // defaulting to today already includes all of today's sales.
     private DateTime? fromDate = DateTime.Today.AddDays(-30);
-    private DateTime? toDate = DateTime.Today.AddDays(1);
+    private DateTime? toDate = DateTime.Today;
     private string searchTerm = "";
     private int currentPage = 1;
     private int pageSize = 10;
