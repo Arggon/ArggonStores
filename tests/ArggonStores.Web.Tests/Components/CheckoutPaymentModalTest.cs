@@ -149,4 +149,32 @@ public class CheckoutPaymentModalTest : BunitContext
             new CheckoutPaymentModal.PaymentSubmissionFailure("Error en venta: boom")));
         Assert.Contains("boom", cut.Markup);
     }
+
+    // aria-disabled is an ARIA state attribute, not an HTML boolean attribute: a
+    // bare bool binding renders it empty/omitted in Blazor, hiding the state from
+    // assistive tech. Same bug class as ShiftBadgePopover (aria-expanded) and
+    // StoreSettings (aria-checked) — the explicit "true"/"false" strings are
+    // required in both states.
+    [Fact]
+    public void AriaDisabled_RendersExplicitTrueFalse_Strings()
+    {
+        var cut = Render<CheckoutPaymentModal>(p => p
+            .Add(c => c.Show, true)
+            .Add(c => c.Total, 100m));
+
+        cut.FindAll("button").First(b => b.TextContent.Contains("Efectivo")).Click();
+
+        // Empty cash input: nothing valid tendered, confirm is blocked and the
+        // state must be readable as "true".
+        var complete = cut.FindAll("button").First(b => b.TextContent.Contains("Completar Venta"));
+        Assert.Equal("true", complete.GetAttribute("aria-disabled"));
+
+        cut.Find("[data-testid='checkout-cash-input']").Input("100,5");
+
+        // A valid amount covering the total unblocks the sale; re-found after the
+        // re-render (element wrappers are not stable across renders).
+        Assert.Equal("false", cut.FindAll("button")
+            .First(b => b.TextContent.Contains("Completar Venta"))
+            .GetAttribute("aria-disabled"));
+    }
 }
