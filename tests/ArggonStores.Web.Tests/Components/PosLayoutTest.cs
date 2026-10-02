@@ -1,0 +1,248 @@
+using ArggonStores.Web.Layouts;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace ArggonStores.Web.Tests.Components;
+
+/// <summary>
+/// bUnit tests for the PosLayout mobile drawer dialog semantics — the PR #564
+/// pattern (ManagerLayout, bug-manager-mobile-drawer-semantics) applied to the
+/// POS hamburger + pending-orders off-canvas: while open on phones the drawer
+/// overlays the page behind a blocking backdrop, so it follows the ARIA APG
+/// dialog pattern (role=dialog + aria-modal, focus moved in on open, returned
+/// to the toggle on every close path); the toggle is its disclosure control.
+/// </summary>
+public class PosLayoutTest : BunitContext
+{
+    private readonly Guid _storeId = Guid.NewGuid();
+
+    // The drawer's own Escape binding (priority 10) among the several the POS
+    // surface registers: ShiftBadgePopover and PendingOrdersSidebar both pin
+    // Escape at priority 100 for their own overlays.
+    private KeyBinding? _drawerEscapeBinding;
+    private int _drawerEscapePriority;
+    private Func<bool>? _drawerEscapeCanExecute;
+    private Func<KeyboardEventArgs, Task>? _drawerEscapeHandler;
+
+    public PosLayoutTest()
+    {
+        // Loose like ManagerLayoutTest: the drawer tests plan ./js/modalDialog.js
+        // and assert against the recorded invocations; everything else never
+        // asserts JS, so looser only ever widens what bUnit tolerates.
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
+    private Mock<IKeyboardShortcutService> KeyboardMock()
+    {
+        var keyboard = new Mock<IKeyboardShortcutService>();
+        keyboard
+            .Setup(k => k.StartListeningAsync(It.IsAny<KeyboardScope>()))
+            .Returns(Task.CompletedTask);
+        keyboard
+            .Setup(k => k.StopListeningAsync(It.IsAny<KeyboardScope>()))
+            .Returns(Task.CompletedTask);
+        keyboard
+            .Setup(k => k.RegisterAsync(
+                It.IsAny<KeyBinding>(),
+                It.IsAny<Func<KeyboardEventArgs, Task>>(),
+                It.IsAny<int>(),
+                It.IsAny<Func<bool>>()))
+            .Callback<KeyBinding, Func<KeyboardEventArgs, Task>, int, Func<bool>>(
+                (binding, handler, priority, canExecute) =>
+                {
+                    if (binding.Key != "Escape" || priority != 10) return;
+                    _drawerEscapeBinding = binding;
+                    _drawerEscapeHandler = handler;
+                    _drawerEscapePriority = priority;
+                    _drawerEscapeCanExecute = canExecute;
+                })
+            .ReturnsAsync(Mock.Of<IAsyncDisposable>());
+        return keyboard;
+    }
+
+    private void RegisterServices()
+    {
+        var auth = new Mock<IAuthState>();
+        auth.SetupGet(a => a.IsAuthenticated).Returns(true);
+        auth.SetupGet(a => a.IsManager).Returns(true);
+        auth.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
+        auth.SetupGet(a => a.User).Returns(new UserDto { Username = "cajero", FullName = "Cajero Test" });
+        auth.Setup(a => a.InitializeAsync()).Returns(Task.CompletedTask);
+        Services.AddSingleton(auth.Object);
+
+        var barcode = new Mock<IBarcodeScanService>();
+        barcode.Setup(b => b.StartListeningAsync(It.IsAny<int>(), It.IsAny<int>())).Returns(Task.CompletedTask);
+        barcode.Setup(b => b.StopListeningAsync()).Returns(Task.CompletedTask);
+        Services.AddSingleton(barcode.Object);
+
+        Services.AddSingleton(new Mock<IPosQuickAddService>().Object);
+        Services.AddSingleton(new Mock<IOrderService>().Object);
+        Services.AddSingleton(new Mock<ISaleService>().Object);
+
+        // The drawer hosts PendingOrdersSidebar: an empty pending list keeps the
+        // render deterministic; the poller is the sidebar's data seam.
+        var poller = new Mock<IPendingOrdersPoller>();
+        poller.Setup(p => p.RefreshAsync()).ReturnsAsync(true);
+        poller.Setup(p => p.GetPending()).Returns(new List<EcommerceOrderDto>());
+        Services.AddSingleton(poller.Object);
+
+        var dateTimeZone = new Mock<IDateTimeZoneService>();
+        dateTimeZone
+            .Setup(s => s.GetTargetZoneAsync(It.IsAny<Guid>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(TimeZoneInfo.Utc);
+        Services.AddSingleton(dateTimeZone.Object);
+
+        // ShiftBadgePopover's authenticated boot probe (ShiftBadgePopoverTest):
+        // no open shift, so the popover renders its idle badge.
+        var checkout = new Mock<ICheckoutFacade>();
+        checkout
+            .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<CashShiftResponse>(null, false, true, "no shift", false));
+        Services.AddSingleton(checkout.Object);
+        Services.AddSingleton(new Mock<IShiftActionService>().Object);
+
+        Services.AddSingleton(KeyboardMock().Object);
+    }
+
+    [Fact]
+    public async Task MobileSidebar_EscapeBinding_ClosesSidebar()
+    {
+        JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices();
+
+        var cut = Render<PosLayout>();
+
+        Assert.Equal("Escape", _drawerEscapeBinding!.Key);
+        Assert.Equal(10, _drawerEscapePriority);
+        Assert.False(_drawerEscapeCanExecute!());
+
+        cut.Find(DrawerToggle).Click();
+        Assert.True(_drawerEscapeCanExecute!());
+        Assert.Contains("translate-x-0", cut.Find("aside").ClassName);
+
+        await cut.InvokeAsync(() => _drawerEscapeHandler!(new KeyboardEventArgs { Key = "Escape" }));
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains("-translate-x-full", cut.Find("aside").ClassName));
+    }
+
+    private const string DrawerToggle = "[data-testid='pos-drawer-toggle']";
+    private const string DrawerBackdrop = "[data-testid='pos-drawer-backdrop']";
+
+    [Fact]
+    public void Drawer_Closed_ToggleCollapsed_NoDialogSemantics_NoBackdrop()
+    {
+        RegisterServices();
+
+        var cut = Render<PosLayout>();
+
+        var toggle = cut.Find(DrawerToggle);
+        Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
+        Assert.Equal("pos-mobile-nav", toggle.GetAttribute("aria-controls"));
+        Assert.Equal("Menú de navegación", toggle.GetAttribute("aria-label"));
+
+        var aside = cut.Find("#pos-mobile-nav");
+        Assert.Null(aside.GetAttribute("role"));
+        Assert.Null(aside.GetAttribute("aria-modal"));
+        Assert.Empty(cut.FindAll(DrawerBackdrop));
+    }
+
+    [Fact]
+    public void Drawer_Open_ToggleExpanded_DialogSemantics_AndModalProtocolActivated()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices();
+
+        var cut = Render<PosLayout>();
+        cut.Find(DrawerToggle).Click();
+
+        Assert.Equal("true", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+
+        var aside = cut.Find("#pos-mobile-nav");
+        Assert.Equal("dialog", aside.GetAttribute("role"));
+        Assert.Equal("true", aside.GetAttribute("aria-modal"));
+        Assert.Equal("-1", aside.GetAttribute("tabindex"));
+        Assert.Equal("Menú de navegación", aside.GetAttribute("aria-label"));
+
+        var backdrop = cut.Find(DrawerBackdrop);
+        Assert.Equal("true", backdrop.GetAttribute("aria-hidden"));
+
+        // Focus move-in/restore is the JS seam's job: activation exactly once,
+        // nothing released while the drawer stays open.
+        module.VerifyInvoke("activateDialog", 1);
+        JSInterop.VerifyNotInvoke("deactivateDialog");
+    }
+
+    [Fact]
+    public void Drawer_ToggleClosed_DialogSemanticsDropped_AndProtocolReleased()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices();
+
+        var cut = Render<PosLayout>();
+        cut.Find(DrawerToggle).Click();
+        cut.Find(DrawerToggle).Click();
+
+        Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+        var aside = cut.Find("#pos-mobile-nav");
+        Assert.Null(aside.GetAttribute("role"));
+        Assert.Null(aside.GetAttribute("aria-modal"));
+        Assert.Empty(cut.FindAll(DrawerBackdrop));
+
+        // deactivateDialog returns focus to the toggle (js/modalDialog.js).
+        module.VerifyInvoke("activateDialog", 1);
+        module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    [Fact]
+    public void Drawer_BackdropClick_Closes_AndReleasesProtocol()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices();
+
+        var cut = Render<PosLayout>();
+        cut.Find(DrawerToggle).Click();
+        cut.Find(DrawerBackdrop).Click();
+
+        Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+        Assert.Null(cut.Find("#pos-mobile-nav").GetAttribute("role"));
+        Assert.Empty(cut.FindAll(DrawerBackdrop));
+        module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    [Fact]
+    public async Task Drawer_EscapeClose_ReleasesProtocol()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices();
+
+        var cut = Render<PosLayout>();
+        cut.Find(DrawerToggle).Click();
+        Assert.True(_drawerEscapeCanExecute!());
+
+        await cut.InvokeAsync(() => _drawerEscapeHandler!(new KeyboardEventArgs { Key = "Escape" }));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+            Assert.Null(cut.Find("#pos-mobile-nav").GetAttribute("role"));
+        });
+        // Escape closes via the registry binding (keyboard-navigation-060); the
+        // release path returns focus to the toggle through modalDialog.js.
+        module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    [Fact]
+    public async Task Drawer_Open_Dispose_ReleasesProtocol()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices();
+
+        var cut = Render<PosLayout>();
+        cut.Find(DrawerToggle).Click();
+        module.VerifyInvoke("activateDialog", 1);
+
+        await cut.Instance.DisposeAsync();
+
+        module.VerifyInvoke("deactivateDialog", 1);
+    }
+}
