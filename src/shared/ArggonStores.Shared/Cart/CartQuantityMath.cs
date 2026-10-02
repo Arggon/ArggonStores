@@ -2,10 +2,10 @@ namespace ArggonStores.Shared.Cart;
 
 /// <summary>
 /// Single source of truth for "reserved amount of a product already in the cart"
-/// arithmetic (issue #49). Previously duplicated across UnitProductModal,
-/// WeightEntryModal, Storefront.razor.cs and CheckoutFacade with subtly different
-/// per-line semantics; each variant is preserved as its own entry point below so
-/// extraction is behavior-identical.
+/// arithmetic (issue #49). Previously duplicated across the POS add-item flow
+/// (now unified as PosAddItemModal), Storefront.razor.cs and
+/// CheckoutFacade with subtly different per-line semantics; each variant is
+/// preserved as its own entry point below so extraction is behavior-identical.
 ///
 /// All sums are defensively clamped against crafted cart data (bug-issue-48): cart
 /// state is hydrated from localStorage without sanitization, so negative per-line
