@@ -9,7 +9,7 @@
 <div class="relative">
     <button @onclick="TogglePopover" type="button"
             aria-label="Turno de caja"
-            aria-expanded="@isPopoverOpen"
+            aria-expanded="@(isPopoverOpen ? "true" : "false")"
             aria-haspopup="true"
             class="flex items-center gap-2 px-3 py-1.5 rounded-full transition-colors @(isPopoverOpen ? "bg-white/20" : "hover:bg-white/10")">
         @if (isLoading)

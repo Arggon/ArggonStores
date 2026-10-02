@@ -89,4 +89,18 @@ public class ShiftBadgePopoverTest : BunitContext
         Assert.DoesNotContain("No tenés un turno abierto", cut.Markup);
         Assert.False(_canExecute());
     }
+
+    [Fact]
+    public void AriaExpanded_RendersExplicitTrueFalse_Strings()
+    {
+        // A bare bool bound to aria-expanded renders as an empty/omitted
+        // attribute in Blazor, hiding the state from assistive tech; the
+        // explicit "true"/"false" strings (PR #537 pattern) are required.
+        var cut = RenderPopover();
+        var button = cut.Find("button");
+        Assert.Equal("false", button.GetAttribute("aria-expanded"));
+
+        button.Click();
+        Assert.Equal("true", cut.Find("button").GetAttribute("aria-expanded"));
+    }
 }
