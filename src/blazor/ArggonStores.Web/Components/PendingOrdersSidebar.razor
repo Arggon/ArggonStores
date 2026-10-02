@@ -8,11 +8,12 @@
 @implements IAsyncDisposable
 
 <div id="pos-pending-orders-sidebar" class="flex flex-col h-full">
-    <div class="p-4 border-b border-white/10">
+    <div class="p-4 border-b border-white/10 flex items-center justify-between gap-2">
         <h2 class="text-sm font-bold text-on-dark flex items-center gap-2">
             <span class="material-symbols-outlined text-[18px]">receipt_long</span>
             Pedidos Online
         </h2>
+        <OrdersHubStatusChip />
     </div>
 
     @if (!string.IsNullOrEmpty(actionError))

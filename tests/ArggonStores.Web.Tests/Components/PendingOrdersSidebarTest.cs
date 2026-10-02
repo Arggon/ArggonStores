@@ -34,6 +34,10 @@ public class PendingOrdersSidebarTest : BunitContext
         Services.AddSingleton(new Mock<ISaleService>().Object);
         Services.AddSingleton(_poller.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
+        // The nested OrdersHubStatusChip (task-signalr-initial-connect-retry) resolves
+        // the hub client; a loose mock renders the Disconnected chip, which none of
+        // these assertions inspect.
+        Services.AddSingleton(new Mock<IOrdersHubClient>().Object);
 
         // The sidebar and the nested Receipt resolve the keyboard service.
         _shortcuts
