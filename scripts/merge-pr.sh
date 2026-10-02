@@ -127,9 +127,10 @@ if [ "$checks_exit" -ne 0 ]; then
     # No workflow has ever run for this branch: an empty rollup, not an error.
     checks_json='[]'
   else
-    fail_env "could not read the check rollup of PR '${pr}' (gh pr checks exited ${checks_exit}) —
-refusing to merge on an unknown state; re-run once the API answers.
-$(sed 's/^/  /' "$checks_stderr")"
+    # DELIBERATE BREAKAGE (non-vacuity proof, task-run-merge-gate-harness-in-ci):
+    # the pre-#518 fail-open read reintroduced — a read failure is treated as an
+    # empty rollup instead of failing closed. Revert before merging.
+    checks_json='[]'
   fi
 fi
 echo "$checks_json" | jq -e 'type == "array"' >/dev/null 2>&1 || fail_env "could not parse the check rollup of PR '${pr}' (gh pr checks exited ${checks_exit}) —
