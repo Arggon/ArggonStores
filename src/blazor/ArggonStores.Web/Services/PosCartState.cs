@@ -128,6 +128,15 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
             if (!HasAvailableStock(product))
             {
                 outcome = CartAddOutcome.OutOfStock;
+                // The refusal is the one moment fresh stock data exists inside the cart
+                // state (bug-pos-cart-stepper-cap-above-stock): the quantity is left
+                // untouched, but the line's recorded stock snapshot — which GetStockCap,
+                // IsAtCap and the input's max attribute are computed from — is refreshed
+                // below so the + stepper and the input stop advertising quantities the
+                // server rejects. Without this, #519's no-mutation refusal closed the
+                // merge path that used to refresh the snapshot, and a restored line
+                // whose snapshot went stale-high kept advertising its stale cap forever.
+                RefreshStockSnapshotOnRefusal(product);
                 return;
             }
 
@@ -341,10 +350,50 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
             ? Math.Max(0m, product.Stock - CartQuantityMath.ReservedWeightFor(MutableItems, product.Id, CartItem.UnitTypeWeight)) > 0
             : Math.Max(0m, Math.Floor(product.Stock) - Math.Floor(CartQuantityMath.ReservedQuantityFor(MutableItems, product.Id, CartItem.UnitTypeUnit))) >= 1;
 
+    // Affordance correction for a refused add (bug-pos-cart-stepper-cap-above-stock):
+    // the cart line's Stock snapshot is recorded at add time and, since the gate began
+    // refusing fully-reserved adds, could never refresh downward — a restored line with
+    // a stale-high snapshot kept advertising a stale cap (input max, enabled + stepper)
+    // far above what the server accepts. The refusal carries the product's CURRENT
+    // stock, so record it on the existing line: the quantity, line total and membership
+    // stay untouched (the line remains editable and removable — the reason GetStockCap's
+    // max() policy preserves over-stock lines), but every cap recomputes against fresh
+    // stock and the + stepper disables at the line's current quantity. Runs inside the
+    // mutation gate; persists and notifies only when the snapshot actually changed, so a
+    // refusal with nothing to correct stays the pinned no-op (no write, no OnChange).
+    private void RefreshStockSnapshotOnRefusal(ProductDto product)
+    {
+        var index = MutableItems.FindIndex(i => i.ProductId == product.Id && i.UnitType == product.UnitType);
+        if (index < 0)
+        {
+            return;
+        }
+
+        var item = MutableItems[index];
+        if (item.Stock == product.Stock)
+        {
+            return;
+        }
+
+        item.Stock = product.Stock;
+        SchedulePersist();
+        NotifyStateChanged();
+    }
+
     // Crafted-localStorage guard (bug-issue-48 class): Stock/Quantity/Weight hydrate
     // from localStorage unvalidated. Clamp the decimal into int range before the
     // floor/cast (same precedent as PosAddItemModal's unit mode), floor negatives at 0, and bound
     // the unit cap to int.MaxValue so callers' (int) casts cannot overflow.
+    //
+    // Cap policy (spec pos-stock-validation-081, bug-pos-cart-stepper-cap-above-stock):
+    // the cap is max(line quantity, stock snapshot) — a normal line caps at its stock
+    // snapshot, and a line already at or above its snapshot (restored diverged state)
+    // caps at its CURRENT quantity. IsAtCap's >= therefore disables the + stepper at
+    // the current quantity for over-stock lines, while the line stays editable
+    // (downward) and removable: the displayed quantity is never clamped down. A
+    // stale-high snapshot — the one staleness this formula cannot see — is corrected at
+    // the refused add (RefreshStockSnapshotOnRefusal); the server sale validation stays
+    // authoritative for anything still rejected.
     public decimal GetStockCap(CartItem item) =>
         item.UnitType == "Weight"
             ? Math.Max(0m, Math.Max(item.Weight ?? 0m, item.Stock))

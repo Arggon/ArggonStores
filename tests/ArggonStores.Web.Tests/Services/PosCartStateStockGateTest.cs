@@ -1,4 +1,5 @@
 using System.Reflection;
+using System.Text.Json;
 using ArggonStores.Shared.Cart;
 using ArggonStores.Shared.Products;
 using ArggonStores.Web.Services.Abstractions;
@@ -202,5 +203,132 @@ public class PosCartStateStockGateTest
 
         Assert.Equal(CartAddOutcome.Added, outcome);
         Assert.Equal(int.MaxValue, _cartState.Items[0].Quantity);
+    }
+
+    // ── Refused add corrects a stale snapshot (bug-pos-cart-stepper-cap-above-stock) ──
+
+    // The + stepper's cap is max(line quantity, stock snapshot). A restored line whose
+    // snapshot went stale-high (persisted when the store held more stock) advertised a
+    // cap far above what the server accepts — and since the gate began refusing
+    // fully-reserved adds, the merge path that used to refresh the snapshot can no
+    // longer reach it. The refusal is the one moment fresh stock data exists inside the
+    // cart state, so it records it: quantity untouched (the line stays editable and
+    // removable), but the cap recomputes and the + stepper disables at the quantity.
+    [Fact]
+    public async Task AddItem_RefusedUnitRestoredLine_RefreshesStaleSnapshot_AndCapsAtQuantity()
+    {
+        var product = Unit(stock: 2m);
+        SetItems(new List<CartItem>
+        {
+            new()
+            {
+                ProductId = product.Id, ProductName = "Test Product", UnitType = CartItem.UnitTypeUnit,
+                UnitPrice = 10m, Quantity = 5, Stock = 185m, LineTotal = 50m, TaxRate = 0.21m
+            }
+        });
+
+        var outcome = await _cartState.AddItem(product);
+
+        Assert.Equal(CartAddOutcome.OutOfStock, outcome);
+        var line = _cartState.Items[0];
+        Assert.Equal(5, line.Quantity);
+        Assert.Equal(2m, line.Stock);
+        Assert.Equal(5m, _cartState.GetStockCap(line));
+
+        // The refreshed cap bounds the stepper and the typed input: no growth past the
+        // line's current quantity, downward edits still work.
+        await _cartState.UpdateQuantity(0, 6);
+        Assert.Equal(5, line.Quantity);
+        await _cartState.UpdateQuantity(0, 3);
+        Assert.Equal(3, line.Quantity);
+    }
+
+    [Fact]
+    public async Task AddItem_RefusedWeightRestoredLine_RefreshesStaleSnapshot_AndCapsAtWeight()
+    {
+        var product = Weight(stock: 1m);
+        SetItems(new List<CartItem>
+        {
+            new()
+            {
+                ProductId = product.Id, ProductName = "Test Product", UnitType = CartItem.UnitTypeWeight,
+                UnitPrice = 5m, Quantity = 1, Weight = 3m, Stock = 150m, LineTotal = 15m, TaxRate = 0.21m
+            }
+        });
+
+        var outcome = await _cartState.AddItem(product, 1m);
+
+        Assert.Equal(CartAddOutcome.OutOfStock, outcome);
+        var line = _cartState.Items[0];
+        Assert.Equal(3m, line.Weight);
+        Assert.Equal(1m, line.Stock);
+        Assert.Equal(3m, _cartState.GetStockCap(line));
+
+        await _cartState.UpdateQuantity(0, 5);
+        Assert.Equal(3m, line.Weight);
+    }
+
+    // The refresh is itself a bounded mutation: it persists and notifies exactly once
+    // when the snapshot actually moved, and a second refusal with nothing left to
+    // correct is the pinned no-op (no write, no OnChange) — the stale-high snapshot
+    // cannot oscillate or re-notify.
+    [Fact]
+    public async Task AddItem_Refused_RefreshesSnapshotOnce_ThenIsNoOpAgain()
+    {
+        var product = Unit(stock: 2m);
+        SetItems(new List<CartItem>
+        {
+            new()
+            {
+                ProductId = product.Id, ProductName = "Test Product", UnitType = CartItem.UnitTypeUnit,
+                UnitPrice = 10m, Quantity = 5, Stock = 185m, LineTotal = 50m, TaxRate = 0.21m
+            }
+        });
+
+        var changes = 0;
+        _cartState.OnChange += () => changes++;
+
+        Assert.Equal(CartAddOutcome.OutOfStock, await _cartState.AddItem(product));
+        Assert.Equal(1, changes);
+
+        _fakeTime.Advance(TimeSpan.FromSeconds(5));
+        Assert.Single(_localStorage.SetItemWrites);
+        var write = JsonSerializer.Deserialize<List<CartItem>>(_localStorage.LastSetItemPayload);
+        Assert.Equal(2m, Assert.Single(write!).Stock);
+
+        Assert.Equal(CartAddOutcome.OutOfStock, await _cartState.AddItem(product));
+        Assert.Equal(1, changes);
+
+        _fakeTime.Advance(TimeSpan.FromSeconds(5));
+        Assert.Single(_localStorage.SetItemWrites);
+    }
+
+    // ── Cap semantics for a line above its own snapshot (state level) ──
+
+    // A restored line already above its stock snapshot keeps its CURRENT quantity as
+    // the cap: the + stepper must not increment further, while the line stays editable
+    // downward. (The weight-side twin is GetStockCap_WeightItem_WeightAboveStock_
+    // ReturnsWeight in CartStateTest.)
+    [Fact]
+    public void GetStockCap_UnitItem_QuantityAboveStockSnapshot_ReturnsQuantity()
+    {
+        var item = new CartItem { ProductName = "A", UnitType = CartItem.UnitTypeUnit, Quantity = 5, Stock = 2m };
+
+        Assert.Equal(5m, _cartState.GetStockCap(item));
+    }
+
+    [Fact]
+    public async Task UpdateQuantity_UnitItem_AboveStockSnapshot_GrowsNoFurther_ButShrinks()
+    {
+        SetItems(new List<CartItem>
+        {
+            new() { ProductId = Guid.NewGuid(), ProductName = "A", UnitType = CartItem.UnitTypeUnit, UnitPrice = 10m, Quantity = 5, Stock = 2m, LineTotal = 50m }
+        });
+
+        await _cartState.UpdateQuantity(0, 8);
+        Assert.Equal(5, _cartState.Items[0].Quantity);
+
+        await _cartState.UpdateQuantity(0, 3);
+        Assert.Equal(3, _cartState.Items[0].Quantity);
     }
 }
