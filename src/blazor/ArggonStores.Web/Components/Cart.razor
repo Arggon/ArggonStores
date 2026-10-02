@@ -43,7 +43,7 @@
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" aria-label="Disminuir cantidad" @onclick="() => Decrement(index)">
                                         <span class="text-lg font-bold">−</span>
                                     </button>
-                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0 @(HasInvalidQuantity(item) ? "ring-1 ring-error" : "")" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@FormatQuantityValue(CartItem.QuantityGridFor(item.UnitType))" min="0" max="@GetInputMax(item)" aria-invalid="@(HasInvalidQuantity(item) ? "true" : null)" aria-describedby="@(HasInvalidQuantity(item) ? $"cart-qty-error-{index}" : null)" />
+                                    <input type="number" @key="QuantityInputKey(item)" data-qty-reset="@QuantityResetVersion(item)" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0 @(HasInvalidQuantity(item) ? "ring-1 ring-error" : "")" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@FormatQuantityValue(CartItem.QuantityGridFor(item.UnitType))" min="0" max="@GetInputMax(item)" aria-invalid="@(HasInvalidQuantity(item) ? "true" : null)" aria-describedby="@(HasInvalidQuantity(item) ? $"cart-qty-error-{index}" : null)" />
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" aria-label="Aumentar cantidad" @onclick="() => Increment(index)" disabled="@IsAtCap(item)">
                                         <span class="text-lg font-bold">+</span>
                                     </button>
@@ -74,7 +74,7 @@
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors" aria-label="Disminuir cantidad" @onclick="() => Decrement(index)">
                                         <span class="text-lg font-bold">−</span>
                                     </button>
-                                    <input type="number" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0 @(HasInvalidQuantity(item) ? "ring-1 ring-error" : "")" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@FormatQuantityValue(CartItem.QuantityGridFor(item.UnitType))" min="0" max="@GetInputMax(item)" aria-invalid="@(HasInvalidQuantity(item) ? "true" : null)" aria-describedby="@(HasInvalidQuantity(item) ? $"cart-qty-error-{index}" : null)" />
+                                    <input type="number" @key="QuantityInputKey(item)" data-qty-reset="@QuantityResetVersion(item)" class="w-12 text-center text-sm font-bold text-on-surface bg-transparent border-none focus:ring-0 p-0 @(HasInvalidQuantity(item) ? "ring-1 ring-error" : "")" value="@GetDisplayValue(item)" @onchange="(e) => UpdateQuantity(index, e)" step="@FormatQuantityValue(CartItem.QuantityGridFor(item.UnitType))" min="0" max="@GetInputMax(item)" aria-invalid="@(HasInvalidQuantity(item) ? "true" : null)" aria-describedby="@(HasInvalidQuantity(item) ? $"cart-qty-error-{index}" : null)" />
                                     <button type="button" class="w-7 h-7 flex items-center justify-center text-on-surface-variant hover:text-on-surface hover:bg-surface-container-highest rounded transition-colors disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent" aria-label="Aumentar cantidad" @onclick="() => Increment(index)" disabled="@IsAtCap(item)">
                                         <span class="text-lg font-bold">+</span>
                                     </button>
@@ -185,6 +185,32 @@
     // cannot move the marker onto a different line.
     private Guid? _invalidQuantityProductId;
 
+    // --- Quantity display reset (task-pos-input-edge-polish, I5) ---
+    // The input renders the committed value, but a real browser only rewrites an
+    // input's value when the rendered string CHANGES (Blazor's diff skips
+    // unchanged attributes to avoid cursor jumps). Two committed paths land on a
+    // rendered string the line already had, so a re-render alone leaves the field
+    // showing what the cashier typed while the cart holds the committed quantity:
+    //   - the stock-cap clamp: typing 99 over a line already at its 5-unit cap
+    //     commits 5 again — the raw out-of-range text would survive in the field;
+    //   - the cleared-field no-op: the committed value is kept (the same contract
+    //     as the shared QuantityStepper) — the field would stay empty.
+    // Bumping the per-line reset version and keying the input on it (@key, with
+    // data-qty-reset mirroring the generation) replaces the element, so the next
+    // render writes the committed display value. The parse rejection deliberately
+    // keeps the raw text: the inline role="alert" explains it, so no reset fires
+    // there.
+    private readonly Dictionary<Guid, int> _quantityDisplayResets = new();
+
+    private int QuantityResetVersion(CartItem item) =>
+        _quantityDisplayResets.TryGetValue(item.ProductId, out var version) ? version : 0;
+
+    private object QuantityInputKey(CartItem item) =>
+        $"{item.ProductId}:{QuantityResetVersion(item)}";
+
+    private void ResetQuantityInputDisplay(CartItem item) =>
+        _quantityDisplayResets[item.ProductId] = QuantityResetVersion(item) + 1;
+
     private bool HasInvalidQuantity(CartItem item) => _invalidQuantityProductId == item.ProductId;
 
     // A committed value for the line (typed or via the steppers) replaces the rejected
@@ -269,8 +295,11 @@
         if (string.IsNullOrWhiteSpace(text))
         {
             // Cleared field: nothing to commit, keep the last committed value (the
-            // same no-op contract as the shared QuantityStepper).
+            // same no-op contract as the shared QuantityStepper). The field must
+            // show that value again, and the emptied DOM text sits over an
+            // unchanged rendered value, so reset the display (I5).
             ClearInvalidQuantity(item);
+            ResetQuantityInputDisplay(item);
             return;
         }
 
@@ -301,9 +330,17 @@
         // (same count). A committed edit at or below the cap retires the standing
         // rejection so a later identical clamp is announced again.
         if (val > CartState.GetStockCap(item))
+        {
             liveAlertMessage = PosCartLiveRegionAnnouncer.StockCapAdjustedMessage;
+            // The clamp lands on the committed value the line already had when it
+            // was at the cap, so the render alone cannot rewrite the field over the
+            // raw out-of-range text — reset the display (I5).
+            ResetQuantityInputDisplay(item);
+        }
         else
+        {
             liveAlertMessage = string.Empty;
+        }
 
         await CartState.UpdateQuantity(index, val);
     }
