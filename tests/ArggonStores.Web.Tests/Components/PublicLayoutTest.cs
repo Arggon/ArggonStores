@@ -31,6 +31,14 @@ public class PublicLayoutTest : BunitContext
         _authState.SetupGet(s => s.IsAuthenticated).Returns(true);
     }
 
+    // Opening the drawer now drives the shared modal protocol (js/modalDialog.js):
+    // every test that opens it must plan the module (ManagerLayoutTest precedent).
+    private void SetupModalModule() => JSInterop.SetupModule("./js/modalDialog.js");
+
+    private const string DrawerToggle = "[data-testid='public-drawer-toggle']";
+    private const string DrawerBackdrop = "[data-testid='public-drawer-backdrop']";
+    private const string DrawerPanel = "#public-mobile-nav";
+
     private static Mock<IFeatureFlags> FlagMock(bool enabled)
     {
         var flags = new Mock<IFeatureFlags>();
@@ -154,10 +162,11 @@ public class PublicLayoutTest : BunitContext
     {
         Services.AddSingleton(FlagMock(enabled: true).Object);
         SetupAuthenticated();
+        SetupModalModule();
 
         var cut = Render<PublicLayout>();
 
-        cut.Find("button[aria-label=\"Abrir menú\"]").Click();
+        cut.Find(DrawerToggle).Click();
 
         var drawer = ".fixed.inset-0.z-50";
         Assert.Empty(cut.FindAll($"{drawer} a[href=\"/login\"]"));
@@ -170,10 +179,11 @@ public class PublicLayoutTest : BunitContext
     public void MarketplaceEnabled_MobileMenu_RendersMarketplaceLinks()
     {
         Services.AddSingleton(FlagMock(enabled: true).Object);
+        SetupModalModule();
 
         var cut = Render<PublicLayout>();
 
-        cut.Find("button[aria-label=\"Abrir menú\"]").Click();
+        cut.Find(DrawerToggle).Click();
 
         Assert.NotEmpty(cut.FindAll(".fixed.inset-0.z-50 a[href=\"/marketplace\"]"));
         Assert.NotEmpty(cut.FindAll(".fixed.inset-0.z-50 a[href=\"/marketplace/stores\"]"));
@@ -183,10 +193,11 @@ public class PublicLayoutTest : BunitContext
     public void MarketplaceDisabled_MobileMenu_OmitsMarketplaceLinks()
     {
         Services.AddSingleton(FlagMock(enabled: false).Object);
+        SetupModalModule();
 
         var cut = Render<PublicLayout>();
 
-        cut.Find("button[aria-label=\"Abrir menú\"]").Click();
+        cut.Find(DrawerToggle).Click();
 
         Assert.NotEmpty(cut.FindAll(".fixed.inset-0.z-50"));
         Assert.Empty(cut.FindAll(".fixed.inset-0.z-50 a[href^=\"/marketplace\"]"));
@@ -343,15 +354,187 @@ public class PublicLayoutTest : BunitContext
     {
         Services.AddSingleton(FlagMock(enabled: true).Object);
         SetupStaffAuthenticated();
+        SetupModalModule();
 
         var cut = Render<PublicLayout>();
-        cut.Find("button[aria-label=\"Abrir menú\"]").Click();
+        cut.Find(DrawerToggle).Click();
 
         var drawer = ".fixed.inset-0.z-50";
         Assert.NotEmpty(cut.FindAll("[data-testid=\"drawer-enter-pos\"]"));
         Assert.Empty(cut.FindAll($"{drawer} a[href=\"/login\"]"));
         Assert.Empty(cut.FindAll("[data-testid=\"drawer-customer-name\"]"));
         Assert.Empty(cut.FindAll("[data-testid=\"drawer-sign-out\"]"));
+    }
+
+    // ── Mobile drawer dialog semantics — PR #568 pattern (ManagerLayout PR #564) ──
+    //
+    // While open the menu overlays the page behind a blocking backdrop, so it
+    // follows the ARIA APG dialog pattern: the toggle is its disclosure control,
+    // focus moves in on open and returns to the toggle on every close path via
+    // the shared js/modalDialog.js protocol. Unlike the manager/POS drawers this
+    // menu unmounts when closed (after the 280 ms out-animation), so "semantics
+    // dropped" is pinned as the panel leaving the tree; the release itself runs
+    // at close start, while the panel is still mounted and the element reference
+    // is live. Escape has no keyboard-shortcut registry here — it arrives through
+    // the protocol's document-level listener ([JSInvokable] OnEscape), so the
+    // close-path test invokes that seam directly (ModalDialogTest precedent).
+
+    [Fact]
+    public void Drawer_Closed_ToggleCollapsed_NoDialogSemantics_NoBackdrop()
+    {
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+
+        var toggle = cut.Find(DrawerToggle);
+        Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
+        Assert.Equal("public-mobile-nav", toggle.GetAttribute("aria-controls"));
+        Assert.Equal("Menú de navegación", toggle.GetAttribute("aria-label"));
+
+        Assert.Empty(cut.FindAll(DrawerPanel));
+        Assert.Empty(cut.FindAll(DrawerBackdrop));
+        JSInterop.VerifyNotInvoke("activateDialog");
+    }
+
+    [Fact]
+    public void Drawer_Open_ToggleExpanded_DialogSemantics_AndModalProtocolActivated()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+        cut.Find(DrawerToggle).Click();
+
+        Assert.Equal("true", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+
+        var panel = cut.Find(DrawerPanel);
+        Assert.Equal("dialog", panel.GetAttribute("role"));
+        Assert.Equal("true", panel.GetAttribute("aria-modal"));
+        Assert.Equal("-1", panel.GetAttribute("tabindex"));
+        Assert.Equal("Menú de navegación", panel.GetAttribute("aria-label"));
+
+        var backdrop = cut.Find(DrawerBackdrop);
+        Assert.Equal("true", backdrop.GetAttribute("aria-hidden"));
+
+        // Focus move-in/restore is the JS seam's job: activation exactly once,
+        // nothing released while the menu stays open.
+        module.VerifyInvoke("activateDialog", 1);
+        JSInterop.VerifyNotInvoke("deactivateDialog");
+    }
+
+    [Fact]
+    public void Drawer_ToggleClosed_MenuUnmounted_AndProtocolReleased()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+        cut.Find(DrawerToggle).Click();
+        cut.Find(DrawerToggle).Click();
+
+        // The 280 ms out-animation runs before the menu unmounts; the protocol
+        // was released at close start, while the panel was still mounted.
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+            Assert.Empty(cut.FindAll(DrawerPanel));
+            Assert.Empty(cut.FindAll(DrawerBackdrop));
+        });
+
+        // deactivateDialog returns focus to the toggle (js/modalDialog.js).
+        module.VerifyInvoke("activateDialog", 1);
+        module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    [Fact]
+    public void Drawer_BackdropClick_Closes_AndReleasesProtocol()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+        cut.Find(DrawerToggle).Click();
+        cut.Find(DrawerBackdrop).Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+            Assert.Empty(cut.FindAll(DrawerPanel));
+            Assert.Empty(cut.FindAll(DrawerBackdrop));
+        });
+        module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    [Fact]
+    public void Drawer_LinkClick_Closes_AndReleasesProtocol()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+        cut.Find(DrawerToggle).Click();
+        cut.Find($"{DrawerPanel} a[href=\"/login\"]").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+            Assert.Empty(cut.FindAll(DrawerPanel));
+        });
+        // Navigation links close the menu too: the release path returns focus to
+        // the toggle through modalDialog.js.
+        module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    [Fact]
+    public async Task Drawer_EscapeClose_ReleasesProtocol()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+        cut.Find(DrawerToggle).Click();
+        module.VerifyInvoke("activateDialog", 1);
+
+        // The document-level Escape listener of modalDialog.js calls back into
+        // [JSInvokable] OnEscape — closes the menu no matter where focus rests.
+        await cut.InvokeAsync(() => cut.Instance.OnEscape());
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+            Assert.Empty(cut.FindAll(DrawerPanel));
+        });
+        module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    [Fact]
+    public async Task Drawer_Escape_WhenClosed_IsNoOp()
+    {
+        SetupModalModule();
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+
+        await cut.InvokeAsync(() => cut.Instance.OnEscape());
+
+        Assert.Empty(cut.FindAll(DrawerPanel));
+        JSInterop.VerifyNotInvoke("activateDialog");
+        JSInterop.VerifyNotInvoke("deactivateDialog");
+    }
+
+    [Fact]
+    public async Task Drawer_Open_Dispose_ReleasesProtocol()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+        cut.Find(DrawerToggle).Click();
+        module.VerifyInvoke("activateDialog", 1);
+
+        await cut.Instance.DisposeAsync();
+
+        module.VerifyInvoke("deactivateDialog", 1);
     }
 
     [Fact]
