@@ -79,7 +79,7 @@ public class QuantityStepperLayoutTest : BunitContext
     {
         var cut = RenderStepper();
 
-        foreach (var label in new[] { "Decrement", "Increment" })
+        foreach (var label in new[] { "Disminuir cantidad", "Aumentar cantidad" })
         {
             var classes = cut.Find($"button[aria-label='{label}']").ClassName;
 

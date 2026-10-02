@@ -133,8 +133,8 @@ public class StorefrontCartLinesLayoutTest : BunitContext
     {
         var cut = RenderLine();
 
-        Assert.NotNull(cut.Find("button[aria-label='Decrement']"));
-        Assert.NotNull(cut.Find("button[aria-label='Increment']"));
+        Assert.NotNull(cut.Find("button[aria-label='Disminuir cantidad']"));
+        Assert.NotNull(cut.Find("button[aria-label='Aumentar cantidad']"));
         Assert.NotNull(cut.Find($"button[aria-label='Eliminar Semi-Skimmed Milk 2L']"));
     }
 }

@@ -194,7 +194,7 @@ public class StorefrontCartSyncErrorTest : BunitContext
             Assert.Contains($"cart-line-error-{errored.ProductId}", cut.Markup));
 
         // Edit the OTHER line while the error banner is visible.
-        cut.Find($"div[data-testid='cart-line-{other.ProductId}'] button[aria-label='Increment']").Click();
+        cut.Find($"div[data-testid='cart-line-{other.ProductId}'] button[aria-label='Aumentar cantidad']").Click();
 
         cut.WaitForAssertion(() =>
         {
