@@ -1,6 +1,8 @@
 using System.Globalization;
+using System.Net.Http;
 using AngleSharp.Dom;
 using ArggonStores.Web.Pages;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace ArggonStores.Web.Tests.Pages;
@@ -310,5 +312,95 @@ public class OrdersPageTest : BunitContext
 
         cut.Render();
         Assert.Equal("false", cut.Find("nav[data-testid='orders-pagination-desktop']").GetAttribute("aria-busy"));
+    }
+
+    // ---- List state model (bug-orders-and-sales-empty-copy-while-loading-and-on-failure)
+    // Three states pinned per page: loading (spinner, never the empty copy),
+    // failure on BOTH channels (thrown exception and QueryResult.IsError — error
+    // copy + "Reintentar" re-running LoadOrders, Times-exactly), genuinely empty
+    // (the empty copy only when the load succeeded with no data).
+
+    [Fact]
+    public void InitialLoad_InFlight_ShowsLoadingState_NotEmptyCopy()
+    {
+        var gate = new TaskCompletionSource();
+        SetupDelayedOrdersPage(1, gate, totalPages: 1);
+
+        var cut = Render<Orders>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='orders-loading']")));
+        Assert.DoesNotContain("No hay pedidos", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='orders-load-error']"));
+        Assert.Empty(cut.FindAll("[data-testid='orders-load-failed']"));
+    }
+
+    [Fact]
+    public void LoadThrows_ShowsErrorStateWithRetry_AndRetryRerunsLoadExactlyOnce()
+    {
+        _orderService
+            .Setup(s => s.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("network down"));
+
+        var cut = Render<Orders>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='orders-load-error']")));
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.DoesNotContain("No hay pedidos", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='orders-loading']"));
+
+        cut.Find("[data-testid='orders-retry']").Click();
+
+        // Exactly the initial load + one explicit retry through LoadOrders.
+        _orderService.Verify(
+            s => s.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    [Fact]
+    public void QueryResultFailure_ShowsFailedStateWithRetry_AndRetryRefetchesExactlyOnce()
+    {
+        _orderService
+            .Setup(s => s.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Failure<PaginatedResponse<EcommerceOrderDto>>("boom"));
+
+        var cut = Render<Orders>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='orders-load-failed']")));
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.DoesNotContain("No hay pedidos", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='orders-loading']"));
+
+        cut.Find("[data-testid='orders-retry']").Click();
+
+        // Exactly the initial load + one explicit retry through LoadOrders.
+        _orderService.Verify(
+            s => s.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    [Fact]
+    public void SuccessfulLoad_WithNoOrders_ShowsEmptyCopy_Only()
+    {
+        _orderService
+            .Setup(s => s.GetOrdersAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(new PaginatedResponse<EcommerceOrderDto>
+            {
+                Items = new List<EcommerceOrderDto>(),
+                Page = 1,
+                PageSize = 10,
+                TotalCount = 0,
+            }));
+
+        var cut = Render<Orders>();
+
+        cut.WaitForAssertion(() => Assert.Contains("No hay pedidos", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='orders-loading']"));
+        Assert.Empty(cut.FindAll("[data-testid='orders-load-error']"));
+        Assert.Empty(cut.FindAll("[data-testid='orders-load-failed']"));
     }
 }

@@ -26,7 +26,18 @@
         </div>
     </div>
 
-    @if (orders != null && orders.Count > 0)
+    @* List state model (bug-orders-and-sales-empty-copy-while-loading-and-on-failure),
+       following the storefront's merged state order (StorefrontCatalog.razor):
+       exception error → QueryResult-failure with "Reintentar" (re-running
+       LoadOrders) → genuinely empty. The data branch wins while a list is
+       rendered so an in-flight pager/filter refresh keeps the table and its
+       PagerNav mounted (the nav's IsBusy affordance announces the refresh —
+       pinned by the task-issue-4 tests); the loading state therefore only
+       claims the area while nothing is renderable yet, and a failed refresh
+       keeps the previous list instead of flashing the empty copy. The failed
+       branches sit before the empty one, so a load that never delivered data
+       can never read as "No hay pedidos". *@
+    @if (orders.Count > 0)
     {
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
             <Card Hover="true" Class="p-5">
@@ -215,8 +226,53 @@
             }
         </div>
     }
+    else if (isLoadingOrders)
+    {
+        @* Initial load in flight: neutral loading state, never the empty copy
+           (the aborted-request QA evidence showed "No hay pedidos" for the
+           whole load). Same centered-spinner convention as CashShifts.razor. *@
+        <div data-testid="orders-loading" class="flex flex-col items-center justify-center gap-3 py-12 text-on-surface-variant">
+            <LoadingSpinner Size="lg" Color="primary" />
+            <p class="text-sm">Cargando pedidos...</p>
+        </div>
+    }
+    else if (ordersLoadError != null)
+    {
+        @* Exception path (request threw — network down, transport error):
+           recoverable error copy with "Reintentar" re-running LoadOrders,
+           instead of the old silent catch that left "No hay pedidos". *@
+        <div data-testid="orders-load-error">
+            <EmptyState Icon="error" Title="Error de carga" Description="@ordersLoadError">
+                <button type="button" data-testid="orders-retry"
+                        class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                        @onclick="LoadOrders">
+                    Reintentar
+                </button>
+            </EmptyState>
+        </div>
+    }
+    else if (ordersLoadFailed)
+    {
+        @* QueryResult-failure path (bug-orders-and-sales-empty-copy-while-loading-and-on-failure):
+           a QueryResult failure — e.g. a 500 the query cache surfaces after its
+           retries are exhausted — carries no exception, so it used to fall
+           through to "No hay pedidos". The same shared EmptyState primitive as
+           the storefront's recoverable error state names the failure and offers
+           "Reintentar", which re-runs LoadOrders with the current filters/page. *@
+        <div data-testid="orders-load-failed">
+            <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar los pedidos. Intenta de nuevo más tarde.">
+                <button type="button" data-testid="orders-retry"
+                        class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                        @onclick="LoadOrders">
+                    Reintentar
+                </button>
+            </EmptyState>
+        </div>
+    }
     else
     {
+        @* Genuinely empty: a successful load with no orders for the current
+           filter. Failed and in-flight loads never reach this branch. *@
         <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-2xl shadow-md">No hay pedidos</div>
     }
 </div>
@@ -316,6 +372,14 @@
     private int pageSize = 10;
     private int totalPages = 1;
     private bool isLoadingOrders;
+    // Load-state channels (bug-orders-and-sales-empty-copy-while-loading-and-on-failure),
+    // same split as StorefrontCatalogDataPlane: ordersLoadError is the exception
+    // path (the request threw), ordersLoadFailed the QueryResult failure path
+    // (the query cache surfaces an exhausted fetch as IsError with no exception).
+    // Both gate the empty copy off — a failed load must never read as
+    // "No hay pedidos" — and both render "Reintentar" re-running LoadOrders.
+    private string? ordersLoadError;
+    private bool ordersLoadFailed;
     private EcommerceOrderDto? selectedOrder;
     private TimeZoneInfo? displayZone;
 
@@ -347,14 +411,21 @@
         try
         {
             isLoadingOrders = true;
+            ordersLoadError = null;
+            ordersLoadFailed = false;
             var statusFilter = string.IsNullOrEmpty(selectedStatus) ? null : selectedStatus;
             var result = await OrderService.GetOrdersAsync(currentPage, pageSize, statusFilter);
-            orders = result.Data?.Items.ToList() ?? new List<EcommerceOrderDto>();
-            totalPages = result.Data?.TotalPages ?? 0;
+            ordersLoadFailed = result.IsError;
+            if (result.Data != null)
+            {
+                orders = result.Data.Items.ToList();
+                totalPages = result.Data.TotalPages;
+            }
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading orders page {Page}", currentPage);
+            ordersLoadError = "No se pudieron cargar los pedidos. Intenta de nuevo más tarde.";
         }
         finally
         {
