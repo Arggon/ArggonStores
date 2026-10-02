@@ -1,5 +1,6 @@
 using System.Globalization;
 using ArggonStores.Shared.Cart;
+using ArggonStores.Shared.Products;
 
 namespace ArggonStores.Web;
 
@@ -142,6 +143,22 @@ public static class Formatting
     /// </remarks>
     public static string FormatNumberInput(decimal value)
         => value.ToString("0.############################", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Formats a stored tax-rate fraction (0.21) as its display percentage label
+    /// ("21"): invariant culture, at most three fraction digits ("0.###") — the
+    /// display convention every tax-rate label renders by
+    /// (<c>StorefrontCartAside.FormatRate</c> carries the same rule inline).
+    /// </summary>
+    /// <remarks>
+    /// Display labels must never render through <see cref="FormatNumberInput"/>,
+    /// the number-input <c>value</c> contract that keeps the raw stored scale —
+    /// a legacy rate like 10.123456 displayed "IVA 1012.3456%" on the inventory
+    /// chip instead of the display-formatted "IVA 1012.346%"
+    /// (bug-inventory-tax-chip-uses-input-formatter-as-display-text).
+    /// </remarks>
+    public static string FormatTaxRatePercent(decimal fraction)
+        => TaxRateSemantics.PercentFromFraction(fraction).ToString("0.###", CultureInfo.InvariantCulture);
 
     /// <summary>Client-side mirror of <see cref="PosSettings.DefaultCurrencySymbol"/> (Web does not reference Domain).</summary>
     public const string DefaultCurrencySymbol = "$";
