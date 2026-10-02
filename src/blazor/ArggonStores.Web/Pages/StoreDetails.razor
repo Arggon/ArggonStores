@@ -37,14 +37,16 @@
         <Card Hover="false">
             <div class="p-6 grid grid-cols-1 md:grid-cols-2 gap-4">
                 <Input Label="Nombre de la tienda"
+                       Required="true"
                        Value="@name"
                        ValueChanged="OnNameChanged"
                        Error="@GetFieldError(nameof(name))" />
-                <Input Label="Dirección"
+                <Input Label="Dirección (opcional)"
                        Value="@address"
                        ValueChanged="OnAddressChanged"
                        Error="@GetFieldError(nameof(address))" />
                 <Input Label="Subdominio"
+                       Required="true"
                        Value="@subdomain"
                        ValueChanged="OnSubdomainChanged"
                        Error="@GetFieldError(nameof(subdomain))" />
@@ -70,6 +72,11 @@
                     </div>
                 </div>
             </div>
+
+            <p class="px-6 pb-2 text-xs text-on-surface-variant">
+                <span class="text-error" aria-hidden="true">*</span>
+                Campo obligatorio.
+            </p>
 
             @if (!string.IsNullOrEmpty(formError))
             {

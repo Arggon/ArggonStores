@@ -58,13 +58,47 @@ public class StoreDetailsPageTest : BunitContext
         Assert.Contains("Mensaje del pie de página", cut.Markup);
         Assert.Contains("Gracias por su compra", cut.Markup);
         Assert.Contains("Nombre de la tienda", cut.Markup);
-        Assert.Contains("Dirección", cut.Markup);
+        Assert.Contains("Dirección (opcional)", cut.Markup);
         Assert.Contains("Subdominio", cut.Markup);
 
         Assert.Equal("Tienda Central", cut.FindComponent<Input>().Instance.Value);
         Assert.Contains("Av. Siempreviva 742", cut.Markup);
         Assert.Contains("tienda-central", cut.Markup);
         Assert.Contains("21/500", cut.Markup);
+    }
+
+    [Fact]
+    public void RequiredFields_AreVisiblyMarked_AndAddressIsOptional()
+    {
+        var cut = RenderWithStore();
+
+        // Name + subdomain are the required fields (aria markers + asterisk legend);
+        // the address is explicitly optional so a fresh store can be saved.
+        Assert.Equal(2, cut.FindAll("input[aria-required='true']").Count);
+        Assert.Contains("Campo obligatorio.", cut.Markup);
+        Assert.Contains("Dirección (opcional)", cut.Markup);
+    }
+
+    [Fact]
+    public async Task FreshStore_WithEmptyAddress_SavesFooterMessageWithoutAddress()
+    {
+        // Fresh store as provisioned by the seeder: empty address, must still be
+        // savable (bug bug-store-details-fresh-store-cannot-save).
+        _storeCrud
+            .Setup(s => s.UpdateStoreAsync(StoreId, It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(SampleStore() with { Address = "", FooterMessage = "Bienvenido a la tienda" });
+
+        var cut = RenderWithStore(SampleStore(footerMessage: null) with { Address = "" });
+
+        cut.Find("#store-footer-message").Input("Bienvenido a la tienda");
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Detalles de la tienda guardados", cut.Markup));
+        _storeCrud.Verify(s => s.UpdateStoreAsync(
+            StoreId,
+            It.Is<UpdateStoreDto>(r => r.Address == "" && r.FooterMessage == "Bienvenido a la tienda"),
+            It.IsAny<CancellationToken>()), Times.Once);
+        await Task.CompletedTask;
     }
 
     [Fact]
@@ -124,6 +158,49 @@ public class StoreDetailsPageTest : BunitContext
 
         Assert.Contains("El nombre de la tienda es obligatorio.", cut.Markup);
         _storeCrud.Verify(s => s.UpdateStoreAsync(It.IsAny<Guid>(), It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void ClientValidation_BlocksSubmit_WhenSubdomainEmpty()
+    {
+        var cut = RenderWithStore();
+
+        cut.FindComponents<Input>()
+            .First(c => c.Instance.Label == "Subdominio")
+            .Find("input")
+            .Change(string.Empty);
+
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        Assert.Contains("El subdominio es obligatorio.", cut.Markup);
+        _storeCrud.Verify(s => s.UpdateStoreAsync(It.IsAny<Guid>(), It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void ClientValidation_AllowsEmptyAddress()
+    {
+        // Address is optional per the chosen contract: clearing it must NOT block
+        // the save (the API's PUT update keeps the stored value instead).
+        var updated = SampleStore() with { FooterMessage = "Mensaje" };
+        _storeCrud
+            .Setup(s => s.UpdateStoreAsync(StoreId, It.IsAny<UpdateStoreDto>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(updated);
+
+        var cut = RenderWithStore();
+
+        cut.FindComponents<Input>()
+            .First(c => c.Instance.Label == "Dirección (opcional)")
+            .Find("input")
+            .Change(string.Empty);
+
+        cut.FindAll("button").Single(b => b.TextContent.Contains("Guardar")).Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Detalles de la tienda guardados", cut.Markup));
+        Assert.DoesNotContain("La dirección es obligatoria.", cut.Markup);
+        _storeCrud.Verify(s => s.UpdateStoreAsync(
+            StoreId,
+            It.Is<UpdateStoreDto>(r => r.Address == ""),
+            It.IsAny<CancellationToken>()), Times.Once);
     }
 
     [Fact]

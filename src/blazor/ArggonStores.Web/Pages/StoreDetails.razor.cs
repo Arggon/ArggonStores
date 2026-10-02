@@ -13,6 +13,10 @@ namespace ArggonStores.Web.Pages;
 /// FooterMessage). Follows the StoreSettings page conventions: visible labels,
 /// inline field errors, problem-details extraction for server validation errors
 /// (e.g. 500-char footer limit, subdomain conflicts) and success toast.
+/// Contract: name and subdomain are required and visibly marked; the address is
+/// optional — the API's PUT update skips empty values (Store.Update) and the
+/// seeder provisions stores with an empty address, so a fresh store can be saved
+/// without inventing one.
 /// </summary>
 public partial class StoreDetails
 {
@@ -167,10 +171,10 @@ public partial class StoreDetails
             validationErrors[nameof(name)] = "El nombre de la tienda es obligatorio.";
         }
 
-        if (string.IsNullOrWhiteSpace(address))
-        {
-            validationErrors[nameof(address)] = "La dirección es obligatoria.";
-        }
+        // Address stays optional: the API's PUT update ignores empty values
+        // (Store.Update) and freshly seeded stores have none, so demanding one
+        // here would block saving any other edit (bug
+        // bug-store-details-fresh-store-cannot-save).
 
         if (string.IsNullOrWhiteSpace(subdomain))
         {
