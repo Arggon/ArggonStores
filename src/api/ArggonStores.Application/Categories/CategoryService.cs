@@ -1,6 +1,8 @@
+using ArggonStores.Application.Common;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Shared.Inventory;
+using Microsoft.EntityFrameworkCore;
 
 namespace ArggonStores.Application.Categories;
 
@@ -8,11 +10,16 @@ public class CategoryService : ICategoryService
 {
     private readonly ICategoryRepository _categoryRepository;
     private readonly IUnitOfWork _unitOfWork;
+    private readonly IDbExceptionInspector _dbExceptionInspector;
 
-    public CategoryService(ICategoryRepository categoryRepository, IUnitOfWork unitOfWork)
+    public CategoryService(
+        ICategoryRepository categoryRepository,
+        IUnitOfWork unitOfWork,
+        IDbExceptionInspector dbExceptionInspector)
     {
         _categoryRepository = categoryRepository;
         _unitOfWork = unitOfWork;
+        _dbExceptionInspector = dbExceptionInspector;
     }
 
     public async Task<List<CategoryListDto>> GetAllCategoriesAsync(CancellationToken cancellationToken = default)
@@ -63,7 +70,7 @@ public class CategoryService : ICategoryService
         };
 
         await _categoryRepository.AddAsync(category, cancellationToken);
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await SaveOrFailDuplicateAsync(name, cancellationToken);
 
         // Not a reachable state (the row was just committed), but the previous
         // null-forgiving dereference turned it into a NullReferenceException the
@@ -84,7 +91,7 @@ public class CategoryService : ICategoryService
         category.Name = name;
         category.ParentCategoryId = request.ParentCategoryId;
 
-        await _unitOfWork.SaveChangesAsync(cancellationToken);
+        await SaveOrFailDuplicateAsync(name, cancellationToken);
 
         return await GetByIdAsync(category.Id, cancellationToken);
     }
@@ -137,6 +144,30 @@ public class CategoryService : ICategoryService
             throw new CategoryOperationException(
                 CategoryErrorCodes.ParentNotFound,
                 $"Parent category with id '{parentId}' was not found.");
+        }
+    }
+
+    /// <summary>
+    /// Commits a category write and translates the database backstop for sibling-name
+    /// uniqueness (the unique index <c>IX_Categories_ParentCategoryId_SiblingName</c>,
+    /// migration <c>AddCategorySiblingNameUniqueIndex</c>) into the same typed
+    /// duplicate-name refusal the sibling check above produces. The check-then-insert
+    /// window lets two concurrent writes both pass the check; the index makes exactly
+    /// one of them commit, and the loser surfaces as the friendly 409 instead of a
+    /// raw <see cref="DbUpdateException"/>. A category write touches no other unique
+    /// key, so any unique violation here is the sibling-name index.
+    /// </summary>
+    private async Task SaveOrFailDuplicateAsync(string name, CancellationToken cancellationToken)
+    {
+        try
+        {
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException ex) when (_dbExceptionInspector.IsUniqueViolation(ex))
+        {
+            throw new CategoryOperationException(
+                CategoryErrorCodes.DuplicateName,
+                $"A category named '{name}' already exists under the same parent.");
         }
     }
 
