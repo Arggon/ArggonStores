@@ -82,13 +82,23 @@ input[type="number"] {
 }
 
 @theme {
-  --color-primary: #1a6fff;
+  /* WCAG AA on-primary (white) text: ≥4.5:1 on primary (4.82:1) and on
+     primary-container (4.66:1); primary as text/links on white is the same
+     4.82:1 (bug-contrast-failures; was #1a6fff at 4.41:1) */
+  --color-primary: #1a6ce8;
   --color-on-primary: #ffffff;
-  --color-primary-container: #3d85ff;
+  /* Hover/pressed primary surfaces (and the gradient CTA's far stop): white
+     text ≥4.5:1 (4.66:1) while staying lighter than primary (bug-contrast-failures) */
+  --color-primary-container: #3471d9;
   --color-on-primary-container: #ffffff;
   --color-secondary: #b6171e;
   --color-on-secondary: #ffffff;
   --color-secondary-container: #da3433;
+  /* Destructive text on dark surfaces (inverse-surface cart footer, dark chrome
+     hovers): ≥4.5:1 on inverse-surface (5.18:1). --color-secondary itself cannot
+     lighten: it is the background of filled danger buttons under white text
+     (bug-contrast-failures; the dark red measured 1.96:1 on inverse-surface) */
+  --color-secondary-on-dark: #ff7a74;
   --color-tertiary: #565e74;
   --color-tertiary-container: #6f768d;
   --color-surface: #f7f9fb;
