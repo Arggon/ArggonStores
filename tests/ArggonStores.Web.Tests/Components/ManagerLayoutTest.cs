@@ -15,6 +15,14 @@ public class ManagerLayoutTest : BunitContext
     private Func<bool>? _escapeCanExecute;
     private Func<KeyboardEventArgs, Task>? _escapeHandler;
 
+    public ManagerLayoutTest()
+    {
+        // Loose like ModalDialogTest: the drawer tests plan ./js/modalDialog.js
+        // and assert against the recorded invocations; everything else never
+        // touches JS, so looser only ever widens what bUnit tolerates.
+        JSInterop.Mode = JSRuntimeMode.Loose;
+    }
+
     private Mock<IKeyboardShortcutService> KeyboardMock()
     {
         var keyboard = new Mock<IKeyboardShortcutService>();
@@ -234,6 +242,7 @@ public class ManagerLayoutTest : BunitContext
     {
         var keyboard = KeyboardMock();
         RegisterServices(keyboard);
+        JSInterop.SetupModule("./js/modalDialog.js");
 
         var cut = Render<ManagerLayout>();
 
@@ -249,5 +258,132 @@ public class ManagerLayoutTest : BunitContext
 
         cut.WaitForAssertion(() =>
             Assert.Contains("-translate-x-full", cut.Find("aside").ClassName));
+    }
+
+    // bug-manager-mobile-drawer-semantics: the drawer is modal on phones (it
+    // overlays the page behind a blocking backdrop), so while open it follows
+    // the ARIA APG dialog pattern; the toggle is its disclosure control. Focus
+    // moves in / returns through the shared js/modalDialog.js protocol — the
+    // aside must stay mounted (it is the static md+ sidebar), so the layout
+    // drives activate/deactivate directly instead of via the ModalDialog
+    // component.
+    private const string DrawerToggle = "[data-testid='manager-drawer-toggle']";
+
+    [Fact]
+    public void Drawer_Closed_ToggleCollapsed_NoDialogSemantics_NoBackdrop()
+    {
+        RegisterServices(KeyboardMock());
+
+        var cut = Render<ManagerLayout>();
+
+        var toggle = cut.Find(DrawerToggle);
+        Assert.Equal("false", toggle.GetAttribute("aria-expanded"));
+        Assert.Equal("manager-mobile-nav", toggle.GetAttribute("aria-controls"));
+        Assert.Equal("Menú de navegación", toggle.GetAttribute("aria-label"));
+
+        var aside = cut.Find("#manager-mobile-nav");
+        Assert.Null(aside.GetAttribute("role"));
+        Assert.Null(aside.GetAttribute("aria-modal"));
+        Assert.Empty(cut.FindAll("[data-testid='manager-drawer-backdrop']"));
+    }
+
+    [Fact]
+    public void Drawer_Open_ToggleExpanded_DialogSemantics_AndModalProtocolActivated()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices(KeyboardMock());
+
+        var cut = Render<ManagerLayout>();
+        cut.Find(DrawerToggle).Click();
+
+        Assert.Equal("true", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+
+        var aside = cut.Find("#manager-mobile-nav");
+        Assert.Equal("dialog", aside.GetAttribute("role"));
+        Assert.Equal("true", aside.GetAttribute("aria-modal"));
+        Assert.Equal("-1", aside.GetAttribute("tabindex"));
+        Assert.Equal("Menú de navegación", aside.GetAttribute("aria-label"));
+
+        var backdrop = cut.Find("[data-testid='manager-drawer-backdrop']");
+        Assert.Equal("true", backdrop.GetAttribute("aria-hidden"));
+
+        // Focus move-in/restore is the JS seam's job: activation exactly once,
+        // nothing released while the drawer stays open.
+        module.VerifyInvoke("activateDialog", 1);
+        JSInterop.VerifyNotInvoke("deactivateDialog");
+    }
+
+    [Fact]
+    public void Drawer_ToggleClosed_DialogSemanticsDropped_AndProtocolReleased()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices(KeyboardMock());
+
+        var cut = Render<ManagerLayout>();
+        cut.Find(DrawerToggle).Click();
+        cut.Find(DrawerToggle).Click();
+
+        Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+        var aside = cut.Find("#manager-mobile-nav");
+        Assert.Null(aside.GetAttribute("role"));
+        Assert.Null(aside.GetAttribute("aria-modal"));
+        Assert.Empty(cut.FindAll("[data-testid='manager-drawer-backdrop']"));
+
+        // deactivateDialog returns focus to the toggle (js/modalDialog.js).
+        module.VerifyInvoke("activateDialog", 1);
+        module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    [Fact]
+    public void Drawer_BackdropClick_Closes_AndReleasesProtocol()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices(KeyboardMock());
+
+        var cut = Render<ManagerLayout>();
+        cut.Find(DrawerToggle).Click();
+        cut.Find("[data-testid='manager-drawer-backdrop']").Click();
+
+        Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+        Assert.Null(cut.Find("#manager-mobile-nav").GetAttribute("role"));
+        Assert.Empty(cut.FindAll("[data-testid='manager-drawer-backdrop']"));
+        module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    [Fact]
+    public async Task Drawer_EscapeClose_ReleasesProtocol()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices(KeyboardMock());
+
+        var cut = Render<ManagerLayout>();
+        cut.Find(DrawerToggle).Click();
+        Assert.True(_escapeCanExecute!());
+
+        await cut.InvokeAsync(() => _escapeHandler!(new KeyboardEventArgs { Key = "Escape" }));
+
+        cut.WaitForAssertion(() =>
+        {
+            Assert.Equal("false", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+            Assert.Null(cut.Find("#manager-mobile-nav").GetAttribute("role"));
+        });
+        // Escape closes via the registry binding (keyboard-navigation-060); the
+        // release path returns focus to the toggle through modalDialog.js.
+        module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    [Fact]
+    public async Task Drawer_Open_Dispose_ReleasesProtocol()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        RegisterServices(KeyboardMock());
+
+        var cut = Render<ManagerLayout>();
+        cut.Find(DrawerToggle).Click();
+        module.VerifyInvoke("activateDialog", 1);
+
+        await cut.Instance.DisposeAsync();
+
+        module.VerifyInvoke("deactivateDialog", 1);
     }
 }
