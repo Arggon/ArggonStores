@@ -58,6 +58,7 @@ public class StoresController : ControllerBase
     }
 
     [HttpGet]
+    [Authorize(Roles = "Manager")]
     public async Task<ActionResult<List<StoreSummaryDto>>> GetAll()
     {
         var stores = await _storeService.GetAllAsync(HttpContext.RequestAborted);
