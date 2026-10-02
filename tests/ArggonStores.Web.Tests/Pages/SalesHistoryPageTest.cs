@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Net.Http;
 using AngleSharp.Dom;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Tests.Common;
@@ -792,5 +793,95 @@ public class SalesHistoryPageTest : BunitContext
 
         cut.Render();
         Assert.Equal("false", cut.Find("nav[data-testid='sales-history-pagination-mobile']").GetAttribute("aria-busy"));
+    }
+
+    // ---- List state model (bug-orders-and-sales-empty-copy-while-loading-and-on-failure)
+    // Three states pinned per page: loading (spinner, never the empty copy),
+    // failure on BOTH channels (thrown exception and QueryResult.IsError — error
+    // copy + "Reintentar" re-running LoadData, Times-exactly), genuinely empty
+    // (the empty copy only when the load succeeded with no data).
+
+    [Fact]
+    public void InitialLoad_InFlight_ShowsLoadingState_NotEmptyCopy()
+    {
+        var gate = new TaskCompletionSource();
+        SetupDelayedSalesPage(1, gate, totalPages: 1);
+
+        var cut = Render<SalesHistory>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='sales-history-loading']")));
+        Assert.DoesNotContain("No hay ventas registradas en este periodo", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='sales-history-load-error']"));
+        Assert.Empty(cut.FindAll("[data-testid='sales-history-load-failed']"));
+    }
+
+    [Fact]
+    public void LoadThrows_ShowsErrorStateWithRetry_AndRetryRerunsLoadExactlyOnce()
+    {
+        _saleService
+            .Setup(s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("network down"));
+
+        var cut = Render<SalesHistory>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='sales-history-load-error']")));
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.DoesNotContain("No hay ventas registradas en este periodo", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='sales-history-loading']"));
+
+        cut.Find("[data-testid='sales-history-retry']").Click();
+
+        // Exactly the initial load + one explicit retry through LoadData.
+        _saleService.Verify(
+            s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    [Fact]
+    public void QueryResultFailure_ShowsFailedStateWithRetry_AndRetryRefetchesExactlyOnce()
+    {
+        _saleService
+            .Setup(s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Failure<PaginatedResponse<SaleResponse>>("boom"));
+
+        var cut = Render<SalesHistory>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='sales-history-load-failed']")));
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.DoesNotContain("No hay ventas registradas en este periodo", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='sales-history-loading']"));
+
+        cut.Find("[data-testid='sales-history-retry']").Click();
+
+        // Exactly the initial load + one explicit retry through LoadData.
+        _saleService.Verify(
+            s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    [Fact]
+    public void SuccessfulLoad_WithNoSales_ShowsEmptyCopy_Only()
+    {
+        _saleService
+            .Setup(s => s.GetSalesAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(new PaginatedResponse<SaleResponse>
+            {
+                Items = new List<SaleResponse>(),
+                Page = 1,
+                PageSize = 10,
+                TotalCount = 0,
+            }));
+
+        var cut = Render<SalesHistory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("No hay ventas registradas en este periodo", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='sales-history-loading']"));
+        Assert.Empty(cut.FindAll("[data-testid='sales-history-load-error']"));
+        Assert.Empty(cut.FindAll("[data-testid='sales-history-load-failed']"));
     }
 }

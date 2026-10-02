@@ -131,7 +131,18 @@
         </div>
     }
 
-    @if (filteredSales != null && filteredSales.Count > 0)
+    @* List state model (bug-orders-and-sales-empty-copy-while-loading-and-on-failure),
+       following the storefront's merged state order (StorefrontCatalog.razor):
+       exception error → QueryResult-failure with "Reintentar" (re-running
+       LoadData) → genuinely empty. The data branch wins while a list is
+       rendered so an in-flight pager/search refresh keeps the table and its
+       PagerNav mounted (the nav's IsBusy affordance announces the refresh —
+       pinned by the task-issue-4 tests); the loading state therefore only
+       claims the area while nothing is renderable yet, and a failed refresh
+       keeps the previous list instead of flashing the empty copy. The failed
+       branches sit before the empty one, so a load that never delivered data
+       can never read as "No hay ventas registradas en este periodo". *@
+    @if (filteredSales.Count > 0)
     {
         <div class="hidden lg:block bg-surface-container-lowest rounded-2xl shadow-md overflow-auto">
             <table class="w-full">
@@ -232,8 +243,54 @@
             }
         </div>
     }
+    else if (isLoadingSales)
+    {
+        @* Initial load in flight: neutral loading state, never the empty copy.
+           Same centered-spinner convention as CashShifts.razor. *@
+        <div data-testid="sales-history-loading" class="flex flex-col items-center justify-center gap-3 py-12 text-on-surface-variant">
+            <LoadingSpinner Size="lg" Color="primary" />
+            <p class="text-sm">Cargando ventas...</p>
+        </div>
+    }
+    else if (salesLoadError != null)
+    {
+        @* Exception path (request threw — network down, transport error):
+           recoverable error copy with "Reintentar" re-running LoadData,
+           instead of the old silent catch that left "No hay ventas
+           registradas en este periodo" on screen. *@
+        <div data-testid="sales-history-load-error">
+            <EmptyState Icon="error" Title="Error de carga" Description="@salesLoadError">
+                <button type="button" data-testid="sales-history-retry"
+                        class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                        @onclick="LoadData">
+                    Reintentar
+                </button>
+            </EmptyState>
+        </div>
+    }
+    else if (salesLoadFailed)
+    {
+        @* QueryResult-failure path (bug-orders-and-sales-empty-copy-while-loading-and-on-failure):
+           a QueryResult failure — e.g. a 500 the query cache surfaces after its
+           retries are exhausted — carries no exception, so it used to fall
+           through to "No hay ventas registradas en este periodo". The same
+           shared EmptyState primitive as the storefront's recoverable error
+           state names the failure and offers "Reintentar", which re-runs
+           LoadData with the current search/filters/page. *@
+        <div data-testid="sales-history-load-failed">
+            <EmptyState Icon="error" Title="Error de carga" Description="No se pudieron cargar las ventas. Intenta de nuevo más tarde.">
+                <button type="button" data-testid="sales-history-retry"
+                        class="inline-flex items-center justify-center rounded-full bg-primary px-6 py-3 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                        @onclick="LoadData">
+                    Reintentar
+                </button>
+            </EmptyState>
+        </div>
+    }
     else
     {
+        @* Genuinely empty: a successful load with no sales in the period.
+           Failed and in-flight loads never reach this branch. *@
         <div class="mt-6 text-center py-12 text-on-surface-variant bg-surface-container-lowest rounded-2xl shadow-md">No hay ventas registradas en este periodo</div>
     }
 </div>
@@ -360,6 +417,15 @@
     private int pageSize = 10;
     private int totalPages = 1;
     private bool isLoadingSales;
+    // Load-state channels (bug-orders-and-sales-empty-copy-while-loading-and-on-failure),
+    // same split as StorefrontCatalogDataPlane: salesLoadError is the exception
+    // path (the request threw), salesLoadFailed the QueryResult failure path
+    // (the query cache surfaces an exhausted fetch as IsError with no exception).
+    // Both gate the empty copy off — a failed load must never read as
+    // "No hay ventas registradas en este periodo" — and both render
+    // "Reintentar" re-running LoadData.
+    private string? salesLoadError;
+    private bool salesLoadFailed;
     private SaleResponse? selectedSale;
     private SaleResponse? reprintSale;
     private bool detailLoading;
@@ -453,9 +519,16 @@
         try
         {
             isLoadingSales = true;
+            salesLoadError = null;
+            salesLoadFailed = false;
+            // Stats stay best-effort (cards simply don't render when .Data is
+            // null on a failed stats result); the list state below reflects the
+            // list request, and an exception from either call surfaces the
+            // recoverable error state with "Reintentar" (LoadData refetches both).
             stats = (await SaleService.GetSalesStatsAsync()).Data;
 
             var result = await SaleService.GetSalesAsync(currentPage, pageSize, searchTerm, fromDate, toDate);
+            salesLoadFailed = result.IsError;
             if (result.Data != null)
             {
                 sales = result.Data.Items.ToList();
@@ -466,6 +539,7 @@
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading sales history page {Page}", currentPage);
+            salesLoadError = "No se pudieron cargar las ventas. Intenta de nuevo más tarde.";
         }
         finally
         {
