@@ -93,7 +93,7 @@
                     </div>
                     <div class="min-w-0">
                         <p class="text-sm font-semibold text-white truncate">@(AuthState.User?.Username ?? "")</p>
-                        <span class="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-bold text-primary bg-primary/15 rounded-full">Gerente</span>
+                        <span class="inline-block mt-0.5 px-1.5 py-0.5 text-[10px] font-bold text-primary-fixed bg-primary/15 rounded-full">Gerente</span>
                     </div>
                 </div>
             </div>
@@ -115,7 +115,7 @@
                     }
                     else if (IsActive(item.To))
                     {
-                        <a href="@item.To" class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary/15 text-primary font-semibold transition-colors duration-200" @onclick="CloseMobileSidebar">
+                        <a href="@item.To" class="flex items-center gap-3 px-3 py-2.5 rounded-lg bg-primary/15 text-primary-fixed font-semibold transition-colors duration-200" @onclick="CloseMobileSidebar">
                             <span class="material-symbols-outlined text-[20px]" style="font-variation-settings: 'FILL' 1">@item.Icon</span>
                             <span class="text-sm">@item.Label</span>
                         </a>

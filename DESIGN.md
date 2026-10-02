@@ -36,15 +36,23 @@ Maintain a minimum clear space equal to the wheel radius (≈ 25% of logo height
 
 | Token | Value | Role |
 |-------|-------|------|
-| `primary` | `#1a6fff` | CTAs, links, active states |
+| `primary` | `#1a6ce8` | CTAs, links, active states |
 | `on-primary` | `#ffffff` | Text on primary |
-| `primary-container` | `#3d85ff` | Hover/pressed primary surfaces |
+| `primary-container` | `#3471d9` | Hover/pressed primary surfaces |
 | `on-primary-container` | `#ffffff` | Text on primary-container |
 | `secondary` | `#b6171e` | Destructive actions only (Clear Cart, Cancel) |
+| `secondary-on-dark` | `#ff7a74` | Destructive text on dark surfaces (inverse-surface cart footer, dark-chrome hover states) |
 | `on-dark` | `#ffffff` | Text on dark surfaces (sidebar, header) |
 | `on-dark-muted` | `#94a3b8` | Secondary/informational text on dark chrome (copyrights, taglines, metadata, footer links) |
 
 **Contrast rule (WCAG 2.1 AA, refs `bug-issue-52`):** informational text on `chrome-dark` / `chrome-dark-hover` MUST use `on-dark` or `on-dark-muted` — never low-opacity white utilities (`text-white/30`, `text-white/40`). Measured ratios: `white/30` ≈ 2.7:1 and `white/40` ≈ 3.6–3.8:1 (both fail the 4.5:1 AA minimum for normal text); `on-dark-muted` (`#94a3b8`) yields 6.96:1 on `chrome-dark` and 5.71:1 on `chrome-dark-hover`. Incidental/decorative text and disabled controls are exempt (WCAG 1.4.3 exceptions).
+
+**Text-tone contrast (WCAG 2.1 AA, refs `bug-contrast-failures`):** every text pair is pinned by `tests/ArggonStores.Web.Tests/DesignTokenContrastTest.cs` at ≥ 4.5:1 against the token hex values, so a token tweak that regresses a pair fails the build. Key measured ratios:
+
+- `on-primary` on `primary`: 4.82:1 (was `#1a6fff` at 4.41:1 — storefront CTAs). `primary` as text/links on white is the same 4.82:1 from the other side.
+- `on-primary` on `primary-container`: 4.66:1 (was 3.50:1 — primary-button hover/pressed surfaces and the gradient CTA's far stop). `primary-container` stays lighter than `primary`, preserving the lighten-on-hover direction.
+- `secondary-on-dark` on `inverse-surface`: 5.18:1 (the cart footer's "Vaciar Carrito"; `secondary` itself measured 1.96:1 there and must stay dark — it is the filled danger-button background under white text at 6.71:1). Dark-chrome hover states that tint red use it too.
+- Active states on dark chrome (`bg-primary/15 text-primary` nav pill, role badge) use `primary-fixed`, not `primary`: a single `primary` value cannot pass both directions (white CTA text needs it dark, dark-chrome text needs it light). `primary-fixed` (`#d8e2ff`) measures 11.88:1 on the active pill and 13.81:1 on `chrome-dark`.
 
 ### Surface Tokens
 
@@ -203,7 +211,7 @@ All animations respect `prefers-reduced-motion: reduce` — durations collapse t
 
 ### Dark Sidebar (All Layouts)
 
-All three layouts (POS, Manager, Public) use `chrome-dark` (`#0f172a`) for the sidebar. Text and icons use `on-dark` (`#ffffff`). Hover states use `chrome-dark-hover` (`#1e293b`).
+All three layouts (POS, Manager, Public) use `chrome-dark` (`#0f172a`) for the sidebar. Text and icons use `on-dark` (`#ffffff`). Hover states use `chrome-dark-hover` (`#1e293b`). Active nav states (filled pill `bg-primary/15`, role badges) use `primary-fixed` (`#d8e2ff`) for their text — never `primary`, whose luminance is capped for white CTA text and reads 3.46:1 on the pill (bug-contrast-failures); `primary-fixed` measures 11.88:1 there, and `primary-fixed` is already the primary-family text tone used on dark chrome (pending-orders sidebar).
 
 ### Mobile Patterns
 
