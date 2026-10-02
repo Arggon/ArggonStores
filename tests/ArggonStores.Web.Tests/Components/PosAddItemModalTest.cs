@@ -276,6 +276,43 @@ public class PosAddItemModalTest : BunitContext
         Assert.DoesNotContain("Stock insuficiente", cut.Markup);
     }
 
+    // An opening blocked by availability (nothing sellable left after the cart's
+    // reservation) is an up-front refusal that never reaches AddItem, so the modal
+    // converges the existing line's recorded snapshot with the fresh Product param
+    // itself (task-snapshot-refresh-upfront-paths) — exactly once per open: a
+    // re-render of the already-open modal (draft edit, cart notification) is not a
+    // new open and must not re-trigger it.
+    [Theory]
+    [InlineData("Weight")]
+    [InlineData("Unit")]
+    public void OpenBlockedByAvailability_RefreshesLineSnapshot_OncePerOpen(string unitType)
+    {
+        var product = MakeProduct(unitType, stock: 5m);
+        _cartState
+            .SetupGet(x => x.Items)
+            .Returns(new List<CartItem> { MakeCartLine(product, reserved: 5m) }.AsReadOnly());
+
+        var cut = RenderModal(product);
+        Assert.Contains("Sin Stock", cut.Markup);
+        cut.Render();
+
+        _cartState.Verify(x => x.RefreshStockSnapshot(product), Times.Once);
+    }
+
+    // An opening with sellable stock left is not a refusal: the merge add owns the
+    // snapshot convergence on that path, so the modal leaves it alone.
+    [Theory]
+    [InlineData("Weight")]
+    [InlineData("Unit")]
+    public void OpenWithAvailableStock_DoesNotRefreshLineSnapshot(string unitType)
+    {
+        var product = MakeProduct(unitType, stock: 10m);
+
+        RenderModal(product);
+
+        _cartState.Verify(x => x.RefreshStockSnapshot(It.IsAny<ProductDto>()), Times.Never);
+    }
+
     [Theory]
     [InlineData("Weight", 5, "5.0", "5")]
     [InlineData("Unit", 3, "3", "3")]

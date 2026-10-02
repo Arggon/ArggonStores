@@ -40,6 +40,19 @@ public interface ICartState
     /// directly so the refusal surfaces on their own surface.
     /// </summary>
     bool HasAvailableStock(ProductDto product);
+    /// <summary>
+    /// Converges the stock snapshot recorded on this cart's existing line for the
+    /// product with stock the caller has just fetched (spec
+    /// <c>pos-stock-validation-081</c>). This is the seam for the paths that refuse
+    /// <b>before</b> reaching <see cref="AddItem"/> — the blocked search row, the
+    /// scanner's up-front gate and the add-item modal's availability check — so a
+    /// line whose recorded snapshot went stale cannot keep advertising a cap the
+    /// server rejects (or hiding stock it now has). No-op when the cart holds no
+    /// line for the product or the recorded snapshot already matches; otherwise the
+    /// correction persists and notifies, while the line keeps its displayed
+    /// quantity, editability and removability.
+    /// </summary>
+    Task RefreshStockSnapshot(ProductDto product);
     /// <summary>Moves selection to the next item in the cart.</summary>
     Task SelectNext();
     /// <summary>Moves selection to the previous item in the cart.</summary>

@@ -91,6 +91,14 @@ public partial class Checkout
         showAddModal = true;
     }
 
+    // A search row refused for zero stock still carries the freshest stock data the
+    // page has seen for that product (ProductSearch fetches it), and the refusal never
+    // reaches AddItem — so this converges the cart line's recorded snapshot here
+    // (task-snapshot-refresh-upfront-paths), keeping the line's caps honest. No notice
+    // is raised: the search surface shows its own stock toast, one message per path.
+    private async Task HandleOutOfStockRow(ProductDto product)
+        => await CartState.RefreshStockSnapshot(product);
+
     private async Task ConfirmAdd(decimal quantity)
     {
         if (selectedProduct != null)
@@ -366,6 +374,12 @@ public partial class Checkout
                 // out-of-stock row before opening it.
                 if (!CartState.HasAvailableStock(product))
                 {
+                    // The up-front refusal carries the barcode lookup's fresh stock, so
+                    // converge the existing line's recorded snapshot before the notice
+                    // (task-snapshot-refresh-upfront-paths): a stale-high snapshot would
+                    // otherwise keep advertising a cap the server rejects. No line or a
+                    // fresh snapshot makes this the pinned no-op.
+                    await CartState.RefreshStockSnapshot(product);
                     ShowOutOfStockStatus();
                     await InvokeAsync(StateHasChanged);
                     return;

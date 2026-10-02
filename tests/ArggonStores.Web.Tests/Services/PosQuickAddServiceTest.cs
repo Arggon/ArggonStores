@@ -1,4 +1,7 @@
+using System.Reflection;
 using Microsoft.Extensions.Logging.Abstractions;
+using Microsoft.Extensions.Time.Testing;
+using Microsoft.JSInterop.Infrastructure;
 using ArggonStores.Web.Tests.Common;
 using static ArggonStores.Web.Tests.Common.CatalogTestFixtures;
 
@@ -129,6 +132,47 @@ public class PosQuickAddServiceTest
         await _service.AddByIndexAsync(1);
 
         Assert.Equal(1, raised);
+    }
+
+    // The quick-add path needs no up-front snapshot wiring of its own
+    // (task-snapshot-refresh-upfront-paths): it funnels into AddItem, whose refusal
+    // refreshes the stale snapshot inside the cart state. Pinned end to end through
+    // the REAL PosCartState (crafted stale-high line, seeded via the same reflection
+    // seam PosCartStateStockGateTest uses), so a regression that moved the gate out
+    // of AddItem would fail here too.
+    [Fact]
+    public async Task AddByIndexAsync_RefusedThroughRealCart_RefreshesStaleSnapshot()
+    {
+        var localStorage = new FakeLocalStorageModule();
+        var jsRuntime = new Mock<IJSInProcessRuntime>(MockBehavior.Strict);
+        jsRuntime
+            .Setup(r => r.InvokeAsync<IJSObjectReference>("import", It.IsAny<object?[]?>()))
+            .ReturnsAsync(localStorage.Object);
+        var fakeTime = new FakeTimeProvider();
+        var cart = new PosCartState(new LocalStorage(jsRuntime.Object), NullLogger<PosCartState>.Instance, fakeTime);
+        var product = CatalogTestFixtures.MakeProduct(stock: 2m, taxRate: 0.21m);
+        typeof(CartStateBase<CartItem>)
+            .GetField("_items", BindingFlags.Instance | BindingFlags.NonPublic)!
+            .SetValue(cart, new List<CartItem>
+            {
+                new()
+                {
+                    ProductId = product.Id, ProductName = product.Name, UnitType = CartItem.UnitTypeUnit,
+                    UnitPrice = product.Price, Quantity = 5, Stock = 185m, LineTotal = 50m, TaxRate = 0.21m
+                }
+            });
+        var realCartService = new PosQuickAddService(_productService.Object, cart, NullLogger<PosQuickAddService>.Instance);
+        SetupTopSelling(product);
+        var raised = 0;
+        realCartService.OutOfStockRefused += () => raised++;
+
+        await realCartService.AddByIndexAsync(1);
+
+        Assert.Equal(1, raised);
+        var line = Assert.Single(cart.Items);
+        Assert.Equal(5, line.Quantity); // the refusal never mutates the quantity
+        Assert.Equal(2m, line.Stock);   // but the stale-high snapshot converged
+        Assert.Equal(5m, cart.GetStockCap(line));
     }
 
     [Fact]

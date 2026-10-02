@@ -294,6 +294,45 @@ public class ProductSearchTest : BunitContext
         Assert.Null(selectedProduct);
     }
 
+    // The zero-stock refusal is raised to the consumer (Checkout converges the cart
+    // line's snapshot with the row's fresh data, task-snapshot-refresh-upfront-paths)
+    // while selection still never happens; the search toast stays this component's
+    // own surface (one message per path).
+    [Fact]
+    public async Task OutOfStockResult_Click_InvokesOnOutOfStock_AndDoesNotSelect()
+    {
+        ProductDto? refused = null;
+        ProductDto? selectedProduct = null;
+        var outOfStockId = Guid.NewGuid();
+        var products = new PaginatedResponse<ProductDto>
+        {
+            Items = new List<ProductDto> { MakeProduct(id: outOfStockId, stock: 0) }.AsReadOnly()
+        };
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(products, false, false, null, false));
+
+        var cut = Render<ProductSearch>(p => p
+            .Add(c => c.OnProductSelect, EventCallback.Factory.Create<ProductDto>(this, (ProductDto pr) => selectedProduct = pr))
+            .Add(c => c.OnOutOfStock, EventCallback.Factory.Create<ProductDto>(this, (ProductDto pr) => refused = pr)));
+
+        var input = cut.Find("#pos-product-search");
+        input.Input("test");
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        cut.Find($"[data-testid='product-result-{outOfStockId}']").Click();
+
+        cut.WaitForAssertion(
+            () => Assert.NotNull(refused),
+            timeout: TimeSpan.FromMilliseconds(2000));
+        Assert.Equal(outOfStockId, refused!.Id);
+        Assert.Null(selectedProduct);
+        Assert.Contains("Producto sin stock", cut.Markup);
+    }
+
     [Fact]
     public async Task NoResults_ShowsNotFound()
     {

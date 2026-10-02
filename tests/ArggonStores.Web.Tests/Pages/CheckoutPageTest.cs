@@ -447,6 +447,25 @@ public class CheckoutPageTest : BunitContext
         Assert.True(cut.FindComponent<PosAddItemModal>().Instance.Show);
     }
 
+    // The search row's zero-stock refusal never reaches AddItem (ProductSearch gates
+    // and shows its own toast), so the page receives it through OnOutOfStock and
+    // converges the cart line's recorded snapshot with the row's fresh data
+    // (task-snapshot-refresh-upfront-paths) — no second notice is raised here.
+    [Fact]
+    public async Task OutOfStockRow_ConvergesLineSnapshot_WithoutSecondNotice()
+    {
+        var product = UnitProduct() with { Stock = 0 };
+        var cut = Render<Checkout>();
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+
+        var search = cut.FindComponent<ProductSearch>();
+        await Renderer.Dispatcher.InvokeAsync(() => search.Instance.OnOutOfStock.InvokeAsync(product));
+
+        _cartState.Verify(x => x.RefreshStockSnapshot(product), Times.Once);
+        // The search surface owns the refusal message; the page adds none of its own.
+        Assert.Empty(cut.FindAll("div[role=alert]"));
+    }
+
     // bug-pos-scan-out-of-stock-silent-add: the scanner used to add an
     // out-of-stock product silently and the cashier only learned at checkout
     // (API 400). The scan path now applies the same available-stock gate as the
@@ -469,6 +488,10 @@ public class CheckoutPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
         _cartState.Verify(x => x.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
+        // The up-front refusal carries the lookup's fresh stock: the page converges
+        // the existing line's recorded snapshot before the notice
+        // (task-snapshot-refresh-upfront-paths).
+        _cartState.Verify(x => x.RefreshStockSnapshot(product), Times.Once);
     }
 
     // A scanned out-of-stock weight product must be refused before the
@@ -491,6 +514,8 @@ public class CheckoutPageTest : BunitContext
 
         cut.WaitForAssertion(() => Assert.Contains("Producto sin stock", cut.Markup));
         Assert.False(cut.FindComponent<PosAddItemModal>().Instance.Show);
+        // Same snapshot convergence as the unit-product scan refusal.
+        _cartState.Verify(x => x.RefreshStockSnapshot(product), Times.Once);
     }
 
     // The in-stock scan path still consults the gate and adds normally.

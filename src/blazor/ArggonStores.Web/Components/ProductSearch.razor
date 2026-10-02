@@ -95,6 +95,16 @@
     [Parameter]
     public EventCallback<ProductDto> OnWeightRequired { get; set; }
 
+    /// <summary>
+    /// Raised when a result row is refused because the product's store stock is zero
+    /// or lower. This component shows its own stock toast (one message per path);
+    /// consumers use the fresh product data to converge the cart line's recorded
+    /// stock snapshot (task-snapshot-refresh-upfront-paths). Optional — the refusal
+    /// stays purely local when no consumer is bound.
+    /// </summary>
+    [Parameter]
+    public EventCallback<ProductDto> OnOutOfStock { get; set; }
+
     [Inject]
     private IProductService ProductService { get; set; } = default!;
 
@@ -268,6 +278,9 @@
         {
             _stockToastVersion++;
             showStockToast = true;
+            // The refusal carries the freshest stock data for the product; let the
+            // consumer (Checkout) converge the cart line's snapshot before returning.
+            await OnOutOfStock.InvokeAsync(product);
             return;
         }
 
