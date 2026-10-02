@@ -6,6 +6,7 @@ using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared;
+using ArggonStores.Shared.Payment;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.Options;
 using QRCoder;
@@ -169,7 +170,7 @@ public class ReceiptService : IReceiptService
                     col.Item().Text(text =>
                     {
                         text.Span("Método de pago: ").Bold().FontSize(7);
-                        text.Span(sale.PaymentMethod.ToString()).FontSize(7);
+                        text.Span(PaymentMethodHelper.GetSpanishLabel(sale.PaymentMethod.ToString())).FontSize(7);
                     });
 
                     if (sale.PaymentMethod == PaymentMethod.Cash)

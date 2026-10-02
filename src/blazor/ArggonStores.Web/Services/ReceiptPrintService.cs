@@ -1,6 +1,7 @@
 using Microsoft.JSInterop;
 using Microsoft.Extensions.Logging;
 using ArggonStores.Shared;
+using ArggonStores.Shared.Payment;
 using ArggonStores.Web.Services.Abstractions;
 
 namespace ArggonStores.Web.Services;
@@ -60,6 +61,9 @@ public class ReceiptPrintService : IReceiptPrintService
                 date = FormatReceiptDate(sale.CreatedAt, displayZone),
                 cashierName = sale.CashierName,
                 paymentMethod = sale.PaymentMethod,
+                // Same Spanish vocabulary as the UI/PDF receipt (bug-receipt-cash-label-spanish);
+                // the raw value stays in `paymentMethod` because receipt-print.js branches on it.
+                paymentMethodLabel = PaymentMethodHelper.GetSpanishLabel(sale.PaymentMethod),
                 cashTendered = sale.CashTendered,
                 changeGiven = sale.ChangeGiven,
                 subTotal = sale.SubTotal,

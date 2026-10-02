@@ -136,7 +136,7 @@ export function buildReceiptCommands(data) {
   chunks.push(buildSeparator('-'));
 
   // Payment
-  chunks.push(buildText(`Metodo: ${data.paymentMethod}`));
+  chunks.push(buildText(`Metodo: ${data.paymentMethodLabel || data.paymentMethod || ''}`));
   if (!data.paymentMethod || data.paymentMethod.toLowerCase() === 'cash') {
     chunks.push(buildText(formatLine('Efectivo:', `$${data.cashTendered || '0.00'}`)));
     chunks.push(buildText(formatLine('Cambio:', `$${data.changeGiven || '0.00'}`)));
