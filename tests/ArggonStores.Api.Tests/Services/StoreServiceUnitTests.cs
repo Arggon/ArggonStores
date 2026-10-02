@@ -362,6 +362,27 @@ public class StoreServiceUnitTests
     }
 
     [Fact]
+    public async Task Update_WithEmptyAddress_Succeeds_AndKeepsExistingAddress()
+    {
+        // Fresh stores are provisioned with an empty address (DataSeeder), and
+        // Store.Update ignores whitespace-only values instead of rejecting them:
+        // updating any other field must succeed without inventing an address
+        // (bug bug-store-details-fresh-store-cannot-save).
+        var service = CreateService(out var storeRepository, out _, out _, out _, out _);
+
+        var store = new Store(Guid.NewGuid(), "My Store", string.Empty, null, null, null, null, null, null, "mystore", DateTime.UtcNow);
+        storeRepository
+            .Setup(r => r.GetByIdAsync(store.Id, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(store);
+
+        var result = await service.UpdateAsync(store.Id, new UpdateStoreDto { Name = "Renamed Store" });
+
+        Assert.False(result.IsError);
+        Assert.Equal("Renamed Store", result.Value.Name);
+        Assert.Equal(string.Empty, result.Value.Address);
+    }
+
+    [Fact]
     public async Task Update_WithFooterMessageOver500Chars_ReturnsValidationError()
     {
         var service = CreateService(out var storeRepository, out _, out _, out _, out _);
