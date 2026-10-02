@@ -84,6 +84,7 @@ public class CheckoutPageTest : BunitContext
         // sidebar's own behavior is covered by PendingOrdersSidebarTest).
         Services.AddSingleton(new Mock<IOrderService>().Object);
         Services.AddSingleton(new Mock<ISaleService>().Object);
+        Services.AddSingleton(new Mock<IOrdersHubClient>().Object); // OrdersHubStatusChip
         var pendingOrdersPoller = new Mock<IPendingOrdersPoller>();
         pendingOrdersPoller.Setup(p => p.RefreshAsync()).ReturnsAsync(true);
         pendingOrdersPoller.Setup(p => p.GetPending()).Returns(new List<EcommerceOrderDto>());

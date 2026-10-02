@@ -71,8 +71,11 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
         {
             if (_disposed) return;
             if (_subscribers > 0) _subscribers--;
-            if (_subscribers == 0 && _connected)
+            if (_subscribers == 0)
             {
+                // Stop even when _connected never became true: the hub client may be
+                // inside its bounded initial-connect retry loop and must not keep
+                // attempting in the background once the last subscriber is gone.
                 _connected = false;
                 _ = _hubClient.StopAsync();
             }
@@ -196,7 +199,9 @@ public class PendingOrdersHubAdapter : IPendingOrdersPoller
         }
         catch (Exception ex)
         {
-            // Connection failure is recoverable: the next subscriber/auth event retries.
+            // Initial connect exhaustion (the hub client already retried with bounded
+            // backoff) is recoverable: the next subscriber/auth event retries, and the
+            // connection-state chip shows the outage in the meantime.
             _logger.LogWarning(ex, "Failed to connect to pending orders hub at {HubUrl}", _hubUrl);
             lock (_gate)
             {
