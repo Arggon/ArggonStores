@@ -8,8 +8,24 @@ using static ArggonStores.Web.Tests.Common.StorefrontTestFixtures;
 
 namespace ArggonStores.Web.Tests.Components;
 
+/// <summary>
+/// Storefront weight-entry modal. Dialog semantics (role=dialog/aria-modal, an
+/// accessible name, focus move-in/restore, Tab trap, Escape even when focus rests
+/// outside the panel, scroll lock) are composed from the UI/ModalDialog primitive
+/// (bug-weight-modal-focus-and-escape) instead of hand-rolled key handling; their
+/// full regression coverage lives in ModalDialogTest/ModalSheetTest. The tests here
+/// pin the composition: the semantics actually render, the trap activates and
+/// releases with the modal, and every close path (panel Escape, document-level
+/// Escape, backdrop, Cancelar) cancels without confirming.
+/// </summary>
 public class StorefrontWeightModalTest : BunitContext
 {
+    public StorefrontWeightModalTest()
+    {
+        JSInterop.Mode = JSRuntimeMode.Loose;
+        JSInterop.SetupModule("./js/modalDialog.js");
+    }
+
     private IRenderedComponent<StorefrontWeightModal> RenderModal(
         decimal maxWeight = 5m,
         decimal price = 10m,
@@ -92,6 +108,90 @@ public class StorefrontWeightModalTest : BunitContext
         cut.FindAll("button").First(b => b.TextContent.Trim() == "Cancelar").Click();
 
         Assert.True(cancelled);
+        Assert.Null(confirmed);
+    }
+
+    // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
+
+    [Fact]
+    public void Shown_RendersDialogSemantics_WithProductNameAsTitle()
+    {
+        var cut = RenderModal();
+
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Manzanas", cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Shown_ActivatesTrapAndScrollLock_ReleasingOnHide()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+
+        var cut = RenderModal();
+
+        module.VerifyInvoke("activateDialog");
+        JSInterop.VerifyNotInvoke("deactivateDialog");
+
+        cut.Render(p => p.Add(c => c.Show, false));
+
+        module.VerifyInvoke("deactivateDialog");
+    }
+
+    // Escape must close the modal regardless of the focused element: when focus
+    // rests on the body (the reported repro — opening the modal never moved focus
+    // in), the in-panel keydown handler never fires; js/modalDialog.js's
+    // document-level listener calls back into ModalDialog.OnEscape instead.
+    // InvokeAsync: the callback lands on the owning component's renderer
+    // dispatcher (the browser delivers it that way too).
+    [Fact]
+    public async Task Escape_FromDocumentListener_Cancels_WithoutConfirming()
+    {
+        decimal? confirmed = null;
+        var cancelled = false;
+        var cut = RenderModal(onConfirm: d => confirmed = d, onCancel: () => cancelled = true);
+
+        await cut.InvokeAsync(() =>
+            cut.FindComponent<ArggonStores.Web.Components.UI.ModalDialog>().Instance.OnEscape());
+
+        Assert.True(cancelled);
+        Assert.Null(confirmed);
+    }
+
+    [Fact]
+    public void BackdropClick_Cancels()
+    {
+        var cancelled = false;
+        var cut = RenderModal(onCancel: () => cancelled = true);
+
+        cut.Find(".backdrop-blur-md").Click();
+
+        Assert.True(cancelled);
+    }
+
+    // Clicks inside the panel must not bubble to the overlay's backdrop handler:
+    // ModalDialog stops propagation on the panel, so interacting with anything in
+    // the dialog body never dismisses the modal. Clicking the stepper's "+" is the
+    // real-world case (handler runs, subtotal updates, propagation stops at the
+    // panel); bUnit cannot click the panel itself since it carries only
+    // stopPropagation, no onclick of its own.
+    [Fact]
+    public void PanelClick_DoesNotCancel()
+    {
+        decimal? confirmed = null;
+        var cancelled = false;
+        var cut = RenderModal(maxWeight: 5m, price: 10m, onConfirm: d => confirmed = d, onCancel: () => cancelled = true);
+
+        var input = cut.Find("#storefront-weight-input");
+        var wrapper = input.ParentElement!.ParentElement!;
+        var plusButton = wrapper.Children.Where(c => c.TagName == "BUTTON").Last();
+        plusButton.Click();
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains("$1.10", cut.Find("[data-testid='storefront-weight-modal-subtotal']").TextContent));
+        Assert.False(cancelled);
         Assert.Null(confirmed);
     }
 
