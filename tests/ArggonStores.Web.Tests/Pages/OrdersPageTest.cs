@@ -81,6 +81,20 @@ public class OrdersPageTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
     }
 
+    [Fact]
+    public void StatusFilter_SelectHasAccessibleName()
+    {
+        // task-orders-status-select-name: the orders status <select> renders
+        // without a visible caption, so its accessible name is the aria-label
+        // ("Filtrar por ..." convention from the accessible-names item —
+        // Inventory/ProductSearch category filters).
+        var cut = Render<Orders>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+
+        Assert.Equal("Filtrar por estado", cut.Find("select").GetAttribute("aria-label"));
+    }
+
     // ---- Desktop table layout (bug-orders-desktop-table-overflows) ---------
     // The table must fit its wrapper without horizontal scrolling at desktop
     // widths, so it is fixed-layout: Cliente/Pedido truncate (full value in
