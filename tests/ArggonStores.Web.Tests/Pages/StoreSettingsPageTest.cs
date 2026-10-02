@@ -209,4 +209,31 @@ public class StoreSettingsPageTest : BunitContext
         // Resolved zone is UTC (default mock); invariant "g" format of 12:00 UTC.
         cut.WaitForAssertion(() => Assert.Contains("08/26/2026 12:00", cut.Markup));
     }
+
+    [Fact]
+    public void Switches_RenderExplicitAriaChecked_TrueFalse_Strings()
+    {
+        // A bare bool bound to aria-checked renders as an empty attribute when
+        // ON and is omitted entirely when OFF (Blazor bool-attribute semantics),
+        // so AT cannot announce the switch state; role=switch requires the
+        // explicit "true"/"false" strings (PR #541 pattern).
+        RegisterSettingsService(ConfiguredSettings() with { DeliveryEnabled = true });
+
+        var cut = Render<StoreSettings>();
+        cut.WaitForAssertion(() => Assert.Equal(3, cut.FindAll("[role='switch']").Count));
+
+        var switches = cut.FindAll("[role='switch']");
+        Assert.Equal("true", switches[0].GetAttribute("aria-checked")); // aprobador independiente (ON)
+        Assert.Equal("true", cut.Find("[data-testid='delivery-enabled-switch']").GetAttribute("aria-checked"));
+        Assert.Equal("true", switches[2].GetAttribute("aria-checked")); // MercadoPago (ON)
+
+        cut.FindAll("[role='switch']")[0].Click();
+        cut.Find("[data-testid='delivery-enabled-switch']").Click();
+        cut.FindAll("[role='switch']")[2].Click();
+
+        var toggled = cut.FindAll("[role='switch']");
+        Assert.Equal("false", toggled[0].GetAttribute("aria-checked"));
+        Assert.Equal("false", cut.Find("[data-testid='delivery-enabled-switch']").GetAttribute("aria-checked"));
+        Assert.Equal("false", toggled[2].GetAttribute("aria-checked"));
+    }
 }
