@@ -100,8 +100,9 @@
 
     [Parameter] public EventCallback<decimal> OnConfirm { get; set; }
 
-    // Draft quantity; reset to the canonical minimum weight (0.01 kg) each time the modal
-    // opens or the product changes (same reset semantics as the POS WeightEntryModal).
+    // Draft quantity; reset to the canonical minimum weight (0.01 kg, clamped to MaxWeight
+    // so the default is always confirmable) each time the modal opens or the product
+    // changes — the same open/product-change triggers PosAddItemModal resets on.
     private decimal _quantity;
     private bool _wasShowing;
     private Guid? _lastProductId;
