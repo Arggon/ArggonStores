@@ -250,6 +250,67 @@ public class ProductsCrudTests : IClassFixture<PostgreSqlDatabaseFixture<Product
         }
     }
 
+    [Fact]
+    public async Task CreateProduct_WithSubPercentTaxRate_PersistsExactly()
+    {
+        // product-tax-rate-input-141 "Sub-percent rates are preserved exactly at the
+        // supported scale": 0.5% enters as the fraction 0.005 and must survive the
+        // decimal(18,4) column unrounded — the old decimal(18,2) silently stored 0.01
+        // (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
+        var request = new CreateProductRequest
+        {
+            Barcode = "TAX-SUBPERCENT",
+            Name = "Sub Percent Tax Rate",
+            Price = 5m,
+            UnitType = "Unit",
+            TaxRate = 0.005m,
+            CategoryId = _seededCategoryId
+        };
+
+        var response = await _managerClient.PostAsJsonAsync("/api/products", request);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+
+        var content = await response.Content.ReadAsStringAsync();
+        var created = JsonSerializer.Deserialize<ProductDetailDto>(content, JsonOptions);
+
+        Assert.NotNull(created);
+        Assert.Equal(0.005m, created.TaxRate);
+
+        // Round-trip: storage returns the fraction the client sent, not a rounded one.
+        var fetched = await _managerClient.GetAsync($"/api/products/{created.Id}");
+        Assert.Equal(HttpStatusCode.OK, fetched.StatusCode);
+
+        var fetchedContent = await fetched.Content.ReadAsStringAsync();
+        var stored = JsonSerializer.Deserialize<ProductDetailDto>(fetchedContent, JsonOptions);
+        Assert.Equal(0.005m, stored!.TaxRate);
+    }
+
+    [Fact]
+    public async Task CreateProduct_WithFractionBeyondSupportedScale_Returns400BadRequest()
+    {
+        // product-tax-rate-input-141 "API rejects fractions beyond the stored scale":
+        // 0.00005 cannot survive the decimal(18,4) column without rounding, so the API
+        // refuses it instead of silently persisting 0.0001 (or 0.00).
+        var request = new CreateProductRequest
+        {
+            Barcode = "TAX-SCALE-BARCODE",
+            Name = "Beyond Scale Tax Rate",
+            Price = 50m,
+            UnitType = "Unit",
+            TaxRate = 0.00005m,
+            CategoryId = _seededCategoryId
+        };
+
+        var response = await _managerClient.PostAsJsonAsync("/api/products", request);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var content = await response.Content.ReadAsStringAsync();
+        Assert.Contains("Tax rate", content, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains("decimal places", content, StringComparison.OrdinalIgnoreCase);
+    }
+
     // ── GET /api/products/{id} ────────────────────────────────────────────────
 
     [Fact]

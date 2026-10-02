@@ -418,10 +418,17 @@
         // The input collects a percentage (21 = 21%); the API stores the fraction
         // (0.21). The range check rejects the comma-sanitized "10,5" → 105 browser
         // text as well as any other out-of-range entry (bug-product-form-tax-rate-percent-trap).
+        // The precision check keeps sub-percent entry explicit end to end: the input
+        // advertises a 0.01% step and the stored fraction supports exactly two percent
+        // decimals (0.5% = 0.005), so a finer entry ("0.005") is rejected visibly here
+        // instead of being silently rounded by the column scale
+        // (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
         if (!Formatting.TryParseNumberInput(Form.TaxRatePercentText, out var taxPercent))
             Errors[nameof(Form.TaxRate)] = "Ingresá una tasa válida";
         else if (!TaxRateSemantics.IsValidPercent(taxPercent))
             Errors[nameof(Form.TaxRate)] = "La tasa debe estar entre 0% y 100%";
+        else if (!TaxRateSemantics.IsAtSupportedPercentPrecision(taxPercent))
+            Errors[nameof(Form.TaxRate)] = "La tasa admite hasta 2 decimales (ej. 0.5%)";
         else
             Form.TaxRate = TaxRateSemantics.FractionFromPercent(taxPercent);
 

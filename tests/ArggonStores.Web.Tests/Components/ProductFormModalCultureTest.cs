@@ -79,9 +79,10 @@ public class ProductFormModalCultureTest : BunitContext
             cut.Find("#pfm-name").Input("Manzanas");
             cut.Find("#pfm-category").Change(_categoryId.ToString());
             cut.Find("#pfm-price").Input("10.5");
-            // The tax input is a percentage: "10.5" means 10.5%, stored as 0.105
-            // (the decimal(18,2) column rounds to 0.11 at persistence — pre-existing
-            // precision of the schema, not of this conversion).
+            // The tax input is a percentage: "10.5" means 10.5%, stored as 0.105.
+            // The persistence column is decimal(18,4) since
+            // bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs, so the
+            // fraction survives storage exactly (decimal(18,2) used to round it to 0.11).
             cut.Find("#pfm-tax-rate").Input("10.5");
             Submit(cut);
 
@@ -89,6 +90,51 @@ public class ProductFormModalCultureTest : BunitContext
             Assert.Equal(10.5m, captured!.Price);
             Assert.Equal(0.105m, captured.TaxRate);
         });
+    }
+
+    [Fact]
+    public void TaxPercent_SubPercentEntry_CreatesWithExactFraction()
+    {
+        // product-tax-rate-input-141 "Sub-percent entry persists exactly": "0.5" means
+        // 0.5% and converts to the fraction 0.005; the stored scale (decimal(18,4))
+        // carries it without rounding
+        // (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
+        CreateProductRequest? captured = null;
+        _productService
+            .Setup(s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()))
+            .Callback<CreateProductRequest, CancellationToken>((request, _) => captured = request)
+            .ReturnsAsync(new ProductDetailDto());
+
+        var cut = RenderAddForm();
+        cut.Find("#pfm-name").Input("Manzanas");
+        cut.Find("#pfm-category").Change(_categoryId.ToString());
+        cut.Find("#pfm-price").Input("5");
+        cut.Find("#pfm-tax-rate").Input("0.5");
+        Submit(cut);
+
+        Assert.NotNull(captured);
+        Assert.Equal(0.005m, captured!.TaxRate);
+    }
+
+    [Fact]
+    public void TaxPercent_FinerThanSupportedPrecision_IsRejectedVisibly()
+    {
+        // product-tax-rate-input-141 "Finer-than-supported entry is rejected visibly":
+        // "0.005" (three percent fraction digits) cannot survive the stored fraction
+        // scale, so the form rejects it inline instead of letting the column round it
+        // silently (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
+        var cut = RenderAddForm();
+        cut.Find("#pfm-name").Input("Manzanas");
+        cut.Find("#pfm-category").Change(_categoryId.ToString());
+        cut.Find("#pfm-price").Input("5");
+        cut.Find("#pfm-tax-rate").Input("0.005");
+        Submit(cut);
+
+        _productService.Verify(
+            s => s.CreateProductAsync(It.IsAny<CreateProductRequest>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+        var error = cut.Find("[data-testid='pfm-tax-rate-error']");
+        Assert.Contains("2 decimales", error.TextContent);
     }
 
     [Theory]
