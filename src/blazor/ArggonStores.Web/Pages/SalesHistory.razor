@@ -28,12 +28,12 @@
                 <input type="text" placeholder="Buscar por recibo o cajero..." @bind="searchTerm" @bind:event="oninput" @bind:after="HandleSearchInput" class="pl-10 pr-4 py-2.5 bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-lg focus:ring-primary focus:border-primary w-full lg:w-64" />
             </div>
             <div class="flex items-center gap-2">
-                <label class="text-sm text-on-surface-variant">Desde:</label>
-                <input type="date" @bind="fromDate" @bind:after="OnFromDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
+                <label for="sales-history-from" class="text-sm text-on-surface-variant">Desde:</label>
+                <input id="sales-history-from" type="date" @bind="fromDate" @bind:after="OnFromDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
             </div>
             <div class="flex items-center gap-2">
-                <label class="text-sm text-on-surface-variant">Hasta:</label>
-                <input type="date" @bind="toDate" @bind:after="OnToDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
+                <label for="sales-history-to" class="text-sm text-on-surface-variant">Hasta:</label>
+                <input id="sales-history-to" type="date" @bind="toDate" @bind:after="OnToDateChanged" class="bg-surface-container-lowest border border-outline-variant/20 text-on-surface text-sm rounded-xl px-4 py-2.5" />
             </div>
         </div>
     </div>

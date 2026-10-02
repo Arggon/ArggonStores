@@ -112,6 +112,22 @@ public class SalesHistoryPageTest : BunitContext
     }
 
     [Fact]
+    public void DateFilters_AssociatedVisibleLabels()
+    {
+        // bug-missing-accessible-names-and-labels: the "Desde:"/"Hasta:" captions are the
+        // visible accessible names of the date inputs; for/id keeps them associated
+        // (axe label rule).
+        var cut = Render<SalesHistory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+
+        Assert.Equal("sales-history-from", cut.Find("#sales-history-from").GetAttribute("id"));
+        Assert.Equal("sales-history-to", cut.Find("#sales-history-to").GetAttribute("id"));
+        Assert.Equal("Desde:", cut.Find("label[for='sales-history-from']").TextContent);
+        Assert.Equal("Hasta:", cut.Find("label[for='sales-history-to']").TextContent);
+    }
+
+    [Fact]
     public void ListRow_RendersConvertedFormattedTimestamp_NotRawUtc()
     {
         var cut = Render<SalesHistory>();

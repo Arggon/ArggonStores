@@ -41,14 +41,16 @@
        order is a pickup order and no shipping fields render. *@
     @if (deliveryEnabled)
     {
-        <div class="flex flex-col gap-1">
+        @* The wrapper is a <label> (not a div) so the visible "Entrega" caption is the
+           select's accessible name — the same wrapping-label pattern as the inputs above. *@
+        <label class="flex flex-col gap-1">
             <span class="text-xs font-label uppercase tracking-widest text-on-surface-variant">Entrega</span>
             <select data-testid="checkout-fulfillment" value="@model.FulfillmentMethod" @onchange="HandleFulfillmentChange"
                     class="rounded-xl border border-outline-variant bg-surface px-3 py-2 text-sm text-on-surface outline-none transition-colors duration-200 focus:border-primary">
                 <option value="Delivery">Delivery</option>
                 <option value="Pickup">Retiro en tienda</option>
             </select>
-        </div>
+        </label>
     }
 
     @if (model.FulfillmentMethod == "Delivery")
