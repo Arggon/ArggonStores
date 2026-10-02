@@ -67,7 +67,12 @@ public abstract class CustomerHttpService(
     /// Invoked when a 401 could not be repaired (refresh failed, or the retried
     /// request was 401 again). Derived sessions transition to the signed-out state;
     /// the 401 response itself is still returned so the caller surfaces its normal
-    /// error path (customers fall back to the guest UX — no /login redirect).
+    /// error path (customers fall back to the guest UX — no /login redirect). A derived
+    /// session MAY keep the session when the refresh failure was classified recoverable
+    /// (a transient environment condition — stale/unavailable CSRF pair, rate limit,
+    /// server or network error — with the refresh cookie still valid):
+    /// <see cref="ICustomerSessionState.IsRefreshFailureRecoverable"/> carries that
+    /// classification (task-mid-session-refresh-csrf-signout).
     /// </summary>
     protected virtual Task HandleSessionExpiredAsync(CancellationToken ct)
         => Task.CompletedTask;

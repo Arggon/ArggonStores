@@ -20,6 +20,12 @@ namespace ArggonStores.Web.Services;
 /// that could not complete for a transient reason (antiforgery/refresh budget exhausted,
 /// API unreachable) is reported through <see cref="RestoreStatus"/> so the UI can show an
 /// explicit retry path instead of silently rendering the guest gate.
+///
+/// Mid-session refresh contract (task-mid-session-refresh-csrf-signout): a CSRF-shaped
+/// failure (stale/unavailable antiforgery pair) is retried once with a fresh token; any
+/// other non-401 failure (rate limit, server or network error) is reported as a
+/// recoverable notice — the session and its still-valid refresh cookie are kept. Only a
+/// genuine rejection of the refresh token (401) ends the session.
 /// </summary>
 public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 // This class IS the session itself; it overrides the base token resolvers so the
@@ -77,8 +83,10 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 
     public async Task RetryRestoreAsync()
     {
-        // Only a transient failure is retryable: a guest has nothing to restore and an
-        // authenticated session is already live.
+        // Only a transient failure is retryable: a guest has nothing to restore. An
+        // established session normally never reaches the Failed status — the one
+        // exception is a recoverable mid-session refresh failure
+        // (task-mid-session-refresh-csrf-signout), which this retry recovers.
         if (RestoreStatus != CustomerSessionRestoreStatus.Failed)
             return;
 
@@ -153,6 +161,9 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
                 return;
             }
 
+            // A successful exchange (bootstrap or retry) leaves the session healthy:
+            // any earlier recoverable classification is obsolete.
+            _refreshFailureRecoverable = false;
             AccessToken = refresh.AccessToken;
             Customer = refresh.Customer;
 
@@ -207,6 +218,9 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         AccessToken = accessToken;
         Customer = customer;
         IsAuthenticated = true;
+        // A fresh session starts clean: a recoverable classification from a previous
+        // session episode must never suppress a later sign-out.
+        _refreshFailureRecoverable = false;
         RestoreStatus = CustomerSessionRestoreStatus.Authenticated;
         RestoreError = null;
         NotifyStateChanged();
@@ -223,6 +237,18 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
     // share one POST /api/account/refresh; late callers re-validate against the
     // observed token after the lock instead of issuing another refresh.
     private readonly SemaphoreSlim _refreshLock = new(1, 1);
+
+    // Classification of the most recent refresh attempt (one attempt per flag
+    // lifetime: reset at the start of every locked attempt). True means the failure
+    // was a recoverable environment condition (CSRF pair stale/unavailable, rate
+    // limit, server or network error) while the refresh cookie is still valid: the
+    // pipeline's session-expired hooks must keep the session instead of tearing it
+    // down (task-mid-session-refresh-csrf-signout). Only a genuine 401 rejection
+    // ends the session.
+    private volatile bool _refreshFailureRecoverable;
+
+    /// <inheritdoc />
+    public bool IsRefreshFailureRecoverable => _refreshFailureRecoverable;
 
     // Single entry point for both the interface (called by the derived clients) and
     // the base pipeline hook (this class's own authenticated calls).
@@ -245,30 +271,44 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
             if (!string.Equals(AccessToken, observedToken, StringComparison.Ordinal))
                 return true;
 
-            var csrf = await FetchAntiforgeryTokenAsync(authenticated: true, ct);
-            if (csrf.Token is null)
-            {
-                SignOut();
-                return false;
-            }
+            // The flag classifies exactly one attempt: every attempt starts clean, so
+            // a stale recoverable classification can never suppress a later sign-out.
+            _refreshFailureRecoverable = false;
 
-            var response = await SendAsync(
-                HttpMethod.Post,
-                "api/account/refresh",
-                JsonContent.Create(new object(), options: JsonOptions),
-                csrfToken: csrf.Token);
+            var response = await ExchangeRefreshAsync(ct);
 
-            if (response.StatusCode != HttpStatusCode.OK)
+            // A CSRF-shaped failure (no antiforgery token, or the endpoint's 400 — the
+            // antiforgery filter is the only 400 producer on refresh) is an environment
+            // condition, not an auth rejection: fetch a FRESH token and retry the
+            // exchange exactly once. Never a loop (task-mid-session-refresh-csrf-signout).
+            if (IsCsrfShapedFailure(response))
+                response = await ExchangeRefreshAsync(ct);
+
+            if (response is null || !response.IsSuccessStatusCode)
             {
-                // 401 (reuse detection / expired family) or rejection → guest state.
-                SignOut();
+                if (response?.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    // 401 (reuse detection / expired family) → genuine auth rejection:
+                    // the API already cleared the session and hint cookies, so the
+                    // session ends (behavior unchanged).
+                    SignOut();
+                    return false;
+                }
+
+                // Everything else (429, 5xx, or no token twice) is a retryable
+                // environment condition: report the recoverable notice and KEEP the
+                // session — the refresh cookie may still be perfectly valid, so a
+                // silent sign-out would punish the shopper for an infrastructure hiccup.
+                await ReportRecoverableRefreshFailureAsync(response, ct);
                 return false;
             }
 
             var refresh = await ReadAsync<CustomerRefreshResponse>(response);
             if (refresh?.AccessToken is null or "")
             {
-                SignOut();
+                // A 200 without a usable token is a server glitch, not an auth
+                // rejection — recoverable, not a session kill.
+                await ReportRecoverableRefreshFailureAsync(response, ct);
                 return false;
             }
 
@@ -285,14 +325,65 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         }
         catch (Exception ex)
         {
-            Logger.LogWarning(ex, "Mid-session customer refresh failed; signing out to the guest experience.");
-            SignOut();
+            // The API was unreachable mid-exchange: the refresh cookie is untouched,
+            // so this is recoverable too — never a silent sign-out while the session
+            // cookie is valid (task-mid-session-refresh-csrf-signout).
+            _refreshFailureRecoverable = true;
+            Logger.LogWarning(ex, "Mid-session customer refresh could not reach the API; keeping the session with a recoverable notice.");
+            RestoreStatus = CustomerSessionRestoreStatus.Failed;
+            RestoreError = DefaultRestoreErrorMessage;
+            NotifyStateChanged();
             return false;
         }
         finally
         {
             _refreshLock.Release();
         }
+    }
+
+    /// <summary>
+    /// One refresh attempt: fetch the antiforgery pair, then POST the exchange with it.
+    /// Returns null when the pair could not be obtained (the POST must never be sent
+    /// without it — the API would reject it as a CSRF failure).
+    /// </summary>
+    private async Task<HttpResponseMessage?> ExchangeRefreshAsync(CancellationToken ct)
+    {
+        var csrf = await FetchAntiforgeryTokenAsync(authenticated: true, ct);
+        if (csrf.Token is null)
+            return null;
+
+        return await SendAsync(
+            HttpMethod.Post,
+            "api/account/refresh",
+            JsonContent.Create(new object(), options: JsonOptions),
+            csrfToken: csrf.Token);
+    }
+
+    /// <summary>
+    /// The refresh endpoint's CSRF-shaped failures: no antiforgery token could be
+    /// fetched (null response), or the exchange answered 400 —
+    /// <c>ValidateCustomerAntiforgery</c> ("Missing or invalid antiforgery token.") is
+    /// the endpoint's only 400 producer, so 400 means the pair had gone stale.
+    /// </summary>
+    private static bool IsCsrfShapedFailure(HttpResponseMessage? response) =>
+        response is null || response.StatusCode == HttpStatusCode.BadRequest;
+
+    /// <summary>
+    /// Classifies a refresh failure as recoverable: the session (and its still-valid
+    /// refresh cookie) is retained, the recoverable notice is surfaced through
+    /// <see cref="RestoreStatus"/>/<see cref="RestoreError"/>, and the shared
+    /// pipeline's session-expired hooks (which consult
+    /// <see cref="IsRefreshFailureRecoverable"/>) keep the session instead of
+    /// degrading it to guest.
+    /// </summary>
+    private async Task ReportRecoverableRefreshFailureAsync(HttpResponseMessage? response, CancellationToken ct)
+    {
+        _refreshFailureRecoverable = true;
+        var message = response is null ? null : await ReadServerErrorMessageAsync(response, ct);
+        Logger.LogWarning("Mid-session customer refresh deferred (recoverable): {Reason}", message ?? "transient failure");
+        RestoreStatus = CustomerSessionRestoreStatus.Failed;
+        RestoreError = message ?? DefaultRestoreErrorMessage;
+        NotifyStateChanged();
     }
 
     public void SignOut()
@@ -313,10 +404,14 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 
     // Session-expired hooks for the shared pipeline: this class derives from the base
     // too, so its own authenticated calls (/me, bootstrap) repair through the same
-    // single-flight refresh and degrade to guest when it fails.
+    // single-flight refresh. A refresh failure classified recoverable keeps the
+    // session (the hook runs right after that attempt returned false); only a
+    // terminal failure — which already signed out inside TrySilentRefreshAsync, and
+    // the retried-request-401-again case — degrades to guest.
     protected override Task HandleSessionExpiredAsync(CancellationToken ct)
     {
-        SignOut();
+        if (!_refreshFailureRecoverable)
+            SignOut();
         return Task.CompletedTask;
     }
 

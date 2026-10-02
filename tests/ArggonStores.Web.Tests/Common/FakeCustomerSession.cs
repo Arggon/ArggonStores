@@ -21,6 +21,10 @@ public sealed class FakeCustomerSession : ICustomerSessionState
     public string? AccessToken { get; set; }
     public CustomerSessionRestoreStatus RestoreStatus { get; private set; } = CustomerSessionRestoreStatus.Guest;
     public string? RestoreError => null;
+
+    /// <summary>The fake models only terminal refresh failures, so the pipeline keeps signing out.</summary>
+    public bool IsRefreshFailureRecoverable => false;
+
     public int RefreshCalls { get; private set; }
     public bool SignedOut { get; private set; }
     public bool RefreshSucceeds { get; set; } = true;
