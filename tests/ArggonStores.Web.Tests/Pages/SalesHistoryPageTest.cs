@@ -128,6 +128,65 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Equal("Hasta:", cut.Find("label[for='sales-history-to']").TextContent);
     }
 
+    // ---- Date-range contract (spec-sales-history-date-range-143) -----------
+    // Desde/Hasta are INCLUSIVE bounds, day-granular on Hasta: the client sends
+    // the picked date at midnight as-is and the API expands Hasta to
+    // CreatedAt < toDate.Date.AddDays(1). The client must never pre-add a day
+    // (the old default Today+1 showed tomorrow in the input and widened every
+    // default query to include it). These tests pin the default and the exact
+    // bound handed to the sales query. The Verify expressions are written
+    // inline — Moq matchers (It.IsAny) only bind when used directly inside the
+    // Verify lambda, never when passed through a helper.
+
+    [Fact]
+    public void DateRange_Defaults_Desde30DaysAgoHastaToday_AndInitialLoadSendsExactBounds()
+    {
+        var cut = Render<SalesHistory>();
+
+        cut.WaitForAssertion(() => Assert.Contains("REC-001", cut.Markup));
+
+        // The inputs read naturally: Hasta is today, never a future date.
+        Assert.Equal(DateTime.Today.ToString("yyyy-MM-dd"),
+            cut.Find("#sales-history-to").GetAttribute("value"));
+        Assert.Equal(DateTime.Today.AddDays(-30).ToString("yyyy-MM-dd"),
+            cut.Find("#sales-history-from").GetAttribute("value"));
+
+        // The default query carries today's midnight as the inclusive Hasta
+        // bound — today's sales are included without a tomorrow value.
+        _saleService.Verify(s => s.GetSalesAsync(
+                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                DateTime.Today.AddDays(-30), DateTime.Today,
+                It.IsAny<CancellationToken>()),
+            Times.Once());
+    }
+
+    [Fact]
+    public void DateRange_PickedHasta_SendsPickedMidnightExactly_NeverPreAddedDay()
+    {
+        // Scope every verification below to the change-triggered load: the
+        // initial default load is drained and cleared, so a calendar-date
+        // collision between Today+1 and the picked date can never flake.
+        var cut = RenderWithSale();
+        _saleService.Invocations.Clear();
+
+        cut.Find("#sales-history-to").Change("2026-08-15");
+
+        // The exact bound sent is the picked date at midnight, untouched.
+        cut.WaitForAssertion(() => _saleService.Verify(s => s.GetSalesAsync(
+                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), new DateTime(2026, 8, 15, 0, 0, 0),
+                It.IsAny<CancellationToken>()),
+            Times.Once()));
+
+        // A regression that pre-adds a day (old inclusive-by-tomorrow hack)
+        // would hand the query 2026-08-16 — that must never happen.
+        _saleService.Verify(s => s.GetSalesAsync(
+                It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(),
+                It.IsAny<DateTime?>(), new DateTime(2026, 8, 16, 0, 0, 0),
+                It.IsAny<CancellationToken>()),
+            Times.Never());
+    }
+
     [Fact]
     public void ListRow_RendersConvertedFormattedTimestamp_NotRawUtc()
     {
