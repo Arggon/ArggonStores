@@ -47,16 +47,35 @@
             }
         </nav>
 
-        <button @onclick="OpenMenu" class="md:hidden text-white p-2 active:scale-90 transition-transform" type="button" aria-label="Abrir menú">
+        @* Icon-only toggle: the accessible name is static (state comes from
+           aria-expanded, never duplicated in the label) and aria-expanded is
+           rendered as explicit "true"/"false" strings — a bare Blazor bool
+           renders empty (PR #541/#550 precedent). aria-controls points at the
+           menu (bug-manager-mobile-drawer-semantics pattern, PRs #564/#568). *@
+        <button @onclick="ToggleMenu" class="md:hidden text-white p-2 active:scale-90 transition-transform" type="button"
+                aria-label="Menú de navegación"
+                aria-controls="public-mobile-nav"
+                aria-expanded="@(_menuOpen ? "true" : "false")"
+                data-testid="public-drawer-toggle">
             <span class="material-symbols-outlined">menu</span>
         </button>
     </header>
 
     @if (_menuOpen || _menuClosing)
     {
+        @* Modal drawer semantics (same pattern as ManagerLayout, PR #564, and
+           PosLayout, PR #568): while open the menu overlays the page behind a
+           blocking backdrop, so it follows the ARIA APG dialog pattern.
+           Unlike those drawers this menu unmounts when closed, so the dialog
+           attributes render unconditionally on the panel — they exist exactly
+           while the menu overlays. The decorative click-away surface is out of
+           the accessibility tree. Focus move-in/restore and the Tab/Escape
+           behavior are the shared js/modalDialog.js protocol's job (driven
+           from SyncDrawerSemanticsAsync below). *@
         <div class="fixed inset-0 z-50 md:hidden">
-            <div class="absolute inset-0 bg-black/50 @_backdropAnimation" @onclick="CloseMenu"></div>
-            <div class="absolute top-0 right-0 bottom-0 w-72 max-w-[80vw] bg-chrome-dark flex flex-col @_drawerAnimation">
+            <div class="absolute inset-0 bg-black/50 @_backdropAnimation" aria-hidden="true" data-testid="public-drawer-backdrop" @onclick="CloseMenu"></div>
+            <div @ref="_drawerRef" id="public-mobile-nav" role="dialog" aria-modal="true" aria-label="Menú de navegación" tabindex="-1"
+                 class="absolute top-0 right-0 bottom-0 w-72 max-w-[80vw] bg-chrome-dark flex flex-col @_drawerAnimation">
                 <div class="flex items-center justify-between h-16 px-6 shrink-0">
                     <span class="text-lg font-extrabold text-white font-headline">Menú</span>
                     <button @onclick="CloseMenu" class="text-white/60 hover:text-white p-2 active:scale-90 transition-all" type="button" aria-label="Cerrar menú">
@@ -246,6 +265,23 @@
         {
             _jsModule = await JSRuntime.InvokeAsync<IJSObjectReference>("window.publicHeaderScroll.attach", _headerRef);
         }
+        await SyncDrawerSemanticsAsync();
+    }
+
+    // Disclosure control of the menu dialog: aria-expanded must actually
+    // toggle (same handler shape as the manager/POS drawers' toggles). A click
+    // while the close animation is still running re-opens the menu — the user
+    // changed their mind — and the protocol re-activates on the open render.
+    private async Task ToggleMenu()
+    {
+        if (_menuOpen && !_menuClosing)
+        {
+            await CloseMenu();
+        }
+        else
+        {
+            await OpenMenu();
+        }
     }
 
     private async Task OpenMenu()
@@ -266,13 +302,113 @@
         await Task.Delay(280);
         _menuOpen = false;
         _menuClosing = false;
+        // Render the unmounted state explicitly: the close may be driven from a
+        // path Blazor does not auto-render (JSInvokable Escape from
+        // modalDialog.js), and an explicit render keeps every close path
+        // identical.
+        StateHasChanged();
+    }
+
+    // Mobile drawer modal semantics (same pattern as PosLayout, PR #568 /
+    // ManagerLayout, PR #564): the shared js/modalDialog.js module is imported
+    // lazily on first open and the activate/deactivate protocol is driven from
+    // OnAfterRenderAsync — activateDialog moves focus into the drawer and
+    // remembers the toggle as the focus-return target, deactivateDialog
+    // releases the trap/scroll lock and returns focus. Unlike those drawers
+    // this menu unmounts when closed, so the release happens at close START
+    // (the drawer is still mounted during the out-animation and the element
+    // reference is live); every close path funnels into CloseMenu, which sets
+    // _menuClosing first, so focus returns to the toggle on all of them.
+    // PublicLayout registers no keyboard-shortcut registry, so Escape arrives
+    // through the protocol's document-level listener (activateDialog's
+    // dotNetRef → OnEscape) — the same seam ModalDialog uses.
+    private ElementReference _drawerRef;
+    private IJSObjectReference? _drawerInterop;
+    private DotNetObjectReference<PublicLayout>? _dotNetRef;
+    private bool _drawerActivated;
+    private bool _disposed;
+
+    // Keep the modal protocol in step with the menu state. Activation happens
+    // after the open render so activateDialog sees the visible drawer;
+    // idempotent by _drawerActivated, so re-renders while open never re-focus
+    // it. The release runs while the panel still exists — never after unmount.
+    private async Task SyncDrawerSemanticsAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_menuOpen && !_menuClosing)
+        {
+            if (_drawerActivated)
+            {
+                return;
+            }
+
+            _dotNetRef ??= DotNetObjectReference.Create(this);
+            _drawerInterop ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
+            if (_disposed)
+            {
+                return; // import resolved after unmount — do not activate
+            }
+            await _drawerInterop.InvokeVoidAsync("activateDialog", _drawerRef, _dotNetRef);
+            _drawerActivated = true;
+        }
+        else if (_drawerActivated)
+        {
+            _drawerActivated = false;
+            if (_drawerInterop is not null)
+            {
+                await _drawerInterop.InvokeVoidAsync("deactivateDialog", _drawerRef);
+            }
+        }
+    }
+
+    // Invoked from modalDialog.js's document-level Escape listener — closes the
+    // menu even when focus rests outside the drawer.
+    [JSInvokable]
+    public async Task OnEscape()
+    {
+        if (_menuOpen && !_menuClosing)
+        {
+            await CloseMenu();
+        }
     }
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
         Navigation.LocationChanged -= OnLocationChanged;
         CustomerSession.OnChange -= OnSessionChanged;
         AuthState.OnChange -= OnSessionChanged;
+        if (_drawerActivated && _drawerInterop is not null)
+        {
+            try
+            {
+                // Release the trap/scroll lock and return focus to the toggle
+                // before the drawer's element reference goes away.
+                await _drawerInterop.InvokeVoidAsync("deactivateDialog", _drawerRef);
+            }
+            catch (JSDisconnectedException)
+            {
+                // Runtime already gone — nothing to release.
+            }
+            _drawerActivated = false;
+        }
+        if (_drawerInterop is not null)
+        {
+            try
+            {
+                await _drawerInterop.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Runtime already gone — nothing to release.
+            }
+            _drawerInterop = null;
+        }
+        _dotNetRef?.Dispose();
         if (_jsModule is not null)
         {
             try
