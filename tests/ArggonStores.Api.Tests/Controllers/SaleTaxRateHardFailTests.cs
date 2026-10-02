@@ -150,6 +150,63 @@ public class SaleTaxRateHardFailTests : IClassFixture<PostgreSqlDatabaseFixture<
     }
 
     [Fact]
+    public async Task PostSale_SubPercentTaxRate_SaleLineSnapshotCarriesTheExactFraction()
+    {
+        // product-tax-rate-input-141 (sub-percent scale): every line-item snapshot
+        // column is decimal(18,4) so an accepted 0.005 product rate survives into the
+        // sale line exactly — the decimal(18,2) column used to re-round the snapshot
+        // (bug-tax-rate-column-precision-silently-rounds-sub-percent-inputs).
+        var subPercentProductId = Guid.NewGuid();
+        await using (var setupScope = _factory.Services.CreateAsyncScope())
+        {
+            var setupContext = setupScope.ServiceProvider.GetRequiredService<PosDbContext>();
+            await setupContext.Products.AddAsync(
+                new Product(subPercentProductId, "1000000000014", "Sub Percent Rate Product", null, UnitType.Unit, 0.005m, CategoryId, T0, true));
+            await setupContext.StoreProducts.AddAsync(new StoreProduct
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreAId,
+                ProductId = subPercentProductId,
+                AddedAt = T0,
+                IsActive = true
+            });
+            await setupContext.StoreInventories.AddAsync(new StoreInventory(Guid.NewGuid(), StoreAId, subPercentProductId, 100m, 10, T0));
+            await setupContext.StoreProductPrices.AddAsync(new StoreProductPrice
+            {
+                Id = Guid.NewGuid(),
+                StoreId = StoreAId,
+                ProductId = subPercentProductId,
+                Price = 10.00m,
+                UpdatedAt = T0
+            });
+            await setupContext.SaveChangesAsync();
+        }
+
+        SetAuthorization(CashierAUserId, "Cashier");
+
+        var response = await _client.PostAsJsonAsync("/api/sales", new CreateSaleRequest
+        {
+            ExternalId = Guid.NewGuid(),
+            CashTendered = 0m,
+            PaymentMethod = "card",
+            Items = [new SaleItemRequest { ProductId = subPercentProductId, Quantity = 1m }]
+        });
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var sale = await response.Content.ReadFromJsonAsync<SaleResponse>(JsonOptions);
+        Assert.NotNull(sale);
+
+        // The line snapshot carries 0.005 unrounded, and the money math reads off it:
+        // unit price 10 × 0.005 = 0.05 IVA (a decimal(18,2) snapshot would have sold
+        // the line at 0.01, i.e. 1% instead of 0.5%).
+        var line = Assert.Single(sale!.Items, i => i.ProductId == subPercentProductId);
+        Assert.Equal(0.005m, line.TaxRate);
+        Assert.Equal(10m, sale.SubTotal);
+        Assert.Equal(0.05m, sale.TaxTotal);
+        Assert.Equal(10.05m, sale.Total);
+    }
+
+    [Fact]
     public async Task PutOrderPaid_OrderWithLegacyOutOfRangeTaxRate_RefusesConversionAndRollsBack()
     {
         // The order→sale conversion is the second sale-creation entry point
