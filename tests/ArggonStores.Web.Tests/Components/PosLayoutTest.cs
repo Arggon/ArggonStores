@@ -1,5 +1,6 @@
 using ArggonStores.Web.Layouts;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.AspNetCore.SignalR.Client;
 
 namespace ArggonStores.Web.Tests.Components;
 
@@ -77,6 +78,13 @@ public class PosLayoutTest : BunitContext
         Services.AddSingleton(new Mock<IPosQuickAddService>().Object);
         Services.AddSingleton(new Mock<IOrderService>().Object);
         Services.AddSingleton(new Mock<ISaleService>().Object);
+
+        // OrdersHubStatusChip (the sidebar header's live indicator) resolves
+        // IOrdersHubClient from bUnit DI (bug-poslayouttest-hubclient-di);
+        // a disconnected default keeps the chip's render deterministic.
+        var hub = new Mock<IOrdersHubClient>();
+        hub.SetupGet(h => h.State).Returns(HubConnectionState.Disconnected);
+        Services.AddSingleton(hub.Object);
 
         // The drawer hosts PendingOrdersSidebar: an empty pending list keeps the
         // render deterministic; the poller is the sidebar's data seam.
