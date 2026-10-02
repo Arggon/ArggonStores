@@ -343,4 +343,37 @@ public class UnifiedLoginTest : BunitContext
         Assert.EndsWith("/login?returnUrl=%2Fmarketplace", nav.Uri);
         Assert.Contains(nav.History, h => h.Uri == "login?returnUrl=%2Fmarketplace");
     }
+
+    // ── Requirement: error container announcement semantics ──
+
+    [Fact]
+    public void ErrorAnnouncement_SingleAssertiveAlert_NoRedundantAriaLive()
+    {
+        // bug-login-live-region-role-conflict: role="alert" carries implicit assertive
+        // live-region semantics; pairing it with an explicit aria-live attribute made
+        // screen-reader announcements conflicting/unpredictable. Codebase doctrine
+        // (Toast, Cart, Receipt): role="alert" alone for error one-shots — polite
+        // aria-live is reserved for non-error status channels (cart sync, product list).
+        SetupStaffInvalidCredentials();
+        SetupCustomerInvalidCredentials();
+
+        var cut = Render<Login>();
+
+        // The reserved error region exists before any failure, already carrying the
+        // single assertive announcer and no competing live attribute.
+        Assert.Single(cut.FindAll("[role='alert']"));
+        Assert.Empty(cut.FindAll("[aria-live]"));
+
+        cut.Find("[data-testid='login-username']").Change("ghost");
+        cut.Find("[data-testid='login-password']").Input("Passw0rd1!");
+        cut.Find("form").Submit();
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains("Usuario, email o contraseña inválidos", cut.Find("div[role='alert']").TextContent));
+
+        // Still exactly one assertive announcer and zero aria-live attributes: the
+        // message is announced once, assertively, with no duplicate polite channel.
+        Assert.Single(cut.FindAll("[role='alert']"));
+        Assert.Empty(cut.FindAll("[aria-live]"));
+    }
 }
