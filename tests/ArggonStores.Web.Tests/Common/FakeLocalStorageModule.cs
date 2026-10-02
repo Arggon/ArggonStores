@@ -113,4 +113,14 @@ public sealed class FakeLocalStorageModule
         signal.SetResult();
         return new ValueTask<IJSVoidResult>();
     }
+
+    /// <summary>
+    /// Removes a key from the in-memory store. The constructor fakes only
+    /// getItem/setItem, so tests that exercise a removal path must wire
+    /// <c>removeItem</c> on the mock themselves — this is the store half of
+    /// that behavior, without it a removal test would assert against a store
+    /// the interop never touched (task-remote-logout-stale-shell boot-race
+    /// tests pin that a remote logout empties the persisted head).
+    /// </summary>
+    public bool Remove(string key) => _storage.Remove(key);
 }

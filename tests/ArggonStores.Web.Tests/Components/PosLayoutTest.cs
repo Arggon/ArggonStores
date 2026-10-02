@@ -1,4 +1,5 @@
 using ArggonStores.Web.Layouts;
+using Bunit.TestDoubles;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.SignalR.Client;
 
@@ -15,6 +16,12 @@ namespace ArggonStores.Web.Tests.Components;
 public class PosLayoutTest : BunitContext
 {
     private readonly Guid _storeId = Guid.NewGuid();
+
+    // Shared by the drawer tests and the logout-redirect tests (task-remote-logout-stale-shell):
+    // the flag backs the IsAuthenticated getter so a test can flip the session the
+    // way AuthState.HandleRemoteLogoutAsync does (clear, then fire OnChange).
+    private Mock<IAuthState> _auth = null!;
+    private bool _authIsAuthenticated = true;
 
     // The drawer's own Escape binding (priority 10) among the several the POS
     // surface registers: ShiftBadgePopover and PendingOrdersSidebar both pin
@@ -62,13 +69,16 @@ public class PosLayoutTest : BunitContext
 
     private void RegisterServices()
     {
-        var auth = new Mock<IAuthState>();
-        auth.SetupGet(a => a.IsAuthenticated).Returns(true);
-        auth.SetupGet(a => a.IsManager).Returns(true);
-        auth.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
-        auth.SetupGet(a => a.User).Returns(new UserDto { Username = "cajero", FullName = "Cajero Test" });
-        auth.Setup(a => a.InitializeAsync()).Returns(Task.CompletedTask);
-        Services.AddSingleton(auth.Object);
+        _authIsAuthenticated = true;
+        _auth = new Mock<IAuthState>();
+        _auth.SetupGet(a => a.IsAuthenticated).Returns(() => _authIsAuthenticated);
+        _auth.SetupGet(a => a.IsManager).Returns(true);
+        _auth.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
+        _auth.SetupGet(a => a.User).Returns(() => _authIsAuthenticated
+            ? new UserDto { Username = "cajero", FullName = "Cajero Test" }
+            : null);
+        _auth.Setup(a => a.InitializeAsync()).Returns(Task.CompletedTask);
+        Services.AddSingleton(_auth.Object);
 
         var barcode = new Mock<IBarcodeScanService>();
         barcode.Setup(b => b.StartListeningAsync(It.IsAny<int>(), It.IsAny<int>())).Returns(Task.CompletedTask);
@@ -252,5 +262,64 @@ public class PosLayoutTest : BunitContext
         await cut.Instance.DisposeAsync();
 
         module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    // task-remote-logout-stale-shell: the sibling tab logged out — its AuthState
+    // broadcast "logged-out", this tab's AuthState.HandleRemoteLogoutAsync cleared
+    // the container (IsAuthenticated false) and fired OnChange. The layout is the
+    // navigation half: it must land on login exactly like a local logout instead
+    // of re-rendering the authed shell with a dead session.
+    [Fact]
+    public async Task RemoteLogout_ClearsAuthedShell_AndNavigatesReceivingTabToLoginOnce()
+    {
+        RegisterServices();
+        var cut = Render<PosLayout>();
+        Assert.NotEmpty(cut.FindAll("#pos-pending-orders-sidebar"));
+
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        Assert.Empty(nav.History);
+
+        _authIsAuthenticated = false;
+        await cut.InvokeAsync(() => _auth.Raise(a => a.OnChange += null));
+
+        var navigation = Assert.Single(nav.History);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, navigation.Uri);
+        // No stale authed shell: the pending-orders sidebar (mounted only while
+        // authenticated) is unmounted from the receiving tab.
+        Assert.Empty(cut.FindAll("#pos-pending-orders-sidebar"));
+    }
+
+    // The same landing state through the local logout click: AuthState.Logout()
+    // fires OnChange (which redirects) AND the layout's Logout() redirects
+    // defensively — the guard must collapse both into exactly one navigation.
+    [Fact]
+    public async Task LocalLogout_FiresOnChangeAndDefensiveRedirect_NavigatesToLoginExactlyOnce()
+    {
+        RegisterServices();
+        var cut = Render<PosLayout>();
+        _auth.Setup(a => a.Logout()).Returns(Task.CompletedTask);
+
+        _authIsAuthenticated = false;
+        await cut.InvokeAsync(() => cut.Find("button[aria-label='Cerrar sesión']").Click());
+
+        var nav = Services.GetRequiredService<BunitNavigationManager>();
+        var navigation = Assert.Single(nav.History);
+        Assert.Equal(ArggonStores.Web.Services.AppRoutes.Login, navigation.Uri);
+        _auth.Verify(a => a.Logout(), Times.Once);
+    }
+
+    // Every state change routes through the same handler (the old subscription was
+    // bare StateHasChanged): an authenticated OnChange — e.g. a proactive token
+    // refresh — must keep the shell where it is.
+    [Fact]
+    public async Task AuthStateChanged_WhileAuthenticated_DoesNotNavigate()
+    {
+        RegisterServices();
+        var cut = Render<PosLayout>();
+
+        await cut.InvokeAsync(() => _auth.Raise(a => a.OnChange += null));
+
+        Assert.Empty(Services.GetRequiredService<BunitNavigationManager>().History);
+        Assert.NotEmpty(cut.FindAll("#pos-pending-orders-sidebar"));
     }
 }

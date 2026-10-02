@@ -219,11 +219,11 @@
             priority: 10,
             canExecute: () => mobileSidebarOpen);
         BarcodeScanService.ScanSucceeded += OnScanSucceeded;
-        AuthState.OnChange += StateHasChanged;
+        AuthState.OnChange += OnAuthStateChanged;
         await AuthState.InitializeAsync();
         if (!AuthState.IsAuthenticated)
         {
-            Navigation.NavigateTo(AppRoutes.Login);
+            NavigateToLoginOnce();
         }
     }
 
@@ -308,15 +308,50 @@
         if (_escapeHandle != null)
             await _escapeHandle.DisposeAsync();
         BarcodeScanService.ScanSucceeded -= OnScanSucceeded;
-        AuthState.OnChange -= StateHasChanged;
+        AuthState.OnChange -= OnAuthStateChanged;
         await BarcodeScanService.StopListeningAsync();
         await KeyboardShortcutService.StopListeningAsync();
+    }
+
+    // task-remote-logout-stale-shell: a sibling tab's "logged-out" broadcast lands
+    // in AuthState.HandleRemoteLogoutAsync, which clears the state container and
+    // fires OnChange — the state container itself never navigates. This handler is
+    // the receiving tab's navigation half: it lands on login exactly like a local
+    // logout, instead of re-rendering the authed shell with a dead session.
+    private void OnAuthStateChanged()
+    {
+        StateHasChanged();
+
+        if (!AuthState.IsAuthenticated)
+        {
+            NavigateToLoginOnce();
+        }
+    }
+
+    // Idempotent redirect: the OnChange broadcast (local or remote logout), this
+    // boot guard and the Logout() click all funnel here, and _redirectedToLogin
+    // makes every caller after the first a no-op — no double navigation while a
+    // login navigation is already in flight.
+    private bool _redirectedToLogin;
+
+    private void NavigateToLoginOnce()
+    {
+        if (_redirectedToLogin || AuthState.IsAuthenticated)
+        {
+            return;
+        }
+
+        _redirectedToLogin = true;
+        Navigation.NavigateTo(AppRoutes.Login);
     }
 
     private async Task Logout()
     {
         await AuthState.Logout();
-        Navigation.NavigateTo(AppRoutes.Login);
+
+        // AuthState.Logout() already fired OnChange (which navigated); this is a
+        // belt-and-braces no-op unless the event was observed by nothing.
+        NavigateToLoginOnce();
     }
 
     private async void OnScanSucceeded(object? sender, EventArgs e)
