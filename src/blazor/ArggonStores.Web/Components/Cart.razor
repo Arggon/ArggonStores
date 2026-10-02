@@ -3,6 +3,14 @@
 @implements IDisposable
 
 <section id="pos-cart" class="flex h-full flex-col overflow-hidden rounded-3xl bg-surface-container-lowest shadow-2xl">
+    @* Cart live region (task-pos-cart-live-regions): the storefront announcer —
+       StorefrontCartLiveRegion, reused verbatim — pre-created on the first render
+       with a stable position outside the line collection so assistive tech always
+       finds it. Polite status for cart mutations (add/remove/quantity/total), the
+       assertive span for the typed-quantity-above-cap clamp rejection; the parse
+       rejection keeps its inline per-line role="alert" and is NOT duplicated here,
+       exactly like the storefront's cart-level banner doctrine. *@
+    <StorefrontCartLiveRegion StatusMessage="@liveStatusMessage" AlertMessage="@liveAlertMessage" />
     <div class="bg-surface-container-low p-2 lg:p-6 rounded-t-3xl">
         <h2 class="lg:mt-2 text-2xl font-black text-on-surface">Carrito</h2>
     </div>
@@ -96,9 +104,26 @@
 </section>
 
 @code {
+    // Cart live region (task-pos-cart-live-regions): announcement state lives in
+    // fields outside the line collection (the storefront aside's contract) so it
+    // survives re-renders of the lines list. The polite channel is diff-driven via
+    // PosCartLiveRegionAnnouncer; the assertive channel carries the stock-cap clamp
+    // rejection set by the handlers below.
+    private string liveStatusMessage = string.Empty;
+    private string liveAlertMessage = string.Empty;
+    private int lastSeenItemCount;
+    private decimal lastSeenTotal;
+
     protected override void OnInitialized()
     {
         CartState.OnChange += HandleCartChanged;
+
+        // Seed the announcement baselines with the state as of the first render, so
+        // the first OnChange diffs against it. Program.cs awaits cartState.
+        // InitializeAsync() before the first render, so a cart restored from
+        // localStorage is already inside this seed and never announces itself.
+        lastSeenItemCount = CartState.Items.Count;
+        lastSeenTotal = CartState.GetTotal();
     }
 
     public void Dispose()
@@ -108,6 +133,31 @@
 
     private void HandleCartChanged()
     {
+        var newCount = CartState.Items.Count;
+        var newTotal = CartState.GetTotal();
+
+        // Storefront announcer contract: an empty status means "no new announcement"
+        // — the prior polite message stays on screen (selection moves and other
+        // no-op notifications change neither count nor total and announce nothing).
+        var statusMessage = PosCartLiveRegionAnnouncer.ComputeStatusMessage(
+            lastSeenItemCount,
+            lastSeenTotal,
+            newCount,
+            newTotal,
+            FormatMoney(newTotal));
+        if (statusMessage.Length > 0)
+            liveStatusMessage = statusMessage;
+
+        // A count-changing mutation retires a standing clamp rejection (the line it
+        // was about may be gone). A same-count notification keeps it: the clamp
+        // handler sets the alert BEFORE awaiting the mutation, and the clamp's own
+        // OnChange (same count, changed total) must not blank the alert it renders.
+        if (newCount != lastSeenItemCount)
+            liveAlertMessage = string.Empty;
+
+        lastSeenItemCount = newCount;
+        lastSeenTotal = newTotal;
+
         // Drop the rejection marker once its line is gone (removed, cleared, or
         // replaced): a product re-added later must start with a clean input.
         if (_invalidQuantityProductId is { } invalidId &&
@@ -165,6 +215,10 @@
     {
         var item = CartState.Items[index];
         ClearInvalidQuantity(item);
+        // The stepper only runs below the stock cap (the button is disabled at it),
+        // so this is always a committed mutation: retire any standing clamp
+        // rejection so a later identical clamp is a live-region change again.
+        liveAlertMessage = string.Empty;
         if (item.UnitType == "Weight")
         {
             if ((item.Weight ?? 0m) < CartState.GetStockCap(item))
@@ -182,6 +236,9 @@
     {
         var item = CartState.Items[index];
         ClearInvalidQuantity(item);
+        // Always a committed mutation (lower or remove): retire a standing clamp
+        // rejection, same contract as Increment.
+        liveAlertMessage = string.Empty;
         if (item.UnitType == "Weight")
         {
             var newWeight = Math.Max(0.1m, (item.Weight ?? 0) - 0.1m);
@@ -221,6 +278,8 @@
             // Ambiguous or non-numeric text (e.g. the comma-grouped "1,5", which the
             // invariant parser must not read as 15): reject visibly instead of
             // committing a guess — no cart mutation, inline error on the line.
+            // The inline role="alert" is this rejection's single announcer; the
+            // live-region alert span stays empty so it is never announced twice.
             _invalidQuantityProductId = item.ProductId;
             return;
         }
@@ -228,8 +287,23 @@
         ClearInvalidQuantity(item);
 
         if (val <= 0)
+        {
             await CartState.RemoveItem(index);
+            return;
+        }
+
+        // Clamp rejection (task-pos-cart-live-regions): the state clamps a typed
+        // quantity at the line's stock cap, which was previously silent for screen
+        // readers (the add path's refusal has the page toast instead). Announce
+        // assertively BEFORE the mutation so the alert is already on the component
+        // when the clamp's own OnChange renders — that notification never blanks it
+        // (same count). A committed edit at or below the cap retires the standing
+        // rejection so a later identical clamp is announced again.
+        if (val > CartState.GetStockCap(item))
+            liveAlertMessage = PosCartLiveRegionAnnouncer.StockCapAdjustedMessage;
         else
-            await CartState.UpdateQuantity(index, val);
+            liveAlertMessage = string.Empty;
+
+        await CartState.UpdateQuantity(index, val);
     }
 }
