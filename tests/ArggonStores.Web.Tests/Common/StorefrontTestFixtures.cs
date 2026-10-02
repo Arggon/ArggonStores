@@ -221,6 +221,54 @@ public static class StorefrontTestFixtures
                 .Returns(Task.CompletedTask);
         }
 
+        if (options.HasFlag(CartStateMockOptions.AddItemSemantics))
+        {
+            // Mirror the real state's owned stock gate (spec storefront-cart-quantity-115):
+            // the mock's adds succeed and merge like StorefrontCartState.AddItem, reporting
+            // the typed outcome the components render. Refusal tests re-setup the specific
+            // overload to return OutOfStock without mutating the tracked list.
+            cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>()))
+                .Callback<StorefrontProductDto>(p =>
+                {
+                    var step = CartItem.QuantityGridFor(p.UnitType);
+                    var existing = tracked.FirstOrDefault(i => i.ProductId == p.Id);
+                    if (existing is not null)
+                        existing.Quantity += step;
+                    else
+                        tracked.Add(new CartItem
+                        {
+                            ProductId = p.Id,
+                            ProductName = p.Name,
+                            UnitPrice = p.Price,
+                            TaxRate = p.TaxRate,
+                            Quantity = step,
+                            UnitType = p.UnitType
+                        });
+                    cartState.Raise(c => c.OnChange += null);
+                })
+                .Returns(Task.FromResult(CartAddOutcome.Added));
+
+            cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()))
+                .Callback<StorefrontProductDto, decimal>((p, quantity) =>
+                {
+                    var existing = tracked.FirstOrDefault(i => i.ProductId == p.Id);
+                    if (existing is not null)
+                        existing.Quantity += quantity;
+                    else
+                        tracked.Add(new CartItem
+                        {
+                            ProductId = p.Id,
+                            ProductName = p.Name,
+                            UnitPrice = p.Price,
+                            TaxRate = p.TaxRate,
+                            Quantity = quantity,
+                            UnitType = p.UnitType
+                        });
+                    cartState.Raise(c => c.OnChange += null);
+                })
+                .Returns(Task.FromResult(CartAddOutcome.Added));
+        }
+
         return cartState;
     }
 }
@@ -243,6 +291,9 @@ public enum CartStateMockOptions
     /// <summary>RemoveItem removes the line from the tracked list and raises OnChange.</summary>
     RemoveItemSemantics = 1 << 1,
 
-    /// <summary>Mirrors the real StorefrontCartState mutation semantics (UpdateQuantity + RemoveItem).</summary>
-    Default = UpdateQuantitySemantics | RemoveItemSemantics
+    /// <summary>AddItem creates/merges the tracked line, raises OnChange and reports <see cref="ArggonStores.Web.Services.Abstractions.CartAddOutcome.Added"/>.</summary>
+    AddItemSemantics = 1 << 2,
+
+    /// <summary>Mirrors the real StorefrontCartState mutation semantics (UpdateQuantity + RemoveItem + AddItem).</summary>
+    Default = UpdateQuantitySemantics | RemoveItemSemantics | AddItemSemantics
 }

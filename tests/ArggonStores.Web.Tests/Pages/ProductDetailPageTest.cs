@@ -203,4 +203,32 @@ public class ProductDetailPageTest : BunitContext
         cut.Find("button[data-testid='product-detail-add']").Click();
         _cartState.Verify(c => c.AddItem(product, 2m), Times.Once);
     }
+
+    [Fact]
+    public async Task AddToCart_RefusedByGate_ShowsRefusalNotice_NotSuccess()
+    {
+        // CanAdd is the page's affordance pre-gate; the cart state owns the gate
+        // (spec storefront-cart-quantity-115). A typed OutOfStock here (stock shrank
+        // between render and commit) must surface the refusal notice, not the success
+        // one — same copy as the catalog's refusal. The page renders inside
+        // PublicLayout, which has no toast host; the assertion pins the service call
+        // the layout-level host would render (missing-host gap reported separately).
+        var toastService = new Mock<IToastService>();
+        Services.AddSingleton(toastService.Object); // last registration wins
+
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 1.5m, unitType: "Unit", availableStock: 5);
+        SetupProduct(product);
+        _cartState.Setup(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id), It.IsAny<decimal>()))
+            .Returns(Task.FromResult(CartAddOutcome.OutOfStock));
+
+        var cut = RenderDetail(product.Id);
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Pan", cut.Find("[data-testid='product-detail-name']").TextContent));
+
+        cut.Find("button[data-testid='product-detail-add']").Click();
+
+        _cartState.Verify(c => c.AddItem(product, 1m), Times.Once);
+        toastService.Verify(s => s.Show("Producto sin stock", ToastType.Error), Times.Once);
+        toastService.Verify(s => s.Show("Producto agregado al carrito", ToastType.Success), Times.Never);
+    }
 }

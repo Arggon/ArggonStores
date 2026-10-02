@@ -65,7 +65,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
                     });
                 _cartState.Raise(c => c.OnChange += null);
             })
-            .Returns(Task.CompletedTask);
+            .Returns(Task.FromResult(CartAddOutcome.Added));
         // OpenSpec add-storefront-additem-quantity-overload: weight-modal confirm goes
         // through the exact-quantity overload; mirror the cart merge so the toast and
         // badge render.
@@ -87,7 +87,7 @@ public class StorefrontCartAddFeedbackTest : BunitContext
                     });
                 _cartState.Raise(c => c.OnChange += null);
             })
-            .Returns(Task.CompletedTask);
+            .Returns(Task.FromResult(CartAddOutcome.Added));
 
         // Task 4.x: the REAL toast service so the host actually renders Toast.razor
         // from IToastService state (mocks would swallow every Show).
@@ -266,6 +266,66 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             var banner = cut.Find("[data-testid='cart-level-error']");
             Assert.Contains("No pudimos guardar tu carrito", banner.TextContent);
             Assert.Empty(cut.FindAll("[data-testid='cart-sync-indicator']"));
+        });
+    }
+
+    // ── Stock-gate refusal surfacing (bug-storefront-cart-additem-has-no-stock-gate) ──
+    // The cart state owns the gate and reports a typed OutOfStock outcome; the catalog
+    // renders it as the one refusal notice (an assertive error toast, spec-113's error
+    // semantics) — the optimistic success toast is replaced, never doubled.
+
+    [Fact]
+    public void UnitAdd_Refused_ShowsErrorToast_NotSuccessToast()
+    {
+        // The card only offers Agregar for InStock products, so the reachable refusal
+        // is the raced one: the cart's gate refuses after render (stock shrank, the
+        // whole stock got reserved in a sibling tab). The mock mirrors the state's
+        // typed refusal without mutating.
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan");
+        var cut = RenderWithProducts(product);
+
+        _cartState.Setup(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)))
+            .Returns(Task.FromResult(CartAddOutcome.OutOfStock));
+
+        AddProduct(cut, product);
+
+        cut.WaitForAssertion(() =>
+        {
+            // Assertive alert semantics for the refusal — and no success toast anywhere.
+            var alert = cut.Find("[data-testid='toast-host'] div[role='alert']");
+            Assert.Contains("Producto sin stock", alert.TextContent);
+            Assert.Empty(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
+
+            // The refused add put nothing in the cart.
+            Assert.DoesNotContain(product.Name, cut.Find("aside").TextContent);
+        });
+    }
+
+    [Fact]
+    public void WeightModalConfirm_Refused_ShowsErrorToast_ModalStaysOpen()
+    {
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
+        var cut = RenderWithProducts(product);
+
+        // Stock shrank after the modal rendered (raced sibling tab / concurrent sale):
+        // the state's gate refuses the confirmed weight.
+        _cartState.Setup(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id), It.IsAny<decimal>()))
+            .Returns(Task.FromResult(CartAddOutcome.OutOfStock));
+
+        AddProduct(cut, product);
+        StorefrontTestFixtures.EnterWeight(cut, "1.5");
+        cut.Find("[data-testid='storefront-weight-modal-confirm']").Click();
+
+        cut.WaitForAssertion(() =>
+        {
+            var alert = cut.Find("[data-testid='toast-host'] div[role='alert']");
+            Assert.Contains("Producto sin stock", alert.TextContent);
+            Assert.Empty(cut.FindAll("[data-testid='toast-host'] div[role='status']"));
+
+            // The modal stays open so the shopper sees the refreshed Disponible and can
+            // adjust the draft instead of losing it (POS confirm-add refusal parity).
+            Assert.NotNull(cut.Find("[data-testid='storefront-weight-modal']"));
+            Assert.DoesNotContain("Manzanas", cut.Find("aside").TextContent);
         });
     }
 }

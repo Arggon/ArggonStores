@@ -7,10 +7,16 @@ namespace ArggonStores.Web.Services.Abstractions;
 /// </summary>
 /// <remarks>
 /// The state container is the single owner of the available-stock gate
-/// (spec <c>pos-stock-validation-081</c>): <c>AddItem</c> refuses rather than
-/// clamps when the product has no sellable stock left for this cart, and reports
-/// <see cref="OutOfStock"/> so the UI can render the existing no-stock notice.
-/// It never throws for this condition, so no page-level error boundary sees it.
+/// (spec <c>pos-stock-validation-081</c> for the POS cart, spec
+/// <c>storefront-cart-quantity-115</c> for the storefront cart):
+/// <c>AddItem</c> refuses rather than clamps when the product has no sellable
+/// stock left for this cart, and reports <see cref="OutOfStock"/> so the UI can
+/// render the existing no-stock notice. It never throws for this condition, so
+/// no page-level error boundary sees it. The two carts differ deliberately in
+/// what the gate refuses: the POS gate refuses only a fully-reserved product
+/// (merges clamp to the cap), while the storefront gate refuses any quantity
+/// that would exceed the available stock — the storefront never clamps
+/// quantities client-side.
 /// </remarks>
 public enum CartAddOutcome
 {

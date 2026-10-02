@@ -293,6 +293,17 @@ public partial class StorefrontCatalog : IDisposable
     // the quantity modal instead of adding directly; unit-based keeps one-click add.
     private StorefrontProductDto? weightModalProduct;
 
+    // The one refusal notice for every add path here (the catalog card and the weight
+    // modal confirm): same copy/tone as the POS refusal
+    // ("Producto sin stock", bug-pos-scan-out-of-stock-silent-add), rendered as an
+    // error toast — per spec-113 the visible toast is the single live-channel
+    // announcer, so the refusal reaches the assertive channel without doubling the
+    // per-line sync banners (those stay owned by server rejections,
+    // storefront-cart-sync-feedback-117). The cart state owns the gate; these paths
+    // only render its typed outcome.
+    private const string OutOfStockMessage = "Producto sin stock";
+    private const string AddedMessage = "Producto agregado al carrito";
+
     private void HandleAddClick(StorefrontProductDto product)
     {
         if (product.UnitType == Shared.Cart.CartItem.UnitTypeWeight)
@@ -301,11 +312,26 @@ public partial class StorefrontCatalog : IDisposable
         }
         else
         {
-            _ = CartState.AddItem(product);
-            // Toast confirms the optimistic local add immediately (design D4); it does
-            // not wait for the server sync. The toast element is the single
-            // live-channel announcer for this feedback.
-            ToastService.Show("Producto agregado al carrito", ToastType.Success);
+            _ = HandleUnitAddAsync(product);
+        }
+    }
+
+    // One-click unit add. The success toast keeps its optimistic timing (it does not
+    // wait for the server round-trip, spec-113), but the cart state now owns the
+    // stock gate, so a refused add reports the typed OutOfStock outcome — the error
+    // toast replaces the optimistic success one (the toast service keeps a single
+    // active toast) instead of leaving a false "agregado" on screen. That false
+    // success was the reachable bypass: the card has no local gate of its own
+    // (bug-storefront-cart-additem-has-no-stock-gate; false-success surfacing is
+    // also tracked as task-cart-optimistic-toast-on-rejected-add).
+    private async Task HandleUnitAddAsync(StorefrontProductDto product)
+    {
+        ToastService.Show(AddedMessage, ToastType.Success);
+
+        var outcome = await CartState.AddItem(product);
+        if (outcome == CartAddOutcome.OutOfStock)
+        {
+            ToastService.Show(OutOfStockMessage, ToastType.Error);
         }
     }
 
@@ -334,10 +360,21 @@ public partial class StorefrontCatalog : IDisposable
         }
 
         // AddItem(product, quantity) creates or merges the line with the exact entered
-        // weight in a single sync/persist — no compensation arithmetic needed.
-        await CartState.AddItem(product, weight);
+        // weight in a single sync/persist — no compensation arithmetic needed. The
+        // modal's own MaxWeight/CanConfirm is the affordance pre-gate; the cart state
+        // owns the gate, so a typed refusal here means the addable stock shrank after
+        // the modal rendered (a sibling tab, a concurrent sale): surface the same
+        // refusal notice as the unit path and keep the modal open — it re-renders
+        // against the refreshed Disponible value and Confirm disables past it, so the
+        // shopper can adjust instead of losing their draft.
+        var outcome = await CartState.AddItem(product, weight);
+        if (outcome == CartAddOutcome.OutOfStock)
+        {
+            ToastService.Show(OutOfStockMessage, ToastType.Error);
+            return;
+        }
 
-        ToastService.Show("Producto agregado al carrito", ToastType.Success);
+        ToastService.Show(AddedMessage, ToastType.Success);
         CloseWeightModal();
     }
 

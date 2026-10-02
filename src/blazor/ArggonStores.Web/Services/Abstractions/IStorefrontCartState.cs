@@ -47,14 +47,30 @@ public interface IStorefrontCartState
     event Action? OnPendingUndoChanged;
     void SetSubdomain(string subdomain);
     Task InitializeAsync();
-    Task AddItem(StorefrontProductDto product);
+    /// <summary>
+    /// Adds the product with the default grid step for its unit type (1 unit,
+    /// 0.01 kg for weight) as a single mutation. The cart state is the single
+    /// owner of the available-stock gate (spec <c>storefront-cart-quantity-115</c>,
+    /// bug <c>storefront-cart-additem-has-no-stock-gate</c>): an add that would
+    /// exceed the available stock — store stock minus what the cart already
+    /// reserves for the product — is refused as
+    /// <see cref="CartAddOutcome.OutOfStock"/> with the cart left untouched
+    /// (no line, no merge, no persistence, no server sync), never an exception.
+    /// Callers render the outcome instead of inferring it from the cart.
+    /// </summary>
+    Task<CartAddOutcome> AddItem(StorefrontProductDto product);
     /// <summary>
     /// Adds the product with an explicit quantity in a single mutation: creates or
     /// merges the line with the given quantity, using the confirmed quantity itself
     /// as the merge delta for the server-sync flow. See <see cref="AddItem(StorefrontProductDto)"/>
-    /// for the default-step variant.
+    /// for the default-step variant and the owned stock gate: a quantity above the
+    /// remaining available stock is refused as
+    /// <see cref="CartAddOutcome.OutOfStock"/> (adding exactly the remaining stock
+    /// is allowed), with the cart untouched and no exception. The storefront never
+    /// clamps quantities client-side; the server upsert and sale validation stay
+    /// authoritative.
     /// </summary>
-    Task AddItem(StorefrontProductDto product, decimal quantity);
+    Task<CartAddOutcome> AddItem(StorefrontProductDto product, decimal quantity);
     Task RemoveItem(Guid productId);
     /// <summary>
     /// Restores the most recently removed line from the pending-undo snapshot (OpenSpec

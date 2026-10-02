@@ -54,7 +54,8 @@ public class StorefrontPageTest : BunitContext
                 });
                 _cartState.Raise(c => c.OnChange += null);
             })
-            .Returns(Task.CompletedTask);
+            .Returns((StorefrontProductDto p) => Task.FromResult(
+                p.InStock ? CartAddOutcome.Added : CartAddOutcome.OutOfStock));
         // OpenSpec add-storefront-additem-quantity-overload: the weight modal confirm path
         // now uses the exact-quantity overload (one mutation, no UpdateQuantity follow-up).
         _cartState.Setup(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()))
@@ -76,7 +77,10 @@ public class StorefrontPageTest : BunitContext
                     });
                 _cartState.Raise(c => c.OnChange += null);
             })
-            .Returns(Task.CompletedTask);
+            // Outcome-faithful (the cart state owns the stock gate): a refused add
+            // reports OutOfStock so the components render the refusal notice.
+            .Returns((StorefrontProductDto p, decimal _) => Task.FromResult(
+                p.InStock ? CartAddOutcome.Added : CartAddOutcome.OutOfStock));
         _cartState.Setup(c => c.ClearCart())
             .Callback(() =>
             {
