@@ -12,6 +12,9 @@
 #
 #   * verdicts from the rollup: red, cancelled-ish buckets, pending, skipped jobs;
 #   * a Blazor-web change with no `css-bundle` run at all (blocked);
+#   * the self-gate: a `scripts/merge-pr.sh` change with no `merge-pr-harness`
+#     run at all (blocked), a red or pending one (blocked), a green one
+#     (passes), and the script unchanged (no harness required);
 #   * the legitimate empty rollup (`gh pr checks` exits 1 with
 #     "no checks reported" — accepted, with a loud note);
 #   * read failures (HTTP 500/401, garbage or empty output at exit 0) → fail
@@ -127,6 +130,9 @@ CSS_PENDING='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workfl
 NO_CSS='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"}]'
 TRACKER_FAIL='[{"bucket":"fail","name":"tasks-validate","state":"FAILURE","workflow":"arggon","link":"l"}]'
 RELEASE_OK='[{"bucket":"pass","name":"ci","state":"SUCCESS","workflow":"ci","link":"l"},{"bucket":"pass","name":"e2e","state":"SUCCESS","workflow":"ci","link":"l"},{"bucket":"skipping","name":"deploy","state":"SKIPPED","workflow":"ci","link":"l"}]'
+HARNESS_PASS_ALL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pass","name":"merge-pr-harness","state":"SUCCESS","workflow":"merge-pr-harness","link":"l"}]'
+HARNESS_FAIL='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"fail","name":"merge-pr-harness","state":"FAILURE","workflow":"merge-pr-harness","link":"l"}]'
+HARNESS_PENDING='[{"bucket":"pass","name":"tasks-validate","state":"SUCCESS","workflow":"arggon","link":"l"},{"bucket":"pending","name":"merge-pr-harness","state":"","workflow":"merge-pr-harness","link":"l"}]'
 
 pr_open_web() {
   printf '{"number":900,"title":"web change","url":"u","state":"OPEN","isDraft":false,"baseRefName":"dev","headRefName":"feat/x","headRefOid":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","files":[{"path":"src/blazor/ArggonStores.Web/Pages/Inventory.razor"}]}'
@@ -139,6 +145,9 @@ pr_open_release() {
 }
 pr_draft() {
   printf '{"number":903,"title":"draft","url":"u","state":"OPEN","isDraft":true,"baseRefName":"dev","headRefName":"feat/z","headRefOid":"dddddddddddddddddddddddddddddddddddddddd","files":[{"path":"README.md"}]}'
+}
+pr_open_script() {
+  printf '{"number":904,"title":"gate change","url":"u","state":"OPEN","isDraft":false,"baseRefName":"dev","headRefName":"feat/g","headRefOid":"eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee","files":[{"path":"scripts/merge-pr.sh"}]}'
 }
 
 # --- verdicts read from the rollup (gh exits 0) ---------------------------
@@ -160,8 +169,23 @@ run draft 2 --check-only
 # --- the legitimate empty rollup: gh exits 1, stderr says "no checks" -----
 mk_case no-checks-tracker "$(pr_open_tracker)" "" 1 "no checks reported on the 'chore/y' branch"
 mk_case no-checks-web "$(pr_open_web)" "" 1 "no checks reported on the 'feat/x' branch"
+mk_case no-checks-script "$(pr_open_script)" "" 1 "no checks reported on the 'feat/g' branch"
 run no-checks-tracker 0 --check-only # accepted: loud note, merged unverified
 run no-checks-web 2 --check-only     # web change with no gate at all -> blocked
+run no-checks-script 2 --check-only  # gate change with no checks at all: the harness never ran -> blocked
+
+# --- the self-gate: a scripts/merge-pr.sh change must carry a green -------
+# --- merge-pr-harness run on its head (task-gate-require-harness-check) ---
+mk_case harness-never-ran-on-script "$(pr_open_script)" "$NO_CSS" 0 ""
+mk_case red-harness-on-script "$(pr_open_script)" "$HARNESS_FAIL" 0 ""
+mk_case pending-harness-on-script "$(pr_open_script)" "$HARNESS_PENDING" 0 ""
+mk_case green-script-change "$(pr_open_script)" "$HARNESS_PASS_ALL" 0 ""
+mk_case script-unchanged-no-harness "$(pr_open_tracker)" "$NO_CSS" 0 ""
+run harness-never-ran-on-script 2 --check-only # presence required, not just greenness
+run red-harness-on-script 2 --check-only
+run pending-harness-on-script 2 --check-only
+run green-script-change 0 --check-only
+run script-unchanged-no-harness 0 --check-only # script not in the diff -> no harness required
 
 # --- read failures: fail CLOSED (exit 3), on the probe and on the merge --
 mk_case read-500-tracker "$(pr_open_tracker)" "" 1 "HTTP 500: Internal Server Error (https://api.github.com/graphql)"
@@ -179,6 +203,7 @@ run read-401-tracker 3
 # --- the merge itself ----------------------------------------------------
 run green-web 0
 run green-web 0 --method squash --delete-branch
+run green-script-change 0 # a green harness on a gate change reaches the merge
 
 printf '\nmerge-pr.test.sh: %d cases, %d passed, %d failed\n' "$TOTAL" "$PASSED" "$((${#FAILED_CASES[@]}))"
 for failure in "${FAILED_CASES[@]}"; do
