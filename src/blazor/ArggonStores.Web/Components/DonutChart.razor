@@ -44,7 +44,11 @@
             <!-- Center text -->
             <div class="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
                 <span class="text-2xl font-bold text-on-surface">
-                    @FormatValue(totalValue)
+                    @* Number formats go through Formatting's invariant helpers
+                       (task-donutchart-culture-format): culture-sensitive
+                       ToString rendered "60,0" / "12,3k" under es-AR while the
+                       page around the chart stayed dot-decimal. *@
+                    @Formatting.FormatCompactUnits(totalValue)
                 </span>
                 <span class="text-[10px] font-bold uppercase tracking-widest text-on-surface-variant opacity-70">
                     Units
@@ -65,7 +69,7 @@
                         ></div>
                         <span class="text-xs font-bold text-on-surface">@item.CategoryName</span>
                     </div>
-                    <span class="text-xs font-bold text-on-surface">@item.Percentage.ToString("0.0")%</span>
+                    <span class="text-xs font-bold text-on-surface">@Formatting.FormatSharePercent(item.Percentage)%</span>
                 </div>
             }
         </div>
@@ -103,15 +107,21 @@
         "var(--color-primary-fixed)",
     };
 
-    private double GetOffset(double cumulativePercentage)
+    // SVG geometry is emitted through Formatting.FormatSvgNumber — invariant,
+    // shortest round-trippable (task-donutchart-culture-format): a
+    // culture-sensitive interpolation built "123,45 452,38" under es-AR,
+    // which the SVG parser reads as three dash values and corrupts the
+    // segments. Emitting the string explicitly also keeps the invariant rule
+    // pinned by tests instead of relying on Blazor's attribute rendering.
+    private string GetOffset(double cumulativePercentage)
     {
-        return -(cumulativePercentage / 100.0) * Circumference;
+        return Formatting.FormatSvgNumber(-(cumulativePercentage / 100.0) * Circumference);
     }
 
     private string GetDashArray(double percentage)
     {
         var dashLength = (percentage / 100.0) * Circumference;
-        return $"{dashLength} {Circumference}";
+        return $"{Formatting.FormatSvgNumber(dashLength)} {Formatting.FormatSvgNumber(Circumference)}";
     }
 
     private string GetStrokeColor(int index)
@@ -122,13 +132,6 @@
     private decimal GetTotalValue()
     {
         return Data.Sum(d => d.TotalStock);
-    }
-
-    private string FormatValue(decimal value)
-    {
-        if (value >= 1000000) return $"{value / 1000000:0.#}m";
-        if (value >= 1000) return $"{value / 1000:0.#}k";
-        return value.ToString("0.#");
     }
 
     private List<(int Index, double CumulativePercentage)> GetSegmentInfo()
