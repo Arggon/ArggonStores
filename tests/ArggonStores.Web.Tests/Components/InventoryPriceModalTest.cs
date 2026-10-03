@@ -84,6 +84,35 @@ public class InventoryPriceModalTest : BunitContext
         Assert.True(saved);
     }
 
+    [Fact]
+    public void SavePriceFromModal_AmbiguousCommaInput_IsRejectedVisibly_RawTextPreserved_NoServiceCall()
+    {
+        var product = MakeProduct(price: 10m);
+
+        var cut = Render<InventoryPriceModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Product, product));
+
+        // Unified invalid-input feedback contract (spec invalid-input-feedback-144):
+        // "1,5" is not canonical for a number input; the raw typed text stays in
+        // the field, the inline role="alert" explains the rejection, the input is
+        // flagged and linked via aria-invalid/aria-describedby, and no pricing
+        // update fires.
+        cut.Find("input[type='number']").Input("1,5");
+        cut.FindAll("button").First(b => b.TextContent.Contains("Guardar")).Click();
+
+        _pricingService.Verify(
+            s => s.UpdateStoreProductPriceAsync(It.IsAny<Guid>(), It.IsAny<Guid>(), It.IsAny<UpdateStoreProductPriceRequest>()),
+            Times.Never);
+        var input = cut.Find("input[type='number']");
+        Assert.Equal("1,5", input.GetAttribute("value"));
+        Assert.Equal("true", input.GetAttribute("aria-invalid"));
+        var error = cut.Find("[data-testid='price-modal-error']");
+        Assert.Equal("alert", error.GetAttribute("role"));
+        Assert.Contains("precio válido", error.TextContent);
+        Assert.Equal(input.GetAttribute("aria-describedby"), error.GetAttribute("id"));
+    }
+
     // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
     // The full ARIA APG contract (trap, focus move-in/restore, scroll lock,
     // document-level Escape) lives in ModalDialogTest; these pin the composition.

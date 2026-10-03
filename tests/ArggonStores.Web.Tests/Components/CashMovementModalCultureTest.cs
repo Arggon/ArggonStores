@@ -116,6 +116,11 @@ public class CashMovementModalCultureTest : BunitContext
             var input = cut.Find("input[type='number']");
             Assert.Equal("true", input.GetAttribute("aria-invalid"));
             Assert.Contains("monto válido", cut.Find("[data-testid='cash-movement-amount-error']").TextContent);
+            // The rejection is announced (role="alert") and linked back to the
+            // input (aria-describedby → error id) — spec invalid-input-feedback-144.
+            var error = cut.Find("[data-testid='cash-movement-amount-error']");
+            Assert.Equal("alert", error.GetAttribute("role"));
+            Assert.Equal(input.GetAttribute("aria-describedby"), error.GetAttribute("id"));
         });
     }
 }

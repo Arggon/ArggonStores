@@ -18,6 +18,7 @@
                    @onkeydown="ForwardKeyDown"
                    disabled="@Disabled"
                    aria-required="@(Required ? "true" : null)"
+                   aria-describedby="@(string.IsNullOrEmpty(Error) ? null : errorId)"
                    placeholder=" "
                    @ref="_inputRef"
                    @attributes="GetSplatAttributes()" />
@@ -44,13 +45,14 @@
                    @onchange="OnChange"
                    @onkeydown="ForwardKeyDown"
                    disabled="@Disabled"
+                   aria-describedby="@(string.IsNullOrEmpty(Error) ? null : errorId)"
                    @ref="_inputRef"
                    @attributes="GetSplatAttributes()" />
         </div>
     }
     @if (!string.IsNullOrEmpty(Error))
     {
-        <span role="alert" class="text-sm text-error">@Error</span>
+        <span id="@errorId" role="alert" class="text-sm text-error">@Error</span>
     }
 </div>
 
@@ -77,6 +79,11 @@
 
     [Inject]
     private ILogger<Input> Logger { get; set; } = default!;
+
+    // Names the role="alert" error so the input can point at it via
+    // aria-describedby (unified invalid-input feedback contract,
+    // spec invalid-input-feedback-144) — same convention as the modals' titleId.
+    private readonly string errorId = $"input-error-{Guid.NewGuid():N}";
 
     private ElementReference _inputRef;
 

@@ -46,11 +46,13 @@
                         Nombre <span class="text-error">*</span>
                     </label>
                     <input id="pfm-name" type="text" @bind="Form.Name" @bind:event="oninput"
+                           aria-invalid="@(HasError(nameof(Form.Name)) ? "true" : null)"
+                           aria-describedby="@(HasError(nameof(Form.Name)) ? "pfm-name-error" : null)"
                            class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.Name)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
                            placeholder="Nombre del producto" />
                     @if (HasError(nameof(Form.Name)))
                     {
-                        <p class="text-error text-sm mt-1">@GetError(nameof(Form.Name))</p>
+                        <p id="pfm-name-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.Name))</p>
                     }
                 </div>
 
@@ -77,11 +79,13 @@
                                value="@Form.PriceText"
                                @oninput="e => Form.PriceText = e.Value?.ToString() ?? string.Empty"
                                 readonly="@( StoreId.HasValue && Mode == FormMode.Edit)"
+                               aria-invalid="@(HasError(nameof(Form.Price)) ? "true" : null)"
+                               aria-describedby="@(HasError(nameof(Form.Price)) ? "pfm-price-error" : null)"
                                class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.Price)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30 @( StoreId.HasValue && Mode == FormMode.Edit ? "opacity-60 cursor-not-allowed" : "")"
                                placeholder="0.00" />
                         @if (HasError(nameof(Form.Price)))
                         {
-                            <p class="text-error text-sm mt-1">@GetError(nameof(Form.Price))</p>
+                            <p id="pfm-price-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.Price))</p>
                         }
                         @if ( StoreId.HasValue && Mode == FormMode.Edit)
                         {
@@ -91,6 +95,8 @@
                     <div>
                         <label for="pfm-tax-rate" class="block text-sm font-medium text-on-surface-variant mb-1">Tasa de Impuesto (%)</label>
                         <input id="pfm-tax-rate" type="number" min="0" max="100" step="0.01" value="@Form.TaxRatePercentText" @oninput="e => Form.TaxRatePercentText = e.Value?.ToString() ?? string.Empty"
+                               aria-invalid="@(HasError(nameof(Form.TaxRate)) ? "true" : null)"
+                               aria-describedby="@(HasError(nameof(Form.TaxRate)) ? "pfm-tax-rate-error" : null)"
                                class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.TaxRate)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
                                placeholder="21" />
                         <p class="text-xs text-on-surface-variant/70 mt-1">Porcentaje (ej. 21 = 21%)</p>
@@ -102,7 +108,7 @@
                         }
                         @if (HasError(nameof(Form.TaxRate)))
                         {
-                            <p data-testid="pfm-tax-rate-error" class="text-error text-sm mt-1">@GetError(nameof(Form.TaxRate))</p>
+                            <p id="pfm-tax-rate-error" data-testid="pfm-tax-rate-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.TaxRate))</p>
                         }
                     </div>
                 </div>
@@ -130,11 +136,13 @@
                                step="@(Form.UnitType == "Weight" ? "0.001" : "1")"
                                value="@Form.StockText"
                                @oninput="e => Form.StockText = e.Value?.ToString() ?? string.Empty"
+                               aria-invalid="@(HasError(nameof(Form.Stock)) ? "true" : null)"
+                               aria-describedby="@(HasError(nameof(Form.Stock)) ? "pfm-stock-error" : null)"
                                class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.Stock)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30"
                                placeholder="0" />
                         @if (HasError(nameof(Form.Stock)))
                         {
-                            <p class="text-error text-sm mt-1">@GetError(nameof(Form.Stock))</p>
+                            <p id="pfm-stock-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.Stock))</p>
                         }
                     </div>
                 }
@@ -142,6 +150,8 @@
                 <div>
                     <label for="pfm-category" class="block text-sm font-medium text-on-surface-variant mb-1">Categoría <span class="text-error">*</span></label>
                     <select id="pfm-category" @bind="Form.CategoryId" @bind:event="onchange"
+                            aria-invalid="@(HasError(nameof(Form.CategoryId)) ? "true" : null)"
+                            aria-describedby="@(HasError(nameof(Form.CategoryId)) ? "pfm-category-error" : null)"
                             class="w-full px-3 py-2 bg-surface-container rounded-lg border @(HasError(nameof(Form.CategoryId)) ? "border-error" : "border-outline-variant/30") text-on-surface focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/30">
                         <option value="">Selecciona una categoría...</option>
                         @foreach (var category in Categories)
@@ -151,7 +161,7 @@
                     </select>
                     @if (HasError(nameof(Form.CategoryId)))
                     {
-                        <p class="text-error text-sm mt-1">@GetError(nameof(Form.CategoryId))</p>
+                        <p id="pfm-category-error" role="alert" class="text-error text-sm mt-1">@GetError(nameof(Form.CategoryId))</p>
                     }
                 </div>
 

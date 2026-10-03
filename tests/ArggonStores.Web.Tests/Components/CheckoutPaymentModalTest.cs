@@ -177,4 +177,31 @@ public class CheckoutPaymentModalTest : BunitContext
             .First(b => b.TextContent.Contains("Completar Venta"))
             .GetAttribute("aria-disabled"));
     }
+
+    // Unified invalid-input feedback contract (spec invalid-input-feedback-144):
+    // non-canonical cash text — "1.234" is thousands-grouped and never interpreted
+    // as 1234 or 1.234 — is rejected visibly: the shared Input renders the message
+    // with role="alert", the field carries aria-invalid linked to it via
+    // aria-describedby, the raw text stays, and the sale stays blocked.
+    [Fact]
+    public void CashStep_NonCanonicalText_IsRejectedVisibly_RawTextPreserved_CompletionBlocked()
+    {
+        var cut = Render<CheckoutPaymentModal>(p => p
+            .Add(c => c.Show, true)
+            .Add(c => c.Total, 100m));
+
+        cut.FindAll("button").First(b => b.TextContent.Contains("Efectivo")).Click();
+
+        cut.Find("[data-testid='checkout-cash-input']").Input("1.234");
+
+        var input = cut.Find("[data-testid='checkout-cash-input']");
+        Assert.Equal("1.234", input.GetAttribute("value"));
+        Assert.Equal("true", input.GetAttribute("aria-invalid"));
+        var error = cut.Find("span[role='alert']");
+        Assert.Contains("monto válido", error.TextContent);
+        Assert.Equal(error.GetAttribute("id"), input.GetAttribute("aria-describedby"));
+        Assert.Equal("true", cut.FindAll("button")
+            .First(b => b.TextContent.Contains("Completar Venta"))
+            .GetAttribute("aria-disabled"));
+    }
 }
