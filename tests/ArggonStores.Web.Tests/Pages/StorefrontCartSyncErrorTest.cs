@@ -185,7 +185,9 @@ public class StorefrontCartSyncErrorTest : BunitContext
     public void LineError_OtherLinesRemainEditable_AndErrorPersists()
     {
         var errored = MakeItem(name: "Manzanas");
-        var other = MakeItem(name: "Pan", price: 5m, quantity: 2, unitType: CartItem.UnitTypeUnit);
+        // The other line carries its stock snapshot: under the max(quantity, snapshot)
+        // editing cap it must still be editable upward while the error banner shows.
+        var other = MakeItem(name: "Pan", price: 5m, quantity: 2, unitType: CartItem.UnitTypeUnit, stock: 10m);
         var cut = RenderWithItems(errored, other);
         _lineErrors[errored.ProductId] = InsufficientStock();
         _cartState.Raise(c => c.OnChange += null);

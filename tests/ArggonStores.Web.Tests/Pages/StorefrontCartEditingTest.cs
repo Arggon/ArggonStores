@@ -38,7 +38,9 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_PlusButton_StepsTenthKilo()
     {
-        var item = MakeItem(quantity: 0.5m);
+        // The line carries its add-time stock snapshot (3 kg): the editing cap is
+        // max(quantity, snapshot), so a 0.1 step from 0.5 stays under the cap.
+        var item = MakeItem(quantity: 0.5m, stock: 3m);
         var cut = RenderWithItems(item);
 
         cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Aumentar cantidad']").Click();
@@ -54,7 +56,7 @@ public class StorefrontCartEditingTest : BunitContext
     {
         // Typed two-decimal values are on the canonical 0.01 kg grid
         // (CartItem.MinWeightQuantity) and commit unchanged.
-        var item = MakeItem(quantity: 0.5m);
+        var item = MakeItem(quantity: 0.5m, stock: 3m);
         var cut = RenderWithItems(item);
 
         cut.Find($"#cart-qty-{item.ProductId}").Input("1.75");
@@ -74,7 +76,7 @@ public class StorefrontCartEditingTest : BunitContext
     {
         // Typed off-grid values (3+ decimals) snap onto the canonical 0.01 kg grid so the
         // committed quantity is always one the server accepts.
-        var item = MakeItem(quantity: 0.5m);
+        var item = MakeItem(quantity: 0.5m, stock: 3m);
         var cut = RenderWithItems(item);
 
         cut.Find($"#cart-qty-{item.ProductId}").Input("1.555");
@@ -92,6 +94,8 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_DecrementButton_StepsTenthKilo()
     {
+        // Stock 0 (the fixture default) pins the zero-stock cap policy's editability
+        // half: the line caps at its current quantity (0.5) but downward edits commit.
         var item = MakeItem(quantity: 0.5m);
         var cut = RenderWithItems(item);
 
@@ -105,8 +109,12 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void WeightLine_InputAboveStock_ClampsToStock()
     {
+        // The unchanged stock>0 contract: a normal line (quantity below its snapshot)
+        // caps at the snapshot — typing 5 against stock 3 commits 3.
         var item = MakeItem(quantity: 0.5m, stock: 3);
         var cut = RenderWithItems(item);
+
+        Assert.Equal("3", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("max"));
 
         cut.Find($"#cart-qty-{item.ProductId}").Input("5");
         cut.Find($"#cart-qty-{item.ProductId}").Blur();
@@ -118,11 +126,92 @@ public class StorefrontCartEditingTest : BunitContext
     [Fact]
     public void UnitLine_PlusButton_StepsByOne()
     {
-        var item = MakeItem(name: "Pan", quantity: 2, unitType: CartItem.UnitTypeUnit);
+        var item = MakeItem(name: "Pan", quantity: 2, unitType: CartItem.UnitTypeUnit, stock: 3m);
         var cut = RenderWithItems(item);
 
         cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Aumentar cantidad']").Click();
 
+        cut.WaitForAssertion(() =>
+            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 3m), Times.Once));
+    }
+
+    // ── The zero/over-snapshot cap policy (task-storefront-getcartlinemax-divergence) ──
+
+    // The storefront's editing cap is the POS GetStockCap max() policy: max(current
+    // quantity, stock snapshot). A hydrated/restored line for an out-of-stock product
+    // (Stock <= 0 — including server-restored lines, which carry no stock) caps at its
+    // CURRENT quantity: no growth (the + stepper is disabled, typed entry above the cap
+    // clamps back to the current quantity and so never fires), while the line stays
+    // editable downward and removable. The previous Stock <= 0 → unbounded cap let such
+    // a line grow without bound on the client.
+    [Fact]
+    public void ZeroStockUnitLine_CapsAtCurrentQuantity_NoGrowth_StillEditable()
+    {
+        var item = MakeItem(name: "Pan", quantity: 3, unitType: CartItem.UnitTypeUnit, stock: 0);
+        var cut = RenderWithItems(item);
+        var line = $"div[data-testid='cart-line-{item.ProductId}']";
+        var input = cut.Find($"#cart-qty-{item.ProductId}");
+
+        Assert.Equal("3", input.GetAttribute("max"));
+        Assert.True(cut.Find($"{line} button[aria-label='Aumentar cantidad']").HasAttribute("disabled"));
+
+        input.Input("5");
+        input.Blur();
+
+        // Clamped back to the current quantity is a no-op: the line cannot grow.
+        cut.WaitForAssertion(() =>
+            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, It.IsAny<decimal>()), Times.Never));
+        Assert.Equal("3", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
+
+        // Still editable downward (the decrement fires an UpdateQuantity) and removable.
+        cut.Find($"{line} button[aria-label='Disminuir cantidad']").Click();
+        cut.WaitForAssertion(() =>
+            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 2m), Times.Once));
+        Assert.NotNull(cut.Find($"{line} button[data-testid='cart-remove-{item.ProductId}']"));
+    }
+
+    [Fact]
+    public void ZeroStockWeightLine_CapsAtCurrentQuantity_NoGrowth()
+    {
+        var item = MakeItem(name: "Queso", quantity: 1.5m, stock: 0);
+        var cut = RenderWithItems(item);
+        var input = cut.Find($"#cart-qty-{item.ProductId}");
+
+        Assert.Equal("1.5", input.GetAttribute("max"));
+
+        input.Input("2.5");
+        input.Blur();
+
+        cut.WaitForAssertion(() =>
+            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, It.IsAny<decimal>()), Times.Never));
+        Assert.Equal("1.5", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
+    }
+
+    // POS parity (GetStockCap_UnitItem_QuantityAboveStockSnapshot_ReturnsQuantity): a
+    // restored line already above its own snapshot caps at its CURRENT quantity, so a
+    // live edit never clamps the displayed quantity down — the old snapshot-only cap
+    // silently dropped the over-stock tail when the current quantity was re-typed.
+    [Fact]
+    public void OverStockLine_CapsAtCurrentQuantity_NeverClampedDown()
+    {
+        var item = MakeItem(name: "Pan", quantity: 7, unitType: CartItem.UnitTypeUnit, stock: 5m);
+        var cut = RenderWithItems(item);
+        var input = cut.Find($"#cart-qty-{item.ProductId}");
+
+        Assert.Equal("7", input.GetAttribute("max"));
+        Assert.True(cut.Find($"div[data-testid='cart-line-{item.ProductId}'] button[aria-label='Aumentar cantidad']").HasAttribute("disabled"));
+
+        // Re-typing the current quantity commits unchanged — no silent drop to the
+        // stale snapshot; anything above is clamped back to the current quantity.
+        input.Input("9");
+        input.Blur();
+        cut.WaitForAssertion(() =>
+            _cartState.Verify(c => c.UpdateQuantity(item.ProductId, It.IsAny<decimal>()), Times.Never));
+        Assert.Equal("7", cut.Find($"#cart-qty-{item.ProductId}").GetAttribute("value"));
+
+        // Downward edits still work.
+        input.Input("3");
+        input.Blur();
         cut.WaitForAssertion(() =>
             _cartState.Verify(c => c.UpdateQuantity(item.ProductId, 3m), Times.Once));
     }
