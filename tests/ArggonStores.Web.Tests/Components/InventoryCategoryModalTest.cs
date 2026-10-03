@@ -255,4 +255,68 @@ public class InventoryCategoryModalTest : BunitContext
         // The error slot is only for refusals: a saved write must not leave one behind.
         Assert.Empty(cut.FindAll("[data-testid='category-modal-error']"));
     }
+
+    // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
+    // The full ARIA APG contract (trap, focus move-in/restore, scroll lock,
+    // document-level Escape) lives in ModalDialogTest; these pin the composition.
+
+    [Fact]
+    public void Shown_RendersDialogSemantics_NamedByTheHeading()
+    {
+        var cut = Render<InventoryCategoryModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Categories, MakeCategories()));
+
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Gestionar Categorías", cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Shown_ActivatesTrapAndScrollLock_ReleasingOnHide()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+
+        var cut = Render<InventoryCategoryModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Categories, MakeCategories()));
+
+        module.VerifyInvoke("activateDialog");
+        JSInterop.VerifyNotInvoke("deactivateDialog");
+
+        cut.Render(p => p.Add(c => c.IsOpen, false));
+
+        module.VerifyInvoke("deactivateDialog");
+    }
+
+    [Fact]
+    public async Task Escape_FromDocumentListener_Closes()
+    {
+        bool closed = false;
+        var cut = Render<InventoryCategoryModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Categories, MakeCategories())
+            .Add(c => c.OnClose, EventCallback.Factory.Create(this, () => closed = true)));
+
+        await cut.InvokeAsync(() =>
+            cut.FindComponent<ArggonStores.Web.Components.UI.ModalDialog>().Instance.OnEscape());
+
+        Assert.True(closed);
+    }
+
+    [Fact]
+    public void BackdropClick_Closes()
+    {
+        bool closed = false;
+        var cut = Render<InventoryCategoryModal>(p => p
+            .Add(c => c.IsOpen, true)
+            .Add(c => c.Categories, MakeCategories())
+            .Add(c => c.OnClose, EventCallback.Factory.Create(this, () => closed = true)));
+
+        cut.Find(".backdrop-blur-md").Click();
+
+        Assert.True(closed);
+    }
 }

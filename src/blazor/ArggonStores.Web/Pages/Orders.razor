@@ -306,11 +306,18 @@
 
 @if (selectedOrder != null)
 {
+    @* Dialog semantics (role=dialog/aria-modal, accessible name, focus move-in/restore,
+       Tab trap, Escape incl. document-level, scroll lock) compose the UI/ModalDialog
+       primitive (task-adopt-modal-dialog-in-remaining-overlays); the backdrop keeps its
+       click-to-close and CloseOrderDetails is idempotent. *@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseOrderDetails">
-        <div class="glass-modal rounded-3xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto" @onclick:stopPropagation="true">
+        <ModalDialog Open="true"
+                     LabelledBy="@orderDetailTitleId"
+                     Class="glass-modal rounded-3xl p-6 max-w-2xl w-full max-h-[90vh] overflow-y-auto"
+                     OnClose="CloseOrderDetails">
             <div class="flex justify-between items-start mb-6">
                 <div>
-                    <h2 class="text-xl font-bold text-on-surface">Detalles del Pedido</h2>
+                    <h2 id="@orderDetailTitleId" class="text-xl font-bold text-on-surface">Detalles del Pedido</h2>
                     <p class="text-sm text-on-surface-variant">@selectedOrder.OrderToken</p>
                 </div>
                 <button @onclick="CloseOrderDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
@@ -388,7 +395,7 @@
                     <div class="text-xl font-bold text-on-surface mt-2">Total: @FormatMoney(selectedOrder.Total)</div>
                 </div>
             </div>
-        </div>
+        </ModalDialog>
     </div>
 }
 
@@ -398,6 +405,9 @@
     private int currentPage = 1;
     private int pageSize = 10;
     private int totalPages = 1;
+    // Names the order-detail dialog: the visible heading is the title of this
+    // surface (same convention as StorefrontWeightModal's titleId).
+    private readonly string orderDetailTitleId = $"order-detail-title-{Guid.NewGuid():N}";
     // Real total across all pages for the current filter (task-orders-kpi-cards-
     // labelled-as-page-totals): the API's PaginatedResponse.TotalCount. The KPI
     // row's "Total Pedidos" card reads this — never orders.Count, which is only

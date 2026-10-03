@@ -218,4 +218,43 @@ public class ReceiptComponentTest : BunitContext
         cut.WaitForAssertion(() => Assert.Equal(2, _api.Invocations.Count(i => i.Method.Name == nameof(IApiClient.GetRawAsync))));
         Assert.Equal(0, _print.Invocations.Count(i => i.Method.Name == nameof(IReceiptPrintService.PrintThermalAsync)));
     }
+
+    // --- Dialog semantics (direct-drive of js/modalDialog.js) ------------------
+    // task-adopt-modal-dialog-in-remaining-overlays: the receipt is a modal
+    // takeover in every host (after-sale, preview, sidebar, reprint), so while a
+    // sale is shown it follows the ARIA APG dialog pattern through the shared
+    // js/modalDialog.js activate/deactivate protocol (ManagerLayout drawer
+    // precedent, PR #564 — the surface unmounts with the sale while the
+    // component stays mounted). Escape is NOT part of this protocol: the
+    // registry binding pinned by spec keyboard-navigation-060 stays the single
+    // Escape path (no dotNetRef, no duplicate document-level key listener).
+
+    [Fact]
+    public void Shown_RendersDialogSemantics_NamedByLabel()
+    {
+        var cut = RenderReceipt();
+
+        var dialog = cut.Find("#pos-receipt");
+        Assert.Equal("dialog", dialog.GetAttribute("role"));
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        Assert.Equal("Recibo de venta", dialog.GetAttribute("aria-label"));
+        Assert.Equal("-1", dialog.GetAttribute("tabindex"));
+    }
+
+    [Fact]
+    public void Shown_ActivatesProtocol_ReleasingWhenSaleIsCleared()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+
+        var cut = RenderReceipt();
+
+        cut.WaitForAssertion(() => module.VerifyInvoke("activateDialog", 1));
+        JSInterop.VerifyNotInvoke("deactivateDialog");
+
+        // The sidebar and sales history keep <Receipt> mounted across sales:
+        // clearing the sale unmounts the surface and must release the protocol.
+        cut.Render(p => p.Add(c => c.Sale, (SaleResponse?)null));
+
+        cut.WaitForAssertion(() => module.VerifyInvoke("deactivateDialog", 1));
+    }
 }

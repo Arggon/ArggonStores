@@ -158,4 +158,45 @@ public class CloseShiftScreenTest : BunitContext
         Assert.DoesNotContain("Cierre de Turno", cut.Markup);
         Assert.False(_canExecute());
     }
+
+    // --- Dialog semantics (direct-drive of js/modalDialog.js) ------------------
+    // task-adopt-modal-dialog-in-remaining-overlays: while visible the close-shift
+    // takeover blocks the POS behind it, so it follows the ARIA APG dialog pattern
+    // through the shared js/modalDialog.js activate/deactivate protocol
+    // (ManagerLayout drawer precedent, PR #564). Escape is NOT part of this
+    // protocol: the registry binding pinned above (spec keyboard-navigation-060)
+    // stays the single Escape path — no dotNetRef, no duplicate document-level
+    // key listener. The declared-balance input focus still wins after activation,
+    // like a hosted form's primary input.
+
+    [Fact]
+    public async Task Shown_RendersDialogSemantics_NamedByTheHeading()
+    {
+        var cut = await RenderAndShowAsync();
+        cut.WaitForAssertion(() => Assert.Contains("Cierre de Turno", cut.Markup));
+
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        Assert.Equal("-1", dialog.GetAttribute("tabindex"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Cierre de Turno", cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task Shown_ActivatesProtocol_ReleasingOnClose()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+
+        var cut = await RenderAndShowAsync();
+        cut.WaitForAssertion(() => Assert.Contains("Cierre de Turno", cut.Markup));
+        cut.WaitForAssertion(() => module.VerifyInvoke("activateDialog", 1));
+        JSInterop.VerifyNotInvoke("deactivateDialog");
+
+        await cut.InvokeAsync(
+            () => _registeredHandler!(new KeyboardEventArgs { Key = "Escape" }));
+
+        cut.WaitForAssertion(() => module.VerifyInvoke("deactivateDialog", 1));
+        Assert.DoesNotContain("Cierre de Turno", cut.Markup);
+    }
 }

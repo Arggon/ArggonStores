@@ -17,6 +17,10 @@ public partial class InventoryDescriptionModal : ComponentBase
     private ElementReference descModalInputRef;
     private readonly PendingFocus focusDescInput = new();
 
+    // Names the dialog: the visible heading is the title of this surface
+    // (same convention as StorefrontWeightModal's titleId).
+    private readonly string titleId = $"inventory-description-title-{Guid.NewGuid():N}";
+
     protected override void OnParametersSet()
     {
         if (IsOpen)

@@ -22,6 +22,11 @@ public class OrdersPageTest : BunitContext
 
     public OrdersPageTest()
     {
+        // The order-detail overlay composes UI/ModalDialog, whose open path imports
+        // ./js/modalDialog.js (trap/scroll-lock/focus protocol); Loose mode lets the
+        // dynamic import no-op under bUnit.
+        JSInterop.Mode = JSRuntimeMode.Loose;
+
         var authState = new Mock<IAuthState>();
         authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
         Services.AddSingleton(authState.Object);
@@ -550,5 +555,55 @@ public class OrdersPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='orders-loading']"));
         Assert.Empty(cut.FindAll("[data-testid='orders-load-error']"));
         Assert.Empty(cut.FindAll("[data-testid='orders-load-failed']"));
+    }
+
+    // --- Order-detail dialog semantics (composition of UI/ModalDialog) --------
+    // task-adopt-modal-dialog-in-remaining-overlays: the detail overlay composes
+    // the ModalDialog primitive instead of hand-rolled markup. The full ARIA APG
+    // contract (trap, focus move-in/restore, scroll lock) lives in
+    // ModalDialogTest; these pin the composition on the page: the dialog renders
+    // with an accessible name and every close path (document-level Escape,
+    // backdrop) lands on CloseOrderDetails.
+
+    private IRenderedComponent<Orders> RenderWithOpenDetail()
+    {
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+        cut.Find("[data-testid^='order-card-']").Click();
+        Assert.Contains("Detalles del Pedido", cut.Markup);
+        return cut;
+    }
+
+    [Fact]
+    public void DetailModal_RendersDialogSemantics_NamedByTheHeading()
+    {
+        var cut = RenderWithOpenDetail();
+
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Detalles del Pedido", cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task DetailModal_Escape_FromDocumentListener_Closes()
+    {
+        var cut = RenderWithOpenDetail();
+
+        await cut.InvokeAsync(() =>
+            cut.FindComponent<ArggonStores.Web.Components.UI.ModalDialog>().Instance.OnEscape());
+
+        Assert.DoesNotContain("Detalles del Pedido", cut.Markup);
+    }
+
+    [Fact]
+    public void DetailModal_BackdropClick_Closes()
+    {
+        var cut = RenderWithOpenDetail();
+
+        cut.Find(".backdrop-blur-md").Click();
+
+        Assert.DoesNotContain("Detalles del Pedido", cut.Markup);
     }
 }
