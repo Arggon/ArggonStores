@@ -1521,6 +1521,87 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
         _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", _cashierToken);
     }
 
+    // ── Store-local filter bounds (task-sales-filter-store-local-bounds,
+    //    spec-sales-history-date-range-143): with a configured store timezone
+    //    the picked Desde/Hasta calendar dates are store-local wall clock. ──
+
+    private async Task SeedStoreTimezoneAndSaleAsync(string timezone, string receiptNumber, DateTime createdAtUtc)
+    {
+        await using var context = _fixture.CreateContext();
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+        settings.UpdateTimezone(timezone);
+        context.StoreSettings.Add(settings);
+
+        var cashier = await context.Users.FirstAsync(u => u.Role == UserRole.Cashier);
+        context.Sales.Add(new Sale(
+            Guid.NewGuid(), Guid.NewGuid(), StoreId, receiptNumber, cashier.Id, null,
+            7.98m, 0.80m, 8.78m, 10.00m, 1.22m, SaleStatus.Completed, createdAtUtc, null, null)
+        { Items = [] });
+
+        await context.SaveChangesAsync();
+    }
+
+    private async Task<HashSet<string>> QueryReceiptsInRangeAsync(string managerToken, string fromDate, string toDate)
+    {
+        // The Testing environment caps LoginPolicy at 3 requests/minute, so the
+        // caller acquires the manager token once and reuses it across queries.
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", managerToken);
+
+        var response = await _client.GetAsync($"/api/sales?fromDate={fromDate}&toDate={toDate}");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var result = await response.Content.ReadFromJsonAsync<JsonElement>();
+        return result.GetProperty("items").EnumerateArray()
+            .Select(i => i.GetProperty("receiptNumber").GetString()!)
+            .ToHashSet();
+    }
+
+    [Fact]
+    public async Task GetSales_WithStoreTimezone_LateEveningLocalSaleAppearsUnderItsStoreLocalDay()
+    {
+        // America/Argentina/Buenos_Aires is fixed UTC-3: a sale at 2026-03-06
+        // 02:30 UTC is 23:30 of 2026-03-05 store-local. Under the legacy
+        // UTC-day expansion the Hasta day was read as a UTC day and this sale
+        // landed on the neighbor day — exactly the documented spec-143
+        // limitation this pins as fixed.
+        await SeedStoreTimezoneAndSaleAsync(
+            "America/Argentina/Buenos_Aires", "T001-20260305-0001",
+            new DateTime(2026, 3, 6, 2, 30, 0, DateTimeKind.Utc));
+
+        var managerToken = await GetManagerToken();
+
+        var included = await QueryReceiptsInRangeAsync(managerToken, "2026-02-03", "2026-03-05");
+        Assert.Contains("T001-20260305-0001", included);
+
+        var nextLocalDay = await QueryReceiptsInRangeAsync(managerToken, "2026-02-03", "2026-03-06");
+        Assert.Contains("T001-20260305-0001", nextLocalDay);
+
+        var beforeLocalDay = await QueryReceiptsInRangeAsync(managerToken, "2026-02-03", "2026-03-04");
+        Assert.DoesNotContain("T001-20260305-0001", beforeLocalDay);
+    }
+
+    [Fact]
+    public async Task GetSales_WithStoreTimezone_LocalMidnightBoundary_IncludesSaleAtLocalMidnightOnlyInItsOwnDay()
+    {
+        // A sale at exactly local midnight 2026-03-05 00:00 (= 03:00 UTC in a
+        // fixed UTC-3 store) is the first instant of that local day: filtering
+        // the previous local day must exclude it (exclusive upper bound at the
+        // same instant) and filtering its own day must include it — both sides
+        // of the boundary with no gap and no overlap.
+        await SeedStoreTimezoneAndSaleAsync(
+            "America/Argentina/Buenos_Aires", "T001-20260305-0002",
+            new DateTime(2026, 3, 5, 3, 0, 0, DateTimeKind.Utc));
+
+        var managerToken = await GetManagerToken();
+
+        var ownDay = await QueryReceiptsInRangeAsync(managerToken, "2026-03-05", "2026-03-05");
+        Assert.Contains("T001-20260305-0002", ownDay);
+
+        var previousDay = await QueryReceiptsInRangeAsync(managerToken, "2026-03-04", "2026-03-04");
+        Assert.DoesNotContain("T001-20260305-0002", previousDay);
+    }
+
     [Fact]
     public async Task GetSales_WithUnspecifiedKindDates_DoesNotThrow()
     {

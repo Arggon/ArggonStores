@@ -15,7 +15,10 @@ public class DashboardRepository : IDashboardRepository
         _context = context;
     }
 
-    public async Task<DashboardStatsQueryResult> GetDashboardStatsAsync(Guid? storeId, CancellationToken cancellationToken = default)
+    // Turnover windows arrive as final UTC instants from the caller
+    // (DashboardService): anchored at store-local midnights when the store has
+    // a configured timezone, otherwise the rolling now−30d/−60d instants.
+    public async Task<DashboardStatsQueryResult> GetDashboardStatsAsync(Guid? storeId, DashboardTurnoverPeriodsUtc turnoverPeriods, CancellationToken cancellationToken = default)
     {
         IQueryable<StoreInventory> inventoryQuery = _context.StoreInventories.AsNoTracking();
         if (storeId.HasValue)
@@ -53,12 +56,8 @@ public class DashboardRepository : IDashboardRepository
             .OrderByDescending(x => x.TotalStock)
             .ToListAsync(cancellationToken);
 
-        var now = DateTime.UtcNow;
-        var thirtyDaysAgo = now.AddDays(-30);
-        var sixtyDaysAgo = now.AddDays(-60);
-
-        var unitsSoldCurrentPeriod = await SumUnitsSoldAsync(storeId, thirtyDaysAgo, now, cancellationToken);
-        var unitsSoldPreviousPeriod = await SumUnitsSoldAsync(storeId, sixtyDaysAgo, thirtyDaysAgo, cancellationToken);
+        var unitsSoldCurrentPeriod = await SumUnitsSoldAsync(storeId, turnoverPeriods.CurrentFromUtc, turnoverPeriods.NowUtc, cancellationToken);
+        var unitsSoldPreviousPeriod = await SumUnitsSoldAsync(storeId, turnoverPeriods.PreviousFromUtc, turnoverPeriods.CurrentFromUtc, cancellationToken);
         return new DashboardStatsQueryResult
         {
             TotalSkuCount = totalSkuCount,

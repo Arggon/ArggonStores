@@ -1,3 +1,4 @@
+using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
@@ -25,7 +26,7 @@ public class DashboardRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<
         Seed(context);
 
         var repo = new DashboardRepository(context);
-        var result = await repo.GetDashboardStatsAsync(StoreId);
+        var result = await repo.GetDashboardStatsAsync(StoreId, LegacyUtcPeriods());
 
         Assert.Equal(3, result.TotalSkuCount);
         Assert.Equal(80m, result.InventoryValue);          // 5*10 + 15*2
@@ -47,7 +48,7 @@ public class DashboardRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<
         Seed(context);
 
         var repo = new DashboardRepository(context);
-        var result = await repo.GetDashboardStatsAsync(null);
+        var result = await repo.GetDashboardStatsAsync(null, LegacyUtcPeriods());
 
         // 2 active products (the inactive one is not counted).
         Assert.Equal(2, result.TotalSkuCount);
@@ -88,6 +89,16 @@ public class DashboardRepositoryTests : IClassFixture<PostgreSqlDatabaseFixture<
         Assert.Equal(5m, movement.Quantity);
         Assert.Equal("System", movement.UserName);
     }
+
+    // The rolling UTC windows the repository falls back to when the store has
+    // no configured timezone — the semantics the seeded now / now−40d sales
+    // were written against.
+    private static DashboardTurnoverPeriodsUtc LegacyUtcPeriods() => new()
+    {
+        NowUtc = DateTime.UtcNow,
+        CurrentFromUtc = DateTime.UtcNow.AddDays(-30),
+        PreviousFromUtc = DateTime.UtcNow.AddDays(-60)
+    };
 
     private static void Seed(PosDbContext context)
     {
