@@ -49,10 +49,18 @@ public partial class StorefrontCartLines : ComponentBase
     [Parameter]
     public EventCallback<Guid> OnAdjustLineError { get; set; }
 
-    // Cap = the line's captured stock. Zero/unknown stock (e.g. server-restored lines
-    // before this field is carried end-to-end) does not cap — overselling stays gated
-    // server-side (see StorefrontCartState.UpdateQuantity).
-    private static decimal GetCartLineMax(Shared.Cart.CartItem item) => item.Stock > 0 ? item.Stock : decimal.MaxValue;
+    // Cap = max(the line's quantity, its captured stock snapshot) — the POS GetStockCap
+    // max() policy (spec pos-stock-validation-081, mirrored here per task-storefront-
+    // getcartlinemax-divergence): a normal line caps at its stock snapshot, and a line
+    // already at or above its snapshot — a hydrated/restored line for an out-of-stock
+    // (Stock <= 0) or over-sold product, including server-restored lines that carry no
+    // stock yet — caps at its CURRENT quantity. Such a line stays editable (downward)
+    // and removable but cannot grow; the previous Stock <= 0 → unbounded cap let it grow
+    // without bound on the client. Overselling stays gated server-side
+    // (see StorefrontCartState.UpdateQuantity): a live edit never clamps the line's
+    // displayed quantity down, and the server's cart-upsert validation remains
+    // authoritative for anything the snapshot cannot see.
+    private static decimal GetCartLineMax(Shared.Cart.CartItem item) => Math.Max(item.Quantity, item.Stock);
 
     // The adjust action only makes sense when a quantity is known: either the server
     // reported one, or the insufficient-stock fallback resolved to the line's locally

@@ -365,8 +365,9 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // the gate began refusing over-stock adds, the merge path that used to refresh it can
     // no longer reach a fully-reserved line. The refusal carries the product's CURRENT
     // stock, so record it on the existing line: the quantity and membership stay untouched
-    // (GetCartLineMax floors at unbounded for Stock <= 0, so a line above its refreshed
-    // snapshot keeps rendering), but the stepper's max recomputes against fresh stock.
+    // (a line at or above its refreshed snapshot caps at its current quantity —
+    // GetCartLineMax's max() policy — so it keeps rendering, editable and removable), but
+    // the stepper's max recomputes against fresh stock.
     // Runs inside the mutation gate; persists and notifies only when the snapshot actually
     // changed, so a refusal with nothing to correct stays a no-op (no write, no OnChange).
     private void RefreshStockSnapshotOnRefusal(StorefrontProductDto product) => RefreshStockSnapshotCore(product);
