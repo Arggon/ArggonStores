@@ -424,6 +424,65 @@ public class CashControllerTests : IClassFixture<PostgreSqlDatabaseFixture<CashC
         Assert.DoesNotContain(result.Items, item => item.Id == OpenShiftAId);
     }
 
+    // ── Store-local day bounds (task storelocal-bounds-siblings, spec
+    //    cash-management-026): the shift history applies the same convention
+    //    as the sales-history date filter — with a configured store timezone
+    //    the picked from/to calendar dates are store-local wall clock. ──
+
+    private static readonly Guid LateEveningShiftAId = Guid.Parse("11111111-0000-0000-0000-111111111111");
+
+    [Fact]
+    public async Task GetShifts_WithStoreTimezone_LateEveningShiftStaysUnderItsLocalDay()
+    {
+        // America/Argentina/Buenos_Aires is fixed UTC-3: a shift opened at
+        // 2026-03-06 02:30 UTC is 23:30 of 2026-03-05 store-local. Under the
+        // legacy UTC-day expansion the shift landed on the neighbor UTC day
+        // and vanished when filtering the shift history by its local day.
+        await ResetAndSeedAsync();
+        await using var context = _fixture.CreateContext();
+
+        var settings = new StoreSettings(Guid.NewGuid(), StoreAId);
+        settings.UpdateTimezone("America/Argentina/Buenos_Aires");
+        context.StoreSettings.Add(settings);
+
+        context.CashShifts.Add(new CashShift
+        {
+            Id = LateEveningShiftAId,
+            StoreId = StoreAId,
+            CashierId = CashierAUserId,
+            OpenedAt = new DateTime(2026, 3, 6, 2, 30, 0, DateTimeKind.Utc),
+            ClosedAt = new DateTime(2026, 3, 6, 10, 30, 0, DateTimeKind.Utc),
+            OpeningBalance = 0m,
+            ClosingBalance = 0m,
+            ExpectedBalance = 0m,
+            Difference = 0m,
+            Status = CashShiftStatus.Closed,
+        });
+        await context.SaveChangesAsync();
+
+        SetAuthorization(ManagerAUserId, "Manager", StoreAId);
+
+        var ownDay = await _client.GetAsync("/api/cash/shifts?page=1&pageSize=20&from=2026-03-05&to=2026-03-05");
+        Assert.Equal(HttpStatusCode.OK, ownDay.StatusCode);
+        var ownDayResult = await ownDay.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummary>>(JsonOptions);
+        Assert.NotNull(ownDayResult);
+        Assert.Contains(ownDayResult!.Items, item => item.Id == LateEveningShiftAId);
+
+        // The neighbor local days on both sides exclude it: the day bounds are
+        // contiguous (the shift belongs to its local day only).
+        var previousDay = await _client.GetAsync("/api/cash/shifts?page=1&pageSize=20&from=2026-03-04&to=2026-03-04");
+        Assert.Equal(HttpStatusCode.OK, previousDay.StatusCode);
+        var previousDayResult = await previousDay.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummary>>(JsonOptions);
+        Assert.NotNull(previousDayResult);
+        Assert.DoesNotContain(previousDayResult!.Items, item => item.Id == LateEveningShiftAId);
+
+        var nextDay = await _client.GetAsync("/api/cash/shifts?page=1&pageSize=20&from=2026-03-06&to=2026-03-06");
+        Assert.Equal(HttpStatusCode.OK, nextDay.StatusCode);
+        var nextDayResult = await nextDay.Content.ReadFromJsonAsync<PaginatedResponse<CashShiftSummary>>(JsonOptions);
+        Assert.NotNull(nextDayResult);
+        Assert.DoesNotContain(nextDayResult!.Items, item => item.Id == LateEveningShiftAId);
+    }
+
     private async Task ResetAndSeedAsync()
     {
         await _fixture.ResetDatabaseAsync();
