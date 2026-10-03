@@ -3,6 +3,7 @@
 @inject IOrderService OrderService
 @inject IAuthState AuthState
 @inject IDateTimeZoneService DateTimeZone
+@using Microsoft.AspNetCore.Components.Web
 @using Microsoft.Extensions.Logging
 @using ArggonStores.Web.Helpers
 @inject ILogger<Orders> Logger
@@ -107,8 +108,15 @@
                 <tbody>
                     @foreach (var order in orders)
                     {
-                        <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer"
-                            @onclick="() => ShowOrderDetails(order)">
+                        @* task-orders-rows-keyboard: the row is the click target, so
+                           it is also the keyboard path — tabindex="0" plus
+                           Enter/Space opens the same detail modal (row keeps its
+                           table semantics; the visible focus indicator is an inset
+                           ring, which overflow-auto would otherwise clip). *@
+                        <tr class="border-t border-outline-variant/10 hover:bg-surface-container/30 transition-colors cursor-pointer focus-visible:outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-primary"
+                            tabindex="0"
+                            @onclick="() => ShowOrderDetails(order)"
+                            @onkeydown="e => HandleRowActivateKeyDown(e, order)">
                             <td class="px-3 py-4 text-sm font-medium text-on-surface" data-testid="@($"order-cliente-desktop-{order.Id}")">
                                 <div class="truncate" title="@order.CustomerName">@order.CustomerName</div>
                             </td>
@@ -127,7 +135,11 @@
                             </td>
                             <td class="px-3 py-4 text-sm font-medium text-on-surface">@FormatMoney(order.Total)</td>
                             <td class="hidden xl:table-cell px-3 py-4 text-sm text-on-surface-variant">@FormatCreatedAt(order.CreatedAt)</td>
-                            <td class="px-3 py-4 text-sm" @onclick:stopPropagation="true">
+                            @* stopPropagation keeps the status buttons from bubbling
+                               to the row's open-details handlers — click and keydown
+                               alike (Enter on a focused button must not also open the
+                               modal). *@
+                            <td class="px-3 py-4 text-sm" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                                 <div class="flex gap-2">
                                     @if (order.Status == "PendingPayment")
                                     {
@@ -170,8 +182,14 @@
         <div class="block lg:hidden flex flex-col gap-3 p-4">
             @foreach (var order in orders)
             {
-                <div data-testid="@($"order-card-{order.Id}")" class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 cursor-pointer"
-                     @onclick="() => ShowOrderDetails(order)">
+                @* task-orders-rows-keyboard: the card mirrors the desktop row's
+                   keyboard path — tabindex="0" + role="button" (it is not a table
+                   container, so the button role is valid here) and Enter/Space
+                   opens the same detail modal a tap opens. *@
+                <div data-testid="@($"order-card-{order.Id}")" class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                     tabindex="0" role="button"
+                     @onclick="() => ShowOrderDetails(order)"
+                     @onkeydown="e => HandleRowActivateKeyDown(e, order)">
                     <div class="flex items-center justify-between">
                         <div class="min-w-0 flex-1">
                             <p class="text-sm font-semibold text-on-surface truncate" title="@order.CustomerName">@order.CustomerName</p>
@@ -191,7 +209,10 @@
 
                     <span class="text-xs text-on-surface-variant">@FormatCreatedAt(order.CreatedAt)</span>
 
-                    <div class="flex gap-2 mt-2 pt-2 border-t border-outline-variant/20" @onclick:stopPropagation="true">
+                    @* Same stopPropagation contract as the desktop actions cell:
+                       the status buttons must not bubble clicks OR keydowns up to
+                       the card's open-details handlers. *@
+                    <div class="flex gap-2 mt-2 pt-2 border-t border-outline-variant/20" @onclick:stopPropagation="true" @onkeydown:stopPropagation="true">
                         @if (order.Status == "PendingPayment")
                         {
                             <button @onclick='() => UpdateStatus(order.Id, "Paid")'
@@ -454,6 +475,19 @@
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error updating order {OrderId} status to {Status}", id, newStatus);
+        }
+    }
+
+    // task-orders-rows-keyboard: the desktop row and the mobile card are
+    // focusable containers (tabindex="0"), not real buttons — Enter/Space must
+    // open the same detail modal a click/tap opens. Keydowns from the status
+    // buttons inside the row/card stop at the actions wrapper (which also stops
+    // click propagation), so this handler only ever sees the row/card itself.
+    private void HandleRowActivateKeyDown(KeyboardEventArgs e, EcommerceOrderDto order)
+    {
+        if (KeyActivation.IsActivationKey(e))
+        {
+            ShowOrderDetails(order);
         }
     }
 

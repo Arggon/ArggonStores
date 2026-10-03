@@ -203,6 +203,121 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
             .ToBeVisibleAsync(new() { Timeout = Timeout });
     }
 
+    // ---- Manager click-alike containers (task-orders-rows-keyboard) --------
+    // The orders rows/cards carried the same mouse-only pattern as the
+    // sales-history surfaces above: @onclick with no tabindex and no key
+    // handling. They are focusable containers now (tabindex="0"; the mobile
+    // card also role="button") that activate on Enter/Space like a real button.
+    // These tests drive the real keyboard end-to-end — the surface the bug
+    // lived on (browser activation semantics, focus order, visible ring) — and
+    // double as the smoke for the change.
+
+    [Fact]
+    public async Task EnterOnFocusedOrdersRow_OpensOrderDetailModal()
+    {
+        await ConfigureApiBaseUrlAsync();
+        await SignInViaApiAsync();
+        await EnsureAtLeastOneOrderViaApiAsync();
+
+        await HardLoadAuthenticatedPageAsync("/inventory/orders");
+
+        var row = Page.Locator("table[data-testid='orders-table-desktop'] tbody tr").First;
+        await Expect(row).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await row.FocusAsync();
+        await Expect(row).ToBeFocusedAsync(new() { Timeout = Timeout });
+
+        await Page.Keyboard.PressAsync("Enter");
+
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalles del Pedido" }))
+            .ToBeVisibleAsync(new() { Timeout = Timeout });
+    }
+
+    [Fact]
+    public async Task EnterOnFocusedOrdersMobileCard_OpensOrderDetailModal()
+    {
+        await ConfigureApiBaseUrlAsync();
+        await SignInViaApiAsync();
+        await EnsureAtLeastOneOrderViaApiAsync();
+
+        // Below the lg breakpoint the table is hidden and the card list renders;
+        // the cards carry unique data-testids.
+        await Page.SetViewportSizeAsync(390, 844);
+        await HardLoadAuthenticatedPageAsync("/inventory/orders");
+
+        var card = Page.Locator("[data-testid^='order-card-']").First;
+        await Expect(card).ToBeVisibleAsync(new() { Timeout = Timeout });
+        await card.FocusAsync();
+        await Expect(card).ToBeFocusedAsync(new() { Timeout = Timeout });
+
+        await Page.Keyboard.PressAsync("Enter");
+
+        await Expect(Page.GetByRole(AriaRole.Heading, new() { Name = "Detalles del Pedido" }))
+            .ToBeVisibleAsync(new() { Timeout = Timeout });
+    }
+
+    // The seeder creates no storefront orders (a fresh database renders the empty
+    // copy), so the row/card tests seed one through the anonymous storefront API:
+    // upsert a cart with a seeded product, then convert it into an order. The
+    // store subdomain "principal" and product 7891234567890 are seeder fixtures.
+    private async Task EnsureAtLeastOneOrderViaApiAsync()
+    {
+        var accessToken = await LoginForAccessTokenAsync();
+
+        using var products = new HttpRequestMessage(
+            HttpMethod.Get, "/api/products?search=7891234567890&page=1&pageSize=1");
+        products.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var productsResponse = await Fixture.ApiClient.SendAsync(products);
+        if (!productsResponse.IsSuccessStatusCode)
+        {
+            throw new InvalidOperationException(
+                $"GET /api/products failed with {(int)productsResponse.StatusCode}.");
+        }
+
+        var page = await productsResponse.Content.ReadFromJsonAsync<ProductsPage>(JsonWeb);
+        var product = page?.Items.FirstOrDefault()
+            ?? throw new InvalidOperationException("Seeded product 7891234567890 not found via GET /api/products.");
+
+        const string Subdomain = "principal";
+
+        using var cart = new HttpRequestMessage(
+            HttpMethod.Post, $"/api/storefront/carts?subdomain={Subdomain}")
+        {
+            Content = JsonContent.Create(new
+            {
+                cartId = (Guid?)null,
+                items = new[] { new { productId = product.Id, quantity = 1m } },
+            }, options: JsonWeb),
+        };
+        using var cartResponse = await Fixture.ApiClient.SendAsync(cart);
+        if (!cartResponse.IsSuccessStatusCode)
+        {
+            var body = await cartResponse.Content.ReadAsStringAsync();
+            throw new InvalidOperationException(
+                $"POST /api/storefront/carts failed with {(int)cartResponse.StatusCode}: {body}");
+        }
+        var createdCart = await cartResponse.Content.ReadFromJsonAsync<CartRef>(JsonWeb)
+            ?? throw new InvalidOperationException("POST /api/storefront/carts returned no cart.");
+
+        using var order = new HttpRequestMessage(
+            HttpMethod.Post, $"/api/storefront/orders?subdomain={Subdomain}")
+        {
+            Content = JsonContent.Create(new
+            {
+                cartId = createdCart.Id,
+                customerName = "Cliente E2E",
+                customerEmail = "e2e-orders@example.com",
+                fulfillmentMethod = "Pickup",
+            }, options: JsonWeb),
+        };
+        using var orderResponse = await Fixture.ApiClient.SendAsync(order);
+        if (!orderResponse.IsSuccessStatusCode)
+        {
+            var body = await orderResponse.Content.ReadAsStringAsync();
+            throw new InvalidOperationException(
+                $"POST /api/storefront/orders failed with {(int)orderResponse.StatusCode}: {body}");
+        }
+    }
+
     // The seeder creates no sales (a fresh database renders the empty copy), so the
     // row/card tests seed one through the API: the cheapest stable path to a rendered
     // row. The Guid ExternalId keeps an accidental retry from colliding.
@@ -286,6 +401,8 @@ public sealed class KeyboardEnterActivationTests(E2EAppHostFixture fixture) : Pl
     private sealed record ProductsPage(List<ProductRef> Items);
 
     private sealed record ProductRef(Guid Id, string Name, decimal Price);
+
+    private sealed record CartRef(Guid Id);
 
     private sealed record LoginResponseDto(string AccessToken, string RefreshToken);
 

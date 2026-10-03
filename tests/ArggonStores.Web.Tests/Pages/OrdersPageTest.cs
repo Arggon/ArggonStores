@@ -188,6 +188,111 @@ public class OrdersPageTest : BunitContext
         Assert.DoesNotContain("+00:00", cut.Markup);
     }
 
+    // ---- Keyboard path to the order detail (task-orders-rows-keyboard) -----
+    // The desktop row and the mobile card were mouse-only (click handlers, no
+    // tabindex, no key handling). Both are focusable containers now — the row
+    // keeps its table semantics (tabindex only), the card is a div and takes
+    // role="button" — and Enter/Space must open the same detail modal a
+    // click/tap opens. The status buttons stop keydown propagation at the
+    // actions wrapper, so activating them with Enter must not also open the
+    // modal.
+
+    private static IElement DesktopListRow(IRenderedComponent<Orders> cut) =>
+        cut.Find("table[data-testid='orders-table-desktop'] tbody tr");
+
+    private static IElement MobileCard(IRenderedComponent<Orders> cut) =>
+        cut.Find("[data-testid^='order-card-']");
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    public void DesktopRow_Focusable_AndEnterSpaceActivation_OpensOrderDetailModal(string key)
+    {
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+
+        Assert.Equal("0", DesktopListRow(cut).GetAttribute("tabindex"));
+
+        // Find+dispatch on the renderer's sync context (bUnit guidance): a queued
+        // re-render (e.g. the busy-flag update trailing the load) invalidates
+        // handler ids captured before it, so the element is found at dispatch
+        // time. Same rationale as the existing click tests, which find-then-click
+        // in one statement.
+        cut.InvokeAsync(() => DesktopListRow(cut).KeyDown(key));
+
+        Assert.Contains("Detalles del Pedido", cut.Markup);
+    }
+
+    [Fact]
+    public void DesktopRow_NonActivationKey_DoesNotOpenOrderDetailModal()
+    {
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+
+        cut.InvokeAsync(() => DesktopListRow(cut).KeyDown("ArrowDown"));
+
+        Assert.DoesNotContain("Detalles del Pedido", cut.Markup);
+    }
+
+    [Fact]
+    public void DesktopRow_ActionsCell_KeyDown_DoesNotBubbleToRowOpenDetails()
+    {
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+
+        // The actions cell owns the keydown stopPropagation (it keeps Enter on
+        // the status buttons from also opening the modal), so the keydown is
+        // dispatched on the cell itself — the buttons inside have no keydown
+        // handler of their own for bUnit to dispatch on.
+        cut.InvokeAsync(() => DesktopListRow(cut).QuerySelectorAll("td").Last().KeyDown("Enter"));
+
+        Assert.DoesNotContain("Detalles del Pedido", cut.Markup);
+    }
+
+    [Theory]
+    [InlineData("Enter")]
+    [InlineData(" ")]
+    public void MobileCard_Focusable_AndEnterSpaceActivation_OpensOrderDetailModal(string key)
+    {
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+
+        Assert.Equal("0", MobileCard(cut).GetAttribute("tabindex"));
+        Assert.Equal("button", MobileCard(cut).GetAttribute("role"));
+
+        // Find+dispatch on the renderer's sync context (bUnit guidance, same
+        // rationale as the desktop-row tests).
+        cut.InvokeAsync(() => MobileCard(cut).KeyDown(key));
+
+        Assert.Contains("Detalles del Pedido", cut.Markup);
+    }
+
+    [Fact]
+    public void MobileCard_NonActivationKey_DoesNotOpenOrderDetailModal()
+    {
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+
+        cut.InvokeAsync(() => MobileCard(cut).KeyDown("ArrowDown"));
+
+        Assert.DoesNotContain("Detalles del Pedido", cut.Markup);
+    }
+
+    [Fact]
+    public void MobileCard_ActionsRow_KeyDown_DoesNotBubbleToCardOpenDetails()
+    {
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Test", cut.Markup));
+
+        // The actions row owns the keydown stopPropagation (it keeps Enter on
+        // the status buttons from also opening the modal), so the keydown is
+        // dispatched on the row itself — the buttons inside have no keydown
+        // handler of their own for bUnit to dispatch on.
+        cut.InvokeAsync(() => MobileCard(cut).QuerySelector(".mt-2.pt-2")!.KeyDown("Enter"));
+
+        Assert.DoesNotContain("Detalles del Pedido", cut.Markup);
+    }
+
     // ---- Pagination via shared PagerNav (task-issue-4) ---------------------
     // Single pager under the orders table; PageSize is 10 on this page.
 
