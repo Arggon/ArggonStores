@@ -13,7 +13,17 @@ namespace ArggonStores.Web.Services;
 /// (e.g. "The current password is incorrect.") for inline display on the account pages.
 /// The single exception type used across all customer HTTP clients.
 /// </summary>
-public class CustomerApiException(string message) : Exception(message);
+/// <remarks>
+/// Carries the HTTP status when the failure was an HTTP error response
+/// (bug-misleading-failure-states): callers must be able to tell a server-side
+/// failure (5xx) apart from a credential rejection (401/400) — reporting
+/// "invalid credentials" for a 500 is a lie. Null for non-HTTP failures
+/// (payload deserialization of a success response).
+/// </remarks>
+public class CustomerApiException(string message, int? statusCode = null) : Exception(message)
+{
+    public int? StatusCode { get; } = statusCode;
+}
 
 /// <summary>
 /// Raised when the antiforgery token required for a customer mutation could not be
@@ -188,7 +198,9 @@ public abstract class CustomerHttpService(
         if (!response.IsSuccessStatusCode)
         {
             Logger.LogWarning("{Endpoint} returned {StatusCode}", endpoint ?? response.RequestMessage?.RequestUri?.ToString(), response.StatusCode);
-            throw new CustomerApiException(await ReadServerErrorMessageAsync(response, ct) ?? fallbackError);
+            throw new CustomerApiException(
+                await ReadServerErrorMessageAsync(response, ct) ?? fallbackError,
+                (int)response.StatusCode);
         }
 
         var body = await ReadAsync<T>(response, ct);

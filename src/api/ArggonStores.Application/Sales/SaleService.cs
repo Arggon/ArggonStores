@@ -385,8 +385,23 @@ public class SaleService : ISaleService
         Guid? storeId = null,
         CancellationToken cancellationToken = default)
     {
+        // Store-local day bounds (spec sales-history-date-range-143): the date
+        // picker sends unqualified calendar dates, so with a configured store
+        // timezone they are the store's local wall clock — a sale at 23:30
+        // local stays under its local calendar day instead of leaking into the
+        // next UTC day. Stores without a resolvable timezone keep the legacy
+        // UTC-day interpretation.
+        TimeZoneInfo? storeTimeZone = null;
+        if (storeId.HasValue && storeId.Value != Guid.Empty)
+        {
+            var storeSettings = await _storeSettingsRepository.GetByStoreIdAsync(storeId.Value, cancellationToken);
+            storeTimeZone = TryResolveTimeZone(storeSettings?.Timezone);
+        }
+
+        var (fromUtc, toUtcExclusive) = ResolveSalesHistoryBounds(fromDate, toDate, storeTimeZone);
+
         var (items, total) = await _saleRepository.GetSalesPaginatedAsync(
-            search, page, pageSize, fromDate, toDate, storeId, cancellationToken);
+            search, page, pageSize, fromUtc, toUtcExclusive, storeId, cancellationToken);
 
         return new PaginatedResponse<SaleResponse>
         {
@@ -575,6 +590,58 @@ public class SaleService : ISaleService
         }
     }
 
+    // Sales-history filter bounds (spec sales-history-date-range-143). The
+    // client sends each bound as the picked calendar date at midnight,
+    // unqualified. With a resolvable store timezone both bounds are read as
+    // store-local wall clock: Desde converts to the UTC instant of D 00:00
+    // local (inclusive), Hasta expands to the whole local day D — exclusive at
+    // D+1 00:00 local — so a late-evening local sale never lands on the
+    // neighbor day. An explicitly qualified UTC input (Kind=Utc) passes
+    // through unchanged in either interpretation. Stores without a resolvable
+    // timezone keep the legacy UTC-day reading: unqualified input labeled UTC,
+    // Hasta expanded to the inclusive UTC calendar day.
+    internal static (DateTime? FromUtc, DateTime? ToUtcExclusive) ResolveSalesHistoryBounds(
+        DateTime? fromDate, DateTime? toDate, TimeZoneInfo? storeTimeZone)
+    {
+        if (storeTimeZone is null)
+        {
+            return (
+                fromDate.HasValue ? EnsureUtc(fromDate.Value) : (DateTime?)null,
+                toDate.HasValue ? EnsureUtc(toDate.Value).Date.AddDays(1) : (DateTime?)null);
+        }
+
+        var fromUtc = fromDate.HasValue ? ConvertBoundToUtc(fromDate.Value, storeTimeZone) : (DateTime?)null;
+        var toUtcExclusive = toDate.HasValue
+            ? ConvertLocalToUtc(toDate.Value.Date.AddDays(1), storeTimeZone)
+            : (DateTime?)null;
+        return (fromUtc, toUtcExclusive);
+    }
+
+    // Mirrors the repositories' EnsureUtc: Unspecified (date-picker input
+    // without a designator) reads as UTC; Local is converted; Utc passes
+    // through. Legacy no-timezone path only.
+    private static DateTime EnsureUtc(DateTime value)
+    {
+        if (value.Kind == DateTimeKind.Utc)
+            return value;
+        if (value.Kind == DateTimeKind.Local)
+            return value.ToUniversalTime();
+        return DateTime.SpecifyKind(value, DateTimeKind.Utc);
+    }
+
+    private static DateTime ConvertBoundToUtc(DateTime value, TimeZoneInfo storeTimeZone)
+        => value.Kind == DateTimeKind.Utc ? value : ConvertLocalToUtc(value, storeTimeZone);
+
+    private static DateTime ConvertLocalToUtc(DateTime localDate, TimeZoneInfo storeTimeZone)
+    {
+        var unspecified = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
+        // Midnight can only fall inside a DST gap in exotic zones; treat the
+        // gap start's offset as authoritative so we still get a valid instant.
+        return storeTimeZone.IsInvalidTime(unspecified)
+            ? unspecified - storeTimeZone.GetUtcOffset(unspecified)
+            : TimeZoneInfo.ConvertTimeToUtc(unspecified, storeTimeZone);
+    }
+
     internal static string BuildReceiptNumber(DateTime utcNow, TimeZoneInfo? storeTimeZone, int receiptSequence)
     {
         var receiptDate = storeTimeZone is null
@@ -599,16 +666,6 @@ public class SaleService : ISaleService
         var fromUtc = ConvertLocalToUtc(localDate, storeTimeZone);
         var toUtc = ConvertLocalToUtc(localDate.AddDays(1), storeTimeZone);
         return (fromUtc, toUtc);
-    }
-
-    private static DateTime ConvertLocalToUtc(DateTime localDate, TimeZoneInfo storeTimeZone)
-    {
-        var unspecified = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
-        // Midnight can only fall inside a DST gap in exotic zones; treat the
-        // gap start's offset as authoritative so we still get a valid instant.
-        return storeTimeZone.IsInvalidTime(unspecified)
-            ? unspecified - storeTimeZone.GetUtcOffset(unspecified)
-            : TimeZoneInfo.ConvertTimeToUtc(unspecified, storeTimeZone);
     }
 
     private static PaymentMethod ParsePaymentMethod(string? value) =>

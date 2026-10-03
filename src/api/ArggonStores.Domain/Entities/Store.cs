@@ -51,28 +51,6 @@ public class Store
     public DateTime CreatedAt { get; private set; }
     public DateTime UpdatedAt { get; private set; }
 
-    public void UpdateDetails(string name, string address, string subdomain)
-    {
-        if (string.IsNullOrWhiteSpace(name))
-        {
-            throw new DomainValidationException("Store name is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(address))
-        {
-            throw new DomainValidationException("Store address is required.");
-        }
-
-        if (string.IsNullOrWhiteSpace(subdomain))
-        {
-            throw new DomainValidationException("Store subdomain is required.");
-        }
-
-        Name = name;
-        Address = address;
-        Subdomain = subdomain;
-    }
-
     public void Update(
         string? name,
         string? address,

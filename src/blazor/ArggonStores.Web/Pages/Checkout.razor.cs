@@ -294,9 +294,18 @@ public partial class Checkout
 
     private void OnCartStateChanged() => InvokeAsync(StateHasChanged);
 
+    // Shift load-state channels (bug-misleading-failure-states): a load failure
+    // (exception, or a QueryResult failure whose status is not the API's 404
+    // "No open shift found") must never masquerade as the closed-shift gate —
+    // the server shift may be open. shiftLoadFailed renders the honest
+    // recoverable error with "Reintentar" instead; a 404 keeps currentShift
+    // null and the gate legitimate.
+    private bool shiftLoadFailed;
+
     private async Task LoadCurrentShift()
     {
         isLoadingShift = true;
+        shiftLoadFailed = false;
         StateHasChanged();
         try
         {
@@ -305,15 +314,23 @@ public partial class Checkout
             {
                 currentShift = result.Data;
             }
+            else if (result.StatusCode == 404)
+            {
+                // The API's documented "No open shift found": a genuinely closed
+                // shift, so the open-shift gate is the correct surface.
+                currentShift = null;
+            }
             else
             {
                 currentShift = null;
+                shiftLoadFailed = true;
             }
         }
         catch (Exception ex)
         {
             Logger.LogWarning(ex, "Error loading current cash shift");
             currentShift = null;
+            shiftLoadFailed = true;
         }
         finally
         {

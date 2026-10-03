@@ -80,6 +80,25 @@ public class UnifiedLoginTest : BunitContext
             .Callback(() => _attemptOrder.Add("staff"));
     }
 
+    private void SetupStaffServerError()
+    {
+        _apiClient
+            .Setup(c => c.PostAsync<LoginResponse>(It.IsAny<string>(), It.IsAny<object>()))
+            .ThrowsAsync(new ApiException(500, null, "Internal Server Error"))
+            .Callback(() => _attemptOrder.Add("staff"));
+    }
+
+    private void SetupCustomerServerError()
+    {
+        // The customer HTTP layer stamps the HTTP status onto the exception
+        // (bug-misleading-failure-states): a 500 with the credentials fallback
+        // message must still be classifiable as a server error by status alone.
+        _accountClient
+            .Setup(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new CustomerApiException("Email o contraseña incorrectos.", 500))
+            .Callback(() => _attemptOrder.Add("customer"));
+    }
+
     private void SetupCustomerSuccess()
     {
         var auth = CustomerResponse();
@@ -232,6 +251,56 @@ public class UnifiedLoginTest : BunitContext
         cut.WaitForAssertion(() => Assert.Contains("Demasiados intentos", cut.Markup));
         Assert.Equal(["customer"], _attemptOrder);
         _apiClient.Verify(c => c.PostAsync<LoginResponse>(It.IsAny<string>(), It.IsAny<object>()), Times.Never);
+    }
+
+    // ── Requirement: server errors never read as invalid credentials ──
+    // (bug-misleading-failure-states) A 5xx from either backend says nothing
+    // about the credentials: the honest retry copy replaces "Usuario, email o
+    // contraseña inválidos", and the fallback attempt does not spend more of
+    // the shared per-IP budget against a struggling server (same doctrine as
+    // the rate-limit paths).
+
+    [Fact]
+    public void StaffServerError_ShowsRetryHint_NeverInvalidCredentials_DoesNotAttemptCustomerBackend()
+    {
+        SetupStaffServerError();
+
+        var cut = SubmitLoginForm("admin");
+
+        cut.WaitForAssertion(() => Assert.Contains("No se pudo iniciar sesión. Intenta de nuevo.", cut.Markup));
+        Assert.DoesNotContain("Usuario, email o contraseña inválidos", cut.Markup);
+        Assert.Equal(["staff"], _attemptOrder);
+        _accountClient.Verify(c => c.LoginAsync(It.IsAny<CustomerLoginRequest>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public void CustomerServerError_ShowsRetryHint_NeverInvalidCredentials_DoesNotAttemptStaffBackend()
+    {
+        SetupCustomerServerError();
+
+        var cut = SubmitLoginForm("jane@test.com");
+
+        cut.WaitForAssertion(() => Assert.Contains("No se pudo iniciar sesión. Intenta de nuevo.", cut.Markup));
+        Assert.DoesNotContain("Usuario, email o contraseña inválidos", cut.Markup);
+        Assert.Equal(["customer"], _attemptOrder);
+        _apiClient.Verify(c => c.PostAsync<LoginResponse>(It.IsAny<string>(), It.IsAny<object>()), Times.Never);
+    }
+
+    [Fact]
+    public void CustomerServerError_AfterStaffInvalidCredentials_ShowsRetryHint_NotInvalidCredentials()
+    {
+        // Staff-first identifier: the staff attempt legitimately 401s, then the
+        // customer backend 500s. The combined fallback message must be the
+        // server-error hint, not the credentials lie — the server answered
+        // wrongly on the only backend left to verify against.
+        SetupStaffInvalidCredentials();
+        SetupCustomerServerError();
+
+        var cut = SubmitLoginForm("admin2");
+
+        cut.WaitForAssertion(() => Assert.Contains("No se pudo iniciar sesión. Intenta de nuevo.", cut.Markup));
+        Assert.DoesNotContain("Usuario, email o contraseña inválidos", cut.Markup);
+        Assert.Equal(["staff", "customer"], _attemptOrder);
     }
 
     [Fact]

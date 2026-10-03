@@ -896,4 +896,96 @@ public class ProductSearchTest : BunitContext
 
         Assert.Equal("Filtrar por categoría", select.GetAttribute("aria-label"));
     }
+
+    // ---- Search failure states (bug-misleading-failure-states) --------------
+    // A failed search (QueryResult.IsError or a thrown fetch) must never read as
+    // "No se encontraron productos" — that copy is reserved for a successful
+    // query with no matches — and the previous search's rows must never linger
+    // behind a failed new query. Both channels render the honest recoverable
+    // error with "Reintentar" re-running the live term's fetch.
+
+    [Fact]
+    public async Task QueryResultFailure_ShowsErrorStateWithRetry_NotEmptyCopy_AndRetryRefetches()
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Failure<PaginatedResponse<ProductDto>>("boom"));
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")),
+            timeout: TimeSpan.FromMilliseconds(2000));
+        Assert.DoesNotContain("No se encontraron productos", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+
+        _productService.Invocations.Clear();
+        SetupSearchResults(MakeProduct());
+
+        cut.Find("[data-testid='pos-search-retry']").Click();
+
+        cut.WaitForAssertion(
+            () => Assert.Contains("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+        Assert.Empty(cut.FindAll("[data-testid='pos-search-load-error']"));
+        // Exactly the explicit retry through the load path.
+        _productService.Verify(
+            s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task ThrownFetch_ShowsErrorStateWithRetry_NotEmptyCopy()
+    {
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("network down"));
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")),
+            timeout: TimeSpan.FromMilliseconds(2000));
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.DoesNotContain("No se encontraron productos", cut.Markup);
+    }
+
+    [Fact]
+    public async Task FailedSearch_AfterSuccessfulOne_ClearsStaleRows_AndShowsError()
+    {
+        // First search succeeds; a second, different term fails. The old rows
+        // must not stay on screen as if they matched the failed term.
+        SetupSearchResults(MakeProduct());
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        input.Input("test");
+        await FireDebounceAsync(cut);
+        cut.WaitForAssertion(
+            () => Assert.Contains("Test Product", cut.Markup),
+            timeout: TimeSpan.FromMilliseconds(2000));
+
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("network down"));
+
+        input.Input("different");
+        await FireDebounceAsync(cut);
+
+        cut.WaitForAssertion(
+            () => Assert.NotEmpty(cut.FindAll("[data-testid='pos-search-load-error']")),
+            timeout: TimeSpan.FromMilliseconds(2000));
+        Assert.Empty(cut.FindAll("[data-testid^='product-result-']"));
+        Assert.DoesNotContain("Test Product", cut.Markup);
+        Assert.DoesNotContain("No se encontraron productos", cut.Markup);
+    }
 }

@@ -13,8 +13,12 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
     {
     }
 
+    // Bounds arrive as final UTC instants: the caller (SaleService) owns the
+    // day semantics — Hasta is pre-expanded to the exclusive start of the
+    // following day, store-local when the store has a configured timezone,
+    // otherwise the UTC calendar day (spec sales-history-date-range-143).
     public async Task<(List<Sale> Items, int TotalCount)> GetSalesPaginatedAsync(
-        string? search, int page, int pageSize, DateTime? fromDate, DateTime? toDate, Guid? storeId, CancellationToken cancellationToken = default)
+        string? search, int page, int pageSize, DateTime? fromUtc, DateTime? toUtcExclusive, Guid? storeId, CancellationToken cancellationToken = default)
     {
         var query = _context.Sales
             .AsNoTracking()
@@ -23,17 +27,11 @@ public class SaleRepository : Repository<Sale>, ISaleRepository
         if (storeId.HasValue)
             query = query.Where(s => s.StoreId == storeId.Value);
 
-        if (fromDate.HasValue)
-        {
-            var utcFrom = EnsureUtc(fromDate.Value);
-            query = query.Where(s => s.CreatedAt >= utcFrom);
-        }
+        if (fromUtc.HasValue)
+            query = query.Where(s => s.CreatedAt >= fromUtc.Value);
 
-        if (toDate.HasValue)
-        {
-            var utcTo = EnsureUtc(toDate.Value).Date.AddDays(1);
-            query = query.Where(s => s.CreatedAt < utcTo);
-        }
+        if (toUtcExclusive.HasValue)
+            query = query.Where(s => s.CreatedAt < toUtcExclusive.Value);
 
         query = query.Where(s => s.Status != SaleStatus.PendingSync);
 

@@ -12,7 +12,9 @@
 # the stale Tailwind bundle reached `dev` both times. This script is the gate
 # that replaces the missing server-side one: it refuses to merge while any
 # check on the PR head is failing, cancelled or still pending, it refuses a
-# Blazor-web change whose css-bundle run never happened, and it fails CLOSED
+# Blazor-web change whose css-bundle run never happened, it refuses a change
+# to this very script unless a green merge-pr-harness run covers the head
+# (the gate must not merge the PR that broke it), and it fails CLOSED
 # (exit 3) when the check rollup cannot be read at all — an API blip must
 # never be read as "no checks". It merges with `--match-head-commit` so the
 # head cannot move between the check run and the merge.
@@ -32,6 +34,8 @@ set -euo pipefail
 
 readonly CSS_BUNDLE_CHECK="css-bundle"
 readonly WEB_PATH_PREFIX="src/blazor/ArggonStores.Web/"
+readonly HARNESS_CHECK="merge-pr-harness"
+readonly MERGE_PR_SCRIPT="scripts/merge-pr.sh"
 
 # Print the header comment (everything up to the first non-comment line), so
 # --help cannot drift out of sync with the block above.
@@ -147,6 +151,10 @@ url="$(echo "$pr_json" | jq -r '.url')"
 touches_web="$(echo "$pr_json" | jq -r --arg p "$WEB_PATH_PREFIX" \
   '[.files[].path | select(startswith($p))] | length > 0')"
 
+# Exact-path match on purpose: the gate is this one file, not its directory.
+touches_merge_gate="$(echo "$pr_json" | jq -r --arg p "$MERGE_PR_SCRIPT" \
+  '[.files[].path | select(. == $p)] | length > 0')"
+
 draft_suffix=""
 if [ "$is_draft" = "true" ]; then
   draft_suffix=", draft"
@@ -224,6 +232,31 @@ regenerate the bundle and push it (see .github/workflows/css-bundle.yml):
   echo "drift gate: ${CSS_BUNDLE_CHECK} passed for a web change."
 elif [ -z "$css_bucket" ]; then
   echo "drift gate: no web files changed, so '${CSS_BUNDLE_CHECK}' is path-filtered out (expected)."
+fi
+
+# The gate must not merge the PR that broke it. Any change to
+# scripts/merge-pr.sh has to ride with a green `merge-pr-harness` run on the
+# same head — the gate's behaviour suite (scripts/tests/merge-pr.test.sh),
+# re-run in CI by .github/workflows/merge-pr-harness.yml. Presence is required,
+# not just greenness: the workflow is path-filtered, so a missing check on a
+# gate change means the harness never ran and nothing else would catch a
+# broken gate — not even this same merge.
+harness_bucket="$(echo "$checks_json" | jq -r --arg n "$HARNESS_CHECK" \
+  '[.[] | select(.name == $n)][0].bucket // empty')"
+if [ "$touches_merge_gate" = "true" ]; then
+  if [ -z "$harness_bucket" ]; then
+    blocked "this PR changes ${MERGE_PR_SCRIPT} but no '${HARNESS_CHECK}' check ran on this head —
+the gate's behaviour harness never ran, so this very change would merge unverified.
+Check the workflow path filter and re-run it (gh workflow run merge-pr-harness.yml)."
+  fi
+  if [ "$harness_bucket" != "pass" ]; then
+    blocked "the '${HARNESS_CHECK}' behaviour harness is '${harness_bucket}' on this head —
+run it locally and fix the gate before merging:
+  ./scripts/tests/merge-pr.test.sh"
+  fi
+  echo "self-gate: ${HARNESS_CHECK} passed for a ${MERGE_PR_SCRIPT} change."
+elif [ -z "$harness_bucket" ]; then
+  echo "self-gate: ${MERGE_PR_SCRIPT} unchanged, so '${HARNESS_CHECK}' is not required."
 fi
 
 if [ "$check_only" = "true" ]; then

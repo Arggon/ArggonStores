@@ -1,5 +1,20 @@
 namespace ArggonStores.Domain.Abstractions;
 
+/// <summary>
+/// The UTC instants bounding the dashboard turnover windows (current and
+/// previous), computed by the caller: both window starts are anchored at a
+/// store-local midnight when the store has a configured timezone, otherwise
+/// at the exact rolling UTC instants (now − 30d / − 60d). The current window
+/// is [CurrentFromUtc, NowUtc); the previous one [PreviousFromUtc,
+/// CurrentFromUtc) — contiguous, no sale counted twice or dropped.
+/// </summary>
+public record DashboardTurnoverPeriodsUtc
+{
+    public DateTime NowUtc { get; init; }
+    public DateTime CurrentFromUtc { get; init; }
+    public DateTime PreviousFromUtc { get; init; }
+}
+
 /// <summary>Aggregated dashboard statistics computed in the database.</summary>
 public record DashboardStatsQueryResult
 {

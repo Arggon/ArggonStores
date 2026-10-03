@@ -69,6 +69,21 @@
             {
                 <div class="p-4 text-center text-on-surface-variant">Buscando...</div>
             }
+            else if (searchFailed)
+            {
+                @* Search load failure (bug-misleading-failure-states): honest
+                   recoverable error with "Reintentar" re-running the live term's
+                   fetch — never "No se encontraron productos", which is reserved
+                   for a successful query with no matches. *@
+                <div data-testid="pos-search-load-error" class="p-4 flex flex-col items-center gap-3 text-center">
+                    <p class="text-sm text-error">No se pudieron cargar los productos. Intenta de nuevo más tarde.</p>
+                    <button type="button" data-testid="pos-search-retry"
+                            class="inline-flex items-center justify-center rounded-full bg-primary px-5 py-2 text-sm font-semibold text-on-primary transition-transform hover:-translate-y-0.5"
+                            @onclick="RetrySearchAsync">
+                        Reintentar
+                    </button>
+                </div>
+            }
             else if (products.Count == 0)
             {
                 <div class="p-4 text-center text-on-surface-variant">No se encontraron productos</div>
@@ -131,6 +146,11 @@
 
     private string searchTerm = string.Empty;
     private bool isLoading;
+    // Search load-failure channel (bug-misleading-failure-states): a QueryResult
+    // failure or a thrown fetch must never read as "No se encontraron productos"
+    // (that copy is reserved for a successful query with no matches), and the
+    // previous search's rows must never linger behind a failed new query.
+    private bool searchFailed;
     private List<ProductDto> products = new();
     private bool showNotFoundToast;
     private bool showStockToast;
@@ -215,6 +235,7 @@
         searchTerm = string.Empty;
         products.Clear();
         isLoading = false;
+        searchFailed = false;
         _selectedResultIndex = -1;
     }
 
@@ -228,6 +249,7 @@
             searchDebounce?.CancelPendingLoad();
             products.Clear();
             isLoading = false;
+            searchFailed = false;
             return Task.CompletedTask;
         }
 
@@ -253,15 +275,30 @@
         {
             var result = await ProductService.GetProductsAsync(search: searchTerm, pageSize: 10, categoryId: _selectedCategoryId);
             if (capturedVersion != _searchVersion) return;
-            if (result.Data != null)
+            if (result.IsError || result.Data is null)
+            {
+                // Failure (bug-misleading-failure-states): record it instead of
+                // letting a failed query read as zero results — and drop the
+                // previous search's rows, which otherwise linger behind a
+                // failed new query (the old code left them in place).
+                products.Clear();
+                searchFailed = true;
+            }
+            else
+            {
                 products = result.Data.Items.ToList();
+                searchFailed = false;
+            }
         }
         catch (Exception ex)
         {
             // Log while keeping the stale-request guard behavior unchanged.
             Logger.LogWarning(ex, "Product search failed for term {SearchTerm}", searchTerm);
             if (capturedVersion == _searchVersion)
+            {
                 products.Clear();
+                searchFailed = true;
+            }
         }
         finally
         {
@@ -271,6 +308,21 @@
                 StateHasChanged();
             }
         }
+    }
+
+    // The failure state's "Reintentar": re-run the fetch for the live term
+    // immediately — no debounce, the user explicitly asked — through the same
+    // load path (and version guard) as the debounced search.
+    private async Task RetrySearchAsync()
+    {
+        if (string.IsNullOrWhiteSpace(searchTerm))
+        {
+            return;
+        }
+
+        isLoading = true;
+        _pendingSearchVersion = ++_searchVersion;
+        await RunDebouncedSearchAsync();
     }
 
     private async Task OnCategoryChanged()
