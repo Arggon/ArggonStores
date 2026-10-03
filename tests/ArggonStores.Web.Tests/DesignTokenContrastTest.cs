@@ -167,6 +167,8 @@ public class DesignTokenContrastTest
         // Dashboard.razor turnover "up" chip + movement type chips (desktop and
         // mobile variants): 3.73:1 on primary-fixed, 2.85:1 on primary-fixed-dim.
         // PosAddItemModalLayout.razor "En Stock" badge: 3.73:1 on primary-fixed.
+        // OrderStatusDisplay.GetPaymentStatusBadgeClass("Paid") ("Pagado" badge
+        // on Orders + the pending-orders sidebar): 3.73:1 on primary-fixed.
         var tokens = LoadColorTokens();
         AssertMeetsAA("on-primary-fixed/primary-fixed", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed")));
         AssertMeetsAA("on-primary-fixed/primary-fixed-dim", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed-dim")));

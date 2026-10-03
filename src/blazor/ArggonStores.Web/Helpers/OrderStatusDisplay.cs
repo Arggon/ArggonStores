@@ -39,7 +39,7 @@ public static class OrderStatusDisplay
         return status?.Trim().ToLowerInvariant() switch
         {
             "pending" => "bg-secondary/10 text-secondary",
-            "paid" => "bg-primary-fixed text-primary",
+            "paid" => "bg-primary-fixed text-on-primary-fixed",
             _ => "bg-surface-container text-on-surface-variant"
         };
     }
