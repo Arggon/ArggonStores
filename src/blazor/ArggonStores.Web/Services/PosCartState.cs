@@ -48,11 +48,15 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                         // non-positive/negative weights (they would render as negative
                         // quantities in Cart.razor and leak into IsAtCap/GetStockCap
                         // comparisons), and quantities that are non-positive or have no
-                        // on-grid representation. Stock is deliberately NOT clamped at load:
-                        // this class has no product-catalog reference at load time and the
-                        // persisted Stock snapshot is itself untrusted localStorage — the
-                        // server sale validation stays authoritative for stock and every
-                        // other rejection.
+                        // on-grid representation. Crafted MAGNITUDES are clamped to the
+                        // shared per-line cap (CartLimits.MaxQuantityPerLine) BEFORE the
+                        // grid snap — the snap divides by the 0.01 weight grid, so an
+                        // unclamped near-decimal.MaxValue weight overflowed it and aborted
+                        // the whole load (bug-pos-hydration-snapto-overflow). Stock is
+                        // deliberately NOT clamped at load: this class has no product-catalog
+                        // reference at load time and the persisted Stock snapshot is itself
+                        // untrusted localStorage — the server sale validation stays
+                        // authoritative for stock and every other rejection.
                         foreach (var item in items)
                         {
                             // Storefront parity: a negative unit price renders a negative
@@ -80,14 +84,41 @@ public class PosCartState : CartStateBase<CartItem>, ICartState
                                 if (item.Weight is not > 0)
                                     continue;
 
-                                var snappedWeight = CartItem.SnapToGrid(item.Weight.Value, item.UnitType);
+                                // Crafted-magnitude clamp BEFORE the snap (bug-pos-hydration-
+                                // snapto-overflow, storefront parity with PR #556 /
+                                // bug-crafted-cart-hydration-cap): SnapToGrid divides by the
+                                // 0.01 weight grid, so a crafted near-decimal.MaxValue weight
+                                // overflowed the divide and the outer catch aborted the WHOLE
+                                // POS cart load — every line lost, not just the crafted one.
+                                // Clamp to the shared per-line cap (CartLimits.MaxQuantityPerLine
+                                // — the exact constant the server validates and the storefront
+                                // hydrates with, so the three cannot drift) FIRST: the snap can
+                                // then no longer overflow, and no restored line renders beyond
+                                // what the server accepts on quantity grounds. Chosen over a
+                                // per-line skip because this filter's job is to normalize
+                                // correctable survivors silently (a skip would also leave
+                                // sub-overflow crafted magnitudes like 1e20 in the cart), and
+                                // clamping keeps the line editable/removable exactly like the
+                                // storefront hydration clamp. Legit carts never change: any
+                                // line a server accepts sits at or below the cap and passes
+                                // untouched (on-grid values byte-identical). Restored-over-stock
+                                // semantics (GetStockCap's max() policy) are untouched — this
+                                // bounds only the crafted tail.
+                                var clampedWeight = Math.Min(item.Weight.Value, CartLimits.MaxQuantityPerLine);
+                                var snappedWeight = CartItem.SnapToGrid(clampedWeight, item.UnitType);
                                 if (snappedWeight <= 0)
                                     continue;
                                 item.Weight = snappedWeight;
                             }
                             else
                             {
-                                var snappedQuantity = CartItem.SnapToGrid(item.Quantity, item.UnitType);
+                                // Same clamp-before-snap for unit lines (storefront parity): the
+                                // 1-unit grid cannot overflow the divide, but a crafted
+                                // decimal.MaxValue Quantity survived the snap verbatim and only
+                                // met the server at checkout. Clamp to the shared cap first;
+                                // legit carts (whole-unit, stock-bounded) pass unchanged.
+                                var clampedQuantity = Math.Min(item.Quantity, CartLimits.MaxQuantityPerLine);
+                                var snappedQuantity = CartItem.SnapToGrid(clampedQuantity, item.UnitType);
                                 if (snappedQuantity <= 0)
                                     continue;
                                 item.Quantity = snappedQuantity;
