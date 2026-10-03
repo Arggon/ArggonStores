@@ -293,6 +293,22 @@
         if (product is not null)
         {
             quantity = IsWeight ? 0.5m : 1m;
+
+            // A load that lands blocked by stock — the Agotado branch (InStock false,
+            // no add row at all), or MaxQuantity pinned at 0 (the cart reserves
+            // everything, Agregar disabled) — is an up-front refusal that never
+            // reaches AddItem, so the cart state's own refusal-refresh cannot fire.
+            // The fetch above is the freshest stock data the storefront holds for the
+            // product: converge the cart line's recorded snapshot here
+            // (task-storefront-snapshot-upfront-paths) so the aside's line cap
+            // (StorefrontCartLines' GetCartLineMax) stops advertising stock the
+            // server rejects. No line or an already-fresh snapshot keeps it the
+            // pinned no-op. A load with a live remainder converges nothing: its adds
+            // funnel into AddItem, whose refusal corrects.
+            if (!product.InStock || MaxQuantity <= 0)
+            {
+                await CartState.RefreshStockSnapshot(product);
+            }
         }
     }
 

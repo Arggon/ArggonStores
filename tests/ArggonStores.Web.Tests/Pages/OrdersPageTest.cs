@@ -305,7 +305,7 @@ public class OrdersPageTest : BunitContext
         CreatedAt = OrderCreatedAtUtc,
     };
 
-    private void SetupOrdersPage(int page, int totalPages)
+    private void SetupOrdersPage(int page, int totalPages, int? totalCount = null)
     {
         _orderService
             .Setup(s => s.GetOrdersAsync(It.Is<int>(p => p == page), It.IsAny<int>(), It.IsAny<string?>(),
@@ -316,7 +316,7 @@ public class OrdersPageTest : BunitContext
                     Items = new List<EcommerceOrderDto> { MakeOrder(page) },
                     Page = page,
                     PageSize = 10,
-                    TotalCount = totalPages * 10,
+                    TotalCount = totalCount ?? totalPages * 10,
                 }, false, false, null, false));
     }
 
@@ -431,6 +431,35 @@ public class OrdersPageTest : BunitContext
 
         cut.Render();
         Assert.Equal("false", cut.Find("nav[data-testid='orders-pagination-desktop']").GetAttribute("aria-busy"));
+    }
+
+    // ---- KPI scope honesty (task-orders-kpi-cards-labelled-as-page-totals) -
+    // The list endpoint returns TotalCount across all pages for the current
+    // filter, so the "Total Pedidos" card reads that real total; the
+    // per-status counts and the money sum have no server aggregation, so
+    // their cards say "en esta página" instead of dressing page-scoped values
+    // up as totals. Pinned with a multi-page dataset (the QA triage's 82
+    // orders): one paid row of $200 on the rendered page.
+
+    [Fact]
+    public void KpiCards_TotalPedidosShowsApiTotalCount_AndScopedCardsSayPage()
+    {
+        SetupOrdersPage(1, totalPages: 9, totalCount: 82);
+
+        var cut = Render<Orders>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Página 1", cut.Markup));
+
+        // The total card carries the API's cross-page count, not the page's
+        // row count (1 row rendered here).
+        Assert.Equal("82", cut.Find("[data-testid='orders-kpi-total']").TextContent.Trim());
+
+        // The page-scoped breakdown never claims totals: the labels name the
+        // page, and the money card shows the page sum only ($200.00), not a
+        // store-wide figure.
+        Assert.Contains("Pendientes en esta página", cut.Markup);
+        Assert.Contains("Completados en esta página", cut.Markup);
+        Assert.Contains("Ingresos en esta página", cut.Markup);
+        Assert.Contains("$200.00", cut.Markup);
     }
 
     // ---- List state model (bug-orders-and-sales-empty-copy-while-loading-and-on-failure)

@@ -343,13 +343,26 @@
     protected override async Task OnInitializedAsync()
     {
         await ResolveDisplayZoneAsync();
-        try
+        // Boot probe is authenticated-only (task-dashboard-probe-401, same guard
+        // pattern as bug-unauthenticated-boot-probes-emit-401s-in-the-console /
+        // PR #560): a direct unauthenticated URL mounts this page before the
+        // layout guard redirects to /login, and the authed stats call could only
+        // ever answer 401 — console noise that masked real errors. Program.cs
+        // awaits IAuthState.InitializeAsync before the first render, so the flag
+        // is settled at probe time: an authenticated boot still probes exactly
+        // as before. ResolveDisplayZoneAsync stays unguarded — on a guest boot
+        // StoreSettingsService throws before HTTP (no session), so it makes no
+        // doomed call of its own.
+        if (AuthState.IsAuthenticated)
         {
-            stats = (await DashboardService.GetStatsAsync()).Data;
-        }
-        catch (Exception ex)
-        {
-            Logger.LogWarning(ex, "Error loading dashboard stats");
+            try
+            {
+                stats = (await DashboardService.GetStatsAsync()).Data;
+            }
+            catch (Exception ex)
+            {
+                Logger.LogWarning(ex, "Error loading dashboard stats");
+            }
         }
     }
 

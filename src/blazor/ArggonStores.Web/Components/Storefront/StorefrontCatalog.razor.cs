@@ -308,6 +308,22 @@ public partial class StorefrontCatalog : IDisposable
     {
         if (product.UnitType == Shared.Cart.CartItem.UnitTypeWeight)
         {
+            // A weight modal opening blocked by availability (GetWeightMax pins at 0 —
+            // nothing addable left after the cart's reservation) is an up-front refusal
+            // that never reaches AddItem: Confirm is disabled for every possible draft,
+            // so the state's own refusal-refresh cannot fire. The card's product DTO is
+            // the freshest stock the catalog has seen for the product, so converge the
+            // cart line's recorded snapshot here
+            // (task-storefront-snapshot-upfront-paths): no line or an already-fresh
+            // snapshot keeps it the pinned no-op. The whole mutation runs on the cart's
+            // gate and cannot throw; the discard avoids blocking the click handler.
+            // The unit path below needs no such call — its predicted refusal still
+            // funnels into AddItem, whose refusal already corrects.
+            if (GetWeightMax(product) <= 0)
+            {
+                _ = CartState.RefreshStockSnapshot(product);
+            }
+
             weightModalProduct = product;
         }
         else

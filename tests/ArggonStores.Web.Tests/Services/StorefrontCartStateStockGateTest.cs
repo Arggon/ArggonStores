@@ -268,4 +268,181 @@ public class StorefrontCartStateStockGateTest
         _fakeTime.Advance(TimeSpan.FromSeconds(5));
         Assert.Single(_localStorage.SetItemWrites);
     }
+
+    // ── Public refresh seam for the up-front refusal paths (task-storefront-snapshot-upfront-paths) ──
+
+    // The weight-entry modal opening with nothing addable left and the product-detail
+    // page loading blocked by stock (Agotado, or the cart reserving everything) refuse
+    // BEFORE AddItem, so the refusal-refresh above could not reach a line whose
+    // snapshot had gone stale — the stale editing cap (StorefrontCartLines'
+    // GetCartLineMax) survived every refusal. Those surfaces hold freshly fetched
+    // stock, so they hand it to the public RefreshStockSnapshot, which applies the
+    // same core as the refused add. Same contract, same pinned semantics, one owner.
+    // (The catalog card's unit add carries no separate correction: its predicted
+    // refusal still funnels into AddItem, pinned by
+    // AddItem_RefusedRestoredLine_RefreshesStaleSnapshot plus the catalog component
+    // pins in StorefrontCartAddFeedbackTest.)
+
+    [Fact]
+    public async Task RefreshStockSnapshot_UnitLine_RefreshesStaleSnapshot_QuantityUntouched()
+    {
+        var product = Unit(stock: 2m);
+        SetItems(new List<CartItem>
+        {
+            new()
+            {
+                ProductId = product.Id, ProductName = "Test Product", UnitType = CartItem.UnitTypeUnit,
+                UnitPrice = 10m, Quantity = 5, Stock = 185m, LineTotal = 50m, TaxRate = 0.21m
+            }
+        });
+
+        await _cartState.RefreshStockSnapshot(product);
+
+        var line = _cartState.Items[0];
+        Assert.Equal(2m, line.Stock);
+        // Quantity, membership and money are untouched — only the snapshot moves.
+        Assert.Equal(5, line.Quantity);
+        Assert.Equal(50m, line.LineTotal);
+        // The aside's editing cap is StorefrontCartLines' GetCartLineMax, a pure
+        // function of item.Stock — it recomputes against the fresh snapshot by
+        // construction (the POS twin asserts its state-owned GetStockCap; the
+        // storefront cap lives on the rendering component, pinned in
+        // StorefrontCartLinesLayoutTest's domain).
+        Assert.Single(_cartState.Items);
+    }
+
+    // Storefront weight lines carry the weight in Quantity (no Weight column) and the
+    // cart holds ONE line per product, so the storefront core matches on ProductId
+    // only — the divergence from the POS core's (ProductId, UnitType) match.
+    [Fact]
+    public async Task RefreshStockSnapshot_WeightLine_RefreshesStaleSnapshot_QuantityUntouched()
+    {
+        var product = Weight(stock: 1m);
+        SetItems(new List<CartItem>
+        {
+            new()
+            {
+                ProductId = product.Id, ProductName = "Test Product", UnitType = CartItem.UnitTypeWeight,
+                UnitPrice = 5m, Quantity = 5, Stock = 150m, TaxRate = 0.21m
+            }
+        });
+
+        await _cartState.RefreshStockSnapshot(product);
+
+        var line = Assert.Single(_cartState.Items);
+        Assert.Equal(1m, line.Stock);
+        Assert.Equal(5, line.Quantity);
+        Assert.Equal(CartItem.UnitTypeWeight, line.UnitType);
+    }
+
+    // Only the addressed product's line converges; a sibling line with its own
+    // (even equally stale) snapshot keeps it until its own product is refreshed.
+    [Fact]
+    public async Task RefreshStockSnapshot_LeavesOtherProductsLinesUntouched()
+    {
+        var product = Unit(stock: 2m);
+        var otherId = Guid.NewGuid();
+        SetItems(new List<CartItem>
+        {
+            new()
+            {
+                ProductId = otherId, ProductName = "Other", UnitType = CartItem.UnitTypeUnit,
+                UnitPrice = 10m, Quantity = 4, Stock = 90m, LineTotal = 40m
+            },
+            new()
+            {
+                ProductId = product.Id, ProductName = "Test Product", UnitType = CartItem.UnitTypeUnit,
+                UnitPrice = 10m, Quantity = 5, Stock = 185m, LineTotal = 50m
+            }
+        });
+
+        await _cartState.RefreshStockSnapshot(product);
+
+        Assert.Equal(90m, _cartState.Items[0].Stock);
+        Assert.Equal(2m, _cartState.Items[1].Stock);
+    }
+
+    // No line for the product: the pinned no-op — nothing notifies, nothing persists.
+    // (The add's own notification count is captured first: unlike the POS add, a
+    // storefront add notifies per its sync-status transitions, so the absolute count
+    // is not 1 — the no-op pin is that the refresh adds nothing to it.)
+    [Fact]
+    public async Task RefreshStockSnapshot_NoLineForProduct_IsNoOp()
+    {
+        var changes = 0;
+        _cartState.OnChange += () => changes++;
+        await _cartState.AddItem(Unit(stock: 3m));
+        var changesAfterAdd = changes;
+
+        await _cartState.RefreshStockSnapshot(Unit(stock: 0m, id: Guid.NewGuid()));
+
+        Assert.Single(_cartState.Items);
+        Assert.Equal(changesAfterAdd, changes);
+        _fakeTime.Advance(TimeSpan.FromSeconds(5));
+        Assert.Single(_localStorage.SetItemWrites);
+    }
+
+    // A snapshot that is already fresh is the pinned no-op: no OnChange, no
+    // localStorage write — repeated up-front refusals cannot oscillate or re-notify.
+    [Fact]
+    public async Task RefreshStockSnapshot_AlreadyFresh_IsNoOp()
+    {
+        var product = Unit(stock: 2m);
+        SetItems(new List<CartItem>
+        {
+            new()
+            {
+                ProductId = product.Id, ProductName = "Test Product", UnitType = CartItem.UnitTypeUnit,
+                UnitPrice = 10m, Quantity = 5, Stock = 2m, LineTotal = 50m
+            }
+        });
+
+        var changes = 0;
+        _cartState.OnChange += () => changes++;
+
+        await _cartState.RefreshStockSnapshot(product);
+        await _cartState.RefreshStockSnapshot(product);
+
+        Assert.Equal(0, changes);
+        _fakeTime.Advance(TimeSpan.FromSeconds(5));
+        Assert.Empty(_localStorage.SetItemWrites);
+    }
+
+    // A real correction persists and notifies exactly once, and a second refresh
+    // with nothing left to correct is the pinned no-op — the state-level twin of
+    // AddItem_RefusedRestoredLine_RefreshesStaleSnapshot.
+    [Fact]
+    public async Task RefreshStockSnapshot_RefreshesOnce_ThenIsNoOp()
+    {
+        var product = Unit(stock: 2m);
+        SetItems(new List<CartItem>
+        {
+            new()
+            {
+                ProductId = product.Id, ProductName = "Test Product", UnitType = CartItem.UnitTypeUnit,
+                UnitPrice = 10m, Quantity = 5, Stock = 185m, LineTotal = 50m, TaxRate = 0.21m
+            }
+        });
+
+        var changes = 0;
+        _cartState.OnChange += () => changes++;
+
+        await _cartState.RefreshStockSnapshot(product);
+        Assert.Equal(1, changes);
+
+        _fakeTime.Advance(TimeSpan.FromSeconds(5));
+        Assert.Single(_localStorage.SetItemWrites);
+        using (var stored = JsonDocument.Parse(_localStorage.LastSetItemPayload))
+        {
+            var persisted = stored.RootElement.GetProperty("Items").EnumerateArray().Single();
+            Assert.Equal(2m, persisted.GetProperty("Stock").GetDecimal());
+            Assert.Equal(5m, persisted.GetProperty("Quantity").GetDecimal());
+        }
+
+        await _cartState.RefreshStockSnapshot(product);
+        Assert.Equal(1, changes);
+
+        _fakeTime.Advance(TimeSpan.FromSeconds(5));
+        Assert.Single(_localStorage.SetItemWrites);
+    }
 }
