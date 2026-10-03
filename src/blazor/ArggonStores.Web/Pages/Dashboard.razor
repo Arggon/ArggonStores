@@ -61,7 +61,7 @@
                             : "flat";
                         var changeColorClass = changeTrend switch
                         {
-                            "up" => "bg-primary-fixed text-primary",
+                            "up" => "bg-primary-fixed text-on-primary-fixed",
                             "down" => "bg-error-container text-error",
                             _ => "bg-surface-container text-on-surface-variant",
                         };
@@ -261,9 +261,9 @@
                                     <td class="p-2 lg:p-4">
                                         @{
                                             var typeLower = mov.Type.ToLower();
-                                            var typeColor = typeLower.Contains("in") || typeLower.Contains("entrada") ? "bg-primary-fixed text-primary" :
+                                            var typeColor = typeLower.Contains("in") || typeLower.Contains("entrada") ? "bg-primary-fixed text-on-primary-fixed" :
                                                             typeLower.Contains("out") || typeLower.Contains("salida") ? "bg-error-container text-error" :
-                                                            "bg-primary-fixed-dim text-primary";
+                                                            "bg-primary-fixed-dim text-on-primary-fixed";
                                         }
                                         <span class="inline-flex items-center px-2 py-0.5 rounded text-xs font-bold @typeColor">
                                             @mov.Type
@@ -291,9 +291,9 @@
                     @foreach (var mov in stats.RecentMovements)
                     {
                         var typeLower = mov.Type.ToLower();
-                        var typeColor = typeLower.Contains("in") || typeLower.Contains("entrada") ? "bg-primary-fixed text-primary" :
+                        var typeColor = typeLower.Contains("in") || typeLower.Contains("entrada") ? "bg-primary-fixed text-on-primary-fixed" :
                                         typeLower.Contains("out") || typeLower.Contains("salida") ? "bg-error-container text-error" :
-                                        "bg-primary-fixed-dim text-primary";
+                                        "bg-primary-fixed-dim text-on-primary-fixed";
                         <div class="bg-surface-container-lowest rounded-xl border border-outline-variant/20 p-4 flex flex-col gap-2">
                             <div class="flex items-center justify-between">
                                 <p class="font-bold text-on-surface text-sm">@mov.ProductName</p>

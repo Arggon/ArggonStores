@@ -9,11 +9,12 @@ namespace ArggonStores.Web.Tests;
 /// Tailwind bundle is generated from), so a future token tweak that drops a
 /// pair back under its threshold fails the build instead of shipping.
 ///
-/// Thresholds: 4.5:1 for text (WCAG 1.4.3). Every pair below is normal-size
-/// text on its surface — none qualifies for the 3:1 large-text/UI-component
-/// minimum. Backgrounds built from alpha utilities are modeled as the blended
-/// solid color (the "primary/15 over chrome-dark" active-nav pill), matching
-/// what the QA harness measures on the rendered DOM.
+/// Thresholds: 4.5:1 for text (WCAG 1.4.3), 3:1 for non-text UI graphics
+/// (WCAG 1.4.11 — icon-only surfaces, asserted by the facts that say so).
+/// Text pairs below are normal-size text on their surface — none qualifies
+/// for the 3:1 large-text minimum. Backgrounds built from alpha utilities are
+/// modeled as the blended solid color (the "primary/15 over chrome-dark"
+/// active-nav pill), matching what the QA harness measures on the rendered DOM.
 /// </summary>
 public class DesignTokenContrastTest
 {
@@ -84,6 +85,9 @@ public class DesignTokenContrastTest
     private static void AssertMeetsAA(string pair, double ratio) =>
         Assert.True(ratio >= 4.5, $"{pair} contrast {ratio:0.00}:1 is below the WCAG AA text minimum 4.5:1 (bug-contrast-failures)");
 
+    private static void AssertMeetsNonTextAA(string pair, double ratio) =>
+        Assert.True(ratio >= 3.0, $"{pair} contrast {ratio:0.00}:1 is below the WCAG 1.4.11 non-text UI minimum 3:1 (task-primaryfixed-surface-sweep)");
+
     [Fact]
     public void OnPrimary_OnPrimaryAndItsContainer_MeetsAA()
     {
@@ -148,6 +152,48 @@ public class DesignTokenContrastTest
         var panel = Token(tokens, "surface-container-lowest");
         AssertMeetsAA("on-primary-fixed/panel+primary/10", ContrastRatio(Token(tokens, "on-primary-fixed"), Blend(Token(tokens, "primary"), 0.10, panel)));
         AssertMeetsAA("on-primary-fixed/panel+primary/20", ContrastRatio(Token(tokens, "on-primary-fixed"), Blend(Token(tokens, "primary"), 0.20, panel)));
+    }
+
+    [Fact]
+    public void OnPrimaryFixed_FixedSurfaceSweep_MeetsAA()
+    {
+        // task-primaryfixed-surface-sweep: the remaining bg-primary-fixed(-dim)
+        // surfaces that still paired with text-primary, each measured with
+        // text-primary before the swap. All are normal-size text (text-xs
+        // chips/buttons, a text-[10px] badge), so 4.5:1 applies.
+        //
+        // Orders.razor "Completar" buttons + "Fulfilled" status chip:
+        // 2.85:1 on primary-fixed-dim, 3.73:1 on the hover:bg-primary-fixed stop.
+        // Dashboard.razor turnover "up" chip + movement type chips (desktop and
+        // mobile variants): 3.73:1 on primary-fixed, 2.85:1 on primary-fixed-dim.
+        // PosAddItemModalLayout.razor "En Stock" badge: 3.73:1 on primary-fixed.
+        var tokens = LoadColorTokens();
+        AssertMeetsAA("on-primary-fixed/primary-fixed", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed")));
+        AssertMeetsAA("on-primary-fixed/primary-fixed-dim", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed-dim")));
+
+        // CheckoutPaymentModal.razor card CTA gradient. Before: white
+        // (on-primary) read 1.69:1 on the from-primary-fixed-dim near stop
+        // (4.82:1 on the to-primary far stop). A text-only swap to
+        // on-primary-fixed fails the old far stop (3.56:1 on primary) — one
+        // text tone cannot serve stops on both sides of the family (the
+        // bug-contrast-failures analysis), so the far stop moved into the same
+        // light fixed family: from-primary-fixed-dim to-primary-fixed with
+        // text-on-primary-fixed passes at both ends.
+        AssertMeetsAA("on-primary-fixed/gradient-near+primary-fixed-dim", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed-dim")));
+        AssertMeetsAA("on-primary-fixed/gradient-far+primary-fixed", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed")));
+    }
+
+    [Fact]
+    public void OnPrimaryFixed_IconSurfaces_MeetNonTextAA()
+    {
+        // task-primaryfixed-surface-sweep: icon-only surfaces on primary-family
+        // tints follow the WCAG 1.4.11 non-text minimum (3:1), not 4.5:1.
+        // SalesHistory.razor receipt_long icon and Orders.razor "Completados"
+        // check_circle icon sat on bg-primary-fixed-dim with text-primary at
+        // 2.85:1 — below even the 3:1 UI minimum. The on-primary-fixed swap
+        // clears both thresholds.
+        var tokens = LoadColorTokens();
+        AssertMeetsNonTextAA("on-primary-fixed/primary-fixed-dim", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed-dim")));
     }
 
     [Fact]
