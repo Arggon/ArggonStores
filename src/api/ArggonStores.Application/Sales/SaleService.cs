@@ -26,6 +26,7 @@ public class SaleService : ISaleService
     private readonly IStockVersionService _stockVersionService;
     private readonly IStoreSettingsRepository _storeSettingsRepository;
     private readonly IDbExceptionInspector _dbExceptionInspector;
+    private readonly TimeProvider _timeProvider;
 
     /// <summary>
     /// Bounded retry budget for receipt-number collisions: concurrent same-store
@@ -46,7 +47,8 @@ public class SaleService : ISaleService
         ICashShiftService cashShiftService,
         IStockVersionService stockVersionService,
         IStoreSettingsRepository storeSettingsRepository,
-        IDbExceptionInspector dbExceptionInspector)
+        IDbExceptionInspector dbExceptionInspector,
+        TimeProvider? timeProvider = null)
     {
         _saleRepository = saleRepository;
         _storeInventoryRepository = storeInventoryRepository;
@@ -59,6 +61,10 @@ public class SaleService : ISaleService
         _stockVersionService = stockVersionService;
         _storeSettingsRepository = storeSettingsRepository;
         _dbExceptionInspector = dbExceptionInspector;
+        // Optional clock seam (spec-test-suite-determinism-129): production and
+        // DI resolve the wall clock; tests inject a FakeTimeProvider so
+        // receipt-day bucketing is deterministic across DST transitions.
+        _timeProvider = timeProvider ?? TimeProvider.System;
     }
 
     public async Task<CreateSaleResult?> CreateSaleAsync(Guid storeId, CreateSaleRequest request, Guid cashierId, CancellationToken cancellationToken = default)
@@ -80,7 +86,7 @@ public class SaleService : ISaleService
             }
         }
 
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         var storeSettings = storeId != Guid.Empty
             ? await _storeSettingsRepository.GetByStoreIdAsync(storeId, cancellationToken)
@@ -311,7 +317,7 @@ public class SaleService : ISaleService
 
     public async Task<SaleResponse> VoidSaleAsync(Guid saleId, Guid userId, CancellationToken cancellationToken = default)
     {
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         try
         {
@@ -466,7 +472,7 @@ public class SaleService : ISaleService
     // localNow.Day whole local days of the previous month. Stores without a
     // resolvable timezone keep the legacy UTC month buckets.
     internal Task<SalesStatsPeriodsUtc> ComputeStatsPeriodsAsync(Guid? storeId, CancellationToken cancellationToken)
-        => ComputeStatsPeriodsAsync(storeId, DateTime.UtcNow, cancellationToken);
+        => ComputeStatsPeriodsAsync(storeId, _timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
 
     // nowUtc overload is the test seam: the production path always passes the
     // current instant, unit tests pass a fixed one for deterministic buckets.
@@ -532,7 +538,7 @@ public class SaleService : ISaleService
             EnsureSellableTaxRate(item.ProductName, item.TaxRate);
         }
 
-        var now = DateTime.UtcNow;
+        var now = _timeProvider.GetUtcNow().UtcDateTime;
 
         var orderStoreId = order.StoreId;
         var storeSettings = await _storeSettingsRepository.GetByStoreIdAsync(orderStoreId, cancellationToken);
