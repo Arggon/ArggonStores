@@ -8,7 +8,20 @@
 
 @if (Sale != null)
 {
-    <div id="pos-receipt" class="fixed inset-0 z-50 bg-surface-container flex flex-col items-center justify-center p-4">
+    @* The receipt is a modal takeover in every context that hosts it (after a
+       sale, preview, pending-orders sidebar, sales-history reprint), so while a
+       sale is shown it follows the ARIA APG dialog pattern (role=dialog +
+       aria-modal, accessible name, focus move-in/return, Tab trap, background
+       scroll lock). The surface only exists while rendered, so the dialog
+       attributes render unconditionally — the protocol's activation mirrors
+       Sale in OnAfterRenderAsync below (task-adopt-modal-dialog-in-remaining-
+       overlays). *@
+    <div id="pos-receipt" @ref="_surfaceRef"
+         role="dialog"
+         aria-modal="true"
+         aria-label="Recibo de venta"
+         tabindex="-1"
+         class="fixed inset-0 z-50 bg-surface-container flex flex-col items-center justify-center p-4">
         <div class="bg-surface-container-lowest p-6 shadow-xl rounded-md w-full max-w-5xl max-h-[90vh] flex flex-col items-stretch overflow-hidden">
             @if (IsPreview)
             {
@@ -107,6 +120,57 @@
 
     private IAsyncDisposable? _escapeHandle;
 
+    // Dialog semantics (task-adopt-modal-dialog-in-remaining-overlays): the
+    // shared js/modalDialog.js module is imported lazily on first shown render
+    // and the activate/deactivate protocol is driven from OnAfterRenderAsync —
+    // activateDialog moves focus into the receipt and remembers the trigger as
+    // the focus-return target, deactivateDialog releases the trap/scroll lock
+    // and returns focus when the sale (or the component) goes away. No
+    // dotNetRef is passed: Escape keeps its single registry binding from
+    // OnInitializedAsync (spec keyboard-navigation-060), so the receipt closes
+    // no matter where focus rests without a duplicate document-level key
+    // listener.
+    private ElementReference _surfaceRef;
+    private IJSObjectReference? _dialogInterop;
+    private bool _dialogActivated;
+    private bool _disposed;
+
+    // Keep the modal protocol in step with Sale: activate while the receipt is
+    // shown (hosted forms may then move focus — the PDF view takes none), and
+    // release when Sale is cleared while the component stays mounted (the
+    // sidebar and sales history keep <Receipt> mounted across sales).
+    private async Task SyncDialogSemanticsAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (Sale != null)
+        {
+            if (_dialogActivated)
+            {
+                return;
+            }
+
+            _dialogInterop ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
+            if (_disposed)
+            {
+                return; // import resolved after unmount — do not activate
+            }
+            await _dialogInterop.InvokeVoidAsync("activateDialog", _surfaceRef);
+            _dialogActivated = true;
+        }
+        else if (_dialogActivated)
+        {
+            _dialogActivated = false;
+            if (_dialogInterop is not null)
+            {
+                await _dialogInterop.InvokeVoidAsync("deactivateDialog", _surfaceRef);
+            }
+        }
+    }
+
     protected override async Task OnInitializedAsync()
     {
         _escapeHandle = await KeyboardShortcutService.RegisterAsync(
@@ -132,6 +196,8 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        await SyncDialogSemanticsAsync();
+
         if (_renderPending && _pdfBytes != null)
         {
             _renderPending = false;
@@ -262,6 +328,35 @@
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
+
+        if (_dialogActivated && _dialogInterop is not null)
+        {
+            try
+            {
+                // Release the trap/scroll lock and return focus to the trigger
+                // before the receipt's element reference goes away.
+                await _dialogInterop.InvokeVoidAsync("deactivateDialog", _surfaceRef);
+            }
+            catch (JSDisconnectedException)
+            {
+                // Runtime already gone — nothing to release.
+            }
+            _dialogActivated = false;
+        }
+        if (_dialogInterop is not null)
+        {
+            try
+            {
+                await _dialogInterop.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Runtime already gone — nothing to release.
+            }
+            _dialogInterop = null;
+        }
+
         if (_escapeHandle is not null)
             await _escapeHandle.DisposeAsync();
 

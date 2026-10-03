@@ -9,6 +9,7 @@
 @inject IDateTimeZoneService DateTimeZone
 @inject IShiftActionService ShiftActionService
 @inject IKeyboardShortcutService KeyboardShortcutService
+@inject IJSRuntime JSRuntime
 
 @if (successMessage != null)
 {
@@ -21,10 +22,18 @@
 
 @if (isVisible)
 {
-    <div class="fixed inset-0 z-50 bg-surface overflow-auto" @onkeydown="HandleKeyDown">
+    @* While visible this takeover blocks the POS behind it, so it follows the
+       ARIA APG dialog pattern: role=dialog + aria-modal named by the heading,
+       focus moved in on open and returned to the trigger on close, Tab cycled
+       inside, background scroll locked — via the shared js/modalDialog.js
+       protocol driven from OnAfterRenderAsync (task-adopt-modal-dialog-in-
+       remaining-overlays). The surface only exists while visible, so the
+       attributes render unconditionally. *@
+    <div class="fixed inset-0 z-50 bg-surface overflow-auto" @onkeydown="HandleKeyDown"
+         @ref="_surfaceRef" role="dialog" aria-modal="true" aria-labelledby="@titleId" tabindex="-1">
         <div class="max-w-2xl mx-auto p-4 md:p-6">
             <div class="flex items-center justify-between mb-6 md:mb-8">
-                <h1 class="text-2xl md:text-3xl font-bold text-on-surface">Cierre de Turno</h1>
+                <h1 id="@titleId" class="text-2xl md:text-3xl font-bold text-on-surface">Cierre de Turno</h1>
                 <button @onclick="Close" class="p-2 hover:bg-surface-container-high rounded-lg transition-colors">
                     <span class="material-symbols-outlined text-xl md:text-2xl">close</span>
                 </button>
@@ -167,6 +176,25 @@
     private ElementReference declaredBalanceInputRef;
     private readonly PendingFocus focusDeclaredBalance = new();
 
+    // Names the dialog: the visible heading is the title of this surface
+    // (same convention as StorefrontWeightModal's titleId).
+    private readonly string titleId = $"close-shift-title-{Guid.NewGuid():N}";
+
+    // Dialog semantics (task-adopt-modal-dialog-in-remaining-overlays): the
+    // shared js/modalDialog.js module is imported lazily on the first visible
+    // render and the activate/deactivate protocol is driven from
+    // OnAfterRenderAsync — activateDialog moves focus into the screen and
+    // remembers the trigger as the focus-return target, deactivateDialog
+    // releases the trap/scroll lock and returns focus when the screen closes.
+    // No dotNetRef is passed: Escape keeps its single registry binding from
+    // OnInitializedAsync (spec keyboard-navigation-060) — no duplicate
+    // document-level key listener. The declared-balance input focus below still
+    // wins after activation, like a hosted form's primary input.
+    private ElementReference _surfaceRef;
+    private IJSObjectReference? _dialogInterop;
+    private bool _dialogActivated;
+    private bool _disposed;
+
     protected override async Task OnInitializedAsync()
     {
         // Escape-close goes through the keyboard shortcut registry (spec
@@ -250,7 +278,43 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        await SyncDialogSemanticsAsync();
         await focusDeclaredBalance.RunAsync(declaredBalanceInputRef);
+    }
+
+    // Keep the modal protocol in step with isVisible: activation happens after
+    // the open render so activateDialog sees the visible surface; idempotent by
+    // _dialogActivated, so re-renders while visible never re-focus it.
+    private async Task SyncDialogSemanticsAsync()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (isVisible)
+        {
+            if (_dialogActivated)
+            {
+                return;
+            }
+
+            _dialogInterop ??= await JSRuntime.InvokeAsync<IJSObjectReference>("import", "./js/modalDialog.js");
+            if (_disposed)
+            {
+                return; // import resolved after unmount — do not activate
+            }
+            await _dialogInterop.InvokeVoidAsync("activateDialog", _surfaceRef);
+            _dialogActivated = true;
+        }
+        else if (_dialogActivated)
+        {
+            _dialogActivated = false;
+            if (_dialogInterop is not null)
+            {
+                await _dialogInterop.InvokeVoidAsync("deactivateDialog", _surfaceRef);
+            }
+        }
     }
 
     private void HandleKeyDown(KeyboardEventArgs e)
@@ -266,6 +330,35 @@
 
     public async ValueTask DisposeAsync()
     {
+        _disposed = true;
+
+        if (_dialogActivated && _dialogInterop is not null)
+        {
+            try
+            {
+                // Release the trap/scroll lock and return focus to the trigger
+                // before the screen's element reference goes away.
+                await _dialogInterop.InvokeVoidAsync("deactivateDialog", _surfaceRef);
+            }
+            catch (JSDisconnectedException)
+            {
+                // Runtime already gone — nothing to release.
+            }
+            _dialogActivated = false;
+        }
+        if (_dialogInterop is not null)
+        {
+            try
+            {
+                await _dialogInterop.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+                // Runtime already gone — nothing to release.
+            }
+            _dialogInterop = null;
+        }
+
         if (_escapeHandle != null)
             await _escapeHandle.DisposeAsync();
     }

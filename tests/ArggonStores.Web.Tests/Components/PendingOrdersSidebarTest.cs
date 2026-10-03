@@ -265,6 +265,87 @@ public class PendingOrdersSidebarTest : BunitContext
         Assert.False(_escapeCanExecute!());
     }
 
+    // --- Order-detail dialog semantics (composition of UI/ModalDialog) --------
+    // task-adopt-modal-dialog-in-remaining-overlays: the detail overlay composes
+    // the ModalDialog primitive instead of hand-rolled markup. The full ARIA APG
+    // contract (trap, focus move-in/restore, scroll lock) lives in
+    // ModalDialogTest; these pin the composition: the dialog renders with an
+    // accessible name, the protocol activates/releases with the overlay, and the
+    // document-level Escape closes without touching any order action. The
+    // registry Escape binding pinned above stays — both paths land on
+    // CloseDetail, which is idempotent.
+
+    [Fact]
+    public void OrderDetail_RendersDialogSemantics_NamedByTheHeading()
+    {
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
+
+        OpenDetail(cut);
+
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Detalle del Pedido", cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task OrderDetail_ActivatesProtocol_ReleasingOnClose()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
+
+        OpenDetail(cut);
+        cut.WaitForAssertion(() => module.VerifyInvoke("activateDialog", 1));
+        JSInterop.VerifyNotInvoke("deactivateDialog");
+
+        await _escapeHandler!(new KeyboardEventArgs { Key = "Escape" });
+
+        cut.WaitForAssertion(() => module.VerifyInvoke("deactivateDialog", 1));
+    }
+
+    // The ModalDialog primitive also closes on document-level Escape (its own
+    // JSInvokable OnEscape, invoked from js/modalDialog.js when focus rests
+    // outside the panel) — closing must never confirm a status action.
+    [Fact]
+    public async Task OrderDetail_Escape_FromDocumentListener_Closes()
+    {
+        var orderService = new Mock<IOrderService>();
+        Services.AddSingleton(orderService.Object);
+
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
+
+        OpenDetail(cut);
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+
+        await cut.InvokeAsync(() =>
+            cut.FindComponent<ArggonStores.Web.Components.UI.ModalDialog>().Instance.OnEscape());
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+        orderService.Verify(
+            s => s.UpdateOrderStatusAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+    }
+
+    [Fact]
+    public void OrderDetail_BackdropClick_Closes()
+    {
+        var cut = Render<PendingOrdersSidebar>();
+        cut.WaitForAssertion(() => Assert.Contains("Cliente Sidebar", cut.Markup));
+
+        OpenDetail(cut);
+        cut.WaitForAssertion(() => Assert.Contains("Detalle del Pedido", cut.Markup));
+
+        cut.Find(".bg-on-dark\\/40").Click();
+
+        cut.WaitForAssertion(() => Assert.DoesNotContain("Detalle del Pedido", cut.Markup));
+    }
+
     // task-issue-60: the old binary ternary labeled Authorized/Failed/Refunded/
     // Cancelled all as "Pagado" (lossy); every status must render through
     // OrderStatusDisplay.GetPaymentStatusLabel.

@@ -32,6 +32,10 @@ public partial class PendingOrdersSidebar
     private EcommerceOrderDto? detailOrder = null;
     private TimeZoneInfo? displayZone;
 
+    // Names the detail dialog: the visible heading is the title of this surface
+    // (same convention as StorefrontWeightModal's titleId).
+    private readonly string detailTitleId = $"pending-order-detail-title-{Guid.NewGuid():N}";
+
     private class ConfirmAction
     {
         public Guid Id { get; set; }
