@@ -5,6 +5,7 @@ using ArggonStores.Web.Layouts;
 using ArggonStores.Web.Pages;
 using ArggonStores.Web.Services.Abstractions;
 using ArggonStores.Shared.Products;
+using ArggonStores.Web.Tests.Common;
 using Microsoft.AspNetCore.Components.Web;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -624,5 +625,68 @@ public class CheckoutPageTest : BunitContext
         cut.WaitForAssertion(() => _cartState.Verify(
             x => x.AddItem(product, null, 1),
             Times.Once));
+    }
+
+    // ---- Shift load failure states (bug-misleading-failure-states) ----------
+    // A failed current-shift load must never masquerade as the closed-shift
+    // gate ("Abrí tu turno para empezar") — the server shift may be open. A
+    // non-404 QueryResult failure or a thrown fetch renders the honest
+    // recoverable error with "Reintentar" re-running LoadCurrentShift; the
+    // API's 404 "No open shift found" keeps the gate legitimate.
+
+    [Fact]
+    public void ShiftLoadQueryResultFailure_ShowsErrorStateWithRetry_NotOpenShiftGate()
+    {
+        _checkoutFacade
+            .SetupSequence(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Failure<CashShiftResponse>("boom", statusCode: 500))
+            .ReturnsAsync(QueryResultFixtures.Success(new CashShiftResponse { OpenedAt = ShiftOpenedAtUtc, Status = "Open" }));
+
+        var cut = Render<Checkout>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='shift-load-failed']")));
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.DoesNotContain("Abrí tu turno", cut.Markup);
+        Assert.Empty(cut.FindComponents<ProductSearch>());
+
+        cut.Find("[data-testid='shift-retry']").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Turno Abierto", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='shift-load-failed']"));
+        // Exactly the initial probe + one explicit retry.
+        _checkoutFacade.Verify(
+            f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
+    }
+
+    [Fact]
+    public void ShiftLoadThrows_ShowsErrorStateWithRetry_NotOpenShiftGate()
+    {
+        _checkoutFacade
+            .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
+            .ThrowsAsync(new HttpRequestException("network down"));
+
+        var cut = Render<Checkout>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='shift-load-failed']")));
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.DoesNotContain("Abrí tu turno", cut.Markup);
+        Assert.Empty(cut.FindComponents<ProductSearch>());
+    }
+
+    [Fact]
+    public void ShiftLoadNotFound404_ShowsClosedShiftGate_NotErrorState()
+    {
+        // The API's documented "No open shift found" (CashController: NotFound on
+        // a null current shift) is a genuinely closed shift — the open-shift gate
+        // is the correct surface, not the failure state.
+        _checkoutFacade
+            .Setup(f => f.GetCurrentShiftAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Failure<CashShiftResponse>("No open shift found", statusCode: 404));
+
+        var cut = Render<Checkout>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Abrí tu turno", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='shift-load-failed']"));
     }
 }

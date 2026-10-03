@@ -188,19 +188,39 @@ public class DashboardPageTest : BunitContext
 
         Assert.Contains("animate-spin", cut.Markup);
         Assert.DoesNotContain("Total SKU", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-load-error']"));
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-load-failed']"));
     }
 
+    // bug-misleading-failure-states: a thrown service error used to leave the
+    // spinner up forever (the old ServiceError_RendersWithoutError_AndShowsLoadingState
+    // pinned exactly that). It now renders the honest recoverable error with
+    // "Reintentar" re-running the load — never a spinner, never the dashboard.
     [Fact]
-    public void ServiceError_RendersWithoutError_AndShowsLoadingState()
+    public void StatsLoadThrows_ShowsErrorStateWithRetry_AndRetryRerunsLoadExactlyOnce()
     {
         _dashboardService
             .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
-            .ThrowsAsync(new Exception("DB error"));
+            .ThrowsAsync(new HttpRequestException("network down"));
 
         var cut = Render<Dashboard>();
 
-        Assert.Contains("animate-spin", cut.Markup);
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='dashboard-load-error']")));
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.Contains("Error de carga", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-loading']"));
         Assert.DoesNotContain("Total SKU", cut.Markup);
+
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
+        cut.Find("[data-testid='dashboard-retry']").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
+        // Exactly the initial load + one explicit retry through LoadStatsAsync.
+        _dashboardService.Verify(
+            s => s.GetStatsAsync(It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
     }
 
     [Fact]
@@ -372,5 +392,57 @@ public class DashboardPageTest : BunitContext
         Assert.Contains("trending_flat", cut.Markup);
         Assert.DoesNotContain("arrow_upward", cut.Markup);
         Assert.DoesNotContain("arrow_downward", cut.Markup);
+    }
+
+    // ---- Load state model (bug-misleading-failure-states) -------------------
+    // Four states pinned: loading (spinner, never failure copy), failure on BOTH
+    // channels (thrown exception and QueryResult.IsError — error copy +
+    // "Reintentar" re-running the load, Times-exactly), and the loaded dashboard.
+    // The old silent catch left the spinner up forever on any failure.
+
+    [Fact]
+    public void InitialLoad_InFlight_ShowsLoadingState_NotFailureCopy()
+    {
+        var gate = new TaskCompletionSource<QueryResult<DashboardStatsResponse>>();
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .Returns(gate.Task);
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='dashboard-loading']")));
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-load-error']"));
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-load-failed']"));
+        Assert.DoesNotContain("Error de carga", cut.Markup);
+
+        gate.SetResult(QueryResultFixtures.Success(MakeStats()));
+        cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-loading']"));
+    }
+
+    [Fact]
+    public void QueryResultFailure_ShowsFailedStateWithRetry_AndRetryRefetchesExactlyOnce()
+    {
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Failure<DashboardStatsResponse>("boom"));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.NotEmpty(cut.FindAll("[data-testid='dashboard-load-failed']")));
+        Assert.Contains("Reintentar", cut.Markup);
+        Assert.Empty(cut.FindAll("[data-testid='dashboard-loading']"));
+        Assert.DoesNotContain("Total SKU", cut.Markup);
+
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
+        cut.Find("[data-testid='dashboard-retry']").Click();
+
+        cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
+        // Exactly the initial load + one explicit retry through LoadStatsAsync.
+        _dashboardService.Verify(
+            s => s.GetStatsAsync(It.IsAny<CancellationToken>()),
+            Times.Exactly(2));
     }
 }
