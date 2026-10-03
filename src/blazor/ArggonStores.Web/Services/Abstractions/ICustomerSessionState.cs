@@ -88,7 +88,13 @@ public interface ICustomerSessionState
     /// Single-flight mid-session renewal (mirrors the staff silent-refresh contract of
     /// spec-session-persistence-100): exchanges the HttpOnly refresh cookie at
     /// <c>POST /api/account/refresh</c> and adopts the new access token. Concurrent
-    /// callers share one refresh; returns true when a fresh token is available. A
+    /// callers share one refresh; returns true when a fresh token is available. Renewals
+    /// are additionally serialized browser-wide behind the platform cross-tab mutex when
+    /// it is available (task-spec130-crosstab-scenario): the HttpOnly cookie is the only
+    /// cross-tab observable, and presenting the cookie another tab just rotated is the
+    /// replay that trips reuse detection and revokes the whole customer family. When the
+    /// platform mutex is unavailable the renewal degrades to the pre-mutex behavior — it
+    /// never fails or deadlocks because of the lock. A
     /// CSRF-shaped failure (stale/unavailable antiforgery pair) is retried once with a
     /// fresh token; only a genuine rejection of the refresh token (401) ends the
     /// session — every other failure leaves the session in place with

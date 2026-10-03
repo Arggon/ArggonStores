@@ -26,11 +26,30 @@ namespace ArggonStores.Web.Services;
 /// other non-401 failure (rate limit, server or network error) is reported as a
 /// recoverable notice — the session and its still-valid refresh cookie are kept. Only a
 /// genuine rejection of the refresh token (401) ends the session.
+///
+/// Cross-tab renewal contract (task-spec130-crosstab-scenario): the session cookie is the
+/// only cross-tab observable (it is HttpOnly, so unlike the staff
+/// <c>pos_refresh_token</c> a tab cannot even detect that a sibling tab rotated it), and
+/// a replayed cookie is the one input that trips the server's reuse detection and
+/// revokes the whole customer family — the shopper is signed out of every tab at once.
+/// Every renewal exchange therefore runs inside the cross-tab Web Locks mutex
+/// (<see cref="ICrossTabLockService"/>), so a queued tab always presents the cookie the
+/// previous tab rotated to. When the platform mutex is unavailable the renewal degrades
+/// to the pre-mutex behavior (see <see cref="ICrossTabLockService"/>): it never fails or
+/// deadlocks because of the lock.
 /// </summary>
 public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 // This class IS the session itself; it overrides the base token resolvers so the
 // shared SendAsync attaches its own AccessToken and antiforgery token.
 {
+    /// <summary>
+    /// Name of the cross-tab renewal mutex. Web Locks are scoped per origin and browser
+    /// profile — exactly the scope that shares the HttpOnly session cookie — so one name
+    /// is enough. Distinct from the staff <see cref="TokenManager"/> lock: the two token
+    /// families are independent and must not serialize against each other.
+    /// </summary>
+    private const string CrossTabRefreshLockName = "arggonstores:auth:customer-refresh";
+
     /// <summary>
     /// Message shown when the bootstrap could not complete and a retry may succeed
     /// (no server-provided reason was available).
@@ -42,13 +61,16 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         HttpClient httpClient,
         JsonSerializerOptions jsonOptions,
         ILogger<CustomerSessionState> logger,
-        ISessionHint sessionHint)
+        ISessionHint sessionHint,
+        ICrossTabLockService crossTabLock)
         : base(httpClient, jsonOptions, logger)
     {
         _sessionHint = sessionHint;
+        _crossTabLock = crossTabLock;
     }
 
     private readonly ISessionHint _sessionHint;
+    private readonly ICrossTabLockService _crossTabLock;
 
     protected override string? GetBearerToken() => AccessToken;
 
@@ -125,8 +147,35 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
 
         try
         {
-            var csrf = await FetchAntiforgeryTokenAsync(authenticated: false);
-            if (csrf.Token is null)
+            // Captured from inside the mutex callback: when the pair could not be
+            // fetched the response is null and this carries the server's reason.
+            AntiforgeryFetch csrf = default;
+            // The exchange is the cross-tab race point: two tabs hard-loading in the
+            // same instant would otherwise both present the same cookie value, and the
+            // second presentation is a replay of the token the first one rotated —
+            // reuse detection revokes the whole customer family. Inside the mutex the
+            // queued tab's POST reads the rotated cookie (the browser applies the first
+            // response's Set-Cookie before the mutex releases), so every presentation is
+            // of the current head. The antiforgery pair fetch rides inside the same
+            // critical section: the pair is browser-wide (cookie + request token), so a
+            // sibling tab fetching its own pair between this tab's fetch and POST would
+            // clobber the pair and 400 the exchange.
+            var response = await _crossTabLock.ExecuteWithLockAsync(
+                CrossTabRefreshLockName,
+                async () =>
+                {
+                    csrf = await FetchAntiforgeryTokenAsync(authenticated: false);
+                    if (csrf.Token is null)
+                        return null;
+
+                    return await SendAsync(
+                        HttpMethod.Post,
+                        "api/account/refresh",
+                        JsonContent.Create(new object(), options: JsonOptions),
+                        csrfToken: csrf.Token);
+                });
+
+            if (response is null)
             {
                 // Transient: the antiforgery budget is exhausted, the API is
                 // unreachable, or the token response was unusable. Keep the hint and
@@ -135,8 +184,6 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
                 SetRestoreOutcome(CustomerSessionRestoreStatus.Failed, csrf.FailureMessage ?? DefaultRestoreErrorMessage);
                 return;
             }
-
-            var response = await SendAsync(HttpMethod.Post, "api/account/refresh", JsonContent.Create(new object(), options: JsonOptions), csrfToken: csrf.Token);
             if (response.StatusCode == HttpStatusCode.Unauthorized)
             {
                 // Expired/revoked/reused cookie: the API already cleared the session and
@@ -264,6 +311,23 @@ public class CustomerSessionState : CustomerHttpService, ICustomerSessionState
         if (string.IsNullOrEmpty(observedToken))
             return false; // No held access token → guest 401s surface normally.
 
+        // Cross-tab mutex first, then the in-tab single-flight lock — the same order as
+        // the staff TokenManager renewal funnel (cross-tab → in-tab, never reversed), so
+        // the lock ordering never inverts with any path that takes only the in-tab lock.
+        // Inside the mutex, a renewal in another tab has fully landed before this one
+        // runs: its Set-Cookie is applied browser-wide, so this tab's exchange presents
+        // the rotated cookie instead of replaying the one it observed at entry.
+        return await _crossTabLock.ExecuteWithLockAsync(
+            CrossTabRefreshLockName,
+            () => TrySilentRefreshUnderMutexAsync(observedToken, ct));
+    }
+
+    /// <summary>
+    /// The renewal attempt proper: in-tab single-flight, then the post-lock
+    /// re-validation and the exchange. Runs inside the cross-tab mutex.
+    /// </summary>
+    private async Task<bool> TrySilentRefreshUnderMutexAsync(string observedToken, CancellationToken ct)
+    {
         await _refreshLock.WaitAsync(ct);
         try
         {
