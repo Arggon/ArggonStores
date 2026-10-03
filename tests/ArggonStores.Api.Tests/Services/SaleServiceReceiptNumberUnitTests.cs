@@ -8,6 +8,7 @@ using ArggonStores.Domain.Exceptions;
 using ArggonStores.Shared.Cart;
 using ArggonStores.Shared.Sales;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Time.Testing;
 using Moq;
 
 namespace ArggonStores.Tests.Services;
@@ -307,9 +308,22 @@ public class SaleServiceReceiptNumberUnitTests
         Assert.Equal(new DateTime(2026, 3, 3, 0, 0, 0, DateTimeKind.Utc), toUtcExclusive);
     }
 
-    [Fact]
-    public async Task CreateSaleAsync_SydneyMorningAfterUtcMidnight_SequenceBucketsOnStoreLocalDayWithoutCollision()
+    [Theory]
+    [InlineData(2026, 3, 2, 21)]  // 2026-03-03 08:00 AEDT (+11): plain 24h store-local day
+    [InlineData(2026, 10, 3, 15)] // 2026-10-04 01:00 AEST (+10): Sydney's spring-forward day, 23h
+    [InlineData(2026, 4, 4, 18)]  // 2026-04-05 05:00 AEST (+10): Sydney's fall-back day, 25h
+    public async Task CreateSaleAsync_SydneyMorningAfterUtcMidnight_SequenceBucketsOnStoreLocalDayWithoutCollision(
+        int year, int month, int day, int utcHour)
     {
+        // Fixed clock (spec-test-suite-determinism-129): the receipt-day window
+        // is date-dependent, so drive the service with a FakeTimeProvider
+        // instead of the wall clock. The window's span is the store-local day's
+        // real length — 23h/25h on Sydney's DST-transition days — so the
+        // expected bounds below are derived from the resolved zone rather than
+        // hard-coded (task-receiptnumber-dst-span).
+        var fixedUtc = new DateTime(year, month, day, utcHour, 0, 0, DateTimeKind.Utc);
+        var clock = new FakeTimeProvider(new DateTimeOffset(fixedUtc));
+
         var saleRepository = new Mock<ISaleRepository>();
         var storeInventoryRepository = new Mock<IStoreInventoryRepository>();
         var stockMovementRepository = new Mock<IStockMovementRepository>();
@@ -397,7 +411,8 @@ public class SaleServiceReceiptNumberUnitTests
             cashShiftService.Object,
             stockVersionService.Object,
             storeSettingsRepository.Object,
-            new Mock<IDbExceptionInspector>().Object);
+            new Mock<IDbExceptionInspector>().Object,
+            clock);
 
         CreateSaleRequest NewRequest() => new()
         {
@@ -418,12 +433,35 @@ public class SaleServiceReceiptNumberUnitTests
         Assert.EndsWith($"-{localFirstDate}-0001", firstResult.Sale.ReceiptNumber);
         Assert.EndsWith($"-{localSecondDate}-0002", secondResult.Sale.ReceiptNumber);
 
+        var expectedBounds = ExpectedSydneyReceiptDayBounds(fixedUtc, timeZone!);
         for (var i = 0; i < 2; i++)
         {
             var (fromUtc, toUtcExclusive) = capturedBounds[i];
             Assert.Equal(DateTimeKind.Utc, fromUtc.Kind);
-            Assert.Equal(TimeSpan.FromDays(1), toUtcExclusive - fromUtc);
+            // Span equals the store-local day's real length (23h/25h on Sydney's
+            // DST-transition days), derived from the zone — never hard-coded.
+            Assert.Equal(expectedBounds.FromUtc, fromUtc);
+            Assert.Equal(expectedBounds.ToUtcExclusive, toUtcExclusive);
+            // Both sales carry the fixed clock's instant: the bucket window must
+            // bracket it, so same-local-day sales share one sequence pool.
+            Assert.True(fromUtc <= fixedUtc && fixedUtc < toUtcExclusive);
         }
+    }
+
+    // Independent expectation for the receipt-day window: the UTC instants
+    // bounding the store-local calendar day containing utcNow, computed via raw
+    // TimeZoneInfo conversion (not SaleService.GetReceiptDayBounds). Sydney
+    // shifts its clocks at 02:00/03:00 local, so local midnights are never
+    // skipped or duplicated and converting the local midnight directly is exact.
+    private static (DateTime FromUtc, DateTime ToUtcExclusive) ExpectedSydneyReceiptDayBounds(
+        DateTime utcNow, TimeZoneInfo timeZone)
+    {
+        var localMidnight = DateTime.SpecifyKind(
+            TimeZoneInfo.ConvertTimeFromUtc(utcNow, timeZone).Date,
+            DateTimeKind.Unspecified);
+        var fromUtc = TimeZoneInfo.ConvertTimeToUtc(localMidnight, timeZone);
+        var toUtcExclusive = TimeZoneInfo.ConvertTimeToUtc(localMidnight.AddDays(1), timeZone);
+        return (fromUtc, toUtcExclusive);
     }
 
     [Fact]
