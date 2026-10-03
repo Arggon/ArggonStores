@@ -16,7 +16,7 @@ let BUFFER_TIMEOUT_MS = 150;
 /** Minimum barcode length to be accepted. */
 const MIN_LENGTH = 3;
 
-/** Chars of an in-field burst that reached the field before scanner classification (D4 best-effort revert). */
+/** Chars of an in-field burst that reached the field before the scan's terminating Enter (D4 best-effort revert: the whole burst). */
 let leakedChars = 0;
 
 // Duplicate scan suppression state (D1).
@@ -113,14 +113,18 @@ function handleKeyDown(e) {
     return;
   } else if (e.key.length === 1) {
     if (isEditable) {
-      // D4: once the running burst shows scanner cadence (>= 2 rapid chars
-      // buffered), stop letting keystrokes reach the field. Earlier chars of
-      // the burst that slipped through are reverted on flush (best effort).
-      if (buffer.length >= 2) {
-        e.preventDefault();
-      } else {
-        leakedChars++;
-      }
+      // D4 (reworked by task-pos-input-edge-polish I2): burst characters are never
+      // suppressed with preventDefault. Suppression is irreversible, and the old
+      // rule (stop inserting from the 3rd rapid character on) destroyed the tail of
+      // any human typing run that crossed KEY_GAP_MS for two consecutive keys: the
+      // keydowns kept arriving but the input events never fired, so the field — and
+      // the debounced search — kept only the truncated prefix (the QA fast-typing
+      // swallow). Every burst character in an editable field is counted as leaked
+      // instead; a valid scan reverts the WHOLE burst on its terminating Enter
+      // (best-effort revert + input re-dispatch below), and a burst abandoned
+      // without Enter simply stays as the text the user typed. No keystroke is
+      // ever lost.
+      leakedChars++;
     }
     buffer += e.key;
   }
@@ -137,7 +141,7 @@ function tryDispatch(barcode, now) {
   }
 }
 
-/** Best-effort removal of burst chars that entered an editable field before scanner classification. */
+/** Best-effort removal of the burst chars that entered an editable field before the scan's terminating Enter (D4: the whole burst, task-pos-input-edge-polish I2). */
 function revertLeakedChars(e) {
   const target = e.target;
   if (!target || leakedChars <= 0) return;

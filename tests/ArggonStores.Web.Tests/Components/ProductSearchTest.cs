@@ -102,6 +102,55 @@ public class ProductSearchTest : BunitContext
             timeout: TimeSpan.FromMilliseconds(2000));
     }
 
+    // task-pos-input-edge-polish (I2): fast typing must never be swallowed by the
+    // debounce path. Every keystroke re-reads the input's full value into the bound
+    // term and reschedules the quiet period, and the fired query reads the live
+    // term — so exactly one search runs after the burst and it reflects the LAST
+    // typed value. Pins the guarantee the SearchDebounceScheduler port (PR #570)
+    // restored over the old raw-timer debounce; keystroke delivery is observed with
+    // the DebounceScheduleSync convention so the schedule arithmetic holds under
+    // full-suite load (bug-webtests-full-suite-flakes-under-load).
+    [Fact]
+    public async Task RapidKeystrokes_SingleQueryReflectsLastTypedValue()
+    {
+        var searchedTerms = new List<string?>();
+        _productService
+            .Setup(s => s.GetProductsAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<string?>(), It.IsAny<string?>(), It.IsAny<CancellationToken>()))
+            .Callback<int, int, string?, string?, CancellationToken>((_, _, search, _, _) => searchedTerms.Add(search))
+            .ReturnsAsync(new QueryResult<PaginatedResponse<ProductDto>>(
+                new PaginatedResponse<ProductDto> { Items = new List<ProductDto> { MakeProduct() }.AsReadOnly() },
+                false, false, null, false));
+
+        var cut = Render<ProductSearch>();
+        var input = cut.Find("#pos-product-search");
+
+        // Three fast keystrokes, each observed to be delivered (the debounce seam
+        // reassigned) before the next one — a burst must collapse into ONE query
+        // carrying every typed character.
+        _knownSeam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => input.Input("a"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: _knownSeam);
+        _knownSeam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => input.Input("ab"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: _knownSeam);
+        _knownSeam = await DebounceScheduleSync.ScheduleWithDeliveryAsync(
+            () => input.Input("abc"),
+            () => cut.Instance.SearchDebounceTaskForTests,
+            known: _knownSeam);
+
+        // The quiet period elapses once, after the last keystroke.
+        _time.Advance(TimeSpan.FromMilliseconds(300));
+        await cut.Instance.SearchDebounceTaskForTests.AwaitSeam();
+
+        var inputAfterSearch = cut.Find("#pos-product-search");
+        Assert.Multiple(
+            () => Assert.Equal(new[] { "abc" }, searchedTerms),
+            () => Assert.Equal("abc", inputAfterSearch.GetAttribute("value")),
+            () => Assert.DoesNotContain("Buscando", cut.Markup));
+    }
+
     [Fact]
     public void SearchLoading_ShowsBuscando()
     {
