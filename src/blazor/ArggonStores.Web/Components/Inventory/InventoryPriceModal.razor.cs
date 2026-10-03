@@ -27,6 +27,10 @@ public partial class InventoryPriceModal : ComponentBase
     private ElementReference priceModalInputRef;
     private readonly PendingFocus focusPriceInput = new();
 
+    // Names the dialog: the product-name heading is the title of this surface
+    // (same convention as StorefrontWeightModal's titleId).
+    private readonly string titleId = $"inventory-price-title-{Guid.NewGuid():N}";
+
     protected override void OnParametersSet()
     {
         if (IsOpen && Product != null)

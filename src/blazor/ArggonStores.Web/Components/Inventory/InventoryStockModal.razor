@@ -1,15 +1,24 @@
 @namespace ArggonStores.Web.Components.Inventory
 
+@* Dialog semantics (role=dialog/aria-modal, accessible name, focus move-in/restore,
+   Tab trap, Escape incl. document-level, scroll lock) compose the UI/ModalDialog
+   primitive (task-adopt-modal-dialog-in-remaining-overlays) instead of being
+   hand-rolled; the backdrop keeps its click-to-close. The stock input's own
+   Enter/Escape keydown stays — close paths are idempotent. *@
+
 @if (IsOpen && Product != null)
 {
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="HandleClose">
-        <div class="glass-modal rounded-2xl border border-outline-variant/20 w-full max-w-sm p-6" @onclick:stopPropagation="true">
-            <h3 class="text-lg font-bold mb-4">Editar Stock: @Product.Name</h3>
+        <ModalDialog Open="true"
+                     LabelledBy="@titleId"
+                     Class="glass-modal rounded-2xl border border-outline-variant/20 w-full max-w-sm p-6"
+                     OnClose="HandleClose">
+            <h3 id="@titleId" class="text-lg font-bold mb-4">Editar Stock: @Product.Name</h3>
             <input type="number" min="0" step="@FormatQuantityValue(CartItem.QuantityGridFor(Product.UnitType))" @bind="modalStockInput" @bind:event="oninput" @ref="stockModalInputRef" @onkeydown="HandleStockModalKeyDown" class="w-full px-3 py-2 bg-surface-container rounded-lg border border-outline-variant/30 text-on-surface mb-4 focus:outline-none focus:border-primary/50" />
             <div class="flex gap-3 justify-end">
                 <button type="button" @onclick="HandleClose" class="px-4 py-2 rounded-lg text-on-surface-variant hover:bg-surface-container">Cancelar</button>
                 <button type="button" @onclick="SaveStockFromModal" disabled="@isSavingStock" class="px-4 py-2 bg-primary text-on-primary rounded-lg hover:bg-primary/90 disabled:opacity-50">@(isSavingStock ? "Guardando..." : "Guardar")</button>
             </div>
-        </div>
+        </ModalDialog>
     </div>
 }

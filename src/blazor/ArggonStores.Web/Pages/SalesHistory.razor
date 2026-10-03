@@ -319,11 +319,19 @@
 
 @if (selectedSale != null)
 {
+    @* Dialog semantics (role=dialog/aria-modal, accessible name, focus move-in/restore,
+       Tab trap, Escape incl. document-level, scroll lock) compose the UI/ModalDialog
+       primitive (task-adopt-modal-dialog-in-remaining-overlays); the backdrop keeps its
+       click-to-close and the KeyboardShortcutService Escape binding below stays — both
+       paths land on CloseSaleDetails, which is idempotent. *@
     <div class="fixed inset-0 z-50 flex items-center justify-center p-4 backdrop-blur-md bg-on-surface/20" @onclick="CloseSaleDetails">
-        <div class="glass-modal rounded-3xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto" @onclick:stopPropagation="true">
+        <ModalDialog Open="true"
+                     LabelledBy="@saleDetailTitleId"
+                     Class="glass-modal rounded-3xl p-6 max-w-md w-full max-h-[90vh] overflow-y-auto"
+                     OnClose="CloseSaleDetails">
             <div class="flex justify-between items-start mb-6">
                 <div>
-                    <h2 class="text-xl font-bold text-on-surface">Detalle de Venta</h2>
+                    <h2 id="@saleDetailTitleId" class="text-xl font-bold text-on-surface">Detalle de Venta</h2>
                     <p class="text-sm text-on-surface-variant">@selectedSale.ReceiptNumber</p>
                 </div>
                 <button @onclick="CloseSaleDetails" class="text-on-surface-variant hover:text-on-surface transition-colors">
@@ -419,7 +427,7 @@
                     <button @onclick="() => VoidSale(selectedSale.Id)" class="w-full py-2 bg-error-container text-error rounded-lg text-sm font-medium hover:bg-error/20 transition-colors">Anular Venta</button>
                 </div>
             }
-        </div>
+        </ModalDialog>
     </div>
 }
 
@@ -460,6 +468,10 @@
     private string? detailError;
     private string? reprintError;
     private TimeZoneInfo? displayZone;
+
+    // Names the sale-detail dialog: the visible heading is the title of this
+    // surface (same convention as StorefrontWeightModal's titleId).
+    private readonly string saleDetailTitleId = $"sale-detail-title-{Guid.NewGuid():N}";
 
     // Search debounce (task-replace-remaining-systemtimerstimer-debounces, replacing
     // the System.Timers.Timer, same pattern as Storefront.razor.cs): each keystroke

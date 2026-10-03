@@ -29,6 +29,10 @@ public partial class InventoryCategoryModal : ComponentBase
     private string editCategoryName = "";
     private string categoryError = "";
 
+    // Names the dialog: the visible heading is the title of this surface
+    // (same convention as StorefrontWeightModal's titleId).
+    private readonly string titleId = $"inventory-category-title-{Guid.NewGuid():N}";
+
     private async Task HandleClose()
     {
         newCategoryName = "";

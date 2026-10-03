@@ -1055,4 +1055,53 @@ public class SalesHistoryPageTest : BunitContext
         Assert.Empty(cut.FindAll("[data-testid='sales-history-load-error']"));
         Assert.Empty(cut.FindAll("[data-testid='sales-history-load-failed']"));
     }
+
+    // --- Sale-detail dialog semantics (composition of UI/ModalDialog) ---------
+    // task-adopt-modal-dialog-in-remaining-overlays: the detail overlay composes
+    // the ModalDialog primitive instead of hand-rolled markup. The full ARIA APG
+    // contract (trap, focus move-in/restore, scroll lock) lives in
+    // ModalDialogTest; these pin the composition on the page. The
+    // KeyboardShortcutService Escape binding above stays — both paths land on
+    // CloseSaleDetails, which is idempotent.
+
+    private IRenderedComponent<SalesHistory> RenderWithOpenSaleDetail()
+    {
+        var cut = RenderWithSale();
+        DesktopListRow(cut).Click();
+        cut.WaitForAssertion(() => Assert.Contains("Detalle de Venta", cut.Markup));
+        return cut;
+    }
+
+    [Fact]
+    public void SaleDetail_RendersDialogSemantics_NamedByTheHeading()
+    {
+        var cut = RenderWithOpenSaleDetail();
+
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Detalle de Venta", cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public async Task SaleDetail_Escape_FromDocumentListener_Closes()
+    {
+        var cut = RenderWithOpenSaleDetail();
+
+        await cut.InvokeAsync(() =>
+            cut.FindComponent<ArggonStores.Web.Components.UI.ModalDialog>().Instance.OnEscape());
+
+        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+    }
+
+    [Fact]
+    public void SaleDetail_BackdropClick_Closes()
+    {
+        var cut = RenderWithOpenSaleDetail();
+
+        cut.Find(".backdrop-blur-md").Click();
+
+        Assert.DoesNotContain("Detalle de Venta", cut.Markup);
+    }
 }

@@ -147,4 +147,52 @@ public class CheckoutCardPaymentTest : BunitContext
             .ThrowsAsync(new HttpRequestException("offline"));
         Assert.False(await cut.Instance.CheckAvailabilityAsync());
     }
+
+    // --- Dialog semantics (composition of UI/ModalDialog) ---------------------
+    // The full ARIA APG contract (trap, focus move-in/restore, scroll lock,
+    // document-level Escape) lives in ModalDialogTest; these pin the composition.
+    // The backdrop is deliberately NOT dismissable (a payment in progress — same
+    // documented exception as CheckoutPaymentModal), so there is no backdrop test.
+
+    [Fact]
+    public void Shown_RendersDialogSemantics_NamedByTheHeading()
+    {
+        var cut = RenderCut();
+
+        var dialog = cut.Find("[role='dialog']");
+        Assert.Equal("true", dialog.GetAttribute("aria-modal"));
+        var labelledBy = dialog.GetAttribute("aria-labelledby");
+        Assert.False(string.IsNullOrEmpty(labelledBy));
+        Assert.Equal("Pago con Tarjeta", cut.Find($"#{labelledBy}").TextContent.Trim());
+    }
+
+    [Fact]
+    public void Shown_ActivatesTrapAndScrollLock_ReleasingOnHide()
+    {
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+
+        var cut = RenderCut();
+
+        module.VerifyInvoke("activateDialog");
+        JSInterop.VerifyNotInvoke("deactivateDialog");
+
+        cut.Render(p => p.Add(c => c.Show, false));
+
+        module.VerifyInvoke("deactivateDialog");
+    }
+
+    [Fact]
+    public async Task Escape_FromDocumentListener_Cancels()
+    {
+        var cancels = 0;
+        var cut = Render<CheckoutCardPayment>(p => p
+            .Add(c => c.Show, true)
+            .Add(c => c.Amount, 100m)
+            .Add(c => c.OnCancel, EventCallback.Factory.Create(this, () => cancels++)));
+
+        await cut.InvokeAsync(() =>
+            cut.FindComponent<ArggonStores.Web.Components.UI.ModalDialog>().Instance.OnEscape());
+
+        Assert.Equal(1, cancels);
+    }
 }
