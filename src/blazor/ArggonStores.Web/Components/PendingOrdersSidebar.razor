@@ -165,14 +165,14 @@
             <div class="mt-6 flex gap-2">
                 @if (detailOrder.PaymentStatus == "Pending")
                 {
-                    <button class="flex-1 py-2 rounded bg-primary-fixed text-primary hover:bg-primary-fixed-dim text-sm font-medium transition-colors"
+                    <button class="flex-1 py-2 rounded bg-primary-fixed text-on-primary-fixed hover:bg-primary-fixed-dim text-sm font-medium transition-colors"
                             @onclick="() => { CloseDetail(); ConfirmPay(detailOrder.Id); }">Pagar</button>
                 }
                 @if (detailOrder.PaymentStatus == "Paid")
                 {
-                    <button class="flex-1 py-2 rounded bg-primary-fixed-dim text-primary hover:bg-primary/20 text-sm font-medium transition-colors"
+                    <button class="flex-1 py-2 rounded bg-primary-fixed-dim text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
                             @onclick="() => { CloseDetail(); ConfirmFulfill(detailOrder.Id); }">Entregar</button>
-                    <button class="flex-1 py-2 rounded bg-primary/10 text-primary hover:bg-primary/20 text-sm font-medium transition-colors"
+                    <button class="flex-1 py-2 rounded bg-primary/10 text-on-primary-fixed hover:bg-primary/20 text-sm font-medium transition-colors"
                             @onclick="async () => { CloseDetail(); await PrintReceipt(detailOrder.Id); }">Imprimir Recibo</button>
                 }
                 <button class="px-3 py-2 rounded bg-error-container text-error hover:bg-error/20 text-sm font-medium transition-colors"

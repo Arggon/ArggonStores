@@ -132,6 +132,25 @@ public class DesignTokenContrastTest
     }
 
     [Fact]
+    public void OnPrimaryFixed_OnPrimaryFixedSurfaces_MeetsAA()
+    {
+        // PendingOrdersSidebar detail-modal action buttons, measured 3.73:1 on
+        // primary-fixed and 2.85:1 on primary-fixed-dim with text-primary before
+        // the fix (bug-pendingorders-contrast). Per M3, on-primary-fixed is the
+        // text tone for both primary-fixed and primary-fixed-dim backgrounds:
+        // the modal buttons are normal-size (text-sm) text, so 4.5:1 applies.
+        var tokens = LoadColorTokens();
+        AssertMeetsAA("on-primary-fixed/primary-fixed", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed")));
+        AssertMeetsAA("on-primary-fixed/primary-fixed-dim", ContrastRatio(Token(tokens, "on-primary-fixed"), Token(tokens, "primary-fixed-dim")));
+        // The print button's tinted surfaces are alpha utilities over the modal
+        // panel (surface-container-lowest): measured 4.21:1 (rest) and 3.67:1
+        // (hover) with text-primary before the fix.
+        var panel = Token(tokens, "surface-container-lowest");
+        AssertMeetsAA("on-primary-fixed/panel+primary/10", ContrastRatio(Token(tokens, "on-primary-fixed"), Blend(Token(tokens, "primary"), 0.10, panel)));
+        AssertMeetsAA("on-primary-fixed/panel+primary/20", ContrastRatio(Token(tokens, "on-primary-fixed"), Blend(Token(tokens, "primary"), 0.20, panel)));
+    }
+
+    [Fact]
     public void DocumentedExistingPairs_StayAA()
     {
         // Invariants documented in DESIGN.md that the fix must not disturb.
