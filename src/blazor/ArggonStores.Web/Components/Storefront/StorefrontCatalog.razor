@@ -166,6 +166,15 @@
                        isLoadingProducts) plus aria-busy on the nav so the transition is
                        announced. *@
                     <PagerNav CurrentPage="DataPlane.CurrentPage" TotalPages="DataPlane.TotalPages" IsBusy="DataPlane.IsLoadingProducts" PageChanged="DataPlane.ChangePage" Class="mt-10" data-testid="storefront-pagination" />
+
+                    @* Mobile cart bar (task-mobile-cart-discoverability-at-390): last
+                       child of the section so its position:sticky pins it to the
+                       viewport bottom exactly while this section (chips → grid →
+                       pager) is taller than the viewport, settling it right above the
+                       cart aside when the shopper scrolls through — it never overlays
+                       the aside/checkout. Mobile-only (lg:hidden inside the
+                       component); cart-empty hides it via the cart state. *@
+                    <StorefrontMobileCartBar CurrencySymbol="@CurrencySymbol" />
                 </section>
 
                 <StorefrontCartAside CurrencySymbol="@CurrencySymbol"
