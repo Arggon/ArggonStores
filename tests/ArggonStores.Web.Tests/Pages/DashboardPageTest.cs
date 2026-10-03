@@ -338,6 +338,24 @@ public class DashboardPageTest : BunitContext
     }
 
     [Fact]
+    public void InventoryValueCard_DoesNotRenderHardcodedStatusBadge()
+    {
+        // task-dashboard-stable-badge: the stats DTO carries no prior-period
+        // inventory value (DashboardStatsQueryResult snapshots the current
+        // stock value only), so no period-over-period trend exists to claim —
+        // the card must not render a data-independent status badge.
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Valor del Inventario", cut.Markup));
+
+        Assert.DoesNotContain("Estable", cut.Markup);
+    }
+
+    [Fact]
     public void RotationValueAndChange_ShareOneDecimalPrecision_FromMockedStats()
     {
         // The QA triage reading was "Rotación 0.0 / +0.04%": value at one
