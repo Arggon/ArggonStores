@@ -194,6 +194,50 @@ public static class Formatting
     public static string FormatTurnoverChange(decimal change)
         => change.ToString("+0.0;-0.0;0.0", CultureInfo.InvariantCulture);
 
+    /// <summary>
+    /// Formats a chart legend percent share (DonutChart's per-category stock
+    /// share) with the page's one documented culture rule
+    /// (task-donutchart-culture-format): invariant culture, exactly one
+    /// fraction digit ("0.0") — the same rule <see cref="FormatTurnoverRate"/>
+    /// renders the rotation value by, so the chart never shows "60,0%" next to
+    /// the page's invariant "3.5" under a comma-decimal locale.
+    /// </summary>
+    public static string FormatSharePercent(decimal share)
+        => share.ToString("0.0", CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Formats a stock-unit total for the donut chart's center label, compactly:
+    /// "1.2m" from a million, "12.3k" from a thousand, otherwise the raw value
+    /// with at most one fraction digit ("0.#") — invariant culture
+    /// (task-donutchart-culture-format), matching every other numeric label on
+    /// the dashboard page. The magnitude thresholds and abbreviations carry
+    /// over unchanged from the component's former inline formatter.
+    /// </summary>
+    public static string FormatCompactUnits(decimal value)
+    {
+        if (value >= 1000000) return $"{(value / 1000000).ToString("0.#", CultureInfo.InvariantCulture)}m";
+        if (value >= 1000) return $"{(value / 1000).ToString("0.#", CultureInfo.InvariantCulture)}k";
+        return value.ToString("0.#", CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// Formats an SVG geometry number (the donut chart's dasharray/dashoffset)
+    /// for an attribute value: invariant culture, shortest round-trippable
+    /// form.
+    /// </summary>
+    /// <remarks>
+    /// Interpolating a double into a string renders with the current culture —
+    /// under es-AR a dasharray built as <c>$"{dash} {gap}"</c> becomes
+    /// "123,45 452,38", which the SVG parser reads as three dash values and
+    /// corrupts the segments. Display labels go through the dedicated
+    /// <c>Format*</c> helpers; geometry goes through here. Blazor's
+    /// invariant rendering of non-string attribute values already covered the
+    /// raw <c>double</c> bindings — emitting the string explicitly keeps that
+    /// guarantee testable instead of incidental.
+    /// </remarks>
+    public static string FormatSvgNumber(double value)
+        => value.ToString(CultureInfo.InvariantCulture);
+
     // Storefront variant (design D2): renders with the store-configured symbol
     // delivered by PublicStoreDto.CurrencySymbol; falls back to "$" when the
     // symbol is missing (cached payloads, empty server config).
