@@ -267,4 +267,75 @@ public class ProductDetailPageTest : BunitContext
         toastService.Verify(s => s.Show("Producto sin stock", ToastType.Error), Times.Once);
         toastService.Verify(s => s.Show("Producto agregado al carrito", ToastType.Success), Times.Never);
     }
+
+    // ── Up-front refusal convergence (task-storefront-snapshot-upfront-paths) ──
+    // A load landing blocked by stock — the Agotado branch (no add row at all), or
+    // MaxQuantity pinned at 0 (Agregar disabled, the cart reserves everything) —
+    // refuses BEFORE AddItem, so the page converges the cart line's recorded
+    // snapshot with the product it just fetched (the freshest stock the storefront
+    // holds). A load with a live remainder converges nothing: its adds funnel into
+    // AddItem, whose refusal owns the correction.
+
+    [Fact]
+    public async Task Load_OutOfStockProduct_ConvergesLineSnapshot()
+    {
+        var product = StorefrontTestFixtures.MakeProduct(
+            name: "Manzanas", price: 3m, unitType: "Unit", inStock: false, availableStock: 0);
+        SetupProduct(product);
+        _trackedCart.Add(StorefrontTestFixtures.MakeItem(id: product.Id, quantity: 5m, unitType: "Unit"));
+
+        var cut = RenderDetail(product.Id);
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Agotado", cut.Find("[data-testid='product-detail-out-of-stock']").TextContent));
+
+        _cartState.Verify(c => c.RefreshStockSnapshot(product), Times.Once);
+        // The blocked load is not an add: the cart is never asked to mutate.
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Load_FullyInCart_ConvergesLineSnapshot()
+    {
+        // Available 10 kg, all 10 kg already reserved: MaxQuantity pins at 0 and
+        // Agregar disables — the second up-front refusal moment on this page.
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 3m, unitType: "Weight", availableStock: 10);
+        SetupProduct(product);
+        _trackedCart.Add(StorefrontTestFixtures.MakeItem(id: product.Id, quantity: 10m, unitType: "Weight"));
+
+        var cut = RenderDetail(product.Id);
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Ya está en tu carrito", cut.Find("[data-testid='product-detail-in-cart-hint']").TextContent));
+
+        _cartState.Verify(c => c.RefreshStockSnapshot(product), Times.Once);
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Load_WithLiveRemainder_DoesNotConverge()
+    {
+        // A load the shopper can act on proceeds through AddItem (whose refusal
+        // corrects): the page holds no up-front refusal, so it converges nothing.
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan", price: 1.5m, unitType: "Unit", availableStock: 5);
+        SetupProduct(product);
+        _trackedCart.Add(StorefrontTestFixtures.MakeItem(id: product.Id, quantity: 2m, unitType: "Unit"));
+
+        var cut = RenderDetail(product.Id);
+        await cut.WaitForAssertionAsync(() =>
+            Assert.Contains("Pan", cut.Find("[data-testid='product-detail-name']").TextContent));
+
+        _cartState.Verify(c => c.RefreshStockSnapshot(It.IsAny<StorefrontProductDto>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task Load_ProductNotFound_DoesNotConverge()
+    {
+        // No product DTO — nothing to converge the line with.
+        var id = Guid.NewGuid();
+        SetupProductNotFound(id);
+
+        var cut = RenderDetail(id);
+        await cut.WaitForAssertionAsync(() => Assert.Contains("Producto no encontrado", cut.Markup));
+
+        _cartState.Verify(c => c.RefreshStockSnapshot(It.IsAny<StorefrontProductDto>()), Times.Never);
+    }
 }
