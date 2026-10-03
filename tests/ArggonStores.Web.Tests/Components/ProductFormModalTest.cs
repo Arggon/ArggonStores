@@ -346,6 +346,14 @@ public class ProductFormModalTest : BunitContext
             Times.Never);
         var error = Cut.Find("[data-testid='pfm-tax-rate-error']");
         Assert.Contains("tasa", error.TextContent, StringComparison.OrdinalIgnoreCase);
+        // Form field rejections follow the unified contract (spec
+        // invalid-input-feedback-144): the message is announced (role="alert") and
+        // the rejected field is flagged aria-invalid and linked to its message via
+        // aria-describedby.
+        Assert.Equal("alert", error.GetAttribute("role"));
+        var input = Cut.Find("#pfm-tax-rate");
+        Assert.Equal("true", input.GetAttribute("aria-invalid"));
+        Assert.Equal(input.GetAttribute("aria-describedby"), error.GetAttribute("id"));
     }
 
     [Fact]

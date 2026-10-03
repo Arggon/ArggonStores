@@ -96,6 +96,11 @@ public class AdjustShiftModalCultureTest : BunitContext
             var input = cut.Find("input[type='number']");
             Assert.Equal("true", input.GetAttribute("aria-invalid"));
             Assert.Contains("saldo debe ser", cut.Markup);
+            // The rejection is announced (role="alert") and linked back to the
+            // input (aria-describedby → error id) — spec invalid-input-feedback-144.
+            var error = cut.Find("[data-testid='adjust-shift-balance-error']");
+            Assert.Equal("alert", error.GetAttribute("role"));
+            Assert.Equal(input.GetAttribute("aria-describedby"), error.GetAttribute("id"));
         });
     }
 }

@@ -586,8 +586,18 @@ public class InventoryPageTest : BunitContext
         stockInput.Input("");
         stockInput.KeyDown(Key.Enter);
 
+        // Unified invalid-input feedback contract (spec invalid-input-feedback-144):
+        // an empty commit on this save-guarded modal is a parse rejection — the
+        // inline role="alert" explains it, the field keeps the raw (emptied) text
+        // instead of the old silent revert to the current stock, and no save fires.
         Assert.Contains("Editar Stock: Manzanas", cut.Markup);
-        Assert.Equal("8", cut.Find(".glass-modal input[type=\"number\"]").GetAttribute("value"));
+        var rejectedInput = cut.Find(".glass-modal input[type=\"number\"]");
+        Assert.Equal("", rejectedInput.GetAttribute("value"));
+        Assert.Equal("true", rejectedInput.GetAttribute("aria-invalid"));
+        var error = cut.Find("[data-testid='stock-modal-error']");
+        Assert.Equal("alert", error.GetAttribute("role"));
+        Assert.Contains("stock válido", error.TextContent);
+        Assert.Equal(rejectedInput.GetAttribute("aria-describedby"), error.GetAttribute("id"));
         _inventoryService.Verify(s => s.UpdateInventoryAsync(It.IsAny<Guid>(), It.IsAny<Guid>(),
             It.IsAny<UpdateInventoryDto>(), It.IsAny<CancellationToken>()), Times.Never);
     }

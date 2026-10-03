@@ -118,11 +118,12 @@
                            min="0"
                            step="0.01"
                            aria-invalid="@(declaredBalanceError != null ? "true" : null)"
+                           aria-describedby="@(declaredBalanceError != null ? "declared-balance-error" : null)"
                            class="w-full px-4 py-3 md:px-5 md:py-4 bg-surface-container-high border border-transparent rounded-xl text-on-surface text-2xl md:text-3xl font-bold focus:outline-none focus:ring-2 focus:ring-primary/50 transition-all"
                            placeholder="0.00" />
                     @if (declaredBalanceError != null)
                     {
-                        <p data-testid="declared-balance-error" role="alert" class="mt-2 text-sm text-error">@declaredBalanceError</p>
+                        <p id="declared-balance-error" data-testid="declared-balance-error" role="alert" class="mt-2 text-sm text-error">@declaredBalanceError</p>
                     }
 
                     @if (declaredBalance > 0)

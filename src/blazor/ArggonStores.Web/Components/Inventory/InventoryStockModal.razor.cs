@@ -22,6 +22,7 @@ public partial class InventoryStockModal : ComponentBase
     [Parameter] public EventCallback<decimal> OnStockSaved { get; set; }
 
     private string modalStockInput = "";
+    private string? stockError;
     private bool isSavingStock = false;
     private ElementReference stockModalInputRef;
     private readonly PendingFocus focusStockInput = new();
@@ -35,6 +36,7 @@ public partial class InventoryStockModal : ComponentBase
         if (IsOpen && Product != null)
         {
             modalStockInput = Formatting.FormatQuantityInput(Product.Stock, Product.UnitType);
+            stockError = null;
             focusStockInput.Request();
         }
     }
@@ -60,15 +62,28 @@ public partial class InventoryStockModal : ComponentBase
     {
         if (Product == null) return;
 
+        // Rejections follow the unified invalid-input feedback contract
+        // (spec invalid-input-feedback-144, same pattern as InventoryPriceModal):
+        // the inline role="alert" explains the rejection and the raw typed text
+        // stays in the field — never a silent revert — and no service call fires.
+        if (!Formatting.TryParseQuantityInput(modalStockInput, out var parsedStock))
+        {
+            stockError = "Ingresá un stock válido (usá el punto decimal, ej. 10.5)";
+            return;
+        }
+
+        if (parsedStock < 0)
+        {
+            // The domain rejects negative stock (StoreInventory.SetStock); refusing it
+            // here surfaces that visibly instead of a swallowed server-side failure.
+            stockError = "El stock no puede ser negativo";
+            return;
+        }
+
+        stockError = null;
         isSavingStock = true;
         try
         {
-            if (!Formatting.TryParseQuantityInput(modalStockInput, out var parsedStock))
-            {
-                modalStockInput = Formatting.FormatQuantityInput(Product.Stock, Product.UnitType);
-                return;
-            }
-
             var normalizedStock = NormalizeStock(parsedStock, Product.UnitType);
             if (normalizedStock != Product.Stock)
             {

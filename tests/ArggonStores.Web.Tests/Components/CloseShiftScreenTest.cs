@@ -14,6 +14,7 @@ public class CloseShiftScreenTest : BunitContext
         new(2026, 8, 1, 3, 0, 0, 0, DateTimeKind.Utc);
 
     private readonly Mock<IQueryCacheService> _cache = new();
+    private readonly Mock<IApiClient> _api = new();
     private readonly Mock<IDateTimeZoneService> _dateTimeZoneService = new();
     private readonly Mock<IKeyboardShortcutService> _shortcuts = new();
     private readonly Guid _storeId = Guid.NewGuid();
@@ -73,7 +74,7 @@ public class CloseShiftScreenTest : BunitContext
                     ExpectedBalance = 100m,
                 },
                 false, false, null, false));
-        Services.AddSingleton<ICashShiftService>(new CashShiftService(new Mock<IApiClient>().Object, _cache.Object));
+        Services.AddSingleton<ICashShiftService>(new CashShiftService(_api.Object, _cache.Object));
         Services.AddSingleton<IShiftActionService, ShiftActionService>();
     }
 
@@ -198,5 +199,33 @@ public class CloseShiftScreenTest : BunitContext
 
         cut.WaitForAssertion(() => module.VerifyInvoke("deactivateDialog", 1));
         Assert.DoesNotContain("Cierre de Turno", cut.Markup);
+    }
+
+    [Fact]
+    public async Task DeclaredBalance_AmbiguousCommaDecimal_IsRejectedVisibly_NoServiceCall()
+    {
+        var cut = await RenderAndShowAsync();
+        cut.WaitForAssertion(() => cut.Find("input[type='number']"));
+
+        // "1,5" is not a canonical number-input value; an invariant parse with
+        // NumberStyles.Number would close the shift with a 15 balance. The unified
+        // invalid-input feedback contract (spec invalid-input-feedback-144): the
+        // raw text stays in the field, the inline role="alert" explains the
+        // rejection, the input is flagged and linked via aria-describedby, and the
+        // end-shift POST never fires.
+        cut.Find("input[type='number']").Input("1,5");
+        cut.FindAll("button").First(b => b.TextContent.Contains("Confirmar Cierre")).Click();
+
+        _api.Verify(
+            c => c.PostAsync<CashShiftResponse>("/api/cash/end-shift", It.IsAny<object>(), It.IsAny<CancellationToken>()),
+            Times.Never);
+
+        var input = cut.Find("input[type='number']");
+        Assert.Equal("1,5", input.GetAttribute("value"));
+        Assert.Equal("true", input.GetAttribute("aria-invalid"));
+        var error = cut.Find("[data-testid='declared-balance-error']");
+        Assert.Equal("alert", error.GetAttribute("role"));
+        Assert.Contains("monto válido", error.TextContent);
+        Assert.Equal(input.GetAttribute("aria-describedby"), error.GetAttribute("id"));
     }
 }
