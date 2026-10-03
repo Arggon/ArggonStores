@@ -188,6 +188,11 @@
     private IJSObjectReference? _jsModule;
     private bool _menuOpen;
     private bool _menuClosing;
+    // task-publiclayout-close-reopen-race: one generation per open-menu era. A
+    // close captures the generation at start; its 280 ms continuation only
+    // clears the state if the generation still matches. A reopen mid-animation
+    // bumps it, so the stale continuation no longer closes the reopened menu.
+    private int _menuGeneration;
     private string _drawerAnimation = "animate-drawer-in";
     private string _backdropAnimation = "animate-backdrop-in";
     private bool _isLoginPage;
@@ -286,6 +291,10 @@
 
     private async Task OpenMenu()
     {
+        // A reopen mid-close-animation starts a new menu era: any pending close
+        // continuation from the previous one becomes stale and must not clear
+        // this open state (task-publiclayout-close-reopen-race).
+        _menuGeneration++;
         _menuClosing = false;
         _menuOpen = true;
         _drawerAnimation = "animate-drawer-in";
@@ -295,11 +304,18 @@
 
     private async Task CloseMenu()
     {
+        var generation = _menuGeneration;
         _menuClosing = true;
         _drawerAnimation = "animate-drawer-out";
         _backdropAnimation = "animate-backdrop-out";
         StateHasChanged();
         await Task.Delay(280);
+        if (generation != _menuGeneration)
+        {
+            // The menu was reopened while this out-animation ran — the user
+            // changed their mind. Leave the reopened menu alone.
+            return;
+        }
         _menuOpen = false;
         _menuClosing = false;
         // Render the unmounted state explicitly: the close may be driven from a

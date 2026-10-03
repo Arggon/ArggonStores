@@ -447,6 +447,41 @@ public class PublicLayoutTest : BunitContext
     }
 
     [Fact]
+    public async Task Drawer_CloseThenReopenMidAnimation_StaysOpenAfterStaleContinuationFires()
+    {
+        // task-publiclayout-close-reopen-race: CloseMenu's 280 ms continuation
+        // used to clear _menuOpen unconditionally, so a reopen during the
+        // out-animation was closed again ~280 ms after the close started. The
+        // close must only clear the state it started with: the reopen bumps
+        // the menu generation and the stale continuation becomes a no-op.
+        var module = JSInterop.SetupModule("./js/modalDialog.js");
+        Services.AddSingleton(FlagMock(enabled: true).Object);
+
+        var cut = Render<PublicLayout>();
+        cut.Find(DrawerToggle).Click(); // open
+        cut.Find(DrawerToggle).Click(); // close — its continuation is now pending
+        cut.Find(DrawerToggle).Click(); // reopen within the animation window
+
+        // The user changed their mind: the menu is open again immediately...
+        Assert.Equal("true", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+        Assert.NotEmpty(cut.FindAll(DrawerPanel));
+        Assert.NotEmpty(cut.FindAll(DrawerBackdrop));
+
+        // ...and it stays open: outlive the stale continuation (~280 ms after
+        // the close started) and re-assert the reopened state survives.
+        await Task.Delay(500);
+        Assert.Equal("true", cut.Find(DrawerToggle).GetAttribute("aria-expanded"));
+        Assert.NotEmpty(cut.FindAll(DrawerPanel));
+        Assert.NotEmpty(cut.FindAll(DrawerBackdrop));
+
+        // The protocol tracks the same story: one deactivate (close start) and
+        // two activations (first open + reopen) — no extra release from the
+        // stale continuation.
+        module.VerifyInvoke("activateDialog", 2);
+        module.VerifyInvoke("deactivateDialog", 1);
+    }
+
+    [Fact]
     public void Drawer_BackdropClick_Closes_AndReleasesProtocol()
     {
         var module = JSInterop.SetupModule("./js/modalDialog.js");
