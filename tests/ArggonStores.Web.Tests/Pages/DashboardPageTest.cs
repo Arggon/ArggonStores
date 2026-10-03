@@ -23,6 +23,7 @@ public class DashboardPageTest : BunitContext
     {
         JSInterop.Mode = JSRuntimeMode.Loose;
 
+        _authState.SetupGet(a => a.IsAuthenticated).Returns(true);
         _authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
         Services.AddSingleton(_authState.Object);
         Services.AddSingleton(_dateTimeZoneService.Object);
@@ -75,6 +76,45 @@ public class DashboardPageTest : BunitContext
 
         _dateTimeZoneService.Verify(
             s => s.GetTargetZoneAsync(_storeId, It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    // task-dashboard-probe-401 (same guard pattern as PR #560): a direct
+    // unauthenticated URL mounts this page before the layout guard redirects to
+    // /login, and the authed stats probe could only ever answer 401. With no
+    // session the boot probe is skipped.
+    [Fact]
+    public void UnauthenticatedBoot_SkipsStatsProbe_RendersLoadingState()
+    {
+        var authState = new Mock<IAuthState>();
+        authState.SetupGet(a => a.IsAuthenticated).Returns(false);
+        authState.SetupGet(a => a.StoreId).Returns(_storeId.ToString());
+        Services.AddSingleton(authState.Object);
+
+        var cut = Render<Dashboard>();
+
+        _dashboardService.Verify(
+            s => s.GetStatsAsync(It.IsAny<CancellationToken>()),
+            Times.Never);
+        Assert.Contains("animate-spin", cut.Markup);
+        Assert.DoesNotContain("Total SKU", cut.Markup);
+    }
+
+    // The authenticated boot is unaffected: the stats probe still runs exactly
+    // once and the dashboard renders from its response.
+    [Fact]
+    public void AuthenticatedBoot_StillProbesStats_ExactlyOnce()
+    {
+        _dashboardService
+            .Setup(s => s.GetStatsAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResultFixtures.Success(MakeStats()));
+
+        var cut = Render<Dashboard>();
+
+        cut.WaitForAssertion(() => Assert.Contains("Total SKU", cut.Markup));
+
+        _dashboardService.Verify(
+            s => s.GetStatsAsync(It.IsAny<CancellationToken>()),
             Times.Once);
     }
 
