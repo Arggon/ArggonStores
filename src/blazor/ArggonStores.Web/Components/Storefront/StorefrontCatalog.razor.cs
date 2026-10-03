@@ -316,22 +316,63 @@ public partial class StorefrontCatalog : IDisposable
         }
     }
 
-    // One-click unit add. The success toast keeps its optimistic timing (it does not
-    // wait for the server round-trip, spec-113), but the cart state now owns the
-    // stock gate, so a refused add reports the typed OutOfStock outcome — the error
-    // toast replaces the optimistic success one (the toast service keeps a single
-    // active toast) instead of leaving a false "agregado" on screen. That false
-    // success was the reachable bypass: the card has no local gate of its own
-    // (bug-storefront-cart-additem-has-no-stock-gate; false-success surfacing is
-    // also tracked as task-cart-optimistic-toast-on-rejected-add).
+    // One-click unit add. The feedback decision is made BEFORE any toast, from the
+    // same client-side inputs the cart state's gate will read (PredictAddOutcome
+    // below), so a refused add — the fully-reserved product, the QA hunt's 4th
+    // "Bagels" add — shows only the refusal notice and the success toast never
+    // flashes (task-cart-optimistic-toast-on-rejected-add). The success toast keeps
+    // its optimistic timing (it does not wait for the server round-trip, spec-113):
+    // the gate's outcome is a pure function of the product DTO and the live cart
+    // lines, so knowing it first costs no latency. The state's gate stays the single
+    // owner of the verdict (bug-storefront-cart-additem-has-no-stock-gate) — this
+    // pre-commit read only chooses the initial feedback, and #548's replace-on-
+    // refusal remains as the backstop for the one window the prediction cannot
+    // cover: an in-flight mutation re-serializing ahead of this add behind the
+    // state's mutation gate.
     private async Task HandleUnitAddAsync(StorefrontProductDto product)
     {
-        ToastService.Show(AddedMessage, ToastType.Success);
+        var predicted = PredictAddOutcome(product, CartItem.QuantityGridFor(product.UnitType));
+        ShowAddOutcomeToast(predicted);
 
         var outcome = await CartState.AddItem(product);
+        if (outcome != predicted)
+        {
+            // The gate disagreed with the pre-commit read (the cart changed behind
+            // the gate between prediction and evaluation): correct the toast so the
+            // screen states what actually happened, never a stale verdict.
+            ShowAddOutcomeToast(outcome);
+        }
+    }
+
+    // Pre-commit mirror of the cart state's own gate (StorefrontCartState.AddItem →
+    // SellableStockFor): the same refusal predicate over the same inputs — the
+    // product DTO in hand and the live cart lines through the same
+    // CartQuantityMath.SumQuantityFor sum the gate uses — so the predicted outcome
+    // is exact, not a guess (it can only diverge if another mutation moves the cart
+    // behind the state's gate in between, which the outcome correction handles).
+    private CartAddOutcome PredictAddOutcome(StorefrontProductDto product, decimal quantity)
+    {
+        var sellable = Math.Max(0m, product.AvailableStock
+            - CartQuantityMath.SumQuantityFor(CartState.Items, product.Id, product.UnitType));
+
+        return !product.InStock || quantity <= 0 || quantity > sellable
+            ? CartAddOutcome.OutOfStock
+            : CartAddOutcome.Added;
+    }
+
+    // The one feedback toast for an add verdict: the success confirmation for
+    // Added, the refusal notice (error styling, assertive semantics — spec-113)
+    // for OutOfStock. Single-sourced so the unit-card path and the weight-modal
+    // confirm can never word or style the same verdict differently.
+    private void ShowAddOutcomeToast(CartAddOutcome outcome)
+    {
         if (outcome == CartAddOutcome.OutOfStock)
         {
             ToastService.Show(OutOfStockMessage, ToastType.Error);
+        }
+        else
+        {
+            ToastService.Show(AddedMessage, ToastType.Success);
         }
     }
 
@@ -368,13 +409,12 @@ public partial class StorefrontCatalog : IDisposable
         // against the refreshed Disponible value and Confirm disables past it, so the
         // shopper can adjust instead of losing their draft.
         var outcome = await CartState.AddItem(product, weight);
+        ShowAddOutcomeToast(outcome);
         if (outcome == CartAddOutcome.OutOfStock)
         {
-            ToastService.Show(OutOfStockMessage, ToastType.Error);
             return;
         }
 
-        ToastService.Show(AddedMessage, ToastType.Success);
         CloseWeightModal();
     }
 
