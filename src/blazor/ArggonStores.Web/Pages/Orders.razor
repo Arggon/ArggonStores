@@ -71,7 +71,7 @@
             </Card>
             <Card Hover="true" Class="p-5">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-full bg-primary-fixed-dim text-primary flex items-center justify-center shrink-0">
+                    <div class="w-10 h-10 rounded-full bg-primary-fixed-dim text-on-primary-fixed flex items-center justify-center shrink-0">
                         <span class="material-symbols-outlined text-[20px]">check_circle</span>
                     </div>
                     <div>
@@ -157,7 +157,7 @@
                                     else if (order.Status == "Paid")
                                     {
                                         <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")'
-                                                class="whitespace-nowrap px-3 py-1.5 bg-primary-fixed-dim text-primary rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
+                                                class="whitespace-nowrap px-3 py-1.5 bg-primary-fixed-dim text-on-primary-fixed rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
                                             Completar
                                         </button>
                                     }
@@ -229,7 +229,7 @@
                         else if (order.Status == "Paid")
                         {
                             <button @onclick='() => UpdateStatus(order.Id, "Fulfilled")'
-                                    class="flex-1 px-3 py-1.5 bg-primary-fixed-dim text-primary rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
+                                    class="flex-1 px-3 py-1.5 bg-primary-fixed-dim text-on-primary-fixed rounded-md text-xs font-medium hover:bg-primary-fixed transition-colors">
                                 Completar
                             </button>
                         }
@@ -537,7 +537,7 @@
         "Paid" => "bg-primary/10 text-primary",
         "PendingPayment" => "bg-secondary/10 text-secondary",
         "Cancelled" => "bg-error-container text-error",
-        "Fulfilled" => "bg-primary-fixed-dim text-primary",
+        "Fulfilled" => "bg-primary-fixed-dim text-on-primary-fixed",
         _ => "bg-surface-container text-on-surface-variant"
     };
 }
