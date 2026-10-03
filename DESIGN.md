@@ -40,6 +40,9 @@ Maintain a minimum clear space equal to the wheel radius (≈ 25% of logo height
 | `on-primary` | `#ffffff` | Text on primary |
 | `primary-container` | `#3471d9` | Hover/pressed primary surfaces |
 | `on-primary-container` | `#ffffff` | Text on primary-container |
+| `primary-fixed` | `#d8e2ff` | Primary-family text on dark chrome; tinted primary-family button surfaces on light panels |
+| `primary-fixed-dim` | `#adc7ff` | Dimmer tinted primary-family button surfaces (same rule as `primary-fixed`) |
+| `on-primary-fixed` | `#001a41` | Text on `primary-fixed`/`primary-fixed-dim` button surfaces (M3 tone 10 of the same blue family) |
 | `secondary` | `#b6171e` | Destructive actions only (Clear Cart, Cancel) |
 | `secondary-container` | `#da3433` | Danger hover/pressed surfaces, warning-toast surface |
 | `on-secondary-container` | `#ffffff` | Text on secondary-container (warning toasts) |
@@ -56,6 +59,7 @@ Maintain a minimum clear space equal to the wheel radius (≈ 25% of logo height
 - `secondary-on-dark` on `inverse-surface`: 5.18:1 (the cart footer's "Vaciar Carrito"; `secondary` itself measured 1.96:1 there and must stay dark — it is the filled danger-button background under white text at 6.71:1). Dark-chrome hover states that tint red use it too.
 - `on-secondary-container` on `secondary-container`: 4.65:1 (warning toasts; `bug-toast-missing-token` — the utility shipped before the token did, so the text silently inherited instead). The toast dismiss button's `hover:bg-secondary` swap keeps white text at 6.71:1. Same tone as `on-secondary`/`on-primary-container` — container pairs share the white on- tone.
 - Active states on dark chrome (`bg-primary/15 text-primary` nav pill, role badge) use `primary-fixed`, not `primary`: a single `primary` value cannot pass both directions (white CTA text needs it dark, dark-chrome text needs it light). `primary-fixed` (`#d8e2ff`) measures 11.88:1 on the active pill and 13.81:1 on `chrome-dark`.
+- Tinted primary-family button surfaces (`bg-primary-fixed`, `bg-primary-fixed-dim`, `bg-primary/10` on a light panel) MUST pair with `text-on-primary-fixed`, not `text-primary`: `primary` is capped for white CTA text and reads 3.73:1 on `primary-fixed`, 2.85:1 on `primary-fixed-dim`, 4.21:1 on a `primary/10` panel tint (pending-orders detail modal, `bug-pendingorders-contrast`). `on-primary-fixed` (`#001a41`, M3 tone 10 of the same blue family) measures 13.27:1 on `primary-fixed`, 10.12:1 on `primary-fixed-dim`, and ≥13:1 on the `primary/10`–`primary/20` tints. `primary-fixed`/`primary-fixed-dim` remain text tones on dark chrome (pending-orders sidebar "Ver Detalle").
 
 ### Surface Tokens
 

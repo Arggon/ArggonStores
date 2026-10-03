@@ -122,6 +122,11 @@ input[type="number"] {
   --color-on-error: #ffffff;
   --color-primary-fixed: #d8e2ff;
   --color-primary-fixed-dim: #adc7ff;
+  /* M3 on-primary-fixed (tone 10 of the same blue family): text on BOTH
+     primary-fixed and primary-fixed-dim backgrounds — primary itself cannot
+     serve there (3.73:1 / 2.85:1 on the pending-orders detail modal,
+     bug-pendingorders-contrast). 13.27:1 and 10.12:1 after the fix. */
+  --color-on-primary-fixed: #001a41;
   --color-inverse-surface: #2d3133;
   --color-inverse-primary: #adc7ff;
   --color-background: #f7f9fb;
