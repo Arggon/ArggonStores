@@ -44,7 +44,9 @@ public class CustomerSessionStateTests
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://api.test/") };
         var logger = Mock.Of<Microsoft.Extensions.Logging.ILogger<CustomerSessionState>>();
         var hint = new FakeSessionHint(hasHint);
-        return (new CustomerSessionState(httpClient, JsonOptions, logger, hint), handler, hint);
+        // Inline cross-tab lock (no mutual exclusion): these are single-tab tests and
+        // keep exercising exactly the pre-mutex semantics.
+        return (new CustomerSessionState(httpClient, JsonOptions, logger, hint, new FakeCrossTabLock()), handler, hint);
     }
 
     private static HttpResponseMessage Json(HttpStatusCode status, object payload) => new(status)

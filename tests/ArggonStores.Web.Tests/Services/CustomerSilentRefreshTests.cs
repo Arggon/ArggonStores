@@ -57,8 +57,9 @@ public class CustomerSilentRefreshTests
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://api.test/") };
         var logger = Mock.Of<Microsoft.Extensions.Logging.ILogger<CustomerSessionState>>();
         // These tests exercise the mid-session refresh path (ApplySignIn), not the
-        // bootstrap, so the hint is present but irrelevant.
-        return (new CustomerSessionState(httpClient, JsonOptions, logger, new FakeSessionHint(hasHint: true)), handler);
+        // bootstrap, so the hint is present but irrelevant. Inline cross-tab lock (no
+        // mutual exclusion): single-tab tests keep the pre-mutex semantics.
+        return (new CustomerSessionState(httpClient, JsonOptions, logger, new FakeSessionHint(hasHint: true), new FakeCrossTabLock()), handler);
     }
 
     /// <summary>
@@ -71,7 +72,7 @@ public class CustomerSilentRefreshTests
         var handler = new StubHandler();
         var httpClient = new HttpClient(handler) { BaseAddress = new Uri("http://api.test/") };
         var state = new CustomerSessionState(
-            httpClient, JsonOptions, Mock.Of<Microsoft.Extensions.Logging.ILogger<CustomerSessionState>>(), new FakeSessionHint(hasHint: true));
+            httpClient, JsonOptions, Mock.Of<Microsoft.Extensions.Logging.ILogger<CustomerSessionState>>(), new FakeSessionHint(hasHint: true), new FakeCrossTabLock());
         var service = new AddressService(httpClient, state, JsonOptions, Mock.Of<Microsoft.Extensions.Logging.ILogger<AddressService>>());
         return (service, handler, state);
     }

@@ -211,7 +211,8 @@ public class OnChangeSubscriberIsolationTest
             httpClient,
             new JsonSerializerOptions(JsonSerializerDefaults.Web),
             NullLogger<CustomerSessionState>.Instance,
-            new FakeSessionHint(hasHint: false));
+            new FakeSessionHint(hasHint: false),
+            new FakeCrossTabLock());
     }
 
     /// <summary>
