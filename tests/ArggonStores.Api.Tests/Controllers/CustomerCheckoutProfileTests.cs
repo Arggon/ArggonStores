@@ -1,6 +1,10 @@
+using System.IdentityModel.Tokens.Jwt;
 using System.Net;
 using System.Net.Http.Json;
+using System.Security.Claims;
+using System.Text;
 using System.Text.Json;
+using ArggonStores.Domain.Configuration;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
@@ -8,10 +12,13 @@ using ArggonStores.Shared.Account;
 using ArggonStores.Shared.Auth;
 using ArggonStores.Shared.Products;
 using ArggonStores.Tests.Common;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.IdentityModel.Tokens;
 
 namespace ArggonStores.Tests.Controllers;
 
@@ -443,7 +450,124 @@ public class CustomerCheckoutProfileTests : IClassFixture<PostgreSqlDatabaseFixt
         Assert.Null(order.CustomerId);
     }
 
+    // ── failed-bearer hardening (task-storefront-bearer-stamp-reject, PR #583 follow-up) ──
+
+    // POST /api/storefront/orders is [AllowAnonymous] with optional customer stamping, so
+    // a presented bearer that FAILS authentication (expired/invalid) would read as guest
+    // and silently create a guest order while the client believes it is signed in —
+    // bug-storefront-signed-in-orders-saved-as-guest's server-side twin. The endpoint must
+    // reject such requests with 401. The legitimate paths stay pinned above: a valid
+    // customer bearer stamps (Checkout_WithCustomerToken_*) and no Authorization header is
+    // the unchanged guest checkout (GuestCheckout_LeavesCustomerIdNull).
+
+    [Fact]
+    public async Task Checkout_WithInvalidBearer_IsRejectedUnauthorized_NotSilentlyGuest()
+    {
+        await using (var context = _fixture.CreateContext())
+        {
+            await SeedCheckoutCatalogAsync(context);
+        }
+
+        var cartId = await CreateCartAsync();
+        var email = $"invalid-bearer_{Guid.NewGuid():N}@test.com";
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/orders?subdomain={StoreSubdomain}")
+        {
+            Content = JsonContent.Create(new CreateOrderRequest
+            {
+                CartId = cartId,
+                CustomerName = "Invalid Bearer Shopper",
+                CustomerEmail = email,
+                FulfillmentMethod = "Pickup"
+            })
+        };
+        // Not parseable as a JWT: the bearer handler fails authentication and leaves the
+        // endpoint's User unauthenticated (the default for any presented-but-failed
+        // bearer: expired, tampered, unparseable).
+        request.Headers.Authorization = new("Bearer", "not-a-jwt");
+
+        var response = await _client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+
+        // No order of any kind was created for this checkout — in particular not a
+        // silently-stamped guest one.
+        await using var verification = _fixture.CreateContext();
+        Assert.Empty(await verification.EcommerceOrders.AsNoTracking()
+            .Where(o => o.CustomerEmail == email)
+            .ToListAsync());
+    }
+
+    [Fact]
+    public async Task Checkout_WithExpiredBearer_IsRejectedUnauthorized_NotSilentlyGuest()
+    {
+        await using (var context = _fixture.CreateContext())
+        {
+            await SeedCheckoutCatalogAsync(context);
+        }
+
+        var cartId = await CreateCartAsync();
+        var email = $"expired-bearer_{Guid.NewGuid():N}@test.com";
+
+        // Testing skips lifetime validation (Program.cs), so this factory re-enables it —
+        // the production configuration — to exercise the exact expired-bearer failure
+        // mode: a structurally valid, correctly signed customer token whose exp has passed.
+        using var factory = CreateFactory().WithWebHostBuilder(builder =>
+            builder.ConfigureServices(services =>
+                services.PostConfigure<JwtBearerOptions>(
+                    JwtBearerDefaults.AuthenticationScheme,
+                    options => options.TokenValidationParameters.ValidateLifetime = true)));
+        using var client = factory.CreateClient();
+
+        var request = new HttpRequestMessage(HttpMethod.Post, $"/api/storefront/orders?subdomain={StoreSubdomain}")
+        {
+            Content = JsonContent.Create(new CreateOrderRequest
+            {
+                CartId = cartId,
+                CustomerName = "Expired Bearer Shopper",
+                CustomerEmail = email,
+                FulfillmentMethod = "Pickup"
+            })
+        };
+        request.Headers.Authorization = new("Bearer", MintExpiredCustomerAccessToken());
+
+        var response = await client.SendAsync(request);
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+
+        await using var verification = _fixture.CreateContext();
+        Assert.Empty(await verification.EcommerceOrders.AsNoTracking()
+            .Where(o => o.CustomerEmail == email)
+            .ToListAsync());
+    }
+
     // ── helpers ──
+
+    // Minted with the same test secret/issuer/audience and the customer claims the API
+    // issues (JwtTokenGenerator.GenerateCustomerAccessToken) — only the exp sits in the
+    // past, so with lifetime validation enabled it fails exactly like an expired bearer.
+    private static string MintExpiredCustomerAccessToken()
+    {
+        const string secret = "ArggonStoresDev_SuperSecret_Key_For_JWT_2026_256bit_MinimumRequired";
+        const string issuer = "ArggonStores";
+        const string audience = "ArggonStores";
+
+        var claims = new List<Claim>
+        {
+            new(CustomClaims.UserId, Guid.NewGuid().ToString()),
+            new("Username", "expired@test.com"),
+            new(CustomClaims.SubjectType, CustomClaims.CustomerSubjectType),
+            new(JwtRegisteredClaimNames.Sub, "expired@test.com"),
+            new(JwtRegisteredClaimNames.Jti, Guid.NewGuid().ToString())
+        };
+        var key = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(secret));
+        var token = new JwtSecurityToken(
+            issuer: issuer,
+            audience: audience,
+            claims: claims,
+            expires: DateTime.UtcNow.AddHours(-1),
+            signingCredentials: new SigningCredentials(key, SecurityAlgorithms.HmacSha256));
+
+        return new JwtSecurityTokenHandler().WriteToken(token);
+    }
 
     private static void Authorize(HttpRequestMessage request, string bearerToken)
     {

@@ -153,6 +153,10 @@ public class StorefrontController : ControllerBase
     [HttpPost("carts")]
     [AllowAnonymous]
     [EnableRateLimiting(RateLimitPolicies.Cart)]
+    // Deliberately no failed-bearer guard (task-storefront-bearer-stamp-reject): the
+    // upsert ignores claims — it stamps nothing and carts are id-keyed and anonymous —
+    // so a presented-but-invalid bearer cannot silently mis-attribute anything here;
+    // rejecting it would only degrade a signed-in shopper's cart sync resilience.
     public async Task<ActionResult<PublicCartDto>> UpsertCart(
             [FromBody] CreateOrUpdateCartRequest request,
             [FromQuery] string subdomain)
@@ -235,6 +239,34 @@ public class StorefrontController : ControllerBase
             : null;
     }
 
+    /// <summary>
+    /// True when the request PRESENTS a bearer credential that fails authentication
+    /// (expired, tampered, unparseable — <c>User</c> left unauthenticated). Guest
+    /// checkout (no Authorization header, or a non-bearer scheme) is never failed:
+    /// those are the legitimate anonymous paths. Belt-and-braces server hardening for
+    /// the customer stamp (task-storefront-bearer-stamp-reject, PR #583 follow-up):
+    /// on an [AllowAnonymous] endpoint a failed bearer must reject the request — 401 —
+    /// instead of silently creating a guest order while the client believes it is
+    /// signed in (bug-storefront-signed-in-orders-saved-as-guest's server-side twin;
+    /// the #583 client already refreshes proactively and never sends a stale bearer).
+    /// </summary>
+    private bool IsFailedBearerAuthentication()
+    {
+        var authorization = Request.Headers.Authorization.ToString();
+        if (string.IsNullOrWhiteSpace(authorization))
+        {
+            return false;
+        }
+
+        var scheme = authorization.Split(' ', 2)[0];
+        if (!string.Equals(scheme, "Bearer", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return User.Identity?.IsAuthenticated != true;
+    }
+
     private async Task<(Guid? StoreId, string? NormalizedSubdomain, ActionResult? Error)> ResolveRequiredStoreAsync(string? subdomain)
     {
         if (string.IsNullOrWhiteSpace(subdomain))
@@ -260,6 +292,16 @@ public class StorefrontController : ControllerBase
     {
         try
         {
+            // Failed-bearer hardening runs before anything else: a presented bearer
+            // that fails authentication must never reach the guest fallback below.
+            if (IsFailedBearerAuthentication())
+            {
+                _logger.LogInformation(
+                    "Rejected storefront order for subdomain {Subdomain}: the presented bearer failed authentication",
+                    subdomain);
+                return Unauthorized();
+            }
+
             var (storeId, _, error) = await ResolveRequiredStoreAsync(subdomain);
             if (error is not null)
             {
