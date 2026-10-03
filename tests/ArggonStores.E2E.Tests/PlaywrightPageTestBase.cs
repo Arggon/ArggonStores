@@ -159,6 +159,67 @@ public abstract class PlaywrightPageTestBase : PageTest
         await WaitForBlazorInteractiveAsync();
     }
 
+    // ---- Failure-injection seam (task-e2e-failure-injection-seam) ----
+    //
+    // bUnit cannot make a Blazor page's backing HTTP call fail, and the QA bug
+    // hunt (bug-misleading-failure-states and its follow-ups) lived exactly in
+    // that seam: failure-copy surfaces whose honest error + retry states only
+    // render when a load genuinely fails. These helpers inject a transport-level
+    // failure into a running page through Playwright route interception and
+    // restore the route afterwards, so a test can walk the real stack through
+    // abort → failure copy → unblock → retry → recovery.
+    //
+    // Precedence contract: InitializeAsync already registered `**/api/**` (the
+    // rate-limit partition ContinueAsync). Playwright runs the MOST RECENTLY
+    // registered matching handler first, so a more specific abort pattern armed
+    // here wins while armed; after DisarmRouteAbortAsync removes it, those
+    // requests fall through to the base handler again and keep this test's
+    // X-Forwarded-For partition. Always disarm through DisarmRouteAbortAsync —
+    // never unrouting `**/api/**` yourself, which would strip the partition.
+
+    // Aborts every request matching `urlPattern` (Playwright URL glob, e.g.
+    // `**/api/dashboard/**`) with net::ERR_FAILED — what a browser sees when the
+    // backend is unreachable. The WASM query cache swallows the exception and
+    // retries with backoff (3 retries, 1s/2s/3s — QueryCacheService) before it
+    // surfaces the exhausted fetch as an IsError result, so a failure copy may
+    // take several seconds to render: assert with E2EAppHostFixture.DefaultTimeout.
+    protected async Task ArmRouteAbortAsync(string urlPattern) =>
+        await Page.RouteAsync(urlPattern, route => route.AbortAsync());
+
+    // Restores a route armed by ArmRouteAbortAsync: removes the abort handler for
+    // `urlPattern` so its requests reach the API again (through the base
+    // `**/api/**` partition route). Safe to call while failed-attempt retries are
+    // still in flight — only requests issued after this returns pass through.
+    protected async Task DisarmRouteAbortAsync(string urlPattern) =>
+        await Page.UnrouteAsync(urlPattern);
+
+    // Hard document reload of the current page. The WASM runtime restarts, so the
+    // app's in-memory QueryCacheService starts empty and the next render must
+    // really fetch — this is the reliable way to re-run a load under a route
+    // abort, where a soft in-app navigation could serve stale-while-revalidate
+    // cache state and never hit the armed abort.
+    protected async Task ReloadToFreshQueryStateAsync()
+    {
+        await Page.ReloadAsync();
+        await WaitForBlazorInteractiveAsync();
+    }
+
+    // Waits until ANY of the given data-testids is visible and returns the union
+    // locator, so the same locator can be asserted hidden after recovery. Needed
+    // because the failure-copy surfaces split their error rendering into
+    // path-dependent branches (exception → e.g. dashboard-load-error, exhausted
+    // query-cache fetch → dashboard-load-failed) that share one retry testid.
+    protected async Task<ILocator> ExpectAnyTestidVisibleAsync(params string[] testIds)
+    {
+        var selector = string.Join(", ", testIds.Select(id => $"[data-testid=\"{id}\"]"));
+        var failureState = Page.Locator(selector);
+        await Expect(failureState).ToBeVisibleAsync(new()
+        {
+            Timeout = (float)E2EAppHostFixture.DefaultTimeout.TotalMilliseconds,
+        });
+        return failureState;
+    }
+
     // One API login + open shift + refresh-token seed per browser context. The seed script is
     // guarded because the app single-uses (rotates) the refresh token on every successful
     // refresh and persists the replacement to localStorage (AuthState.InitializeAsync ->
