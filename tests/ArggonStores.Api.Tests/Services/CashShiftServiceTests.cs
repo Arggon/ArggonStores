@@ -1063,6 +1063,80 @@ public class CashShiftServiceTests
         Assert.Equal("Ana", result.Items[0].CashierName);
     }
 
+    // Store-local day bounds (task storelocal-bounds-siblings): the shift
+    // history applies the same convention as the sales-history date filter —
+    // with a configured store timezone the picked Desde/Hasta dates are
+    // store-local wall clock, and the repository receives the resolved UTC
+    // instants (the repository owns no day semantics).
+    [Fact]
+    public async Task GetShifts_WithStoreTimezone_PassesStoreLocalDayInstantsToRepository()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out var settingsService);
+        var storeId = Guid.NewGuid();
+
+        settingsService
+            .Setup(s => s.GetAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new StoreSettingsDto
+            {
+                StoreId = storeId,
+                Timezone = "America/Argentina/Buenos_Aires", // fixed UTC-3, no DST
+            });
+        cashShiftRepository
+            .Setup(r => r.GetShiftsByStoreAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        // 2026-03-05 as a date-picker value is the store-local day: its bounds
+        // are 03:00 UTC (00:00 local) through 2026-03-06 03:00 UTC.
+        await service.GetShiftsAsync(storeId, new ShiftQueryParameters
+        {
+            From = new DateTime(2026, 3, 5),
+            To = new DateTime(2026, 3, 5),
+        });
+
+        cashShiftRepository.Verify(
+            r => r.GetShiftsByStoreAsync(
+                storeId, 1, 20, null,
+                new DateTime(2026, 3, 5, 3, 0, 0, DateTimeKind.Utc),
+                new DateTime(2026, 3, 6, 3, 0, 0, DateTimeKind.Utc),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+        cashShiftRepository.Verify(
+            r => r.GetShiftCountByStoreAsync(
+                storeId, null,
+                new DateTime(2026, 3, 5, 3, 0, 0, DateTimeKind.Utc),
+                new DateTime(2026, 3, 6, 3, 0, 0, DateTimeKind.Utc),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
+    [Fact]
+    public async Task GetShifts_WithoutStoreTimezone_KeepsLegacyUtcDayExpansion()
+    {
+        var service = CreateService(out var cashShiftRepository, out _, out _, out _, out var settingsService);
+        var storeId = Guid.NewGuid();
+
+        settingsService
+            .Setup(s => s.GetAsync(storeId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync((StoreSettingsDto?)null);
+        cashShiftRepository
+            .Setup(r => r.GetShiftsByStoreAsync(It.IsAny<Guid>(), It.IsAny<int>(), It.IsAny<int>(), It.IsAny<Guid?>(), It.IsAny<DateTime?>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+
+        await service.GetShiftsAsync(storeId, new ShiftQueryParameters
+        {
+            From = new DateTime(2026, 3, 5),
+            To = new DateTime(2026, 3, 5),
+        });
+
+        cashShiftRepository.Verify(
+            r => r.GetShiftsByStoreAsync(
+                storeId, 1, 20, null,
+                new DateTime(2026, 3, 5, 0, 0, 0, DateTimeKind.Utc),
+                new DateTime(2026, 3, 6, 0, 0, 0, DateTimeKind.Utc),
+                It.IsAny<CancellationToken>()),
+            Times.Once);
+    }
+
     // ── GetPendingReconciliationAsync ───────────────────────────────
 
     [Fact]

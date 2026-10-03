@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Net.Http.Json;
 using System.Text.Json;
 using ArggonStores.Shared;
+using ArggonStores.Shared.Sales;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Infrastructure.Data;
@@ -1600,6 +1601,91 @@ public class SalesControllerTests : IClassFixture<PostgreSqlDatabaseFixture<Sale
 
         var previousDay = await QueryReceiptsInRangeAsync(managerToken, "2026-03-04", "2026-03-04");
         Assert.DoesNotContain("T001-20260305-0002", previousDay);
+    }
+
+    // Store-local month buckets (task storelocal-bounds-siblings): with a
+    // configured store timezone the stats month starts at the store-local
+    // midnight of the 1st, so the last instants of the previous local month
+    // (month-end 23:30+ local) never inflate the new month's bucket.
+    [Fact]
+    public async Task GetSalesStats_WithStoreTimezone_MonthEndLocalSaleStaysOutOfNextLocalMonthBucket()
+    {
+        // Store-local midnight of the month containing "now" — the same anchor
+        // the service computes. A sale at the last minute of the previous
+        // local month belongs to that previous local month and must stay out
+        // of the current bucket on any run date; under the legacy UTC-month
+        // bucket it landed inside the current one as soon as "now" had passed
+        // the UTC midnight of the 1st.
+        var buenosAires = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
+        var nowUtc = DateTime.UtcNow;
+        var localToday = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, buenosAires).Date;
+        var localMonthStart = new DateTime(localToday.Year, localToday.Month, 1);
+        var monthStartUtc = TimeZoneInfo.ConvertTimeToUtc(
+            DateTime.SpecifyKind(localMonthStart, DateTimeKind.Unspecified), buenosAires);
+
+        // Settings first: baseline and final reads must use the same
+        // store-local bucket formula, so any seeded sales cancel out and the
+        // delta between the two reads is exactly my sales' contribution.
+        await using (var context = _fixture.CreateContext())
+        {
+            var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+            settings.UpdateTimezone("America/Argentina/Buenos_Aires"); // fixed UTC-3, no DST
+            context.StoreSettings.Add(settings);
+            await context.SaveChangesAsync();
+        }
+
+        var managerToken = await GetManagerToken();
+
+        var baseline = await GetStatsTotalRevenueAsync(managerToken);
+
+        // The month-end local sale: seeded between the two reads.
+        await using (var context = _fixture.CreateContext())
+        {
+            var cashier = await context.Users.FirstAsync(u => u.Role == UserRole.Cashier);
+            context.Sales.Add(BuildCompletedSale(
+                "T001-0001", monthStartUtc.AddMinutes(-1), cashier.Id));
+
+            // Control sale inside the current local month, proving the bucket
+            // is not merely unchanged. Only seeded when "now" is safely past
+            // the local month start — in the ambiguous minutes right at local
+            // midnight the month can have just begun, and the boundary-sale
+            // assertion below holds either way.
+            if (nowUtc >= monthStartUtc.AddMinutes(10))
+            {
+                context.Sales.Add(BuildCompletedSale(
+                    "T001-0002", nowUtc.AddMinutes(-5), cashier.Id));
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        var expectedRevenue = nowUtc >= monthStartUtc.AddMinutes(10)
+            ? baseline + 8.78m // the control sale's Total (7.98 + 0.80 tax)
+            : baseline;
+
+        Assert.Equal(expectedRevenue, await GetStatsTotalRevenueAsync(managerToken));
+    }
+
+    private async Task<decimal> GetStatsTotalRevenueAsync(string managerToken)
+    {
+        // The Testing environment caps LoginPolicy at 3 requests/minute, so the
+        // caller acquires the manager token once and reuses it across queries.
+        _client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", managerToken);
+
+        var response = await _client.GetAsync("/api/sales/stats");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var stats = await response.Content.ReadFromJsonAsync<SalesStatsResponse>(JsonOptions);
+        Assert.NotNull(stats);
+        return stats!.TotalRevenue;
+    }
+
+    private static Sale BuildCompletedSale(string receiptNumber, DateTime createdAtUtc, Guid cashierId)
+    {
+        return new Sale(
+            Guid.NewGuid(), Guid.NewGuid(), StoreId, receiptNumber, cashierId, null,
+            7.98m, 0.80m, 8.78m, 10.00m, 1.22m, SaleStatus.Completed, createdAtUtc, null, null)
+        { Items = [] };
     }
 
     [Fact]

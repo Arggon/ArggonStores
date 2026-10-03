@@ -18,49 +18,33 @@ public class CashShiftRepository : Repository<CashShift>, ICashShiftRepository
             .FirstOrDefaultAsync(cs => cs.CashierId == cashierId && cs.Status == CashShiftStatus.Open, cancellationToken);
     }
 
-    // Date bounds follow the sales-history convention (SaleRepository.GetSalesPaginatedAsync):
-    // the client sends date-picker values as Unspecified-Kind DateTimes, so normalize
-    // them to UTC instants (Npgsql rejects Unspecified against the timestamptz
-    // OpenedAt column) and treat `to` as an inclusive day bound — every shift opened
-    // on that UTC day matches.
-    public async Task<List<CashShift>> GetShiftsByStoreAsync(Guid storeId, int page, int pageSize, Guid? cashierId = null, DateTime? from = null, DateTime? to = null, CancellationToken cancellationToken = default)
+    // Bounds arrive as final UTC instants: the caller (CashShiftService) owns
+    // the day semantics — the same convention as the sales-history date filter
+    // (spec sales-history-date-range-143 / cash-management-026): store-local
+    // calendar days when the store has a configured timezone, UTC calendar
+    // days otherwise. `toUtcExclusive` is pre-expanded to the exclusive start
+    // of the following day, so every shift opened on the filtered day matches.
+    public async Task<List<CashShift>> GetShiftsByStoreAsync(Guid storeId, int page, int pageSize, Guid? cashierId = null, DateTime? fromUtc = null, DateTime? toUtcExclusive = null, CancellationToken cancellationToken = default)
     {
-        var utcFrom = from.HasValue ? EnsureUtc(from.Value) : (DateTime?)null;
-        var utcToExclusive = to.HasValue ? EnsureUtc(to.Value).Date.AddDays(1) : (DateTime?)null;
-
         return await _context.CashShifts
             .Include(cs => cs.Cashier)
             .Where(cs => cs.StoreId == storeId
                 && (!cashierId.HasValue || cs.CashierId == cashierId.Value)
-                && (!utcFrom.HasValue || cs.OpenedAt >= utcFrom.Value)
-                && (!utcToExclusive.HasValue || cs.OpenedAt < utcToExclusive.Value))
+                && (!fromUtc.HasValue || cs.OpenedAt >= fromUtc.Value)
+                && (!toUtcExclusive.HasValue || cs.OpenedAt < toUtcExclusive.Value))
             .OrderByDescending(cs => cs.OpenedAt)
             .Skip(Pagination.ToSkip(page, pageSize))
             .Take(pageSize)
             .ToListAsync(cancellationToken);
     }
 
-    public async Task<int> GetShiftCountByStoreAsync(Guid storeId, Guid? cashierId = null, DateTime? from = null, DateTime? to = null, CancellationToken cancellationToken = default)
+    public async Task<int> GetShiftCountByStoreAsync(Guid storeId, Guid? cashierId = null, DateTime? fromUtc = null, DateTime? toUtcExclusive = null, CancellationToken cancellationToken = default)
     {
-        var utcFrom = from.HasValue ? EnsureUtc(from.Value) : (DateTime?)null;
-        var utcToExclusive = to.HasValue ? EnsureUtc(to.Value).Date.AddDays(1) : (DateTime?)null;
-
         return await _context.CashShifts
             .CountAsync(cs => cs.StoreId == storeId
                 && (!cashierId.HasValue || cs.CashierId == cashierId.Value)
-                && (!utcFrom.HasValue || cs.OpenedAt >= utcFrom.Value)
-                && (!utcToExclusive.HasValue || cs.OpenedAt < utcToExclusive.Value), cancellationToken);
-    }
-
-    // Unspecified (date-picker / ":O" without designator) is read as UTC; Local is
-    // converted; Utc passes through. Mirrors SaleRepository.EnsureUtc.
-    private static DateTime EnsureUtc(DateTime value)
-    {
-        if (value.Kind == DateTimeKind.Utc)
-            return value;
-        if (value.Kind == DateTimeKind.Local)
-            return value.ToUniversalTime();
-        return DateTime.SpecifyKind(value, DateTimeKind.Utc);
+                && (!fromUtc.HasValue || cs.OpenedAt >= fromUtc.Value)
+                && (!toUtcExclusive.HasValue || cs.OpenedAt < toUtcExclusive.Value), cancellationToken);
     }
 
     public async Task<List<CashShift>> GetPendingReconciliationByStoreAsync(Guid storeId, int page, int pageSize, CancellationToken cancellationToken = default)

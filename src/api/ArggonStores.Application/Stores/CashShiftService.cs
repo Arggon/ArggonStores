@@ -1,4 +1,5 @@
 using ArggonStores.Application.Common;
+using ArggonStores.Application.Sales;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
@@ -301,8 +302,20 @@ public class CashShiftService : ICashShiftService
         var page = Math.Max(query.Page, 1);
         var pageSize = Math.Clamp(query.PageSize, 1, 100);
 
-        var shifts = await _cashShiftRepository.GetShiftsByStoreAsync(storeId, page, pageSize, query.CashierId, query.From, query.To, cancellationToken);
-        var totalCount = await _cashShiftRepository.GetShiftCountByStoreAsync(storeId, query.CashierId, query.From, query.To, cancellationToken);
+        // Store-local day bounds (task storelocal-bounds-siblings): the shift
+        // history applies the SAME convention as the sales-history date filter
+        // (spec cash-management-026 binds the two) — with a configured store
+        // timezone the picked Desde/Hasta calendar dates are store-local wall
+        // clock, so a shift opened at 23:30 local stays under its local day
+        // instead of leaking into the next UTC day. Stores without a
+        // resolvable timezone keep the legacy UTC-day expansion. The
+        // repository receives final UTC instants; it owns no day semantics.
+        var settings = await _storeSettingsService.GetAsync(storeId, cancellationToken);
+        var storeTimeZone = SaleService.TryResolveTimeZone(settings?.Timezone);
+        var (fromUtc, toUtcExclusive) = SaleService.ResolveSalesHistoryBounds(query.From, query.To, storeTimeZone);
+
+        var shifts = await _cashShiftRepository.GetShiftsByStoreAsync(storeId, page, pageSize, query.CashierId, fromUtc, toUtcExclusive, cancellationToken);
+        var totalCount = await _cashShiftRepository.GetShiftCountByStoreAsync(storeId, query.CashierId, fromUtc, toUtcExclusive, cancellationToken);
 
         var items = shifts.Select(s => new CashShiftSummary
         {

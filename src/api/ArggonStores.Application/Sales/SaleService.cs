@@ -414,17 +414,14 @@ public class SaleService : ISaleService
 
     public async Task<SalesStatsResponse> GetSalesStatsAsync(Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        var now = DateTime.UtcNow;
-        var currentStart = new DateTime(now.Year, now.Month, 1, 0, 0, 0, DateTimeKind.Utc);
-        var prevMonthStart = currentStart.AddMonths(-1);
-        var prevMonthEnd = prevMonthStart.AddDays(now.Day);
+        var periods = await ComputeStatsPeriodsAsync(storeId, cancellationToken);
 
-        var currentStats = await _saleRepository.GetStatsForPeriodAsync(storeId, currentStart, now, cancellationToken);
+        var currentStats = await _saleRepository.GetStatsForPeriodAsync(storeId, periods.CurrentStartUtc, periods.NowUtc, cancellationToken);
         var currentRevenue = currentStats.TotalRevenue;
         var currentCount = currentStats.TotalSales;
         var currentAvg = currentStats.AverageTicket;
 
-        var prevStats = await _saleRepository.GetStatsForPeriodAsync(storeId, prevMonthStart, prevMonthEnd, cancellationToken);
+        var prevStats = await _saleRepository.GetStatsForPeriodAsync(storeId, periods.PreviousStartUtc, periods.PreviousEndUtc, cancellationToken);
         var prevRevenue = prevStats.TotalRevenue;
         var prevCount = prevStats.TotalSales;
         var prevAvg = prevStats.AverageTicket;
@@ -436,7 +433,7 @@ public class SaleService : ISaleService
         var lowStockItems = await _storeInventoryRepository.GetLowStockAsync(storeId, 10, cancellationToken);
         var lowStockCount = lowStockItems.Count(si => si.Stock > 0);
 
-        var byMethod = await _saleRepository.GetStatsByPaymentMethodForPeriodAsync(storeId, currentStart, now, cancellationToken);
+        var byMethod = await _saleRepository.GetStatsByPaymentMethodForPeriodAsync(storeId, periods.CurrentStartUtc, periods.NowUtc, cancellationToken);
         var byPaymentMethod = byMethod
             .Select(m => new PaymentMethodStatsItem
             {
@@ -456,6 +453,54 @@ public class SaleService : ISaleService
             AvgSaleChangePercent = avgChange,
             LowStockCount = lowStockCount,
             ByPaymentMethod = byPaymentMethod
+        };
+    }
+
+    // Month-to-date comparison buckets for GetSalesStatsAsync (task
+    // storelocal-bounds-siblings, same mechanism PR #600 fixed for the
+    // sales-history filter and the dashboard turnover windows). With a
+    // configured store timezone both month starts anchor at store-local
+    // midnights, so a sale at month-end 23:30 local stays under its local
+    // month instead of leaking into the next UTC month's bucket. The previous
+    // bucket keeps the legacy month-to-date alignment: it spans the first
+    // localNow.Day whole local days of the previous month. Stores without a
+    // resolvable timezone keep the legacy UTC month buckets.
+    internal Task<SalesStatsPeriodsUtc> ComputeStatsPeriodsAsync(Guid? storeId, CancellationToken cancellationToken)
+        => ComputeStatsPeriodsAsync(storeId, DateTime.UtcNow, cancellationToken);
+
+    // nowUtc overload is the test seam: the production path always passes the
+    // current instant, unit tests pass a fixed one for deterministic buckets.
+    internal async Task<SalesStatsPeriodsUtc> ComputeStatsPeriodsAsync(Guid? storeId, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        TimeZoneInfo? storeTimeZone = null;
+        if (storeId.HasValue && storeId.Value != Guid.Empty)
+        {
+            var storeSettings = await _storeSettingsRepository.GetByStoreIdAsync(storeId.Value, cancellationToken);
+            storeTimeZone = TryResolveTimeZone(storeSettings?.Timezone);
+        }
+
+        if (storeTimeZone is null)
+        {
+            var utcCurrentStart = new DateTime(nowUtc.Year, nowUtc.Month, 1, 0, 0, 0, DateTimeKind.Utc);
+            var utcPreviousStart = utcCurrentStart.AddMonths(-1);
+            return new SalesStatsPeriodsUtc
+            {
+                NowUtc = nowUtc,
+                CurrentStartUtc = utcCurrentStart,
+                PreviousStartUtc = utcPreviousStart,
+                PreviousEndUtc = utcPreviousStart.AddDays(nowUtc.Day),
+            };
+        }
+
+        var localToday = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, storeTimeZone).Date;
+        var localCurrentStart = new DateTime(localToday.Year, localToday.Month, 1);
+        var localPreviousStart = localCurrentStart.AddMonths(-1);
+        return new SalesStatsPeriodsUtc
+        {
+            NowUtc = nowUtc,
+            CurrentStartUtc = ConvertLocalToUtc(localCurrentStart, storeTimeZone),
+            PreviousStartUtc = ConvertLocalToUtc(localPreviousStart, storeTimeZone),
+            PreviousEndUtc = ConvertLocalToUtc(localPreviousStart.AddDays(localToday.Day), storeTimeZone),
         };
     }
 
@@ -590,16 +635,20 @@ public class SaleService : ISaleService
         }
     }
 
-    // Sales-history filter bounds (spec sales-history-date-range-143). The
-    // client sends each bound as the picked calendar date at midnight,
-    // unqualified. With a resolvable store timezone both bounds are read as
-    // store-local wall clock: Desde converts to the UTC instant of D 00:00
-    // local (inclusive), Hasta expands to the whole local day D — exclusive at
+    // Local-day filter bounds (spec sales-history-date-range-143). The client
+    // sends each bound as the picked calendar date at midnight, unqualified.
+    // With a resolvable store timezone both bounds are read as store-local
+    // wall clock: Desde converts to the UTC instant of D 00:00 local
+    // (inclusive), Hasta expands to the whole local day D — exclusive at
     // D+1 00:00 local — so a late-evening local sale never lands on the
     // neighbor day. An explicitly qualified UTC input (Kind=Utc) passes
     // through unchanged in either interpretation. Stores without a resolvable
     // timezone keep the legacy UTC-day reading: unqualified input labeled UTC,
     // Hasta expanded to the inclusive UTC calendar day.
+    //
+    // This is THE shared local-day bound convention: the cash-shift history
+    // filters apply the same rule via this helper (spec cash-management-026,
+    // "the same convention as the sales-history date filter").
     internal static (DateTime? FromUtc, DateTime? ToUtcExclusive) ResolveSalesHistoryBounds(
         DateTime? fromDate, DateTime? toDate, TimeZoneInfo? storeTimeZone)
     {
@@ -730,3 +779,19 @@ public class SaleService : ISaleService
 }
 
 public sealed record CreateSaleResult(SaleResponse Sale, bool Created);
+
+/// <summary>
+/// Month-to-date comparison buckets for the sales stats, already resolved to
+/// UTC instants. The current bucket is [CurrentStartUtc, NowUtc); the previous
+/// one [PreviousStartUtc, PreviousEndUtc). The month starts anchor at
+/// store-local midnights when the store has a resolvable timezone and at UTC
+/// midnights otherwise; the windows share the legacy month-to-date alignment,
+/// so no sale counts toward both months.
+/// </summary>
+internal sealed record SalesStatsPeriodsUtc
+{
+    public DateTime NowUtc { get; init; }
+    public DateTime CurrentStartUtc { get; init; }
+    public DateTime PreviousStartUtc { get; init; }
+    public DateTime PreviousEndUtc { get; init; }
+}
