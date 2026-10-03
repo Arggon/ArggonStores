@@ -7,10 +7,12 @@ using System.Text;
 using System.Text.Json;
 using ArggonStores.Application.Dashboard;
 using ArggonStores.Domain.Abstractions;
+using ArggonStores.Domain.Entities;
 using ArggonStores.Domain.Enums;
 using ArggonStores.Tests.Common;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.IdentityModel.Tokens;
@@ -46,7 +48,9 @@ public class DashboardControllerTests : IClassFixture<PostgreSqlDatabaseFixture<
                     services.AddScoped<IDashboardService>(sp =>
                         _serviceBehavior.Throw
                             ? new ThrowingDashboardService()
-                            : new DashboardService(sp.GetRequiredService<IDashboardRepository>()));
+                            : new DashboardService(
+                                sp.GetRequiredService<IDashboardRepository>(),
+                                sp.GetRequiredService<IStoreSettingsRepository>()));
                 });
             });
     }
@@ -98,6 +102,59 @@ public class DashboardControllerTests : IClassFixture<PostgreSqlDatabaseFixture<
 
         Assert.NotNull(result);
         Assert.Equal(1, result.TotalSkuCount);
+    }
+
+    [Fact]
+    public async Task GetStats_WithStoreTimezone_TurnoverWindowStartsAtStoreLocalMidnight()
+    {
+        // With the store timezone configured (America/Argentina/Buenos_Aires,
+        // fixed UTC-3) the current turnover window starts at the local
+        // midnight 30 local days ago. A sale seeded at exactly that boundary
+        // instant counts toward the current window; one second earlier it
+        // belongs to the previous window and must not leak in — the window is
+        // day-aligned instead of a rolling fractional UTC instant.
+        _serviceBehavior.Throw = false;
+
+        var timezone = TimeZoneInfo.FindSystemTimeZoneById("America/Argentina/Buenos_Aires");
+        var localToday = TimeZoneInfo.ConvertTimeFromUtc(DateTime.UtcNow, timezone).Date;
+        var currentWindowStartUtc = TimeZoneInfo.ConvertTimeToUtc(
+            DateTime.SpecifyKind(localToday.AddDays(-30), DateTimeKind.Unspecified), timezone);
+
+        await using (var context = _fixture.CreateContext())
+        {
+            var settings = new StoreSettings(Guid.NewGuid(), StoreId);
+            settings.UpdateTimezone("America/Argentina/Buenos_Aires");
+            context.StoreSettings.Add(settings);
+
+            var product = await context.Products.SingleAsync(p => p.Barcode == "DASH_TEST_001");
+
+            var boundarySale = new Sale(
+                Guid.NewGuid(), Guid.NewGuid(), StoreId, "R-BOUNDARY", null, null,
+                10m, 1m, 11m, 0m, 0m, SaleStatus.Completed, currentWindowStartUtc);
+            context.Sales.Add(boundarySale);
+            context.SaleItems.Add(new SaleItem(
+                Guid.NewGuid(), boundarySale.Id, product.Id, "Milk", "DASH_TEST_001", 10m, 1m, 0.1m));
+
+            var previousWindowSale = new Sale(
+                Guid.NewGuid(), Guid.NewGuid(), StoreId, "R-PREVIOUS", null, null,
+                10m, 1m, 11m, 0m, 0m, SaleStatus.Completed, currentWindowStartUtc.AddSeconds(-1));
+            context.Sales.Add(previousWindowSale);
+            context.SaleItems.Add(new SaleItem(
+                Guid.NewGuid(), previousWindowSale.Id, product.Id, "Milk", "DASH_TEST_001", 10m, 1m, 0.1m));
+
+            await context.SaveChangesAsync();
+        }
+
+        var response = await _managerClient.GetAsync("/api/dashboard/stats");
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+
+        var content = await response.Content.ReadAsStringAsync();
+        var result = JsonSerializer.Deserialize<DashboardStatsResponse>(content, JsonOptions);
+
+        Assert.NotNull(result);
+        // Exactly the boundary sale's 1 unit counts (inventory average 5):
+        // the previous-window sale one second earlier does not leak in.
+        Assert.Equal(0.2m, result.TurnoverRate);
     }
 
     private static string GenerateTestToken(string role = "Cashier", Guid? storeId = null)

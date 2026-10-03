@@ -1,3 +1,4 @@
+using ArggonStores.Application.Sales;
 using ArggonStores.Domain.Abstractions;
 using ArggonStores.Shared.Sales;
 
@@ -5,16 +6,24 @@ namespace ArggonStores.Application.Dashboard;
 
 public class DashboardService : IDashboardService
 {
-    private readonly IDashboardRepository _dashboardRepository;
+    // Turnover windows cover 30 store-local calendar days (the current window
+    // additionally includes today's elapsed portion); stores without a
+    // resolvable timezone keep the legacy rolling UTC instants.
+    private const int TurnoverWindowDays = 30;
 
-    public DashboardService(IDashboardRepository dashboardRepository)
+    private readonly IDashboardRepository _dashboardRepository;
+    private readonly IStoreSettingsRepository _storeSettingsRepository;
+
+    public DashboardService(IDashboardRepository dashboardRepository, IStoreSettingsRepository storeSettingsRepository)
     {
         _dashboardRepository = dashboardRepository;
+        _storeSettingsRepository = storeSettingsRepository;
     }
 
     public async Task<DashboardStatsResponse> GetStatsAsync(Guid? storeId = null, CancellationToken cancellationToken = default)
     {
-        var stats = await _dashboardRepository.GetDashboardStatsAsync(storeId, cancellationToken);
+        var periods = await ComputeTurnoverPeriodsAsync(storeId, cancellationToken);
+        var stats = await _dashboardRepository.GetDashboardStatsAsync(storeId, periods, cancellationToken);
         var alerts = await _dashboardRepository.GetCriticalStockAlertsAsync(storeId, cancellationToken);
         var movements = await _dashboardRepository.GetRecentMovementsAsync(storeId, cancellationToken);
 
@@ -56,6 +65,57 @@ public class DashboardService : IDashboardService
                 stats.UnitsSoldPreviousPeriod,
                 averageInventory)
         };
+    }
+
+    // Turnover windows anchored at store-local midnights (task
+    // sales-filter-store-local-bounds): with a configured store timezone the
+    // current window starts at the midnight of the local day 30 days ago and
+    // the previous window covers exactly the 30 local days before that, so a
+    // late-evening local sale counts toward the local day it belongs to. The
+    // windows stay contiguous ([previousFrom, currentFrom) then [currentFrom,
+    // now)) — no sale is counted twice or dropped. Stores without a
+    // resolvable timezone keep the exact rolling UTC instants.
+    internal Task<DashboardTurnoverPeriodsUtc> ComputeTurnoverPeriodsAsync(Guid? storeId, CancellationToken cancellationToken)
+        => ComputeTurnoverPeriodsAsync(storeId, DateTime.UtcNow, cancellationToken);
+
+    // nowUtc overload is the test seam: the production path always passes the
+    // current instant, unit tests pass a fixed one for deterministic bounds.
+    internal async Task<DashboardTurnoverPeriodsUtc> ComputeTurnoverPeriodsAsync(Guid? storeId, DateTime nowUtc, CancellationToken cancellationToken)
+    {
+        TimeZoneInfo? storeTimeZone = null;
+        if (storeId.HasValue && storeId.Value != Guid.Empty)
+        {
+            var storeSettings = await _storeSettingsRepository.GetByStoreIdAsync(storeId.Value, cancellationToken);
+            storeTimeZone = SaleService.TryResolveTimeZone(storeSettings?.Timezone);
+        }
+
+        if (storeTimeZone is null)
+        {
+            return new DashboardTurnoverPeriodsUtc
+            {
+                NowUtc = nowUtc,
+                CurrentFromUtc = nowUtc.AddDays(-TurnoverWindowDays),
+                PreviousFromUtc = nowUtc.AddDays(-(2 * TurnoverWindowDays))
+            };
+        }
+
+        var localToday = TimeZoneInfo.ConvertTimeFromUtc(nowUtc, storeTimeZone).Date;
+        return new DashboardTurnoverPeriodsUtc
+        {
+            NowUtc = nowUtc,
+            CurrentFromUtc = ConvertLocalMidnightToUtc(localToday.AddDays(-TurnoverWindowDays), storeTimeZone),
+            PreviousFromUtc = ConvertLocalMidnightToUtc(localToday.AddDays(-(2 * TurnoverWindowDays)), storeTimeZone)
+        };
+    }
+
+    private static DateTime ConvertLocalMidnightToUtc(DateTime localDate, TimeZoneInfo storeTimeZone)
+    {
+        var unspecified = DateTime.SpecifyKind(localDate, DateTimeKind.Unspecified);
+        // Midnight can only fall inside a DST gap in exotic zones; treat the
+        // gap start's offset as authoritative so we still get a valid instant.
+        return storeTimeZone.IsInvalidTime(unspecified)
+            ? unspecified - storeTimeZone.GetUtcOffset(unspecified)
+            : TimeZoneInfo.ConvertTimeToUtc(unspecified, storeTimeZone);
     }
 
     private static List<CategoryStockDto> BuildStockByCategory(List<CategoryStockQueryItem> categoryTotals)
