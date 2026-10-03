@@ -40,6 +40,12 @@
        can never read as "No hay pedidos". *@
     @if (orders.Count > 0)
     {
+        @* KPI scope honesty (task-orders-kpi-cards-labelled-as-page-totals): the
+           list endpoint returns TotalCount across all pages for the current
+           filter, so "Total Pedidos" reads that real total — while the
+           per-status counts and the money sum have no server aggregation, so
+           their cards say "en esta página" instead of dressing page-scoped
+           values up as totals. *@
         <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 mb-6">
             <Card Hover="true" Class="p-5">
                 <div class="flex items-center gap-3">
@@ -48,7 +54,7 @@
                     </div>
                     <div>
                         <p class="text-xs text-on-surface-variant font-medium">Total Pedidos</p>
-                        <p class="text-xl font-bold font-headline text-on-surface">@orders.Count</p>
+                        <p class="text-xl font-bold font-headline text-on-surface" data-testid="orders-kpi-total">@totalCount</p>
                     </div>
                 </div>
             </Card>
@@ -58,7 +64,7 @@
                         <span class="material-symbols-outlined text-[20px]">pending</span>
                     </div>
                     <div>
-                        <p class="text-xs text-on-surface-variant font-medium">Pendientes</p>
+                        <p class="text-xs text-on-surface-variant font-medium">Pendientes en esta página</p>
                         <p class="text-xl font-bold font-headline text-on-surface">@orders.Count(o => o.Status == "PendingPayment")</p>
                     </div>
                 </div>
@@ -69,7 +75,7 @@
                         <span class="material-symbols-outlined text-[20px]">check_circle</span>
                     </div>
                     <div>
-                        <p class="text-xs text-on-surface-variant font-medium">Completados</p>
+                        <p class="text-xs text-on-surface-variant font-medium">Completados en esta página</p>
                         <p class="text-xl font-bold font-headline text-on-surface">@orders.Count(o => o.Status == "Fulfilled")</p>
                     </div>
                 </div>
@@ -80,7 +86,7 @@
                         <span class="material-symbols-outlined text-[20px]">payments</span>
                     </div>
                     <div>
-                        <p class="text-xs text-on-surface-variant font-medium">Ingresos</p>
+                        <p class="text-xs text-on-surface-variant font-medium">Ingresos en esta página</p>
                         <p class="text-xl font-bold font-headline text-on-surface">@FormatMoney(orders.Sum(o => o.Total))</p>
                     </div>
                 </div>
@@ -392,6 +398,11 @@
     private int currentPage = 1;
     private int pageSize = 10;
     private int totalPages = 1;
+    // Real total across all pages for the current filter (task-orders-kpi-cards-
+    // labelled-as-page-totals): the API's PaginatedResponse.TotalCount. The KPI
+    // row's "Total Pedidos" card reads this — never orders.Count, which is only
+    // the current page's rows.
+    private int totalCount;
     private bool isLoadingOrders;
     // Load-state channels (bug-orders-and-sales-empty-copy-while-loading-and-on-failure),
     // same split as StorefrontCatalogDataPlane: ordersLoadError is the exception
@@ -441,6 +452,7 @@
             {
                 orders = result.Data.Items.ToList();
                 totalPages = result.Data.TotalPages;
+                totalCount = result.Data.TotalCount;
             }
         }
         catch (Exception ex)
