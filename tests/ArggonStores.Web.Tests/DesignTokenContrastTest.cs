@@ -132,6 +132,21 @@ public class DesignTokenContrastTest
     }
 
     [Fact]
+    public void OnSecondaryContainer_OnWarningToastSurfaces_MeetsAA()
+    {
+        // Toast.razor ToastType.Warning renders text-on-secondary-container on
+        // bg-secondary-container (bug-toast-missing-token): before the token was
+        // defined the utility generated nothing and the text inherited an
+        // arbitrary color. Token() itself fails the build if the token is ever
+        // removed from Styles/app.css, so the silent-utility trap cannot return.
+        var tokens = LoadColorTokens();
+        AssertMeetsAA("on-secondary-container/secondary-container", ContrastRatio(Token(tokens, "on-secondary-container"), Token(tokens, "secondary-container")));
+        // The dismiss button's hover swaps the surface to bg-secondary while the
+        // text token stays on-secondary-container.
+        AssertMeetsAA("on-secondary-container/secondary", ContrastRatio(Token(tokens, "on-secondary-container"), Token(tokens, "secondary")));
+    }
+
+    [Fact]
     public void DocumentedExistingPairs_StayAA()
     {
         // Invariants documented in DESIGN.md that the fix must not disturb.

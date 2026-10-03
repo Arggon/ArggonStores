@@ -41,6 +41,8 @@ Maintain a minimum clear space equal to the wheel radius (≈ 25% of logo height
 | `primary-container` | `#3471d9` | Hover/pressed primary surfaces |
 | `on-primary-container` | `#ffffff` | Text on primary-container |
 | `secondary` | `#b6171e` | Destructive actions only (Clear Cart, Cancel) |
+| `secondary-container` | `#da3433` | Danger hover/pressed surfaces, warning-toast surface |
+| `on-secondary-container` | `#ffffff` | Text on secondary-container (warning toasts) |
 | `secondary-on-dark` | `#ff7a74` | Destructive text on dark surfaces (inverse-surface cart footer, dark-chrome hover states) |
 | `on-dark` | `#ffffff` | Text on dark surfaces (sidebar, header) |
 | `on-dark-muted` | `#94a3b8` | Secondary/informational text on dark chrome (copyrights, taglines, metadata, footer links) |
@@ -52,6 +54,7 @@ Maintain a minimum clear space equal to the wheel radius (≈ 25% of logo height
 - `on-primary` on `primary`: 4.82:1 (was `#1a6fff` at 4.41:1 — storefront CTAs). `primary` as text/links on white is the same 4.82:1 from the other side.
 - `on-primary` on `primary-container`: 4.66:1 (was 3.50:1 — primary-button hover/pressed surfaces and the gradient CTA's far stop). `primary-container` stays lighter than `primary`, preserving the lighten-on-hover direction.
 - `secondary-on-dark` on `inverse-surface`: 5.18:1 (the cart footer's "Vaciar Carrito"; `secondary` itself measured 1.96:1 there and must stay dark — it is the filled danger-button background under white text at 6.71:1). Dark-chrome hover states that tint red use it too.
+- `on-secondary-container` on `secondary-container`: 4.65:1 (warning toasts; `bug-toast-missing-token` — the utility shipped before the token did, so the text silently inherited instead). The toast dismiss button's `hover:bg-secondary` swap keeps white text at 6.71:1. Same tone as `on-secondary`/`on-primary-container` — container pairs share the white on- tone.
 - Active states on dark chrome (`bg-primary/15 text-primary` nav pill, role badge) use `primary-fixed`, not `primary`: a single `primary` value cannot pass both directions (white CTA text needs it dark, dark-chrome text needs it light). `primary-fixed` (`#d8e2ff`) measures 11.88:1 on the active pill and 13.81:1 on `chrome-dark`.
 
 ### Surface Tokens

@@ -94,6 +94,10 @@ input[type="number"] {
   --color-secondary: #b6171e;
   --color-on-secondary: #ffffff;
   --color-secondary-container: #da3433;
+  /* Companion of secondary-container (warning toasts, danger hover surfaces):
+     white passes AA on it at 4.65:1 and on the hover:bg-secondary swap at
+     6.71:1 (bug-toast-missing-token; same tone as on-secondary) */
+  --color-on-secondary-container: #ffffff;
   /* Destructive text on dark surfaces (inverse-surface cart footer, dark chrome
      hovers): ≥4.5:1 on inverse-surface (5.18:1). --color-secondary itself cannot
      lighten: it is the background of filled danger buttons under white text
