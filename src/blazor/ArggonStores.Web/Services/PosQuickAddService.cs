@@ -184,7 +184,21 @@ public class PosQuickAddService : IPosQuickAddService
         try
         {
             var result = await _productService.GetTopSellingAsync();
-            _topSellingProducts = result?.Data ?? new();
+            // The product service funnels through the query cache, which reports
+            // failures as an IsError result with null data instead of throwing —
+            // caching that null as an empty list would pin quick-add to "no
+            // shortcuts" until the next stock change (found by the browser smoke:
+            // one aborted fetch silenced every later activation). A failed fetch
+            // must stay uncached so the next activation retries
+            // (spec pos-quick-add-078).
+            if (result is null || result.IsError)
+            {
+                _logger.LogWarning("Failed to load top-selling products for POS quick add: {Error}",
+                    result?.Error ?? "no result");
+                return null;
+            }
+
+            _topSellingProducts = result.Data ?? new();
             _topSellingVersion = version;
             return _topSellingProducts;
         }

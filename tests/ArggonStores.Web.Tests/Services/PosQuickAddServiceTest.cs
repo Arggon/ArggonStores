@@ -361,6 +361,30 @@ public class PosQuickAddServiceTest
         _cartState.Verify(c => c.AddItem(product, null, 1), Times.Once);
     }
 
+    // The REAL failure shape (browser smoke, task-quickadd-cached-dto-stale): the
+    // product service funnels through the query cache, which reports failures as an
+    // IsError result with null data instead of throwing. An IsError result must be
+    // treated exactly like a thrown failure — never cached as an "empty list", or
+    // one failed fetch would silence every quick-add shortcut until the next stock
+    // change.
+    [Fact]
+    public async Task AddByIndexAsync_ErrorResultNotCachedAsEmpty_NextActivationRetries()
+    {
+        var product = MakeProduct();
+        _productService
+            .SetupSequence(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()))
+            .ReturnsAsync(QueryResult<List<ProductDto>>.FromError("top-selling endpoint down"))
+            .ReturnsAsync(new QueryResult<List<ProductDto>>(new List<ProductDto> { product }, false, false, null, false));
+
+        await _service.AddByIndexAsync(1); // error result: no-op, nothing cached
+        _cartState.Verify(c => c.AddItem(It.IsAny<ProductDto>(), It.IsAny<decimal?>(), It.IsAny<int>()), Times.Never);
+
+        await _service.AddByIndexAsync(1); // next activation retries and succeeds
+
+        _productService.Verify(p => p.GetTopSellingAsync(It.IsAny<CancellationToken>()), Times.Exactly(2));
+        _cartState.Verify(c => c.AddItem(product, null, 1), Times.Once);
+    }
+
     [Fact]
     public async Task AddByIndexAsync_ConcurrentTriggers_ShareSingleFetch()
     {
