@@ -369,7 +369,34 @@ public class StorefrontCartState : CartStateBase<CartItem>, IStorefrontCartState
     // snapshot keeps rendering), but the stepper's max recomputes against fresh stock.
     // Runs inside the mutation gate; persists and notifies only when the snapshot actually
     // changed, so a refusal with nothing to correct stays a no-op (no write, no OnChange).
-    private void RefreshStockSnapshotOnRefusal(StorefrontProductDto product)
+    private void RefreshStockSnapshotOnRefusal(StorefrontProductDto product) => RefreshStockSnapshotCore(product);
+
+    // Public seam for the refusal paths that never reach AddItem (task-storefront-
+    // snapshot-upfront-paths, the storefront mirror of the POS seam from
+    // task-snapshot-refresh-upfront-paths): the weight-entry modal opening with nothing
+    // addable left (Confirm disabled for every possible draft) and the product-detail
+    // page loading blocked by stock (Agotado branch, or Agregar disabled with the cart
+    // reserving everything) hold the freshest stock data their surface has seen and
+    // refuse BEFORE the cart can see the product, so the refusal-refresh inside AddItem
+    // never fired for a line whose snapshot had gone stale — the stale editing cap
+    // (StorefrontCartLines' GetCartLineMax) survived every refusal. Those surfaces call
+    // this with the product they just fetched; the same core as the refused add applies
+    // it: no line for the product or an already-fresh snapshot is the pinned no-op, a
+    // real correction persists and notifies once, and the line keeps its quantity,
+    // editability and removability. The catalog card's unit add carries NO separate
+    // correction: its predicted refusal still funnels into AddItem (the prediction only
+    // chooses the toast), whose refusal-refresh already corrects — a redundant call
+    // would always be a post-refresh no-op (the POS quick-add lesson).
+    public Task RefreshStockSnapshot(StorefrontProductDto product)
+        => RunGatedAsync(() =>
+        {
+            RefreshStockSnapshotCore(product);
+            return Task.CompletedTask;
+        });
+
+    // Shared mutation core; must only run while holding the mutation gate (from
+    // RunGatedAsync — AddItem's refusal and the public RefreshStockSnapshot both hold it).
+    private void RefreshStockSnapshotCore(StorefrontProductDto product)
     {
         var index = MutableItems.FindIndex(i => i.ProductId == product.Id);
         if (index < 0)

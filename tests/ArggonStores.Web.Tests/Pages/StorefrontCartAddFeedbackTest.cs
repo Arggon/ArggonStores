@@ -376,4 +376,85 @@ public class StorefrontCartAddFeedbackTest : BunitContext
             Assert.DoesNotContain("Manzanas", cut.Find("aside").TextContent);
         });
     }
+
+    // ── Up-front refusal convergence (task-storefront-snapshot-upfront-paths) ──
+    // The weight modal opening with nothing addable left refuses BEFORE AddItem
+    // (Confirm is disabled for every possible draft), so the catalog converges the
+    // cart line's recorded snapshot with the card's fresh product DTO at that
+    // moment. The unit path converges nothing of its own: its predicted refusal
+    // still funnels into AddItem, whose refusal owns the correction.
+
+    [Fact]
+    public void WeightModal_OpenedBlocked_ConvergesLineSnapshot()
+    {
+        // The card's whole stock (5 kg) is already reserved by the cart: the modal
+        // opens blocked (GetWeightMax pins at 0) and no confirm can ever fire — the
+        // one up-front refusal moment on this path.
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
+        _trackedItems.Add(new CartItem
+        {
+            ProductId = product.Id,
+            ProductName = product.Name,
+            UnitPrice = product.Price,
+            TaxRate = product.TaxRate,
+            Quantity = 5m,
+            UnitType = CartItem.UnitTypeWeight,
+            Stock = 185m // a stale-high snapshot the correction must converge away
+        });
+        var cut = RenderWithProducts(product);
+
+        AddProduct(cut, product);
+
+        // The blocked open hands the fresh DTO to the cart once; the add itself
+        // never happened (no confirm was possible).
+        _cartState.Verify(c => c.RefreshStockSnapshot(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Once);
+        _cartState.Verify(c => c.AddItem(It.IsAny<StorefrontProductDto>(), It.IsAny<decimal>()), Times.Never);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='storefront-weight-modal']")));
+    }
+
+    [Fact]
+    public void WeightModal_OpenedWithRemainder_DoesNotConverge()
+    {
+        // An unblocked open proceeds to Confirm → AddItem; nothing sellable-blocked
+        // exists, so no up-front correction fires (its refusals, if any, are the
+        // add's own inside the cart state).
+        var product = StorefrontTestFixtures.MakeProduct(name: "Manzanas", price: 10m, unitType: "Weight", availableStock: 5);
+        var cut = RenderWithProducts(product);
+
+        AddProduct(cut, product);
+        cut.WaitForAssertion(() => Assert.NotNull(cut.Find("[data-testid='storefront-weight-modal']")));
+
+        _cartState.Verify(c => c.RefreshStockSnapshot(It.IsAny<StorefrontProductDto>()), Times.Never);
+    }
+
+    [Fact]
+    public void UnitAdd_RefusedByPrediction_FunnelsIntoAddItem_NeverConvergesDirectly()
+    {
+        // The POS quick-add lesson, pinned for the storefront card: the pre-commit
+        // prediction only chooses the toast — the add still goes to AddItem (the
+        // gate's single owner), whose refusal corrects the snapshot. A direct
+        // convergence here would always be a post-refresh no-op.
+        var product = StorefrontTestFixtures.MakeProduct(name: "Pan", availableStock: 4);
+        _trackedItems.Add(new CartItem
+        {
+            ProductId = product.Id,
+            ProductName = product.Name,
+            UnitPrice = product.Price,
+            TaxRate = product.TaxRate,
+            Quantity = product.AvailableStock,
+            UnitType = product.UnitType,
+            Stock = 185m
+        });
+        var cut = RenderWithProducts(product);
+
+        _cartState.Setup(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)))
+            .Returns(Task.FromResult(CartAddOutcome.OutOfStock));
+
+        AddProduct(cut, product);
+
+        cut.WaitForAssertion(() =>
+            Assert.Contains("Producto sin stock", cut.Find("[data-testid='toast-host'] div[role='alert']").TextContent));
+        _cartState.Verify(c => c.AddItem(It.Is<StorefrontProductDto>(p => p.Id == product.Id)), Times.Once);
+        _cartState.Verify(c => c.RefreshStockSnapshot(It.IsAny<StorefrontProductDto>()), Times.Never);
+    }
 }

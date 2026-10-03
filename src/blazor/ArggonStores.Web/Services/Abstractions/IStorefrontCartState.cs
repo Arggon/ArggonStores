@@ -71,6 +71,25 @@ public interface IStorefrontCartState
     /// authoritative.
     /// </summary>
     Task<CartAddOutcome> AddItem(StorefrontProductDto product, decimal quantity);
+    /// <summary>
+    /// Converges the stock snapshot recorded on this cart's existing line for the
+    /// product with stock the caller has just fetched (spec
+    /// <c>storefront-cart-quantity-115</c>). This is the seam for the storefront
+    /// paths that refuse <b>before</b> reaching
+    /// <see cref="AddItem(StorefrontProductDto)"/> — the weight-entry modal opening
+    /// with nothing addable left (its Confirm is disabled for every possible draft)
+    /// and the product-detail page loading blocked by stock (the Agotado branch, or
+    /// Agregar disabled because the cart reserves everything) — so a line whose
+    /// recorded snapshot went stale cannot keep advertising an editing cap the
+    /// server rejects (or hiding stock it now has). No-op when the cart holds no
+    /// line for the product or the recorded snapshot already matches; otherwise the
+    /// correction persists and notifies, while the line keeps its displayed
+    /// quantity, editability and removability. Add paths that funnel into
+    /// <see cref="AddItem(StorefrontProductDto)"/> (the catalog card's one-click
+    /// unit add, a refused weight-modal confirmation) carry no separate correction:
+    /// the add's own refusal refreshes the snapshot.
+    /// </summary>
+    Task RefreshStockSnapshot(StorefrontProductDto product);
     Task RemoveItem(Guid productId);
     /// <summary>
     /// Restores the most recently removed line from the pending-undo snapshot (OpenSpec
